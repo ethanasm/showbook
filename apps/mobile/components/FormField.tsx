@@ -27,6 +27,11 @@ export interface FormFieldProps extends Omit<TextInputProps, 'style'> {
    * are ignored in that mode.
    */
   children?: React.ReactNode;
+  /**
+   * Briefly marks a field the Add chat just filled: accent label and,
+   * for the built-in input, an accent border.
+   */
+  highlighted?: boolean;
 }
 
 export function FormField({
@@ -35,13 +40,14 @@ export function FormField({
   flex,
   children,
   multiline,
+  highlighted,
   ...inputProps
 }: FormFieldProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   return (
     <View style={[styles.field, flex !== undefined && { flex }]}>
-      <Text style={[styles.label, { color: colors.faint }]}>
+      <Text style={[styles.label, { color: highlighted ? colors.accent : colors.faint }]}>
         {label.toUpperCase()}
       </Text>
       {children ?? (
@@ -53,7 +59,7 @@ export function FormField({
             styles.input,
             {
               color: colors.ink,
-              borderColor: error ? colors.danger : colors.rule,
+              borderColor: error ? colors.danger : highlighted ? colors.accent : colors.rule,
               backgroundColor: colors.surface,
             },
             multiline && styles.multiline,

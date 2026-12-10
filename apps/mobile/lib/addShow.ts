@@ -315,3 +315,20 @@ export function applyTmMatch(
  * server files a show dated today as upcoming, matching the form.
  */
 export const clientToday = (): string => localIsoDate();
+
+/**
+ * Tallest the chat thread may grow. With the keyboard down it takes up
+ * to 45% of the screen. With the keyboard up that is too much: the
+ * thread would push the composer under the keyboard. So it leaves room
+ * for the header, the composer and a strip of the form, and never
+ * shrinks below a few lines.
+ */
+export function chatThreadMaxHeight(windowHeight: number, keyboardHeight: number): number {
+  const cap = Math.round(windowHeight * 0.45);
+  if (keyboardHeight <= 0) return cap;
+  const room = Math.round(windowHeight - keyboardHeight - CHAT_THREAD_RESERVE);
+  return Math.max(CHAT_THREAD_MIN, Math.min(cap, room));
+}
+
+const CHAT_THREAD_RESERVE = 300;
+const CHAT_THREAD_MIN = 120;

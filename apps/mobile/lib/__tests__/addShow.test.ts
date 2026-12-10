@@ -5,6 +5,7 @@ import {
   addSaveLabel,
   applyChatParse,
   applyTmMatch,
+  chatThreadMaxHeight,
   dateStatus,
   clientToday,
   describeFill,
@@ -356,5 +357,21 @@ describe('applyTmMatch', () => {
       rowId,
     );
     assert.equal(message, 'Filled in Wolf Parade from Ticketmaster. Check the rest, then save.');
+  });
+});
+
+describe('chatThreadMaxHeight', () => {
+  it('uses 45% of the screen with the keyboard down', () => {
+    assert.equal(chatThreadMaxHeight(874, 0), 393);
+  });
+  it('shrinks so the composer stays above the keyboard', () => {
+    // iPhone 17: 874pt tall, 336pt keyboard.
+    assert.equal(chatThreadMaxHeight(874, 336), 238);
+  });
+  it('never goes below a few lines on a small screen', () => {
+    assert.equal(chatThreadMaxHeight(667, 260), 120);
+  });
+  it('keeps the 45% cap on a tall screen with the keyboard up', () => {
+    assert.equal(chatThreadMaxHeight(1366, 400), 615);
   });
 });

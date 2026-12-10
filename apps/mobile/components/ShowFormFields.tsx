@@ -99,6 +99,8 @@ export interface ShowFormFieldsProps {
    * unset.
    */
   belowDateSlot?: React.ReactNode;
+  /** Fields the Add chat just filled, highlighted for a moment. */
+  highlightedFields?: ReadonlySet<'kind' | 'title' | 'venue' | 'date' | 'seat'>;
 }
 
 export function ShowFormFields({
@@ -113,6 +115,7 @@ export function ShowFormFields({
   onExtractLineup,
   onExtractCast,
   belowDateSlot,
+  highlightedFields,
 }: ShowFormFieldsProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -132,7 +135,7 @@ export function ShowFormFields({
 
   return (
     <View style={styles.wrap}>
-      <FormField label="Kind">
+      <FormField label="Kind" highlighted={highlightedFields?.has('kind')}>
         <SegmentedControl
           options={KIND_OPTIONS}
           value={values.kind}
@@ -142,6 +145,7 @@ export function ShowFormFields({
 
       <FormField
         label={TITLE_LABEL[values.kind]}
+        highlighted={highlightedFields?.has('title')}
         value={values.title}
         onChangeText={(v) => {
           set('title', v);
@@ -154,7 +158,7 @@ export function ShowFormFields({
         testID="title-input"
       />
 
-      <FormField label="Venue" error={errors?.venue}>
+      <FormField label="Venue" error={errors?.venue} highlighted={highlightedFields?.has('venue')}>
         <VenueTypeahead
           value={values.venueQuery}
           onChange={(v) => {
@@ -210,6 +214,7 @@ export function ShowFormFields({
       <FormRow>
         <FormField
           label={isFestival ? 'Start date' : 'Date'}
+          highlighted={highlightedFields?.has('date')}
           flex={1}
           value={values.date}
           onChangeText={(v) => {
@@ -304,6 +309,7 @@ export function ShowFormFields({
         {!isFestival ? (
           <FormField
             label="Seat"
+            highlighted={highlightedFields?.has('seat')}
             value={values.seat}
             onChangeText={(v) => set('seat', v)}
             placeholder="Section, row, seat"

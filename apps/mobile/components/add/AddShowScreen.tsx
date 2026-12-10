@@ -71,9 +71,12 @@ import {
   hasTicketsForCreate,
   paramString,
   validateShowForm,
+  type ChatFilledField,
   type ChatParse,
 } from '@/lib/addShow';
 import type { TmChatMatch } from '@/lib/chat-tm-match';
+
+const FILLED_HIGHLIGHT_MS = 2000;
 
 export interface AddShowScreenProps {
   variant: 'tab' | 'modal';
@@ -176,11 +179,31 @@ export function AddShowScreen({
   // ---------------------------------------------------------------------------
   // Chat → form
   // ---------------------------------------------------------------------------
+  // Fields the chat just filled stay highlighted for a moment, as on web.
+  const [recentlyFilled, setRecentlyFilled] = React.useState<ReadonlySet<ChatFilledField>>(
+    () => new Set(),
+  );
+  const filledTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(
+    () => () => {
+      if (filledTimerRef.current) clearTimeout(filledTimerRef.current);
+    },
+    [],
+  );
+
   const onParsed = React.useCallback(
     (parsed: ChatParse) => {
       const fill = applyChatParse(valuesRef.current, parsed);
       reset(fill.values);
       setErrors({});
+      if (fill.filled.length > 0) {
+        setRecentlyFilled(new Set(fill.filled));
+        if (filledTimerRef.current) clearTimeout(filledTimerRef.current);
+        filledTimerRef.current = setTimeout(
+          () => setRecentlyFilled(new Set()),
+          FILLED_HIGHLIGHT_MS,
+        );
+      }
       return describeFill(parsed, fill);
     },
     [reset],
@@ -375,6 +398,7 @@ export function AddShowScreen({
             clearError={clearError}
             onExtractLineup={() => setPosterSheetOpen(true)}
             onExtractCast={() => setPlaybillSheetOpen(true)}
+            highlightedFields={recentlyFilled}
             belowDateSlot={
               <AddTimingSection
                 status={status}

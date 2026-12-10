@@ -17,6 +17,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -49,7 +50,7 @@ import {
   isConversationKind,
   type SessionRecentShow,
 } from '@/lib/conversationMemory';
-import { clientToday, type ChatParse } from '@/lib/addShow';
+import { chatThreadMaxHeight, clientToday, type ChatParse } from '@/lib/addShow';
 
 const GREETING =
   'Describe the show: headliner, venue, date, in any order. I’ll fill in the form for you to check and save.';
@@ -101,12 +102,26 @@ export function AddChatDock({
   const utils = trpc.useUtils();
 
   const [expanded, setExpanded] = React.useState(false);
+  const [keyboardHeight, setKeyboardHeight] = React.useState(0);
   const [text, setText] = React.useState('');
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [tmMatches, setTmMatches] = React.useState<TmChatMatch[] | null>(null);
   const [tmSearching, setTmSearching] = React.useState(false);
   const nextId = React.useRef(0);
   const threadRef = React.useRef<ScrollView>(null);
+
+  // The thread's height cap depends on whether the keyboard is up, so
+  // the composer never ends up underneath it.
+  React.useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, (e) => setKeyboardHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   // Read through a ref so `send` doesn't rebuild on every memory change.
   const recentRef = React.useRef(recentShows);
@@ -201,7 +216,10 @@ export function AddChatDock({
       testID="add-chat-dock"
     >
       {expanded ? (
-        <View style={{ maxHeight: Math.round(height * 0.45) }} testID="add-chat-thread">
+        <View
+          style={{ maxHeight: chatThreadMaxHeight(height, keyboardHeight) }}
+          testID="add-chat-thread"
+        >
           <View style={[styles.threadHeader, { borderBottomColor: colors.rule }]}>
             <Text style={[styles.threadTitle, { color: colors.muted }]}>CHAT</Text>
             <Pressable
@@ -310,7 +328,11 @@ export function AddChatDock({
         </View>
       ) : null}
 
-      <View style={[styles.composer, { paddingBottom: 10 + bottomInset }]}>
+      {/* The keyboard covers the tab bar and home indicator, so the inset
+          only applies while it is down. */}
+      <View
+        style={[styles.composer, { paddingBottom: 10 + (keyboardHeight > 0 ? 0 : bottomInset) }]}
+      >
         <Pressable
           onPress={() => setExpanded((v) => !v)}
           hitSlop={6}
