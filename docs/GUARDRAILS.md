@@ -53,6 +53,7 @@ bound one user's share; this bounds the operator's bill.
 | iCal feed authorization | `apps/web/app/api/shows/[id]/ical/route.ts`, `apps/web/app/api/announcements/[id]/ical/route.ts` | Show feeds require the requesting user to own the show. Announcement feeds require an active follow on the linked venue or performer. |
 | Venue-photo proxy | `apps/web/app/api/venue-photo/[venueId]/route.ts` | Requires a session. Without it Google Places photo enumeration would burn the operator's API quota anonymously. |
 | Gmail scan REST | `apps/web/app/api/gmail/scan/route.ts` | Requires a session. |
+| MCP bearer tokens | `packages/mcp/src/http.ts`, `packages/mcp/src/oauth/store.ts` | `/api/mcp` requires an OAuth access token minted through the `/oauth/authorize` consent page (Google session + the same allowlist). Every request re-checks token expiry, grant revocation and the allowlist. Tool calls run as that user through `appRouter.createCaller`, so `protectedProcedure` and every per-procedure limit below still apply. A reused authorization code or refresh token revokes the whole grant. |
 
 ---
 
@@ -74,6 +75,10 @@ Implemented via `enforceRateLimit(key, { max, windowMs })` from
 | `enrichment.fetchSetlist` | 30 / min | same |
 | `enrichment.searchPlaces` | 30 / min | same |
 | `enrichment.placeDetails` | 30 / min | same |
+| MCP tool calls (any) | 60 / min per user | `packages/mcp/src/server.ts` (`RATE_LIMITS`). Returned to the model as a tool error, not a 429. |
+| MCP write tools (`add_show`, follow/unfollow) | 10 / min per user | same |
+| `/api/oauth/register` | 10 / hour per IP | `packages/mcp/src/http.ts` (`PUBLIC_LIMITS`), HTTP 429 |
+| `/api/oauth/token` | 30 / min per IP | same |
 
 ### Per-hour (bulk Gmail scans)
 

@@ -1,0 +1,30 @@
+{
+  "name": "@showbook/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "find src/__tests__ -name '*.test.ts' -not -name '*.integration.test.ts' -print0 | xargs -0 env WIKIDATA_ENRICHMENT_DISABLED=1 node --import tsx --test",
+    "test:coverage": "mkdir -p coverage && find src/__tests__ -name '*.test.ts' -not -name '*.integration.test.ts' -print0 | xargs -0 env WIKIDATA_ENRICHMENT_DISABLED=1 node --import tsx --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/unit.info --test-reporter=spec --test-reporter-destination=stdout",
+    "test:integration": "node ../../scripts/run-integration.mjs packages/mcp",
+    "test:integration:coverage": "mkdir -p coverage && LCOV_OUT=$PWD/coverage/integration.info node ../../scripts/run-integration.mjs packages/mcp --coverage",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --no-config-lookup -c ../../eslint.config.packages.mjs src"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@showbook/api": "workspace:*",
+    "@showbook/db": "workspace:*",
+    "@showbook/observability": "workspace:*",
+    "@showbook/shared": "workspace:*",
+    "@trpc/server": "^11.32.2",
+    "drizzle-orm": "^0.45.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}
