@@ -613,7 +613,7 @@ export const adminRouter = router({
    * Enqueue the `backfill/show-ticket-urls` cron on demand. Looks up
    * a Ticketmaster event URL for every future watching / ticketed show
    * that has no `ticket_url` yet. Already runs daily at 06:45 ET —
-   * this lets an operator trigger after a bulk Gmail / Eventbrite
+   * this lets an operator trigger after a bulk Gmail or setlist.fm
    * import rather than wait for the next cron window.
    */
   enqueueBackfillShowTicketUrls: adminProcedure.mutation(async ({ ctx }) => {

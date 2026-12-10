@@ -4,17 +4,13 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ShowTabBar } from "./ShowTabBar";
 import { ShowTabPanel } from "./ShowTabPanel";
-import { ShowDetailRightRail } from "./ShowDetailRightRail";
 import { parseShowTab, type ShowTabBadges, type ShowTabKey } from "./types";
 
 interface ShowTabsProps {
   showId: string;
-  isPast: boolean;
   badges: ShowTabBadges;
   /** One ReactNode per tab key — caller mounts the tab content. */
   panels: Record<ShowTabKey, ReactNode>;
-  /** Optional right-rail slot manifest; hidden when empty. */
-  rightRail?: React.ComponentProps<typeof ShowDetailRightRail>["slots"];
   /**
    * Tabs to omit. Hidden tabs are dropped from the bar and their
    * panels never mount; URL state pointing at a hidden tab falls
@@ -35,10 +31,8 @@ interface ShowTabsProps {
  */
 export function ShowTabs({
   showId,
-  isPast,
   badges,
   panels,
-  rightRail,
   hiddenTabs,
   onTabChange,
 }: ShowTabsProps) {
@@ -112,9 +106,6 @@ export function ShowTabs({
           </ShowTabPanel>
         )}
       </div>
-      {rightRail && (
-        <ShowDetailRightRail isPast={isPast} slots={rightRail} />
-      )}
     </div>
   );
 }

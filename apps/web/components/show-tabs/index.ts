@@ -2,7 +2,6 @@ export { ShowTabs } from "./ShowTabs";
 export { ShowDetailTabsView } from "./ShowDetailTabsView";
 export { ShowTabBar } from "./ShowTabBar";
 export { ShowTabPanel } from "./ShowTabPanel";
-export { ShowDetailRightRail } from "./ShowDetailRightRail";
 export { OverviewTab } from "./OverviewTab";
 export {
   SetlistTab,

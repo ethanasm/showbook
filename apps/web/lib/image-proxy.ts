@@ -11,7 +11,7 @@
 //   - Ticketmaster CDN (`selectBestImage` → `s1.ticketm.net`) — the
 //     overwhelming majority; covers venue.photoUrl when no Google
 //     Place ID exists, shows.coverImageUrl, and performer.imageUrl
-//     populated via the Add flow + spotifyImport/appleMusicImport bulk
+//     populated via the Add flow + spotifyImport bulk
 //     paths (which use `tmMatch.imageUrl`).
 //   - Spotify CDN (`i.scdn.co`, `mosaic.scdn.co`) — written to
 //     performers.imageUrl by the Phase-9 Spotify-follow-rail in
