@@ -28,7 +28,7 @@ interface Script {
   // Per-call result; supports an `error` entry so we can drive the
   // catch path without re-mocking `@showbook/api`.
   searchEventsResults: Array<
-    { events: Array<{ url?: string }> } | { error: string }
+    { events: Array<{ url?: string }> } | { error: string; status?: number }
   >;
   updates: Array<{ id: string; ticketUrl: string }>;
   searchEventsCalls: Array<{ keyword: string; venueId?: string }>;
@@ -122,6 +122,7 @@ mock.module('@showbook/db', {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async (params: { keyword: string; venueId?: string }) => {
       SCRIPT.searchEventsCalls.push({
         keyword: params.keyword,
@@ -129,7 +130,7 @@ mock.module('@showbook/api', {
       });
       const next = SCRIPT.searchEventsResults.shift();
       if (next && 'error' in next) {
-        throw new Error(next.error);
+        throw Object.assign(new Error(next.error), { status: next.status });
       }
       return next ?? { events: [] };
     },
@@ -327,6 +328,27 @@ describe('runBackfillShowTicketUrls', () => {
     assert.equal(result.failed, 1);
     assert.equal(result.updated, 0);
     assert.equal(SCRIPT.updates.length, 0);
+  });
+
+  it('stops the run on an exhausted Ticketmaster 429 instead of failing every row', async () => {
+    reset({
+      candidates: [
+        { id: 'show-a', kind: 'concert', productionName: null, date: '2026-09-17', tmVenueId: 'tm-v' },
+        { id: 'show-b', kind: 'concert', productionName: null, date: '2026-09-18', tmVenueId: 'tm-v' },
+      ],
+      headliners: [
+        { showId: 'show-a', name: 'Bleachers', sortOrder: 0 },
+        { showId: 'show-b', name: 'Wolf Parade', sortOrder: 0 },
+      ],
+      searchEventsResults: [
+        { error: 'Ticketmaster API error: 429', status: 429 },
+        { events: [{ url: 'https://www.ticketmaster.com/x/event/B' }] },
+      ],
+    });
+    const result = await mod.runBackfillShowTicketUrls();
+    assert.equal(SCRIPT.searchEventsCalls.length, 1, 'no TM call after the 429');
+    assert.equal(result.failed, 0);
+    assert.equal(result.updated, 0);
   });
 
   it('skips festivals at the SQL layer (they never appear as candidates)', async () => {

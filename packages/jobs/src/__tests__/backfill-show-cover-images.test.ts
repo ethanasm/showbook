@@ -104,6 +104,7 @@ mock.module('@showbook/db', {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async () =>
       SCRIPT.searchEventsResults.shift() ?? { events: [] },
     searchAttractions: async () => SCRIPT.searchAttractionsResults.shift() ?? [],

@@ -161,6 +161,7 @@ function setInferredKind(kind: string) {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async () => ({
       events: nextSearchEvents,
       totalElements: nextSearchEvents.length,

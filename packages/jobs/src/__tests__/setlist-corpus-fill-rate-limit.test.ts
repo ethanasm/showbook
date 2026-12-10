@@ -53,6 +53,7 @@ mock.module('@showbook/db', {
 let fetchArtistSetlistsImpl: () => Promise<unknown[]> = async () => [];
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     fetchArtistSetlists: (..._args: unknown[]) => fetchArtistSetlistsImpl(),
     SetlistFmError: FakeSetlistFmError,
   },

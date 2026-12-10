@@ -17,6 +17,8 @@ import {
   inferKind,
   selectBestImage,
   extractFestivalName,
+  TM_INTERACTIVE,
+  isTmRateLimited,
   type TMEvent,
 } from '../ticketmaster';
 
@@ -327,16 +329,29 @@ export const searchRouter = router({
 
       let events: TMEvent[];
       try {
-        ({ events } = await searchEvents({
-          keyword: input.query.trim(),
-          startDateTime,
-          size: 20,
-        }));
+        // Interactive budget: an unreachable or rate-limited TM degrades
+        // to an empty section within seconds instead of holding the panel.
+        ({ events } = await searchEvents(
+          {
+            keyword: input.query.trim(),
+            startDateTime,
+            size: 20,
+          },
+          TM_INTERACTIVE,
+        ));
       } catch (err) {
-        log.error(
-          { err, event: 'search.future_shows.failed' },
-          'Ticketmaster future-shows search failed',
-        );
+        // A busy or slow Ticketmaster is expected under the interactive
+        // budget and fires per debounced keystroke: warn, so it doesn't
+        // feed error_volume. Anything else is a real failure.
+        const degraded =
+          isTmRateLimited(err) ||
+          (err instanceof Error && err.name === 'TimeoutError');
+        const fields = { err, event: 'search.future_shows.failed', degraded };
+        if (degraded) {
+          log.warn(fields, 'Ticketmaster future-shows search degraded');
+        } else {
+          log.error(fields, 'Ticketmaster future-shows search failed');
+        }
         return [];
       }
 

@@ -46,17 +46,17 @@ test.describe('Discover Following panel: highlight on add', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([
-          {
-            result: {
-              data: {
-                json: [
-                  { id: 'K8vZ917_1VV', name: 'Radiohead', imageUrl: null, mbid: null },
-                ],
-              },
+        // discover.searchArtists is unbatched (UNBATCHED_TRPC_PROCEDURES),
+        // so the client expects a single response object, not a batch array.
+        body: JSON.stringify({
+          result: {
+            data: {
+              json: [
+                { id: 'K8vZ917_1VV', name: 'Radiohead', imageUrl: null, mbid: null },
+              ],
             },
           },
-        ]),
+        }),
       });
     });
 
