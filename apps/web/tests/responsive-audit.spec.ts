@@ -24,8 +24,8 @@ const ROUTES = [
   // GetStartedHub card variant renders (the surface the user reported as
   // broken). Special-cased in the loop below.
   "/home?noFollows=1",
-  "/upcoming",
-  "/logbook",
+  "/shows?view=upcoming",
+  "/shows?view=past",
   "/discover",
   "/venues",
   "/artists",

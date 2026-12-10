@@ -177,7 +177,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       utils.shows.invalidate();
       utils.performers.invalidate();
       invalidateSidebarCounts();
-      router.push(isPast ? "/logbook" : "/upcoming");
+      router.push(isPast ? "/shows?view=past" : "/shows?view=upcoming");
     },
     onError: () => {
       // Keep the user on the page so they can retry; the modal closed

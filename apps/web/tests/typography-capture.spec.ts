@@ -42,9 +42,9 @@ test.describe('typography capture', () => {
     const shots: [string, string][] = [
       ['home', '/home'],
       ['discover', '/discover'],
-      ['upcoming', '/upcoming'],
+      ['upcoming', '/shows?view=upcoming'],
       ['venues', '/venues'],
-      ['logbook', '/logbook'],
+      ['logbook', '/shows?view=past'],
     ];
 
     for (const [name, path] of shots) {
@@ -55,7 +55,7 @@ test.describe('typography capture', () => {
     }
 
     // Show detail — first row in the logbook.
-    await page.goto('/logbook');
+    await page.goto('/shows?view=past');
     await page.waitForLoadState('networkidle').catch(() => {});
     const row = page.getByRole('main').locator('[data-testid="show-row"], .show-row').first();
     if (await row.count()) {

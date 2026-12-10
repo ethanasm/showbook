@@ -40,6 +40,7 @@ import {
   toDateParts,
   type ShowData,
   type ShowsListMode,
+  type ShowsView,
   type ViewMode,
 } from "./helpers";
 import { StatsView } from "./StatsView";
@@ -60,9 +61,11 @@ export type { ShowsListMode } from "./helpers";
 
 interface ShowsListViewProps {
   mode: ShowsListMode;
+  /** Switches the Upcoming | Past segment. The /shows route owns the URL. */
+  onViewChange?: (view: ShowsView) => void;
 }
 
-export default function ShowsListView({ mode }: ShowsListViewProps) {
+export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const compact = useCompactMode();
@@ -71,6 +74,7 @@ export default function ShowsListView({ mode }: ShowsListViewProps) {
   const labels = MODE_LABELS[mode];
   const isUpcoming = mode === "upcoming";
   const isLogbook = mode === "logbook";
+  const selfHref = `/shows?view=${isUpcoming ? "upcoming" : "past"}`;
   const eventbriteEnabled = isFeatureOn("EventbriteImportEnabled");
 
   const PAGE_SIZE = compact ? 10 : 12;
@@ -109,8 +113,13 @@ export default function ShowsListView({ mode }: ShowsListViewProps) {
     filteredShows, pagedShows, dateTbdShows,
     totalPages,
     allYears, yearButtons,
-    totalShows, ticketedCount, watchingCount, pastCount,
+    totalShows, ticketedCount, watchingCount,
   } = filter;
+
+  // Same query (and cache entry) the sidebar badge reads.
+  const segmentCounts = trpc.shows.countsByMode.useQuery(undefined, {
+    staleTime: 60_000,
+  }).data;
 
   const deleteAllShows = trpc.shows.deleteAll.useMutation();
   const utils = trpc.useUtils();
@@ -143,17 +152,17 @@ export default function ShowsListView({ mode }: ShowsListViewProps) {
       (importParam === "eventbrite" && eventbriteEnabled);
     if (isValidImport) {
       scan.openModal(importParam as ImportSource);
-      router.replace(isUpcoming ? "/upcoming" : "/logbook");
+      router.replace(selfHref);
       return;
     }
     if (importParam === "eventbrite" && !eventbriteEnabled) {
       // Flag-OFF backdoor seal: strip the param without opening the modal.
-      router.replace(isUpcoming ? "/upcoming" : "/logbook");
+      router.replace(selfHref);
       return;
     }
     if (searchParams.get("gmail") === "1") {
       scan.openModal("gmail");
-      router.replace(isUpcoming ? "/upcoming" : "/logbook");
+      router.replace(selfHref);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -264,42 +273,67 @@ export default function ShowsListView({ mode }: ShowsListViewProps) {
       </div>
     );
 
+    const segments: { view: ShowsView; label: string; count?: number }[] = [
+      { view: "upcoming", label: "Upcoming", count: segmentCounts?.upcoming },
+      { view: "past", label: "Past", count: segmentCounts?.logbook },
+    ];
+    const activeView: ShowsView = isUpcoming ? "upcoming" : "past";
+
     const titleBlock = (
-      <div>
-        <div style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 12,
-          color: "var(--muted)",
-        }}>
-          {labels.eyebrow}
-        </div>
-        <div style={{
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <h1 style={{
+          margin: 0,
           fontFamily: "var(--font-geist-sans), sans-serif",
           fontSize: 28,
           fontWeight: 600,
           color: "var(--ink)",
           letterSpacing: "-0.035em",
           lineHeight: 1.05,
-          marginTop: 2,
         }}>
-          {labels.title}
-        </div>
-        {/* Cross-link to the other half so the split doesn't feel siloed. */}
-        <Link
-          href={isUpcoming ? "/logbook" : "/upcoming"}
-          style={{
-            display: "inline-block",
-            marginTop: 6,
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 12.5,
-            color: "var(--ink)",
-            textDecoration: "underline",
-            textDecorationColor: "var(--rule-strong)",
-            textUnderlineOffset: 3,
-          }}
+          Shows
+        </h1>
+        <div
+          role="tablist"
+          aria-label="Upcoming or past shows"
+          data-testid="shows-segment"
+          style={{ display: "flex", gap: 20 }}
         >
-          {isUpcoming ? "View past" : "View upcoming"}
-        </Link>
+          {segments.map(({ view, label, count }) => {
+            const active = view === activeView;
+            return (
+              <button
+                key={view}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  if (!active) onViewChange?.(view);
+                }}
+                style={{
+                  border: "none",
+                  borderBottom: `2px solid ${active ? "var(--ink)" : "transparent"}`,
+                  background: "transparent",
+                  padding: "0 0 4px",
+                  cursor: active ? "default" : "pointer",
+                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontSize: 15,
+                  fontWeight: active ? 600 : 500,
+                  color: active ? "var(--ink)" : "var(--muted)",
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: 6,
+                }}
+              >
+                {label}
+                {count !== undefined && (
+                  <span style={{ fontSize: 13, fontWeight: 400, color: "var(--faint)" }}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     );
 
@@ -501,7 +535,7 @@ export default function ShowsListView({ mode }: ShowsListViewProps) {
           <EmptyState
             kind="shows"
             title="No matches"
-            body={`Nothing in ${labels.title.toLowerCase()} matches “${searchQuery.trim()}”.`}
+            body={`No ${isUpcoming ? "upcoming" : "past"} shows match “${searchQuery.trim()}”.`}
             action={
               <button
                 type="button"
@@ -720,7 +754,7 @@ export default function ShowsListView({ mode }: ShowsListViewProps) {
           }}>
             {isUpcoming
               ? `${ticketedCount} ticketed · ${watchingCount} watching`
-              : `${pastCount} past`}
+              : null}
           </div>
         </div>
 

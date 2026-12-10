@@ -22,7 +22,7 @@ test('light-theme fills keep readable foregrounds', async ({ page }) => {
   await page.getByRole('main').getByRole('button', { name: 'Light', exact: true }).first().click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-  const routes = ['/preferences', '/upcoming', '/discover', '/home'];
+  const routes = ['/preferences', '/shows?view=upcoming', '/discover', '/home'];
   const bad: string[] = [];
   for (const r of routes) {
     await page.goto(r);

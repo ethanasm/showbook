@@ -48,19 +48,19 @@ async function snap(page: Page, label: string) {
 test.describe('decompose smoke', () => {
   test('upcoming list', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/upcoming');
+    await page.goto('/shows?view=upcoming');
     await snap(page, 'upcoming-list');
   });
 
   test('logbook list', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/logbook');
+    await page.goto('/shows?view=past');
     await snap(page, 'logbook-list');
   });
 
   test('logbook calendar (month view)', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/logbook');
+    await page.goto('/shows?view=past');
     // Switch to calendar view via the toolbar button. The button text
     // is the lowercased mode name.
     const calBtn = page.getByRole('button', { name: /^Calendar\b/ });
@@ -71,7 +71,7 @@ test.describe('decompose smoke', () => {
 
   test('logbook calendar (year view)', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/logbook');
+    await page.goto('/shows?view=past');
     await page.getByRole('button', { name: /^Calendar\b/ }).click();
     // Inside the calendar, the year sub-view is the "YEAR" button in the toggle.
     await page.locator('[data-testid="cal-view-year"]').click();
@@ -81,7 +81,7 @@ test.describe('decompose smoke', () => {
 
   test('logbook stats', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/logbook');
+    await page.goto('/shows?view=past');
     await page.getByRole('button', { name: /^Stats\b/ }).click();
     await page.waitForLoadState('networkidle').catch(() => {});
     await snap(page, 'logbook-stats');
@@ -104,8 +104,8 @@ test.describe('decompose smoke', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const [route, label] of [
       ['/home', 'audit-home'],
-      ['/upcoming', 'audit-upcoming'],
-      ['/logbook', 'audit-logbook'],
+      ['/shows?view=upcoming', 'audit-upcoming'],
+      ['/shows?view=past', 'audit-logbook'],
       ['/add', 'audit-add'],
       ['/discover', 'audit-discover'],
       ['/preferences', 'audit-preferences'],
