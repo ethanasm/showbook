@@ -86,6 +86,41 @@ const withE2EAndroidCleartext: ConfigPlugin = (cfg) =>
     return manifestCfg;
   });
 
+// GWP-ASan off for every Android build (`android:gwpAsanMode="never"`).
+//
+// Android 14+ runs sampled ("recoverable") GWP-ASan in any app whose
+// manifest doesn't say otherwise. When a sampled free() runs on a Hermes
+// fiber stack (Boost.Context `hoost_make_fcontext`), GWP-ASan's own
+// backtrace recorder walks the frame-pointer chain off the end of that
+// stack and SIGSEGVs: android_unsafe_frame_pointer_chase ->
+// gwp_asan::...::RecordBacktrace -> deallocate -> libhermesvm.so ->
+// hoost_make_fcontext. Not a memory bug in our code or in Hermes; the
+// detector itself crashes, so "recoverable" mode doesn't save the process.
+// Seen at cold launch in mobile e2e run 48670679266 (API 34 x86_64
+// emulator).
+//
+// No upstream fix covers us: facebook/hermes#1874 changed make_fcontext
+// on static_h only, the 250829098.x cherry-pick (#2229) was closed
+// unmerged after still crashing, and facebook/hermes#2225 (open) reports
+// the same crash on RN 0.88.1 / Hermes 260318099.0.5. Revisit when #2225
+// closes with a fix in a Hermes we ship.
+//
+// What we give up: GWP-ASan's low-rate heap-error sampling. We ship no
+// first-party native code, and the reports it would produce
+// (third-party .so) aren't something we can act on. Applied to all
+// builds, not just e2e: every report so far is x86_64, but store users on
+// Android 14+ run the same sampler, and upstream's own fix (#1874) also
+// patched arm64's make_fcontext (it leaves the frame-pointer slot
+// uninitialised), so phones aren't known to be safe.
+const withGwpAsanDisabled: ConfigPlugin = (cfg) =>
+  withAndroidManifest(cfg, (manifestCfg) => {
+    const application = manifestCfg.modResults.manifest.application?.[0];
+    if (application) {
+      (application.$ as Record<string, string>)['android:gwpAsanMode'] = 'never';
+    }
+    return manifestCfg;
+  });
+
 const config: ExpoConfig = {
   name: 'Showbook',
   slug: 'showbook',
@@ -305,9 +340,12 @@ const config: ExpoConfig = {
   },
 };
 
-// Config plugins are plain `config → config` functions, so the e2e-only
-// cleartext mod is applied to the export directly rather than via the
-// `plugins` array (whose ExpoConfig type models app.json and only
-// admits string / tuple entries). Non-e2e builds export `config`
-// untouched — the mod never exists in their plugin graph.
-export default IS_E2E_BUILD ? withE2EAndroidCleartext(config) : config;
+// Config plugins are plain `config → config` functions, so the inline
+// mods are applied to the export directly rather than via the `plugins`
+// array (whose ExpoConfig type models app.json and only admits string /
+// tuple entries). The GWP-ASan mod applies to every build; the cleartext
+// mod only to e2e builds, so it never exists in a store build's plugin
+// graph.
+const withAndroidMods = withGwpAsanDisabled(config);
+
+export default IS_E2E_BUILD ? withE2EAndroidCleartext(withAndroidMods) : withAndroidMods;
