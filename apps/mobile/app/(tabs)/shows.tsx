@@ -923,7 +923,7 @@ function CalendarView({
   // first-time user only ever finds the prev/next arrows. We surface a
   // transient animated caption ("Swipe to change months") and a one-shot
   // grid nudge until the user either swipes or taps the hint away, then
-  // persist the flag (expo-secure-store, matching TicketStatusHint).
+  // persist the flag (expo-secure-store, matching GetStartedHub).
   // `null` = still reading storage — keeps the hint from flashing for
   // users who already saw it.
   const [swipeHintSeen, setSwipeHintSeen] = React.useState<boolean | null>(null);

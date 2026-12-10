@@ -1,9 +1,9 @@
 # Add-show flow — Maestro
 #
-# End-to-end add-show path: sign-in, navigate to the Add tab, open
-# the structured form, fill every required field, tap Save, verify
-# the backend round-trip. `runOptimisticMutation` in
-# apps/mobile/app/add/form.tsx calls `shows.create` via tRPC against
+# End-to-end add-show path: sign-in, navigate to the Add tab, fill
+# every required field of its form, tap Save, verify the backend
+# round-trip. `runOptimisticMutation` in
+# apps/mobile/components/add/AddShowScreen.tsx calls `shows.create` via tRPC against
 # the e2e backend stack (infra/docker-compose.e2e.yml), which the
 # emulator reaches at EXPO_PUBLIC_API_URL=http://10.0.2.2:3004 — the
 # emulator NAT's alias for the runner host's loopback.
@@ -62,19 +62,13 @@ tags:
 - assertVisible:
     text: "Home"
 
-# The Add tab opens the chat surface; the form is reachable via the
-# pen-line "form" affordance in the input footer.
+# The Add tab is the form itself (chat is a bar docked under it), so
+# the fields are on screen as soon as the tab opens.
 - tapOn:
     id: "add-tab"
 
-# Skip the LLM chat path entirely — tap the pen-line "Open form"
-# affordance (accessibilityLabel="Open form" → contentDescription on
-# Android, so `text:` matches).
-- tapOn:
-    text: "Open form"
-
 - assertVisible:
-    text: "New show"
+    id: "title-input"
 
 - tapOn:
     id: "title-input"
@@ -102,21 +96,18 @@ tags:
 
 # Dismiss the IME before tapping Save. With the keyboard open the
 # Gboard's content-description elements compete with the TopBar's
-# Save checkmark and Maestro fails to land on the right one.
+# save button and Maestro fails to land on the right one.
 - hideKeyboard
 
-# Tap the Save check icon in the TopBar. Coordinate-based tap
-# because neither `text: "Save"` (accessibilityLabel) nor
-# `id: "save-show"` (testID) reliably landed on the Pressable on
-# the WSL-emulator + Hermes bundle combo. The button is fixed at
-# the top-right of the screen so a percentage-coord tap is stable
-# across emulator sizes.
+# The save button names the destination, and a past date goes to the
+# Logbook. Tap it by its visible label: the old icon-only check button
+# needed a coordinate tap, but a text label matches reliably.
 - tapOn:
-    point: "95%,8%"
+    text: "Add to Logbook"
 
-# Server-side persistence assertions. On an online success the form
-# routes back to the Add chat tab with ?savedShowId=<server id> and
-# the confirmation card (testID add-saved-confirmation) mounts — it
+# Server-side persistence assertions. On an online success the Add
+# tab clears the form and mounts the confirmation card (testID
+# add-saved-confirmation) above it — it
 # only renders when `shows.create` returned a real id, so its
 # presence proves the backend committed. The error path stays on the
 # form and toasts "Could not save show" instead. (The card's copy is
