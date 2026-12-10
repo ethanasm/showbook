@@ -3,7 +3,7 @@ import { loginAsEmptyWorker } from './helpers/auth';
 
 // Routes whose empty state renders an action region. /home falls through to a
 // different surface (GetStartedHub) so we exercise it separately below.
-const EMPTY_STATE_ROUTES = ['/upcoming', '/logbook', '/discover', '/artists', '/venues', '/map'];
+const EMPTY_STATE_ROUTES = ['/shows?view=upcoming', '/shows?view=past', '/discover', '/artists', '/venues', '/map'];
 
 test('empty-state action buttons clear the mobile bottom nav after scrolling', async ({
   page,

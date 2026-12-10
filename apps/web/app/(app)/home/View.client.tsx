@@ -337,7 +337,7 @@ export default function HomeView() {
             </div>
             {upcoming.length > 0 && (
               <div
-                onClick={() => router.push("/upcoming")}
+                onClick={() => router.push("/shows?view=upcoming")}
                 style={{
                   fontFamily: SANS,
                   fontSize: 12.5,
@@ -571,7 +571,7 @@ export default function HomeView() {
             </div>
             <div style={{ flex: 1 }} />
             <div
-              onClick={() => router.push("/logbook")}
+              onClick={() => router.push("/shows?view=past")}
               style={{
                 fontFamily: SANS,
                 fontSize: 12.5,

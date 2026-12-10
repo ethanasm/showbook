@@ -46,7 +46,7 @@ export default function AppNotFound() {
             Home
           </Link>
           <Link
-            href="/upcoming"
+            href="/shows?view=upcoming"
             style={{
               padding: "8px 16px",
               fontFamily: "var(--font-geist-sans), sans-serif",
@@ -58,10 +58,10 @@ export default function AppNotFound() {
               textDecoration: "none",
             }}
           >
-            Upcoming
+            Upcoming shows
           </Link>
           <Link
-            href="/logbook"
+            href="/shows?view=past"
             style={{
               padding: "8px 16px",
               fontFamily: "var(--font-geist-sans), sans-serif",
@@ -73,7 +73,7 @@ export default function AppNotFound() {
               textDecoration: "none",
             }}
           >
-            Logbook
+            Past shows
           </Link>
             </div>
           }

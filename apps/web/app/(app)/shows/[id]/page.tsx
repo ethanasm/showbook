@@ -25,7 +25,7 @@ export default function ShowDetailPage() {
         Couldn&apos;t load show.{" "}
         <button
           type="button"
-          onClick={() => router.push("/logbook")}
+          onClick={() => router.push("/shows")}
           style={{
             background: "none",
             border: "none",
