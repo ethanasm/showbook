@@ -790,7 +790,7 @@ const JOBS_TABLE: JobEntry[] = [
   },
   // Slotted at 06:45 ET so it lands after backfill-show-cover-images
   // (06:15). Fills `ticket_url` for future shows that landed via Gmail /
-  // Eventbrite / setlist.fm imports and missed the inline TM enrichment.
+  // setlist.fm imports and missed the inline TM enrichment.
   {
     name: JOBS.BACKFILL_SHOW_TICKET_URLS,
     queueOptions: LONG_BATCH_CRON,
