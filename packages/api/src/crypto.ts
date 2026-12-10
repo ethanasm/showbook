@@ -2,8 +2,8 @@
  * AES-256-GCM helpers for at-rest encryption of OAuth tokens. The only
  * caller in Phase 0 is `spotify-tokens.ts` (Spotify access + refresh
  * tokens), but the helpers are deliberately generic so other persisted
- * provider tokens (Apple Music, Gmail, etc.) can adopt the same store
- * without forking the crypto.
+ * provider tokens (Gmail, etc.) can adopt the same store without
+ * forking the crypto.
  *
  * Format: a single base64 string holding `iv (12) | tag (16) | ciphertext`.
  * Decoupling from the storage layer (one column, one base64 string) keeps

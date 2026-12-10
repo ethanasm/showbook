@@ -8,12 +8,9 @@
  *    count, photo count, notes indicator).
  *  - One tRPC fetch per data dependency (prediction, hype gate, badges,
  *    previews) so the tabs share data and don't double-fetch.
- *  - Tablet adaptations: when mounted inside the Shows tab split view
- *    (`embeddedInSplitView`) the inline right rail is suppressed — the
- *    pane shares the window with the shows list and the hype playlist
- *    is still reachable on the Setlist tab. The Overview tab gains an
- *    inline venue mini-map (VenueMapCard) on tablet in both embedded
- *    and pushed presentations.
+ *  - Tablet adaptation: the Overview tab gains an inline venue mini-map
+ *    (VenueMapCard) on tablet, in both the Shows tab split view and the
+ *    pushed full-screen presentation.
  */
 
 import React from 'react';
@@ -61,16 +58,13 @@ import {
 } from './FestivalSetlistTab';
 import { MediaTab } from './MediaTab';
 import { NotesTab } from './NotesTab';
-import { ShowDetailRightRail } from './ShowDetailRightRail';
 import { VenueMapCard } from './VenueMapCard';
-import { HypePlaylistCard } from './HypePlaylistCard';
 import { KindBadge } from '../KindBadge';
 import { MediaGrid, type MediaGridItem } from '../MediaGrid';
 import { RemoteImage } from '../design-system';
 import {
   computeShowTabBadges,
   parseShowTab,
-  shouldRenderHypePlaylistCard,
   type ShowTabKey,
 } from '@/lib/setlist-intel';
 import { useBreakpoint } from '@/lib/responsive';
@@ -140,10 +134,6 @@ export interface ShowDetail {
 
 export interface ShowDetailTabsViewProps {
   show: ShowDetail;
-  /** When true, the Shows tab split view is mounting this view in its
-   *  detail pane — suppress the inline right rail (the pane already
-   *  shares the window with the shows list). */
-  embeddedInSplitView?: boolean;
   /** Optional initial tab override (deep link). */
   initialTab?: ShowTabKey;
   /** Floating hero chrome callbacks. When provided, `HeaderStrip` renders
@@ -155,7 +145,6 @@ export interface ShowDetailTabsViewProps {
 
 export function ShowDetailTabsView({
   show,
-  embeddedInSplitView = false,
   initialTab,
   onBack,
   onMore,
@@ -593,56 +582,6 @@ export function ShowDetailTabsView({
     />
   );
 
-  // Right rail: tablet full-screen presentation only (show detail
-  // pushed as a stack route from Home / artist / venue pages). The
-  // split-view detail pane skips it — it already shares the window
-  // with the shows list, and the hype card lives on the Setlist tab.
-  const showInlineRail =
-    breakpoint === 'tablet' && !embeddedInSplitView;
-  const railHypeMeta = React.useMemo(() => {
-    if (!hypePlaylistEnabled) return null;
-    if (isPast) return null;
-    const prediction = predictionQuery.data as AnyPrediction | undefined;
-    if (!prediction) return null;
-    if (
-      !shouldRenderHypePlaylistCard({
-        isPast,
-        predictionStyle: prediction.style,
-      })
-    ) {
-      return null;
-    }
-    if (prediction.style === 'stable') {
-      const total = prediction.core.length;
-      return { count: total, approxMinutes: total > 0 ? Math.round(total * 4) : null };
-    }
-    if (prediction.style === 'theatrical') {
-      const total =
-        prediction.deterministicSetlist.length +
-        prediction.rotatingSlots.length;
-      return {
-        count: total,
-        approxMinutes: total > 0 ? Math.round(total * 4) : null,
-      };
-    }
-    return null;
-  }, [hypePlaylistEnabled, isPast, predictionQuery.data]);
-
-  const rightRailSlots = {
-    hypePlaylistCard: railHypeMeta && headliner ? (
-      <HypePlaylistCard
-        showId={show.id}
-        performerId={headliner.performer.id}
-        artist={headlinerName}
-        kind="hype"
-        trackCount={railHypeMeta.count}
-        approxMinutes={railHypeMeta.approxMinutes}
-      />
-    ) : null,
-    // FanLoyaltyRing pending port from web (Phase 7 follow-up).
-    fanLoyaltyRing: null,
-  };
-
   // Pull-to-refresh: refetch the per-show queries that drive each tab
   // plus the canonical shows.detail (so a stale state pill / setlist
   // upstream change picks up). Cheap to over-refetch — every query
@@ -700,9 +639,6 @@ export function ShowDetailTabsView({
           {active === 'notes' ? notesPanel : null}
         </ScrollView>
       </View>
-      {showInlineRail ? (
-        <ShowDetailRightRail isPast={isPast} slots={rightRailSlots} />
-      ) : null}
       <MarkTicketedSheet
         open={markTicketedOpen}
         onClose={() => setMarkTicketedOpen(false)}

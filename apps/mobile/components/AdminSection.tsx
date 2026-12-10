@@ -273,7 +273,7 @@ export function AdminSection(): React.JSX.Element | null {
       title: 'Backfill show ticket URLs',
       blurb: 'Find a Ticketmaster link for upcoming shows',
       description:
-        "Enqueues the backfill-show-ticket-urls job, which looks up a Ticketmaster event URL for every future watching / ticketed show whose ticket_url is null. Gmail / Eventbrite imports land without one. Festivals and past shows are excluded. Also runs daily at 06:45 ET.",
+        "Enqueues the backfill-show-ticket-urls job, which looks up a Ticketmaster event URL for every future watching / ticketed show whose ticket_url is null. Gmail imports land without one. Festivals and past shows are excluded. Also runs daily at 06:45 ET.",
       confirmLabel: 'Enqueue backfill',
       icon: TicketCheck,
       pending: showTicketUrls.isPending,

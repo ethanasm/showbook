@@ -56,14 +56,8 @@ describe('ExternalSourceDisclaimer', () => {
     assert.match(text, /Read-only access\. Revoke anytime/);
   });
 
-  it('renders the eventbrite disclaimer noting only saved-show data is retained', () => {
-    const text = allText(renderDisclaimer('eventbrite'));
-    assert.match(text, /access token to fetch your past Eventbrite orders/);
-    assert.match(text, /Revoke anytime from your Eventbrite account/);
-  });
-
   it('renders the shared eyebrow on every source', () => {
-    for (const source of ['spotify', 'setlistfm', 'gmail', 'eventbrite']) {
+    for (const source of ['spotify', 'setlistfm', 'gmail']) {
       const text = allText(renderDisclaimer(source));
       assert.match(text, /WHAT WE STORE/, `eyebrow missing for ${source}`);
     }

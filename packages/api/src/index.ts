@@ -178,8 +178,6 @@ export {
 } from './spotify-tokens';
 export type { SpotifyConnectionStatus } from './spotify-tokens';
 export { encrypt, decrypt, CryptoError } from './crypto';
-export { getMyPastOrders, EventbriteError } from './eventbrite';
-export type { EventbriteTicket } from './eventbrite';
 export {
   scrapeConfigSchema,
   parseScrapeConfig,

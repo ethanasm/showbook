@@ -807,7 +807,7 @@ export const showsRouter = router({
       // We hit TM for any future show (watching OR ticketed) so the
       // ShowCard's tickets-jump icon appears regardless of whether the
       // user added the show with seat/price (ticketed) or without
-      // (watching) — Gmail / Eventbrite imports land as ticketed and were
+      // (watching) — Gmail imports land as ticketed and were
       // previously starved of the link. Festivals are excluded because TM
       // matching is poor for multi-artist events. Past shows skip the
       // lookup entirely; their coverImageUrl can be backfilled by the
