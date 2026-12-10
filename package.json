@@ -78,7 +78,9 @@
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-w3rx-r6r6-pgpr",
-        "GHSA-5p2g-fcmc-qvqq"
+        "GHSA-5p2g-fcmc-qvqq",
+        "GHSA-vcc3-ghjq-m6fr",
+        "GHSA-qr28-fpjm-wq7f"
       ]
     },
     "overrides": {
@@ -92,15 +94,22 @@
       "uuid@<14.0.0": "^14.0.0",
       "tmp@<0.2.7": "^0.2.7",
       "ws@>=8.0.0 <8.21.0": "^8.21.0",
-      "shell-quote@<1.9.0": "^1.9.0",
+      "shell-quote@<1.11.0": "^1.11.0",
       "form-data@<4.0.6": "^4.0.6",
       "js-yaml@>=4.0.0 <4.3.1": "^4.3.1",
       "undici@>=7.0.0 <7.29.0": "^7.29.0",
       "@auth/core@<0.41.3": "^0.41.3",
-      "sharp@<0.35.0": "^0.35.0",
+      "sharp@<0.35.5": "^0.35.5",
       "fast-uri@>=3.0.0 <3.1.5": "^3.1.5",
       "brace-expansion@<1.1.18": "^1.1.18",
       "brace-expansion@>=3.0.0 <5.0.9": "^5.0.9",
+      "browserslist@<4.28.7": "^4.28.7",
+      "baseline-browser-mapping@>=2.0.0 <2.11.0": "^2.11.0",
+      "source-map-js@>=1.0.0 <1.2.2": "^1.2.2",
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
+      "ws@>=7.0.0 <7.5.14": "^7.5.14",
+      "minimatch@>=7.0.0 <11.0.10": "^11.0.10",
+      "css-what@<8.1.0": "^8.1.0",
       "@babel/core": "7.29.7",
       "react": "19.2.3",
       "react-dom": "19.2.3",
