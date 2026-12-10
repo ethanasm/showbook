@@ -1,5 +1,6 @@
 "use client";
 
+import { fs } from "@/lib/type-scale";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -249,7 +250,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 color: active ? "var(--bg)" : "var(--ink)",
                 padding: isMobile ? "10px 12px" : "10px 18px",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 14,
+                fontSize: fs.body,
                 fontWeight: active ? 600 : 500,
                 letterSpacing: -0.2,
                 display: "flex",
@@ -278,7 +279,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         <h1 style={{
           margin: 0,
           fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 28,
+          fontSize: fs.page,
           fontWeight: 600,
           color: "var(--ink)",
           letterSpacing: "-0.035em",
@@ -310,7 +311,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                   padding: "0 0 4px",
                   cursor: active ? "default" : "pointer",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 15,
+                  fontSize: fs.row,
                   fontWeight: active ? 600 : 500,
                   color: active ? "var(--ink)" : "var(--muted)",
                   display: "flex",
@@ -320,7 +321,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               >
                 {label}
                 {count !== undefined && (
-                  <span style={{ fontSize: 13, fontWeight: 400, color: "var(--faint)" }}>
+                  <span style={{ fontSize: fs.body, fontWeight: 400, color: "var(--faint)" }}>
                     {count}
                   </span>
                 )}
@@ -367,7 +368,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 color: "var(--ink)",
                 padding: "7px 12px",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: fs.body,
                 fontWeight: 500,
                 letterSpacing: -0.2,
                 display: "inline-flex",
@@ -378,7 +379,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               }}
             >
               <span>Import</span>
-              <span aria-hidden style={{ fontSize: 11.5 }}>▾</span>
+              <span aria-hidden style={{ fontSize: fs.meta }}>▾</span>
             </button>
           </div>
           {tabsRow}
@@ -417,7 +418,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 color: "var(--ink)",
                 padding: "10px 14px",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 14,
+                fontSize: fs.body,
                 fontWeight: 500,
                 letterSpacing: -0.2,
                 display: "flex",
@@ -479,8 +480,8 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                     >
                       <span style={{ width: 16, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
                       <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                        <span style={{ fontSize: 14, fontWeight: 500 }}>{label}</span>
-                        <span style={{ fontSize: 12, color: "var(--muted)", marginTop: 1 }}>{desc}</span>
+                        <span style={{ fontSize: fs.body, fontWeight: 500 }}>{label}</span>
+                        <span style={{ fontSize: fs.meta, color: "var(--muted)", marginTop: 1 }}>{desc}</span>
                       </span>
                     </button>
                   ))}
@@ -521,7 +522,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                   borderRadius: 8,
                   cursor: "pointer",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   fontWeight: 500,
                 }}
               >
@@ -547,7 +548,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             borderRadius: 8,
             cursor: "pointer",
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: fs.meta,
             fontWeight: 500,
             display: "inline-flex",
             alignItems: "center",
@@ -571,7 +572,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               borderRadius: 8,
               cursor: "pointer",
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               fontWeight: 500,
               display: "inline-flex",
               alignItems: "center",
@@ -592,7 +593,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               borderRadius: 8,
               cursor: "pointer",
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               fontWeight: 500,
               display: "inline-flex",
               alignItems: "center",
@@ -614,7 +615,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 borderRadius: 8,
                 cursor: "pointer",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 fontWeight: 500,
                 display: "inline-flex",
                 alignItems: "center",
@@ -638,7 +639,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             borderRadius: 8,
             cursor: "pointer",
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: fs.meta,
             fontWeight: 500,
             display: "inline-flex",
             alignItems: "center",
@@ -685,14 +686,14 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           <div data-testid="date-tbd-rail" style={{ padding: isMobile ? "12px 16px 0" : "14px var(--page-pad-x) 0", display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--muted)",
             }}>
               Date TBD &middot; {dateTbdShows.length}
             </div>
             <div style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--faint)",
               lineHeight: 1.5,
             }}>
@@ -716,7 +717,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         <div style={{ padding: isMobile ? "14px 16px 6px" : "16px var(--page-pad-x) 6px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 13,
+            fontSize: fs.body,
             color: "var(--muted)",
           }}>
             {isUpcoming ? `${ticketedCount} ticketed · ${watchingCount} watching` : null}
@@ -726,7 +727,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             alignItems: "center",
             gap: 6,
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 13,
+            fontSize: fs.body,
             color: "var(--muted)",
           }}>
             Sort
@@ -739,7 +740,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               }}
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: fs.body,
                 color: "var(--ink)",
                 background: "transparent",
                 border: "1px solid var(--rule-strong)",
@@ -890,7 +891,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           >
             <div style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--muted)",
               marginBottom: 4,
               padding: "0 2px",
@@ -923,10 +924,10 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               >
                 <span style={{ width: 18, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
                 <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: -0.2 }}>{label}</span>
+                  <span style={{ fontSize: fs.body, fontWeight: 600, letterSpacing: -0.2 }}>{label}</span>
                   <span style={{
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
+                    fontSize: fs.meta,
                     color: "var(--muted)",
                     marginTop: 2,
                   }}>{desc}</span>
@@ -945,7 +946,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 color: "var(--muted)",
                 cursor: "pointer",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
               }}
             >
               Cancel
