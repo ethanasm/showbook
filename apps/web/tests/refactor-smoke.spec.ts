@@ -57,7 +57,7 @@ test.describe('refactor smoke', () => {
 
   test('logbook (shows list)', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await snap(page, '/logbook', 'logbook');
+    await snap(page, '/shows?view=past', 'logbook');
   });
 
   test('artists list', async ({ page }) => {

@@ -49,8 +49,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const counts: Partial<Record<string, number>> = {};
   if (showsCountsQuery.data !== undefined) {
-    counts.upcoming = showsCountsQuery.data.upcoming;
-    counts.logbook = showsCountsQuery.data.logbook;
+    // One Shows item, one number: what's coming up. Past shows are
+    // history, not something to act on.
+    counts.shows = showsCountsQuery.data.upcoming;
   }
   if (performersCountQuery.data !== undefined) counts.artists = performersCountQuery.data;
   if (venuesCountQuery.data !== undefined) counts.venues = venuesCountQuery.data;

@@ -68,6 +68,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // Upcoming and Logbook merged into one Shows screen (2026-12). The old
+  // URLs stay alive for bookmarks, emails and the Get Started links; the
+  // incoming query string (`?import=`, `?gmail=`) is carried across.
+  async redirects() {
+    return [
+      { source: "/upcoming", destination: "/shows?view=upcoming", permanent: true },
+      { source: "/logbook", destination: "/shows?view=past", permanent: true },
+    ];
+  },
   experimental: {
     staleTimes: {
       dynamic: 30,

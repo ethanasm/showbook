@@ -89,6 +89,12 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
     setCurrentPage(0);
   }, []);
 
+  // Explicit sort from the Shows list's Sort menu.
+  const chooseSort = useCallback((next: SortConfig) => {
+    setSort(next);
+    setCurrentPage(0);
+  }, []);
+
   // Reset page when filters change
   const prevFiltersRef = useRef({ selectedYear, selectedKind: selectedKind ?? "", searchQuery });
   useEffect(() => {
@@ -215,7 +221,7 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
     selectedKind, setSelectedKind,
     upcomingFilter, setUpcomingFilter,
     searchQuery, setSearchQuery,
-    sort, toggleSort,
+    sort, toggleSort, setSort: chooseSort,
     currentPage, setCurrentPage,
     // calendar
     calView, setCalView,

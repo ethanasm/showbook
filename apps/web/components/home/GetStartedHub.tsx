@@ -62,7 +62,7 @@ export function GetStartedHub({
       shortTitle: "Gmail",
       subtitle: "Backfill past shows from your ticket receipts.",
       primary: true,
-      href: "/logbook?import=gmail",
+      href: "/shows?view=past&import=gmail",
     },
     {
       id: "setlistfm",
@@ -71,7 +71,7 @@ export function GetStartedHub({
       shortTitle: "setlist.fm",
       subtitle: "Pull every concert you've marked attended (with setlists).",
       primary: true,
-      href: "/logbook?import=setlistfm",
+      href: "/shows?view=past&import=setlistfm",
     },
     {
       id: "spotify",

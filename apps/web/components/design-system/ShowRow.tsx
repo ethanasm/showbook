@@ -37,6 +37,13 @@ interface ShowRowProps {
   onClick?: () => void;
   /** Suppress the decorative chevron on the right side of the row. */
   hideChevron?: boolean;
+  /**
+   * Lean layout for the Shows list: Date · Show · Venue · State. Drops the
+   * Kind, Seat and Paid cells (seat and price live on the show page) and
+   * colours the left bar by kind for every state, so kind still reads at a
+   * glance. Watching shows keep the dashed bar.
+   */
+  lean?: boolean;
 }
 
 export function ShowRow({
@@ -46,6 +53,7 @@ export function ShowRow({
   onExpandToggle,
   onClick,
   hideChevron,
+  lean,
 }: ShowRowProps) {
   const router = useRouter();
 
@@ -58,7 +66,7 @@ export function ShowRow({
         : "show-row__bar show-row__bar--watching";
 
   const barStyle: React.CSSProperties =
-    show.state === "past"
+    show.state === "past" || lean
       ? { borderColor: `var(--kind-${show.kind})` }
       : {};
 
@@ -72,9 +80,13 @@ export function ShowRow({
       : "show-row__paid show-row__paid--empty";
 
   /* ── row class ── */
-  const rowClass = selected
-    ? "show-row show-row--selected"
-    : "show-row";
+  const rowClass = [
+    "show-row",
+    selected ? "show-row--selected" : "",
+    lean ? "show-row--lean" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   function handleRowActivate() {
     if (show.showId) {
@@ -127,6 +139,7 @@ export function ShowRow({
       </div>
 
       {/* 4. Kind icon + label */}
+      {!lean && (
       <div className="show-row__kind">
         <span
           aria-hidden="true"
@@ -136,6 +149,7 @@ export function ShowRow({
           {KIND_LABELS[show.kind]}
         </span>
       </div>
+      )}
 
       {/* 5. Headliner + support */}
       <div className="show-row__headliner-cell">
@@ -202,15 +216,19 @@ export function ShowRow({
         )}
       </div>
 
-      {/* 7. Seat */}
-      <div className="show-row__seat">
-        {show.seat ?? "—"}
-      </div>
+      {!lean && (
+        <>
+          {/* 7. Seat */}
+          <div className="show-row__seat">
+            {show.seat ?? "—"}
+          </div>
 
-      {/* 8. Paid */}
-      <div className={paidClass}>
-        {paidDisplay}
-      </div>
+          {/* 8. Paid */}
+          <div className={paidClass}>
+            {paidDisplay}
+          </div>
+        </>
+      )}
 
       {/* 9. State + chevron */}
       <div className="show-row__state">

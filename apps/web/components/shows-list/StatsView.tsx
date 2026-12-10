@@ -1,5 +1,6 @@
 "use client";
 
+import { fs } from "@/lib/type-scale";
 import { Square } from "lucide-react";
 import type { ShowKind } from "@/components/design-system";
 import { KIND_ICONS, KIND_LABELS } from "@/lib/kind-icons";
@@ -186,7 +187,7 @@ export function StatsView({
         <div
           style={{
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: fs.meta,
             color: "var(--muted)",
           }}
         >
@@ -221,7 +222,7 @@ export function StatsView({
                   background: active ? "var(--ink)" : "transparent",
                   color: active ? "var(--bg)" : "var(--ink)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   fontWeight: active ? 500 : 400,
                   cursor: "pointer",
                   flex: isMobile ? 1 : "0 0 auto",
@@ -283,7 +284,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: isMobile ? 10 : 11,
+                fontSize: fs.meta,
                 color: "var(--ink)",
                 marginTop: isMobile ? 6 : 10,
                 fontWeight: 500,
@@ -295,7 +296,7 @@ export function StatsView({
               <div
                 style={{
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   color: "var(--faint)",
                   marginTop: 3,
                   whiteSpace: "nowrap",
@@ -332,7 +333,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--ink)",
                 fontWeight: 500,
               }}
@@ -342,7 +343,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
                 marginTop: 4,
               }}
@@ -355,7 +356,7 @@ export function StatsView({
               display: "flex",
               gap: 16,
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--muted)",
             }}
           >
@@ -422,7 +423,7 @@ export function StatsView({
                       left: "50%",
                       transform: "translateX(-50%)",
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: "var(--kind-concert)",
                       whiteSpace: "nowrap",
                       fontWeight: 500,
@@ -486,7 +487,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--ink)",
                 fontWeight: 500,
               }}
@@ -496,7 +497,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -526,7 +527,7 @@ export function StatsView({
                     <div
                       style={{
                         fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: 14,
+                        fontSize: fs.body,
                         fontWeight: 500,
                         color: "var(--ink)",
                         letterSpacing: -0.1,
@@ -542,7 +543,7 @@ export function StatsView({
                     <div
                       style={{
                         fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: 11.5,
+                        fontSize: fs.meta,
                         color: "var(--ink)",
                         fontWeight: 500,
                         flexShrink: 0,
@@ -578,7 +579,7 @@ export function StatsView({
                 <div
                   style={{
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 14,
+                    fontSize: fs.body,
                     color: "var(--ink)",
                     letterSpacing: -0.1,
                     whiteSpace: "nowrap",
@@ -606,7 +607,7 @@ export function StatsView({
                 <div
                   style={{
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
+                    fontSize: fs.meta,
                     color: "var(--ink)",
                     textAlign: "right",
                     fontWeight: 500,
@@ -621,7 +622,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -648,7 +649,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--ink)",
                 fontWeight: 500,
               }}
@@ -658,7 +659,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -689,7 +690,7 @@ export function StatsView({
                       <div
                         style={{
                           fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 14,
+                          fontSize: fs.body,
                           fontWeight: 500,
                           color: "var(--ink)",
                           letterSpacing: -0.1,
@@ -704,7 +705,7 @@ export function StatsView({
                         <div
                           style={{
                             fontFamily: "var(--font-geist-sans), sans-serif",
-                            fontSize: 11.5,
+                            fontSize: fs.meta,
                             color: "var(--muted)",
                             marginTop: 1,
                             whiteSpace: "nowrap",
@@ -719,7 +720,7 @@ export function StatsView({
                     <div
                       style={{
                         fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: 11.5,
+                        fontSize: fs.meta,
                         color: "var(--ink)",
                         fontWeight: 500,
                         flexShrink: 0,
@@ -756,7 +757,7 @@ export function StatsView({
                   <div
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 14,
+                      fontSize: fs.body,
                       color: "var(--ink)",
                       letterSpacing: -0.1,
                       whiteSpace: "nowrap",
@@ -769,7 +770,7 @@ export function StatsView({
                   <div
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: "var(--muted)",
                       marginTop: 2,
                     }}
@@ -794,7 +795,7 @@ export function StatsView({
                 <div
                   style={{
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
+                    fontSize: fs.meta,
                     color: "var(--ink)",
                     textAlign: "right",
                     fontWeight: 500,
@@ -809,7 +810,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -836,7 +837,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--ink)",
                 fontWeight: 500,
               }}
@@ -846,7 +847,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -878,7 +879,7 @@ export function StatsView({
                       alignItems: "center",
                       gap: 7,
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: `var(--kind-${kind})`,
                       fontWeight: 500,
                     }}
@@ -889,7 +890,7 @@ export function StatsView({
                   <span
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: "var(--ink)",
                       fontWeight: 500,
                     }}
@@ -913,7 +914,7 @@ export function StatsView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -934,7 +935,7 @@ export function StatsView({
         <div
           style={{
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: fs.meta,
             color: "var(--ink)",
             fontWeight: 500,
             marginBottom: 14,
@@ -1010,7 +1011,7 @@ export function StatsView({
               <div
                 style={{
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   color: "var(--faint)",
                 }}
               >
@@ -1019,7 +1020,7 @@ export function StatsView({
               <div
                 style={{
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: isMobile ? 22 : 26,
+                  fontSize: isMobile ? fs.section : fs.page,
                   fontWeight: 500,
                   color: "var(--ink)",
                   letterSpacing: -0.7,
@@ -1035,7 +1036,7 @@ export function StatsView({
               <div
                 style={{
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   color: "var(--muted)",
                   marginTop: 4,
                   whiteSpace: "nowrap",

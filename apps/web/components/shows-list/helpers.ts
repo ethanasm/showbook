@@ -32,6 +32,15 @@ export type StatsTimeframe = "year" | "5years" | "all";
 
 export type ShowsListMode = "upcoming" | "logbook";
 
+/** The `?view=` value on /shows. "past" is the URL word for the
+ * `logbook` list mode. */
+export type ShowsView = "upcoming" | "past";
+
+export function parseShowsView(raw: string | string[] | undefined): ShowsView | null {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  return v === "upcoming" || v === "past" ? v : null;
+}
+
 export interface ShowData {
   id: string;
   kind: ShowKind;
@@ -121,21 +130,19 @@ export const SHOW_LIST_GRID_TEMPLATE =
 
 export const MODE_LABELS: Record<
   ShowsListMode,
-  { eyebrow: string; title: string; emptyTitle: string; emptyBody: string }
+  { title: string; emptyTitle: string; emptyBody: string }
 > = {
   upcoming: {
-    eyebrow: "Plans on the horizon",
     title: "Upcoming",
     emptyTitle: "Nothing on the horizon",
     emptyBody:
       "Add a show or browse Discover for upcoming events from venues and artists you follow.",
   },
   logbook: {
-    eyebrow: "Your live-show log",
-    title: "Logbook",
+    title: "Past",
     emptyTitle: "Your history starts here",
     emptyBody:
-      "Once your first show happens it'll move into your logbook automatically. Or import receipts from Gmail to backfill past shows.",
+      "Once your first show happens it'll move here automatically. Or import receipts from Gmail to backfill past shows.",
   },
 };
 
