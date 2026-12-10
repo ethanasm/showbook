@@ -194,9 +194,21 @@ jobs:
           adb devices | tail -n +2 | awk 'NF' || echo "  none"
           echo "::endgroup::"
 
+      # Own pnpm install dir and package store. The sibling
+      # vacation-price-tracker runner on this box runs the same action
+      # as the same user, and its default dest (~/setup-pnpm) is also
+      # where pnpm keeps its package store when PNPM_HOME points there.
+      # Sharing it meant the other repo's setup could replace pnpm and
+      # empty the store mid-job: run 48482159613 died in `pnpm install`
+      # with ENOENT under ~/setup-pnpm/.../store, and every install
+      # re-downloaded ~1300 packages ("reused 1, downloaded 1318").
+      # Run 48487768565 then failed in a native build of a package
+      # linked from that store ("build.ninja still dirty"). The store
+      # dir lives outside dest so it also survives our own reinstalls.
       - uses: pnpm/action-setup@v6
         with:
           version: 10.33.4
+          dest: ~/setup-pnpm-showbook
 
       # No `cache: pnpm` here — same reasoning as the Gradle/AVD
       # actions/cache removal below. On this persistent self-hosted
@@ -213,7 +225,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --store-dir "$HOME/.local/share/pnpm-store-showbook"
 
       # ── No actions/cache for Gradle / AVD on self-hosted runner ────
       #
