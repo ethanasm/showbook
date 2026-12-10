@@ -1,5 +1,6 @@
 "use client";
 
+import { fs } from "@/lib/type-scale";
 import type React from "react";
 import { getHeadliner } from "@/lib/show-accessors";
 import {
@@ -166,7 +167,7 @@ export function CalendarView({
         style={{
           padding: "7px 12px",
           fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 13,
+          fontSize: fs.body,
           color: atMin ? "var(--faint)" : "var(--ink)",
           cursor: atMin ? "not-allowed" : "pointer",
           border: "none",
@@ -182,7 +183,7 @@ export function CalendarView({
       <button onClick={goToday} style={{
         padding: "7px 14px",
         fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 13,
+        fontSize: fs.body,
         color: "var(--ink)",
         cursor: "pointer",
         border: "none",
@@ -198,7 +199,7 @@ export function CalendarView({
         style={{
           padding: "7px 12px",
           fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 13,
+          fontSize: fs.body,
           color: atMax ? "var(--faint)" : "var(--ink)",
           cursor: atMax ? "not-allowed" : "pointer",
           border: "none",
@@ -225,7 +226,7 @@ export function CalendarView({
             style={{
               padding: "7px 14px",
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               border: "none",
               borderRight: i < arr.length - 1 ? "1px solid var(--rule-strong)" : "none",
               background: active ? "var(--ink)" : "transparent",
@@ -340,7 +341,7 @@ export function CalendarView({
           <div
             style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 30,
+              fontSize: fs.page,
               fontWeight: 600,
               color: "var(--ink)",
               letterSpacing: -0.9,
@@ -352,7 +353,7 @@ export function CalendarView({
           <div
             style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--muted)",
             }}
           >
@@ -388,7 +389,7 @@ export function CalendarView({
                 style={{
                   padding: "9px 10px",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   color: "var(--faint)",
                 }}
               >
@@ -429,7 +430,7 @@ export function CalendarView({
                         <div
                           style={{
                             fontFamily: "var(--font-geist-sans), sans-serif",
-                            fontSize: 11.5,
+                            fontSize: fs.meta,
                             color: todayCell
                               ? "var(--ink)"
                               : d
@@ -448,7 +449,7 @@ export function CalendarView({
                             key={s.id}
                             style={{
                               fontFamily: "var(--font-geist-sans), sans-serif",
-                              fontSize: 11.5,
+                              fontSize: fs.meta,
                               color: "var(--ink)",
                               padding: "3px 6px",
                               background:
@@ -497,7 +498,7 @@ export function CalendarView({
                           display: "flex",
                           alignItems: "center",
                           fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
+                          fontSize: fs.meta,
                           color: "var(--ink)",
                           whiteSpace: "nowrap",
                           overflow: "hidden",
@@ -520,7 +521,7 @@ export function CalendarView({
           <div
             style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--ink)",
               fontWeight: 500,
             }}
@@ -552,7 +553,7 @@ export function CalendarView({
                   <div
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 15,
+                      fontSize: fs.row,
                       fontWeight: 500,
                       color: stateTag === "past" ? "var(--muted)" : "var(--ink)",
                       letterSpacing: -0.3,
@@ -565,7 +566,7 @@ export function CalendarView({
                   <div
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: "var(--faint)",
                       marginTop: 3,
                     }}
@@ -577,7 +578,7 @@ export function CalendarView({
                   <div
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 13,
+                      fontSize: fs.body,
                       fontWeight: 500,
                       color: stateTag === "past" ? "var(--muted)" : "var(--ink)",
                       whiteSpace: "nowrap",
@@ -590,7 +591,7 @@ export function CalendarView({
                   <div
                     style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: "var(--muted)",
                       marginTop: 2,
                       whiteSpace: "nowrap",
@@ -604,7 +605,7 @@ export function CalendarView({
                 <div
                   style={{
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
+                    fontSize: fs.meta,
                     color:
                       stateTag === "past"
                         ? "var(--faint)"
@@ -623,7 +624,7 @@ export function CalendarView({
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--faint)",
               }}
             >
@@ -756,7 +757,7 @@ function YearView({
         <div
           style={{
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: fs.meta,
             color: "var(--ink)",
             fontWeight: 500,
             marginBottom: 4,
@@ -901,7 +902,7 @@ function YearView({
         <div
           style={{
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 30,
+            fontSize: fs.page,
             fontWeight: 600,
             color: "var(--ink)",
             letterSpacing: -0.9,
@@ -925,7 +926,7 @@ function YearView({
                 color: atMinYear ? "var(--faint)" : "var(--ink)",
                 cursor: atMinYear ? "not-allowed" : "pointer",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 opacity: atMinYear ? 0.4 : 1,
               }}
             >
@@ -944,7 +945,7 @@ function YearView({
                 color: atMaxYear ? "var(--faint)" : "var(--ink)",
                 cursor: atMaxYear ? "not-allowed" : "pointer",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 opacity: atMaxYear ? 0.4 : 1,
               }}
             >
