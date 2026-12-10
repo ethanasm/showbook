@@ -15,8 +15,8 @@ import { loginAndSeedAsWorker } from './helpers/auth';
 //     headliner cell at ~40 px — short names like "Bon Iver" rendered as
 //     "Bon…".
 //
-// Both assertions exercise the seeded feed (e2e-w<idx>@showbook.dev,
-// followed-venues view, ~3 announcements).
+// Both assertions exercise the seeded feed (e2e-w<idx>@showbook.dev, the
+// default "All" view).
 
 test.describe('Discover kind alignment + headliner width', () => {
   test.beforeEach(async ({ page }) => {

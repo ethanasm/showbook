@@ -1,74 +1,145 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
-async function loginAndSeed(page: Page) {
-  await loginAndSeedAsWorker(page);
+// The one-feed Discover page: filter chips over a single list, a reason chip
+// and "New" marker per row, and follow management in the Following panel.
+//
+// Seed (worker user): follows Madison Square Garden, Brooklyn Steel, The
+// Beacon Theatre and Radio City; regions New York + Brooklyn; no artists.
+// Irving Plaza / Comedy Cellar announcements are nearby-but-not-followed, so
+// they reach the feed through the regions. The digest snapshot holds the
+// first six followed-venue announcements by date.
+
+async function openDiscover(page: Page, path = '/discover') {
+  await page.goto(path);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.discover-row').first()).toBeVisible({ timeout: 15_000 });
 }
 
-test.describe('Discover improvements', () => {
-  // Discover-rail features (right-click venue, Follow another artist, region
-  // headers) live in the desktop rail (.discover-rail). On <768px the rail is
-  // hidden and replaced with .discover-chips, which does not expose these
-  // affordances. Skip on mobile.
-  test.skip(({ viewport }) => (viewport?.width ?? 1440) < 768);
+async function openFollowingPanel(page: Page) {
+  await page.getByRole('button', { name: /^Following/ }).click();
+  const panel = page.getByTestId('discover-following-panel');
+  await expect(panel).toBeVisible();
+  return panel;
+}
 
+test.describe('Discover one feed', () => {
   test.beforeEach(async ({ page }) => {
-    await loginAndSeed(page);
+    await loginAndSeedAsWorker(page);
   });
 
-  test('right-click followed venue in rail shows Unfollow context menu and removes it', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    // Wait for the rail to have venue items (beyond the "All followed" item)
-    const railItems = page.locator('.discover-rail__item').filter({ hasNot: page.locator(':has-text("All followed")') });
-    const count = await railItems.count();
-    if (count === 0) {
-      // No followed venues with announcements — skip gracefully
-      test.skip();
-      return;
+  test('shows filter chips, no tabs, and daily-digest copy', async ({ page }) => {
+    await openDiscover(page);
+    for (const name of ['All', 'New', 'Venues', 'Artists', 'Near you']) {
+      await expect(page.getByTestId(`discover-filter-${name === 'Near you' ? 'near-you' : name.toLowerCase()}`)).toBeVisible();
     }
-
-    const firstItem = railItems.first();
-    const venueName = await firstItem.locator('.discover-rail__item-name').textContent();
-
-    // Right-click to open context menu
-    await firstItem.click({ button: 'right' });
-    const unfollowBtn = page.locator('button', { hasText: 'Unfollow' }).first();
-    await expect(unfollowBtn).toBeVisible({ timeout: 3000 });
-
-    // Click unfollow
-    await unfollowBtn.click();
-
-    // Verify the venue is removed from the rail
-    await expect(page.locator('.discover-rail__item-name', { hasText: venueName! })).not.toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('discover-filter-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/daily digest · 08:00 ET/).first()).toBeVisible();
+    await expect(page.getByText(/weekly Monday digest/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Followed venues/i })).toHaveCount(0);
   });
 
-  test('"Follow another artist" affordance appears on Artists tab', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: /Followed artists/i }).click();
-    await page.waitForTimeout(300);
-
-    // The "Follow another artist" button should be visible in the rail
-    await expect(page.getByRole('button', { name: /Follow another artist/i })).toBeVisible();
+  test('All mixes followed-venue and nearby rows, each with a reason chip', async ({ page }) => {
+    await openDiscover(page);
+    const rows = page.locator('.discover-row');
+    await expect(rows.filter({ hasText: 'Bon Iver' })).toContainText('Venue you follow');
+    // Mitski plays Irving Plaza: not followed, inside the New York region.
+    await expect(rows.filter({ hasText: 'Mitski' })).toContainText('Near you');
+    // The venue is on the row now that per-venue sections are gone.
+    await expect(
+      rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue-cell a'),
+    ).toHaveAttribute('href', /^\/venues\//);
+    await expect(page.locator('.discover-venue-group')).toHaveCount(0);
   });
 
-  test('"Follow another artist" search box opens on click', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: /Followed artists/i }).click();
-    await page.waitForTimeout(300);
-
-    await page.getByRole('button', { name: /Follow another artist/i }).click();
-
-    // Search input should appear
-    await expect(page.locator('input[placeholder*="Search artists"]')).toBeVisible({ timeout: 3000 });
+  test('rows are sorted soonest first', async ({ page }) => {
+    await openDiscover(page);
+    const order = await page.locator('.discover-row__headliner').allInnerTexts();
+    const idx = (name: string) => order.findIndex((t) => t.includes(name));
+    // Seed offsets: Alvvays +7, Sam Morril +10, Meghan +14, Bon Iver +18.
+    expect(idx('Alvvays')).toBeLessThan(idx('Sam Morril'));
+    expect(idx('Sam Morril')).toBeLessThan(idx('Meghan Trainor'));
+    expect(idx('Meghan Trainor')).toBeLessThan(idx('Bon Iver'));
   });
 
-  test('"Follow another artist" search calls mocked discover.searchArtists', async ({ page }) => {
-    // Mock the tRPC endpoint for searchArtists
+  test('filter chips narrow the feed and keep ?tab= in step', async ({ page }) => {
+    await openDiscover(page);
+    const reasons = page.locator('.discover-row [data-testid="discover-row-reason"]');
+
+    await page.getByTestId('discover-filter-near-you').click();
+    await expect(page).toHaveURL(/[?&]tab=near-you/);
+    await expect(page.locator('.discover-row', { hasText: 'Mitski' })).toBeVisible();
+    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toHaveCount(0);
+    for (const text of await reasons.allInnerTexts()) expect(text).toContain('Near you');
+
+    await page.getByTestId('discover-filter-venues').click();
+    await expect(page).toHaveURL(/[?&]tab=venues/);
+    await expect(page.locator('.discover-row', { hasText: 'Mitski' })).toHaveCount(0);
+    for (const text of await reasons.allInnerTexts()) expect(text).toContain('Venue you follow');
+
+    await page.getByTestId('discover-filter-new').click();
+    const rowCount = await page.locator('.discover-row').count();
+    expect(rowCount).toBeGreaterThan(0);
+    await expect(page.locator('.discover-row [data-testid="discover-row-new"]')).toHaveCount(rowCount);
+
+    await page.getByTestId('discover-filter-all').click();
+    await expect(page).not.toHaveURL(/[?&]tab=/);
+  });
+
+  test('old ?tab= links land on the matching chip', async ({ page }) => {
+    for (const [tab, chip] of [
+      ['digest', 'new'],
+      ['regions', 'near-you'],
+      ['venues', 'venues'],
+    ] as const) {
+      await page.goto(`/discover?tab=${tab}`);
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByTestId(`discover-filter-${chip}`)).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+
+  test('search still filters the feed', async ({ page }) => {
+    await openDiscover(page);
+    await page.getByTestId('discover-search-input').fill('Mitski');
+    await expect(page.locator('.discover-row')).toHaveCount(1);
+    await page.getByTestId('discover-search-input').fill('zzzz-no-such-show');
+    await expect(page.getByText(/No announcements match/)).toBeVisible();
+  });
+
+  test('Following panel lists venues, artists and regions with limits', async ({ page }) => {
+    await openDiscover(page);
+    const panel = await openFollowingPanel(page);
+    const venues = panel.getByTestId('following-venues');
+    await expect(venues).toContainText('Madison Square Garden');
+    await expect(venues).toContainText(/4 \/ \d+ venues/);
+    await expect(venues.getByRole('button', { name: /Follow another venue/i })).toBeVisible();
+    await expect(panel.getByTestId('following-artists').getByRole('button', { name: /Follow another artist/i })).toBeVisible();
+    const regions = panel.getByTestId('following-regions');
+    await expect(regions).toContainText('New York');
+    await expect(regions).toContainText('30 mi radius');
+
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  });
+
+  test('unfollowing a venue from the panel removes it and its rows', async ({ page }) => {
+    await openDiscover(page);
+    const panel = await openFollowingPanel(page);
+    await panel.getByRole('button', { name: 'Unfollow Madison Square Garden' }).click();
+    await expect(panel.getByTestId('following-venues')).not.toContainText('Madison Square Garden', { timeout: 5000 });
+    await page.getByRole('button', { name: 'Close Following' }).click();
+    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toContainText('Near you', { timeout: 10_000 });
+  });
+
+  test('regions in the panel can be unfollowed', async ({ page }) => {
+    await openDiscover(page);
+    const panel = await openFollowingPanel(page);
+    const regions = panel.getByTestId('following-regions');
+    await regions.getByRole('button', { name: 'Unfollow region Brooklyn' }).click();
+    await expect(regions).not.toContainText('Brooklyn', { timeout: 5000 });
+  });
+
+  test('"Follow another artist" search in the panel calls discover.searchArtists', async ({ page }) => {
     await page.route('**/api/trpc/discover.searchArtists**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -87,182 +158,12 @@ test.describe('Discover improvements', () => {
       });
     });
 
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: /Followed artists/i }).click();
-    await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /Follow another artist/i }).click();
-
-    const searchInput = page.locator('input[placeholder*="Search artists"]');
+    await openDiscover(page);
+    const panel = await openFollowingPanel(page);
+    await panel.getByRole('button', { name: /Follow another artist/i }).click();
+    const searchInput = panel.locator('input[placeholder*="Search artists"]');
     await expect(searchInput).toBeVisible();
     await searchInput.fill('Radio');
-
-    // Wait for results (debounced 350ms)
-    await page.waitForTimeout(600);
-
-    // Should show the mocked result
-    await expect(page.locator('text=Radiohead')).toBeVisible({ timeout: 5000 });
-  });
-
-  test('followed venue and artist feed sections collapse and expand', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    for (const tabName of [/Followed venues/i, /Followed artists/i]) {
-      await page.getByRole('button', { name: tabName }).click();
-      await page.waitForLoadState('networkidle');
-
-      const groupsWithRows = page.locator('.discover-venue-group').filter({
-        has: page.locator('.discover-row'),
-      });
-      // The query data settles a short moment after networkidle returns
-      // — poll until the feed renders rows or we've waited long enough.
-      let count = 0;
-      for (let i = 0; i < 20; i++) {
-        count = await groupsWithRows.count();
-        if (count > 0) break;
-        await page.waitForTimeout(150);
-      }
-      if (count === 0) {
-        // No followed venues/artists with announcements in this seed —
-        // skip this iteration but continue with the next tab.
-        continue;
-      }
-
-      // Lock onto the first matching group's toggle by its aria-controls
-      // ID — the `groupsWithRows` filter is dynamic (`has: .discover-row`)
-      // and re-evaluates after the toggle collapses the group, so a bare
-      // `.first()` would silently jump to the next group on the second
-      // assertion.
-      const initialToggle = groupsWithRows
-        .first()
-        .locator('.discover-venue-group__toggle')
-        .first();
-      const ariaControls = await initialToggle.getAttribute('aria-controls');
-      const toggle = page.locator(`button[aria-controls="${ariaControls}"]`);
-      const groupContent = page.locator(`#${ariaControls}`);
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
-      await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await expect(groupContent.locator('.discover-row')).toHaveCount(0);
-
-      await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect.poll(() => groupContent.locator('.discover-row').count()).toBeGreaterThan(0);
-    }
-  });
-
-  test('Followed regions tab shows items grouped under region headers when regions exist', async ({ page }) => {
-    // Add a region via the seed to ensure we have nearby data
-    // The seed adds a NYC region, so just check the Followed regions tab
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: /Followed regions/i }).click();
-    await page.waitForLoadState('networkidle');
-
-    // If we have regions and announcements, region headers should appear
-    // They have class discover-venue-group__header--region or contain ▼/▶ toggle
-    const body = await page.locator('body').textContent();
-    if (body?.includes('Follow a region')) {
-      // No regions configured — that's fine, test passes
-      return;
-    }
-
-    // If there are items, they should be grouped under region headers with collapsible toggle
-    const regionHeaders = page.locator('.discover-venue-group__header--region');
-    const count = await regionHeaders.count();
-    if (count > 0) {
-      // Region header should show radiusMiles and upcoming count
-      await expect(regionHeaders.first()).toContainText(/mi/);
-      await expect(regionHeaders.first()).toContainText(/upcoming/);
-    }
-  });
-
-  test('right-click region header on Followed regions tab shows Unfollow region option', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: /Followed regions/i }).click();
-    await page.waitForLoadState('networkidle');
-
-    const regionHeaders = page.locator('.discover-venue-group__header--region');
-    const count = await regionHeaders.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-
-    await regionHeaders.first().click({ button: 'right' });
-
-    const unfollowBtn = page.locator('button', { hasText: 'Unfollow region' }).first();
-    await expect(unfollowBtn).toBeVisible({ timeout: 3000 });
-  });
-
-  test('Followed regions rail groups venues under region section headers', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: /Followed regions/i }).click();
-    await page.waitForLoadState('networkidle');
-
-    // Seed has two regions (New York, Brooklyn). With non-followed nearby
-    // venues seeded (Irving Plaza, Comedy Cellar), the rail should render
-    // a section header for each region (even if some have zero venues).
-    const sectionHeaders = page.locator('.discover-rail__section-header');
-    const count = await sectionHeaders.count();
-    expect(count).toBeGreaterThanOrEqual(1);
-
-    // Each section header should display a region name and the radius.
-    await expect(sectionHeaders.first()).toContainText(/mi/i);
-
-    // The rail should still have the "All regions" aggregate item at top.
-    await expect(page.locator('.discover-rail__item', { hasText: /All regions/i }).first()).toBeVisible();
-  });
-
-  test('Followed regions table shows both Venue and Headliner column headers', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: /Followed regions/i }).click();
-    await page.waitForLoadState('networkidle');
-
-    // The Followed regions tab uses the --region column-header layout, which renders
-    // a Venue column in addition to Headliner.
-    const headers = page.locator('.discover-col-headers--region');
-    const count = await headers.count();
-    if (count === 0) {
-      // No region groups visible (possible if no items + no active regions);
-      // tolerated by other tests, skip here.
-      test.skip();
-      return;
-    }
-    await expect(headers.first()).toContainText(/Venue/i);
-    await expect(headers.first()).toContainText(/Headliner/i);
-
-    // Sanity: the Followed venues tab should NOT have the --region variant.
-    await page.getByRole('button', { name: /Followed venues/i }).click();
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('.discover-col-headers--region')).toHaveCount(0);
-  });
-
-  test('Followed regions row uses the --region grid (extra venue cell)', async ({ page }) => {
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: /Followed regions/i }).click();
-    await page.waitForLoadState('networkidle');
-
-    const regionRows = page.locator('.discover-row.discover-row--region');
-    const count = await regionRows.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-
-    // The venue cell should contain a link to /venues/...
-    const firstVenueLink = regionRows.first().locator('.discover-row__venue-cell a').first();
-    await expect(firstVenueLink).toHaveAttribute('href', /^\/venues\//);
+    await expect(panel.getByText('Radiohead')).toBeVisible({ timeout: 5000 });
   });
 });

@@ -8,36 +8,36 @@ import { isNonWatchableKind } from "@showbook/shared";
 import {
   type Announcement,
   ON_SALE_STATUS_LABELS,
-  REASON_LABELS,
   formatOnSaleDate,
   formatRunRange,
   formatShowDateShort,
   isRun,
 } from "./types";
+import { FEED_REASON_LABELS, type FeedReason } from "./feed";
 import { WatchButton } from "./WatchButton";
 
 /**
- * Single announcement row inside the Discover feed. Layout shifts
- * slightly per `groupBy`:
- *   - `venue` and `artist` show headliner + support
- *   - `region` adds a venue cell between Kind and Headliner
- *   - `artist` swaps the headliner cell for the venue (since the
- *     group header already states the artist).
- * Multi-night runs collapse the date column into a range with a
- * `<count> dates` sub-label.
+ * One row of the Discover feed: date, kind, headliner (+ support), venue,
+ * why it's in the feed, on-sale date, status, and the Watch / Calendar /
+ * Tickets actions. Multi-night runs collapse the date column into a range
+ * with a `<count> dates` sub-label.
+ *
+ * `reasons` arrive in display order (venue, artist, region). The chip shows
+ * the first; the full list is in its tooltip when there is more than one.
+ * `isNew` marks rows that are in today's digest snapshot.
  */
 export function AnnouncementRow({
   announcement,
+  reasons,
+  isNew,
   isWatching,
   onToggleWatch,
-  showReason,
-  groupBy,
 }: {
   announcement: Announcement;
+  reasons: FeedReason[];
+  isNew: boolean;
   isWatching: boolean;
   onToggleWatch: (id: string, watching: boolean) => void;
-  showReason: boolean;
-  groupBy: "venue" | "artist" | "region";
 }) {
   const date = formatShowDateShort(announcement.showDate);
   const isOnSale =
@@ -51,14 +51,16 @@ export function AnnouncementRow({
       ? formatRunRange(announcement.runStartDate, announcement.runEndDate)
       : null;
   const performanceCount = announcement.performanceDates?.length ?? 0;
-  const reasonText =
-    announcement.reason && REASON_LABELS[announcement.reason]
-      ? REASON_LABELS[announcement.reason]
-      : announcement.reason || null;
+  const primaryReason = reasons[0];
+  const reasonTitle =
+    reasons.length > 1
+      ? reasons.map((r) => FEED_REASON_LABELS[r]).join(" · ")
+      : undefined;
+  const title = announcement.productionName ?? announcement.headliner;
 
   return (
     <div
-      className={`discover-row discover-row--${announcement.kind} ${isWatching ? "discover-row--watched" : ""} ${runMode ? "discover-row--run" : ""} ${groupBy === "region" ? "discover-row--region" : ""} ${isSoldOut ? "discover-row--sold-out" : ""} ${isCancelled ? "discover-row--cancelled" : ""}`}
+      className={`discover-row discover-row--${announcement.kind} ${isWatching ? "discover-row--watched" : ""} ${runMode ? "discover-row--run" : ""} ${isSoldOut ? "discover-row--sold-out" : ""} ${isCancelled ? "discover-row--cancelled" : ""}`}
     >
       {/* Date */}
       <div className="discover-row__date">
@@ -91,77 +93,77 @@ export function AnnouncementRow({
         {KIND_LABELS[announcement.kind]}
       </div>
 
-      {/* Venue (region mode only — separate cell before Headliner) */}
-      {groupBy === "region" && (
-        <div className="discover-row__venue-cell">
-          <div className="discover-row__venue-name">
+      {/* Headliner */}
+      <div className="discover-row__headliner-cell">
+        <div className="discover-row__headliner">
+          {announcement.headlinerPerformerId ? (
             <Link
-              href={`/venues/${announcement.venue.id}`}
+              href={`/artists/${announcement.headlinerPerformerId}`}
               className="discover-row__headliner-link"
               onClick={(e) => e.stopPropagation()}
             >
-              {announcement.venue.name}
+              {title}
             </Link>
-          </div>
-          {announcement.venue.city && (
-            <div className="discover-row__support">
-              {announcement.venue.city}
-            </div>
+          ) : (
+            <span className="discover-row__headliner-text">{title}</span>
+          )}
+          {isNew && (
+            <span
+              className="discover-row__new"
+              title="In today's daily digest"
+              data-testid="discover-row-new"
+            >
+              New
+            </span>
           )}
         </div>
-      )}
+        {announcement.support && announcement.support.length > 0 && (
+          <div className="discover-row__support">
+            {"+"} {announcement.support.join(", ")}
+          </div>
+        )}
+      </div>
 
-      {/* Headliner / Venue */}
-      <div className="discover-row__headliner-cell">
-        {groupBy === "artist" ? (
-          <>
-            <div className="discover-row__headliner">
-              <Link
-                href={`/venues/${announcement.venue.id}`}
-                className="discover-row__headliner-link"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {announcement.venue.name}
-              </Link>
-            </div>
-            {announcement.venue.city && (
-              <div className="discover-row__support">
-                {announcement.venue.city}
-              </div>
+      {/* Venue */}
+      <div className="discover-row__venue-cell">
+        <div className="discover-row__venue-name">
+          <Link
+            href={`/venues/${announcement.venue.id}`}
+            className="discover-row__headliner-link"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {announcement.venue.name}
+          </Link>
+        </div>
+        {announcement.venue.city && (
+          <div className="discover-row__support">{announcement.venue.city}</div>
+        )}
+      </div>
+
+      {/* Why it's in the feed */}
+      <div className="discover-row__reason-cell">
+        {primaryReason && (
+          <span
+            className={`discover-row__reason discover-row__reason--${primaryReason}`}
+            title={reasonTitle}
+            data-testid="discover-row-reason"
+          >
+            {FEED_REASON_LABELS[primaryReason]}
+            {reasons.length > 1 && (
+              <span className="discover-row__reason-more">
+                {" "}+{reasons.length - 1}
+              </span>
             )}
-          </>
-        ) : (
-          <>
-            <div className="discover-row__headliner">
-              {announcement.headlinerPerformerId ? (
-                <Link
-                  href={`/artists/${announcement.headlinerPerformerId}`}
-                  className="discover-row__headliner-link"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {announcement.productionName ?? announcement.headliner}
-                </Link>
-              ) : (
-                announcement.productionName ?? announcement.headliner
-              )}
-            </div>
-            {announcement.support && announcement.support.length > 0 && (
-              <div className="discover-row__support">
-                {"+"}{" "}
-                {announcement.support.join(", ")}
-              </div>
-            )}
-            {showReason && reasonText && (
-              <div className="discover-row__reason">{reasonText}</div>
-            )}
-          </>
+          </span>
         )}
       </div>
 
       {/* On Sale */}
-      <div className="discover-row__onsale-cell">
+      <div
+        className={`discover-row__onsale-cell ${!announcement.onSaleDate && !announcement.onSaleSoon ? "discover-row__onsale-cell--empty" : ""}`}
+      >
         <div
-          className={`discover-row__onsale ${isOnSale ? "discover-row__onsale--active" : ""}`}
+          className={`discover-row__onsale ${isOnSale ? "discover-row__onsale--active" : ""} ${announcement.onSaleDate ? "" : "discover-row__onsale--none"}`}
         >
           {formatOnSaleDate(announcement.onSaleDate)}
         </div>
