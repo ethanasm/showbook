@@ -45,6 +45,11 @@ export interface LivePreviewProps {
   stagedMedia: StagedMediaItem[];
   provenanceStatuses: ProvenanceRow[];
   isEditMode: boolean;
+  /**
+   * Just the card, for the Add page's chat column: no section header, no
+   * placeholder photo strip, no provenance log.
+   */
+  compact?: boolean;
 }
 
 export function LivePreview({
@@ -62,6 +67,7 @@ export function LivePreview({
   stagedMedia,
   provenanceStatuses,
   isEditMode,
+  compact = false,
 }: LivePreviewProps) {
   const kindLabel = kind ? KIND_LABELS[kind] : "Show";
   const kColor = kind ? kindColor(kind) : "var(--muted)";
@@ -130,8 +136,9 @@ export function LivePreview({
 
   return (
     <div
+      data-testid={compact ? "live-preview-compact" : "live-preview"}
       style={{
-        padding: "28px 28px 40px",
+        padding: compact ? 0 : "28px 28px 40px",
         display: "flex",
         flexDirection: "column",
         gap: 22,
@@ -140,6 +147,7 @@ export function LivePreview({
       }}
     >
       {/* Section header */}
+      {!compact && (
       <div>
         <div
           style={{
@@ -163,11 +171,12 @@ export function LivePreview({
             : "what the archive row will look like"}
         </div>
       </div>
+      )}
 
       {/* Preview card */}
       <div
         style={{
-          padding: "22px 22px",
+          padding: compact ? "16px 18px" : "22px 22px",
           background: "var(--surface)",
           borderLeft: `3px solid ${kColor}`,
         }}
@@ -341,7 +350,9 @@ export function LivePreview({
           </div>
         )}
 
-        {/* Photo strip — staged thumbs if any, else placeholders */}
+        {/* Photo strip — staged thumbs if any, else placeholders (the
+            placeholders are noise in the compact card) */}
+        {(!compact || stagedMedia.length > 0) && (
         <div style={{ marginTop: 16 }}>
           {stagedMedia.length > 0 ? (
             <StagedMediaPreview staged={stagedMedia} />
@@ -379,10 +390,11 @@ export function LivePreview({
             </div>
           )}
         </div>
+        )}
       </div>
 
-      {/* ── Provenance Log (hidden in edit mode) ── */}
-      {!isEditMode && (
+      {/* ── Provenance Log (hidden in edit mode and in the compact card) ── */}
+      {!isEditMode && !compact && (
         <div>
           <div
             style={{

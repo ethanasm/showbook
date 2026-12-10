@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { sans } from "@/app/(app)/add/constants";
 import type { ChatParsedResult, TMResult } from "@/app/(app)/add/types";
+import type { ChatFilledField } from "@/app/(app)/add/useAddShowForm";
 import { isUpcomingDateHint, tmDateWindow } from "@/app/(app)/add/chat-tm-match";
+import { classifyShowDate, destinationName, localIsoDate, relativeDayLabel } from "@showbook/shared";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -20,12 +21,13 @@ const SUGGESTIONS = [
   "Tyler the Creator MSG Sep 22 sec 224",
 ];
 
+const GREETING =
+  'Describe a show you saw or have tickets for and I\'ll fill in the form. For example: "Wolf Parade at the Castro Feb 7, GA"';
+
 type ParseChatMutation = ReturnType<typeof trpc.enrichment.parseChat.useMutation>;
-type CreateShowMutation = ReturnType<typeof trpc.shows.create.useMutation>;
 
 interface AddShowChatProps {
   parseChat: ParseChatMutation;
-  createShow: CreateShowMutation;
   festivalFlowPhase: string;
   onFestivalFile: (file: File) => Promise<void> | void;
   /** Imperative Ticketmaster event search keyed on the parsed headliner. */
@@ -34,61 +36,114 @@ interface AddShowChatProps {
     startDate?: string;
     endDate?: string;
   }) => Promise<TMResult[]>;
-  /** Hands a picked TM event to the parent so it prefills the Form tab. */
+  /** Hands a picked TM event to the parent so it prefills the form. */
   onTmEventSelected: (result: TMResult, seatHint: string | null) => void;
+  /** Writes a parse into the form; returns the fields it filled. */
+  onParsed: (result: ChatParsedResult) => ChatFilledField[];
 }
 
 /**
- * Conversational mode of the Add page. Self-contained: owns its own
- * message history and the Groq-parsed-show preview, calls the
- * `enrichment.parseChat` mutation to extract structured fields from
- * free text, and dispatches `shows.create` straight from the parsed
- * preview when the user confirms. A 📎 attach button delegates a
- * festival-poster file back to the parent so the festival-lineup
- * extraction picker is shared with Form mode.
+ * The assistant's reply after a parse: what went into the form, and
+ * what the user still has to do there.
+ */
+export function describeFill(
+  result: ChatParsedResult,
+  filled: ChatFilledField[],
+  now: Date = new Date(),
+): string {
+  if (!result.headliner) {
+    return "Who's playing? Tell me the artist or show name and I'll fill in the rest.";
+  }
+  const parts: string[] = [];
+  if (filled.includes("headliner")) parts.push(result.headliner);
+  if (filled.includes("venue") && result.venue_hint) parts.push(result.venue_hint);
+  if (filled.includes("date") && result.date_hint) parts.push(result.date_hint);
+  if (filled.includes("seat") && result.seat_hint) parts.push(`seat ${result.seat_hint}`);
+  const lines = [`Filled in the form: ${parts.join(" · ")}.`];
+  // Say where it lands, so a wrong year ("Feb 7" read as last February)
+  // is caught before saving.
+  const timing = filled.includes("date") && result.date_hint
+    ? classifyShowDate(result.date_hint, now)
+    : null;
+  if (timing && result.date_hint) {
+    const when = relativeDayLabel(result.date_hint, now);
+    lines.push(`That's ${when}, so it goes to ${destinationName(timing)}.`);
+  }
+  if (filled.includes("venue")) lines.push("Pick the matching venue in the form.");
+  if (!filled.includes("date")) lines.push("I didn't catch a date, so add that too.");
+  lines.push("Check the rest, then save.");
+  return lines.join(" ");
+}
+
+/**
+ * Chat beside the Add form. It never saves on its own: each message is
+ * parsed by `enrichment.parseChat` and written into the form through
+ * `onParsed`, so the form stays the single record the user reviews and
+ * saves. A 📎 attach button delegates a festival-poster file back to
+ * the parent so the lineup picker is shared with the form.
  *
  * For shows the user is going to see, after the parse it searches
  * Ticketmaster for matching events and offers a "did you mean one of
- * these?" picker; choosing a match drops the user into the prefilled
- * Form. Past shows skip the lookup — Ticketmaster's catalogue only
- * exposes upcoming events.
+ * these?" picker; choosing a match prefills the form from the event.
+ * Past shows skip the lookup: Ticketmaster only lists upcoming events.
+ *
+ * Layout: on wide screens the page renders it as a full-height side
+ * column; below that it docks at the bottom of the screen, collapsed
+ * to the composer until the user sends something or opens the thread.
+ * The `is-expanded` class drives that; the page's CSS decides whether
+ * collapsing applies at the current width.
  */
 export function AddShowChat({
   parseChat,
-  createShow,
   festivalFlowPhase,
   onFestivalFile,
   searchTMEvents,
   onTmEventSelected,
+  onParsed,
 }: AddShowChatProps) {
-  const router = useRouter();
   const chatFestivalFileInputRef = useRef<HTMLInputElement>(null);
+  const threadEndRef = useRef<HTMLDivElement>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    {
-      role: "assistant",
-      content:
-        'Tell me about a show you saw or are going to see. For example: "Saw Radiohead at MSG on March 15, section 204"',
-    },
+    { role: "assistant", content: GREETING },
   ]);
   const [chatInput, setChatInput] = useState("");
-  const [chatParsed, setChatParsed] = useState<ChatParsedResult | null>(null);
-  const [chatConfirmed, setChatConfirmed] = useState(false);
+  const [lastParsed, setLastParsed] = useState<ChatParsedResult | null>(null);
   const [tmMatches, setTmMatches] = useState<TMResult[] | null>(null);
   const [tmSearching, setTmSearching] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const busy = parseChat.isPending || tmSearching;
+  // Each send gets a number; a reply that comes back after a newer send
+  // is dropped instead of overwriting the newer fill.
+  const sendSeqRef = useRef(0);
+  // Read the latest callback when a reply lands, not the one from the
+  // render that sent the message: the user may have changed the form
+  // (e.g. the kind) while the parse was running.
+  const onParsedRef = useRef(onParsed);
+  useEffect(() => {
+    onParsedRef.current = onParsed;
+  }, [onParsed]);
+
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView?.({ block: "end" });
+  }, [chatMessages, tmMatches, busy]);
 
   const handleChatSend = useCallback(async () => {
-    if (!chatInput.trim()) return;
+    if (busy || !chatInput.trim()) return;
+    const seq = ++sendSeqRef.current;
 
     const userMessage = chatInput.trim();
     setChatMessages((prev) => [...prev, { role: "user", content: userMessage }]);
     setChatInput("");
     setTmMatches(null);
+    setExpanded(true);
 
     let result: ChatParsedResult;
     try {
-      result = await parseChat.mutateAsync({ freeText: userMessage });
+      result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate() });
     } catch {
+      if (seq !== sendSeqRef.current) return;
       setChatMessages((prev) => [
         ...prev,
         {
@@ -100,27 +155,17 @@ export function AddShowChat({
       return;
     }
 
-    setChatParsed(result);
-
-    const parts: string[] = [];
-    if (result.headliner) parts.push(`Headliner: ${result.headliner}`);
-    if (result.venue_hint) parts.push(`Venue: ${result.venue_hint}`);
-    if (result.date_hint) parts.push(`Date: ${result.date_hint}`);
-    if (result.seat_hint) parts.push(`Seat: ${result.seat_hint}`);
-    if (result.kind_hint) parts.push(`Type: ${result.kind_hint}`);
-
+    if (seq !== sendSeqRef.current) return;
+    setLastParsed(result);
+    const filled = onParsedRef.current(result);
     setChatMessages((prev) => [
       ...prev,
-      {
-        role: "assistant",
-        content: `Here's what I got:\n\n${parts.join("\n")}\n\nLook right? Click "Confirm & Save" to add this show, or tell me what to change.`,
-      },
+      { role: "assistant", content: describeFill(result, filled) },
     ]);
 
     // Upcoming shows live in Ticketmaster's catalogue — past shows don't,
     // so the "did you mean one of these?" picker only runs when the
-    // parsed date is today or later. A match drops the user into the
-    // prefilled Form; "None of these" falls back to the plain save.
+    // parsed date is today or later.
     if (result.headliner && isUpcomingDateHint(result.date_hint)) {
       const { startDate, endDate } = tmDateWindow(result.date_hint);
       setTmSearching(true);
@@ -130,96 +175,54 @@ export function AddShowChat({
           startDate,
           endDate,
         });
-        if (matches.length > 0) {
+        if (seq === sendSeqRef.current && matches.length > 0) {
           setTmMatches(matches);
           setChatMessages((prev) => [
             ...prev,
             {
               role: "assistant",
               content:
-                'I found these on Ticketmaster — did you mean one of these? Pick one to prefill the form, or choose "None of these".',
+                "I also found these on Ticketmaster. Pick one to fill in the exact venue and lineup.",
             },
           ]);
         }
       } catch {
-        // TM lookup is best-effort — fall through to the plain confirm/save.
+        // TM lookup is best-effort; the form is already filled.
       } finally {
         setTmSearching(false);
       }
     }
-  }, [chatInput, parseChat, searchTMEvents]);
+  }, [busy, chatInput, parseChat, searchTMEvents]);
 
   const handleSelectMatch = useCallback(
     (match: TMResult) => {
-      onTmEventSelected(match, chatParsed?.seat_hint ?? null);
+      onTmEventSelected(match, lastParsed?.seat_hint ?? null);
+      setTmMatches(null);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: `Filled in ${match.name}${match.venueName ? ` at ${match.venueName}` : ""}. Check the form, then save.`,
+        },
+      ]);
     },
-    [onTmEventSelected, chatParsed],
+    [onTmEventSelected, lastParsed],
   );
 
   const handleRejectMatches = useCallback(() => {
     setTmMatches(null);
     setChatMessages((prev) => [
       ...prev,
-      {
-        role: "assistant",
-        content:
-          'No problem — I\'ll use the details you gave me. Click "Confirm & Save" to add this show.',
-      },
+      { role: "assistant", content: "No problem. The form keeps what you told me." },
     ]);
   }, []);
-
-  const handleChatConfirmSave = useCallback(async () => {
-    if (!chatParsed) return;
-    if (!chatParsed.headliner) {
-      // parseChat can resolve a date / kind without a name (e.g.
-      // "I saw something October 23, 2016"). Surface that gap as an
-      // assistant message and reset the confirm state instead of
-      // sending an empty `headliner.name` to a Zod-required field.
-      setChatConfirmed(false);
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            "Who was the headliner? Reply with the artist / production name and I'll fill in the rest.",
-        },
-      ]);
-      return;
-    }
-    const headlinerName = chatParsed.headliner;
-
-    const showKind = chatParsed.kind_hint ?? "concert";
-    const showDate =
-      chatParsed.date_hint ?? new Date().toISOString().split("T")[0]!;
-
-    try {
-      const created = await createShow.mutateAsync({
-        kind: showKind,
-        headliner: { name: headlinerName },
-        venue: {
-          name: chatParsed.venue_hint ?? "Unknown Venue",
-          city: "Unknown",
-        },
-        date: showDate,
-        seat: chatParsed.seat_hint ?? undefined,
-      });
-      router.push(created ? `/shows/${created.id}` : "/home");
-    } catch {
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: "There was an error saving the show. Please try again.",
-        },
-      ]);
-    }
-  }, [chatParsed, createShow, router]);
 
   const handleChatFestivalFileChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       e.target.value = "";
       if (!file) return;
+      setExpanded(true);
       setChatMessages((prev) => [
         ...prev,
         { role: "user", content: `📎 ${file.name}` },
@@ -230,27 +233,42 @@ export function AddShowChat({
     [onFestivalFile],
   );
 
+  const showSuggestions = chatMessages.length === 1 && !parseChat.isPending;
+
   return (
-    <div style={{
-      display: "flex",
-      flexDirection: "column",
-      gap: 16,
-      minHeight: 400,
-    }}>
-      <div style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-        marginBottom: 16,
-      }}>
+    <div
+      className={`add-chat${expanded ? " is-expanded" : ""}`}
+      data-testid="add-chat"
+    >
+      <div className="add-chat__head">
+        <span className="add-chat__title">✦ Fill it in by chat</span>
+        <button
+          type="button"
+          className="add-chat__toggle"
+          aria-expanded={expanded}
+          aria-controls="add-chat-thread"
+          data-testid="add-chat-toggle"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? "Hide" : chatMessages.length > 1 ? "Show chat" : "How it works"}
+        </button>
+      </div>
+
+      <div
+        className="add-chat__thread"
+        id="add-chat-thread"
+        role="log"
+        aria-live="polite"
+        aria-label="Chat"
+        data-testid="add-chat-thread"
+      >
         {chatMessages.map((msg, i) => (
           <div
             key={i}
             style={{
-              maxWidth: "80%",
+              maxWidth: "88%",
               alignSelf: msg.role === "user" ? "flex-end" : "flex-start",
-              padding: "12px 16px",
+              padding: "10px 14px",
               borderRadius: 12,
               background: msg.role === "user" ? "var(--ink)" : "var(--surface)",
               color: msg.role === "user" ? "var(--bg)" : "var(--ink)",
@@ -264,10 +282,10 @@ export function AddShowChat({
             ))}
           </div>
         ))}
-        {(parseChat.isPending || tmSearching) && (
+        {busy && (
           <div style={{
             alignSelf: "flex-start",
-            padding: "12px 16px",
+            padding: "10px 14px",
             borderRadius: 12,
             background: "var(--surface)",
             color: "var(--muted)",
@@ -277,142 +295,74 @@ export function AddShowChat({
             {tmSearching ? "Checking Ticketmaster..." : "Thinking..."}
           </div>
         )}
+
+        {/* Example pills — until the first message goes out, show what a
+            parseable sentence looks like. Clicking fills the composer so
+            the user can edit before sending. */}
+        {showSuggestions && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {SUGGESTIONS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setChatInput(s)}
+                data-testid="chat-suggestion"
+                className="add-chat__pill"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Ticketmaster "did you mean one of these?" picker */}
+        {tmMatches && tmMatches.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {tmMatches.map((match) => (
+              <button
+                key={match.tmEventId}
+                type="button"
+                onClick={() => handleSelectMatch(match)}
+                style={{
+                  padding: "11px 14px",
+                  background: "var(--surface)",
+                  border: `1px solid var(--rule-strong)`,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                <div style={{ fontFamily: sans, fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
+                  {match.name}
+                </div>
+                <div style={{ fontFamily: sans, fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
+                  {[match.venueName, match.venueCity, match.date]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleRejectMatches}
+              style={{
+                padding: "9px 14px",
+                border: `1px solid var(--rule-strong)`,
+                background: "transparent",
+                color: "var(--ink)",
+                fontFamily: sans,
+                fontSize: 11.5,
+                cursor: "pointer",
+                alignSelf: "flex-start",
+              }}
+            >
+              None of these
+            </button>
+          </div>
+        )}
+        <div ref={threadEndRef} />
       </div>
 
-      {/* Example pills — until the first message goes out, show what a
-          parseable sentence looks like. Clicking fills the composer so
-          the user can edit before sending. */}
-      {chatMessages.length === 1 && !parseChat.isPending && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-          {SUGGESTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setChatInput(s)}
-              data-testid="chat-suggestion"
-              style={{
-                padding: "9px 13px",
-                background: "var(--surface)",
-                border: `1px solid var(--rule)`,
-                borderRadius: 999,
-                color: "var(--muted)",
-                fontFamily: sans,
-                fontSize: 12.5,
-                letterSpacing: -0.1,
-                cursor: "pointer",
-                textAlign: "left",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "var(--rule-strong)";
-                e.currentTarget.style.color = "var(--ink)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "var(--rule)";
-                e.currentTarget.style.color = "var(--muted)";
-              }}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Ticketmaster "did you mean one of these?" picker */}
-      {tmMatches && tmMatches.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 12 }}>
-          {tmMatches.map((match) => (
-            <button
-              key={match.tmEventId}
-              type="button"
-              onClick={() => handleSelectMatch(match)}
-              style={{
-                padding: "11px 14px",
-                background: "var(--surface)",
-                border: `1px solid var(--rule-strong)`,
-                cursor: "pointer",
-                textAlign: "left",
-              }}
-            >
-              <div style={{ fontFamily: sans, fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
-                {match.name}
-              </div>
-              <div style={{ fontFamily: sans, fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
-                {[match.venueName, match.venueCity, match.date]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={handleRejectMatches}
-            style={{
-              padding: "9px 14px",
-              border: `1px solid var(--rule-strong)`,
-              background: "transparent",
-              color: "var(--ink)",
-              fontFamily: sans,
-              fontSize: 11.5,
-              cursor: "pointer",
-              alignSelf: "flex-start",
-            }}
-          >
-            None of these
-          </button>
-        </div>
-      )}
-
-      {chatParsed && !chatConfirmed && !tmMatches && (
-        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-          <button
-            type="button"
-            style={{
-              padding: "9px 16px",
-              background: "var(--ink)",
-              color: "var(--bg)",
-              fontFamily: sans,
-              fontSize: 11.5,
-              fontWeight: 500,
-              border: "none",
-              cursor: "pointer",
-            }}
-            onClick={async () => {
-              setChatConfirmed(true);
-              await handleChatConfirmSave();
-            }}
-            disabled={createShow.isPending}
-          >
-            {createShow.isPending ? "Saving..." : "Confirm & Save"}
-          </button>
-          <button
-            type="button"
-            style={{
-              padding: "9px 14px",
-              border: `1px solid var(--rule-strong)`,
-              background: "transparent",
-              color: "var(--ink)",
-              fontFamily: sans,
-              fontSize: 11.5,
-              cursor: "pointer",
-            }}
-            onClick={() => {
-              setChatParsed(null);
-              setTmMatches(null);
-              setChatMessages((prev) => [
-                ...prev,
-                {
-                  role: "assistant",
-                  content: "No problem! Tell me what to change.",
-                },
-              ]);
-            }}
-          >
-            Edit
-          </button>
-        </div>
-      )}
-
-      <div style={{ display: "flex", gap: 8 }}>
+      <div className="add-chat__composer">
         <input
           ref={chatFestivalFileInputRef}
           type="file"
@@ -427,7 +377,7 @@ export function AddShowChat({
           onClick={() => chatFestivalFileInputRef.current?.click()}
           disabled={festivalFlowPhase === "extracting"}
           style={{
-            padding: "9px 12px",
+            padding: "0 12px",
             background: "transparent",
             color: "var(--muted)",
             fontFamily: sans,
@@ -441,23 +391,26 @@ export function AddShowChat({
           📎
         </button>
         <textarea
+          aria-label="Describe your show"
+          className="add-chat__input"
           style={{
             flex: 1,
-            padding: "12px 16px",
+            minWidth: 0,
+            padding: "11px 14px",
             background: "var(--surface)",
             border: `1px solid var(--rule-strong)`,
             color: "var(--ink)",
             fontFamily: sans,
-            fontSize: 13,
             outline: "none",
             resize: "none",
-            minHeight: 48,
+            minHeight: 44,
           }}
-          placeholder="Describe your show, or attach a festival poster..."
+          placeholder="Describe your show…"
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // Enter while an IME is composing confirms the candidate, not the message.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               handleChatSend();
             }
@@ -467,7 +420,7 @@ export function AddShowChat({
         <button
           type="button"
           style={{
-            padding: "9px 16px",
+            padding: "0 16px",
             background: "var(--ink)",
             color: "var(--bg)",
             fontFamily: sans,
@@ -475,10 +428,10 @@ export function AddShowChat({
             fontWeight: 500,
             border: "none",
             cursor: "pointer",
-            opacity: parseChat.isPending || !chatInput.trim() ? 0.4 : 1,
+            opacity: busy || !chatInput.trim() ? 0.4 : 1,
           }}
           onClick={handleChatSend}
-          disabled={parseChat.isPending || !chatInput.trim()}
+          disabled={busy || !chatInput.trim()}
         >
           Send
         </button>

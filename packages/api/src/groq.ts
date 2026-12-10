@@ -242,6 +242,8 @@ function pickContent(result: { choices: Array<{ message: { content: string | nul
  * cold-launch.
  */
 export interface ParseShowInputContext {
+  /** The user's calendar day (YYYY-MM-DD), so a date with no year resolves against it. */
+  today?: string | null;
   recentShows?: Array<{
     headliner: string;
     date?: string | null;
@@ -284,7 +286,8 @@ export async function parseShowInput(
       ? PARSE_SHOW_INPUT_CONTEXT_PREFIX +
         contextBlock +
         PARSE_SHOW_INPUT_CONTEXT_SUFFIX
-      : '');
+      : '') +
+    (context?.today ? `\n\nToday's date is ${context.today}.` : '');
 
   const messages = [
     { role: 'system' as const, content: systemContent },

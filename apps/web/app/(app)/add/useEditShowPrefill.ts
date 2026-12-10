@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { normalizePerformerSetlist, singleMainSet, type PerformerSetlist } from "@showbook/shared";
 import type { ShowKind } from "@/components/design-system";
-import type { CastMember, HeadlinerData, PerformerData, Timeframe, VenueData } from "./types";
+import type { CastMember, HeadlinerData, PerformerData, VenueData } from "./types";
 
 /**
  * Hydrates the Add page's form state from a `shows.detail` payload when
@@ -27,7 +27,7 @@ export function useEditShowPrefill(args: {
   setVenueQuery: (v: string) => void;
   setPerformers: (v: PerformerData[]) => void;
   setCastMembers: (v: CastMember[]) => void;
-  setTimeframe: (v: Timeframe) => void;
+  setHasTickets: (v: boolean) => void;
 }): { editPrefilled: boolean } {
   const [editPrefilled, setEditPrefilled] = useState(false);
 
@@ -36,7 +36,7 @@ export function useEditShowPrefill(args: {
     setKind, setDate, setEndDate, setSeat, setPricePaid, setTicketCount, setTourName,
     setSetlistsByPerformer, setProductionName, setNotes,
     setHeadlinerName, setHeadliner, setVenue, setVenueQuery,
-    setPerformers, setCastMembers, setTimeframe,
+    setPerformers, setCastMembers, setHasTickets,
   } = args;
 
   useEffect(() => {
@@ -167,10 +167,8 @@ export function useEditShowPrefill(args: {
       if (cast.length > 0) setCastMembers(cast);
     }
 
-    // Timeframe
-    if (s.state === "past") setTimeframe("past");
-    else if (s.state === "ticketed") setTimeframe("upcoming");
-    else setTimeframe("watching");
+    // Tickets: an existing watching show has none yet.
+    setHasTickets(s.state !== "watching");
 
     setEditPrefilled(true);
   }, [
@@ -178,7 +176,7 @@ export function useEditShowPrefill(args: {
     setKind, setDate, setEndDate, setSeat, setPricePaid, setTicketCount, setTourName,
     setSetlistsByPerformer, setProductionName, setNotes,
     setHeadlinerName, setHeadliner, setVenue, setVenueQuery,
-    setPerformers, setCastMembers, setTimeframe,
+    setPerformers, setCastMembers, setHasTickets,
   ]);
 
   return { editPrefilled };
