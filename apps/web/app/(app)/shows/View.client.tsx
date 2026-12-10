@@ -1,11 +1,10 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import ShowsListView from "@/components/shows-list/ShowsListView";
 import { parseShowsView, type ShowsView } from "@/components/shows-list/helpers";
 
 export default function ShowsScreen({ initialView }: { initialView: ShowsView }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const view = parseShowsView(searchParams.get("view") ?? undefined) ?? initialView;
 
@@ -15,7 +14,9 @@ export default function ShowsScreen({ initialView }: { initialView: ShowsView })
     <ShowsListView
       key={view}
       mode={view === "upcoming" ? "upcoming" : "logbook"}
-      onViewChange={(next) => router.replace(`/shows?view=${next}`, { scroll: false })}
+      // URL-only update: useSearchParams picks up history.replaceState, so
+      // the toggle doesn't re-run the server page (and its prefetches).
+      onViewChange={(next) => window.history.replaceState(null, "", `/shows?view=${next}`)}
     />
   );
 }

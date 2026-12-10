@@ -283,7 +283,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           Shows
         </h1>
         <div
-          role="tablist"
+          role="group"
           aria-label="Upcoming or past shows"
           data-testid="shows-segment"
           style={{ display: "flex", gap: 20 }}
@@ -294,8 +294,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               <button
                 key={view}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => {
                   if (!active) onViewChange?.(view);
                 }}

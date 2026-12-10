@@ -1,0 +1,44 @@
+import { test, expect } from '@playwright/test';
+import { loginAndSeedAsWorker } from './helpers/auth';
+
+// One Shows screen (2026-12 declutter): /upcoming and /logbook redirect to
+// /shows?view=…, and the Upcoming | Past toggle only rewrites the URL.
+
+test.describe('Shows screen', () => {
+  test('old routes redirect to the matching view', async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+
+    await page.goto('/upcoming');
+    await expect(page).toHaveURL(/\/shows\?view=upcoming$/);
+
+    // The query string survives the redirect: the importer opens (and then
+    // strips ?import= from the URL).
+    await page.goto('/logbook?import=setlistfm');
+    await expect(page).toHaveURL(/\/shows\?view=past/);
+    await expect(page.getByText('Import from setlist.fm')).toBeVisible({ timeout: 15_000 });
+  });
+
+  test('the toggle switches views without a navigation', async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+    await page.goto('/shows?view=upcoming');
+    const segment = page.getByTestId('shows-segment');
+    const upcoming = segment.getByRole('button', { name: /Upcoming/ });
+    const past = segment.getByRole('button', { name: /Past/ });
+    await expect(upcoming).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+
+    let documentRequests = 0;
+    page.on('request', (req) => {
+      if (req.resourceType() === 'document' || req.headers()['rsc'] === '1') documentRequests += 1;
+    });
+
+    await past.click();
+    await expect(page).toHaveURL(/\/shows\?view=past$/);
+    await expect(past).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.show-row').first()).toBeVisible();
+
+    await upcoming.click();
+    await expect(page).toHaveURL(/\/shows\?view=upcoming$/);
+    await expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+    expect(documentRequests).toBe(0);
+  });
+});
