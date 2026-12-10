@@ -15,6 +15,7 @@ import { SpotifyImport } from "@/components/preferences/SpotifyImport";
 import { AddRegionForm } from "@/components/preferences/AddRegionForm";
 import { RegionChip } from "@/components/preferences/RegionChip";
 import { VenueFollowModal } from "@/components/preferences/VenueFollowModal";
+import { ConnectedApps } from "@/components/preferences/ConnectedApps";
 import { setlistSpoilersConverter, themeConverter } from "@/lib/enum-converters";
 import {
   entityLimit,
@@ -694,6 +695,13 @@ export default function PreferencesView() {
               </SettingRow>
             ))}
           </div>
+
+          {/* ── Connected apps (MCP clients) ─────────────────────────── */}
+          <SectionHead
+            label="Connected apps"
+            sub="AI assistants you've let read and add to your Showbook"
+          />
+          <ConnectedApps cardStyle={styles.card} />
 
           {/* ── Your data (export) ──────────────────────────────────── */}
           <SectionHead label="Your data" sub="portable, in your hands" />

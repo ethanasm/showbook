@@ -3,6 +3,7 @@ import { signIn } from '@/auth';
 import { ShowbookMark, StackedCards } from '@/components/design-system';
 import { SiteFooter } from '@/components/SiteFooter';
 import { child } from '@showbook/observability';
+import { safeCallbackPath } from '@/lib/mcp-web';
 import './signin.css';
 
 const log = child({ component: 'web.signin' });
@@ -30,9 +31,11 @@ function errorMessage(error: string | undefined): string | null {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, callbackUrl } = await searchParams;
+  // Same-site paths only (the MCP consent page sends users here and back).
+  const redirectTo = safeCallbackPath(callbackUrl);
   const errorText = errorMessage(error);
   const year = new Date().getFullYear();
 
@@ -104,7 +107,7 @@ export default async function SignInPage({
             ) : null}
             <form action={async () => {
               'use server';
-              await signIn('google', { redirectTo: '/home' });
+              await signIn('google', { redirectTo });
             }}>
               <button type="submit" className="gsi-button" aria-label="Sign in with Google">
                 <span className="gsi-button__icon">

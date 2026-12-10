@@ -152,7 +152,7 @@ test.describe('Playbill cast extraction (Groq vision)', () => {
     await expect(page.getByText(/extracted cast/i)).toBeVisible({ timeout: 90_000 });
 
     // 6. Submit.
-    const saveButton = page.getByRole('button', { name: /save to history/i });
+    const saveButton = page.getByRole('button', { name: /add to logbook/i });
     await expect(saveButton).toBeEnabled({ timeout: 5_000 });
     await saveButton.click();
 

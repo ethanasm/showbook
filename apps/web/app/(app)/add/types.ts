@@ -1,8 +1,5 @@
 import type { ShowKind } from "@/components/design-system";
 
-export type Mode = "Form" | "Chat";
-export type Timeframe = "past" | "upcoming" | "watching";
-
 export interface VenueData {
   name: string;
   city: string;

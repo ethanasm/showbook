@@ -28,6 +28,7 @@ import {
   pickPrimaryEventUrl,
 } from '../ticketmaster';
 import { geocodeVenue } from '../geocode';
+import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { child } from '@showbook/observability';
@@ -37,6 +38,11 @@ import {
   isSetlistEmpty,
   InputMaxLength,
 } from '@showbook/shared';
+
+const clientTodaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional();
 
 const log = child({ component: 'api.shows' });
 
@@ -524,24 +530,18 @@ export const showsRouter = router({
         coverImageUrl: z.string().url().optional(),
         performers: z.array(performerInputSchema).optional(),
         sourceRefs: z.any().optional(),
+        /** "Got tickets?" from the Add form; only matters for upcoming dates. */
+        hasTickets: z.boolean().optional(),
+        /** The client's local calendar day, so "today" matches what the form showed. */
+        clientToday: clientTodaySchema,
       })
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
 
-      // Determine state based on date and seat/price
-      const showDate = new Date(input.date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      let state: 'past' | 'ticketed' | 'watching';
-      if (showDate < today) {
-        state = 'past';
-      } else if (input.seat || input.pricePaid) {
-        state = 'ticketed';
-      } else {
-        state = 'watching';
-      }
+      // Date decides past vs upcoming; for upcoming, an explicit
+      // "Got tickets?" answer (or a seat / price) makes it ticketed.
+      const state = deriveShowState(input);
 
       // Match or create venue
       const venueResult = await matchOrCreateVenue(input.venue as VenueInput);
@@ -1034,6 +1034,7 @@ export const showsRouter = router({
         notes: z.string().max(InputMaxLength.notes).nullable().optional(),
         performers: z.array(performerInputSchema).optional(),
         sourceRefs: z.any().optional(),
+        clientToday: clientTodaySchema,
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1049,18 +1050,15 @@ export const showsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
 
-      const showDate = new Date(input.date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      let state: 'past' | 'ticketed' | 'watching';
-      if (showDate < today) {
-        state = 'past';
-      } else if (input.seat || input.pricePaid) {
-        state = 'ticketed';
-      } else {
-        state = 'watching';
-      }
+      // An edit never takes tickets away. A ticketed show with no seat
+      // (from "Got tickets? Yes") stays ticketed while its date is ahead,
+      // and a past show whose date moves forward becomes ticketed, not
+      // watching: the nightly job deletes past-dated watching shows, so a
+      // date typo fixed back and forth would otherwise lose the show.
+      const state = deriveShowState({
+        ...input,
+        hasTickets: existing.state !== 'watching',
+      });
 
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open

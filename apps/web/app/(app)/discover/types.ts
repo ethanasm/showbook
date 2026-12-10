@@ -8,6 +8,7 @@
 
 import type { SortConfig as SortConfigBase } from "@/components/SortHeader";
 import type { ShowKind } from "@/components/design-system";
+import { effectiveShowDate } from "./feed";
 
 export type DiscoverKind = ShowKind | "film" | "unknown";
 
@@ -43,9 +44,11 @@ export type Announcement = {
     name: string;
     city: string;
   };
+  // Digest-feed rows only: the snapshot bucket ("venue" | "artist" |
+  // "region"), used as the row's reason when it isn't in any live feed.
   reason?: string;
-  // Set on rows from the "New for you" (digest) feed: the show's on-sale date
-  // falls within the next week. Drives the on-sale badge on the digest tab.
+  // Digest-feed rows only: the on-sale date falls within the next week.
+  // Drives the "On sale soon" badge.
   onSaleSoon?: boolean;
   regionId?: string | null;
   regionCityName?: string | null;
@@ -61,12 +64,6 @@ export type PendingIngestSnapshot = {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-export const REASON_LABELS: Record<string, string> = {
-  "followed-venue": "Followed venue",
-  nearby: "Followed region",
-  "tracked-artist": "Tracked artist",
-};
 
 export const ON_SALE_STATUS_LABELS: Record<string, string> = {
   announced: "Announced",
@@ -170,17 +167,25 @@ function compareNullableDate(
   return (dir === "desc" ? -1 : 1) * (aTime - bTime);
 }
 
+/**
+ * Column-header sort for the feed. Show dates compare on
+ * `effectiveShowDate` (clamped to `today`) so an in-progress multi-night run
+ * sorts with today's shows, matching the server feeds' ordering.
+ */
 export function compareAnnouncements(
   a: Announcement,
   b: Announcement,
   sort: DiscoverSortConfig,
+  today: string,
 ): number {
   const flip = sort.dir === "desc" ? -1 : 1;
+  const aDate = effectiveShowDate(a.showDate, today);
+  const bDate = effectiveShowDate(b.showDate, today);
   let result = 0;
 
   switch (sort.field) {
     case "showDate":
-      result = compareNullableDate(a.showDate, b.showDate, sort.dir);
+      result = compareNullableDate(aDate, bDate, sort.dir);
       break;
     case "kind":
       result = flip * (DISCOVER_KIND_ORDER[a.kind] - DISCOVER_KIND_ORDER[b.kind]);
@@ -204,7 +209,7 @@ export function compareAnnouncements(
 
   if (result !== 0) return result;
 
-  const dateTie = compareNullableDate(a.showDate, b.showDate, "asc");
+  const dateTie = compareNullableDate(aDate, bDate, "asc");
   if (dateTie !== 0) return dateTie;
   return a.id.localeCompare(b.id);
 }

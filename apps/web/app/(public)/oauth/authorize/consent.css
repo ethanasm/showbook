@@ -1,0 +1,41 @@
+.mcp-consent code {
+  font-family: var(--font-geist-mono);
+  background: var(--surface2);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.mcp-consent__host,
+.mcp-consent__note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.mcp-consent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.mcp-consent__btn {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.mcp-consent__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.mcp-consent__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.mcp-consent__error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--kind-theatre);
+}

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
+  classifyShowDate,
+  localIsoDate,
   deriveFollowSuggestions,
   hasShowStarted,
   setlistTotalSongs,
@@ -22,17 +24,22 @@ import { useMediaStaging } from "@/components/add/MediaUploadSection";
 import { useEditShowPrefill } from "./useEditShowPrefill";
 import type {
   CastMember,
+  ChatParsedResult,
   GmailResult,
   HeadlinerData,
-  Mode,
   PerformerData,
-  Timeframe,
   TMResult,
   VenueData,
 } from "./types";
 
+/** Field keys `applyChatParse` can fill; the page highlights them briefly. */
+export type ChatFilledField = "kind" | "headliner" | "venue" | "date" | "seat";
+
+/** How long a chat-filled field stays highlighted. */
+const FILLED_HIGHLIGHT_MS = 2000;
+
 /**
- * Owns every piece of state the Add page renders — kind / timeframe /
+ * Owns every piece of state the Add page renders — kind / tickets /
  * headliner / venue / lineup / setlists / media staging — plus the
  * derived flags (`canSave`, `canStageMedia`, `provenanceStatuses`,
  * `autoFilledCount`) and the form-side handlers (`handleFormSave`,
@@ -54,24 +61,14 @@ export function useAddShowForm() {
   const editId = searchParams.get("editId");
   const isEditMode = !!editId;
 
-  // Mode toggle. Chat is the default door — describing the show in one
-  // sentence is the lowest-friction path, and mobile is already
-  // chat-first. Anything that arrives with structured prefill (edit,
-  // a Ticketmaster deep link, the Map page's venue handoff, an explicit
-  // ?mode=form) opens the form instead so the prefilled fields are
-  // immediately visible.
-  const hasFormPrefill = Boolean(
-    editId ||
-      searchParams.get("tmEventId") ||
-      searchParams.get("venueName") ||
-      searchParams.get("timeframe"),
-  );
-  const [mode, setMode] = useState<Mode>(() =>
-    hasFormPrefill || searchParams.get("mode") === "form" ? "Form" : "Chat",
-  );
-
-  // Form state
-  const [timeframe, setTimeframe] = useState<Timeframe>("past");
+  // Form state. Past vs upcoming comes from the date alone; for an
+  // upcoming date the only open question is whether the user has
+  // tickets, which defaults to yes (watching-only shows mostly come
+  // from Discover, not from Add).
+  const [hasTickets, setHasTickets] = useState(true);
+  // Fields the chat just filled, for a short highlight in the form.
+  const [recentlyFilled, setRecentlyFilled] = useState<ReadonlySet<ChatFilledField>>(new Set());
+  const filledTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [kind, setKind] = useState<ShowKind | null>(null);
   const [headlinerName, setHeadlinerName] = useState("");
   const [headliner, setHeadliner] = useState<HeadlinerData>({ name: "" });
@@ -81,7 +78,6 @@ export function useAddShowForm() {
   const venueSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const timeframeManuallySet = useRef(false);
   const [tmEnriched, setTmEnriched] = useState(false);
   const [selectedTmEvent, setSelectedTmEvent] = useState<TMResult | null>(null);
   const [importUrlOpen, setImportUrlOpen] = useState(false);
@@ -117,10 +113,11 @@ export function useAddShowForm() {
 
   // Pre-fill from query params (e.g. navigating from Map page)
   useEffect(() => {
+    // Legacy ?timeframe= deep links: only the tickets answer survives;
+    // past vs upcoming is decided by the date.
     const tf = searchParams.get("timeframe");
-    if (tf === "past" || tf === "upcoming" || tf === "watching") {
-      setTimeframe(tf);
-    }
+    if (tf === "watching") setHasTickets(false);
+    else if (tf === "upcoming") setHasTickets(true);
     const venueName = searchParams.get("venueName");
     const venueCity = searchParams.get("venueCity");
     if (venueName) {
@@ -169,8 +166,7 @@ export function useAddShowForm() {
   );
 
   // Auto-fetch headliner setlist for past concerts
-  const isPastConcert =
-    kind === "concert" && !!date && new Date(date) < new Date();
+  const isPastConcert = kind === "concert" && classifyShowDate(date) === "past";
 
   // Media staging opens once the show has started (doors-anchored — see
   // hasShowStarted), so photos taken at the venue can be attached the same
@@ -270,7 +266,7 @@ export function useAddShowForm() {
     setKind, setDate, setEndDate, setSeat, setPricePaid, setTicketCount, setTourName,
     setSetlistsByPerformer, setProductionName, setNotes,
     setHeadlinerName, setHeadliner, setVenue, setVenueQuery,
-    setPerformers, setCastMembers, setTimeframe,
+    setPerformers, setCastMembers, setHasTickets,
   });
 
   // Gmail
@@ -314,17 +310,7 @@ export function useAddShowForm() {
 
   const handleDateChange = useCallback((value: string) => {
     setDate(value);
-    if (!timeframeManuallySet.current && value) {
-      const d = new Date(value + "T12:00:00");
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (d < today) {
-        setTimeframe("past");
-      } else if (timeframe !== "upcoming") {
-        setTimeframe("watching");
-      }
-    }
-  }, [timeframe]);
+  }, []);
 
   const handleSelectTmResult = useCallback(
     (result: TMResult) => {
@@ -396,15 +382,16 @@ export function useAddShowForm() {
     [],
   );
 
-  // Chat-mode "did you mean one of these?" hands a picked Ticketmaster
-  // event straight into the structured form: reuse the same prefill the
-  // Form-mode TM picker uses, carry over the seat the user mentioned,
-  // then flip to Form so they can review before saving.
+  // Chat's "did you mean one of these?" hands a picked Ticketmaster
+  // event straight into the form beside it: reuse the same prefill the
+  // form's own TM picker uses and carry over the seat the user mentioned.
   const handleChatTmEventSelected = useCallback(
     (result: TMResult, seatHint: string | null) => {
       handleSelectTmResult(result);
-      if (seatHint) setSeat(seatHint);
-      setMode("Form");
+      if (seatHint) {
+        setSeat(seatHint);
+        setShowMoreDetails(true);
+      }
     },
     [handleSelectTmResult],
   );
@@ -532,9 +519,8 @@ export function useAddShowForm() {
         })),
       );
       setFestivalModalOpen(false);
-      if (mode === "Chat") setMode("Form");
     },
-    [mode, kind],
+    [kind],
   );
 
   const festivalFlow = useFestivalLineup({ onSubmit: handleFestivalSubmit });
@@ -748,6 +734,12 @@ export function useAddShowForm() {
         productionName: productionName || undefined,
         notes: notes || undefined,
         performers: performersWithSetlists.length > 0 ? performersWithSetlists : undefined,
+        // The tickets answer only means something for an upcoming date.
+        hasTickets:
+          !isEditMode && classifyShowDate(date) === "upcoming" ? hasTickets : undefined,
+        // The server files the show against this day, so "today" means
+        // the same thing to the form and to the database.
+        clientToday: localIsoDate(),
       };
 
       let targetShowId: string;
@@ -790,6 +782,7 @@ export function useAddShowForm() {
     seat,
     pricePaid,
     ticketCount,
+    hasTickets,
     tourName,
     productionName,
     notes,
@@ -810,7 +803,11 @@ export function useAddShowForm() {
 
   const handleVenueInput = useCallback((value: string) => {
     setVenueQuery(value);
-    setVenue((v) => ({ ...v, name: value, city: v.city }));
+    // A new name is a new venue: drop the picked venue's city, IDs and
+    // coordinates, or the save would match the old venue by its IDs while
+    // the form shows the new name. The user picks the venue again.
+    setVenue({ name: value, city: "" });
+    setTmEnriched(false);
     if (venueSearchTimerRef.current) clearTimeout(venueSearchTimerRef.current);
     if (value.length >= 2) {
       venueSearchTimerRef.current = setTimeout(() => setDebouncedVenueQuery(value), 400);
@@ -818,6 +815,62 @@ export function useAddShowForm() {
       setDebouncedVenueQuery("");
     }
   }, []);
+
+  const flashFilled = useCallback((fields: ChatFilledField[]) => {
+    if (fields.length === 0) return;
+    setRecentlyFilled(new Set(fields));
+    if (filledTimerRef.current) clearTimeout(filledTimerRef.current);
+    filledTimerRef.current = setTimeout(() => setRecentlyFilled(new Set()), FILLED_HIGHLIGHT_MS);
+  }, []);
+
+  useEffect(() => () => {
+    if (filledTimerRef.current) clearTimeout(filledTimerRef.current);
+  }, []);
+
+  /**
+   * Chat is a way to fill the form, not a separate save path. A parsed
+   * sentence overwrites the fields it mentions and leaves the rest alone;
+   * the venue goes through the normal Places search so the user still
+   * picks a real venue (with a city) before saving. Returns the fields it
+   * filled so the chat can say what changed.
+   */
+  const applyChatParse = useCallback(
+    (result: ChatParsedResult): ChatFilledField[] => {
+      const filled: ChatFilledField[] = [];
+      const nextKind = result.kind_hint ?? kind;
+      if (result.kind_hint) {
+        setKind(result.kind_hint);
+        filled.push("kind");
+      }
+      const titled = nextKind === "theatre" || nextKind === "festival";
+      if (result.kind_hint && !titled) {
+        // A title left over from a theatre or festival draft would
+        // otherwise be saved on the concert.
+        setProductionName("");
+      }
+      if (result.headliner) {
+        if (titled) setProductionName(result.headliner);
+        else handleHeadlinerInput(result.headliner);
+        filled.push("headliner");
+      }
+      if (result.venue_hint) {
+        handleVenueInput(result.venue_hint);
+        filled.push("venue");
+      }
+      if (result.date_hint && /^\d{4}-\d{2}-\d{2}$/.test(result.date_hint)) {
+        setDate(result.date_hint);
+        filled.push("date");
+      }
+      if (result.seat_hint) {
+        setSeat(result.seat_hint);
+        setShowMoreDetails(true);
+        filled.push("seat");
+      }
+      flashFilled(filled);
+      return filled;
+    },
+    [kind, handleHeadlinerInput, handleVenueInput, flashFilled],
+  );
 
   const handleSelectPlace = useCallback(async (placeId: string) => {
     try {
@@ -1002,14 +1055,14 @@ export function useAddShowForm() {
   }, [setlistsByPerformer, tourName, setlistQuery.isLoading, setlistQuery.isFetched, isPastConcert, tmEnriched, debouncedQuery, tmSearch.isLoading, castMembers, kind, headliner, venue.name, date]);
 
   return {
-    // routing / mode
+    // routing
     router,
-    mode, setMode,
     isEditMode, editId,
     editQuery,
 
     // fields
-    timeframe, setTimeframe, timeframeManuallySet,
+    hasTickets, setHasTickets,
+    recentlyFilled,
     kind, setKind,
     headlinerName, setHeadlinerName,
     headliner, setHeadliner,
@@ -1074,6 +1127,7 @@ export function useAddShowForm() {
     handleDateChange,
     handleSelectTmResult,
     handleChatTmEventSelected,
+    applyChatParse,
     searchTMEvents,
     handleImportFromUrl,
     handlePdfImport,
