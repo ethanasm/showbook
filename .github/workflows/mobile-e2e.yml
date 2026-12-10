@@ -194,9 +194,21 @@ jobs:
           adb devices | tail -n +2 | awk 'NF' || echo "  none"
           echo "::endgroup::"
 
+      # Own pnpm install dir and package store. The sibling
+      # vacation-price-tracker runner on this box runs the same action
+      # as the same user, and its default dest (~/setup-pnpm) is also
+      # where pnpm keeps its package store when PNPM_HOME points there.
+      # Sharing it meant the other repo's setup could replace pnpm and
+      # empty the store mid-job: run 48482159613 died in `pnpm install`
+      # with ENOENT under ~/setup-pnpm/.../store, and every install
+      # re-downloaded ~1300 packages ("reused 1, downloaded 1318").
+      # Run 48487768565 then failed in a native build of a package
+      # linked from that store ("build.ninja still dirty"). The store
+      # dir lives outside dest so it also survives our own reinstalls.
       - uses: pnpm/action-setup@v6
         with:
           version: 10.33.4
+          dest: ~/setup-pnpm-showbook
 
       # No `cache: pnpm` here — same reasoning as the Gradle/AVD
       # actions/cache removal below. On this persistent self-hosted
@@ -213,7 +225,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --store-dir "$HOME/.local/share/pnpm-store-showbook"
 
       # ── No actions/cache for Gradle / AVD on self-hosted runner ────
       #
@@ -680,17 +692,35 @@ jobs:
           # Welcome screen even though each flow declares clearState.
           # Work around it by invoking maestro once per flow file with
           # an explicit pm clear in between.
+          #
+          # A flow whose device dropped off adb gets one more try. The
+          # sibling vacation-price-tracker job boots its own emulator on
+          # this box, and run 48588380854 lost emulator-5600 for a few
+          # seconds 11s after that boot started: sign-in.yaml failed with
+          # "Device emulator-5600 was requested, but it is not connected"
+          # while every other flow passed. Only that message triggers a
+          # retry, so a flow that actually fails still fails the job.
           RC=0
+          FLOW_LOG=/tmp/showbook-maestro-flow.log
           for flow in apps/mobile/e2e/flows/*.yaml; do
-            echo "::group::pm clear before $(basename "$flow")"
-            adb shell pm clear me.ethanasm.showbook || true
-            sleep 2
-            echo "::endgroup::"
-            maestro --device "$ANDROID_SERIAL" test --debug-output /tmp/showbook-maestro-debug "$flow" || {
-              status=$?
+            for attempt in 1 2; do
+              echo "::group::pm clear before $(basename "$flow")"
+              adb shell pm clear me.ethanasm.showbook || true
+              sleep 2
+              echo "::endgroup::"
+              maestro --device "$ANDROID_SERIAL" test --debug-output /tmp/showbook-maestro-debug "$flow" 2>&1 | tee "$FLOW_LOG"
+              status=${PIPESTATUS[0]}
+              [ "$status" -eq 0 ] && break
+              if [ "$attempt" -eq 1 ] && grep -q "is not connected" "$FLOW_LOG"; then
+                echo "::warning::$(basename "$flow"): $ANDROID_SERIAL dropped off adb; waiting for it and retrying once"
+                timeout 120 adb wait-for-device || true
+                timeout 120 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done' || true
+                continue
+              fi
               echo "::warning::$(basename "$flow") failed with status $status"
               RC=$status
-            }
+              break
+            done
           done
           exit $RC
 
