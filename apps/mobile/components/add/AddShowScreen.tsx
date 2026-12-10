@@ -65,6 +65,7 @@ import {
   addSaveLabel,
   applyChatParse,
   applyTmMatch,
+  clientToday,
   dateStatus,
   describeFill,
   hasTicketsForCreate,
@@ -232,6 +233,7 @@ export function AddShowScreen({
       ...payload,
       sourceRefs,
       ...(tickets !== undefined ? { hasTickets: tickets } : {}),
+      clientToday: clientToday(),
     };
 
     setSubmitting(true);

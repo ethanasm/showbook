@@ -49,7 +49,7 @@ import {
   isConversationKind,
   type SessionRecentShow,
 } from '@/lib/conversationMemory';
-import type { ChatParse } from '@/lib/addShow';
+import { clientToday, type ChatParse } from '@/lib/addShow';
 
 const GREETING =
   'Describe the show: headliner, venue, date, in any order. I’ll fill in the form for you to check and save.';
@@ -132,6 +132,8 @@ export function AddChatDock({
     try {
       parsed = await parse.mutateAsync({
         freeText: trimmed,
+        // Resolves dates given without a year against the device's day.
+        clientToday: clientToday(),
         // In-session memory lets the server resolve "him" / "again"
         // to a headliner named earlier.
         recentShows: recentRef.current.length > 0 ? recentRef.current : undefined,

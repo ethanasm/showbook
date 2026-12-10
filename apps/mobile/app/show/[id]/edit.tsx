@@ -47,6 +47,7 @@ import { newPerformerRowId } from '../../../components/LineupEditor';
 import { FestivalPosterHowToSheet } from '../../../components/FestivalPosterHowToSheet';
 import { PlaybillExtractSheet } from '../../../components/PlaybillExtractSheet';
 import { mergeCastRows } from '@/lib/playbill/castToPerformerRows';
+import { clientToday } from '@/lib/addShow';
 
 const SCREEN_OPTIONS = { presentation: 'modal', gestureEnabled: true } as const;
 
@@ -181,7 +182,8 @@ export default function EditShowScreen(): React.JSX.Element {
       date: normalizedDate,
       endDate: normalizedEndDate,
     });
-    const input = { showId, ...serialized };
+    // clientToday: the server files the show against the device's day.
+    const input = { showId, ...serialized, clientToday: clientToday() };
 
     setSaving(true);
     // Mirror what tRPC's useQuery uses internally so optimistic

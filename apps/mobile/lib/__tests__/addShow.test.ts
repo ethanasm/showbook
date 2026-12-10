@@ -6,6 +6,7 @@ import {
   applyChatParse,
   applyTmMatch,
   dateStatus,
+  clientToday,
   describeFill,
   formPatchFromParams,
   formValuesFromParams,
@@ -270,7 +271,9 @@ describe('applyChatParse', () => {
 });
 
 describe('describeFill', () => {
-  it('lists what it filled and what is left', () => {
+  const NOW = new Date(2026, 11, 9, 12);
+
+  it('lists what it filled, where it goes, and what is left', () => {
     const p = parse({
       headliner: 'Wolf Parade',
       venue_hint: 'Castro Theatre',
@@ -278,10 +281,23 @@ describe('describeFill', () => {
       seat_hint: 'GA',
     });
     assert.equal(
-      describeFill(p, applyChatParse(emptyShowFormValues(), p)),
+      describeFill(p, applyChatParse(emptyShowFormValues(), p), NOW),
       'Filled in the form: Wolf Parade · Castro Theatre · 2027-02-07 · seat GA. ' +
+        "That's in 60 days, so it goes to Upcoming. " +
         'Pick the matching venue in the form. Check the rest, then save.',
     );
+  });
+
+  it('says a past date goes to the Logbook', () => {
+    const p = parse({ headliner: 'Wolf Parade', date_hint: '2026-12-06' });
+    assert.match(
+      describeFill(p, applyChatParse(emptyShowFormValues(), p), NOW),
+      /That's 3 days ago, so it goes to Logbook\./,
+    );
+  });
+
+  it('sends the local calendar day', () => {
+    assert.match(clientToday(), /^\d{4}-\d{2}-\d{2}$/);
   });
 
   it('asks for a date when none was caught', () => {
