@@ -8,6 +8,7 @@ import {
   authorizationServerMetadata,
   protectedResourceMetadata,
   wwwAuthenticate,
+  trimTrailingSlashes,
 } from '../oauth/metadata';
 import {
   approveAuthorization,
@@ -67,6 +68,20 @@ describe('oauth metadata', () => {
       `Bearer resource_metadata="${BASE}/.well-known/oauth-protected-resource"`,
     );
     assert.match(wwwAuthenticate(BASE, 'invalid_token'), /^Bearer error="invalid_token", /);
+  });
+});
+
+describe('trimTrailingSlashes', () => {
+  it('strips any run of trailing slashes and nothing else', () => {
+    assert.equal(trimTrailingSlashes('https://x.test///'), 'https://x.test');
+    assert.equal(trimTrailingSlashes('https://x.test/a'), 'https://x.test/a');
+    assert.equal(trimTrailingSlashes('///'), '');
+    assert.equal(trimTrailingSlashes(''), '');
+  });
+
+  it('is linear on long runs of slashes', () => {
+    const input = `a${'/'.repeat(200_000)}b`;
+    assert.equal(trimTrailingSlashes(input), input);
   });
 });
 

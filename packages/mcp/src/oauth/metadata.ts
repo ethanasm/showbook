@@ -17,8 +17,19 @@ export const TTL = {
 
 export const SCOPE = 'showbook';
 
+/**
+ * Strips trailing slashes with a linear scan. A `/\/+$/` regex backtracks
+ * polynomially on long runs of '/' in caller-controlled input (CodeQL
+ * js/polynomial-redos).
+ */
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* '/' */) end--;
+  return value.slice(0, end);
+}
+
 function trimBase(baseUrl: string): string {
-  return baseUrl.replace(/\/+$/, '');
+  return trimTrailingSlashes(baseUrl);
 }
 
 /** RFC 8414 authorization server metadata. */

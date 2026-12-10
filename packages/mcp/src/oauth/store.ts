@@ -10,6 +10,7 @@ import {
 } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { hashToken, randomToken, verifyPkceS256 } from './crypto';
+import { trimTrailingSlashes } from './metadata';
 import { SCOPE, TTL } from './metadata';
 
 const log = child({ component: 'mcp.oauth' });
@@ -182,7 +183,7 @@ export async function validateAuthorizeRequest(
   if (!/^[A-Za-z0-9\-_]{43}$/.test(params.code_challenge)) {
     return reject('invalid_request', 'code_challenge is not a base64url SHA-256 digest');
   }
-  if (params.resource && params.resource.replace(/\/+$/, '') !== resourceUrl) {
+  if (params.resource && trimTrailingSlashes(params.resource) !== resourceUrl) {
     return reject('invalid_target', 'Unknown resource');
   }
   return {

@@ -8,6 +8,7 @@ import {
   OAUTH_PATHS,
   authorizationServerMetadata,
   protectedResourceMetadata,
+  trimTrailingSlashes,
   wwwAuthenticate,
 } from './oauth/metadata';
 import {
@@ -62,7 +63,7 @@ export function corsPreflight(): Response {
 }
 
 function baseOf(deps: HttpDeps): string {
-  return deps.baseUrl.replace(/\/+$/, '');
+  return trimTrailingSlashes(deps.baseUrl);
 }
 
 export function authorizationServerMetadataResponse(deps: Pick<HttpDeps, 'baseUrl'>): Response {
