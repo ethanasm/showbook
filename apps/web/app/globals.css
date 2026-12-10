@@ -42,6 +42,14 @@
   --font-display: var(--font-geist-sans), sans-serif;
   --font-geist-mono: var(--font-geist-sans);
 
+  /* Type scale (2026-12 declutter): five sizes. Inline styles use the
+     `fs` map in `lib/type-scale.ts`; CSS uses these directly. */
+  --fs-meta: 12px;
+  --fs-body: 14px;
+  --fs-row: 16px;
+  --fs-section: 20px;
+  --fs-page: 28px;
+
   /* Page-level horizontal padding. Used by inline styles via
      `padding: "Yp var(--page-pad-x)"` so screens can be retuned for
      narrow viewports in one place. Mobile override lives at the bottom
