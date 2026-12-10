@@ -17,8 +17,11 @@ been fully addressed).
 
 - `app/` — Expo Router routes. `(auth)` is sign-in + first-run
   permissions, `(tabs)` is the 5-tab shell (Home, Shows, Add, Map,
-  Me). Stack routes for Show / Venue / Artist detail, Add chat +
-  form, Edit, setlist composer, media (upload / lightbox / tag),
+  Me). The Add tab is one screen: the show form with a chat bar
+  docked at the bottom that fills it (`components/add/AddShowScreen`);
+  `/add/form` renders the same screen as a modal for prefilled
+  hand-offs. Stack routes for Show / Venue / Artist detail, Add form,
+  Edit, setlist composer, media (upload / lightbox / tag),
   search, discover, integrations, and the offline / over-quota
   full-screen states all live alongside the tab group.
 - `components/` — RN components: cards (`ShowCard`, `VenueCard`,

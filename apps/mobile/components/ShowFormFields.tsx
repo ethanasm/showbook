@@ -95,8 +95,8 @@ export interface ShowFormFieldsProps {
   onExtractCast?: () => void;
   /**
    * Rendered directly under the date row. The Add screen uses it for
-   * the one-time watching-vs-ticketed hint (gated on a future date);
-   * Edit leaves it unset.
+   * the date status line and the Got tickets? question; Edit leaves it
+   * unset.
    */
   belowDateSlot?: React.ReactNode;
 }
