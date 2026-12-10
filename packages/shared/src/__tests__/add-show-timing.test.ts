@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   classifyShowDate,
   daysFromToday,
+  describeChatFill,
   destinationName,
   relativeDayLabel,
   resolveYearlessDate,
@@ -116,5 +117,39 @@ describe('resolveYearlessDate', () => {
   it('passes through null and unparseable dates', () => {
     assert.equal(resolveYearlessDate(null, 'Feb 7', TODAY), null);
     assert.equal(resolveYearlessDate('soon', 'Feb 7', TODAY), 'soon');
+  });
+});
+
+describe('describeChatFill', () => {
+  const NOON = new Date(2026, 11, 9, 12);
+
+  it('lists what it filled, where it goes, and what is left', () => {
+    assert.equal(
+      describeChatFill(
+        { headliner: 'Wolf Parade', venue: 'Castro Theatre', date: '2027-02-07', seat: 'GA' },
+        NOON,
+      ),
+      'Filled in the form: Wolf Parade · Castro Theatre · 2027-02-07 · seat GA. ' +
+        "That's in 60 days, so it goes to Upcoming. " +
+        'Pick the matching venue in the form. Check the rest, then save.',
+    );
+  });
+
+  it('says a past date goes to the Logbook', () => {
+    assert.match(
+      describeChatFill({ headliner: 'Wolf Parade', date: '2026-12-06' }, NOON),
+      /That's 3 days ago, so it goes to Logbook\./,
+    );
+  });
+
+  it('asks for a date when none was filled', () => {
+    assert.equal(
+      describeChatFill({ headliner: 'Wolf Parade' }, NOON),
+      "Filled in the form: Wolf Parade. I didn't catch a date, so add that too. Check the rest, then save.",
+    );
+  });
+
+  it('asks who is playing without a headliner', () => {
+    assert.match(describeChatFill({ date: '2027-02-07' }, NOON), /^Who's playing\?/);
   });
 });

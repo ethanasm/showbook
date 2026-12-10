@@ -6,7 +6,7 @@ import { sans } from "@/app/(app)/add/constants";
 import type { ChatParsedResult, TMResult } from "@/app/(app)/add/types";
 import type { ChatFilledField } from "@/app/(app)/add/useAddShowForm";
 import { isUpcomingDateHint, tmDateWindow } from "@/app/(app)/add/chat-tm-match";
-import { classifyShowDate, destinationName, localIsoDate, relativeDayLabel } from "@showbook/shared";
+import { describeChatFill, localIsoDate } from "@showbook/shared";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -51,28 +51,16 @@ export function describeFill(
   filled: ChatFilledField[],
   now: Date = new Date(),
 ): string {
-  if (!result.headliner) {
-    return "Who's playing? Tell me the artist or show name and I'll fill in the rest.";
-  }
-  const parts: string[] = [];
-  if (filled.includes("headliner")) parts.push(result.headliner);
-  if (filled.includes("venue") && result.venue_hint) parts.push(result.venue_hint);
-  if (filled.includes("date") && result.date_hint) parts.push(result.date_hint);
-  if (filled.includes("seat") && result.seat_hint) parts.push(`seat ${result.seat_hint}`);
-  const lines = [`Filled in the form: ${parts.join(" · ")}.`];
-  // Say where it lands, so a wrong year ("Feb 7" read as last February)
-  // is caught before saving.
-  const timing = filled.includes("date") && result.date_hint
-    ? classifyShowDate(result.date_hint, now)
-    : null;
-  if (timing && result.date_hint) {
-    const when = relativeDayLabel(result.date_hint, now);
-    lines.push(`That's ${when}, so it goes to ${destinationName(timing)}.`);
-  }
-  if (filled.includes("venue")) lines.push("Pick the matching venue in the form.");
-  if (!filled.includes("date")) lines.push("I didn't catch a date, so add that too.");
-  lines.push("Check the rest, then save.");
-  return lines.join(" ");
+  const has = (f: ChatFilledField) => filled.includes(f);
+  return describeChatFill(
+    {
+      headliner: has("headliner") ? result.headliner ?? undefined : undefined,
+      venue: has("venue") ? result.venue_hint ?? undefined : undefined,
+      date: has("date") ? result.date_hint ?? undefined : undefined,
+      seat: has("seat") ? result.seat_hint ?? undefined : undefined,
+    },
+    now,
+  );
 }
 
 /**

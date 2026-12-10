@@ -115,3 +115,39 @@ export function saveLabel(date: string, isEditMode: boolean, now: Date = new Dat
   if (!timing) return "Add show";
   return `Add to ${destinationName(timing)}`;
 }
+
+/**
+ * What chat wrote into the Add form. A field is set only when chat
+ * filled it; `date` is the YYYY-MM-DD that landed in the form.
+ */
+export interface ChatFillSummary {
+  headliner?: string;
+  venue?: string;
+  date?: string;
+  seat?: string;
+}
+
+/**
+ * The chat's reply after a parse, shared by web and mobile: what went
+ * into the form, where the date sends the show, and what is left.
+ */
+export function describeChatFill(fill: ChatFillSummary, now: Date = new Date()): string {
+  if (!fill.headliner) {
+    return "Who's playing? Tell me the artist or show name and I'll fill in the rest.";
+  }
+  const parts = [fill.headliner];
+  if (fill.venue) parts.push(fill.venue);
+  if (fill.date) parts.push(fill.date);
+  if (fill.seat) parts.push(`seat ${fill.seat}`);
+  const lines = [`Filled in the form: ${parts.join(" · ")}.`];
+  // Say where it lands, so a wrong year ("Feb 7" read as last February)
+  // is caught before saving.
+  const timing = fill.date ? classifyShowDate(fill.date, now) : null;
+  if (timing && fill.date) {
+    lines.push(`That's ${relativeDayLabel(fill.date, now)}, so it goes to ${destinationName(timing)}.`);
+  }
+  if (fill.venue) lines.push("Pick the matching venue in the form.");
+  if (!fill.date) lines.push("I didn't catch a date, so add that too.");
+  lines.push("Check the rest, then save.");
+  return lines.join(" ");
+}
