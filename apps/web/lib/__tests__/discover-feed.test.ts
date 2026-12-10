@@ -9,6 +9,7 @@ import {
   buildDiscoverFeed,
   countByFilter,
   effectiveShowDate,
+  feedCutoff,
   filterFromParam,
   localToday,
   matchesFilter,
@@ -187,4 +188,28 @@ test('column sort on show date uses the clamped date too', () => {
     compareAnnouncements(a, b, { field: 'showDate', dir: 'desc' }, TODAY),
   );
   assert.equal(desc[0]!.id, 'later');
+});
+
+test('feedCutoff is the earliest last date among capped sources', () => {
+  const venue = [row('v1', '2026-12-12'), row('v2', '2027-01-20')];
+  const regionA = [row('r1', '2026-12-15'), row('r2', '2027-03-01')];
+  assert.equal(feedCutoff([venue, regionA], TODAY), '2027-01-20');
+  assert.equal(feedCutoff([], TODAY), null);
+  assert.equal(feedCutoff([[]], TODAY), null);
+  // A past first night counts as today, like the sort.
+  assert.equal(feedCutoff([[row('run', '2026-11-30')]], TODAY), TODAY);
+});
+
+test('rows past the cutoff are dropped from every source', () => {
+  const venue = [row('v1', '2026-12-12'), row('v2', '2027-01-20')];
+  const region = [row('r1', '2026-12-15'), row('r2', '2027-03-01')];
+  const digest = [row('d1', '2027-02-01', { reason: 'region' })];
+  const cutoff = feedCutoff([venue], TODAY);
+  const feed = buildDiscoverFeed({ venue, region, digest }, TODAY, cutoff);
+  assert.deepEqual(
+    feed.map((e) => e.id),
+    ['v1', 'r1', 'v2'],
+  );
+  // No cutoff keeps everything.
+  assert.equal(buildDiscoverFeed({ venue, region, digest }, TODAY).length, 5);
 });
