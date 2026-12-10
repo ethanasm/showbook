@@ -20,6 +20,7 @@ COPY packages/emails/package.json packages/emails/
 COPY packages/scrapers/package.json packages/scrapers/
 COPY packages/shared/package.json packages/shared/
 COPY packages/observability/package.json packages/observability/
+COPY packages/mcp/package.json packages/mcp/
 # Cache mount keeps the pnpm content-addressable store across builds so a
 # re-deploy reuses ~1300 packages instead of redownloading them. The
 # --filter web... scope drops the mobile-only deps (Expo / RN / Metro /
