@@ -81,6 +81,9 @@ export interface AddShowScreenProps {
   wallet?: { serialNumber: string; passTypeIdentifier: string } | null;
 }
 
+/** The tab bar's raised Add button pokes 16pt above the bar (see (tabs)/_layout). */
+const TAB_FAB_CLEARANCE = 12;
+
 type CreateInput = Parameters<
   ReturnType<typeof trpc.useUtils>['client']['shows']['create']['mutate']
 >[0];
@@ -387,8 +390,10 @@ export function AddShowScreen({
           setRecentShows={setRecentShows}
           onOpenPoster={() => router.push('/add/festival-poster')}
           onOpenWallet={Platform.OS === 'ios' ? () => setWalletSheetOpen(true) : undefined}
-          // The tab bar already clears the home indicator; the modal has none.
-          bottomInset={variant === 'modal' ? insets.bottom : 0}
+          // The modal has no tab bar, so it clears the home indicator. On
+          // the tab, the bar handles that but its Add button rises 16pt
+          // above it, so leave room for that instead.
+          bottomInset={variant === 'modal' ? insets.bottom : TAB_FAB_CLEARANCE}
         />
       </KeyboardAvoidingView>
 

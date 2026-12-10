@@ -78,7 +78,10 @@ export interface AddChatDockProps {
   onOpenPoster: () => void;
   /** iOS only: explains the Wallet share-sheet import. */
   onOpenWallet?: () => void;
-  /** Extra bottom padding (home indicator) when no tab bar sits below. */
+  /**
+   * Space under the composer: the home indicator when nothing sits
+   * below, or clearance for the tab bar's raised Add button.
+   */
   bottomInset: number;
 }
 
@@ -312,7 +315,7 @@ export function AddChatDock({
           accessibilityRole="button"
           accessibilityLabel={expanded ? 'Hide chat' : 'Show chat'}
           testID="add-chat-toggle"
-          style={[styles.iconBtn, { backgroundColor: expanded ? colors.accentFaded : colors.bg }]}
+          style={[styles.iconBtn, expanded && { backgroundColor: colors.accentFaded }]}
         >
           <MessageCircle size={18} color={expanded ? colors.accent : colors.muted} strokeWidth={2} />
           {!expanded && messages.length > 0 ? (
@@ -325,6 +328,7 @@ export function AddChatDock({
           placeholder="Describe the show…"
           placeholderTextColor={colors.faint}
           multiline
+          numberOfLines={1}
           editable={!busy}
           style={[
             styles.input,
