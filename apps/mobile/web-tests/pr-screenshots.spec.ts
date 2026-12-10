@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { daysFromToday } from './fixture-dates';
 
 // Visual capture for PRs that touch mobile UI. Renders the empty-state
 // screens (which exercise the new design-system primitives — StackedCards,
@@ -68,7 +69,7 @@ const ROUTES: RouteSpec[] = [
           userId: 'pr-screenshots-user',
           kind: 'concert',
           state: 'ticketed',
-          date: '2026-05-27',
+          date: daysFromToday(14),
           seat: 'GA · Floor',
           pricePaid: '65',
           ticketCount: 1,
@@ -109,7 +110,7 @@ const ROUTES: RouteSpec[] = [
           userId: 'pr-screenshots-user',
           kind: 'concert',
           state: 'ticketed',
-          date: '2026-08-16',
+          date: daysFromToday(60),
           seat: null,
           pricePaid: null,
           ticketCount: 1,
@@ -150,7 +151,7 @@ const ROUTES: RouteSpec[] = [
           userId: 'pr-screenshots-user',
           kind: 'concert',
           state: 'ticketed',
-          date: '2026-09-17',
+          date: daysFromToday(90),
           seat: null,
           pricePaid: null,
           ticketCount: 1,
@@ -409,7 +410,7 @@ const ROUTES: RouteSpec[] = [
         userId: 'pr-screenshots-user',
         kind: 'festival',
         state: 'watching',
-        date: '2026-05-22',
+        date: daysFromToday(30),
         seat: null,
         pricePaid: null,
         ticketCount: 1,
@@ -475,7 +476,7 @@ const ROUTES: RouteSpec[] = [
         userId: 'pr-screenshots-user',
         kind: 'theatre',
         state: 'ticketed',
-        date: '2026-06-01',
+        date: daysFromToday(21),
         seat: 'Orch · D 12',
         pricePaid: '189',
         ticketCount: 1,
