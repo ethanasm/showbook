@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolveRequestToday } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
 import { router, protectedProcedure } from '../trpc';
@@ -270,6 +271,11 @@ export const enrichmentRouter = router({
           )
           .max(5)
           .optional(),
+        /** The client's local calendar day; resolves dates given without a year. */
+        clientToday: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -279,6 +285,7 @@ export const enrichmentRouter = router({
         () =>
           parseShowInput(input.freeText, {
             recentShows: input.recentShows,
+            today: resolveRequestToday(input.clientToday),
           }),
         { userId: ctx.session.user.id, tags: ['enrichment', 'llm'] },
       );

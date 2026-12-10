@@ -39,6 +39,11 @@ import {
   InputMaxLength,
 } from '@showbook/shared';
 
+const clientTodaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional();
+
 const log = child({ component: 'api.shows' });
 
 // ---------------------------------------------------------------------------
@@ -527,6 +532,8 @@ export const showsRouter = router({
         sourceRefs: z.any().optional(),
         /** "Got tickets?" from the Add form; only matters for upcoming dates. */
         hasTickets: z.boolean().optional(),
+        /** The client's local calendar day, so "today" matches what the form showed. */
+        clientToday: clientTodaySchema,
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1027,6 +1034,7 @@ export const showsRouter = router({
         notes: z.string().max(InputMaxLength.notes).nullable().optional(),
         performers: z.array(performerInputSchema).optional(),
         sourceRefs: z.any().optional(),
+        clientToday: clientTodaySchema,
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1042,12 +1050,14 @@ export const showsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
 
-      // An edit never takes tickets away: a show already marked ticketed
-      // (e.g. via "Got tickets? Yes" with no seat) stays ticketed while
-      // its date is still ahead.
+      // An edit never takes tickets away. A ticketed show with no seat
+      // (from "Got tickets? Yes") stays ticketed while its date is ahead,
+      // and a past show whose date moves forward becomes ticketed, not
+      // watching: the nightly job deletes past-dated watching shows, so a
+      // date typo fixed back and forth would otherwise lose the show.
       const state = deriveShowState({
         ...input,
-        hasTickets: existing.state === 'ticketed',
+        hasTickets: existing.state !== 'watching',
       });
 
       // Resolve venue + performer rows BEFORE the transaction. These touch

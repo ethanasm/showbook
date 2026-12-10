@@ -58,4 +58,6 @@ export {
   relativeDayLabel,
   saveLabel,
   type ShowTiming,
+  localIsoDate,
+  resolveRequestToday,
 } from './add-show-timing';
