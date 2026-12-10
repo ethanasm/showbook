@@ -6,6 +6,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { daysFromToday, isoDaysFromToday } from './fixture-dates';
 
 const TEST_SESSION = {
   token: 'web-shim-kind-filter-token',
@@ -29,57 +30,59 @@ function venue(id: string, name: string, city: string) {
   return { id, name, city };
 }
 
-// A small logbook spanning kinds + states. "Today" in the harness is
-// 2026-06-06, so 06-20 onward are upcoming and the May/Apr/Mar shows are
-// past. Comedy is past-only (so the filtered Home shows an empty Upcoming
-// section); theatre + festival are upcoming-only.
+// A small logbook spanning kinds + states, dated relative to today so the
+// split holds whenever the spec runs: four shows 2 to 10 weeks out are
+// upcoming, three 1 to 3 months back are past. Comedy is past-only (so the
+// filtered Home shows an empty Upcoming section); theatre + festival are
+// upcoming-only (so the Shows tab's default Past bucket filtered to
+// festival is empty).
 const SAMPLE_SHOWS = [
   {
-    id: 's1', kind: 'concert', state: 'ticketed', date: '2026-07-10',
+    id: 's1', kind: 'concert', state: 'ticketed', date: daysFromToday(34),
     endDate: null, seat: 'Row F · 12', pricePaid: '85', productionName: null,
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-05-01T00:00:00.000Z',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-36),
     venue: venue('v1', 'The Fillmore', 'San Francisco'),
     showPerformers: [performer('p1', 'Phoenix')],
   },
   {
-    id: 's2', kind: 'concert', state: 'watching', date: '2026-08-15',
+    id: 's2', kind: 'concert', state: 'watching', date: daysFromToday(70),
     endDate: null, seat: null, pricePaid: null, productionName: null,
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-05-02T00:00:00.000Z',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-35),
     venue: venue('v2', 'Greek Theatre', 'Berkeley'),
     showPerformers: [performer('p2', 'Beach House')],
   },
   {
-    id: 's3', kind: 'theatre', state: 'ticketed', date: '2026-06-20',
+    id: 's3', kind: 'theatre', state: 'ticketed', date: daysFromToday(14),
     endDate: null, seat: 'Orch C 4', pricePaid: '120', productionName: 'Hamilton',
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-05-03T00:00:00.000Z',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-34),
     venue: venue('v3', 'Orpheum Theatre', 'San Francisco'),
     showPerformers: [],
   },
   {
-    id: 's4', kind: 'festival', state: 'ticketed', date: '2026-07-25',
-    endDate: '2026-07-27', seat: null, pricePaid: '399', productionName: 'Outside Lands',
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-05-04T00:00:00.000Z',
+    id: 's4', kind: 'festival', state: 'ticketed', date: daysFromToday(49),
+    endDate: daysFromToday(51), seat: null, pricePaid: '399', productionName: 'Outside Lands',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-33),
     venue: venue('v4', 'Golden Gate Park', 'San Francisco'),
     showPerformers: [],
   },
   {
-    id: 's5', kind: 'concert', state: 'past', date: '2026-05-01',
+    id: 's5', kind: 'concert', state: 'past', date: daysFromToday(-36),
     endDate: null, seat: 'GA', pricePaid: '60', productionName: null,
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-04-01T00:00:00.000Z',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-66),
     venue: venue('v1', 'The Fillmore', 'San Francisco'),
     showPerformers: [performer('p5', 'The National')],
   },
   {
-    id: 's6', kind: 'comedy', state: 'past', date: '2026-03-15',
+    id: 's6', kind: 'comedy', state: 'past', date: daysFromToday(-83),
     endDate: null, seat: 'Table 4', pricePaid: '45', productionName: null,
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-03-01T00:00:00.000Z',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-97),
     venue: venue('v5', "Cobb's Comedy Club", 'San Francisco'),
     showPerformers: [performer('p6', 'John Mulaney')],
   },
   {
-    id: 's7', kind: 'concert', state: 'past', date: '2026-04-10',
+    id: 's7', kind: 'concert', state: 'past', date: daysFromToday(-57),
     endDate: null, seat: 'GA', pricePaid: '40', productionName: null,
-    coverImageUrl: null, ticketUrl: null, createdAt: '2026-03-20T00:00:00.000Z',
+    coverImageUrl: null, ticketUrl: null, createdAt: isoDaysFromToday(-78),
     venue: venue('v6', 'The Independent', 'San Francisco'),
     showPerformers: [performer('p7', 'Wednesday')],
   },

@@ -10,6 +10,7 @@ import {
   searchAttractions,
   extractMusicbrainzId,
   isUniqueViolation,
+  isTmRateLimited,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -189,6 +190,13 @@ export async function runBackfillPerformerTicketmasterIds(): Promise<BackfillPer
         }
       }
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'performer.ticketmaster_id.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       failed++;
       log.error(
         {

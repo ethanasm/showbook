@@ -55,6 +55,7 @@ mock.module('@showbook/db', {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     resolvePerformerWikidataId: async (id: string, name: string) => {
       SCRIPT.calls.push({ id, name });
       return SCRIPT.outcomesByName.get(name) ?? { kind: 'no_match' };

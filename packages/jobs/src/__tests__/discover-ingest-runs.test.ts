@@ -91,6 +91,7 @@ function tmEvent(id: string, date: string) {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async () => ({
       events: [
         tmEvent('e-1', '2026-08-01'),

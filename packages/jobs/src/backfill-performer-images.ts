@@ -10,6 +10,7 @@ import {
   searchAttractions,
   selectBestImage,
   getAttraction,
+  isTmRateLimited,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -133,6 +134,13 @@ export async function runBackfillPerformerImages(): Promise<BackfillPerformerIma
         log.warn({ err, event: 'performer.image.updated_image_only', performerId: performer.id, performerName: performer.name }, 'Updated image but skipped MBID write');
       }
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'performer.image.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       failed++;
       log.error({ err, event: 'performer.image.failed', performerId: performer.id, performerName: performer.name }, 'Image lookup failed');
     }

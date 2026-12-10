@@ -25,7 +25,7 @@ import {
   buildDiscoverFeed,
   countByFilter,
   filterFromParam,
-  localToday,
+  feedCutoff,
   matchesFilter,
   paramForFilter,
   reasonsForFilter,
@@ -36,6 +36,17 @@ import { FollowingPanel } from "./FollowingPanel";
 import "./discover.css";
 
 const DIGEST_COPY = "daily digest · 08:00 ET";
+
+/** "2027-01-20" → "Jan 20, 2027", read as a calendar date (no timezone shift). */
+function formatCutoff(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
 const NEXT_DIGEST_COPY = "New shows appear after the next daily digest at 08:00 ET.";
 
 const headerButtonStyle: React.CSSProperties = {
@@ -73,7 +84,7 @@ const emptyCtaSecondaryStyle: React.CSSProperties = {
   border: "1px solid var(--rule-strong)",
 };
 
-export default function DiscoverView() {
+export default function DiscoverView({ today }: { today: string }) {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const [filter, setFilter] = useState<FeedFilter>(() => filterFromParam(tabParam));
@@ -271,9 +282,29 @@ export default function DiscoverView() {
   const regionItems = nearbyFeed.data?.items as Announcement[] | undefined;
   const digestItems = digestFeed.data?.items as Announcement[] | undefined;
 
-  // Computed once per mount: the clamp only matters for in-progress runs,
-  // and a page left open across midnight is refreshed by the next fetch.
-  const today = useMemo(() => localToday(), []);
+  // `today` comes from the server page so the first client render sorts
+  // exactly like the server render did (a browser in another timezone
+  // would otherwise reorder in-progress runs and fail hydration).
+
+  // Each source is capped. Past the earliest last date of a capped source
+  // the union would only hold the uncapped sources, so trim there.
+  const cutoff = useMemo(() => {
+    const capped: Announcement[][] = [];
+    if (followedFeed.data?.nextCursor && venueItems) capped.push(venueItems);
+    if (followedArtistsFeed.data?.nextCursor && artistItems) capped.push(artistItems);
+    for (const regionId of Object.keys(nearbyFeed.data?.nextCursors ?? {})) {
+      capped.push((regionItems ?? []).filter((a) => a.regionId === regionId));
+    }
+    return feedCutoff(capped, today);
+  }, [
+    followedFeed.data?.nextCursor,
+    followedArtistsFeed.data?.nextCursor,
+    nearbyFeed.data?.nextCursors,
+    venueItems,
+    artistItems,
+    regionItems,
+    today,
+  ]);
 
   const feed = useMemo(
     () =>
@@ -285,8 +316,9 @@ export default function DiscoverView() {
           digest: digestItems,
         },
         today,
+        cutoff,
       ),
-    [venueItems, artistItems, regionItems, digestItems, today],
+    [venueItems, artistItems, regionItems, digestItems, today, cutoff],
   );
 
   // Pinned search bar: free-text filter across headliner / support /
@@ -530,7 +562,11 @@ export default function DiscoverView() {
           ))}
         </div>
         <div className="discover-footer">
-          <span>past shows drop off after their date &middot; no dismiss needed</span>
+          <span>
+            {cutoff
+              ? `showing shows through ${formatCutoff(cutoff)} · later ones appear as these pass`
+              : "past shows drop off after their date · no dismiss needed"}
+          </span>
           <span className="discover-footer__right">{DIGEST_COPY} &middot; email</span>
         </div>
       </>

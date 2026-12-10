@@ -104,6 +104,34 @@ export function localToday(now: Date = new Date()): string {
  * Output is sorted soonest first by `effectiveShowDate`, ties broken by id,
  * which matches the server feeds' ORDER BY.
  */
+/**
+ * The last date the merged feed is complete through, or null if nothing was
+ * cut off.
+ *
+ * Each source is fetched with a cap (100 rows for followed venues and
+ * artists, a per-region cap for Near you). Past a capped source's last row,
+ * the merged feed would keep going with the other sources only, so in "All"
+ * the followed rows would silently stop partway down. Pass one group per
+ * source (or per region) that hit its cap; the cutoff is the earliest of
+ * their last dates.
+ */
+export function feedCutoff(
+  cappedGroups: readonly (readonly { showDate: string }[])[],
+  today: string,
+): string | null {
+  let cutoff: string | null = null;
+  for (const group of cappedGroups) {
+    if (group.length === 0) continue;
+    let last = effectiveShowDate(group[0].showDate, today);
+    for (const item of group) {
+      const d = effectiveShowDate(item.showDate, today);
+      if (d > last) last = d;
+    }
+    if (cutoff === null || last < cutoff) cutoff = last;
+  }
+  return cutoff;
+}
+
 export function buildDiscoverFeed<T extends FeedSource>(
   sources: {
     venue?: readonly T[];
@@ -112,6 +140,7 @@ export function buildDiscoverFeed<T extends FeedSource>(
     digest?: readonly T[];
   },
   today: string,
+  cutoff: string | null = null,
 ): FeedEntry<T>[] {
   const byId = new Map<string, FeedEntry<T>>();
 
@@ -143,7 +172,9 @@ export function buildDiscoverFeed<T extends FeedSource>(
     }
   }
 
-  const entries = [...byId.values()];
+  const entries = [...byId.values()].filter(
+    (entry) => cutoff === null || effectiveShowDate(entry.showDate, today) <= cutoff,
+  );
   for (const entry of entries) {
     entry.reasons.sort(
       (a, b) => FEED_REASON_ORDER.indexOf(a) - FEED_REASON_ORDER.indexOf(b),

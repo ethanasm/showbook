@@ -75,6 +75,7 @@ mock.module('@showbook/db', {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async () => ({ events: [], totalElements: 0, page: 0, size: 200 }),
     inferKind: () => 'concert',
     selectBestImage: () => null,

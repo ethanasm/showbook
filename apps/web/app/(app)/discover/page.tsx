@@ -5,6 +5,7 @@ import {
   prefetch,
 } from "@/lib/trpc-server";
 import DiscoverView from "./View.client";
+import { localToday } from "./feed";
 
 export default async function DiscoverPage() {
   const caller = await getServerCaller();
@@ -31,7 +32,8 @@ export default async function DiscoverPage() {
 
   return (
     <Hydrate state={dehydrateState()}>
-      <DiscoverView />
+      {/* Computed here, once, so server and client sort the same way. */}
+      <DiscoverView today={localToday()} />
     </Hydrate>
   );
 }
