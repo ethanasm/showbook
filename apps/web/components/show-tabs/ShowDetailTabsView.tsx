@@ -505,18 +505,6 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     />
   );
 
-  // Right-rail slots. Every slot is null on this page: the
-  // HypePlaylistCard renders inline inside SetlistTab (its canonical
-  // home), and FanLoyaltyRing renders inline inside OverviewTab — the
-  // rail-copy of either felt like a stray duplicate next to its inline
-  // sibling. The shell stays wired so a future phase can re-populate a
-  // slot without re-plumbing the layout; ShowDetailRightRail hides
-  // itself when every slot is null.
-  const rightRailSlots = {
-    hypePlaylistCard: null,
-    fanLoyaltyRing: null,
-  };
-
   // Header — collapsed hero strip. Tab bar is sticky below.
   return (
     <div
@@ -544,7 +532,6 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
         <ShowTabs
           showId={show.id}
-          isPast={isPast}
           badges={badges}
           panels={{
             overview: overviewPanel,
@@ -553,7 +540,6 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
             notes: notesPanel,
           }}
           hiddenTabs={hiddenTabs}
-          rightRail={rightRailSlots}
           onTabChange={trackTabView}
         />
       </div>

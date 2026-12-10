@@ -809,7 +809,7 @@ function TypedDeleteModal({
       aria-modal="true"
       aria-labelledby={`${id}-title`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !submitting) onClose();
       }}
       style={{
         position: "fixed",

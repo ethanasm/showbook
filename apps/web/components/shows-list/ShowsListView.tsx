@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trpc } from "@/lib/trpc";
-import { isFeatureOn } from "@showbook/shared";
 import {
   EmptyState,
   ShowRow,
@@ -16,7 +15,6 @@ import {
   ArrowDownUp,
   ChevronDown,
   Download,
-  Ticket,
   Mail,
   Eye,
 } from "lucide-react";
@@ -74,7 +72,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   const isUpcoming = mode === "upcoming";
   const isLogbook = mode === "logbook";
   const selfHref = `/shows?view=${isUpcoming ? "upcoming" : "past"}`;
-  const eventbriteEnabled = isFeatureOn("EventbriteImportEnabled");
 
   const PAGE_SIZE = compact ? 10 : 12;
 
@@ -87,6 +84,40 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   // One "Import" button opens the importers: a dropdown on desktop, a bottom
   // sheet on phones. Delete all lives in Preferences → Danger zone now.
   const [importOpen, setImportOpen] = useState(false);
+  // Only one trigger/menu pair is mounted at a time (desktop or phone).
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
+  const importMenuRef = useRef<HTMLDivElement>(null);
+
+  // Menu keyboard behaviour: focus the first item on open, Escape closes
+  // and returns focus to the trigger, arrows / Home / End move between items.
+  useEffect(() => {
+    if (!importOpen) return;
+    const items = () =>
+      Array.from(importMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    items()[0]?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setImportOpen(false);
+        importTriggerRef.current?.focus();
+        return;
+      }
+      const list = items();
+      if (list.length === 0) return;
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      let next = -1;
+      if (e.key === "ArrowDown") next = (at + 1) % list.length;
+      else if (e.key === "ArrowUp") next = (at - 1 + list.length) % list.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = list.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        list[next].focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [importOpen]);
 
   const prefsQuery = trpc.preferences.get.useQuery(undefined, {
     staleTime: 60_000,
@@ -163,20 +194,13 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     { source: "setlistfm", label: "setlist.fm", desc: "Shows you marked attended", icon: <Mail size={16} /> },
   ];
 
-  // Back-compat: ?gmail=1 still opens Gmail. New: ?import=gmail|setlistfm|eventbrite.
+  // Back-compat: ?gmail=1 still opens Gmail. New: ?import=gmail|setlistfm.
   useEffect(() => {
     const importParam = searchParams.get("import");
     const isValidImport =
-      importParam === "gmail" ||
-      importParam === "setlistfm" ||
-      (importParam === "eventbrite" && eventbriteEnabled);
+      importParam === "gmail" || importParam === "setlistfm";
     if (isValidImport) {
       scan.openModal(importParam as ImportSource);
-      router.replace(selfHref);
-      return;
-    }
-    if (importParam === "eventbrite" && !eventbriteEnabled) {
-      // Flag-OFF backdoor seal: strip the param without opening the modal.
       router.replace(selfHref);
       return;
     }
@@ -287,7 +311,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           Shows
         </h1>
         <div
-          role="tablist"
+          role="group"
           aria-label="Upcoming or past shows"
           data-testid="shows-segment"
           style={{ display: "flex", gap: 20 }}
@@ -298,8 +322,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               <button
                 key={view}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => {
                   if (!active) onViewChange?.(view);
                 }}
@@ -360,6 +383,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               aria-haspopup="menu"
               aria-expanded={importOpen}
               data-testid="mobile-import-trigger"
+              ref={importTriggerRef}
               style={{
                 border: "1px solid var(--rule-strong)",
                 cursor: "pointer",
@@ -410,6 +434,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               aria-haspopup="menu"
               aria-expanded={importOpen}
               data-testid="import-trigger"
+              ref={importTriggerRef}
               style={{
                 border: "1px solid var(--rule-strong)",
                 cursor: "pointer",
@@ -438,6 +463,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 />
                 <div
                   role="menu"
+                  ref={importMenuRef}
                   aria-label="Import shows"
                   style={{
                     position: "absolute",
@@ -602,29 +628,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             <Mail size={13} />
             setlist.fm
           </button>
-          {eventbriteEnabled && (
-            <button
-              type="button"
-              onClick={() => scan.openModal("eventbrite")}
-              style={{
-                padding: "10px 18px",
-                background: "transparent",
-                color: "var(--ink)",
-                border: "1px solid var(--rule-strong)",
-                borderRadius: 8,
-                cursor: "pointer",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                fontWeight: 500,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              <Ticket size={13} />
-              Eventbrite
-            </button>
-          )}
         </div>
       );
       const secondary = (
@@ -876,6 +879,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         >
           <div
             role="menu"
+            ref={importMenuRef}
             aria-label="Import shows"
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -957,7 +961,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
       {/* Show row context menu + watching → ticketed transition modal */}
       {showContextMenuPortal}
 
-      {/* Bulk import modal — Gmail / setlist.fm / Eventbrite share this UI. */}
+      {/* Bulk import modal — Gmail / setlist.fm share this UI. */}
       <BulkImportModal
         scan={scan}
         isDuplicate={isDuplicate}

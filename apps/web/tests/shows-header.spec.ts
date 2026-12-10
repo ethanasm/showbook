@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, seedForWorker } from './helpers/auth';
 
 // The Shows header after the 2026-12 declutter: one Import menu, a Sort
@@ -17,11 +17,21 @@ test.describe('Shows header', () => {
     await expect(page.locator('.shows-list-table__col-headers')).toHaveCount(0);
 
     // Desktop dropdown and the phone bottom sheet share the menu semantics.
-    await page.locator('[data-testid="import-trigger"], [data-testid="mobile-import-trigger"]').click();
+    const trigger = page.locator('[data-testid="import-trigger"], [data-testid="mobile-import-trigger"]');
+    await trigger.click();
     const menu = page.getByRole('menu', { name: 'Import shows' });
     await expect(menu.getByRole('menuitem')).toHaveCount(2);
     await expect(menu.getByRole('menuitem', { name: /Gmail/ })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /setlist\.fm/ })).toBeVisible();
+
+    // Keyboard: focus starts on the first item, arrows move, Escape closes
+    // and hands focus back to the trigger.
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: /setlist\.fm/ })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   });
 
   test('Sort select reorders the list', async ({ page }) => {
@@ -38,21 +48,27 @@ test.describe('Shows header', () => {
   });
 
   test('Delete all shows lives in Preferences behind a typed confirm', async ({ page }) => {
-    await loginAndSeedAsWorker(page);
-    await page.goto('/preferences');
-    await page.getByTestId('delete-all-shows').click();
-
-    const confirm = page.getByRole('button', { name: 'Delete forever' });
-    await expect(confirm).toBeDisabled();
-    await page.locator('#delete-all-shows-confirm').fill('DELETE');
-    await expect(confirm).toBeEnabled();
-    await confirm.click();
-    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
-
-    await page.goto('/shows?view=past');
-    await expect(page.getByText('Your history starts here')).toBeVisible({ timeout: 15_000 });
-
-    // Leave the worker's fixtures in place for later specs.
-    await seedForWorker(page);
+    // Put the worker's fixtures back even if an assertion below fails.
+    try {
+      await deleteAllFlow(page);
+    } finally {
+      await seedForWorker(page);
+    }
   });
 });
+
+async function deleteAllFlow(page: Page) {
+  await loginAndSeedAsWorker(page);
+  await page.goto('/preferences');
+  await page.getByTestId('delete-all-shows').click();
+
+  const confirm = page.getByRole('button', { name: 'Delete forever' });
+  await expect(confirm).toBeDisabled();
+  await page.locator('#delete-all-shows-confirm').fill('DELETE');
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
+
+  await page.goto('/shows?view=past');
+  await expect(page.getByText('Your history starts here')).toBeVisible({ timeout: 15_000 });
+}

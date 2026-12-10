@@ -3,8 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Eye, Music, Plus, X, ArrowRight, Mail, Ticket, Check, Circle } from "lucide-react";
-import { isFeatureOn } from "@showbook/shared";
+import { Eye, Music, Plus, X, ArrowRight, Mail, Check, Circle } from "lucide-react";
 import { useDismissableFlag } from "@/lib/dismissable-flag";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
 import "@/components/design-system/design-system.css";
@@ -55,8 +54,6 @@ export function GetStartedHub({
 }) {
   const [spotifyOpen, setSpotifyOpen] = useState(false);
 
-  const eventbriteEnabled = isFeatureOn("EventbriteImportEnabled");
-
   const doors: Door[] = [
     {
       id: "gmail",
@@ -76,19 +73,6 @@ export function GetStartedHub({
       primary: true,
       href: "/shows?view=past&import=setlistfm",
     },
-    ...(eventbriteEnabled
-      ? [
-          {
-            id: "eventbrite",
-            icon: <Ticket size={16} color="var(--accent-strong)" />,
-            title: "Import from Eventbrite",
-            shortTitle: "Eventbrite",
-            subtitle: "Past orders for indie shows, comedy, theatre.",
-            primary: true,
-            href: "/shows?view=past&import=eventbrite",
-          } satisfies Door,
-        ]
-      : []),
     {
       id: "spotify",
       icon: <Music size={16} color="var(--accent-strong)" />,
