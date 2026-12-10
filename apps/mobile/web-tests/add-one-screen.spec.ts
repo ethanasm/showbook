@@ -1,0 +1,161 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The Add tab as one screen: the form with a chat bar docked at the
+// bottom. Covers the date status line, Got tickets? for an upcoming
+// date, the destination save label, and chat filling the form without
+// saving. Writes PNGs to MOBILE_SHOTS_DIR (default ./web-tests/.screenshots).
+
+const OUT_DIR = process.env.MOBILE_SHOTS_DIR ?? join(__dirname, '.screenshots');
+
+const SESSION = {
+  token: 'add-one-screen-token',
+  user: { id: 'add-user', email: 'add@showbook.dev', name: 'Add Shim', image: null },
+};
+
+const PARSED = {
+  headliner: 'Wolf Parade',
+  venue_hint: 'Castro Theatre',
+  date_hint: '2027-02-07',
+  seat_hint: null,
+  kind_hint: 'concert',
+};
+
+const TM_MATCH = {
+  tmEventId: 'tm-wolf',
+  name: 'Wolf Parade',
+  date: '2027-02-07',
+  venueName: 'Castro Theatre',
+  venueCity: 'San Francisco',
+  kind: 'concert',
+  performers: [
+    { name: 'Wolf Parade', tmAttractionId: 'a1', imageUrl: null },
+    { name: 'Charlotte Cornfield', tmAttractionId: 'a2', imageUrl: null },
+  ],
+};
+
+async function setup(page: Page): Promise<{ calls: string[]; errors: string[] }> {
+  const calls: string[] = [];
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.addInitScript(
+    ({ token, userJson }) => {
+      window.localStorage.setItem('secureStore::showbook.auth.token', token);
+      window.localStorage.setItem('secureStore::showbook.auth.user', userJson);
+      window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
+    },
+    { token: SESSION.token, userJson: JSON.stringify(SESSION.user) },
+  );
+
+  await page.route('**/api/trpc/**', async (route) => {
+    const url = new URL(route.request().url());
+    const base = (url.pathname.split('/api/trpc/')[1] ?? '').split('?')[0] ?? '';
+    const isBatch = url.searchParams.get('batch') === '1';
+    const procs = isBatch ? base.split(',') : [base];
+    const results = procs.map((proc) => {
+      calls.push(proc);
+      if (proc === 'enrichment.parseChat') return { result: { data: { json: PARSED } } };
+      if (proc === 'enrichment.searchTM') return { result: { data: { json: [TM_MATCH] } } };
+      if (proc === 'shows.create') return { result: { data: { json: { id: 'show-new' } } } };
+      if (proc === 'enrichment.summarizeShowSaved') {
+        return { result: { data: { json: { message: 'Wolf Parade at the Castro is in the books.' } } } };
+      }
+      if (proc === 'venues.search' || proc === 'enrichment.searchPlaces') {
+        return { result: { data: { json: [] } } };
+      }
+      return { result: { data: { json: null } } };
+    });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(isBatch ? results : results[0]),
+    });
+  });
+
+  await page.goto('/add');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByText('Add a show', { exact: true }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  return { calls, errors };
+}
+
+const dateInput = (page: Page) => page.locator('input[placeholder="YYYY-MM-DD"]').first();
+const saveButton = (page: Page) => page.getByTestId('save-show');
+
+test.describe('mobile web — Add one screen', () => {
+  test.beforeAll(() => mkdirSync(OUT_DIR, { recursive: true }));
+
+  test('date decides the destination and asks about tickets', async ({ page }) => {
+    const { errors } = await setup(page);
+
+    await expect(page.getByTestId('add-timing-status')).toHaveText(
+      'Logbook or Upcoming, from the date',
+    );
+    await expect(saveButton(page)).toHaveText('Add show');
+    await expect(page.getByTestId('add-chat-dock')).toBeVisible();
+    await page.screenshot({ path: join(OUT_DIR, 'add-empty.png') });
+
+    await dateInput(page).fill('2027-02-07');
+    await expect(page.getByTestId('add-timing-status')).toContainText('→ Upcoming');
+    await expect(page.getByText('GOT TICKETS?')).toBeVisible();
+    await expect(saveButton(page)).toHaveText('Add to Upcoming');
+    await page.screenshot({ path: join(OUT_DIR, 'add-upcoming.png') });
+
+    await page.getByRole('button', { name: 'Not yet' }).click();
+    await expect(page.getByText('Saves as watching. Mark it ticketed later.')).toBeVisible();
+
+    await dateInput(page).fill('2023-11-01');
+    await expect(page.getByTestId('add-timing-status')).toHaveText('3 years ago → Logbook');
+    await expect(page.getByText('GOT TICKETS?')).toHaveCount(0);
+    await expect(saveButton(page)).toHaveText('Add to Logbook');
+    await page.screenshot({ path: join(OUT_DIR, 'add-past.png') });
+
+    expect(errors).toEqual([]);
+  });
+
+  test('chat fills the form and never saves', async ({ page }) => {
+    const { calls, errors } = await setup(page);
+
+    await page.getByTestId('add-chat-input').fill('wolf parade castro feb 7 2027');
+    await page.getByTestId('add-chat-send').click();
+
+    await expect(page.getByTestId('add-chat-thread')).toBeVisible();
+    await expect(page.getByText(/^Filled in the form: Wolf Parade · Castro Theatre · 2027-02-07\./)).toBeVisible();
+    await expect(page.getByTestId('chat-tm-match')).toBeVisible();
+    await expect(page.locator('input[value="Wolf Parade"]').first()).toHaveCount(1);
+    await expect(dateInput(page)).toHaveValue('2027-02-07');
+    await expect(saveButton(page)).toHaveText('Add to Upcoming');
+    await page.screenshot({ path: join(OUT_DIR, 'add-chat-expanded.png') });
+
+    await page.getByTestId('chat-tm-match').click();
+    await expect(page.getByText(/from Ticketmaster\. Check the rest, then save\./)).toBeVisible();
+
+    await page.getByTestId('add-chat-collapse').click();
+    await expect(page.getByTestId('add-chat-thread')).toHaveCount(0);
+    await page.screenshot({ path: join(OUT_DIR, 'add-after-tm-pick.png') });
+
+    expect(calls).not.toContain('shows.create');
+    expect(errors).toEqual([]);
+  });
+
+  test('saving in place clears the form and confirms', async ({ page }) => {
+    const { calls, errors } = await setup(page);
+
+    await page.getByTestId('title-input').fill('Wolf Parade');
+    await page.locator('input[placeholder="Search venues"]').first().fill('Castro Theatre');
+    await dateInput(page).fill('2023-11-01');
+    await saveButton(page).click();
+
+    await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
+    await expect(page.getByText('Wolf Parade at the Castro is in the books.')).toBeVisible();
+    await expect(page.getByTestId('title-input')).toHaveValue('');
+    await expect(saveButton(page)).toHaveText('Add show');
+    expect(calls).toContain('shows.create');
+    await page.screenshot({ path: join(OUT_DIR, 'add-saved.png') });
+
+    expect(errors).toEqual([]);
+  });
+});

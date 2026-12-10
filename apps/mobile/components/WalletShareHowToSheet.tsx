@@ -10,8 +10,8 @@
  * surfacing problem this sheet solves.
  *
  * Used by:
- *   - The "Import from Apple Wallet" door on the Add Show tab
- *     (`app/(tabs)/add.tsx`)
+ *   - The "Import from Apple Wallet" door in the Add screen's chat
+ *     thread (`components/add/AddChatDock.tsx`)
  *   - The "Ticket stub" row on past shows' Media tab
  *     (`components/show-tabs/MediaTab.tsx`)
  */

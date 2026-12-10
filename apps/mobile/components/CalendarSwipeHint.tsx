@@ -8,7 +8,7 @@
  * Pairs with the one-shot grid "nudge" animation driven from
  * `CalendarView`. Dismissal is owned by the parent (persisted in
  * expo-secure-store under `showbook.hint.calendar-swipe`, matching the
- * TicketStatusHint / GetStartedHub pattern) and fires on the first real
+ * GetStartedHub pattern) and fires on the first real
  * swipe or a tap. A short visibility timeout only hides it for the
  * current session — it does *not* burn the one-time flag, so a user who
  * glances away still gets one more chance next time the calendar opens.
