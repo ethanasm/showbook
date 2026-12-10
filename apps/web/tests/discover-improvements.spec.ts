@@ -73,7 +73,9 @@ test.describe('Discover improvements', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([{
+        // discover.searchArtists is unbatched (UNBATCHED_TRPC_PROCEDURES),
+        // so the client expects a single response object, not a batch array.
+        body: JSON.stringify({
           result: {
             data: {
               json: [
@@ -81,7 +83,7 @@ test.describe('Discover improvements', () => {
               ],
             },
           },
-        }]),
+        }),
       });
     });
 

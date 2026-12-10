@@ -406,11 +406,20 @@ test('searchEvents: timeoutMs bounds each attempt', { timeout: 10_000 }, async (
     }),
   );
 
+  // AbortSignal.timeout's timer is unref'd and the stub holds no handle, so
+  // without a ref'd timer node:test can see a drained event loop before the
+  // abort fires ("Promise resolution is still pending but the event loop has
+  // already resolved"), which then fails every later test in the file.
+  const keepAlive = setInterval(() => {}, 1_000);
   const t0 = Date.now();
-  await assert.rejects(
-    () => searchEvents({ keyword: 'Wolf Parade' }, { timeoutMs: 50 }),
-    (err: unknown) => err instanceof Error && err.name === 'TimeoutError',
-  );
+  try {
+    await assert.rejects(
+      () => searchEvents({ keyword: 'Wolf Parade' }, { timeoutMs: 50 }),
+      (err: unknown) => err instanceof Error && err.name === 'TimeoutError',
+    );
+  } finally {
+    clearInterval(keepAlive);
+  }
   // 50ms deadline plus up to 200ms of rate-limit spacing; far below the
   // 10s background default.
   assert.ok(Date.now() - t0 < 2_000, `took ${Date.now() - t0}ms`);
