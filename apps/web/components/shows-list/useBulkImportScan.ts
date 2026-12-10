@@ -6,7 +6,7 @@ import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useRouter } from "next/navigation";
 import type { PerformerSetlist } from "@showbook/shared";
 
-export type ImportSource = "gmail" | "setlistfm" | "eventbrite";
+export type ImportSource = "gmail" | "setlistfm";
 
 export type BulkResult = {
   gmailMessageId?: string;
@@ -26,8 +26,6 @@ export type BulkResult = {
   musicbrainzId?: string;
   tourName?: string | null;
   setlist?: PerformerSetlist;
-  orderId?: string;
-  eventId?: string;
 };
 
 export interface ScanProgress {
@@ -44,26 +42,23 @@ interface UseBulkImportScanArgs {
 }
 
 /**
- * Unified driver for the Gmail / Eventbrite / setlist.fm bulk-import
- * flows on /upcoming and /logbook. The three live as one because they
+ * Unified driver for the Gmail / setlist.fm bulk-import flows on
+ * /upcoming and /logbook. The two live as one because they
  * share everything past the initial scan: dedupe-against-existing on
  * load, a checkbox-selectable review list, and a single "Add selected"
  * loop that hands each ticket to `shows.create` with a source-tagged
  * `sourceRefs` payload so the next scan can short-circuit anything
  * already imported.
  *
- * Per-source differences are confined to the three `start*` methods:
+ * Per-source differences are confined to the `start*` methods:
  *   - Gmail streams SSE progress events from `/api/gmail/scan` so the
  *     modal can show a per-message progress bar during the LLM
  *     extraction pass.
- *   - Eventbrite POSTs to `/api/eventbrite/scan` and gets back a flat
- *     tickets array (no SSE — Eventbrite's API is paginated, not
- *     streaming).
- *   - setlist.fm goes through the tRPC `imports.setlistfmFetchAttended`
+ * *   - setlist.fm goes through the tRPC `imports.setlistfmFetchAttended`
  *     mutation (no OAuth — just the user's public profile name).
  *
  * The hook also owns the gated-consent state for Gmail (Groq AI
- * disclosure) and Eventbrite/Gmail (OAuth disclosure) — the modal
+ * disclosure and OAuth disclosure) — the modal
  * renders the disclaimer step before starting the popup, and the hook
  * holds the access token between OAuth-success and the Groq-disclosure
  * acceptance so the scan resumes seamlessly after the user accepts.
@@ -76,7 +71,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
   const setlistfmFetchAttended = trpc.imports.setlistfmFetchAttended.useMutation();
 
   const [importSource, setImportSource] = useState<ImportSource | null>(null);
-  // Gated OAuth: for gmail/eventbrite the consent disclaimer renders
+  // Gated OAuth: for gmail the consent disclaimer renders
   // first; the popup only opens once the user explicitly continues.
   const [oauthConsentStarted, setOauthConsentStarted] = useState(false);
   // Groq disclosure gate (GDPR Art. 6 / Art. 28). The first time a
@@ -93,7 +88,6 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
   const [adding, setAdding] = useState(false);
   const [addedCount, setAddedCount] = useState(0);
   const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(null);
-  const [eventbriteAccessToken, setEventbriteAccessToken] = useState<string | null>(null);
   const [setlistfmUsername, setSetlistfmUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
@@ -154,60 +148,6 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     }
   }, [isDuplicate]);
 
-  const startEventbriteScan = useCallback(async (token: string) => {
-    setLoading(true);
-    setProgress(null);
-    try {
-      const res = await fetch("/api/eventbrite/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessToken: token }),
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => "Scan failed");
-        throw new Error(text || "Scan failed");
-      }
-      const data = (await res.json()) as {
-        tickets: Array<{
-          orderId: string;
-          eventId: string;
-          date: string | null;
-          eventName: string | null;
-          venueName: string | null;
-          venueCity: string | null;
-          venueState: string | null;
-          price: string | null;
-          ticketCount: number;
-          kindHint: "concert" | "theatre" | "comedy" | "festival" | null;
-          duplicate: boolean;
-        }>;
-      };
-      const mapped: BulkResult[] = data.tickets.map((t) => ({
-        headliner: t.eventName ?? "(unknown)",
-        production_name: null,
-        venue_name: t.venueName,
-        venue_city: t.venueCity,
-        venue_state: t.venueState,
-        date: t.date,
-        seat: null,
-        price: t.price,
-        ticket_count: t.ticketCount,
-        kind_hint: t.kindHint,
-        confidence: "medium",
-        orderId: t.orderId,
-        eventId: t.eventId,
-      }));
-      setResults(mapped);
-      const initial = new Set<number>();
-      mapped.forEach((t, i) => { if (!isDuplicate(t)) initial.add(i); });
-      setSelected(initial);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Eventbrite scan failed");
-    } finally {
-      setLoading(false);
-    }
-  }, [isDuplicate]);
-
   const startSetlistfmScan = useCallback(async (username: string) => {
     setLoading(true);
     setError(null);
@@ -248,52 +188,42 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     setSelected(new Set());
     setAddedCount(0);
     setGmailAccessToken(null);
-    setEventbriteAccessToken(null);
     setSetlistfmUsername("");
     setError(null);
     setProgress(null);
     setOauthConsentStarted(false);
     // OAuth popup does NOT open here — the modal first renders a
     // consent step with the disclaimer; only then does the user click
-    // "Continue with Gmail / Eventbrite" which calls
+    // "Continue with Gmail" which calls
     // `startOauthPopup` to open the popup.
   }, []);
 
   const closeModal = useCallback(() => setImportSource(null), []);
 
   const startOauthPopup = useCallback(
-    (source: "gmail" | "eventbrite", gmailScanAlreadyAccepted: boolean) => {
+    (gmailScanAlreadyAccepted: boolean) => {
       setOauthConsentStarted(true);
 
-      const expectedAuth = source === "gmail" ? "gmail-auth" : "eventbrite-auth";
-      const expectedAuthError = source === "gmail" ? "gmail-auth-error" : "eventbrite-auth-error";
-      const popupPath = source === "gmail" ? "/api/gmail" : "/api/eventbrite";
-
       const handler = (e: MessageEvent) => {
-        if (e.data?.type === expectedAuth && e.data.accessToken) {
+        if (e.data?.type === "gmail-auth" && e.data.accessToken) {
           window.removeEventListener("message", handler);
-          if (source === "gmail") {
-            setGmailAccessToken(e.data.accessToken);
-            // GDPR consent gate. If the user hasn't accepted the
-            // Groq-AI disclosure, hold the token in state and let
-            // the modal handle it; otherwise scan immediately.
-            if (gmailScanAlreadyAccepted) {
-              startGmailScan(e.data.accessToken);
-            } else {
-              setPendingGmailToken(e.data.accessToken);
-            }
+          setGmailAccessToken(e.data.accessToken);
+          // GDPR consent gate. If the user hasn't accepted the
+          // Groq-AI disclosure, hold the token in state and let
+          // the modal handle it; otherwise scan immediately.
+          if (gmailScanAlreadyAccepted) {
+            startGmailScan(e.data.accessToken);
           } else {
-            setEventbriteAccessToken(e.data.accessToken);
-            startEventbriteScan(e.data.accessToken);
+            setPendingGmailToken(e.data.accessToken);
           }
         }
-        if (e.data?.type === expectedAuthError) {
+        if (e.data?.type === "gmail-auth-error") {
           window.removeEventListener("message", handler);
         }
       };
       window.addEventListener("message", handler);
 
-      const popup = window.open(popupPath, `${source}-auth`, "width=500,height=600,popup=yes");
+      const popup = window.open("/api/gmail", "gmail-auth", "width=500,height=600,popup=yes");
       if (popup) {
         const checkClosed = setInterval(() => {
           if (popup.closed) {
@@ -303,7 +233,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
         }, 500);
       }
     },
-    [startGmailScan, startEventbriteScan],
+    [startGmailScan],
   );
 
   const toggleSelected = useCallback((index: number) => {
@@ -328,8 +258,6 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
         let sourceRefs: Record<string, unknown>;
         if (ticket.setlistId) {
           sourceRefs = { setlistfm: { setlistId: ticket.setlistId } };
-        } else if (ticket.orderId) {
-          sourceRefs = { eventbrite: { orderId: ticket.orderId, eventId: ticket.eventId } };
         } else if (ticket.gmailMessageId) {
           // Persisted so the next scan can dedup against this message
           // before paying for another LLM call (P4 cross-scan dedup).
@@ -389,13 +317,12 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     pendingGmailToken, setPendingGmailToken,
     // scan state
     loading, results, selected, error, progress,
-    gmailAccessToken, eventbriteAccessToken,
+    gmailAccessToken,
     setlistfmUsername, setSetlistfmUsername,
     // add-selected state
     adding, addedCount,
     // actions
     startGmailScan,
-    startEventbriteScan,
     startSetlistfmScan,
     startOauthPopup,
     toggleSelected,
