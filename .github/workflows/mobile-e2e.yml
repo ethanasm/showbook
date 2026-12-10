@@ -614,7 +614,8 @@ jobs:
           start=$SECONDS
           until [ -e "$HELD" ]; do
             if ! kill -0 "$HOLDER" 2>/dev/null; then
-              echo "::error::gave up after $((SECONDS - start))s waiting for the shared emulator lock ($ANDROID_E2E_HOST_LOCK) — the other repo's e2e job still holds it"
+              rc=0; wait "$HOLDER" || rc=$?  # set -e would exit on a bare failing wait
+              echo "::error::could not take the shared emulator lock ($ANDROID_E2E_HOST_LOCK) after $((SECONDS - start))s (flock exit $rc; 1 = still held by the other repo's e2e job after 25 min)"
               exit 1
             fi
             if [ $(( (SECONDS - start) % 60 )) -lt 2 ] && [ $((SECONDS - start)) -ge 60 ]; then
@@ -793,6 +794,57 @@ jobs:
           done
           exit $RC
 
+      # Shut down and hand the box over as soon as Maestro is done: none
+      # of the artifact / PR-comment steps below touch the emulator, so
+      # holding the shared lock through them only delays the sibling repo.
+      - name: Shut down emulator
+        if: always()
+        shell: bash
+        run: |
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          # `adb emu kill` honours $ANDROID_SERIAL, so only OUR
+          # emulator's console gets the kill. No `adb kill-server` —
+          # shared with the sibling repo's runner (see the reset step).
+          adb emu kill || true
+          # Wait for the emulator process to actually release its lock
+          # files. `adb emu kill` sends SIGTERM and returns immediately,
+          # but the qemu/emulator process keeps running for another
+          # second or two while it cleans up *.lock files in the AVD
+          # dir. Without this wait the leftover locks accumulate on
+          # disk and the next run starts with a stale state.
+          # Match "-avd <name>", not "emulator -avd <name>": the launcher
+          # execs into qemu-system-*, whose argv keeps -avd but drops the
+          # `emulator` prefix, so the old pattern never matched and this
+          # wait returned instantly. That would now hand the shared
+          # emulator lock to the sibling repo while ours still runs.
+          for _ in $(seq 1 30); do
+            pgrep -f -- "-avd ${ANDROID_AVD_NAME}( |$)" >/dev/null || break
+            sleep 1
+          done
+          # Fallback if the console kill didn't land (e.g. the device had
+          # dropped off adb) — scoped to OUR AVD name, never a broad pkill
+          # on emulator/qemu (shared box). Then wait for it to exit before
+          # the lock is released.
+          if pgrep -f -- "-avd ${ANDROID_AVD_NAME}( |$)" >/dev/null; then
+            pkill -f -- "-avd ${ANDROID_AVD_NAME}( |$)" 2>/dev/null || true
+            for _ in $(seq 1 15); do
+              pgrep -f -- "-avd ${ANDROID_AVD_NAME}( |$)" >/dev/null || break
+              sleep 1
+            done
+            pkill -9 -f -- "-avd ${ANDROID_AVD_NAME}( |$)" 2>/dev/null || true
+          fi
+          # Belt-and-suspenders: nuke any stragglers if the emulator
+          # didn't release them itself.
+          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock 2>/dev/null || true
+          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock.lock 2>/dev/null || true
+
+      # After the emulator is gone, hand the box to the sibling repo.
+      # Removing the hold file makes the background flock holder exit
+      # within ~2s; a no-op if the acquire step never ran.
+      - name: Release shared emulator lock
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/emulator-lock.hold"
       # Summarise the debug dir into the run log so a failed Maestro
       # step is diagnosable from the GitHub Actions UI even when the
       # artifact viewer fails to render the .png screenshots. The
@@ -1041,34 +1093,3 @@ jobs:
           NEW_BODY="${STRIPPED%$'\n'}"$'\n\n'"$NEW_SECTION"
           gh pr edit "$PR_NUMBER" --body "$NEW_BODY"
 
-      - name: Shut down emulator
-        if: always()
-        shell: bash
-        run: |
-          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
-          # `adb emu kill` honours $ANDROID_SERIAL, so only OUR
-          # emulator's console gets the kill. No `adb kill-server` —
-          # shared with the sibling repo's runner (see the reset step).
-          adb emu kill || true
-          # Wait for the emulator process to actually release its lock
-          # files. `adb emu kill` sends SIGTERM and returns immediately,
-          # but the qemu/emulator process keeps running for another
-          # second or two while it cleans up *.lock files in the AVD
-          # dir. Without this wait the leftover locks accumulate on
-          # disk and the next run starts with a stale state.
-          for i in $(seq 1 30); do
-            pgrep -f "emulator -avd ${ANDROID_AVD_NAME}" >/dev/null || break
-            sleep 1
-          done
-          # Belt-and-suspenders: nuke any stragglers if the emulator
-          # didn't release them itself.
-          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock 2>/dev/null || true
-          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock.lock 2>/dev/null || true
-
-      # After the emulator is gone, hand the box to the sibling repo.
-      # Removing the hold file makes the background flock holder exit
-      # within ~2s; a no-op if the acquire step never ran.
-      - name: Release shared emulator lock
-        if: always()
-        shell: bash
-        run: rm -f "$RUNNER_TEMP/emulator-lock.hold"
