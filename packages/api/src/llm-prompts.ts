@@ -23,8 +23,10 @@ export const PARSE_SHOW_INPUT_BASE_PROMPT =
   'For headliner: return the artist / production / comedian / festival name the user is describing. ' +
   'If the input is conversational (e.g. "I also saw him in 2016") with no specific name AND no usable ' +
   'context entry below, return null — the app will let the user fill it in. ' +
-  'For date_hint: only emit YYYY-MM-DD (e.g. "2018-08-05"). If the user gives a partial date with no year, ' +
-  'assume the closest future date; if no month/day at all, return null. Never emit prose like "August 5, 2018" ' +
+  'For date_hint: only emit YYYY-MM-DD (e.g. "2018-08-05"). If the user gives a month and day with no year, ' +
+  'pick the year from today\'s date (given below when known): the most recent past occurrence if they say they ' +
+  'saw or went to the show, otherwise the next occurrence on or after today. If no month/day at all, return null. ' +
+  'Never emit prose like "August 5, 2018" ' +
   'or slash-separated dates. If any other field cannot be determined, set it to null.';
 
 /** Prefix that introduces the bulleted recent-shows context block. */

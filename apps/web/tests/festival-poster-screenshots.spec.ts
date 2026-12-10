@@ -179,12 +179,11 @@ test('festival lineup upload field + picker modal', async ({ page }) => {
     });
   }
 
-  // ── Capture 4: chat-mode composer with the 📎 attach button ─────────
-  // Close the modal, switch to Chat mode, and capture the chat composer
-  // row (textarea + new paperclip button + send).
+  // ── Capture 4: chat composer with the 📎 attach button ──────────────
+  // Close the modal and capture the chat composer row beside the form
+  // (textarea + paperclip button + send).
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /add to show/i })).toBeHidden();
-  await page.getByRole('button', { name: /^chat$/i }).first().click();
 
   const chatArea = page.getByPlaceholder(/Describe your show/i);
   await expect(chatArea).toBeVisible();

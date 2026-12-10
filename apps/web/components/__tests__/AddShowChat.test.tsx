@@ -1,13 +1,14 @@
 /**
- * Component test for the chat-mode Ticketmaster matching step. After
- * the LLM parse, an upcoming show triggers a "did you mean one of
- * these?" event picker; picking a match hands the event to the parent
- * (which prefills the Form tab). Past shows skip the lookup entirely
- * because Ticketmaster's catalogue only exposes upcoming events.
+ * Component tests for the Add page chat. A parse is written into the
+ * form through `onParsed` (chat never saves on its own), and the reply
+ * says what was filled. An upcoming show also triggers a "did you mean
+ * one of these?" Ticketmaster picker; picking a match hands the event
+ * to the parent. Past shows skip the lookup because Ticketmaster only
+ * lists upcoming events.
  *
- * `next/navigation` is module-mocked so `useRouter()` resolves outside
- * an App Router context. The trpc mutations are passed as plain prop
- * objects, so no trpc provider is needed.
+ * `next/navigation` is module-mocked so any transitive `useRouter()`
+ * resolves outside an App Router context. The trpc mutation is passed
+ * as a plain prop object, so no trpc provider is needed.
  */
 
 import { describe, it, before, beforeEach, mock } from 'node:test';
@@ -63,18 +64,16 @@ function makeProps(opts: {
   matches?: TMResult[];
   searchTMEvents?: (args: unknown) => Promise<TMResult[]>;
   onTmEventSelected?: (result: TMResult, seatHint: string | null) => void;
+  onParsed?: (result: ChatParsedResult) => string[];
 }) {
   return {
     parseChat: { isPending: false, mutateAsync: async () => opts.parsed },
-    createShow: {
-      isPending: false,
-      mutateAsync: async () => ({ id: 'show-1' }),
-    },
     festivalFlowPhase: 'idle',
     onFestivalFile: () => {},
     searchTMEvents:
       opts.searchTMEvents ?? (async () => opts.matches ?? []),
     onTmEventSelected: opts.onTmEventSelected ?? (() => {}),
+    onParsed: opts.onParsed ?? (() => ['kind', 'headliner', 'venue', 'date', 'seat']),
   } as unknown as Parameters<typeof AddShowChatMod.AddShowChat>[0];
 }
 
@@ -87,6 +86,110 @@ function send(
   });
   fireEvent.click(el.getByText('Send'));
 }
+
+describe('AddShowChat — fills the form', () => {
+  it('hands the parse to the form and says what it filled', async () => {
+    const onParsed = mock.fn((_r: ChatParsedResult) => ['headliner', 'venue', 'date']);
+    const view = render(
+      <AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed, onParsed })} />,
+    );
+    send(view, 'Saw Radiohead at MSG on Jan 1 2000');
+
+    await view.findByText(/Filled in the form: Radiohead · MSG · 2000-01-01/);
+    assert.equal(onParsed.mock.calls.length, 1);
+    assert.equal(onParsed.mock.calls[0]!.arguments[0]!.headliner, 'Radiohead');
+    cleanup();
+  });
+
+  it('has no separate save button', async () => {
+    const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
+    send(view, 'Saw Radiohead at MSG on Jan 1 2000');
+    await view.findByText(/Filled in the form/);
+    assert.equal(view.queryByText('Confirm & Save'), null);
+    cleanup();
+  });
+
+  it('expands the thread once something is sent', async () => {
+    const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
+    const root = view.getByTestId('add-chat');
+    assert.equal(root.classList.contains('is-expanded'), false);
+    send(view, 'Saw Radiohead at MSG on Jan 1 2000');
+    assert.equal(root.classList.contains('is-expanded'), true);
+    cleanup();
+  });
+});
+
+describe('AddShowChat — overlapping sends', () => {
+  it('drops a reply that lands after a newer message was sent', async () => {
+    let releaseFirst: (r: ChatParsedResult) => void = () => {};
+    const first = new Promise<ChatParsedResult>((r) => (releaseFirst = r));
+    const second: ChatParsedResult = { ...pastParsed, headliner: 'Wolf Parade' };
+    const replies = [first, Promise.resolve(second)];
+    const onParsed = mock.fn((_r: ChatParsedResult) => ['headliner']);
+    const props = makeProps({ parsed: pastParsed, onParsed });
+    (props.parseChat as unknown as { mutateAsync: () => Promise<ChatParsedResult> }).mutateAsync =
+      () => replies.shift()!;
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+
+    send(view, 'Radiohead');
+    send(view, 'Wolf Parade');
+    await view.findByText(/Filled in the form: Wolf Parade/);
+    releaseFirst(pastParsed);
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(onParsed.mock.calls.length, 1);
+    assert.equal(onParsed.mock.calls[0]!.arguments[0]!.headliner, 'Wolf Parade');
+    cleanup();
+  });
+
+  it('sends the local calendar day with each message', async () => {
+    const calls: unknown[] = [];
+    const props = makeProps({ parsed: pastParsed });
+    (props.parseChat as unknown as { mutateAsync: (a: unknown) => Promise<ChatParsedResult> }).mutateAsync =
+      async (args) => {
+        calls.push(args);
+        return pastParsed;
+      };
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+    send(view, 'Wolf Parade Feb 7');
+    await view.findByText(/Filled in the form/);
+    assert.match(String((calls[0] as { clientToday?: string }).clientToday), /^\d{4}-\d{2}-\d{2}$/);
+    cleanup();
+  });
+});
+
+describe('describeFill', () => {
+  const NOW = new Date(2026, 11, 9, 12);
+
+  it('says an upcoming date goes to Upcoming', () => {
+    const text = AddShowChatMod.describeFill(
+      { ...futureParsed, date_hint: '2027-02-07' },
+      ['headliner', 'date'],
+      NOW,
+    );
+    assert.match(text, /That's in 60 days, so it goes to Upcoming\./);
+  });
+
+  it('says a past date goes to the Logbook', () => {
+    const text = AddShowChatMod.describeFill(
+      { ...pastParsed, date_hint: '2026-12-06' },
+      ['headliner', 'date'],
+      NOW,
+    );
+    assert.match(text, /That's 3 days ago, so it goes to Logbook\./);
+  });
+
+  it('asks for a name when the parse has none', () => {
+    const text = AddShowChatMod.describeFill({ ...pastParsed, headliner: null }, ['date']);
+    assert.match(text, /Who's playing/);
+  });
+
+  it('asks for a date when none was filled', () => {
+    const text = AddShowChatMod.describeFill(pastParsed, ['headliner']);
+    assert.match(text, /didn't catch a date/);
+    assert.doesNotMatch(text, /Pick the matching venue/);
+  });
+});
 
 describe('AddShowChat — Ticketmaster matching', () => {
   it('offers TM matches for an upcoming show and hands a pick to the form', async () => {
@@ -115,12 +218,12 @@ describe('AddShowChat — Ticketmaster matching', () => {
     );
     send(view, 'Saw Radiohead at MSG on Jan 1 2000');
 
-    await view.findByText('Confirm & Save');
+    await view.findByText(/Filled in the form/);
     assert.equal(searchTMEvents.mock.calls.length, 0);
     cleanup();
   });
 
-  it('falls back to confirm-and-save when the user rejects all matches', async () => {
+  it('keeps the filled form when the user rejects all matches', async () => {
     const view = render(
       <AddShowChatMod.AddShowChat
         {...makeProps({ parsed: futureParsed, matches: [futureMatch] })}
@@ -129,21 +232,9 @@ describe('AddShowChat — Ticketmaster matching', () => {
     send(view, 'Going to see Radiohead at MSG on Dec 31 2099');
 
     await view.findByText('Radiohead at Madison Square Garden');
-    // The plain confirm button is hidden while matches are on screen.
-    assert.equal(view.queryByText('Confirm & Save'), null);
-
     fireEvent.click(view.getByText('None of these'));
-    await view.findByText('Confirm & Save');
-    cleanup();
-  });
-
-  it('falls back to confirm-and-save when Ticketmaster returns no matches', async () => {
-    const view = render(
-      <AddShowChatMod.AddShowChat {...makeProps({ parsed: futureParsed, matches: [] })} />,
-    );
-    send(view, 'Going to see Radiohead at MSG on Dec 31 2099');
-
-    await view.findByText('Confirm & Save');
+    await view.findByText(/The form keeps what you told me/);
+    assert.equal(view.queryByText('Radiohead at Madison Square Garden'), null);
     cleanup();
   });
 });

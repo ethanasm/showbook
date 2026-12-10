@@ -243,7 +243,11 @@ describe('enrichmentRouter procedures (mocked)', () => {
     // arity to optimize against).
     assert.equal(parseShowInputCalls.length, 1);
     assert.equal(parseShowInputCalls[0].freeText, 'foo');
-    assert.deepEqual(parseShowInputCalls[0].context, { recentShows: undefined });
+    assert.equal((parseShowInputCalls[0].context as { recentShows?: unknown }).recentShows, undefined);
+    assert.match(
+      String((parseShowInputCalls[0].context as { today?: unknown }).today),
+      /^\d{4}-\d{2}-\d{2}$/,
+    );
   });
 
   it('parseChat forwards recentShows context to parseShowInput', async () => {
@@ -263,8 +267,9 @@ describe('enrichmentRouter procedures (mocked)', () => {
       ],
     });
     assert.equal(parseShowInputCalls.length, 1);
-    assert.deepEqual(parseShowInputCalls[0].context, {
-      recentShows: [
+    assert.deepEqual(
+      (parseShowInputCalls[0].context as { recentShows?: unknown }).recentShows,
+      [
         {
           headliner: 'Bon Iver',
           date: '2018-08-05',
@@ -272,7 +277,15 @@ describe('enrichmentRouter procedures (mocked)', () => {
           kind: 'concert',
         },
       ],
-    });
+    );
+  });
+
+  it("parseChat hands the client's day to the parser as today", async () => {
+    // A date with no year ("Feb 7") resolves against this day.
+    parseShowInputCalls.length = 0;
+    const utcDay = new Date().toISOString().slice(0, 10);
+    await caller().parseChat({ freeText: 'Wolf Parade Feb 7', clientToday: utcDay });
+    assert.equal((parseShowInputCalls[0].context as { today?: unknown }).today, utcDay);
   });
 
   it('extractCast returns the parsed list', async () => {

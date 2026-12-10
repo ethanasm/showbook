@@ -1,0 +1,190 @@
+/**
+ * Tests for the one-feed Discover model: unioning the venue / artist /
+ * region / digest queries, `?tab=` back-compat, and filter counts.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildDiscoverFeed,
+  countByFilter,
+  effectiveShowDate,
+  filterFromParam,
+  localToday,
+  matchesFilter,
+  paramForFilter,
+  reasonsForFilter,
+  FEED_FILTERS,
+} from '@/app/(app)/discover/feed';
+import {
+  compareAnnouncements,
+  DISCOVER_DEFAULT_SORT,
+  type Announcement,
+} from '@/app/(app)/discover/types';
+
+const TODAY = '2026-12-09';
+
+type Row = { id: string; showDate: string; reason?: string; onSaleSoon?: boolean };
+const row = (id: string, showDate: string, extra: Partial<Row> = {}): Row => ({
+  id,
+  showDate,
+  ...extra,
+});
+
+test('dedupes by id and collects every reason in venue → artist → region order', () => {
+  const shared = row('a', '2026-12-20');
+  const feed = buildDiscoverFeed(
+    { region: [shared], artist: [shared], venue: [shared] },
+    TODAY,
+  );
+  assert.equal(feed.length, 1);
+  assert.deepEqual(feed[0]!.reasons, ['venue', 'artist', 'region']);
+  assert.equal(feed[0]!.isNew, false);
+});
+
+test('sorts soonest first, ties broken by id', () => {
+  const feed = buildDiscoverFeed(
+    {
+      venue: [row('b', '2026-12-20'), row('c', '2027-01-02')],
+      region: [row('a', '2026-12-20'), row('d', '2026-12-10')],
+    },
+    TODAY,
+  );
+  assert.deepEqual(feed.map((r) => r.id), ['d', 'a', 'b', 'c']);
+});
+
+test('an in-progress run sorts with today, not by its past first night (#697)', () => {
+  // Hamilton opened three days ago and is still running; a show tomorrow
+  // must not sort after it, and the run must not pin above today's shows.
+  const feed = buildDiscoverFeed(
+    {
+      venue: [
+        row('tomorrow', '2026-12-10'),
+        row('run', '2026-12-06'),
+        row('today', '2026-12-09'),
+      ],
+    },
+    TODAY,
+  );
+  assert.deepEqual(feed.map((r) => r.id), ['run', 'today', 'tomorrow']);
+  assert.equal(effectiveShowDate('2026-12-06', TODAY), TODAY);
+  assert.equal(effectiveShowDate('2026-12-31', TODAY), '2026-12-31');
+});
+
+test('digest rows are marked new and pass onSaleSoon through', () => {
+  const feed = buildDiscoverFeed(
+    {
+      venue: [row('a', '2026-12-20'), row('b', '2026-12-21')],
+      digest: [row('a', '2026-12-20', { reason: 'venue', onSaleSoon: true })],
+    },
+    TODAY,
+  );
+  const a = feed.find((r) => r.id === 'a')!;
+  const b = feed.find((r) => r.id === 'b')!;
+  assert.equal(a.isNew, true);
+  assert.equal(a.onSaleSoon, true);
+  assert.equal(b.isNew, false);
+});
+
+test('a digest row missing from the live feeds keeps its snapshot reason', () => {
+  const feed = buildDiscoverFeed(
+    { digest: [row('x', '2026-12-20', { reason: 'artist' }), row('y', '2026-12-21', { reason: 'mystery' })] },
+    TODAY,
+  );
+  assert.deepEqual(feed.find((r) => r.id === 'x')!.reasons, ['artist']);
+  assert.deepEqual(feed.find((r) => r.id === 'y')!.reasons, []);
+  assert.ok(feed.every((r) => r.isNew));
+});
+
+test('live-feed reasons win over the digest snapshot reason', () => {
+  const feed = buildDiscoverFeed(
+    {
+      venue: [row('a', '2026-12-20')],
+      digest: [row('a', '2026-12-20', { reason: 'artist' })],
+    },
+    TODAY,
+  );
+  assert.deepEqual(feed[0]!.reasons, ['venue']);
+});
+
+test('empty / missing sources yield an empty feed', () => {
+  assert.deepEqual(buildDiscoverFeed({}, TODAY), []);
+});
+
+test('?tab= maps old tab names onto the filter chips', () => {
+  assert.equal(filterFromParam(null), 'all');
+  assert.equal(filterFromParam(''), 'all');
+  assert.equal(filterFromParam('followed'), 'all');
+  assert.equal(filterFromParam('digest'), 'new');
+  assert.equal(filterFromParam('new'), 'new');
+  assert.equal(filterFromParam('venues'), 'venues');
+  assert.equal(filterFromParam('artists'), 'artists');
+  assert.equal(filterFromParam('regions'), 'near-you');
+  assert.equal(filterFromParam('near-you'), 'near-you');
+});
+
+test('paramForFilter round-trips through filterFromParam', () => {
+  for (const { key } of FEED_FILTERS) {
+    assert.equal(filterFromParam(paramForFilter(key)), key);
+  }
+  assert.equal(paramForFilter('all'), null);
+});
+
+test('matchesFilter and countByFilter agree', () => {
+  const entries = [
+    { reasons: ['venue' as const], isNew: true },
+    { reasons: ['artist' as const, 'region' as const], isNew: false },
+    { reasons: ['region' as const], isNew: true },
+  ];
+  assert.deepEqual(countByFilter(entries), {
+    all: 3,
+    new: 2,
+    venues: 1,
+    artists: 1,
+    'near-you': 2,
+  });
+  assert.equal(matchesFilter(entries[1]!, 'venues'), false);
+  assert.equal(matchesFilter(entries[1]!, 'near-you'), true);
+});
+
+test('the active filter reason leads the row chip', () => {
+  assert.deepEqual(reasonsForFilter(['venue', 'artist'], 'artists'), ['artist', 'venue']);
+  assert.deepEqual(reasonsForFilter(['artist', 'region'], 'near-you'), ['region', 'artist']);
+  assert.deepEqual(reasonsForFilter(['venue', 'artist'], 'all'), ['venue', 'artist']);
+  assert.deepEqual(reasonsForFilter(['venue'], 'artists'), ['venue']);
+});
+
+test('localToday formats the local calendar date', () => {
+  assert.equal(localToday(new Date(2026, 0, 5, 23, 30)), '2026-01-05');
+});
+
+test('column sort on show date uses the clamped date too', () => {
+  const base = {
+    venueId: 'v',
+    kind: 'concert' as const,
+    headliner: 'X',
+    headlinerPerformerId: null,
+    supportPerformerIds: null,
+    support: null,
+    productionName: null,
+    runStartDate: null,
+    runEndDate: null,
+    performanceDates: null,
+    onSaleDate: null,
+    onSaleStatus: 'on_sale' as const,
+    source: 'ticketmaster',
+    ticketUrl: null,
+    venue: { id: 'v', name: 'V', city: 'C' },
+  };
+  const run: Announcement = { ...base, id: 'run', showDate: '2026-12-01' };
+  const today: Announcement = { ...base, id: 'today', showDate: TODAY };
+  const later: Announcement = { ...base, id: 'later', showDate: '2026-12-20' };
+  const sorted = [later, today, run].sort((a, b) =>
+    compareAnnouncements(a, b, DISCOVER_DEFAULT_SORT, TODAY),
+  );
+  assert.deepEqual(sorted.map((a) => a.id), ['run', 'today', 'later']);
+  const desc = [run, today, later].sort((a, b) =>
+    compareAnnouncements(a, b, { field: 'showDate', dir: 'desc' }, TODAY),
+  );
+  assert.equal(desc[0]!.id, 'later');
+});

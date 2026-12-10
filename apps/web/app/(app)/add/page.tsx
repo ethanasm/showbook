@@ -1,6 +1,5 @@
 "use client";
 
-import { setlistTotalSongs, InputMaxLength } from "@showbook/shared";
 import { type ShowKind } from "@/components/design-system";
 import { LivePreview } from "./LivePreview";
 import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
@@ -9,8 +8,16 @@ import { AddShowChat } from "@/components/add/AddShowChat";
 import { AddShowGmail, useAddShowGmail } from "@/components/add/AddShowGmail";
 import { MediaUploadSection } from "@/components/add/MediaUploadSection";
 import { useAddShowForm } from "./useAddShowForm";
-import { useDismissableFlag } from "@/lib/dismissable-flag";
-import { IMPORT_SOURCES, KIND_CONFIG, TIMEFRAME_CONFIG, sans } from "./constants";
+import {
+  classifyShowDate,
+  destinationName,
+  InputMaxLength,
+  relativeDayLabel,
+  saveLabel,
+  setlistTotalSongs,
+} from "@showbook/shared";
+import { IMPORT_SOURCES, KIND_CONFIG, sans } from "./constants";
+import type { ChatFilledField } from "./useAddShowForm";
 
 // ── Main Component ───────────────────────────────────────────
 
@@ -18,10 +25,10 @@ export default function AddPage() {
   const form = useAddShowForm();
   const {
     router,
-    mode, setMode,
     isEditMode,
     editQuery,
-    timeframe, setTimeframe, timeframeManuallySet,
+    hasTickets, setHasTickets,
+    recentlyFilled,
     kind, setKind,
     headlinerName,
     headliner, setHeadliner,
@@ -70,6 +77,7 @@ export default function AddPage() {
     handleHeadlinerInput, handleDateChange,
     handleSelectTmResult,
     handleChatTmEventSelected, searchTMEvents,
+    applyChatParse,
     handleImportFromUrl, handlePdfImport,
     handlePlaybillUpload,
     handleSelectGmailResult,
@@ -95,16 +103,18 @@ export default function AddPage() {
   // Kind color helper
   const kindColor = (k: ShowKind) => `var(--kind-${k})`;
 
-  // ── Render: Form Mode (Left Panel) ─────────────────────────
+  // Briefly outline a field the chat just filled.
+  const filledClass = (field: ChatFilledField) =>
+    recentlyFilled.has(field) ? "add-filled" : undefined;
+
+  // Past vs upcoming comes from the date alone.
+  const timing = classifyShowDate(date);
+
+  // ── Render: Form (left column) ─────────────────────────────
 
   const renderFormPanel = () => (
-    <div style={{
-      padding: "28px 36px 100px",
-      overflow: "auto",
-      minHeight: 0,
-      flex: 1,
-    }}>
-      {/* Heading + mode tabs */}
+    <div className="add-form-panel">
+      {/* Heading */}
       <div style={{ display: "flex", alignItems: "flex-end", gap: 20, marginBottom: 20 }}>
         <div>
           <div style={{
@@ -125,51 +135,9 @@ export default function AddPage() {
             {isEditMode ? "Edit show" : "Add a show"}
           </div>
         </div>
-        <div style={{ flex: 1 }} />
-        {/* Mode Tabs — hidden in edit mode. Chat leads: it's the
-            default door, with the structured form one tap away. */}
-        {!isEditMode && (
-          <div style={{ display: "inline-flex", border: `1px solid var(--rule-strong)` }}>
-            {(["Chat", "Form"] as const).map((m, i) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                data-testid={`add-mode-${m.toLowerCase()}`}
-                style={{
-                  padding: "7px 14px",
-                  background: mode === m ? "var(--ink)" : "transparent",
-                  color: mode === m ? "var(--bg)" : "var(--muted)",
-                  fontFamily: sans,
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                  border: "none",
-                  borderLeft: i === 0 ? "none" : `1px solid var(--rule-strong)`,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                {m === "Form" ? "FORM" : "CHAT"}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
-      {mode === "Chat" ? (
-        <AddShowChat
-          parseChat={parseChat}
-          createShow={createShow}
-          festivalFlowPhase={festivalFlow.phase}
-          onFestivalFile={openFestivalPicker}
-          searchTMEvents={searchTMEvents}
-          onTmEventSelected={handleChatTmEventSelected}
-        />
-      ) : (
-        renderFormFields()
-      )}
+      {renderFormFields()}
     </div>
   );
 
@@ -322,7 +290,7 @@ export default function AddPage() {
       <SectionLabel>What</SectionLabel>
 
       {/* ── Kind ── */}
-      <div style={{ marginBottom: 26 }}>
+      <div style={{ marginBottom: 26 }} className={filledClass("kind")}>
         <FieldLabel hint="drives which data source is used">Kind</FieldLabel>
         <div
           style={{
@@ -386,7 +354,7 @@ export default function AddPage() {
 
       {/* ── Festival Name / Show Title (WHAT section) ── */}
       {(kind === "festival" || kind === "theatre") && (
-        <div style={{ marginBottom: 26 }}>
+        <div style={{ marginBottom: 26 }} className={filledClass("headliner")}>
           <FieldLabel>{kind === "festival" ? "Festival Name" : "Show Title"}</FieldLabel>
           <div style={{
             padding: "10px 14px",
@@ -488,7 +456,7 @@ export default function AddPage() {
       )}
 
       {/* ── Lineup / Headliner (still WHAT) ── */}
-      <div style={{ marginBottom: 26 }}>
+      <div style={{ marginBottom: 26 }} className={filledClass("headliner")}>
         <FieldLabel hint={kind === "theatre" ? "lead performer" : "click role to toggle"}>{kind === "theatre" ? "Cast" : "Lineup"}</FieldLabel>
         <div style={{ border: `1px solid var(--rule-strong)` }}>
           {/* Headliner input row */}
@@ -872,7 +840,7 @@ export default function AddPage() {
       <SectionLabel>Where</SectionLabel>
 
       {/* Venue */}
-      <div style={{ marginBottom: 26, position: "relative" }}>
+      <div style={{ marginBottom: 26, position: "relative" }} className={filledClass("venue")}>
         <FieldLabel hint={tmEnriched ? "auto · from ticket" : venue.googlePlaceId ? "auto · google places" : undefined}>Venue</FieldLabel>
         <div style={{
           padding: "10px 14px",
@@ -945,10 +913,11 @@ export default function AddPage() {
       {/* ── WHEN ── */}
       <SectionLabel>When</SectionLabel>
 
-      {/* Date + Timeframe (side by side) */}
+      {/* Date + where it goes. The date alone decides past (Logbook)
+          vs upcoming (Upcoming); an upcoming date asks about tickets. */}
       <div style={{ marginBottom: 26 }}>
-        <div style={{ display: "grid", gridTemplateColumns: isEditMode ? "1fr" : "minmax(160px, 200px) 1fr", gap: 14, alignItems: "start" }}>
-          <div>
+        <div style={{ display: "grid", gridTemplateColumns: isEditMode ? "1fr" : "repeat(auto-fit, minmax(200px, 1fr))", gap: 14, alignItems: "start" }}>
+          <div className={filledClass("date")}>
             <FieldLabel>Date</FieldLabel>
             <div style={{
               padding: "10px 14px",
@@ -961,6 +930,7 @@ export default function AddPage() {
               <span style={{ color: "var(--muted)", fontSize: 14 }}>📅</span>
               <input
                 type="date"
+                aria-label="Date"
                 value={date}
                 onChange={(e) => handleDateChange(e.target.value)}
                 style={{
@@ -979,55 +949,95 @@ export default function AddPage() {
           </div>
           {!isEditMode && (
             <div>
-              <FieldLabel>Timeframe</FieldLabel>
-              <div style={{ display: "flex", gap: 6 }}>
-                {TIMEFRAME_CONFIG.map((tf) => {
-                  const active = timeframe === tf.key;
-                  return (
-                    <button
-                      key={tf.key}
-                      type="button"
-                      onClick={() => {
-                        timeframeManuallySet.current = true;
-                        setTimeframe(tf.key);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: "10px 10px",
-                        background: active ? "var(--surface)" : "transparent",
-                        border: `1px solid ${active ? "var(--rule-strong)" : "var(--rule)"}`,
-                        borderLeft: active ? "2px solid var(--ink)" : "2px solid transparent",
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <div style={{
-                        fontFamily: sans,
-                        fontSize: 13,
-                        fontWeight: active ? 600 : 500,
-                        color: active ? "var(--ink)" : "var(--muted)",
-                        letterSpacing: -0.2,
-                      }}>
-                        {tf.label}
-                      </div>
-                      <div style={{
-                        fontFamily: sans,
-                        fontSize: 11.5,
-                        color: "var(--faint)",
-                        marginTop: 2,
-                      }}>
-                        {tf.sub}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {timing === "upcoming" ? (
+                <>
+                  <FieldLabel hint={`${relativeDayLabel(date)} → ${destinationName("upcoming")}`}>
+                    Got tickets?
+                  </FieldLabel>
+                  <div style={{ display: "flex", gap: 6 }} role="radiogroup" aria-label="Got tickets?">
+                    {([
+                      { value: true, label: "Yes", sub: "have tickets", testId: "add-tickets-yes" },
+                      { value: false, label: "Not yet", sub: "just watching", testId: "add-tickets-no" },
+                    ] as const).map((opt) => {
+                      const active = hasTickets === opt.value;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          tabIndex={active ? 0 : -1}
+                          data-testid={opt.testId}
+                          onClick={() => setHasTickets(opt.value)}
+                          onKeyDown={(e) => {
+                            // Radio-group keys: arrows move to the other
+                            // option and select it; Tab leaves the group.
+                            if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                            e.preventDefault();
+                            const other = (e.currentTarget.nextElementSibling ??
+                              e.currentTarget.previousElementSibling) as HTMLElement | null;
+                            other?.focus();
+                            setHasTickets(!opt.value);
+                          }}
+                          style={{
+                            flex: 1,
+                            padding: "7px 10px",
+                            background: active ? "var(--surface)" : "transparent",
+                            border: `1px solid ${active ? "var(--rule-strong)" : "var(--rule)"}`,
+                            borderLeft: active ? "2px solid var(--ink)" : "2px solid transparent",
+                            cursor: "pointer",
+                            textAlign: "left",
+                          }}
+                        >
+                          <div style={{
+                            fontFamily: sans,
+                            fontSize: 13,
+                            fontWeight: active ? 600 : 500,
+                            color: active ? "var(--ink)" : "var(--muted)",
+                            letterSpacing: -0.2,
+                          }}>
+                            {opt.label}
+                          </div>
+                          <div style={{ fontFamily: sans, fontSize: 11.5, color: "var(--faint)", marginTop: 1 }}>
+                            {opt.sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <FieldLabel>Goes to</FieldLabel>
+                  <div
+                    data-testid="add-timing-status"
+                    style={{
+                      padding: "10px 14px",
+                      border: "1px solid var(--rule)",
+                      fontFamily: sans,
+                      fontSize: 13,
+                      color: timing ? "var(--ink)" : "var(--faint)",
+                      display: "flex",
+                      alignItems: "baseline",
+                      gap: 8,
+                    }}
+                  >
+                    {timing === "past" ? (
+                      <>
+                        <span style={{ fontWeight: 600 }}>{destinationName("past")}</span>
+                        <span style={{ fontSize: 11.5, color: "var(--faint)" }}>
+                          {relativeDayLabel(date)} · already went
+                        </span>
+                      </>
+                    ) : (
+                      <span style={{ fontSize: 12.5 }}>Logbook or Upcoming, from the date</span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
-        {!isEditMode && timeframe !== "past" && (
-          <TicketStatusHint />
-        )}
       </div>
 
       {/* Festival: End Date — sized to match the Date field above */}
@@ -1348,7 +1358,7 @@ export default function AddPage() {
         {showMoreDetails && (
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14 }}>
             {kind !== "festival" && (
-              <div>
+              <div className={filledClass("seat")}>
                 <FieldLabel optional>Seat</FieldLabel>
                 <div style={{
                   padding: "10px 14px",
@@ -1515,7 +1525,7 @@ export default function AddPage() {
             ? "Saving..."
             : media.mediaUploadStatus
               ? "Uploading..."
-              : isEditMode ? "Save changes" : "✓ Save to history"}
+              : isEditMode ? "Save changes" : `✓ ${saveLabel(date, false)}`}
         </button>
       </div>
 
@@ -1528,6 +1538,23 @@ export default function AddPage() {
   );
 
   // ── Main Render ────────────────────────────────────────────
+
+  const previewProps = {
+    kind,
+    date,
+    venue,
+    headliner,
+    productionName,
+    performers,
+    seat,
+    pricePaid,
+    ticketCount,
+    tourName,
+    setlistsByPerformer,
+    stagedMedia: media.stagedMedia,
+    provenanceStatuses,
+    isEditMode,
+  };
 
   if (isEditMode && editQuery.isLoading) {
     return (
@@ -1550,23 +1577,75 @@ export default function AddPage() {
     <>
     <style>{`
       .add-outer { display: flex; flex-direction: column; height: 100%; min-height: 100vh; background: var(--bg); color: var(--ink); font-family: ${sans}; -webkit-font-smoothing: antialiased; }
-      .add-layout { flex: 1; display: grid; grid-template-columns: 1fr 440px; min-height: 0; overflow: hidden; }
+      .add-topbar__meta { display: flex; }
+      .add-topbar { padding: 14px 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); flex-shrink: 0; }
+      .add-layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; overflow: hidden; }
+      .add-layout--edit { grid-template-columns: minmax(0, 1fr) 440px; }
+      .add-form-col { min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+      .add-form-panel { padding: 28px 36px 100px; min-height: 0; flex: 1; }
       .add-preview-panel { min-width: 0; border-left: 1px solid var(--rule); background: var(--bg); overflow: auto; }
+
+      /* Chat column (large) / docked bar (medium + small). */
+      .add-assist { min-width: 0; min-height: 0; border-left: 1px solid var(--rule); background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+      .add-assist__preview { flex-shrink: 0; padding: 20px 20px 4px; }
+      .add-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .add-chat__head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 8px; flex-shrink: 0; }
+      .add-chat__title { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+      .add-chat__toggle { display: none; background: none; border: none; padding: 4px 0; color: var(--accent-strong); font-family: inherit; font-size: 11.5px; cursor: pointer; }
+      .add-chat__thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 20px 12px; }
+      .add-chat__composer { flex-shrink: 0; display: flex; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--rule); }
+      .add-chat__pill { padding: 8px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 999px; color: var(--muted); font-family: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+      .add-chat__pill:hover { border-color: var(--rule-strong); color: var(--ink); }
+
+      @keyframes add-filled-flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 2px transparent; } }
+      .add-filled { animation: add-filled-flash 2s ease-out; }
+      @media (prefers-reduced-motion: reduce) { .add-filled { animation: none; outline: 2px solid var(--accent); } }
+
+      .add-chat__input { font-size: 13px; }
+      /* iOS zooms the page when a field under 16px takes focus. */
+      @media (pointer: coarse) {
+        .add-outer input, .add-outer textarea, .add-outer select { font-size: 16px !important; }
+      }
+
+      @media (max-width: 1199px) {
+        /* Let the page grow with the form so the content area scrolls
+           and the chat bar can stick to its bottom. Edit mode has no chat
+           and keeps its preview column down to 960px. */
+        .add-outer:not(.add-outer--edit) { height: auto; }
+        .add-layout:not(.add-layout--edit) { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+        .add-layout:not(.add-layout--edit) .add-form-col { overflow: visible; }
+        .add-assist__preview { display: none; }
+        /* Keep a field moved into view by Tab or the browser clear of
+           the docked chat bar. */
+        .app-shell__content:has(.add-assist) { scroll-padding-bottom: 130px; }
+        /* Docked to the bottom of the scrolling content area, so it clears
+           the sidebar without measuring it. */
+        .add-assist { position: sticky; bottom: 0; z-index: 40; border-left: none; border-top: 1px solid var(--rule-strong); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.25); }
+        .add-chat__head { padding: 10px 16px 4px; }
+        .add-chat__toggle { display: inline-block; }
+        .add-chat__thread { padding: 4px 16px 10px; max-height: 50vh; max-height: 50dvh; }
+        .add-chat:not(.is-expanded) .add-chat__thread { display: none; }
+        .add-chat__composer { padding: 8px 16px 12px; border-top: none; }
+      }
       @media (max-width: 960px) {
-        .add-layout { grid-template-columns: 1fr; overflow: visible; }
+        .add-outer--edit { height: auto; }
+        .add-layout--edit { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+        .add-layout--edit .add-form-col { overflow: visible; }
         .add-preview-panel { display: none; }
       }
+      @media (max-width: 899px) {
+        /* The bar sits above the bottom nav here, so clear both. */
+        .app-shell__content:has(.add-assist) { scroll-padding-bottom: 200px; }
+        /* Leave the fields chat just filled visible above the thread. */
+        .add-chat__thread { max-height: 36vh; max-height: 36dvh; }
+        .add-topbar { padding: 12px 16px; }
+        .add-topbar__meta { display: none; }
+        .add-form-panel { padding: 20px 16px 32px; }
+      }
     `}</style>
-    <div className="add-outer">
+    <div className={`add-outer${isEditMode ? " add-outer--edit" : ""}`}>
       {/* Top bar / Breadcrumb */}
-      <div style={{
-        padding: "14px 32px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        borderBottom: `1px solid var(--rule)`,
-        flexShrink: 0,
-      }}>
+      <div className="add-topbar">
         <div style={{
           display: "flex",
           alignItems: "center",
@@ -1585,8 +1664,7 @@ export default function AddPage() {
             </>
           )}
         </div>
-        <div style={{
-          display: "flex",
+        <div className="add-topbar__meta" style={{
           gap: 14,
           alignItems: "center",
           fontFamily: sans,
@@ -1606,32 +1684,33 @@ export default function AddPage() {
         </div>
       </div>
 
-      {/* 2-column layout */}
-      <div className="add-layout">
-        {/* Left: Form */}
-        <div style={{ minWidth: 0, display: "flex", flexDirection: "column", overflow: "auto" }}>
+      {/* Form beside chat. Large: two columns (chat column carries a
+          compact preview). Medium / small: chat docks at the bottom. Edit
+          mode keeps the full preview and has no chat. */}
+      <div className={`add-layout${isEditMode ? " add-layout--edit" : ""}`}>
+        <div className="add-form-col">
           {renderFormPanel()}
         </div>
 
-        {/* Right: Live Preview + Provenance */}
-        <div className="add-preview-panel">
-          <LivePreview
-            kind={kind}
-            date={date}
-            venue={venue}
-            headliner={headliner}
-            productionName={productionName}
-            performers={performers}
-            seat={seat}
-            pricePaid={pricePaid}
-            ticketCount={ticketCount}
-            tourName={tourName}
-            setlistsByPerformer={setlistsByPerformer}
-            stagedMedia={media.stagedMedia}
-            provenanceStatuses={provenanceStatuses}
-            isEditMode={isEditMode}
-          />
-        </div>
+        {isEditMode ? (
+          <div className="add-preview-panel">
+            <LivePreview {...previewProps} />
+          </div>
+        ) : (
+          <aside className="add-assist" aria-label="Fill in by chat">
+            <div className="add-assist__preview">
+              <LivePreview {...previewProps} compact />
+            </div>
+            <AddShowChat
+              parseChat={parseChat}
+              festivalFlowPhase={festivalFlow.phase}
+              onFestivalFile={openFestivalPicker}
+              searchTMEvents={searchTMEvents}
+              onTmEventSelected={handleChatTmEventSelected}
+              onParsed={applyChatParse}
+            />
+          </aside>
+        )}
       </div>
     </div>
     <FestivalLineupModal
@@ -1645,64 +1724,6 @@ export default function AddPage() {
 }
 
 // ── Sub-components ───────────────────────────────────────────
-
-/**
- * One-time hint shown under the Timeframe selector for future-dated
- * shows. The watching → ticketed flip is driven by seat / price (see
- * `shows.create`'s state derivation), which nothing else on the form
- * explains — without this, users pick "upcoming", skip More details,
- * and wonder why the show says "watching".
- */
-function TicketStatusHint() {
-  const { dismissed, dismiss } = useDismissableFlag(
-    "showbook:hint:ticket-status",
-  );
-  if (dismissed) return null;
-  return (
-    <div
-      data-testid="ticket-status-hint"
-      style={{
-        marginTop: 10,
-        padding: "9px 12px",
-        background: "var(--surface)",
-        borderLeft: "2px solid var(--ink)",
-        display: "flex",
-        alignItems: "baseline",
-        gap: 10,
-      }}
-    >
-      <div
-        style={{
-          flex: 1,
-          fontFamily: sans,
-          fontSize: 11.5,
-          color: "var(--muted)",
-          lineHeight: 1.6,
-        }}
-      >
-        Future shows save as <span style={{ color: "var(--ink)" }}>watching</span> until
-        they have a seat or price (under More details) — then they flip to{" "}
-        <span style={{ color: "var(--ink)" }}>ticketed</span>.
-      </div>
-      <button
-        type="button"
-        onClick={dismiss}
-        style={{
-          background: "none",
-          border: "none",
-          padding: 0,
-          color: "var(--accent-strong)",
-          fontFamily: sans,
-          fontSize: 11.5,
-          cursor: "pointer",
-          whiteSpace: "nowrap",
-        }}
-      >
-        Got it
-      </button>
-    </div>
-  );
-}
 
 function FieldLabel({
   children,
