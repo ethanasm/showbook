@@ -1623,7 +1623,9 @@ export default function AddPage() {
         .add-assist { position: sticky; bottom: 0; z-index: 40; border-left: none; border-top: 1px solid var(--rule-strong); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.25); }
         .add-chat__head { padding: 10px 16px 4px; }
         .add-chat__toggle { display: inline-block; }
-        .add-chat__thread { padding: 4px 16px 10px; max-height: 50vh; max-height: 50dvh; }
+        /* Also leave room for the chat header, composer, bottom nav and a
+           strip of the form when the keyboard shrinks the visible area. */
+        .add-chat__thread { padding: 4px 16px 10px; max-height: 50vh; max-height: min(50dvh, max(120px, calc(var(--add-visible-h, 100dvh) - 280px))); }
         .add-chat:not(.is-expanded) .add-chat__thread { display: none; }
         .add-chat__composer { padding: 8px 16px 12px; border-top: none; }
       }
@@ -1637,7 +1639,7 @@ export default function AddPage() {
         /* The bar sits above the bottom nav here, so clear both. */
         .app-shell__content:has(.add-assist) { scroll-padding-bottom: 200px; }
         /* Leave the fields chat just filled visible above the thread. */
-        .add-chat__thread { max-height: 36vh; max-height: 36dvh; }
+        .add-chat__thread { max-height: 36vh; max-height: min(36dvh, max(120px, calc(var(--add-visible-h, 100dvh) - 280px))); }
         .add-topbar { padding: 12px 16px; }
         .add-topbar__meta { display: none; }
         .add-form-panel { padding: 20px 16px 32px; }

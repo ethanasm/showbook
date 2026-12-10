@@ -129,6 +129,19 @@ export function AddShowChat({
     threadEndRef.current?.scrollIntoView?.({ block: "end" });
   }, [chatMessages, tmMatches, busy]);
 
+  // iOS Safari doesn't shrink dvh for the on-screen keyboard, so a thread
+  // capped in dvh alone pushes the chat header and the form off screen
+  // while typing. The visible height feeds the cap in page.tsx instead.
+  const [visibleHeight, setVisibleHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => setVisibleHeight(Math.round(vv.height));
+    update();
+    vv.addEventListener("resize", update);
+    return () => vv.removeEventListener("resize", update);
+  }, []);
+
   const handleChatSend = useCallback(async () => {
     if (busy || !chatInput.trim()) return;
     const seq = ++sendSeqRef.current;
@@ -239,6 +252,11 @@ export function AddShowChat({
     <div
       className={`add-chat${expanded ? " is-expanded" : ""}`}
       data-testid="add-chat"
+      style={
+        visibleHeight === null
+          ? undefined
+          : ({ "--add-visible-h": `${visibleHeight}px` } as React.CSSProperties)
+      }
     >
       <div className="add-chat__head">
         <span className="add-chat__title">✦ Fill it in by chat</span>

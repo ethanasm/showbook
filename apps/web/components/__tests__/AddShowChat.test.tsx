@@ -13,7 +13,7 @@
 
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { ChatParsedResult, TMResult } from '../../app/(app)/add/types';
 
 mock.module('next/navigation', {
@@ -115,6 +115,34 @@ describe('AddShowChat — fills the form', () => {
     assert.equal(root.classList.contains('is-expanded'), false);
     send(view, 'Saw Radiohead at MSG on Jan 1 2000');
     assert.equal(root.classList.contains('is-expanded'), true);
+    cleanup();
+  });
+});
+
+describe('AddShowChat — keyboard', () => {
+  it('passes the visible height to the thread cap and follows resizes', () => {
+    const vv = Object.assign(new EventTarget(), { height: 812.4 });
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    try {
+      const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
+      const root = view.getByTestId('add-chat');
+      assert.equal(root.style.getPropertyValue('--add-visible-h'), '812px');
+      vv.height = 438;
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      assert.equal(root.style.getPropertyValue('--add-visible-h'), '438px');
+      cleanup();
+    } finally {
+      if (original) Object.defineProperty(window, 'visualViewport', original);
+      else delete (window as { visualViewport?: unknown }).visualViewport;
+    }
+  });
+
+  it('leaves the cap on dvh where visualViewport is missing', () => {
+    const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
+    assert.equal(view.getByTestId('add-chat').style.getPropertyValue('--add-visible-h'), '');
     cleanup();
   });
 });
