@@ -5,6 +5,7 @@ import {
   daysFromToday,
   destinationName,
   relativeDayLabel,
+  resolveYearlessDate,
   saveLabel,
 } from '../utils/add-show-timing';
 
@@ -76,5 +77,44 @@ describe('saveLabel', () => {
 
   it('keeps "Save changes" in edit mode', () => {
     assert.equal(saveLabel('2027-02-07', true, NOW), 'Save changes');
+  });
+});
+
+describe('resolveYearlessDate', () => {
+  const TODAY = '2026-12-09';
+
+  it('moves a yearless date the parser put in the past to the next one', () => {
+    assert.equal(resolveYearlessDate('2026-02-07', 'Wolf Parade at the Castro Feb 7', TODAY), '2027-02-07');
+  });
+
+  it('keeps a yearless date that is already the next one', () => {
+    assert.equal(resolveYearlessDate('2027-02-07', 'Wolf Parade at the Castro Feb 7', TODAY), '2027-02-07');
+  });
+
+  it('keeps today as this year', () => {
+    assert.equal(resolveYearlessDate('2027-12-09', 'Wolf Parade Dec 9th', TODAY), '2026-12-09');
+  });
+
+  it('uses the last occurrence when the user says they saw it', () => {
+    assert.equal(resolveYearlessDate('2027-03-14', 'Saw Radiohead March 14', TODAY), '2026-03-14');
+    assert.equal(resolveYearlessDate('2025-11-20', 'went to Big Thief on 20th of November', TODAY), '2026-11-20');
+  });
+
+  it('leaves a date with an explicit year alone', () => {
+    assert.equal(resolveYearlessDate('2026-02-07', 'Wolf Parade Feb 7 2026', TODAY), '2026-02-07');
+  });
+
+  it('leaves relative dates alone', () => {
+    assert.equal(resolveYearlessDate('2026-12-04', 'Wolf Parade last Friday', TODAY), '2026-12-04');
+    assert.equal(resolveYearlessDate('2026-12-10', 'Wolf Parade tomorrow', TODAY), '2026-12-10');
+  });
+
+  it('leaves Feb 29 alone when the chosen year has none', () => {
+    assert.equal(resolveYearlessDate('2024-02-29', 'Wolf Parade Feb 29', TODAY), '2024-02-29');
+  });
+
+  it('passes through null and unparseable dates', () => {
+    assert.equal(resolveYearlessDate(null, 'Feb 7', TODAY), null);
+    assert.equal(resolveYearlessDate('soon', 'Feb 7', TODAY), 'soon');
   });
 });

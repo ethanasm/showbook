@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { resolveRequestToday } from '@showbook/shared';
+import { resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
 import { router, protectedProcedure } from '../trpc';
@@ -296,15 +296,21 @@ export const enrichmentRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       await enforceLLMQuota(ctx.session.user.id);
-      return withTrace(
+      const today = resolveRequestToday(input.clientToday);
+      const parsed = await withTrace(
         'trpc.enrichment.parseChat',
         () =>
           parseShowInput(input.freeText, {
             recentShows: input.recentShows,
-            today: resolveRequestToday(input.clientToday),
+            today,
           }),
         { userId: ctx.session.user.id, tags: ['enrichment', 'llm'] },
       );
+      // The model doesn't always follow the prompt's year rule for "Feb 7".
+      return {
+        ...parsed,
+        date_hint: resolveYearlessDate(parsed.date_hint, input.freeText, today),
+      };
     }),
 
   // ---------------------------------------------------------------------------

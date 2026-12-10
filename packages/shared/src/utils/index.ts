@@ -60,4 +60,5 @@ export {
   type ShowTiming,
   localIsoDate,
   resolveRequestToday,
+  resolveYearlessDate,
 } from './add-show-timing';
