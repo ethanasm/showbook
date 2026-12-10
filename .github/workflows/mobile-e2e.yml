@@ -112,6 +112,11 @@ jobs:
       # sibling repo's (VPT uses the 5554 default).
       ANDROID_EMULATOR_PORT: '5600'
       ANDROID_SERIAL: emulator-5600
+      # Host-wide lock that serializes the emulator phase (boot →
+      # Maestro → shutdown) with vacation-price-tracker's e2e job on
+      # this box. MUST be the same path in both repos' workflows. See
+      # the "Acquire shared emulator lock" step for why.
+      ANDROID_E2E_HOST_LOCK: /home/ethan/.android-e2e-emulator.lock
       # Repo-unique Maestro debug dir (used literally as
       # /tmp/showbook-maestro-debug in the steps below). Both repos'
       # workflows used /tmp/maestro-debug, so a failure here published
@@ -569,6 +574,56 @@ jobs:
       # and Gradle was OOM-killed mid-build. Sequencing the two phases
       # keeps the peak footprint within budget; the warm-cache Gradle
       # build is short enough that the lost parallelism doesn't matter.
+      #
+      # Only one repo's emulator may be up on this box at a time.
+      # Pinning serials and ports was not enough: both repos share the
+      # one adb server on 5037 (Maestro 2.x only talks to 5037, so a
+      # per-repo ANDROID_ADB_SERVER_PORT is not an option) and Maestro's
+      # driver forward on host port 7001. When the sibling job booted
+      # its emulator mid-run, that adb server reset — run 48647609512
+      # lost emulator-5600 at 21:21:50, one second after
+      # vacation-price-tracker run 48647670446 launched its emulator,
+      # whose own `adb wait-for-device` died with "protocol fault" in
+      # the same second. So hold a host-wide flock from emulator boot
+      # until shutdown. Gradle builds still overlap; only the
+      # emulator phase is serialized.
+      #
+      # The lock is held by a background flock process because an fd
+      # can't outlive a step. It lets go when the release step at the
+      # end of the job removes the hold file, when the runner reaps
+      # orphan processes at job end (cancel/crash), or after a 45-min
+      # backstop, so a dead job can't wedge the other repo forever.
+      - name: Acquire shared emulator lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v flock >/dev/null || { echo "::error::flock (util-linux) is not installed on the runner"; exit 1; }
+          HOLD="$RUNNER_TEMP/emulator-lock.hold"
+          HELD="$RUNNER_TEMP/emulator-lock.held"
+          touch "$HOLD"
+          rm -f "$HELD"
+          # flock -w: give up after 25 min (the sibling's emulator phase
+          # normally takes under 10).
+          # shellcheck disable=SC2016 # the inner script expands its own $1/$2
+          nohup flock -w 1500 "$ANDROID_E2E_HOST_LOCK" bash -c '
+            touch "$1"
+            end=$((SECONDS + 2700))
+            while [ -e "$2" ] && [ "$SECONDS" -lt "$end" ]; do sleep 2; done
+          ' _ "$HELD" "$HOLD" >/dev/null 2>&1 &
+          HOLDER=$!
+          start=$SECONDS
+          until [ -e "$HELD" ]; do
+            if ! kill -0 "$HOLDER" 2>/dev/null; then
+              echo "::error::gave up after $((SECONDS - start))s waiting for the shared emulator lock ($ANDROID_E2E_HOST_LOCK) — the other repo's e2e job still holds it"
+              exit 1
+            fi
+            if [ $(( (SECONDS - start) % 60 )) -lt 2 ] && [ $((SECONDS - start)) -ge 60 ]; then
+              echo "  waiting for the shared emulator lock ($((SECONDS - start))s)…"
+            fi
+            sleep 2
+          done
+          echo "acquired shared emulator lock after $((SECONDS - start))s (holder pid $HOLDER)"
+
       - name: Start Android emulator (background)
         shell: bash
         run: |
@@ -614,6 +669,13 @@ jobs:
               adb shell settings put global window_animation_scale 0 || true
               adb shell settings put global transition_animation_scale 0 || true
               adb shell settings put global animator_duration_scale 0 || true
+              # Suppress system crash/ANR dialogs. Run 48603765293's
+              # cold launch landed on "Pixel Launcher isn't responding"
+              # and every flow then failed to find "Sign in with
+              # Google" under the dialog. With dialogs hidden the
+              # system kills the stalled process instead; if OUR app
+              # is the one that ANRs, the flow still fails.
+              adb shell settings put global hide_error_dialogs 1 || true
               exit 0
             fi
             if [ $((i % 3)) -eq 0 ]; then
@@ -700,6 +762,13 @@ jobs:
           # "Device emulator-5600 was requested, but it is not connected"
           # while every other flow passed. Only that message triggers a
           # retry, so a flow that actually fails still fails the job.
+          #
+          # `set +e`: Actions runs this with `bash -e -o pipefail`, and
+          # `set -uo pipefail` above doesn't clear -e. Without this, a
+          # failing `maestro | tee` killed the step on the spot: the
+          # retry below never ran (run 48647609512) and every later
+          # flow was skipped (run 48642871472 ran only add-show).
+          set +e
           RC=0
           FLOW_LOG=/tmp/showbook-maestro-flow.log
           for flow in apps/mobile/e2e/flows/*.yaml; do
@@ -758,6 +827,10 @@ jobs:
           path: |
             /tmp/showbook-maestro-debug/**
             /tmp/emulator.log
+          # Maestro writes its per-flow screenshots + hierarchy under
+          # the hidden .maestro/ subdir, which upload-artifact skips by
+          # default — the artifact only ever held cold-launch.*.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 
@@ -991,3 +1064,11 @@ jobs:
           # didn't release them itself.
           rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock 2>/dev/null || true
           rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock.lock 2>/dev/null || true
+
+      # After the emulator is gone, hand the box to the sibling repo.
+      # Removing the hold file makes the background flock holder exit
+      # within ~2s; a no-op if the acquire step never ran.
+      - name: Release shared emulator lock
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/emulator-lock.hold"
