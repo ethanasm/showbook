@@ -28,6 +28,7 @@ import {
   pickPrimaryEventUrl,
 } from '../ticketmaster';
 import { geocodeVenue } from '../geocode';
+import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
 import { child } from '@showbook/observability';
@@ -524,24 +525,16 @@ export const showsRouter = router({
         coverImageUrl: z.string().url().optional(),
         performers: z.array(performerInputSchema).optional(),
         sourceRefs: z.any().optional(),
+        /** "Got tickets?" from the Add form; only matters for upcoming dates. */
+        hasTickets: z.boolean().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
 
-      // Determine state based on date and seat/price
-      const showDate = new Date(input.date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      let state: 'past' | 'ticketed' | 'watching';
-      if (showDate < today) {
-        state = 'past';
-      } else if (input.seat || input.pricePaid) {
-        state = 'ticketed';
-      } else {
-        state = 'watching';
-      }
+      // Date decides past vs upcoming; for upcoming, an explicit
+      // "Got tickets?" answer (or a seat / price) makes it ticketed.
+      const state = deriveShowState(input);
 
       // Match or create venue
       const venueResult = await matchOrCreateVenue(input.venue as VenueInput);
@@ -1049,18 +1042,13 @@ export const showsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
 
-      const showDate = new Date(input.date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      let state: 'past' | 'ticketed' | 'watching';
-      if (showDate < today) {
-        state = 'past';
-      } else if (input.seat || input.pricePaid) {
-        state = 'ticketed';
-      } else {
-        state = 'watching';
-      }
+      // An edit never takes tickets away: a show already marked ticketed
+      // (e.g. via "Got tickets? Yes" with no seat) stays ticketed while
+      // its date is still ahead.
+      const state = deriveShowState({
+        ...input,
+        hasTickets: existing.state === 'ticketed',
+      });
 
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open
