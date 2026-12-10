@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { gotoSettled } from './helpers/streaming';
 
 // One Shows screen (2026-12 declutter): /upcoming and /logbook redirect to
 // /shows?view=…, and the Upcoming | Past toggle only rewrites the URL.
@@ -20,15 +21,20 @@ test.describe('Shows screen', () => {
 
   test('the toggle switches views without a navigation', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/shows?view=upcoming');
+    await gotoSettled(page, '/shows?view=upcoming');
     const segment = page.getByTestId('shows-segment');
     const upcoming = segment.getByRole('button', { name: /Upcoming/ });
     const past = segment.getByRole('button', { name: /Past/ });
     await expect(upcoming).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
 
+    // A navigation would be a document load or a non-prefetch RSC fetch.
+    // Link prefetches for rows scrolling into view are expected and carry
+    // the next-router-prefetch header, so they don't count.
     let documentRequests = 0;
     page.on('request', (req) => {
-      if (req.resourceType() === 'document' || req.headers()['rsc'] === '1') documentRequests += 1;
+      const headers = req.headers();
+      const rscNavigation = headers['rsc'] === '1' && !headers['next-router-prefetch'];
+      if (req.resourceType() === 'document' || rscNavigation) documentRequests += 1;
     });
 
     await past.click();

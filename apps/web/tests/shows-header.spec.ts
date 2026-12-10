@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, seedForWorker } from './helpers/auth';
+import { gotoSettled } from './helpers/streaming';
 
 // The Shows header after the 2026-12 declutter: one Import menu, a Sort
 // select instead of seven sortable column headers, and Delete all moved
@@ -10,7 +11,7 @@ test.describe('Shows header', () => {
 
   test('Import is one menu with Gmail and setlist.fm', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/shows?view=past');
+    await gotoSettled(page, '/shows?view=past');
     await expect(page.locator('.show-row').first()).toBeVisible({ timeout: 15_000 });
 
     await expect(page.getByRole('button', { name: /Delete all/i })).toHaveCount(0);
@@ -36,7 +37,7 @@ test.describe('Shows header', () => {
 
   test('Sort select reorders the list', async ({ page }) => {
     await loginAndSeedAsWorker(page);
-    await page.goto('/shows?view=past');
+    await gotoSettled(page, '/shows?view=past');
     const sort = page.getByTestId('shows-sort');
     await expect(sort).toHaveValue('date:desc', { timeout: 15_000 });
 
@@ -59,7 +60,7 @@ test.describe('Shows header', () => {
 
 async function deleteAllFlow(page: Page) {
   await loginAndSeedAsWorker(page);
-  await page.goto('/preferences');
+  await gotoSettled(page, '/preferences');
   await page.getByTestId('delete-all-shows').click();
 
   const confirm = page.getByRole('button', { name: 'Delete forever' });
@@ -69,6 +70,6 @@ async function deleteAllFlow(page: Page) {
   await confirm.click();
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 });
 
-  await page.goto('/shows?view=past');
+  await gotoSettled(page, '/shows?view=past');
   await expect(page.getByText('Your history starts here')).toBeVisible({ timeout: 15_000 });
 }
