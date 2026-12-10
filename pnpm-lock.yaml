@@ -559,6 +559,9 @@ importers:
       '@showbook/observability':
         specifier: workspace:*
         version: link:../observability
+      '@showbook/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@trpc/server':
         specifier: ^11.32.2
         version: 11.32.2(@types/ws@8.18.2)(next@16.3.0(@babel/core@7.29.7)(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(typescript@6.0.3)
