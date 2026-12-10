@@ -16,6 +16,9 @@ export default async function DiscoverPage() {
       caller.discover.followedArtistsFeed({ limit: 100 }),
     ),
     prefetch("discover.nearbyFeed", {}, () => caller.discover.nearbyFeed({})),
+    prefetch("discover.digestFeed", undefined, () =>
+      caller.discover.digestFeed(),
+    ),
     prefetch("venues.followed", undefined, () => caller.venues.followed()),
     prefetch("performers.followed", undefined, () =>
       caller.performers.followed(),
