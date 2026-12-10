@@ -17,6 +17,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { daysFromToday } from './fixture-dates';
 
 const TEST_SESSION = {
   token: 'web-shim-discoverable-token',
@@ -54,9 +55,11 @@ const PAST_SHOWS = [
 ];
 
 // 2,500 discoverable announcements at synthetic venues spread across
-// the continental US. The grid scatters them between roughly Seattle
-// and Miami so fitRegion has to cope with a wide spread — the same
-// shape that crashed prod.
+// the continental US, dated a month out: the Map drops announcements whose
+// date has passed (`isStillUpcoming`), so a fixed calendar date would
+// empty the layer once it went by. The grid scatters them between
+// roughly Seattle and Miami so fitRegion has to cope with a wide
+// spread — the same shape that crashed prod.
 function buildDiscoverableFeed(count: number) {
   const rows: unknown[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -67,7 +70,7 @@ function buildDiscoverableFeed(count: number) {
       id: `disc-${i}`,
       kind: i % 5 === 0 ? 'theatre' : 'concert',
       state: 'discoverable',
-      date: '2026-08-01',
+      date: daysFromToday(30),
       seat: null,
       pricePaid: null,
       ticketCount: 1,
@@ -92,7 +95,7 @@ function buildDiscoverableFeed(count: number) {
     id: 'disc-null-island',
     kind: 'concert',
     state: 'discoverable',
-    date: '2026-09-01',
+    date: daysFromToday(60),
     seat: null,
     pricePaid: null,
     ticketCount: 1,
@@ -114,7 +117,7 @@ function buildDiscoverableFeed(count: number) {
     id: 'disc-out-of-range',
     kind: 'concert',
     state: 'discoverable',
-    date: '2026-09-02',
+    date: daysFromToday(61),
     seat: null,
     pricePaid: null,
     ticketCount: 1,
