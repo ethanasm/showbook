@@ -132,7 +132,6 @@ export default function ShowDetailScreen(
       {show ? (
         <ShowDetailTabsView
           show={show as TabbedShowDetail}
-          embeddedInSplitView={embedded}
           onBack={embedded ? undefined : onBack}
           onMore={() => setActionSheetOpen(true)}
           initialTab={
