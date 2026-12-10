@@ -79,6 +79,7 @@ mock.module('../setlistfm.js', {
 // so a test can verify that parseChat forwards `recentShows` through
 // to the LLM wrapper.
 const parseShowInputCalls: Array<{ freeText: string; context: unknown }> = [];
+let parseShowInputDateHint: string | null = null;
 mock.module('../groq.js', {
   namedExports: {
     parseShowInput: async (freeText: string, context: unknown) => {
@@ -86,7 +87,7 @@ mock.module('../groq.js', {
       return {
         headliner: 'X',
         venue_hint: null,
-        date_hint: null,
+        date_hint: parseShowInputDateHint,
         seat_hint: null,
         kind_hint: null,
       };
@@ -318,6 +319,27 @@ describe('enrichmentRouter procedures (mocked)', () => {
     const utcDay = new Date().toISOString().slice(0, 10);
     await caller().parseChat({ freeText: 'Wolf Parade Feb 7', clientToday: utcDay });
     assert.equal((parseShowInputCalls[0].context as { today?: unknown }).today, utcDay);
+  });
+
+  it('parseChat moves a yearless date the model put in the past to the next one', async () => {
+    const utcDay = new Date().toISOString().slice(0, 10);
+    const [y, m, d] = utcDay.split('-').map(Number) as [number, number, number];
+    // A month-day one week ago, which the model answered with this year.
+    const past = new Date(Date.UTC(y, m - 1, d - 7));
+    const mm = past.getUTCMonth();
+    const dd = past.getUTCDate();
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    parseShowInputDateHint = past.toISOString().slice(0, 10);
+    try {
+      const result = await caller().parseChat({
+        freeText: `Wolf Parade ${months[mm]} ${dd}`,
+        clientToday: utcDay,
+      });
+      const expected = new Date(Date.UTC(past.getUTCFullYear() + 1, mm, dd)).toISOString().slice(0, 10);
+      assert.equal(result.date_hint, expected);
+    } finally {
+      parseShowInputDateHint = null;
+    }
   });
 
   it('extractCast returns the parsed list', async () => {

@@ -40,6 +40,44 @@ export function resolveRequestToday(clientToday: string | null | undefined, now:
   return localIsoDate(now);
 }
 
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const MONTH_DAY = new RegExp(
+  `\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`,
+  "i",
+);
+const EXPLICIT_YEAR = /\b(?:19|20)\d{2}\b/;
+const PAST_CUE = /\b(?:saw|seen|went|gone|attended|caught|watched)\b/i;
+
+/**
+ * Pick the year for a month and day the user typed without one ("Feb 7").
+ * The chat parser is asked to do this but doesn't always, so the server
+ * applies the rule itself: the next occurrence on or after `today`, or the
+ * most recent one on or before it when the text says they saw or went.
+ * Anything else (an explicit year, "tomorrow", "last Friday") is left
+ * as parsed.
+ */
+export function resolveYearlessDate(
+  date: string | null | undefined,
+  text: string,
+  today: string,
+): string | null {
+  if (!date) return date ?? null;
+  const m = YMD.exec(date);
+  const t = YMD.exec(today);
+  if (!m || !t || EXPLICIT_YEAR.test(text) || !MONTH_DAY.test(text)) return date;
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const past = PAST_CUE.test(text);
+  let year = Number(t[1]);
+  const candidate = (y: number) =>
+    `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (past ? candidate(year) > today : candidate(year) < today) year += past ? -1 : 1;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return date;
+  return candidate(year);
+}
+
 /** Today counts as upcoming. The server applies the same rule via `resolveRequestToday`. */
 export function classifyShowDate(date: string, now: Date = new Date()): ShowTiming | null {
   const days = daysFromToday(date, now);
