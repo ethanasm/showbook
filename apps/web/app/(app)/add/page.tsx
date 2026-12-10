@@ -966,8 +966,19 @@ export default function AddPage() {
                           type="button"
                           role="radio"
                           aria-checked={active}
+                          tabIndex={active ? 0 : -1}
                           data-testid={opt.testId}
                           onClick={() => setHasTickets(opt.value)}
+                          onKeyDown={(e) => {
+                            // Radio-group keys: arrows move to the other
+                            // option and select it; Tab leaves the group.
+                            if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                            e.preventDefault();
+                            const other = (e.currentTarget.nextElementSibling ??
+                              e.currentTarget.previousElementSibling) as HTMLElement | null;
+                            other?.focus();
+                            setHasTickets(!opt.value);
+                          }}
                           style={{
                             flex: 1,
                             padding: "7px 10px",
@@ -1590,29 +1601,49 @@ export default function AddPage() {
       .add-filled { animation: add-filled-flash 2s ease-out; }
       @media (prefers-reduced-motion: reduce) { .add-filled { animation: none; outline: 2px solid var(--accent); } }
 
+      .add-chat__input { font-size: 13px; }
+      /* iOS zooms the page when a field under 16px takes focus. */
+      @media (pointer: coarse) {
+        .add-outer input, .add-outer textarea, .add-outer select { font-size: 16px !important; }
+      }
+
       @media (max-width: 1199px) {
         /* Let the page grow with the form so the content area scrolls
-           and the chat bar can stick to its bottom. */
-        .add-outer { height: auto; }
-        .add-layout, .add-layout--edit { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
-        .add-form-col { overflow: visible; }
-        .add-preview-panel, .add-assist__preview { display: none; }
+           and the chat bar can stick to its bottom. Edit mode has no chat
+           and keeps its preview column down to 960px. */
+        .add-outer:not(.add-outer--edit) { height: auto; }
+        .add-layout:not(.add-layout--edit) { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+        .add-layout:not(.add-layout--edit) .add-form-col { overflow: visible; }
+        .add-assist__preview { display: none; }
+        /* Keep a field moved into view by Tab or the browser clear of
+           the docked chat bar. */
+        .app-shell__content:has(.add-assist) { scroll-padding-bottom: 130px; }
         /* Docked to the bottom of the scrolling content area, so it clears
            the sidebar without measuring it. */
         .add-assist { position: sticky; bottom: 0; z-index: 40; border-left: none; border-top: 1px solid var(--rule-strong); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.25); }
         .add-chat__head { padding: 10px 16px 4px; }
         .add-chat__toggle { display: inline-block; }
-        .add-chat__thread { padding: 4px 16px 10px; max-height: 50vh; }
+        .add-chat__thread { padding: 4px 16px 10px; max-height: 50vh; max-height: 50dvh; }
         .add-chat:not(.is-expanded) .add-chat__thread { display: none; }
         .add-chat__composer { padding: 8px 16px 12px; border-top: none; }
       }
+      @media (max-width: 960px) {
+        .add-outer--edit { height: auto; }
+        .add-layout--edit { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+        .add-layout--edit .add-form-col { overflow: visible; }
+        .add-preview-panel { display: none; }
+      }
       @media (max-width: 899px) {
+        /* The bar sits above the bottom nav here, so clear both. */
+        .app-shell__content:has(.add-assist) { scroll-padding-bottom: 200px; }
+        /* Leave the fields chat just filled visible above the thread. */
+        .add-chat__thread { max-height: 36vh; max-height: 36dvh; }
         .add-topbar { padding: 12px 16px; }
         .add-topbar__meta { display: none; }
         .add-form-panel { padding: 20px 16px 32px; }
       }
     `}</style>
-    <div className="add-outer">
+    <div className={`add-outer${isEditMode ? " add-outer--edit" : ""}`}>
       {/* Top bar / Breadcrumb */}
       <div className="add-topbar">
         <div style={{

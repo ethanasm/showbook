@@ -6,6 +6,7 @@ import { sans } from "@/app/(app)/add/constants";
 import type { ChatParsedResult, TMResult } from "@/app/(app)/add/types";
 import type { ChatFilledField } from "@/app/(app)/add/useAddShowForm";
 import { isUpcomingDateHint, tmDateWindow } from "@/app/(app)/add/chat-tm-match";
+import { classifyShowDate, destinationName, localIsoDate, relativeDayLabel } from "@showbook/shared";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -45,7 +46,11 @@ interface AddShowChatProps {
  * The assistant's reply after a parse: what went into the form, and
  * what the user still has to do there.
  */
-export function describeFill(result: ChatParsedResult, filled: ChatFilledField[]): string {
+export function describeFill(
+  result: ChatParsedResult,
+  filled: ChatFilledField[],
+  now: Date = new Date(),
+): string {
   if (!result.headliner) {
     return "Who's playing? Tell me the artist or show name and I'll fill in the rest.";
   }
@@ -55,6 +60,15 @@ export function describeFill(result: ChatParsedResult, filled: ChatFilledField[]
   if (filled.includes("date") && result.date_hint) parts.push(result.date_hint);
   if (filled.includes("seat") && result.seat_hint) parts.push(`seat ${result.seat_hint}`);
   const lines = [`Filled in the form: ${parts.join(" · ")}.`];
+  // Say where it lands, so a wrong year ("Feb 7" read as last February)
+  // is caught before saving.
+  const timing = filled.includes("date") && result.date_hint
+    ? classifyShowDate(result.date_hint, now)
+    : null;
+  if (timing && result.date_hint) {
+    const when = relativeDayLabel(result.date_hint, now);
+    lines.push(`That's ${when}, so it goes to ${destinationName(timing)}.`);
+  }
   if (filled.includes("venue")) lines.push("Pick the matching venue in the form.");
   if (!filled.includes("date")) lines.push("I didn't catch a date, so add that too.");
   lines.push("Check the rest, then save.");
@@ -100,13 +114,24 @@ export function AddShowChat({
   const [expanded, setExpanded] = useState(false);
 
   const busy = parseChat.isPending || tmSearching;
+  // Each send gets a number; a reply that comes back after a newer send
+  // is dropped instead of overwriting the newer fill.
+  const sendSeqRef = useRef(0);
+  // Read the latest callback when a reply lands, not the one from the
+  // render that sent the message: the user may have changed the form
+  // (e.g. the kind) while the parse was running.
+  const onParsedRef = useRef(onParsed);
+  useEffect(() => {
+    onParsedRef.current = onParsed;
+  }, [onParsed]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView?.({ block: "end" });
   }, [chatMessages, tmMatches, busy]);
 
   const handleChatSend = useCallback(async () => {
-    if (!chatInput.trim()) return;
+    if (busy || !chatInput.trim()) return;
+    const seq = ++sendSeqRef.current;
 
     const userMessage = chatInput.trim();
     setChatMessages((prev) => [...prev, { role: "user", content: userMessage }]);
@@ -116,8 +141,9 @@ export function AddShowChat({
 
     let result: ChatParsedResult;
     try {
-      result = await parseChat.mutateAsync({ freeText: userMessage });
+      result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate() });
     } catch {
+      if (seq !== sendSeqRef.current) return;
       setChatMessages((prev) => [
         ...prev,
         {
@@ -129,8 +155,9 @@ export function AddShowChat({
       return;
     }
 
+    if (seq !== sendSeqRef.current) return;
     setLastParsed(result);
-    const filled = onParsed(result);
+    const filled = onParsedRef.current(result);
     setChatMessages((prev) => [
       ...prev,
       { role: "assistant", content: describeFill(result, filled) },
@@ -148,7 +175,7 @@ export function AddShowChat({
           startDate,
           endDate,
         });
-        if (matches.length > 0) {
+        if (seq === sendSeqRef.current && matches.length > 0) {
           setTmMatches(matches);
           setChatMessages((prev) => [
             ...prev,
@@ -165,7 +192,7 @@ export function AddShowChat({
         setTmSearching(false);
       }
     }
-  }, [chatInput, parseChat, searchTMEvents, onParsed]);
+  }, [busy, chatInput, parseChat, searchTMEvents]);
 
   const handleSelectMatch = useCallback(
     (match: TMResult) => {
@@ -219,6 +246,7 @@ export function AddShowChat({
           type="button"
           className="add-chat__toggle"
           aria-expanded={expanded}
+          aria-controls="add-chat-thread"
           data-testid="add-chat-toggle"
           onClick={() => setExpanded((v) => !v)}
         >
@@ -226,7 +254,14 @@ export function AddShowChat({
         </button>
       </div>
 
-      <div className="add-chat__thread" data-testid="add-chat-thread">
+      <div
+        className="add-chat__thread"
+        id="add-chat-thread"
+        role="log"
+        aria-live="polite"
+        aria-label="Chat"
+        data-testid="add-chat-thread"
+      >
         {chatMessages.map((msg, i) => (
           <div
             key={i}
@@ -357,6 +392,7 @@ export function AddShowChat({
         </button>
         <textarea
           aria-label="Describe your show"
+          className="add-chat__input"
           style={{
             flex: 1,
             minWidth: 0,
@@ -365,7 +401,6 @@ export function AddShowChat({
             border: `1px solid var(--rule-strong)`,
             color: "var(--ink)",
             fontFamily: sans,
-            fontSize: 13,
             outline: "none",
             resize: "none",
             minHeight: 44,
@@ -374,7 +409,8 @@ export function AddShowChat({
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            // Enter while an IME is composing confirms the candidate, not the message.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               handleChatSend();
             }
@@ -392,10 +428,10 @@ export function AddShowChat({
             fontWeight: 500,
             border: "none",
             cursor: "pointer",
-            opacity: parseChat.isPending || !chatInput.trim() ? 0.4 : 1,
+            opacity: busy || !chatInput.trim() ? 0.4 : 1,
           }}
           onClick={handleChatSend}
-          disabled={parseChat.isPending || !chatInput.trim()}
+          disabled={busy || !chatInput.trim()}
         >
           Send
         </button>

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   classifyShowDate,
+  localIsoDate,
   deriveFollowSuggestions,
   hasShowStarted,
   setlistTotalSongs,
@@ -165,8 +166,7 @@ export function useAddShowForm() {
   );
 
   // Auto-fetch headliner setlist for past concerts
-  const isPastConcert =
-    kind === "concert" && !!date && new Date(date) < new Date();
+  const isPastConcert = kind === "concert" && classifyShowDate(date) === "past";
 
   // Media staging opens once the show has started (doors-anchored — see
   // hasShowStarted), so photos taken at the venue can be attached the same
@@ -737,6 +737,9 @@ export function useAddShowForm() {
         // The tickets answer only means something for an upcoming date.
         hasTickets:
           !isEditMode && classifyShowDate(date) === "upcoming" ? hasTickets : undefined,
+        // The server files the show against this day, so "today" means
+        // the same thing to the form and to the database.
+        clientToday: localIsoDate(),
       };
 
       let targetShowId: string;
@@ -800,7 +803,11 @@ export function useAddShowForm() {
 
   const handleVenueInput = useCallback((value: string) => {
     setVenueQuery(value);
-    setVenue((v) => ({ ...v, name: value, city: v.city }));
+    // A new name is a new venue: drop the picked venue's city, IDs and
+    // coordinates, or the save would match the old venue by its IDs while
+    // the form shows the new name. The user picks the venue again.
+    setVenue({ name: value, city: "" });
+    setTmEnriched(false);
     if (venueSearchTimerRef.current) clearTimeout(venueSearchTimerRef.current);
     if (value.length >= 2) {
       venueSearchTimerRef.current = setTimeout(() => setDebouncedVenueQuery(value), 400);
@@ -835,12 +842,15 @@ export function useAddShowForm() {
         setKind(result.kind_hint);
         filled.push("kind");
       }
+      const titled = nextKind === "theatre" || nextKind === "festival";
+      if (result.kind_hint && !titled) {
+        // A title left over from a theatre or festival draft would
+        // otherwise be saved on the concert.
+        setProductionName("");
+      }
       if (result.headliner) {
-        if (nextKind === "theatre" || nextKind === "festival") {
-          setProductionName(result.headliner);
-        } else {
-          handleHeadlinerInput(result.headliner);
-        }
+        if (titled) setProductionName(result.headliner);
+        else handleHeadlinerInput(result.headliner);
         filled.push("headliner");
       }
       if (result.venue_hint) {

@@ -119,7 +119,66 @@ describe('AddShowChat — fills the form', () => {
   });
 });
 
+describe('AddShowChat — overlapping sends', () => {
+  it('drops a reply that lands after a newer message was sent', async () => {
+    let releaseFirst: (r: ChatParsedResult) => void = () => {};
+    const first = new Promise<ChatParsedResult>((r) => (releaseFirst = r));
+    const second: ChatParsedResult = { ...pastParsed, headliner: 'Wolf Parade' };
+    const replies = [first, Promise.resolve(second)];
+    const onParsed = mock.fn((_r: ChatParsedResult) => ['headliner']);
+    const props = makeProps({ parsed: pastParsed, onParsed });
+    (props.parseChat as unknown as { mutateAsync: () => Promise<ChatParsedResult> }).mutateAsync =
+      () => replies.shift()!;
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+
+    send(view, 'Radiohead');
+    send(view, 'Wolf Parade');
+    await view.findByText(/Filled in the form: Wolf Parade/);
+    releaseFirst(pastParsed);
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(onParsed.mock.calls.length, 1);
+    assert.equal(onParsed.mock.calls[0]!.arguments[0]!.headliner, 'Wolf Parade');
+    cleanup();
+  });
+
+  it('sends the local calendar day with each message', async () => {
+    const calls: unknown[] = [];
+    const props = makeProps({ parsed: pastParsed });
+    (props.parseChat as unknown as { mutateAsync: (a: unknown) => Promise<ChatParsedResult> }).mutateAsync =
+      async (args) => {
+        calls.push(args);
+        return pastParsed;
+      };
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+    send(view, 'Wolf Parade Feb 7');
+    await view.findByText(/Filled in the form/);
+    assert.match(String((calls[0] as { clientToday?: string }).clientToday), /^\d{4}-\d{2}-\d{2}$/);
+    cleanup();
+  });
+});
+
 describe('describeFill', () => {
+  const NOW = new Date(2026, 11, 9, 12);
+
+  it('says an upcoming date goes to Upcoming', () => {
+    const text = AddShowChatMod.describeFill(
+      { ...futureParsed, date_hint: '2027-02-07' },
+      ['headliner', 'date'],
+      NOW,
+    );
+    assert.match(text, /That's in 60 days, so it goes to Upcoming\./);
+  });
+
+  it('says a past date goes to the Logbook', () => {
+    const text = AddShowChatMod.describeFill(
+      { ...pastParsed, date_hint: '2026-12-06' },
+      ['headliner', 'date'],
+      NOW,
+    );
+    assert.match(text, /That's 3 days ago, so it goes to Logbook\./);
+  });
+
   it('asks for a name when the parse has none', () => {
     const text = AddShowChatMod.describeFill({ ...pastParsed, headliner: null }, ['date']);
     assert.match(text, /Who's playing/);
