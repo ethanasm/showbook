@@ -39,6 +39,8 @@ export {
   type TMEvent,
   type TMVenue,
   type TMAttraction,
+  TMError,
+  isTmRateLimited,
 } from './ticketmaster';
 export {
   normalizeLiveAttractionEvents,

@@ -4,7 +4,7 @@ import './load-env-local';
 
 import { db, shows, venues, showPerformers, performers } from '@showbook/db';
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
-import { searchEvents, pickPrimaryEventUrl } from '@showbook/api';
+import { searchEvents, pickPrimaryEventUrl, isTmRateLimited } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
 const log = child({ component: 'jobs.backfill-show-ticket-urls' });
@@ -155,6 +155,13 @@ export async function runBackfillShowTicketUrls(): Promise<BackfillShowTicketUrl
         'Updated show ticket URL',
       );
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'show.ticket_url.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       failed++;
       log.error(
         { err, event: 'show.ticket_url.failed', showId: row.id, keyword },

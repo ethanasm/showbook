@@ -120,6 +120,16 @@ export class TMError extends Error {
   }
 }
 
+/**
+ * True once a call has spent its 429 retry budget. Batch jobs stop on it
+ * (one warn, partial counts) instead of logging an error per row against
+ * a key that will keep refusing, the same shape as
+ * `setlist.corpus_fill.rate_limited`.
+ */
+export function isTmRateLimited(err: unknown): boolean {
+  return err instanceof TMError && err.status === 429;
+}
+
 // ---------------------------------------------------------------------------
 // Rate limiter
 // ---------------------------------------------------------------------------
@@ -135,10 +145,18 @@ const DEFAULT_TIMEOUT_MS = 10_000;
  * key's 5 req/s spike arrest under a busy cron, or the 5,000/day quota
  * running out) kept a request retrying every ~1.2s until TM relented,
  * which for the daily quota meant until the 04:30 UTC reset. Bounded, the
- * caller gets a TMError(429) it already handles.
+ * caller gets a TMError(429); batch jobs check `isTmRateLimited` and stop.
  */
 const DEFAULT_MAX_429_RETRIES = 3;
 const RETRY_429_DELAY_MS = 1000;
+/**
+ * Random extra wait per 429 retry. Callers that started in the same tick
+ * (the import's 8-wide fan-out, matchFestivalArtists) get refused
+ * together; without jitter they all retried at exactly +1s and were
+ * refused together again, which a bounded budget turns into dropped
+ * results.
+ */
+const RETRY_429_JITTER_MS = 500;
 
 /**
  * Per-call knobs for interactive callers. Background jobs keep the
@@ -159,10 +177,10 @@ export interface TMRequestOptions {
  * letting a sustained 429 hold the UI. Worst case is roughly 4s + 1s + 4s,
  * against 10s per attempt with unbounded 429 retries before.
  */
-export const TM_INTERACTIVE: TMRequestOptions = {
+export const TM_INTERACTIVE: Readonly<TMRequestOptions> = Object.freeze({
   timeoutMs: 4_000,
   max429Retries: 1,
-};
+});
 
 /**
  * Space requests MIN_INTERVAL_MS apart. Deliberately not a strict queue:
@@ -202,7 +220,9 @@ async function rateLimitedFetch(
       return response;
     }
     log.warn({ event: 'tm.request.rate_limited', attempt, durationMs }, 'Ticketmaster 429, retrying');
-    await new Promise((resolve) => setTimeout(resolve, RETRY_429_DELAY_MS));
+    await new Promise((resolve) =>
+      setTimeout(resolve, RETRY_429_DELAY_MS + Math.random() * RETRY_429_JITTER_MS),
+    );
     return rateLimitedFetch(url, opts, attempt + 1);
   }
   if (!response.ok) {

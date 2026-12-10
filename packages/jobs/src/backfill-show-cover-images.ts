@@ -9,6 +9,7 @@ import {
   searchAttractions,
   searchEvents,
   selectBestImage,
+  isTmRateLimited,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
@@ -145,6 +146,13 @@ export async function runBackfillShowCoverImages(): Promise<BackfillShowCoverIma
         'Updated show cover image',
       );
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'show.cover.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       failed++;
       log.error(
         { err, event: 'show.cover.failed', showId: row.id, productionName: row.productionName },

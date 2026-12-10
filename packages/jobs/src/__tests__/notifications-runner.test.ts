@@ -131,6 +131,7 @@ const fakeResend = {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     generateDigestPreamble: async () => 'Welcome back.',
     // Deterministic HMAC-shaped token for assertions; the real
     // signer is unit-tested in `packages/api/src/__tests__/unsubscribe-token.test.ts`.

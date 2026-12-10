@@ -19,6 +19,7 @@ import {
   matchOrCreatePerformer,
   isPrimaryEventUrl,
   type TMEvent,
+  isTmRateLimited,
 } from '@showbook/api';
 import {
   dedupeTierVariants,
@@ -1045,6 +1046,13 @@ export async function runDiscoverIngest(): Promise<{
       });
       phase1Events += await ingestTmEvents(events, existingSourceIds, venueId);
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'discover.ingest.phase1.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       log.error(
         { err, event: 'discover.ingest.phase1.venue_failed', tmVenueId },
         'Phase 1 venue error',
@@ -1077,6 +1085,13 @@ export async function runDiscoverIngest(): Promise<{
       });
       phase2Events += await ingestTmEvents(filtered, existingSourceIds);
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'discover.ingest.phase2.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       log.error(
         {
           err,
@@ -1142,6 +1157,13 @@ export async function runDiscoverIngest(): Promise<{
       });
       phase3Events += await ingestTmEvents(relevant, existingSourceIds);
     } catch (err) {
+      if (isTmRateLimited(err)) {
+        log.warn(
+          { event: 'discover.ingest.phase3.rate_limited' },
+          'Ticketmaster rate limit exhausted; stopping run',
+        );
+        break;
+      }
       log.error(
         { err, event: 'discover.ingest.phase3.performer_failed', tmAttractionId },
         'Phase 3 performer error',

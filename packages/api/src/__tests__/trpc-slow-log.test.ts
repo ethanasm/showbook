@@ -67,6 +67,7 @@ describe('trpc.slow', () => {
     assert.equal(entry.payload.path, 'priv');
     assert.equal(entry.payload.type, 'query');
     assert.equal(entry.payload.ok, true);
+    assert.equal(entry.payload.userId, 'test-user');
     assert.ok((entry.payload.durationMs as number) >= trpcMod.SLOW_PROCEDURE_MS);
   });
 

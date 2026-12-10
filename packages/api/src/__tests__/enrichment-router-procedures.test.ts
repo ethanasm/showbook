@@ -15,6 +15,7 @@ const FAKE_TM_INTERACTIVE = { timeoutMs: 4_000, max429Retries: 1 };
 mock.module('../ticketmaster.js', {
   namedExports: {
     TM_INTERACTIVE: FAKE_TM_INTERACTIVE,
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async () => ({
       events: [
         {
@@ -45,6 +46,8 @@ mock.module('../ticketmaster.js', {
     getEvent: async (id: string, opts?: unknown) => {
       lastGetEventOpts = opts;
       if (id === 'missing') return null;
+      if (id === 'busy') throw Object.assign(new Error('Ticketmaster API error: 429'), { status: 429 });
+      if (id === 'slow') throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
       return {
         id,
         name: 'Phoebe',
@@ -168,6 +171,24 @@ describe('enrichmentRouter procedures (mocked)', () => {
     lastGetEventOpts = undefined;
     await caller().fetchTMEventByUrl({ url: 'G5vYZ_prUJ1x_' });
     assert.equal(lastGetEventOpts, FAKE_TM_INTERACTIVE);
+  });
+
+  it('fetchTMEventByUrl maps an exhausted 429 to a retryable TOO_MANY_REQUESTS', async () => {
+    await assert.rejects(
+      () => caller().fetchTMEventByUrl({ url: 'busy' }),
+      (err: unknown) =>
+        err instanceof TRPCError &&
+        err.code === 'TOO_MANY_REQUESTS' &&
+        !err.message.includes('429'),
+    );
+  });
+
+  it('fetchTMEventByUrl maps a Ticketmaster timeout to TIMEOUT', async () => {
+    await assert.rejects(
+      () => caller().fetchTMEventByUrl({ url: 'slow' }),
+      (err: unknown) =>
+        err instanceof TRPCError && err.code === 'TIMEOUT' && !err.message.includes('aborted'),
+    );
   });
 
   it('fetchTMEventByUrl extracts event id from query parameter', async () => {

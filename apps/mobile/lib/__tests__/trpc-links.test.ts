@@ -18,7 +18,9 @@ function ok(data: unknown) {
 
 function fakeServer() {
   const calls: string[] = [];
-  const fetchImpl = (async (input: RequestInfo | URL) => {
+  const auth: Array<string | null> = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    auth.push(new Headers(init?.headers).get('authorization'));
     const url = new URL(String(input));
     const paths = url.pathname.replace(/^\/api\/trpc\//, '').split(',');
     calls.push(paths.join(','));
@@ -32,12 +34,12 @@ function fakeServer() {
       headers: { 'content-type': 'application/json' },
     });
   }) as typeof fetch;
-  return { calls, fetchImpl };
+  return { calls, auth, fetchImpl };
 }
 
 describe('buildTrpcHttpLink (mobile)', () => {
   it('sends search.futureShows on its own request so search.global is not held back', async () => {
-    const { calls, fetchImpl } = fakeServer();
+    const { calls, auth, fetchImpl } = fakeServer();
     const client = createTRPCUntypedClient({
       links: [buildTrpcHttpLink('http://test.local/api/trpc', () => ({ authorization: 'Bearer t' }), fetchImpl)],
     });
@@ -55,6 +57,8 @@ describe('buildTrpcHttpLink (mobile)', () => {
     assert.equal(f, 'search.futureShows');
     assert.deepEqual([...calls].sort(), ['search.futureShows', 'search.global']);
     assert.ok(globalAt < TM_DELAY_MS, `search.global resolved at ${globalAt}ms, behind the TM delay`);
+    // The Bearer token must reach both the batched and the unbatched request.
+    assert.deepEqual(auth, ['Bearer t', 'Bearer t']);
   });
 
   it('still batches local queries together', async () => {

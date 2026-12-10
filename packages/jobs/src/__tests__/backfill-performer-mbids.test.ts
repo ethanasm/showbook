@@ -142,6 +142,7 @@ mock.module('@showbook/db', {
 
 mock.module('@showbook/api', {
   namedExports: {
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchArtist: async (name: string) => {
       const err = SCRIPT.searchErrorsByName.get(name);
       if (err) throw err;

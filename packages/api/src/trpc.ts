@@ -60,13 +60,20 @@ export const router = t.router;
  */
 export const SLOW_PROCEDURE_MS = 3_000;
 
-const logSlowProcedures = t.middleware(async ({ path, type, next }) => {
+const logSlowProcedures = t.middleware(async ({ ctx, path, type, next }) => {
   const startedAt = Date.now();
   const result = await next();
   const durationMs = Date.now() - startedAt;
   if (durationMs >= SLOW_PROCEDURE_MS) {
     log.info(
-      { event: 'trpc.slow', path, type, durationMs, ok: result.ok },
+      {
+        event: 'trpc.slow',
+        path,
+        type,
+        durationMs,
+        ok: result.ok,
+        userId: ctx.session?.user?.id ?? null,
+      },
       'Slow tRPC procedure',
     );
   }

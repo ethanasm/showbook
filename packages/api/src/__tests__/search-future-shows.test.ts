@@ -32,6 +32,7 @@ const FAKE_TM_INTERACTIVE = { timeoutMs: 4_000, max429Retries: 1 };
 mock.module('../ticketmaster.js', {
   namedExports: {
     TM_INTERACTIVE: FAKE_TM_INTERACTIVE,
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
     searchEvents: async (_params: unknown, opts?: unknown) => {
       lastSearchOpts = opts;
       if (mockShouldThrow) throw new Error('Ticketmaster unavailable');
