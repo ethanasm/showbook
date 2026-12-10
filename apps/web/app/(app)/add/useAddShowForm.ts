@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
+  classifyShowDate,
   deriveFollowSuggestions,
   hasShowStarted,
   setlistTotalSongs,
@@ -20,7 +21,6 @@ import {
 } from "@/components/add/useFestivalLineup";
 import { useMediaStaging } from "@/components/add/MediaUploadSection";
 import { useEditShowPrefill } from "./useEditShowPrefill";
-import { classifyShowDate } from "@/lib/add-show-timing";
 import type {
   CastMember,
   ChatParsedResult,

@@ -1,6 +1,5 @@
 "use client";
 
-import { setlistTotalSongs, InputMaxLength } from "@showbook/shared";
 import { type ShowKind } from "@/components/design-system";
 import { LivePreview } from "./LivePreview";
 import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
@@ -12,9 +11,11 @@ import { useAddShowForm } from "./useAddShowForm";
 import {
   classifyShowDate,
   destinationName,
+  InputMaxLength,
   relativeDayLabel,
   saveLabel,
-} from "@/lib/add-show-timing";
+  setlistTotalSongs,
+} from "@showbook/shared";
 import { IMPORT_SOURCES, KIND_CONFIG, sans } from "./constants";
 import type { ChatFilledField } from "./useAddShowForm";
 
