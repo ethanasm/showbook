@@ -88,8 +88,9 @@ const withE2EAndroidCleartext: ConfigPlugin = (cfg) =>
 
 // GWP-ASan off for every Android build (`android:gwpAsanMode="never"`).
 //
-// Android 14+ runs sampled ("recoverable") GWP-ASan in any app whose
-// manifest doesn't say otherwise. When a sampled free() runs on a Hermes
+// Android 14+ turns on "recoverable" GWP-ASan for a random fraction of
+// launches of any app whose manifest doesn't set gwpAsanMode (hence the
+// crash is intermittent). When a sampled free() runs on a Hermes
 // fiber stack (Boost.Context `hoost_make_fcontext`), GWP-ASan's own
 // backtrace recorder walks the frame-pointer chain off the end of that
 // stack and SIGSEGVs: android_unsafe_frame_pointer_chase ->
