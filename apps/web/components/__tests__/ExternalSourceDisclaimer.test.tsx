@@ -33,15 +33,6 @@ describe('ExternalSourceDisclaimer', () => {
     cleanup();
   });
 
-  it('renders the eventbrite disclaimer noting only saved-show data is retained', () => {
-    const { getByText } = render(
-      <ExternalSourceDisclaimer source="eventbrite" />,
-    );
-    assert.ok(getByText(/access token to fetch your past Eventbrite orders/));
-    assert.ok(getByText(/Revoke anytime from your Eventbrite account/));
-    cleanup();
-  });
-
   it('renders the eyebrow label so users know this is the data-disclosure block', () => {
     const { getByText } = render(
       <ExternalSourceDisclaimer source="spotify" />,

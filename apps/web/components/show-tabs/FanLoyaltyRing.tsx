@@ -11,9 +11,8 @@ interface FanLoyaltyRingProps {
 
 /**
  * Phase 7 — fan-loyalty donut. "You knew X of N played." Renders on
- * the Overview tab (past shows) and the desktop right rail when the
- * music-layer-v2 flag is on for the user; otherwise the slot is
- * hidden entirely. Handles its own loading, disconnected, and
+ * the Overview tab (past shows) when the music-layer-v2 flag is on for
+ * the user; otherwise the slot is hidden entirely. Handles its own loading, disconnected, and
  * unresolved-setlist empty states.
  */
 export function FanLoyaltyRing({ showId, compact = false }: FanLoyaltyRingProps) {

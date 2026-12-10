@@ -2,7 +2,7 @@
 
 import { Database, Sparkles, Shield } from "lucide-react";
 
-export type ExternalSource = "spotify" | "setlistfm" | "gmail" | "eventbrite";
+export type ExternalSource = "spotify" | "setlistfm" | "gmail";
 
 interface SourceCopy {
   store: string;
@@ -29,12 +29,6 @@ const COPY: Record<ExternalSource, SourceCopy> = {
       "Nothing from your inbox. We read tickets in real time and only persist the shows you tick to import.",
     use: "Finds ticket confirmations from Ticketmaster, AXS, See Tickets, and Eventbrite to pre-fill your logbook.",
     revoke: "Read-only access. Revoke anytime from your Google account.",
-  },
-  eventbrite: {
-    store:
-      "An access token to fetch your past Eventbrite orders. No order content is kept beyond the shows you save.",
-    use: "Backfills past Eventbrite orders into your logbook.",
-    revoke: "Revoke anytime from your Eventbrite account.",
   },
 };
 
