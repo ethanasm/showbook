@@ -11,13 +11,13 @@ interface BulkImportModalProps {
 }
 
 /**
- * Bulk-import review modal shared by Gmail / Eventbrite / setlist.fm.
+ * Bulk-import review modal shared by Gmail / setlist.fm.
  *
  * Renders four stacked phases driven by `scan` state — only one shows
  * at a time because their guards are mutually exclusive:
  *   1. setlist.fm username form (no OAuth — public profile lookup).
- *   2. OAuth consent step for Gmail / Eventbrite (disclaimer +
- *      "Continue with X" button that fires `startOauthPopup`).
+ *   2. OAuth consent step for Gmail (disclaimer + "Continue with
+ *      Gmail" button that fires `startOauthPopup`).
  *   3. Loading indicator with per-message progress bar (Gmail only —
  *      SSE progress from the LLM extraction pass).
  *   4. Checkbox-selectable review list + "Add selected (N)" footer.
@@ -37,7 +37,6 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
     adding,
     addedCount,
     gmailAccessToken,
-    eventbriteAccessToken,
     setlistfmUsername, setSetlistfmUsername,
     error,
     progress,
@@ -54,9 +53,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
       ? progress?.phase === "processing"
         ? `Processing ${progress.processed} of ${progress.total} emails · ${progress.found} tickets found`
         : "Searching Gmail for ticket emails..."
-      : importSource === "setlistfm"
-        ? "Fetching attended setlists..."
-        : "Fetching Eventbrite orders..."
+      : "Fetching attended setlists..."
     : error
       ? error
       : results.length > 0
@@ -67,13 +64,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             : oauthConsentStarted
               ? "Waiting for Gmail authorization..."
               : "Review what we'll store before connecting"
-          : importSource === "eventbrite"
-            ? eventbriteAccessToken
-              ? "No tickets found"
-              : oauthConsentStarted
-                ? "Waiting for Eventbrite authorization..."
-                : "Review what we'll store before connecting"
-            : "Enter your setlist.fm username";
+          : "Enter your setlist.fm username";
 
   return (
     <div
@@ -120,7 +111,6 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             }}>
               {importSource === "gmail" && "Import from Gmail"}
               {importSource === "setlistfm" && "Import from setlist.fm"}
-              {importSource === "eventbrite" && "Import from Eventbrite"}
             </div>
             <div style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
@@ -168,9 +158,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 ? progress?.phase === "processing"
                   ? `Processing ${progress.processed} of ${progress.total} · ${progress.found} found`
                   : "Searching Gmail..."
-                : importSource === "setlistfm"
-                  ? "Fetching attended setlists from setlist.fm..."
-                  : "Fetching past orders from Eventbrite..."}
+                : "Fetching attended setlists from setlist.fm..."}
             </span>
             {importSource === "gmail" && progress?.phase === "processing" && progress.total > 0 && (
               <div style={{
@@ -258,14 +246,14 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
           </form>
         )}
 
-        {/* gmail / eventbrite: consent step. Renders before the
-            OAuth popup opens so the user sees what we store and
-            why first. "Continue with X" opens the popup. */}
-        {(importSource === "gmail" || importSource === "eventbrite")
+        {/* gmail: consent step. Renders before the OAuth popup
+            opens so the user sees what we store and why first.
+            "Continue with Gmail" opens the popup. */}
+        {importSource === "gmail"
           && !oauthConsentStarted
           && !loading
           && results.length === 0
-          && (importSource === "gmail" ? !gmailAccessToken : !eventbriteAccessToken)
+          && !gmailAccessToken
           && (
           <div
             style={{
@@ -284,16 +272,14 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 color: "var(--ink)",
               }}
             >
-              {importSource === "gmail"
-                ? "Showbook will scan your inbox for ticket emails and surface them here so you can pick which shows to import."
-                : "Showbook will fetch your past Eventbrite orders so you can pick which shows to import."}
+              Showbook will scan your inbox for ticket emails and surface them here so you can pick which shows to import.
             </div>
             <ExternalSourceDisclaimer source={importSource} />
             <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
               <button
                 type="button"
-                onClick={() => startOauthPopup(importSource, gmailScanAccepted)}
-                data-testid={`${importSource}-consent-continue`}
+                onClick={() => startOauthPopup(gmailScanAccepted)}
+                data-testid="gmail-consent-continue"
                 style={{
                   padding: "10px 16px",
                   border: "none",
@@ -305,9 +291,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   cursor: "pointer",
                 }}
               >
-                {importSource === "gmail"
-                  ? "Continue with Gmail →"
-                  : "Continue with Eventbrite →"}
+                Continue with Gmail →
               </button>
               <button
                 type="button"
@@ -330,13 +314,13 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
 
         {/* Zero-results explanation — a finished scan that found nothing
             looks like a failure unless we say why and what to try. Only
-            for the OAuth sources: setlist.fm re-renders its username
-            form on empty results instead. */}
+            for Gmail: setlist.fm re-renders its username form on empty
+            results instead. */}
         {!loading
           && !error
           && results.length === 0
-          && ((importSource === "gmail" && gmailAccessToken)
-            || (importSource === "eventbrite" && eventbriteAccessToken))
+          && importSource === "gmail"
+          && gmailAccessToken
           && (
           <div
             data-testid="bulk-import-no-results"
@@ -355,9 +339,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 color: "var(--ink)",
               }}
             >
-              {importSource === "gmail"
-                ? "The scan came up empty — it looks for ticket receipts (Ticketmaster, AXS, Dice, Eventbrite, venue box offices) in this inbox."
-                : "No past orders found on this Eventbrite account."}
+              The scan came up empty — it looks for ticket receipts (Ticketmaster, AXS, Dice, Eventbrite, venue box offices) in this inbox.
             </div>
             <div
               style={{
@@ -367,14 +349,12 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 color: "var(--muted)",
               }}
             >
-              {importSource === "gmail"
-                ? "If your tickets live in another Google account, run the scan again and pick that account. Or skip the inbox entirely — describe a show in one sentence on the Add page."
-                : "If your orders live under another email, sign in with that account — or add the shows from the Add page."}
+              If your tickets live in another Google account, run the scan again and pick that account. Or skip the inbox entirely — describe a show in one sentence on the Add page.
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
               <button
                 type="button"
-                onClick={() => startOauthPopup(importSource, gmailScanAccepted)}
+                onClick={() => startOauthPopup(gmailScanAccepted)}
                 style={{
                   padding: "9px 14px",
                   border: "1px solid var(--rule-strong)",

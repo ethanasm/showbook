@@ -19,7 +19,7 @@ export const TM_RESOLVE_CAP = 200;
 const TM_RESOLVE_CONCURRENCY = 8;
 
 export interface SourceArtist {
-  /** Provider-native id (Spotify artist id, Apple Music library-artist id). */
+  /** Provider-native id (e.g. Spotify artist id). */
   externalId: string;
   name: string;
   imageUrl: string | null;
@@ -80,8 +80,8 @@ async function resolveTmInBatches(
 /**
  * Given a provider's followed-artist list, resolve each name against
  * Ticketmaster and check which matches the user already follows. Returns
- * a structure ready for both the Spotify and Apple Music routers; each
- * caller keeps its provider-specific id field name on top.
+ * a structure ready for the provider import routers (today: Spotify);
+ * each caller keeps its provider-specific id field name on top.
  */
 export async function resolveArtistsForImport(
   db: Database,
