@@ -1,11 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { daysFromToday } from './fixture-dates';
 
 // The Add tab as one screen: the form with a chat bar docked at the
 // bottom. Covers the date status line, Got tickets? for an upcoming
 // date, the destination save label, and chat filling the form without
 // saving. Writes PNGs to MOBILE_SHOTS_DIR (default ./web-tests/.screenshots).
+
+// Relative to today so Upcoming stays upcoming whenever this runs. The
+// past date is 1100 days back, which always reads "3 years ago".
+const FUTURE = daysFromToday(60);
+const PAST = daysFromToday(-1100);
 
 const OUT_DIR = process.env.MOBILE_SHOTS_DIR ?? join(__dirname, '.screenshots');
 
@@ -17,7 +23,7 @@ const SESSION = {
 const PARSED = {
   headliner: 'Wolf Parade',
   venue_hint: 'Castro Theatre',
-  date_hint: '2027-02-07',
+  date_hint: FUTURE,
   seat_hint: null,
   kind_hint: 'concert',
 };
@@ -25,7 +31,7 @@ const PARSED = {
 const TM_MATCH = {
   tmEventId: 'tm-wolf',
   name: 'Wolf Parade',
-  date: '2027-02-07',
+  date: FUTURE,
   venueName: 'Castro Theatre',
   venueCity: 'San Francisco',
   kind: 'concert',
@@ -98,7 +104,7 @@ test.describe('mobile web — Add one screen', () => {
     await expect(page.getByTestId('add-chat-dock')).toBeVisible();
     await page.screenshot({ path: join(OUT_DIR, 'add-empty.png') });
 
-    await dateInput(page).fill('2027-02-07');
+    await dateInput(page).fill(FUTURE);
     await expect(page.getByTestId('add-timing-status')).toContainText('→ Upcoming');
     await expect(page.getByText('GOT TICKETS?')).toBeVisible();
     await expect(saveButton(page)).toHaveText('Add to Upcoming');
@@ -107,7 +113,7 @@ test.describe('mobile web — Add one screen', () => {
     await page.getByRole('button', { name: 'Not yet' }).click();
     await expect(page.getByText('Saves as watching. Mark it ticketed later.')).toBeVisible();
 
-    await dateInput(page).fill('2023-11-01');
+    await dateInput(page).fill(PAST);
     await expect(page.getByTestId('add-timing-status')).toHaveText('3 years ago → Logbook');
     await expect(page.getByText('GOT TICKETS?')).toHaveCount(0);
     await expect(saveButton(page)).toHaveText('Add to Logbook');
@@ -119,14 +125,14 @@ test.describe('mobile web — Add one screen', () => {
   test('chat fills the form and never saves', async ({ page }) => {
     const { calls, errors } = await setup(page);
 
-    await page.getByTestId('add-chat-input').fill('wolf parade castro feb 7 2027');
+    await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
     await page.getByTestId('add-chat-send').click();
 
     await expect(page.getByTestId('add-chat-thread')).toBeVisible();
-    await expect(page.getByText(/^Filled in the form: Wolf Parade · Castro Theatre · 2027-02-07\./)).toBeVisible();
+    await expect(page.getByText(`Filled in the form: Wolf Parade · Castro Theatre · ${FUTURE}.`, { exact: false })).toBeVisible();
     await expect(page.getByTestId('chat-tm-match')).toBeVisible();
     await expect(page.locator('input[value="Wolf Parade"]').first()).toHaveCount(1);
-    await expect(dateInput(page)).toHaveValue('2027-02-07');
+    await expect(dateInput(page)).toHaveValue(FUTURE);
     await expect(saveButton(page)).toHaveText('Add to Upcoming');
     await page.screenshot({ path: join(OUT_DIR, 'add-chat-expanded.png') });
 
@@ -146,7 +152,7 @@ test.describe('mobile web — Add one screen', () => {
 
     await page.getByTestId('title-input').fill('Wolf Parade');
     await page.locator('input[placeholder="Search venues"]').first().fill('Castro Theatre');
-    await dateInput(page).fill('2023-11-01');
+    await dateInput(page).fill(PAST);
     await saveButton(page).click();
 
     await expect(page.getByTestId('add-saved-confirmation')).toBeVisible();
