@@ -27,7 +27,6 @@ export function useEditShowPrefill(args: {
   setVenueQuery: (v: string) => void;
   setPerformers: (v: PerformerData[]) => void;
   setCastMembers: (v: CastMember[]) => void;
-  setHasTickets: (v: boolean) => void;
 }): { editPrefilled: boolean } {
   const [editPrefilled, setEditPrefilled] = useState(false);
 
@@ -36,7 +35,7 @@ export function useEditShowPrefill(args: {
     setKind, setDate, setEndDate, setSeat, setPricePaid, setTicketCount, setTourName,
     setSetlistsByPerformer, setProductionName, setNotes,
     setHeadlinerName, setHeadliner, setVenue, setVenueQuery,
-    setPerformers, setCastMembers, setHasTickets,
+    setPerformers, setCastMembers,
   } = args;
 
   useEffect(() => {
@@ -167,16 +166,13 @@ export function useEditShowPrefill(args: {
       if (cast.length > 0) setCastMembers(cast);
     }
 
-    // Tickets: an existing watching show has none yet.
-    setHasTickets(s.state !== "watching");
-
     setEditPrefilled(true);
   }, [
     data, editPrefilled,
     setKind, setDate, setEndDate, setSeat, setPricePaid, setTicketCount, setTourName,
     setSetlistsByPerformer, setProductionName, setNotes,
     setHeadlinerName, setHeadliner, setVenue, setVenueQuery,
-    setPerformers, setCastMembers, setHasTickets,
+    setPerformers, setCastMembers,
   ]);
 
   return { editPrefilled };

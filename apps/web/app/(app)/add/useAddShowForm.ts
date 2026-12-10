@@ -266,7 +266,7 @@ export function useAddShowForm() {
     setKind, setDate, setEndDate, setSeat, setPricePaid, setTicketCount, setTourName,
     setSetlistsByPerformer, setProductionName, setNotes,
     setHeadlinerName, setHeadliner, setVenue, setVenueQuery,
-    setPerformers, setCastMembers, setHasTickets,
+    setPerformers, setCastMembers,
   });
 
   // Gmail
