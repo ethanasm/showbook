@@ -1,5 +1,6 @@
 "use client";
 
+import { fs } from "@/lib/type-scale";
 import type { ShowKind } from "@/components/design-system";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import { ALL_KINDS } from "./helpers";
@@ -142,7 +143,7 @@ export function FilterBar({
       <div
         style={{
           fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 12.5,
+          fontSize: fs.meta,
           color: "var(--muted)",
         }}
       >

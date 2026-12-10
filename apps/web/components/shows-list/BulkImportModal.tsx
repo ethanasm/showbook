@@ -1,5 +1,6 @@
 "use client";
 
+import { fs } from "@/lib/type-scale";
 import { Check, Loader2, X } from "lucide-react";
 import { ExternalSourceDisclaimer } from "@/components/external-connection/ExternalSourceDisclaimer";
 import type { BulkImportScanApi, BulkResult } from "./useBulkImportScan";
@@ -112,7 +113,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
           <div>
             <div style={{
               fontFamily: "var(--font-display)",
-              fontSize: 17,
+              fontSize: fs.row,
               fontWeight: 600,
               color: "var(--ink)",
               letterSpacing: "-0.01em",
@@ -124,7 +125,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             </div>
             <div style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--muted)",
               marginTop: 2,
             }}>
@@ -161,7 +162,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             />
             <span style={{
               fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               color: "var(--muted)",
             }}>
               {importSource === "gmail"
@@ -213,7 +214,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             <label
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--muted)",
               }}
             >
@@ -233,7 +234,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   background: "transparent",
                   color: "var(--ink)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 13,
+                  fontSize: fs.body,
                 }}
               />
               <button
@@ -245,7 +246,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   background: setlistfmUsername.trim() ? "var(--ink)" : "var(--rule)",
                   color: setlistfmUsername.trim() ? "var(--bg)" : "var(--muted)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 13,
+                  fontSize: fs.body,
                   fontWeight: 600,
                   cursor: setlistfmUsername.trim() ? "pointer" : "default",
                   letterSpacing: -0.1,
@@ -279,7 +280,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: fs.body,
                 lineHeight: 1.5,
                 color: "var(--ink)",
               }}
@@ -300,7 +301,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   background: "var(--ink)",
                   color: "var(--bg)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   fontWeight: 600,
                   cursor: "pointer",
                 }}
@@ -318,7 +319,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   background: "transparent",
                   color: "var(--muted)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   cursor: "pointer",
                 }}
               >
@@ -350,7 +351,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: fs.body,
                 lineHeight: 1.6,
                 color: "var(--ink)",
               }}
@@ -362,7 +363,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             <div
               style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 lineHeight: 1.7,
                 color: "var(--muted)",
               }}
@@ -381,7 +382,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   background: "transparent",
                   color: "var(--ink)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   cursor: "pointer",
                 }}
               >
@@ -395,7 +396,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                   background: "var(--ink)",
                   color: "var(--bg)",
                   fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: fs.meta,
                   cursor: "pointer",
                   textDecoration: "none",
                   display: "inline-flex",
@@ -461,7 +462,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                     }}>
                       <span style={{
                         fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: 13,
+                        fontSize: fs.body,
                         fontWeight: 500,
                         color: "var(--ink)",
                         letterSpacing: -0.1,
@@ -471,7 +472,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                       {dup && (
                         <span style={{
                           fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
+                          fontSize: fs.meta,
                           color: "var(--muted)",
                           padding: "1px 5px",
                           border: "1px solid var(--rule-strong)",
@@ -482,7 +483,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                       {ticket.kind_hint && (
                         <span style={{
                           fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
+                          fontSize: fs.meta,
                           color: "var(--faint)",
                         }}>
                           {ticket.kind_hint}
@@ -491,7 +492,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                     </div>
                     <div style={{
                       fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
+                      fontSize: fs.meta,
                       color: "var(--muted)",
                       marginTop: 2,
                       display: "flex",
@@ -523,7 +524,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             {addedCount > 0 && !adding && (
               <span style={{
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: fs.meta,
                 color: "var(--kind-concert)",
               }}>
                 {addedCount} added
@@ -538,7 +539,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 background: selected.size > 0 && !adding ? "var(--ink)" : "var(--rule)",
                 color: selected.size > 0 && !adding ? "var(--bg)" : "var(--muted)",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: fs.body,
                 fontWeight: 600,
                 cursor: selected.size > 0 && !adding ? "pointer" : "default",
                 letterSpacing: -0.1,
@@ -608,7 +609,7 @@ export function GmailConsentModal({
             style={{
               margin: 0,
               fontFamily: "var(--font-display)",
-              fontSize: 20,
+              fontSize: fs.section,
               fontWeight: 600,
               color: "var(--ink)",
             }}
@@ -618,7 +619,7 @@ export function GmailConsentModal({
           <p
             style={{
               margin: 0,
-              fontSize: 13,
+              fontSize: fs.body,
               lineHeight: 1.5,
               color: "var(--muted)",
             }}
@@ -658,7 +659,7 @@ export function GmailConsentModal({
             disabled={submitting}
             style={{
               fontFamily: "var(--font-geist-sans)",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               fontWeight: 500,
               color: "var(--ink)",
               background: "transparent",
@@ -676,7 +677,7 @@ export function GmailConsentModal({
             disabled={submitting}
             style={{
               fontFamily: "var(--font-geist-sans)",
-              fontSize: 11.5,
+              fontSize: fs.meta,
               fontWeight: 600,
               color: "var(--bg)",
               background: "var(--ink)",
