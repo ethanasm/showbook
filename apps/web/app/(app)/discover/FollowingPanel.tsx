@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Music, Plus, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { trapTab } from "@/lib/focus-trap";
 import { entityLimit, canAddEntity } from "@showbook/shared";
 import { VenueSearchModal } from "@/components/VenueSearchModal";
 import { RegionSearchModal } from "@/components/RegionSearchModal";
@@ -65,14 +66,26 @@ export function FollowingPanel({
   // The item the user just followed, highlighted in its list.
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const modalOpen = venueModalOpen || regionModalOpen;
+
+  // Focus moves into the panel on open and back to whatever opened it
+  // (the header's Following button) on close.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => opener?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      // The search modals sit on top of the panel; Escape belongs to them.
-      if (e.key === "Escape" && !modalOpen) onClose();
+      // The search modals sit on top of the panel; Escape and Tab belong
+      // to them while they are open.
+      if (modalOpen) return;
+      if (e.key === "Escape") onClose();
+      else if (panelRef.current) trapTab(e, panelRef.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -151,6 +164,7 @@ export function FollowingPanel({
     <>
       <div className="discover-panel-overlay" onClick={onClose} />
       <div
+        ref={panelRef}
         className="discover-panel"
         role="dialog"
         aria-modal="true"
