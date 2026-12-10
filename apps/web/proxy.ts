@@ -9,5 +9,5 @@ const { auth } = NextAuth(authConfig);
 export default auth;
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|icon.svg|favicon.ico|signin).*)'],
+  matcher: ['/((?!api|\.well-known|_next/static|_next/image|icon.svg|favicon.ico|signin).*)'],
 };

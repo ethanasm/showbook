@@ -366,10 +366,16 @@ async function filterOptionExists(
   const more = page.getByTestId(`${prefix}-more`);
   if ((await more.count()) === 0) return false;
   await more.first().click();
+  // The sheet mounts a render after the click (Sheet flips `mounted` in an
+  // effect, then the Modal portals in), so wait for its backdrop before
+  // reading the rows. Counting straight after the click races the mount
+  // and reports every overflow option as missing.
+  const backdrop = page.getByRole('button', { name: 'Close sheet' });
+  await expect(backdrop.first()).toBeVisible();
   const present = (await page.getByTestId(`${prefix}-sheet-${id}`).count()) > 0;
   // Close the sheet via the backdrop so the next interaction starts clean.
-  await page.getByRole('button', { name: 'Close sheet' }).first().click();
-  await page.waitForTimeout(250);
+  await backdrop.first().click();
+  await expect(backdrop).toHaveCount(0);
   return present;
 }
 

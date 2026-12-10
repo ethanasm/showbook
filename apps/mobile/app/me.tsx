@@ -10,6 +10,8 @@
  *     always-on), Gmail falls back to the "manage from web" placeholder
  *     until a mobile OAuth bridge lands. See `useIntegrationStatus` below
  *     for the row-status branch.
+ *   - CONNECTED APPS section: MCP clients (Claude etc.) the user approved
+ *     on the web consent page, with Disconnect. See ConnectedAppsSection.
  *   - REGION section: tappable row that pushes /regions, which lists the
  *     full set of saved regions and exposes the same add / remove /
  *     toggle controls as web Preferences (capped at 5 per user via
@@ -62,6 +64,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ScreenWrapper } from '../components/ScreenWrapper';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { AdminSection } from '../components/AdminSection';
+import { ConnectedAppsSection } from '../components/ConnectedAppsSection';
 import { useTheme, type ThemePreference, type Density } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
@@ -255,6 +258,9 @@ export default function MeScreen(): React.JSX.Element {
             />
           ))}
         </View>
+
+        {/* CONNECTED APPS — MCP clients approved on the web consent page */}
+        <ConnectedAppsSection />
 
         {/* LIBRARY — venues + artists collections. Mobile has no top-level
             Venues / Artists tabs (web does), so these rows are the entry

@@ -14,6 +14,8 @@ const log = child({ component: 'api.enrichment' });
 import {
   searchEvents,
   getEvent,
+  TM_INTERACTIVE,
+  isTmRateLimited,
   inferKind,
   selectBestImage,
   type TMEvent,
@@ -187,7 +189,21 @@ export const enrichmentRouter = router({
       if (!eventId) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Could not parse event ID from URL' });
       }
-      const event = await getEvent(eventId);
+      // Someone is looking at an empty form while this runs.
+      let event;
+      try {
+        event = await getEvent(eventId, TM_INTERACTIVE);
+      } catch (err) {
+        // Surface a busy / slow Ticketmaster as a retryable message rather
+        // than the raw "Ticketmaster API error: 429" / abort text.
+        if (isTmRateLimited(err)) {
+          throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Ticketmaster is busy, try again in a moment', cause: err });
+        }
+        if (err instanceof Error && err.name === 'TimeoutError') {
+          throw new TRPCError({ code: 'TIMEOUT', message: 'Ticketmaster took too long to answer, try again', cause: err });
+        }
+        throw err;
+      }
       if (!event) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found on Ticketmaster' });
       }

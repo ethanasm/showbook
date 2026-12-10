@@ -26,10 +26,15 @@ interface FakeTMEvent {
 
 let mockEvents: FakeTMEvent[] = [];
 let mockShouldThrow = false;
+let lastSearchOpts: unknown;
+const FAKE_TM_INTERACTIVE = { timeoutMs: 4_000, max429Retries: 1 };
 
 mock.module('../ticketmaster.js', {
   namedExports: {
-    searchEvents: async () => {
+    TM_INTERACTIVE: FAKE_TM_INTERACTIVE,
+    isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
+    searchEvents: async (_params: unknown, opts?: unknown) => {
+      lastSearchOpts = opts;
       if (mockShouldThrow) throw new Error('Ticketmaster unavailable');
       return {
         events: mockEvents,
@@ -64,6 +69,7 @@ before(async () => {
 beforeEach(() => {
   mockEvents = [];
   mockShouldThrow = false;
+  lastSearchOpts = undefined;
 });
 
 let userSeq = 0;
@@ -88,6 +94,11 @@ function ev(over: Partial<FakeTMEvent> & { name: string }): FakeTMEvent {
 }
 
 describe('searchRouter.futureShows (unit)', () => {
+  it('calls Ticketmaster with the interactive budget, not the 10s background one', async () => {
+    await caller().futureShows({ query: 'wolf parade' });
+    assert.equal(lastSearchOpts, FAKE_TM_INTERACTIVE);
+  });
+
   it('rejects a query shorter than 2 characters', async () => {
     await assert.rejects(() => caller().futureShows({ query: 'a' }));
   });

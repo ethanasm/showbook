@@ -26,6 +26,7 @@
     "@showbook/api": "workspace:*",
     "@showbook/db": "workspace:*",
     "@showbook/jobs": "workspace:*",
+    "@showbook/mcp": "workspace:*",
     "@showbook/observability": "workspace:*",
     "@showbook/shared": "workspace:*",
     "@tanstack/react-query": "^5.104.4",

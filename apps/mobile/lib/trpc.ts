@@ -11,11 +11,11 @@
  */
 
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
-import { createTRPCReact, httpBatchLink } from '@trpc/react-query';
+import { createTRPCReact } from '@trpc/react-query';
 import { observable } from '@trpc/server/observable';
 import type { TRPCLink } from '@trpc/client';
-import superjson from 'superjson';
 import type { AppRouter } from '@showbook/api';
+import { buildTrpcHttpLink } from './trpc-links';
 import { API_URL } from './env';
 import { hapticSuccess, hapticWarning } from './haptics';
 import { reportClientEvent, describeError } from './telemetry';
@@ -156,13 +156,9 @@ export function createTrpcClient(getToken: () => string | null) {
   return trpc.createClient({
     links: [
       errorReporterLink(),
-      httpBatchLink({
-        url: `${API_URL}/api/trpc`,
-        transformer: superjson,
-        headers() {
-          const token = getToken();
-          return token ? { authorization: `Bearer ${token}` } : {};
-        },
+      buildTrpcHttpLink(`${API_URL}/api/trpc`, () => {
+        const token = getToken();
+        return token ? { authorization: `Bearer ${token}` } : {};
       }),
     ],
   });
