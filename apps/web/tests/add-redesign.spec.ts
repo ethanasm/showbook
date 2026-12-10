@@ -8,7 +8,7 @@ async function loginAsTestUser(page: Page) {
 test.describe('Add Show redesign', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsTestUser(page);
-    await page.goto('/add?mode=form');
+    await page.goto('/add');
     await page.waitForLoadState('networkidle');
   });
 
@@ -29,64 +29,115 @@ test.describe('Add Show redesign', () => {
     expect(importBox!.y).toBeLessThan(kindBox!.y);
   });
 
-  test('picking a past date auto-selects Past timeframe', async ({ page }) => {
-    const dateInput = page.locator('input[type="date"]').first();
-    await dateInput.fill('2020-01-15');
-    await page.waitForTimeout(100);
+  test('a past date goes to the Logbook', async ({ page }) => {
+    await page.locator('input[type="date"]').first().fill('2020-01-15');
 
-    // "past" button should now be active (bold text or active border)
-    // Check by looking at the Past button's visual state
-    const pastButton = page.getByRole('button', { name: /past/i }).first();
-    await expect(pastButton).toBeVisible();
-
-    // Verify the timeframe switched by checking that "past" segment appears active
-    // We check the button has the stronger border (active state uses borderLeft: "2px solid var(--ink)")
-    const style = await pastButton.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
-    expect(style).toBe('2px');
+    await expect(page.getByTestId('add-timing-status')).toContainText('Logbook');
+    await expect(page.getByTestId('add-tickets-yes')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /add to logbook/i })).toBeVisible();
   });
 
-  test('picking a future date auto-selects Watching timeframe', async ({ page }) => {
+  test('an upcoming date asks about tickets and goes to Upcoming', async ({ page }) => {
+    await page.locator('input[type="date"]').first().fill('2035-06-15');
+
+    const yes = page.getByTestId('add-tickets-yes');
+    const no = page.getByTestId('add-tickets-no');
+    await expect(yes).toHaveAttribute('aria-checked', 'true');
+    await expect(no).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('button', { name: /add to upcoming/i })).toBeVisible();
+
+    await no.click();
+    await expect(no).toHaveAttribute('aria-checked', 'true');
+    // Still upcoming without tickets: the destination doesn't change.
+    await expect(page.getByRole('button', { name: /add to upcoming/i })).toBeVisible();
+  });
+
+  test('changing the date flips the destination both ways', async ({ page }) => {
     const dateInput = page.locator('input[type="date"]').first();
-    // Pick a date far in the future
     await dateInput.fill('2035-06-15');
-    await page.waitForTimeout(100);
-
-    const watchingButton = page.getByRole('button', { name: /watching/i }).first();
-    await expect(watchingButton).toBeVisible();
-
-    const style = await watchingButton.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
-    expect(style).toBe('2px');
+    await expect(page.getByRole('button', { name: /add to upcoming/i })).toBeVisible();
+    await dateInput.fill('2020-01-15');
+    await expect(page.getByRole('button', { name: /add to logbook/i })).toBeVisible();
   });
 
-  test('clicking timeframe manually then changing date keeps manual choice', async ({ page }) => {
-    // Scope to the form: the sidebar now has its own "Upcoming" nav button
-    // (added in the IA cleanup), so an unscoped /upcoming/i locator would
-    // match the sidebar nav first and click-navigate the test off /add.
-    const form = page.getByRole('main');
-    // Manually click "upcoming" (ticketed)
-    const upcomingButton = form.getByRole('button', { name: /upcoming/i }).first();
-    await upcomingButton.click();
-    await page.waitForTimeout(100);
+  test('chat sits beside the form on a wide screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const composer = page.getByPlaceholder(/Describe your show/i);
+    await expect(composer).toBeVisible();
+    await expect(page.getByTestId('add-chat-thread')).toBeVisible();
+    await expect(page.getByTestId('live-preview-compact')).toBeVisible();
+    // No Chat/Form tabs any more.
+    await expect(page.getByTestId('add-mode-chat')).toHaveCount(0);
+  });
 
-    // Now set a past date — should NOT auto-switch because user manually set it
-    const dateInput = page.locator('input[type="date"]').first();
-    await dateInput.fill('2020-01-15');
-    await page.waitForTimeout(100);
+  for (const size of [
+    { width: 1024, height: 800 },
+    { width: 375, height: 812 },
+  ]) {
+    test(`chat docks as a bar at ${size.width}px and expands`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const composer = page.getByPlaceholder(/Describe your show/i);
+      await expect(composer).toBeInViewport();
+      await expect(page.getByTestId('add-chat-thread')).toBeHidden();
 
-    // upcoming should still be active
-    const style = await upcomingButton.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
-    expect(style).toBe('2px');
+      await page.getByTestId('add-chat-toggle').click();
+      await expect(page.getByTestId('add-chat-thread')).toBeVisible();
 
-    // And past should not be active
-    const pastButton = form.getByRole('button', { name: /past/i }).first();
-    const pastStyle = await pastButton.evaluate((el) => window.getComputedStyle(el).borderLeftWidth);
-    expect(pastStyle).toBe('2px'); // past was first in the list and would have been auto-selected
-    // Better: verify upcoming still looks selected via font-weight
-    const fontWeight = await upcomingButton.evaluate((el) => {
-      const div = el.querySelector('div');
-      return div ? window.getComputedStyle(div).fontWeight : '400';
+      // The bar must not hide the save button once the form is scrolled
+      // to the end.
+      await page.getByTestId('add-chat-toggle').click();
+      const save = page.getByRole('button', { name: /^✓ add/i });
+      await save.scrollIntoViewIfNeeded();
+      const saveBox = await save.boundingBox();
+      const barBox = await page.locator('.add-assist').boundingBox();
+      expect(saveBox).not.toBeNull();
+      expect(barBox).not.toBeNull();
+      expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(barBox!.y + 1);
     });
-    expect(parseInt(fontWeight)).toBeGreaterThanOrEqual(600);
+  }
+
+  test('chat fills the form instead of saving on its own', async ({ page }) => {
+    // Stub the LLM parse so the test doesn't depend on Groq. A past date
+    // keeps the Ticketmaster lookup out of it.
+    await page.route('**/api/trpc/**', async (route) => {
+      const procs = new URL(route.request().url()).pathname
+        .slice('/api/trpc/'.length)
+        .split(',');
+      if (procs.length === 1 && procs[0] === 'enrichment.parseChat') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            {
+              result: {
+                data: {
+                  json: {
+                    headliner: 'Wolf Parade',
+                    venue_hint: 'The Castro Theatre',
+                    date_hint: '2024-02-07',
+                    seat_hint: 'GA',
+                    kind_hint: 'concert',
+                  },
+                  meta: { values: {} },
+                },
+              },
+            },
+          ]),
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.getByPlaceholder(/Describe your show/i).fill('Saw Wolf Parade at the Castro Feb 7 2024, GA');
+    await page.getByRole('button', { name: 'Send' }).click();
+
+    await expect(page.getByText(/Filled in the form: Wolf Parade/)).toBeVisible();
+    await expect(page.locator('input[type="date"]').first()).toHaveValue('2024-02-07');
+    await expect(page.locator('input[placeholder*="venue"]').first()).toHaveValue('The Castro Theatre');
+    await expect(page.getByRole('button', { name: /add to logbook/i })).toBeVisible();
+    await expect(page.getByText('Confirm & Save')).toHaveCount(0);
   });
 
   test('"Other headliners" field is absent from the page', async ({ page }) => {
@@ -141,7 +192,7 @@ test.describe('Add Show redesign', () => {
     await page.screenshot({ path: 'test-results/screenshots/add-redesign-before-submit.png', fullPage: true });
 
     // If canSave is true the submit button will be enabled — check form state
-    const submitBtn = page.getByRole('button', { name: /save to history|save changes/i }).first();
+    const submitBtn = page.getByRole('button', { name: /add to logbook/i }).first();
     const isEnabled = await submitBtn.isEnabled().catch(() => false);
 
     if (isEnabled) {
@@ -155,13 +206,15 @@ test.describe('Add Show redesign', () => {
     }
   });
 
-  test('no horizontal scrollbar at 800×900 viewport', async ({ page }) => {
-    await page.setViewportSize({ width: 800, height: 900 });
-    await page.waitForTimeout(500);
+  for (const width of [375, 800]) {
+    test(`no horizontal scrollbar at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(500);
 
-    const hasScrollbar = await page.evaluate(() => {
-      return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      const hasScrollbar = await page.evaluate(() => {
+        return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+      });
+      expect(hasScrollbar).toBe(false);
     });
-    expect(hasScrollbar).toBe(false);
-  });
+  }
 });

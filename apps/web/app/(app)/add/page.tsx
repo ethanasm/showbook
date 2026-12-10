@@ -1565,6 +1565,7 @@ export default function AddPage() {
     <>
     <style>{`
       .add-outer { display: flex; flex-direction: column; height: 100%; min-height: 100vh; background: var(--bg); color: var(--ink); font-family: ${sans}; -webkit-font-smoothing: antialiased; }
+      .add-topbar__meta { display: flex; }
       .add-topbar { padding: 14px 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); flex-shrink: 0; }
       .add-layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; overflow: hidden; }
       .add-layout--edit { grid-template-columns: minmax(0, 1fr) 440px; }
@@ -1589,7 +1590,10 @@ export default function AddPage() {
       @media (prefers-reduced-motion: reduce) { .add-filled { animation: none; outline: 2px solid var(--accent); } }
 
       @media (max-width: 1199px) {
-        .add-layout, .add-layout--edit { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+        /* Let the page grow with the form so the content area scrolls
+           and the chat bar can stick to its bottom. */
+        .add-outer { height: auto; }
+        .add-layout, .add-layout--edit { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
         .add-form-col { overflow: visible; }
         .add-preview-panel, .add-assist__preview { display: none; }
         /* Docked to the bottom of the scrolling content area, so it clears
@@ -1605,8 +1609,6 @@ export default function AddPage() {
         .add-topbar { padding: 12px 16px; }
         .add-topbar__meta { display: none; }
         .add-form-panel { padding: 20px 16px 32px; }
-        /* Sit above the app's fixed bottom nav. */
-        .add-assist { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
       }
     `}</style>
     <div className="add-outer">
@@ -1631,7 +1633,6 @@ export default function AddPage() {
           )}
         </div>
         <div className="add-topbar__meta" style={{
-          display: "flex",
           gap: 14,
           alignItems: "center",
           fontFamily: sans,
