@@ -1108,9 +1108,20 @@ export default function MapView() {
             className="map-leaflet"
             zoomControl={true}
           >
+            {/* Esri Dark Gray Canvas (base + label reference layers). CARTO's
+                keyless basemaps started serving an "API KEY REQUIRED"
+                placeholder tile; Esri's canvas tiles need no key. Real
+                imagery stops at z16, so Leaflet upscales past that. */}
             <TileLayer
-              attribution="&copy; OpenStreetMap contributors &copy; CARTO"
-              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+              attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+              maxNativeZoom={16}
+              maxZoom={18}
+            />
+            <TileLayer
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+              maxNativeZoom={16}
+              maxZoom={18}
             />
             {activeView !== null && viewPresets[activeView] ? (
               <MapViewChanger
