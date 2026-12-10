@@ -13,6 +13,7 @@ const log = child({ component: 'api.enrichment' });
 import {
   searchEvents,
   getEvent,
+  TM_INTERACTIVE,
   inferKind,
   selectBestImage,
   type TMEvent,
@@ -186,7 +187,8 @@ export const enrichmentRouter = router({
       if (!eventId) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Could not parse event ID from URL' });
       }
-      const event = await getEvent(eventId);
+      // Someone is looking at an empty form while this runs.
+      const event = await getEvent(eventId, TM_INTERACTIVE);
       if (!event) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found on Ticketmaster' });
       }

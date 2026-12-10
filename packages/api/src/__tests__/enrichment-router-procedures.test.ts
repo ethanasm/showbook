@@ -9,8 +9,12 @@ import { describe, it, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
 
+let lastGetEventOpts: unknown;
+const FAKE_TM_INTERACTIVE = { timeoutMs: 4_000, max429Retries: 1 };
+
 mock.module('../ticketmaster.js', {
   namedExports: {
+    TM_INTERACTIVE: FAKE_TM_INTERACTIVE,
     searchEvents: async () => ({
       events: [
         {
@@ -38,7 +42,8 @@ mock.module('../ticketmaster.js', {
       page: 0,
       size: 5,
     }),
-    getEvent: async (id: string) => {
+    getEvent: async (id: string, opts?: unknown) => {
+      lastGetEventOpts = opts;
       if (id === 'missing') return null;
       return {
         id,
@@ -157,6 +162,12 @@ describe('enrichmentRouter procedures (mocked)', () => {
       url: 'https://www.ticketmaster.com/event/abc123',
     });
     assert.equal(result.tmEventId, 'abc123');
+  });
+
+  it('fetchTMEventByUrl uses the interactive Ticketmaster budget', async () => {
+    lastGetEventOpts = undefined;
+    await caller().fetchTMEventByUrl({ url: 'G5vYZ_prUJ1x_' });
+    assert.equal(lastGetEventOpts, FAKE_TM_INTERACTIVE);
   });
 
   it('fetchTMEventByUrl extracts event id from query parameter', async () => {

@@ -2,13 +2,10 @@
 
 import { useState } from 'react';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  createTRPCReact,
-  httpBatchLink,
-} from '@trpc/react-query';
-import superjson from 'superjson';
+import { createTRPCReact } from '@trpc/react-query';
 import { toast } from 'sonner';
 import type { AppRouter } from '@showbook/api';
+import { buildTrpcHttpLink } from './trpc-links';
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -69,12 +66,7 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
 
   const [trpcClient] = useState(() =>
     trpc.createClient({
-      links: [
-        httpBatchLink({
-          url: `${getBaseUrl()}/api/trpc`,
-          transformer: superjson,
-        }),
-      ],
+      links: [buildTrpcHttpLink(`${getBaseUrl()}/api/trpc`)],
     })
   );
 

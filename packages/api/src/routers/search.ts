@@ -17,6 +17,7 @@ import {
   inferKind,
   selectBestImage,
   extractFestivalName,
+  TM_INTERACTIVE,
   type TMEvent,
 } from '../ticketmaster';
 
@@ -327,11 +328,16 @@ export const searchRouter = router({
 
       let events: TMEvent[];
       try {
-        ({ events } = await searchEvents({
-          keyword: input.query.trim(),
-          startDateTime,
-          size: 20,
-        }));
+        // Interactive budget: an unreachable or rate-limited TM degrades
+        // to an empty section within seconds instead of holding the panel.
+        ({ events } = await searchEvents(
+          {
+            keyword: input.query.trim(),
+            startDateTime,
+            size: 20,
+          },
+          TM_INTERACTIVE,
+        ));
       } catch (err) {
         log.error(
           { err, event: 'search.future_shows.failed' },

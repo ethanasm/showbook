@@ -2,7 +2,10 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { eq } from 'drizzle-orm';
 import { db, users } from '@showbook/db';
+import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
+
+const log = child({ component: 'api.trpc' });
 
 // ---------------------------------------------------------------------------
 // Context
@@ -41,7 +44,36 @@ const t = initTRPC.context<Context>().create({
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+
+// ---------------------------------------------------------------------------
+// Slow-procedure log
+// ---------------------------------------------------------------------------
+
+/**
+ * Procedures at or past this wall-clock time log `trpc.slow`. Info level,
+ * not warn: LLM-backed procedures (parseChat, extractCast) routinely take
+ * a few seconds, and this is a breadcrumb for latency reports rather than
+ * an alarm. Before it existed a "search took 30 seconds" report had
+ * nothing in prod logs to attribute the time to: Ticketmaster successes
+ * log at debug, so only failures were visible. Admin procedures skip it:
+ * the operator backfills run inline for minutes by design.
+ */
+export const SLOW_PROCEDURE_MS = 3_000;
+
+const logSlowProcedures = t.middleware(async ({ path, type, next }) => {
+  const startedAt = Date.now();
+  const result = await next();
+  const durationMs = Date.now() - startedAt;
+  if (durationMs >= SLOW_PROCEDURE_MS) {
+    log.info(
+      { event: 'trpc.slow', path, type, durationMs, ok: result.ok },
+      'Slow tRPC procedure',
+    );
+  }
+  return result;
+});
+
+export const publicProcedure = t.procedure.use(logSlowProcedures);
 
 // ---------------------------------------------------------------------------
 // Auth middleware
@@ -67,7 +99,9 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
   });
 });
 
-export const protectedProcedure = t.procedure.use(enforceAuth);
+export const protectedProcedure = t.procedure
+  .use(logSlowProcedures)
+  .use(enforceAuth);
 
 // Admin gate. Independent of `enforceAuth` so the intent is obvious at the
 // call site. Re-derives admin status from the DB on every call (rather than

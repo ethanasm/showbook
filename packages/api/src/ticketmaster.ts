@@ -127,23 +127,83 @@ export class TMError extends Error {
 let lastRequestTime = 0;
 const MIN_INTERVAL_MS = 200; // 5 req/sec
 
-async function rateLimitedFetch(url: string): Promise<Response> {
-  const now = Date.now();
-  const timeSinceLastRequest = now - lastRequestTime;
+/** Per-attempt deadline for background callers (crons, ingest, enrichment). */
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+/**
+ * 429 retries before giving up. Was unbounded: a sustained 429 (the shared
+ * key's 5 req/s spike arrest under a busy cron, or the 5,000/day quota
+ * running out) kept a request retrying every ~1.2s until TM relented,
+ * which for the daily quota meant until the 04:30 UTC reset. Bounded, the
+ * caller gets a TMError(429) it already handles.
+ */
+const DEFAULT_MAX_429_RETRIES = 3;
+const RETRY_429_DELAY_MS = 1000;
+
+/**
+ * Per-call knobs for interactive callers. Background jobs keep the
+ * defaults; a search box should fail fast to an empty section instead of
+ * holding the user for the full background budget.
+ */
+export interface TMRequestOptions {
+  /** Abort each attempt after this many ms. Default 10s. */
+  timeoutMs?: number;
+  /** How many times to retry a 429 before throwing. Default 3. */
+  max429Retries?: number;
+}
+
+/**
+ * Budget for calls a person is actively waiting on (global search, the Add
+ * page's Ticketmaster prefill). Warm TM answers in ~250-350ms, so 4s per
+ * attempt is generous; one 429 retry covers a spike-arrest blip without
+ * letting a sustained 429 hold the UI. Worst case is roughly 4s + 1s + 4s,
+ * against 10s per attempt with unbounded 429 retries before.
+ */
+export const TM_INTERACTIVE: TMRequestOptions = {
+  timeoutMs: 4_000,
+  max429Retries: 1,
+};
+
+/**
+ * Space requests MIN_INTERVAL_MS apart. Deliberately not a strict queue:
+ * the Spotify / Apple Music import fans out up to 200 attraction lookups
+ * 8-wide, and a queue would park an interactive search behind that whole
+ * backlog. Overlapping callers can still burst past 5 req/s; the bounded
+ * 429 retry below absorbs that.
+ */
+async function waitForSlot(): Promise<void> {
+  const timeSinceLastRequest = Date.now() - lastRequestTime;
   if (timeSinceLastRequest < MIN_INTERVAL_MS) {
     await new Promise((resolve) =>
       setTimeout(resolve, MIN_INTERVAL_MS - timeSinceLastRequest),
     );
   }
   lastRequestTime = Date.now();
+}
+
+async function rateLimitedFetch(
+  url: string,
+  opts: TMRequestOptions = {},
+  attempt = 0,
+): Promise<Response> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const max429Retries = opts.max429Retries ?? DEFAULT_MAX_429_RETRIES;
+  await waitForSlot();
 
   const startedAt = Date.now();
-  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   const durationMs = Date.now() - startedAt;
   if (response.status === 429) {
-    log.warn({ event: 'tm.request.rate_limited', durationMs }, 'Ticketmaster 429, retrying');
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    return rateLimitedFetch(url);
+    if (attempt >= max429Retries) {
+      log.warn(
+        { event: 'tm.request.rate_limited_exhausted', attempt, durationMs },
+        'Ticketmaster 429 retry budget exhausted',
+      );
+      return response;
+    }
+    log.warn({ event: 'tm.request.rate_limited', attempt, durationMs }, 'Ticketmaster 429, retrying');
+    await new Promise((resolve) => setTimeout(resolve, RETRY_429_DELAY_MS));
+    return rateLimitedFetch(url, opts, attempt + 1);
   }
   if (!response.ok) {
     log.warn({ event: 'tm.request.error', status: response.status, durationMs }, 'Ticketmaster non-OK response');
@@ -182,8 +242,8 @@ function buildUrl(path: string, params: Record<string, string | undefined>): str
   return url.toString();
 }
 
-async function tmFetch<T>(url: string): Promise<T> {
-  const response = await rateLimitedFetch(url);
+async function tmFetch<T>(url: string, opts?: TMRequestOptions): Promise<T> {
+  const response = await rateLimitedFetch(url, opts);
   if (!response.ok) {
     const body = await response.text();
     throw new TMError(
@@ -211,7 +271,7 @@ export async function searchEvents(params: {
   classificationName?: string;
   size?: number;
   page?: number;
-}): Promise<{ events: TMEvent[]; totalElements: number; totalPages: number }> {
+}, opts?: TMRequestOptions): Promise<{ events: TMEvent[]; totalElements: number; totalPages: number }> {
   if (isApiKeyMissing()) return { events: [], totalElements: 0, totalPages: 0 };
   const url = buildUrl("/events.json", {
     keyword: params.keyword,
@@ -227,7 +287,7 @@ export async function searchEvents(params: {
     page: params.page?.toString(),
   });
 
-  const data = await tmFetch<TMPageResponse<TMEvent>>(url);
+  const data = await tmFetch<TMPageResponse<TMEvent>>(url, opts);
   return {
     events: data._embedded?.events ?? [],
     totalElements: data.page.totalElements,
@@ -248,11 +308,14 @@ export async function getVenue(tmVenueId: string): Promise<TMVenue | null> {
   }
 }
 
-export async function getEvent(tmEventId: string): Promise<TMEvent | null> {
+export async function getEvent(
+  tmEventId: string,
+  opts?: TMRequestOptions,
+): Promise<TMEvent | null> {
   if (isApiKeyMissing()) return null;
   try {
     const url = buildUrl(`/events/${encodeURIComponent(tmEventId)}.json`, {});
-    return await tmFetch<TMEvent>(url);
+    return await tmFetch<TMEvent>(url, opts);
   } catch (err) {
     if (err instanceof TMError && err.status === 404) {
       return null;

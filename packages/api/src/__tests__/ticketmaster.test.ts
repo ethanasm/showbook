@@ -367,6 +367,55 @@ test('rateLimitedFetch: retries on 429 and eventually returns the success body',
   assert.equal(venue?.id, 'V42');
 });
 
+test('rateLimitedFetch: a sustained 429 gives up after 3 retries instead of looping forever', { timeout: 15_000 }, async () => {
+  // Used to recurse on every 429 with no cap: a spent daily quota held
+  // each request until TM's 04:30 UTC reset.
+  let n = 0;
+  stubFetch(async () => {
+    n++;
+    return new Response('Rate limit quota violation', { status: 429 });
+  });
+
+  await assert.rejects(
+    () => getVenue('V-429'),
+    (err: unknown) => err instanceof TMError && err.status === 429,
+  );
+  assert.equal(n, 4, 'one attempt plus three retries');
+});
+
+test('TM_INTERACTIVE: getEvent retries a 429 once, then surfaces it', { timeout: 10_000 }, async () => {
+  const { TM_INTERACTIVE } = (await import('../ticketmaster?bust=primary' as string)) as typeof import('../ticketmaster');
+  let n = 0;
+  stubFetch(async () => {
+    n++;
+    return new Response('Spike arrest violation', { status: 429 });
+  });
+
+  await assert.rejects(
+    () => getEvent('E-429', TM_INTERACTIVE),
+    (err: unknown) => err instanceof TMError && err.status === 429,
+  );
+  assert.equal(n, 2, 'one attempt plus one retry');
+});
+
+test('searchEvents: timeoutMs bounds each attempt', { timeout: 10_000 }, async () => {
+  // A TM that never answers: only the abort signal ends the request.
+  stubFetch((_input, init) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+    }),
+  );
+
+  const t0 = Date.now();
+  await assert.rejects(
+    () => searchEvents({ keyword: 'Wolf Parade' }, { timeoutMs: 50 }),
+    (err: unknown) => err instanceof Error && err.name === 'TimeoutError',
+  );
+  // 50ms deadline plus up to 200ms of rate-limit spacing; far below the
+  // 10s background default.
+  assert.ok(Date.now() - t0 < 2_000, `took ${Date.now() - t0}ms`);
+});
+
 test('rateLimitedFetch: enforces MIN_INTERVAL between calls (covers wait branch)', async () => {
   stubFetch(async () => jsonResponse({ id: 'X', name: 'X' }));
   // Burn through any prior cooldown first.
