@@ -370,7 +370,7 @@ export function AddShowChat({
             resize: "none",
             minHeight: 44,
           }}
-          placeholder="Describe your show, or attach a festival poster..."
+          placeholder="Describe your show…"
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
           onKeyDown={(e) => {
