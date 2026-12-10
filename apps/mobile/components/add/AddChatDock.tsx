@@ -353,6 +353,11 @@ export function AddChatDock({
           placeholderTextColor={colors.faint}
           multiline
           numberOfLines={1}
+          // Return sends, like the web composer's Enter. The input stays
+          // multiline so a long description still wraps.
+          returnKeyType="send"
+          submitBehavior="submit"
+          onSubmitEditing={() => void send()}
           editable={!busy}
           style={[
             styles.input,

@@ -54,7 +54,9 @@ export { matchesSearchQuery, searchQueryTokens } from './search-filter';
 export {
   classifyShowDate,
   daysFromToday,
+  describeChatFill,
   destinationName,
+  type ChatFillSummary,
   relativeDayLabel,
   saveLabel,
   type ShowTiming,

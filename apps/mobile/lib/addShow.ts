@@ -19,6 +19,7 @@
 
 import {
   classifyShowDate,
+  describeChatFill,
   destinationName,
   localIsoDate,
   relativeDayLabel,
@@ -274,26 +275,16 @@ export function describeFill(
   now: Date = new Date(),
 ): string {
   const { values, filled } = fill;
-  if (!parsed.headliner?.trim()) {
-    return "Who's playing? Tell me the artist or show name and I'll fill in the rest.";
-  }
-  const parts: string[] = [];
-  if (filled.includes('title')) parts.push(values.title);
-  if (filled.includes('venue')) parts.push(values.venueQuery);
-  if (filled.includes('date')) parts.push(values.date);
-  if (filled.includes('seat')) parts.push(`seat ${values.seat}`);
-  const lines = [`Filled in the form: ${parts.join(' · ')}.`];
-  // Say where it lands, so a wrong year is caught before saving.
-  const timing = filled.includes('date') ? classifyShowDate(values.date, now) : null;
-  if (timing) {
-    lines.push(
-      `That's ${relativeDayLabel(values.date, now)}, so it goes to ${destinationName(timing)}.`,
-    );
-  }
-  if (filled.includes('venue')) lines.push('Pick the matching venue in the form.');
-  if (!filled.includes('date')) lines.push("I didn't catch a date, so add that too.");
-  lines.push('Check the rest, then save.');
-  return lines.join(' ');
+  if (!parsed.headliner?.trim()) return describeChatFill({}, now);
+  return describeChatFill(
+    {
+      headliner: filled.includes('title') ? values.title : undefined,
+      venue: filled.includes('venue') ? values.venueQuery : undefined,
+      date: filled.includes('date') ? values.date : undefined,
+      seat: filled.includes('seat') ? values.seat : undefined,
+    },
+    now,
+  );
 }
 
 /** Fill the form from a picked Ticketmaster event; returns the reply text too. */
