@@ -10,14 +10,15 @@ test.describe('Discover overhaul', () => {
     await loginAsTestUser(page);
   });
 
-  test('Discover page has 3 tabs (Followed venues / Followed artists / Followed regions) and a Refresh button', async ({ page }) => {
+  test('Discover page has filter chips, a Following button and a Refresh button', async ({ page }) => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
 
-    // Tabs
-    await expect(page.getByRole('button', { name: /Followed venues/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Followed artists/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Followed regions/i })).toBeVisible();
+    // One feed with filter chips, not tabs
+    for (const chip of ['all', 'new', 'venues', 'artists', 'near-you']) {
+      await expect(page.getByTestId(`discover-filter-${chip}`)).toBeVisible();
+    }
+    await expect(page.getByRole('button', { name: /^Following/ })).toBeVisible();
 
     // Refresh button
     await expect(page.getByRole('button', { name: /^Refresh$/ })).toBeVisible();
@@ -37,7 +38,7 @@ test.describe('Discover overhaul', () => {
 
     // The card should NOT also have 90 separate Hamilton rows — that's the
     // bug we explicitly fixed. We expect exactly one Hamilton row in the
-    // followed-venues feed.
+    // feed.
     const hamiltonOccurrences = await page.locator('text=/^Hamilton$/').count();
     expect(hamiltonOccurrences, 'Hamilton should appear once, not 90 times').toBeLessThanOrEqual(2);
   });
@@ -75,14 +76,17 @@ test.describe('Discover overhaul', () => {
     ).toBeVisible({ timeout: 5000 });
   });
 
-  test('Followed-artists tab loads (empty state ok — seed has no followed artists)', async ({ page }) => {
-    await page.goto('/discover');
+  test('the Spotify importer redirect (?tab=artists) lands on the Artists chip', async ({ page }) => {
+    await page.goto('/discover?tab=artists');
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: /Followed artists/i }).click();
-    // No artists are followed in the seed, so an empty-state message appears.
+    await expect(page.getByTestId('discover-filter-artists')).toHaveAttribute('aria-pressed', 'true');
+    // No artists are followed in the seed, so the follow-an-artist empty
+    // state appears, with both follow routes.
     await expect(
-      page.getByText(/No upcoming shows from artists you follow/i),
+      page.getByText(/Follow an artist to see their tour dates/i),
     ).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('button', { name: /Follow an Artist/i })).toBeVisible();
+    await expect(page.locator('.discover-empty').getByRole('button', { name: /Import from Spotify/i })).toBeVisible();
   });
 });
 
@@ -118,9 +122,8 @@ test.describe('Venue scrape config UI', () => {
 });
 
 test.describe('Date TBD UX on show detail page', () => {
-  // The Hamilton "Watch" button on the discover row is hidden behind the
-  // sticky mobile chips layer at <768px. Skip on mobile — the same flow is
-  // verified on desktop.
+  // The Hamilton "Watch" button is icon-only on the <900px row layout.
+  // Skip on mobile — the same flow is verified on desktop.
   test.skip(({ viewport }) => (viewport?.width ?? 1440) < 768);
 
   test.beforeEach(async ({ page }) => {
