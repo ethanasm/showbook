@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isInternalErrorMessage, toUserMessage } from '../errors';
+import {
+  NETWORK_ERROR_MESSAGE,
+  isInternalErrorMessage,
+  isNetworkErrorMessage,
+  toUserMessage,
+} from '../errors';
 
 describe('isInternalErrorMessage', () => {
   it('detects a Drizzle "Failed query" wrapper', () => {
@@ -107,6 +112,52 @@ describe('toUserMessage', () => {
         'Couldn’t make sense of that — open the form to enter it manually.',
       ),
       'Couldn’t make sense of that — open the form to enter it manually.',
+    );
+  });
+});
+
+describe('network failures', () => {
+  // Exactly what the iOS chat showed with no server reachable.
+  const IOS_NO_SERVER =
+    'fetch failed: UnexpectedException: Could not connect to the server. (at ExpoModulesCore/Promise.swift:56)';
+
+  it('recognises the transport errors iOS, Android and fetch produce', () => {
+    for (const msg of [
+      IOS_NO_SERVER,
+      'Network request failed',
+      'TypeError: Failed to fetch',
+      'The Internet connection appears to be offline.',
+      'The network connection was lost.',
+      'The request timed out.',
+      'A server with the specified hostname could not be found.',
+      'Unable to resolve host "showbook.ethanasm.me": No address associated with hostname',
+      'failed to connect to /10.0.2.2 (port 3004)',
+    ]) {
+      assert.equal(isNetworkErrorMessage(msg), true, msg);
+    }
+  });
+
+  it('leaves other errors alone', () => {
+    assert.equal(isNetworkErrorMessage('Title can’t be empty'), false);
+    assert.equal(isNetworkErrorMessage('UNAUTHORIZED'), false);
+    assert.equal(isNetworkErrorMessage('Failed query: insert into "x"'), false);
+  });
+
+  it('shows one plain sentence instead of the raw error', () => {
+    assert.equal(
+      toUserMessage(new Error(IOS_NO_SERVER), 'Sorry, I had trouble understanding that.'),
+      NETWORK_ERROR_MESSAGE,
+    );
+    assert.equal(
+      toUserMessage(new Error('Network request failed'), 'Could not save show'),
+      NETWORK_ERROR_MESSAGE,
+    );
+  });
+
+  it('still passes readable server errors through', () => {
+    assert.equal(
+      toUserMessage(new Error('You can follow up to 50 venues'), 'Could not follow'),
+      'You can follow up to 50 venues',
     );
   });
 });
