@@ -6,6 +6,7 @@ import { useSession, signOut } from "next-auth/react";
 import { toast } from "sonner";
 import { MapPin, Check, Plus, Search, X, LogOut, Music, ShieldCheck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useTheme } from "@/components/design-system/ThemeProvider";
 import { SegmentedControl } from "@/components/design-system/SegmentedControl";
 import { Toggle } from "@/components/design-system";
@@ -105,6 +106,7 @@ export default function PreferencesView() {
   const [venuePage, setVenuePage] = useState(0);
   const [artistPage, setArtistPage] = useState(0);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteShowsModalOpen, setDeleteShowsModalOpen] = useState(false);
 
   const prefsQuery = trpc.preferences.get.useQuery(undefined, {
     staleTime: 60_000,
@@ -723,6 +725,20 @@ export default function PreferencesView() {
           />
           <div style={styles.card}>
             <SettingRow
+              label="Delete all shows"
+              description="erase your show history, keep your account and follows"
+            >
+              <button
+                type="button"
+                onClick={() => setDeleteShowsModalOpen(true)}
+                style={styles.deleteButton}
+                aria-label="Delete all shows"
+                data-testid="delete-all-shows"
+              >
+                <span>Delete all shows…</span>
+              </button>
+            </SettingRow>
+            <SettingRow
               label="Delete account"
               description="erase all shows, follows, integrations, media metadata"
               last
@@ -739,6 +755,9 @@ export default function PreferencesView() {
           </div>
         </div>
       </div>
+      {deleteShowsModalOpen ? (
+        <DeleteAllShowsModal onClose={() => setDeleteShowsModalOpen(false)} />
+      ) : null}
       {deleteModalOpen ? (
         <DeleteAccountModal
           userEmail={userEmail}
@@ -750,33 +769,32 @@ export default function PreferencesView() {
 }
 
 /**
- * Typed-confirm modal for irreversible account deletion. The user must
- * type the literal string `DELETE` (matching `z.literal('DELETE')` on
- * the server side) before the destructive button enables.
+ * Typed-confirm modal for the Danger zone. The user must type the literal
+ * string `DELETE` before the destructive button enables. `onConfirm`
+ * throws to keep the modal open (the error message is toasted).
  */
-function DeleteAccountModal({
-  userEmail,
+function TypedDeleteModal({
+  id,
+  title,
+  body,
+  onConfirm,
   onClose,
 }: {
-  userEmail: string;
+  id: string;
+  title: string;
+  body: React.ReactNode;
+  onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
   const [typed, setTyped] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const utils = trpc.useUtils();
-  const deleteMutation = trpc.account.delete.useMutation();
   const canDelete = typed === "DELETE" && !submitting;
 
   async function handleDelete() {
     if (!canDelete) return;
     setSubmitting(true);
     try {
-      await deleteMutation.mutateAsync({ confirmation: "DELETE" });
-      toast.success("Account deleted");
-      // Clear any cached queries so the post-signout shell has no stale
-      // user-scoped data to flash before the route redirect lands.
-      utils.invalidate();
-      await signOut({ callbackUrl: "/signin" });
+      await onConfirm();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Delete failed — try again";
@@ -789,7 +807,7 @@ function DeleteAccountModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="delete-account-title"
+      aria-labelledby={`${id}-title`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -817,7 +835,7 @@ function DeleteAccountModal({
       >
         <div style={{ display: "grid", gap: 6 }}>
           <h2
-            id="delete-account-title"
+            id={`${id}-title`}
             style={{
               margin: 0,
               fontFamily: "var(--font-display)",
@@ -826,7 +844,7 @@ function DeleteAccountModal({
               color: "var(--ink)",
             }}
           >
-            Delete your account?
+            {title}
           </h2>
           <p
             style={{
@@ -836,13 +854,12 @@ function DeleteAccountModal({
               color: "var(--muted)",
             }}
           >
-            This permanently erases every show, setlist, follow, media
-            tag, and integration tied to {userEmail ? <strong style={{ color: "var(--ink)" }}>{userEmail}</strong> : "this account"}. It cannot be undone.
+            {body}
           </p>
         </div>
         <div style={{ display: "grid", gap: 6 }}>
           <label
-            htmlFor="delete-account-confirm"
+            htmlFor={`${id}-confirm`}
             style={{
               fontFamily: "var(--font-geist-sans)",
               fontSize: 11.5,
@@ -852,7 +869,7 @@ function DeleteAccountModal({
             Type <strong style={{ color: "var(--ink)" }}>DELETE</strong> to confirm
           </label>
           <input
-            id="delete-account-confirm"
+            id={`${id}-confirm`}
             type="text"
             autoComplete="off"
             autoCorrect="off"
@@ -903,6 +920,65 @@ function DeleteAccountModal({
         </div>
       </div>
     </div>
+  );
+}
+
+
+/** Account deletion: server requires `z.literal('DELETE')`. */
+function DeleteAccountModal({
+  userEmail,
+  onClose,
+}: {
+  userEmail: string;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const deleteMutation = trpc.account.delete.useMutation();
+  return (
+    <TypedDeleteModal
+      id="delete-account"
+      title="Delete your account?"
+      body={
+        <>
+          This permanently erases every show, setlist, follow, media
+          tag, and integration tied to {userEmail ? <strong style={{ color: "var(--ink)" }}>{userEmail}</strong> : "this account"}. It cannot be undone.
+        </>
+      }
+      onClose={onClose}
+      onConfirm={async () => {
+        await deleteMutation.mutateAsync({ confirmation: "DELETE" });
+        toast.success("Account deleted");
+        // Clear any cached queries so the post-signout shell has no stale
+        // user-scoped data to flash before the route redirect lands.
+        utils.invalidate();
+        await signOut({ callbackUrl: "/signin" });
+      }}
+    />
+  );
+}
+
+/**
+ * Wipes the user's show history (moved here from the Shows header).
+ * Follows, regions and integrations stay.
+ */
+function DeleteAllShowsModal({ onClose }: { onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const invalidateSidebarCounts = useInvalidateSidebarCounts();
+  const deleteAll = trpc.shows.deleteAll.useMutation();
+  return (
+    <TypedDeleteModal
+      id="delete-all-shows"
+      title="Delete all your shows?"
+      body="This permanently erases every show in your history, upcoming and past, with their setlists, photos and notes. Follows, regions and integrations stay. It cannot be undone."
+      onClose={onClose}
+      onConfirm={async () => {
+        const { deleted } = await deleteAll.mutateAsync();
+        toast.success(deleted === 1 ? "Deleted 1 show" : `Deleted ${deleted} shows`);
+        await Promise.all([utils.shows.invalidate(), utils.performers.invalidate()]);
+        invalidateSidebarCounts();
+        onClose();
+      }}
+    />
   );
 }
 

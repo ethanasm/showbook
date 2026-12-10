@@ -6,18 +6,17 @@ import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { isFeatureOn } from "@showbook/shared";
-import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import {
   EmptyState,
   ShowRow,
 } from "@/components/design-system";
-import { SortHeader } from "@/components/SortHeader";
 import {
   Archive,
   Calendar,
   ArrowDownUp,
+  ChevronDown,
+  Download,
   Ticket,
-  Trash2,
   Mail,
   Eye,
 } from "lucide-react";
@@ -35,12 +34,12 @@ import {
 } from "@/lib/show-accessors";
 import {
   MODE_LABELS,
-  SHOW_LIST_GRID_TEMPLATE,
   getNeighborhood,
   toDateParts,
   type ShowData,
   type ShowsListMode,
   type ShowsView,
+  type SortField,
   type ViewMode,
 } from "./helpers";
 import { StatsView } from "./StatsView";
@@ -85,10 +84,9 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     portal: showContextMenuPortal,
   } = useShowContextMenu<ShowData>();
 
-  // Mobile import action sheet — collapses Gmail / setlist.fm / Eventbrite
-  // (and Delete All) behind a single "Import" button on phone-sized viewports
-  // so the header doesn't eat the entire screen.
-  const [mobileImportOpen, setMobileImportOpen] = useState(false);
+  // One "Import" button opens the importers: a dropdown on desktop, a bottom
+  // sheet on phones. Delete all lives in Preferences → Danger zone now.
+  const [importOpen, setImportOpen] = useState(false);
 
   const prefsQuery = trpc.preferences.get.useQuery(undefined, {
     staleTime: 60_000,
@@ -104,7 +102,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     selectedKind, setSelectedKind,
     upcomingFilter, setUpcomingFilter,
     searchQuery, setSearchQuery,
-    sort, toggleSort,
+    sort, setSort,
     currentPage, setCurrentPage,
     calView, setCalView,
     calMonth, setCalMonth,
@@ -112,18 +110,30 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     statsTimeframe, setStatsTimeframe,
     filteredShows, pagedShows, dateTbdShows,
     totalPages,
-    allYears, yearButtons,
-    totalShows, ticketedCount, watchingCount,
+    yearButtons,
+    ticketedCount, watchingCount,
   } = filter;
+
+  const sortOptions: { value: `${SortField}:${"asc" | "desc"}`; label: string }[] = [
+    ...(isUpcoming
+      ? [
+          { value: "date:asc" as const, label: "Soonest first" },
+          { value: "date:desc" as const, label: "Latest first" },
+        ]
+      : [
+          { value: "date:desc" as const, label: "Newest first" },
+          { value: "date:asc" as const, label: "Oldest first" },
+        ]),
+    { value: "headliner:asc", label: "Artist A–Z" },
+    { value: "venue:asc", label: "Venue A–Z" },
+  ];
 
   // Same query (and cache entry) the sidebar badge reads.
   const segmentCounts = trpc.shows.countsByMode.useQuery(undefined, {
     staleTime: 60_000,
   }).data;
 
-  const deleteAllShows = trpc.shows.deleteAll.useMutation();
   const utils = trpc.useUtils();
-  const invalidateSidebarCounts = useInvalidateSidebarCounts();
 
   const isDuplicate = useCallback(
     (ticket: { headliner: string; date: string | null }) => {
@@ -142,6 +152,16 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   );
 
   const scan = useBulkImportScan({ isDuplicate });
+
+  const importSources: {
+    source: ImportSource;
+    label: string;
+    desc: string;
+    icon: React.ReactNode;
+  }[] = [
+    { source: "gmail", label: "Gmail", desc: "Scan ticket confirmation emails", icon: <Image src="/google-g.svg" alt="" width={16} height={16} /> },
+    { source: "setlistfm", label: "setlist.fm", desc: "Shows you marked attended", icon: <Mail size={16} /> },
+  ];
 
   // Back-compat: ?gmail=1 still opens Gmail. New: ?import=gmail|setlistfm|eventbrite.
   useEffect(() => {
@@ -166,13 +186,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleDeleteAll() {
-    if (!confirm(`Delete all ${totalShows} shows? This cannot be undone.`)) return;
-    await deleteAllShows.mutateAsync();
-    utils.shows.invalidate();
-    utils.performers.invalidate();
-    invalidateSidebarCounts();
-  }
 
   // ---------------------------------------------------------------------------
   // Render: Loading / Error
@@ -206,16 +219,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   }
 
   // ---------------------------------------------------------------------------
-  // Mode counts for header
-  // ---------------------------------------------------------------------------
-
-  const modeCounts = {
-    list: String(totalShows),
-    calendar: `${ticketedCount + watchingCount} up`,
-    stats: `${allYears.length} yrs`,
-  };
-
-  // ---------------------------------------------------------------------------
   // Render: Header
   // ---------------------------------------------------------------------------
 
@@ -223,16 +226,16 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     // Stats is past-context only — total spent / new artists / rhythm don't
     // make sense for a future-only view. Calendar lives on both pages but
     // is scoped to that page's state set via filteredShows.
-    const allModes: { k: ViewMode; l: string; Ic: React.ComponentType<{ size?: number; color?: string }>; count: string }[] = [
-      { k: "list", l: "List", Ic: Archive, count: modeCounts.list },
-      { k: "calendar", l: "Calendar", Ic: Calendar, count: modeCounts.calendar },
-      { k: "stats", l: "Stats", Ic: ArrowDownUp, count: modeCounts.stats },
+    const allModes: { k: ViewMode; l: string; Ic: React.ComponentType<{ size?: number; color?: string }> }[] = [
+      { k: "list", l: "List", Ic: Archive },
+      { k: "calendar", l: "Calendar", Ic: Calendar },
+      { k: "stats", l: "Stats", Ic: ArrowDownUp },
     ];
     const modes = isUpcoming ? allModes.filter((m) => m.k !== "stats") : allModes;
 
     const tabsRow = (
       <div style={{ display: "flex", alignItems: "stretch", border: "1px solid var(--rule-strong)" }}>
-        {modes.map(({ k, l, Ic, count }, i) => {
+        {modes.map(({ k, l, Ic }, i) => {
           const active = k === viewMode;
           return (
             <button
@@ -258,15 +261,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             >
               <Ic size={14} />
               <span>{l}</span>
-              <span style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: active ? "var(--bg)" : "var(--faint)",
-                opacity: active ? 0.7 : 1,
-                fontWeight: 400,
-              }}>
-                {count}
-              </span>
             </button>
           );
         })}
@@ -339,9 +333,8 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
 
     if (isMobile) {
       // Mobile header: title + single Import button on one row, then
-      // full-width tabs below. The three import sources + Delete All
-      // live in a bottom sheet behind the Import button — collapsing
-      // four stacked rows of buttons frees the screen for actual content.
+      // full-width tabs below. The importers live in a bottom sheet
+      // behind the Import button.
       // The right padding (52px) leaves room for the floating
       // GlobalSearch trigger at top-right (position: fixed; right: 12px;
       // ~30px wide) so the Import button doesn't sit under it.
@@ -363,9 +356,9 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             {titleBlock}
             <button
               type="button"
-              onClick={() => setMobileImportOpen(true)}
+              onClick={() => setImportOpen(true)}
               aria-haspopup="menu"
-              aria-expanded={mobileImportOpen}
+              aria-expanded={importOpen}
               data-testid="mobile-import-trigger"
               style={{
                 border: "1px solid var(--rule-strong)",
@@ -410,111 +403,91 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           alignItems: "center",
           gap: 12,
         }}>
-          <div
-            role="group"
-            aria-label="Import past shows"
-            style={{
-              display: "flex",
-              alignItems: "stretch",
-              border: "1px solid var(--rule-strong)",
-              flexDirection: "row",
-            }}
-          >
+          <div style={{ position: "relative" }}>
             <button
-              onClick={() => scan.openModal("gmail")}
-              title="Import from Gmail"
+              type="button"
+              onClick={() => setImportOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={importOpen}
+              data-testid="import-trigger"
               style={{
-                border: "none",
-                borderRight: "1px solid var(--rule-strong)",
+                border: "1px solid var(--rule-strong)",
                 cursor: "pointer",
                 background: "transparent",
                 color: "var(--ink)",
                 padding: "10px 14px",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: 500,
                 letterSpacing: -0.2,
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "flex-start",
                 gap: 7,
               }}
             >
-              <Image src="/google-g.svg" alt="" width={14} height={14} />
-              <span>Gmail</span>
+              <Download size={14} />
+              <span>Import</span>
+              <ChevronDown size={14} />
             </button>
-            <button
-              onClick={() => scan.openModal("setlistfm")}
-              title="Import attended shows from setlist.fm"
-              style={{
-                border: "none",
-                borderRight: eventbriteEnabled ? "1px solid var(--rule-strong)" : "none",
-                cursor: "pointer",
-                background: "transparent",
-                color: "var(--ink)",
-                padding: "10px 14px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
-                fontWeight: 500,
-                letterSpacing: -0.2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "flex-start",
-                gap: 7,
-              }}
-            >
-              <Mail size={14} />
-              <span>setlist.fm</span>
-            </button>
-            {eventbriteEnabled && (
-              <button
-                onClick={() => scan.openModal("eventbrite")}
-                title="Import past orders from Eventbrite"
-                style={{
-                  border: "none",
-                  cursor: "pointer",
-                  background: "transparent",
-                  color: "var(--ink)",
-                  padding: "10px 14px",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  letterSpacing: -0.2,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-start",
-                  gap: 7,
-                }}
-              >
-                <Ticket size={14} />
-                <span>Eventbrite</span>
-              </button>
+            {importOpen && (
+              <>
+                <div
+                  role="presentation"
+                  onClick={() => setImportOpen(false)}
+                  style={{ position: "fixed", inset: 0, zIndex: 40 }}
+                />
+                <div
+                  role="menu"
+                  aria-label="Import shows"
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 6px)",
+                    right: 0,
+                    zIndex: 41,
+                    width: 260,
+                    background: "var(--surface)",
+                    border: "1px solid var(--rule-strong)",
+                    padding: 6,
+                    display: "flex",
+                    flexDirection: "column",
+                  }}
+                >
+                  {importSources.map(({ source, label, desc, icon }) => (
+                    <button
+                      key={source}
+                      type="button"
+                      role="menuitem"
+                      data-testid={`import-${source}`}
+                      onClick={() => {
+                        setImportOpen(false);
+                        scan.openModal(source);
+                      }}
+                      className="shows-import-menu__item"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        width: "100%",
+                        padding: "10px 10px",
+                        border: "none",
+                        background: "transparent",
+                        color: "var(--ink)",
+                        cursor: "pointer",
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        textAlign: "left",
+                      }}
+                    >
+                      <span style={{ width: 16, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
+                      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                        <span style={{ fontSize: 14, fontWeight: 500 }}>{label}</span>
+                        <span style={{ fontSize: 12, color: "var(--muted)", marginTop: 1 }}>{desc}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
           </div>
-          {totalShows > 0 && (
-            <button
-              onClick={handleDeleteAll}
-              disabled={deleteAllShows.isPending}
-              style={{
-                border: "1px solid var(--kind-theatre)",
-                cursor: deleteAllShows.isPending ? "not-allowed" : "pointer",
-                background: "transparent",
-                color: "var(--kind-theatre)",
-                padding: "10px 16px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
-                fontWeight: 500,
-                letterSpacing: -0.2,
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                opacity: deleteAllShows.isPending ? 0.5 : 1,
-              }}
-            >
-              <Trash2 size={14} />
-              <span>{deleteAllShows.isPending ? "Deleting…" : "Delete all"}</span>
-            </button>
-          )}
           {tabsRow}
         </div>
       </div>
@@ -737,55 +710,52 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             </div>
           </div>
         )}
-        {/* Section label */}
-        <div style={{ padding: isMobile ? "16px 16px 8px" : "18px var(--page-pad-x) 8px", display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+        {/* Summary + sort. The segment and filter bar already carry the
+            counts, so this row only adds the ticketed/watching split
+            (upcoming) and the sort order. */}
+        <div style={{ padding: isMobile ? "14px 16px 6px" : "16px var(--page-pad-x) 6px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
           <div style={{
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--ink)",
-            fontWeight: 500,
+            fontSize: 13,
+            color: "var(--muted)",
           }}>
-            {labels.title} &middot; {filteredShows.length}
+            {isUpcoming ? `${ticketedCount} ticketed · ${watchingCount} watching` : null}
           </div>
-          <div style={{
+          <label style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
             fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
+            fontSize: 13,
+            color: "var(--muted)",
           }}>
-            {isUpcoming
-              ? `${ticketedCount} ticketed · ${watchingCount} watching`
-              : null}
-          </div>
+            Sort
+            <select
+              data-testid="shows-sort"
+              value={`${sort.field}:${sort.dir}`}
+              onChange={(e) => {
+                const [field, dir] = e.target.value.split(":") as [SortField, "asc" | "desc"];
+                setSort({ field, dir });
+              }}
+              style={{
+                fontFamily: "var(--font-geist-sans), sans-serif",
+                fontSize: 13,
+                color: "var(--ink)",
+                background: "transparent",
+                border: "1px solid var(--rule-strong)",
+                padding: "5px 8px",
+                cursor: "pointer",
+              }}
+            >
+              {sortOptions.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {/* Show list */}
         <div className="shows-list-table" style={{ margin: isMobile ? "4px 12px 0" : "4px var(--page-pad-x) 0", background: "var(--surface)" }}>
-          {/* Column headers — hidden on mobile via CSS because the row
-              grid collapses to a 5-col layout there and the 10-col header
-              template would otherwise force horizontal overflow. */}
-          <div className="shows-list-table__col-headers" style={{
-            display: "grid",
-            gridTemplateColumns: SHOW_LIST_GRID_TEMPLATE,
-            columnGap: 16,
-            padding: "10px 20px 10px 10px",
-            marginBottom: 8,
-            borderBottom: "1px solid var(--rule)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--muted)",
-          }}>
-            <div />
-            <div />
-            <SortHeader field="date" label="Date" sort={sort} onToggle={toggleSort} />
-            <SortHeader field="kind" label="Kind" sort={sort} onToggle={toggleSort} />
-            <SortHeader field="headliner" label="Headline" sort={sort} onToggle={toggleSort} />
-            <SortHeader field="venue" label="Venue" sort={sort} onToggle={toggleSort} />
-            <SortHeader field="seat" label="Seat" sort={sort} onToggle={toggleSort} />
-            <div />
-            <SortHeader field="paid" label="Paid" sort={sort} onToggle={toggleSort} align="right" />
-            <SortHeader field="state" label="State" sort={sort} onToggle={toggleSort} align="right" />
-          </div>
-
           {pagedShows.map((show) => (
             <div
               key={show.id}
@@ -812,6 +782,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 }}
                 missingCoords={show.venue.latitude == null || show.venue.longitude == null}
                 hideChevron
+                lean
               />
             </div>
           ))}
@@ -890,9 +861,9 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         />
       )}
 
-      {isMobile && mobileImportOpen && (
+      {isMobile && importOpen && (
         <div
-          onClick={() => setMobileImportOpen(false)}
+          onClick={() => setImportOpen(false)}
           role="presentation"
           style={{
             position: "fixed",
@@ -905,7 +876,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         >
           <div
             role="menu"
-            aria-label="Import past shows"
+            aria-label="Import shows"
             onClick={(e) => e.stopPropagation()}
             style={{
               background: "var(--bg)",
@@ -926,19 +897,14 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             }}>
               Import from
             </div>
-            {([
-              { source: "gmail" as const, label: "Gmail", desc: "Scan confirmation emails", icon: <Image src="/google-g.svg" alt="" width={16} height={16} /> },
-              { source: "setlistfm" as const, label: "setlist.fm", desc: "Import attended setlists", icon: <Mail size={16} /> },
-              ...(eventbriteEnabled
-                ? [{ source: "eventbrite" as const, label: "Eventbrite", desc: "Sync past orders", icon: <Ticket size={16} /> }]
-                : []),
-            ]).map(({ source, label, desc, icon }) => (
+            {importSources.map(({ source, label, desc, icon }) => (
               <button
                 key={source}
                 type="button"
+                role="menuitem"
                 data-testid={`mobile-import-${source}`}
                 onClick={() => {
-                  setMobileImportOpen(false);
+                  setImportOpen(false);
                   scan.openModal(source);
                 }}
                 style={{
@@ -967,49 +933,9 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 </span>
               </button>
             ))}
-            {totalShows > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileImportOpen(false);
-                  handleDeleteAll();
-                }}
-                disabled={deleteAllShows.isPending}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  width: "100%",
-                  padding: "14px 14px",
-                  border: "1px solid var(--kind-theatre)",
-                  background: "transparent",
-                  color: "var(--kind-theatre)",
-                  cursor: deleteAllShows.isPending ? "not-allowed" : "pointer",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  textAlign: "left",
-                  marginTop: 4,
-                  opacity: deleteAllShows.isPending ? 0.5 : 1,
-                }}
-              >
-                <span style={{ width: 18, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}><Trash2 size={16} /></span>
-                <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: -0.2 }}>
-                    {deleteAllShows.isPending ? "Deleting..." : "Delete all shows"}
-                  </span>
-                  <span style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
-                    color: "var(--muted)",
-                    marginTop: 2,
-                  }}>
-                    Permanently remove every show in your logbook
-                  </span>
-                </span>
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => setMobileImportOpen(false)}
+              onClick={() => setImportOpen(false)}
               style={{
                 marginTop: 6,
                 width: "100%",

@@ -579,6 +579,21 @@ button:active:not(:disabled) {
   grid-column: 10;
 }
 
+/* Lean Shows-list row: bar · thumb · date · show · venue · state. */
+.shows-list-table .show-row--lean {
+  grid-template-columns: 14px 32px 92px 1.4fr 1fr 92px;
+}
+.shows-list-table .show-row--lean .show-row__state {
+  grid-column: auto;
+}
+.show-row--lean .show-row__bar--ticketed,
+.show-row--lean .show-row__bar--past {
+  border-left-style: solid;
+}
+.show-row--lean .show-row__bar--watching {
+  border-left-style: dashed;
+}
+
 /* Compact mode: tighter rows, smaller date typography. */
 [data-compact="true"] .show-row {
   padding: 4px 16px;
@@ -1356,6 +1371,9 @@ a.show-row__support-link:hover {
     column-gap: 8px;
   }
   .shows-list-table .show-row {
+    grid-template-columns: 8px 32px 64px 1.2fr 1fr 64px;
+  }
+  .shows-list-table .show-row--lean {
     grid-template-columns: 8px 32px 64px 1.2fr 1fr 64px;
   }
   .shows-list-table .show-row__paid,
