@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, seedForWorker } from './helpers/auth';
+import { expectNoHorizontalOverflow } from './helpers/audit';
 
 async function loginAndSeed(page: Page) {
   await loginAndSeedAsWorker(page);
@@ -155,10 +156,7 @@ for (const vp of [
       await expect(page.getByRole('button', { name: 'Export' })).toBeFocused();
 
       // No horizontal page scroll; the filter row scrolls on its own.
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
+      await expectNoHorizontalOverflow(page);
     });
 
     test('venue inspector actions are reachable', async ({ page }) => {
@@ -191,6 +189,8 @@ for (const vp of [
       expect(box!.x + box!.width).toBeLessThanOrEqual(vp.width);
       if (vp.width >= 600 && vp.width < 900) expect(box!.width).toBeLessThanOrEqual(480);
       if (vp.width >= 1200) expect(Math.round(box!.width)).toBe(380);
+      // The open sheet or panel must not widen the page.
+      await expectNoHorizontalOverflow(page);
 
       await panel.getByRole('button', { name: 'Close panel' }).click();
       await expect(panel).toHaveCount(0);
