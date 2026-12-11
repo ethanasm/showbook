@@ -200,6 +200,10 @@ for (const vp of [
         await page.mouse.move(hb.x + hb.width / 2, hb.y - 400, { steps: 8 });
         await page.mouse.up();
         await expect(panel).toHaveAttribute('data-detent', 'full');
+        // At full the visits list scrolls inside the sheet; nothing in it may
+        // overflow sideways. Read after the height transition settles.
+        await page.waitForTimeout(350);
+        await expectNoHorizontalOverflow(page);
         await handle.press('Enter');
         await expect(panel).toHaveAttribute('data-detent', 'peek');
       } else {
@@ -211,7 +215,8 @@ for (const vp of [
       expect(box!.x + box!.width).toBeLessThanOrEqual(vp.width);
       if (vp.width >= 600 && vp.width < 900) expect(box!.width).toBeLessThanOrEqual(480);
       if (vp.width >= 1200) expect(Math.round(box!.width)).toBe(380);
-      // The open sheet or panel must not widen the page.
+      // Nothing in the open sheet or panel may overflow sideways.
+      await page.waitForTimeout(350);
       await expectNoHorizontalOverflow(page);
 
       await panel.getByRole('button', { name: 'Close panel' }).click();
