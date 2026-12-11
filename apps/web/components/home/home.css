@@ -128,7 +128,10 @@
    drops it). */
 .hm-next {
   position: relative;
-  cursor: pointer;
+}
+.hm-next:has(.hm-next__link:focus-visible) .dbk-ticket {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 .hm-next__body {
   display: flex;
@@ -192,6 +195,7 @@
 .hm-next__photo {
   display: none;
   position: relative;
+  pointer-events: none;
   flex: 0 1 220px;
   min-height: 200px;
   border-radius: var(--r-lg);
@@ -261,7 +265,7 @@
 .hm-card:hover {
   background: var(--surface3);
 }
-.hm-card:focus-within {
+.hm-card:has(> .hm-stretch:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -365,7 +369,7 @@
 .hm-row:hover {
   background: var(--surface);
 }
-.hm-row:focus-within {
+.hm-row:has(> .hm-stretch:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }

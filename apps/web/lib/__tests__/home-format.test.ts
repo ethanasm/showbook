@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   groupMonthLabels,
-  kindAtVenue,
   recentMonthLabel,
   stubCountdown,
 } from '../home-format';
@@ -54,12 +53,5 @@ describe('groupMonthLabels', () => {
       'July 2025',
       null,
     ]);
-  });
-});
-
-describe('kindAtVenue', () => {
-  it('joins kind, venue and city', () => {
-    assert.equal(kindAtVenue('Concert', 'Fox Theater', 'Oakland'), 'Concert at Fox Theater, Oakland');
-    assert.equal(kindAtVenue('Comedy', 'The Masonic', null), 'Comedy at The Masonic');
   });
 });

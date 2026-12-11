@@ -2,17 +2,10 @@
  * The Next up ticket on Home: keeps the `hero-card` hooks, links the
  * headliner, support and venue, and puts the countdown on the stub.
  */
-import { describe, it, before, beforeEach, mock } from 'node:test';
+import { describe, it, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import type { NextUpShow } from '../home/NextUpTicket';
-
-const pushed: string[] = [];
-mock.module('next/navigation', {
-  namedExports: {
-    useRouter: () => ({ push: (h: string) => pushed.push(h), back: () => {}, replace: () => {} }),
-  },
-});
 
 let Mod: typeof import('../home/NextUpTicket');
 before(async () => {
@@ -20,7 +13,6 @@ before(async () => {
 });
 beforeEach(() => {
   cleanup();
-  pushed.length = 0;
 });
 
 const base: NextUpShow = {
@@ -53,22 +45,46 @@ describe('NextUpTicket', () => {
     assert.equal(getByText('Opener One').getAttribute('href'), '/artists/artist-2');
     assert.equal(getByText('Opener Two').tagName, 'SPAN');
     assert.equal(getByText('The Masonic').getAttribute('href'), '/venues/venue-1');
+    assert.ok(getByText('$85'));
     assert.ok(getByText('Paid · Row G'));
+    assert.equal(card.textContent?.includes('Doors'), false);
     const stub = card.querySelector('[data-testid="next-up-stub"]')!;
-    assert.equal(stub.getAttribute('href'), '/shows/show-1');
     assert.match(stub.textContent ?? '', /45\s*days to go/);
   });
 
-  it('opens the show when the ticket body is clicked', () => {
-    const { getByText } = render(<Mod.NextUpTicket show={base} />);
-    fireEvent.click(getByText('Sunday, Jan 24'));
-    assert.deepEqual(pushed, ['/shows/show-1']);
+  it('opens the show through one full-ticket link, first in tab order', () => {
+    const { getByTestId } = render(<Mod.NextUpTicket show={base} />);
+    const links = Array.from(getByTestId('hero-card').querySelectorAll('a'));
+    const show = links.filter((a) => a.getAttribute('href') === '/shows/show-1');
+    assert.equal(show.length, 1);
+    assert.equal(links[0], show[0]);
+    assert.ok(show[0].classList.contains('hm-stretch'));
+    assert.match(show[0].getAttribute('aria-label') ?? '', /^Jeff Arcuri, Sunday, Jan 24, 45 days to go$/);
   });
 
-  it('does not open the show from an inner link', () => {
-    const { getByText } = render(<Mod.NextUpTicket show={base} />);
-    fireEvent.click(getByText('The Masonic'));
-    assert.deepEqual(pushed, []);
+  it('the headliner is the heading', () => {
+    const { getByRole } = render(<Mod.NextUpTicket show={base} />);
+    assert.equal(getByRole('heading', { level: 2 }).textContent, 'Jeff Arcuri');
+  });
+
+  it('formats cents and hides price and seat until there is a ticket', () => {
+    const { getByText, queryByText, rerender } = render(
+      <Mod.NextUpTicket show={{ ...base, paid: 45.5 }} />,
+    );
+    assert.ok(getByText('$45.50'));
+    rerender(<Mod.NextUpTicket show={{ ...base, paid: 0 }} />);
+    assert.ok(getByText('Row G'));
+    assert.ok(getByText('Seat'));
+    assert.equal(queryByText(/Paid/), null);
+    rerender(<Mod.NextUpTicket show={{ ...base, hasTix: false }} />);
+    assert.equal(queryByText(/Paid/), null);
+    assert.equal(queryByText('Row G'), null);
+  });
+
+  it('formatPaid', () => {
+    assert.equal(Mod.formatPaid(85), '$85');
+    assert.equal(Mod.formatPaid(45.5), '$45.50');
+    assert.equal(Mod.formatPaid(1250), '$1,250');
   });
 
   it('renders plain names without ids, Watching, and no photo by default', () => {
@@ -77,9 +93,8 @@ describe('NextUpTicket', () => {
         show={{ ...base, headlinerId: undefined, venueId: undefined, seat: '', support: [], hasTix: false }}
       />,
     );
-    assert.equal(getByText('Jeff Arcuri').tagName, 'DIV');
+    assert.equal(getByText('Jeff Arcuri').tagName, 'H2');
     assert.ok(getByText('Watching'));
-    assert.ok(getByText('Paid'));
     assert.equal(container.querySelector('.hm-next__photo'), null);
   });
 

@@ -230,6 +230,7 @@ export default function HomeView() {
         (() => {
           const parts = toDateParts(heroShow.date);
           return (
+            <section aria-label="Next up">
             <NextUpTicket
               show={{
                 id: heroShow.id,
@@ -252,6 +253,7 @@ export default function HomeView() {
                 headlinerImageUrl: getHeadlinerImageUrl(heroShow),
               }}
             />
+            </section>
           );
         })()
       ) : (
@@ -345,9 +347,11 @@ export default function HomeView() {
         <div className="hm-section__head">
           <h2 id="home-recent" className="hm-h2">
             Recently
-            <span className="hm-h2__aside">
-              Last {recentShows.length} of {past.length}
-            </span>
+            {past.length > 0 && (
+              <span className="hm-h2__aside">
+                Last {recentShows.length} of {past.length}
+              </span>
+            )}
           </h2>
           <Link href="/shows?view=past" className="hm-more">
             Open in Shows

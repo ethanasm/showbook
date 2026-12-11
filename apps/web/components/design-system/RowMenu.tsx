@@ -130,8 +130,13 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     e.preventDefault();
     // A synthetic `contextmenu` (a plain Event) has no clientX/clientY;
     // NaN offsets would drop the fixed menu at its in-flow spot, which
-    // can be off-screen.
-    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+    // can be off-screen. A keyboard-raised one can report (0, 0), which
+    // would pin it to the viewport corner. Both open at the row instead.
+    const hasPoint =
+      Number.isFinite(e.clientX) &&
+      Number.isFinite(e.clientY) &&
+      !(e.clientX === 0 && e.clientY === 0);
+    if (hasPoint) {
       openAt(e.clientX, e.clientY);
     } else {
       openAtRow();

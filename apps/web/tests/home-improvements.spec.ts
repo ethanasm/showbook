@@ -1,5 +1,17 @@
-import { test, expect, type Page } from '@playwright/test';
-import { loginAndSeedAsWorker, loginAsEmptyWorker } from './helpers/auth';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { loginAndSeedAsWorker, loginAsEmptyWorker, loginAsWorker } from './helpers/auth';
+import { expectNoHorizontalOverflow, seedVariant } from './helpers/audit';
+
+/**
+ * Click a full-card link through the card's own surface, the way a person
+ * does: inner artist and venue links sit above the card link, so a click
+ * on the element's centre could land on one of those instead.
+ */
+async function clickSurface(page: Page, target: Locator, x = 24) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + x, box.y + box.height / 2);
+}
 
 async function loginEmpty(page: Page) {
   // Per-worker empty user so seeded tests don't interfere.
@@ -76,8 +88,10 @@ test.describe('Home page — seeded shows', () => {
     // Recent rows have data-testid="recent-row"
     const firstRow = page.locator('[data-testid="recent-row"]').first();
     await expect(firstRow).toBeVisible({ timeout: 8000 });
-    await firstRow.click();
-    await page.waitForURL(/\/shows\/[0-9a-f-]+/, { timeout: 8000 });
+    const expectedId = await firstRow.getAttribute('data-show-id');
+    // The day tile, left of the inner links.
+    await clickSurface(page, firstRow);
+    await page.waitForURL(new RegExp(`/shows/${expectedId}`), { timeout: 8000 });
 
     await page.screenshot({
       path: 'test-results/screenshots/home-recent-row-nav.png',
@@ -93,9 +107,9 @@ test.describe('Home page — seeded shows', () => {
     const expectedId = await hero.getAttribute('data-show-id');
     expect(expectedId).toMatch(/^[0-9a-f-]+$/);
 
-    // Click the ticket stub (the countdown) — it is the show's own link, not
-    // an artist / venue link.
-    await hero.getByTestId('next-up-stub').click();
+    // The countdown stub sits under the full-ticket link, so clicking it
+    // opens the show rather than an artist or venue.
+    await clickSurface(page, hero.getByTestId('next-up-stub'));
     await page.waitForURL(new RegExp(`/shows/${expectedId}`), { timeout: 8000 });
   });
 
@@ -113,16 +127,12 @@ test.describe('Home page — seeded shows', () => {
   test('upcoming mini card click navigates to show detail', async ({ page }) => {
     await page.waitForSelector('text=Next up', { timeout: 10000 });
 
+    // The worker seed has seven upcoming shows, so three cards render.
     const miniCard = page.locator('[data-testid="upcoming-mini-card"]').first();
-    // The seeded fixture may not have enough upcoming shows for mini cards to
-    // render; skip rather than fail when they're absent.
-    if ((await miniCard.count()) === 0) {
-      test.skip(true, 'Seed has no mini upcoming cards');
-    }
     await expect(miniCard).toBeVisible({ timeout: 8000 });
     const expectedId = await miniCard.getAttribute('data-show-id');
     expect(expectedId).toMatch(/^[0-9a-f-]+$/);
-    await miniCard.click();
+    await clickSurface(page, miniCard);
     await page.waitForURL(new RegExp(`/shows/${expectedId}`), { timeout: 8000 });
   });
 
@@ -154,12 +164,6 @@ test.describe('Home page — seeded shows', () => {
 // own viewport sizes.
 const REACH_WIDTHS = [390, 820, 1366] as const;
 
-async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-}
 
 test.describe('Home — controls reachable at every width (mouse)', () => {
   test.beforeEach(async ({ page }, testInfo) => {
@@ -182,13 +186,15 @@ test.describe('Home — controls reachable at every width (mouse)', () => {
       await expect(hero.getByTestId('next-up-stub')).toBeVisible();
 
       await expect(main.getByRole('link', { name: /^See all \d+ upcoming$/ })).toBeVisible();
+      await expect(hero.locator('a[href^="/shows/"]')).toHaveCount(1);
       const mini = main.getByTestId('upcoming-mini-card');
-      if ((await mini.count()) > 0) {
-        await mini.first().scrollIntoViewIfNeeded();
-        await expect(mini.first()).toBeVisible();
-        await expect(mini.first().locator('a[href^="/shows/"]')).toHaveCount(1);
-        await expect(mini.first().locator('a[href^="/venues/"]')).toBeVisible();
-      }
+      await expect(mini).toHaveCount(3);
+      await mini.first().scrollIntoViewIfNeeded();
+      await expect(mini.first()).toBeVisible();
+      await expect(mini.first().locator('a[href^="/shows/"]')).toHaveCount(1);
+      // Theatre productions have no performer link; the cards that do link.
+      await expect(mini.locator('a[href^="/artists/"]').first()).toBeVisible();
+      await expect(mini.first().locator('a[href^="/venues/"]')).toBeVisible();
 
       const openInShows = main.getByRole('link', { name: 'Open in Shows' });
       await openInShows.scrollIntoViewIfNeeded();
@@ -198,6 +204,7 @@ test.describe('Home — controls reachable at every width (mouse)', () => {
       await row.scrollIntoViewIfNeeded();
       await expect(row).toBeVisible();
       await expect(row.locator('a[href^="/shows/"]')).toHaveCount(1);
+      await expect(row.locator('a[href^="/artists/"]').first()).toBeVisible();
       await expect(row.locator('a[href^="/venues/"]')).toBeVisible();
       // Secondary actions are a hover popover with a mouse.
       await row.hover();
@@ -205,7 +212,7 @@ test.describe('Home — controls reachable at every width (mouse)', () => {
       await expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
       await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
 
-      await noHorizontalOverflow(page);
+      await expectNoHorizontalOverflow(page);
     });
   }
 });
@@ -256,7 +263,75 @@ test.describe('Home — Get started hub at every width', () => {
         const box = await door.boundingBox();
         expect(box!.height).toBeGreaterThanOrEqual(44);
       }
-      await noHorizontalOverflow(page);
+      await expectNoHorizontalOverflow(page);
+
+      // The Spotify door is a button that opens the import modal in place.
+      const spotify = hub.getByTestId('get-started-door-spotify');
+      await spotify.scrollIntoViewIfNeeded();
+      await spotify.click();
+      const title = page.getByText('Import from Spotify', { exact: true });
+      await expect(title).toBeVisible();
+      await page.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(title).toBeHidden();
+      await expect(hub).toBeVisible();
     });
   }
+});
+
+// The checklist card: shows but no follows, so at least the follow step is
+// pending. The worker's user is reseeded around this block (every seeded
+// show id changes) and restored afterwards.
+test.describe('Home — Get started checklist at every width', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.beforeAll(async ({ browser }, testInfo) => {
+    if (testInfo.project.name !== 'desktop-dark') return;
+    await seedVariant(browser, true);
+  });
+  test.afterAll(async ({ browser }, testInfo) => {
+    if (testInfo.project.name !== 'desktop-dark') return;
+    await seedVariant(browser, false);
+  });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-dark', 'sets its own viewports');
+    await loginAsWorker(page);
+  });
+
+  for (const width of REACH_WIDTHS) {
+    test(`steps and Dismiss reachable at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const card = page.getByRole('main').getByTestId('get-started-card');
+      await expect(card).toBeVisible({ timeout: 10000 });
+      await expect(card.getByRole('heading', { name: /Get started/ })).toBeVisible();
+      await expect(card.getByTestId('get-started-progress')).toHaveText(/^\d of 3$/);
+
+      // Done steps are text; pending ones are links to where you do them.
+      await expect(card.getByTestId('get-started-step-add')).not.toHaveAttribute('href');
+      const follow = card.getByTestId('get-started-step-follow');
+      await expect(follow).toHaveAttribute('href', '/discover');
+      expect((await follow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const region = card.getByTestId('get-started-step-region');
+      if ((await region.getAttribute('href')) !== null) {
+        await expect(region).toHaveAttribute('href', '/discover?tab=regions');
+      }
+
+      const dismiss = card.getByRole('button', { name: 'Dismiss get started' });
+      const box = (await dismiss.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await expectNoHorizontalOverflow(page);
+
+      await dismiss.click();
+      await expect(card).toBeHidden();
+      // Dismissal sticks across a reload.
+      await page.reload();
+      await expect(page.getByRole('main').getByTestId('hero-card')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('main').getByTestId('get-started-card')).toHaveCount(0);
+    });
+  }
+
+  test('a pending step opens its page', async ({ page }) => {
+    const card = page.getByRole('main').getByTestId('get-started-card');
+    await expect(card).toBeVisible({ timeout: 10000 });
+    await card.getByTestId('get-started-step-follow').click();
+    await page.waitForURL('**/discover', { timeout: 8000 });
+  });
 });

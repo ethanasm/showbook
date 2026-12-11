@@ -107,20 +107,48 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.ok(getByTestId('context-menu'));
   });
 
-  it('a contextmenu event without coordinates still gets finite offsets', () => {
-    const { getByTestId, container } = render(
+  // A row at (100, 200), 60 tall: the row fallback opens at (124, 230),
+  // well clear of the 8px viewport clamp a (0, 0) point would land on.
+  function renderAtRow() {
+    // jsdom lays nothing out: give the viewport a size so the clamp is real.
+    for (const [k, v] of [['clientWidth', 1024], ['clientHeight', 768]] as const) {
+      Object.defineProperty(document.documentElement, k, { configurable: true, get: () => v });
+    }
+    const r = render(
       <RowMenu label="Phoebe" items={items([])}>
         <div>row</div>
       </RowMenu>,
     );
+    const root = r.container.firstElementChild as HTMLElement;
+    root.getBoundingClientRect = () =>
+      ({ left: 100, top: 200, width: 300, height: 60, right: 400, bottom: 260, x: 100, y: 200, toJSON() {} }) as DOMRect;
+    return { ...r, root };
+  }
+
+  it('a contextmenu event without coordinates opens at the row', () => {
+    const { getByTestId, root } = renderAtRow();
     act(() => {
-      container.firstElementChild!.dispatchEvent(
-        new window.Event('contextmenu', { bubbles: true, cancelable: true }),
-      );
+      root.dispatchEvent(new window.Event('contextmenu', { bubbles: true, cancelable: true }));
     });
     const menu = getByTestId('context-menu');
-    assert.match(menu.style.left, /^\d+(\.\d+)?px$/);
-    assert.match(menu.style.top, /^\d+(\.\d+)?px$/);
+    assert.equal(menu.style.left, '124px');
+    assert.equal(menu.style.top, '230px');
+  });
+
+  it('a keyboard contextmenu at (0, 0) opens at the row, not the corner', () => {
+    const { getByTestId, root } = renderAtRow();
+    fireEvent.contextMenu(root, { clientX: 0, clientY: 0 });
+    const menu = getByTestId('context-menu');
+    assert.equal(menu.style.left, '124px');
+    assert.equal(menu.style.top, '230px');
+  });
+
+  it('a pointer contextmenu opens at the pointer', () => {
+    const { getByTestId, root } = renderAtRow();
+    fireEvent.contextMenu(root, { clientX: 40, clientY: 50 });
+    const menu = getByTestId('context-menu');
+    assert.equal(menu.style.left, '40px');
+    assert.equal(menu.style.top, '50px');
   });
 
   it('the keyboard context-menu key opens it', () => {

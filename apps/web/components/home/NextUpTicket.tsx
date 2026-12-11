@@ -2,8 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import type { MouseEvent } from "react";
 import { Ticket } from "@/components/design-system/Ticket";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import { useLiveCountdown } from "@/lib/useLiveCountdown";
@@ -32,42 +30,50 @@ export interface NextUpShow {
   headlinerImageUrl?: string | null;
 }
 
-const stop = (e: MouseEvent) => e.stopPropagation();
+/** "$45", "$45.50". */
+export function formatPaid(amount: number): string {
+  return amount.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
 
 /**
  * The Next up show on Home as a Datebook ticket: chips, headliner, meta
  * columns and an optional photo in the body, the countdown on the stub.
- * The whole ticket opens the show; artist and venue names are their own
- * links. Keeps the `hero-card` test hooks of the card it replaces.
+ * A full-ticket link opens the show (first in tab order); artist and venue
+ * names are their own links above it. Keeps the `hero-card` test hooks of
+ * the card it replaces.
  */
 export function NextUpTicket({ show }: { show: NextUpShow }) {
-  const router = useRouter();
   const live = useLiveCountdown(show.dateYmd, { fallback: show.countdown });
   const { figure, caption } = stubCountdown(show.dateYmd ? live : show.countdown);
   const kindLabel =
     (KIND_LABELS as Record<string, string>)[show.kind] ?? show.kind;
+  // Price and seat only mean something once there is a ticket.
+  const paid = show.hasTix && show.paid > 0 ? formatPaid(show.paid) : null;
+  const seat = show.hasTix ? show.seat : "";
 
   return (
-    <div
-      className="hm-next"
-      data-testid="hero-card"
-      data-show-id={show.id}
-      onClick={() => router.push(`/shows/${show.id}`)}
-    >
+    <div className="hm-next" data-testid="hero-card" data-show-id={show.id}>
       <Ticket
         stub={
-          <Link
-            href={`/shows/${show.id}`}
-            className="hm-next__stub"
-            data-testid="next-up-stub"
-            aria-label={`Open ${show.headliner}: ${figure} ${caption}`}
-            onClick={stop}
-          >
+          <div className="hm-next__stub" data-testid="next-up-stub">
             <span className="hm-next__count">{figure}</span>
             <span className="hm-next__count-label">{caption}</span>
-          </Link>
+          </div>
         }
       >
+        {/* Inside the ticket: its host is a container (and so a stacking
+            context), so a link outside it would sit underneath. The host is
+            also the containing block, so the link covers body and stub. */}
+        <Link
+          href={`/shows/${show.id}`}
+          className="hm-stretch hm-next__link"
+          aria-label={`${show.headliner}, ${show.dateLabel}, ${figure} ${caption}`}
+        />
         <div className="hm-next__body">
           <div className="hm-next__text">
             <div className="hm-next__chips">
@@ -77,19 +83,18 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
                 {show.hasTix ? "Ticketed" : "Watching"}
               </span>
             </div>
-            <div className="hm-next__title">
+            <h2 className="hm-next__title">
               {show.headlinerId ? (
                 <Link
                   href={`/artists/${show.headlinerId}`}
                   className="hm-inline-link"
-                  onClick={stop}
                 >
                   {show.headliner}
                 </Link>
               ) : (
                 show.headliner
               )}
-            </div>
+            </h2>
             {show.support.length > 0 && (
               <div className="hm-next__support">
                 with{" "}
@@ -103,7 +108,6 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
                         <Link
                           href={`/artists/${id}`}
                           className="hm-inline-link"
-                          onClick={stop}
                         >
                           {name}
                         </Link>
@@ -119,7 +123,6 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
             <div className="hm-next__meta">
               <div>
                 <div className="hm-next__meta-value">{show.dateLabel}</div>
-                <div className="hm-next__meta-sub">Doors 7:00 pm, show 8:00 pm</div>
               </div>
               <div>
                 <div className="hm-next__meta-value">
@@ -127,7 +130,6 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
                     <Link
                       href={`/venues/${show.venueId}`}
                       className="hm-inline-link"
-                      onClick={stop}
                     >
                       {show.venue}
                     </Link>
@@ -137,10 +139,17 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
                 </div>
                 {show.city && <div className="hm-next__meta-sub">{show.city}</div>}
               </div>
-              <div>
-                <div className="hm-next__meta-value">${show.paid}</div>
-                <div className="hm-next__meta-sub">Paid{show.seat ? ` · ${show.seat}` : ""}</div>
-              </div>
+              {paid ? (
+                <div>
+                  <div className="hm-next__meta-value">{paid}</div>
+                  <div className="hm-next__meta-sub">Paid{seat ? ` · ${seat}` : ""}</div>
+                </div>
+              ) : seat ? (
+                <div>
+                  <div className="hm-next__meta-value">{seat}</div>
+                  <div className="hm-next__meta-sub">Seat</div>
+                </div>
+              ) : null}
             </div>
           </div>
           {show.headlinerImageUrl && (
@@ -151,7 +160,6 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
                 fill
                 sizes="220px"
                 style={{ objectFit: "cover", objectPosition: "center 25%" }}
-                priority
               />
             </div>
           )}

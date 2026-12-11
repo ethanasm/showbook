@@ -64,8 +64,3 @@ export function groupMonthLabels(
     return label;
   });
 }
-
-/** "Concert at Fox Theater, Oakland": kind label, venue and city. */
-export function kindAtVenue(kindLabel: string, venue: string, city?: string | null): string {
-  return `${kindLabel} at ${venue}${city ? `, ${city}` : ""}`;
-}
