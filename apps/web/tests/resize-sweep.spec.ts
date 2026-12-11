@@ -11,7 +11,7 @@ import {
   prepareAudit,
   useVariantSeed,
 } from './helpers/audit';
-import { AUDIT_FIXME } from './helpers/audit-fixme';
+import { settle, type AuditCheck } from './helpers/audit-fixme';
 
 // Live-resize sweep: open each route at 1440, open the first row menu or
 // modal if the page has one, then walk setViewportSize down through
@@ -58,6 +58,18 @@ test('the noFollows variant route is last', () => {
   expect(variants).toEqual([AUDIT_ROUTES[AUDIT_ROUTES.length - 1]!.name]);
 });
 
+/** Fail on what the fixme table does not excuse, and on stale rows. */
+function expectSettled(check: AuditCheck, route: string, failures: string[], width?: number) {
+  const settled = settle(check, route, failures, { width });
+  if (settled.excusedBy && failures.length > 0) {
+    test.info().annotations.push({
+      type: 'fixme',
+      description: `${check} excused: ${settled.excusedBy.task} (${settled.excusedBy.why})`,
+    });
+  }
+  expect(settled.report).toEqual([]);
+}
+
 test.describe('resize sweep', () => {
   let setup: Awaited<ReturnType<typeof prepareAudit>>;
   test.beforeAll(async ({ browser }) => {
@@ -69,9 +81,6 @@ test.describe('resize sweep', () => {
     test.describe(route.name, () => {
       useVariantSeed(route);
     test(`sweep ${route.name}`, async ({ page }) => {
-      const fixme = AUDIT_FIXME.sweep(route.name);
-      test.fixme(fixme !== null, fixme ?? '');
-
       await page.setViewportSize({ width: 1440, height: HEIGHT });
       await openRoute(page, route, setup.ids, setup.cookies);
       await hideDevIndicator(page);
@@ -80,13 +89,17 @@ test.describe('resize sweep', () => {
       // The Shows list always has rows, so its menu must open.
       if (route.name === 'shows-upcoming' || route.name === 'shows-past') expect(opened, 'row menu opened').toBe(true);
 
+      // Overflow is collected over the whole sweep and settled against the
+      // fixme table at the end; the shell and focus checks are never excused.
+      const overflow: string[] = [];
       for (const width of [...DOWN, ...UP]) {
         await page.setViewportSize({ width, height: HEIGHT });
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        await expectNoHorizontalOverflow(page);
+        overflow.push(...(await overflowFailures(page)).map((f) => `${width}: ${f}`));
         if (route.shell) await expectShellMatchesClass(page, width);
         await expectFocusInsideSurfaceOrGone(page);
       }
+      expectSettled('sweep', route.name, overflow);
     });
     });
   }
@@ -178,19 +191,23 @@ for (const vp of SHORT_VIEWPORTS) {
       test.describe(route.name, () => {
         useVariantSeed(route);
         test(`pinned chrome on ${route.name}`, async ({ page }) => {
-          const fixme = AUDIT_FIXME.sticky(route.name, vp.width);
-          test.fixme(fixme !== null, fixme ?? '');
-
           await page.setViewportSize(vp);
           await openRoute(page, route, setup.ids, setup.cookies);
           await hideDevIndicator(page);
           await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
 
+          // Full-height pages keep a definite height in document-scroll mode.
+          if (route.name === 'map') {
+            const mapHeight = await page.locator('.map-leaflet').evaluate((el) => el.getBoundingClientRect().height);
+            expect(mapHeight, 'map container height').toBeGreaterThan(0);
+          }
+
           const pinned = await pinnedChrome(page);
-          expect(
-            pinned.total,
-            `pinned chrome ${pinned.total}px of ${vp.height}px: ${pinned.parts.join('; ')}`,
-          ).toBeLessThanOrEqual(vp.height / 4);
+          const failures =
+            pinned.total > vp.height / 4
+              ? [`pinned chrome ${pinned.total}px of ${vp.height}px: ${pinned.parts.join('; ')}`]
+              : [];
+          expectSettled('pinned', route.name, failures, vp.width);
         });
       });
     }

@@ -11,6 +11,8 @@ export interface FixmeEntry {
   why: string;
   /** Widths that fail; omit for all. */
   widths?: readonly number[];
+  /** Only on this platform (font metrics differ); omit for all. */
+  os?: NodeJS.Platform;
 }
 
 const NO_H1 = '<main> has no <h1> at any width';
@@ -56,6 +58,7 @@ export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [
 
   // Task 2.10
   { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide', widths: [320, 390] },
+  { route: 'signin', task: 'Task 2.10 (W23)', why: 'old sign-in hero italic em.gradient-emphasis overhangs 2px on Linux fonts (CI only)', widths: [1180, 1199, 1200], os: 'linux' },
 ];
 
 export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
@@ -82,16 +85,76 @@ export const PINNED_FIXMES: FixmeEntry[] = [
   { route: 'add', task: 'Task 2.5 (W13)', why: 'aside.add-assist is sticky, 101px of 390 (plus the 2px progress bar)', widths: [844] },
 ];
 
-function lookup(list: FixmeEntry[], route: string, width?: number): string | null {
-  const hit = list.find(
-    (e) => e.route === route && (!e.widths || width === undefined || e.widths.includes(width)),
-  );
-  return hit ? `${hit.task} rebuilds ${route}: ${hit.why}` : null;
+// The touch pass of the audit (hasTouch, widths under 900): rows for
+// overflow that only the touch layout (More buttons, row padding) shows.
+export const TOUCH_OVERFLOW_FIXMES: FixmeEntry[] = [];
+
+/**
+ * The check each list excuses. A row excuses only its own check: the other
+ * checks still run on that route and width.
+ *   h1        AUDIT_FIXMES (every row there is a missing <h1>)
+ *   overflow  OVERFLOW_AUDIT_FIXMES, plus TOUCH_OVERFLOW_FIXMES in the touch pass
+ *   sweep     overflow during the resize sweep: SWEEP_FIXMES, OVERFLOW_SWEEP_FIXMES
+ *   pinned    pinned chrome in short windows: STICKY_FIXMES, PINNED_FIXMES
+ */
+export type AuditCheck = 'h1' | 'overflow' | 'zero-width' | 'sweep' | 'pinned';
+
+interface Where {
+  width?: number;
+  touch?: boolean;
 }
 
-export const AUDIT_FIXME = {
-  audit: (route: string, width: number) => lookup([...AUDIT_FIXMES, ...OVERFLOW_AUDIT_FIXMES], route, width),
-  sweep: (route: string) => lookup([...SWEEP_FIXMES, ...OVERFLOW_SWEEP_FIXMES], route),
-  /** `width` is the short viewport's width (720 or 844). */
-  sticky: (route: string, width?: number) => lookup([...STICKY_FIXMES, ...PINNED_FIXMES], route, width),
-};
+function rowsFor(check: AuditCheck, touch: boolean): { excuse: FixmeEntry[]; stale: FixmeEntry[] } {
+  switch (check) {
+    case 'h1':
+      return { excuse: AUDIT_FIXMES, stale: AUDIT_FIXMES };
+    case 'overflow':
+      // The touch pass also honours the mouse rows, but only its own rows can
+      // go stale there: a mouse row that passes on touch is still needed.
+      return touch
+        ? { excuse: [...OVERFLOW_AUDIT_FIXMES, ...TOUCH_OVERFLOW_FIXMES], stale: TOUCH_OVERFLOW_FIXMES }
+        : { excuse: OVERFLOW_AUDIT_FIXMES, stale: OVERFLOW_AUDIT_FIXMES };
+    case 'sweep':
+      return { excuse: [...SWEEP_FIXMES, ...OVERFLOW_SWEEP_FIXMES], stale: [...SWEEP_FIXMES, ...OVERFLOW_SWEEP_FIXMES] };
+    case 'pinned':
+      return { excuse: [...STICKY_FIXMES, ...PINNED_FIXMES], stale: [...STICKY_FIXMES, ...PINNED_FIXMES] };
+    default:
+      return { excuse: [], stale: [] };
+  }
+}
+
+function matches(e: FixmeEntry, route: string, width: number | undefined): boolean {
+  return (
+    e.route === route &&
+    (!e.widths || width === undefined || e.widths.includes(width)) &&
+    (!e.os || e.os === process.platform)
+  );
+}
+
+/**
+ * Settle one check against the table. `failures` are the check's messages
+ * (empty means it passed). Returns the messages the test must fail on:
+ *   - no row and failures: the failures;
+ *   - a row and failures: nothing (excused; the row is returned for the
+ *     test's annotations);
+ *   - a row and no failures: one stale-row message, so a fixed route fails
+ *     until its row is deleted (as test.fail reports an unexpected pass).
+ */
+export function settle(
+  check: AuditCheck,
+  route: string,
+  failures: string[],
+  where: Where = {},
+): { report: string[]; excusedBy: FixmeEntry | null } {
+  const { excuse, stale } = rowsFor(check, where.touch ?? false);
+  const row = excuse.find((e) => matches(e, route, where.width)) ?? null;
+  if (!row) return { report: failures, excusedBy: null };
+  if (failures.length > 0) return { report: [], excusedBy: row };
+  const staleRow = stale.find((e) => matches(e, route, where.width));
+  if (!staleRow) return { report: [], excusedBy: row };
+  const at = where.width === undefined ? '' : ` at ${where.width}`;
+  return {
+    report: [`stale fixme: ${check} now passes on ${route}${at}; delete the ${staleRow.task} row ("${staleRow.why}")`],
+    excusedBy: row,
+  };
+}
