@@ -4,13 +4,12 @@ import {
   AUDIT_ROUTES,
   AUDIT_WIDTHS,
   expectNoHorizontalOverflow,
-  overflowOf,
+  overflowFailures,
   expectShellMatchesClass,
   hideDevIndicator,
   openRoute,
   prepareAudit,
   useVariantSeed,
-  zoomOverflow,
 } from './helpers/audit';
 import { AUDIT_FIXME } from './helpers/audit-fixme';
 
@@ -50,6 +49,15 @@ async function expectFocusInsideSurfaceOrGone(page: Page) {
   expect(inside, 'focus is inside the open surface').toBe(true);
 }
 
+// The noFollows variant reseeds the worker's user, which changes every show
+// id; setup.ids goes stale after it, so a route listed after it would run
+// on dead ids.
+test('the noFollows variant route is last', () => {
+  test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+  const variants = AUDIT_ROUTES.filter((r) => r.noFollows).map((r) => r.name);
+  expect(variants).toEqual([AUDIT_ROUTES[AUDIT_ROUTES.length - 1]!.name]);
+});
+
 test.describe('resize sweep', () => {
   let setup: Awaited<ReturnType<typeof prepareAudit>>;
   test.beforeAll(async ({ browser }) => {
@@ -84,50 +92,110 @@ test.describe('resize sweep', () => {
   }
 });
 
-// Short windows (phone landscape): no sticky or fixed bar may take more than
-// a quarter of the height.
-test.describe('short viewport 720x450', () => {
-  let setup: Awaited<ReturnType<typeof prepareAudit>>;
-  test.beforeAll(async ({ browser }) => {
-    test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
-    setup = await prepareAudit(browser);
+// Short windows (phone landscape, plan §3): the chrome that stays on screen
+// after scrolling to the end, added up, may take at most a quarter of the
+// height. Pinned means fixed or sticky and still in view, or the top bar or
+// bottom bar still at the same spot after the page scrolled under it (the
+// 100dvh shell pins the top bar without any position rule).
+const SHORT_VIEWPORTS = [
+  { width: 720, height: 450 },
+  { width: 844, height: 390 },
+] as const;
+
+async function pinnedChrome(page: Page): Promise<{ total: number; parts: string[] }> {
+  const before = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('header.topbar, [data-testid="bottom-bar"]')).map(
+      (el) => el.getBoundingClientRect().top,
+    ),
+  );
+  const scrolled = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    for (const main of Array.from(document.querySelectorAll('main'))) main.scrollTop = main.scrollHeight;
+    const mainMoved = Array.from(document.querySelectorAll('main')).some((m) => m.scrollTop > 0);
+    return window.scrollY > 0 || mainMoved;
   });
-
-  for (const route of AUDIT_ROUTES) {
-    test.describe(route.name, () => {
-    useVariantSeed(route);
-    test(`no tall sticky bar on ${route.name}`, async ({ page }) => {
-      const fixme = AUDIT_FIXME.sticky(route.name);
-      test.fixme(fixme !== null, fixme ?? '');
-
-      await page.setViewportSize({ width: 720, height: 450 });
-      await openRoute(page, route, setup.ids, setup.cookies);
-      await hideDevIndicator(page);
-      await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
-
-      const tall = await page.evaluate(() => {
-        const limit = window.innerHeight / 4;
-        const out: string[] = [];
-        for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
-          const pos = getComputedStyle(el).position;
-          if (pos !== 'sticky' && pos !== 'fixed') continue;
-          if (!el.checkVisibility()) continue;
-          const r = el.getBoundingClientRect();
-          // A bar spans the width; skip small floating controls.
-          if (r.width < window.innerWidth * 0.5) continue;
-          // A full-height fixed layer is a modal backdrop, not a bar.
-          if (r.height >= window.innerHeight * 0.9) continue;
-          if (r.height > limit) {
-            out.push(`${el.tagName.toLowerCase()}.${el.className} ${pos} ${Math.round(r.height)}px`);
-          }
-        }
-        return out;
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.evaluate(
+    ({ before, scrolled }) => {
+      const ih = window.innerHeight;
+      const iw = window.innerWidth;
+      const spans: [number, number][] = [];
+      const parts: string[] = [];
+      const add = (el: Element, why: string) => {
+        const r = el.getBoundingClientRect();
+        const top = Math.max(0, r.top);
+        const bottom = Math.min(ih, r.bottom);
+        if (bottom <= top) return;
+        spans.push([top, bottom]);
+        parts.push(`${el.tagName.toLowerCase()}.${Array.from(el.classList).slice(0, 2).join('.')} ${why} ${Math.round(bottom - top)}px`);
+      };
+      const shell = Array.from(document.querySelectorAll('header.topbar, [data-testid="bottom-bar"]'));
+      shell.forEach((el, i) => {
+        if (!el.checkVisibility()) return;
+        const pos = getComputedStyle(el).position;
+        if (pos === 'fixed' || pos === 'sticky') return; // counted below
+        if (scrolled && el.getBoundingClientRect().top === before[i]) add(el, 'pinned by layout');
       });
-      expect(tall, 'sticky or fixed bars taller than a quarter of the viewport').toEqual([]);
+      for (const el of Array.from(document.body.querySelectorAll('*'))) {
+        const pos = getComputedStyle(el).position;
+        if (pos !== 'sticky' && pos !== 'fixed') continue;
+        if (!el.checkVisibility()) continue;
+        const r = el.getBoundingClientRect();
+        // A bar spans the width; skip small floating controls.
+        if (r.width < iw * 0.5) continue;
+        // A full-height fixed layer is a modal backdrop, not a bar.
+        if (r.height >= ih * 0.9) continue;
+        add(el, pos);
+      }
+      // Union of the vertical spans, so nested bars are not counted twice.
+      spans.sort((a, b) => a[0] - b[0]);
+      let total = 0;
+      let end = -1;
+      for (const [top, bottom] of spans) {
+        if (top >= end) {
+          total += bottom - top;
+          end = bottom;
+        } else if (bottom > end) {
+          total += bottom - end;
+          end = bottom;
+        }
+      }
+      return { total: Math.round(total), parts };
+    },
+    { before, scrolled },
+  );
+}
+
+for (const vp of SHORT_VIEWPORTS) {
+  test.describe(`short viewport ${vp.width}x${vp.height}`, () => {
+    let setup: Awaited<ReturnType<typeof prepareAudit>>;
+    test.beforeAll(async ({ browser }) => {
+      test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+      setup = await prepareAudit(browser);
     });
-    });
-  }
-});
+
+    for (const route of AUDIT_ROUTES) {
+      test.describe(route.name, () => {
+        useVariantSeed(route);
+        test(`pinned chrome on ${route.name}`, async ({ page }) => {
+          const fixme = AUDIT_FIXME.sticky(route.name, vp.width);
+          test.fixme(fixme !== null, fixme ?? '');
+
+          await page.setViewportSize(vp);
+          await openRoute(page, route, setup.ids, setup.cookies);
+          await hideDevIndicator(page);
+          await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+
+          const pinned = await pinnedChrome(page);
+          expect(
+            pinned.total,
+            `pinned chrome ${pinned.total}px of ${vp.height}px: ${pinned.parts.join('; ')}`,
+          ).toBeLessThanOrEqual(vp.height / 4);
+        });
+      });
+    }
+  });
+}
 
 test.describe('CSS zoom', () => {
   test('zoom 2 at 1280 has no horizontal overflow', async ({ browser, page }) => {
@@ -136,46 +204,126 @@ test.describe('CSS zoom', () => {
     await page.setViewportSize({ width: 1280, height: HEIGHT });
     const home = AUDIT_ROUTES.find((r) => r.name === 'home')!;
     await openRoute(page, home, setup.ids, setup.cookies);
+    await hideDevIndicator(page);
     await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
     await page.evaluate(() => {
       document.documentElement.style.zoom = '2';
     });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const m = await zoomOverflow(page);
-    expect(m.scroll, `zoomed scrollWidth ${m.scroll} exceeds innerWidth ${m.inner}`).toBeLessThanOrEqual(m.inner);
+    await expectNoHorizontalOverflow(page);
+  });
+});
+
+// Negative controls: the detector must be able to fail, wherever the
+// overflow is. html and body are overflow-x: hidden and main is
+// overflow-x: clip, so a detector reading only a scroll width misses some
+// of these.
+// Probe styles live outside any call so the media-query scan
+// (lib/__tests__/media-queries.test.ts) does not read them as breakpoints.
+const WIDE_PROBE = 'width:1500px;height:10px';
+// Fits at 1280, overflows at zoom 2.
+const ZOOM_PROBE = 'width:900px;height:10px';
+
+test.describe('overflow detector', () => {
+  let setup: Awaited<ReturnType<typeof prepareAudit>>;
+  test.beforeAll(async ({ browser }) => {
+    test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+    setup = await prepareAudit(browser);
   });
 
-  // Negative controls: the detectors must be able to fail. html and body are
-  // overflow-x: hidden, so a detector reading only documentElement.scrollWidth
-  // would pass these.
-  test('overflow detector sees an overflowing element', async ({ browser, page }) => {
-    test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
-    const setup = await prepareAudit(browser);
-    await page.setViewportSize({ width: 1280, height: HEIGHT });
+  async function openHome(page: Page, width: number) {
+    await page.setViewportSize({ width, height: HEIGHT });
     const home = AUDIT_ROUTES.find((r) => r.name === 'home')!;
     await openRoute(page, home, setup.ids, setup.cookies);
-    await page.evaluate(() => {
-      const probe = document.createElement('div');
-      probe.style.cssText = 'width:1500px;height:10px';
-      document.body.appendChild(probe);
+    await hideDevIndicator(page);
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    expect(await overflowFailures(page), 'home is clean before the probe').toEqual([]);
+  }
+
+  async function probe(page: Page, parent: 'body' | 'main', css: string, zoom?: string) {
+    await page.evaluate(
+      ({ parent, css, zoom }) => {
+        const el = document.createElement('div');
+        el.dataset.testid = 'overflow-probe';
+        el.style.cssText = css;
+        document.querySelector(parent)!.appendChild(el);
+        if (zoom) document.documentElement.style.zoom = zoom;
+      },
+      { parent, css, zoom },
+    );
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  }
+
+  for (const width of [390, 1280]) {
+    test(`sees a wide element in main at ${width}`, async ({ page }) => {
+      await openHome(page, width);
+      await probe(page, 'main', WIDE_PROBE);
+      const failures = await overflowFailures(page);
+      expect(failures.join('\n')).toContain('<main> scrollWidth');
+      expect(failures.join('\n')).toContain('[data-testid="overflow-probe"]');
     });
-    const m = await overflowOf(page);
-    expect(m.scroll).toBeGreaterThan(m.inner);
+  }
+
+  test('sees a wide element in body', async ({ page }) => {
+    await openHome(page, 1280);
+    await probe(page, 'body', WIDE_PROBE);
+    const failures = await overflowFailures(page);
+    expect(failures.join('\n')).toContain('page scrollWidth');
+    expect(failures.join('\n')).toContain('[data-testid="overflow-probe"]');
   });
 
-  test('zoom detector sees an element that only overflows when zoomed', async ({ browser, page }) => {
-    test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
-    const setup = await prepareAudit(browser);
-    await page.setViewportSize({ width: 1280, height: HEIGHT });
-    const home = AUDIT_ROUTES.find((r) => r.name === 'home')!;
-    await openRoute(page, home, setup.ids, setup.cookies);
+  test('sees content an overflow: hidden box clips', async ({ page }) => {
+    await openHome(page, 390);
+    await probe(page, 'main', 'overflow:hidden;height:10px');
     await page.evaluate(() => {
-      const probe = document.createElement('div');
-      probe.style.cssText = 'width:900px;height:10px';
-      document.body.appendChild(probe);
-      document.documentElement.style.zoom = '2';
+      const inner = document.createElement('div');
+      inner.dataset.testid = 'clipped-probe';
+      inner.style.cssText = 'margin-left:200px;width:400px;height:10px';
+      document.querySelector('[data-testid="overflow-probe"]')!.appendChild(inner);
     });
-    const m = await zoomOverflow(page);
-    expect(m.scroll).toBeGreaterThan(m.inner);
+    expect((await overflowFailures(page)).join('\n')).toContain('[data-testid="clipped-probe"]');
   });
+
+  test('sees an unbroken word that spills out of its box', async ({ page }) => {
+    await openHome(page, 390);
+    await probe(page, 'main', 'max-inline-size:100px');
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="overflow-probe"]')!.textContent = 'W'.repeat(80);
+    });
+    expect((await overflowFailures(page)).join('\n')).toContain('text of div[data-testid="overflow-probe"]');
+  });
+
+  test('passes a line truncated with text-overflow: ellipsis', async ({ page }) => {
+    await openHome(page, 390);
+    await probe(page, 'main', 'max-inline-size:100px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="overflow-probe"]')!;
+      for (let i = 0; i < 40; i++) el.appendChild(document.createElement('span')).textContent = `Support act ${i}, `;
+    });
+    expect(await overflowFailures(page)).toEqual([]);
+  });
+
+  test('passes a wide element inside an overflow-x: auto scroller', async ({ page }) => {
+    await openHome(page, 390);
+    await probe(page, 'main', 'overflow-x:auto;max-width:100%;height:20px');
+    await page.evaluate(() => {
+      const inner = document.createElement('div');
+      inner.style.cssText = 'width:1500px;height:10px';
+      document.querySelector('[data-testid="overflow-probe"]')!.appendChild(inner);
+    });
+    expect(await overflowFailures(page)).toEqual([]);
+  });
+
+  for (const parent of ['main', 'body'] as const) {
+    test(`sees an element in ${parent} that only overflows when zoomed`, async ({ page }) => {
+      await openHome(page, 1280);
+      await probe(page, parent, ZOOM_PROBE);
+      expect(await overflowFailures(page), 'fits unzoomed').toEqual([]);
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = '2';
+      });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      expect((await overflowFailures(page)).join('\n')).toContain('[data-testid="overflow-probe"]');
+    });
+  }
 });

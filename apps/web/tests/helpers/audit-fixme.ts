@@ -30,6 +30,53 @@ export const AUDIT_FIXMES: FixmeEntry[] = [
 export const SWEEP_FIXMES: FixmeEntry[] = [];
 export const STICKY_FIXMES: FixmeEntry[] = [];
 
+// Found by the corrected overflow detector and the pinned-chrome check in
+// the Phase 1 final-review fix wave. Kept apart from the lists above so the
+// Phase 2 branches that delete rows there merge cleanly.
+// A route can have one row per owning task; each task deletes only its own.
+const PHONE = [320, 390] as const;
+const KIND_FILTER = 'kind div.segmented-filter runs past the viewport (right 394)';
+const YEAR_FILTER = 'div[data-testid="logbook-year-filter"] runs past the viewport (right 408)';
+const LONG_H1 =
+  'h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out (right 1326 to 1348)';
+const SIGNIN_PANEL = 'section.signin__panel is 435 wide';
+const MENU_CLAMP =
+  'div[data-testid="context-menu"] opened at 1440 keeps its spot and runs past the viewport at 820 (right 891)';
+
+export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [
+  { route: 'shows-upcoming', task: 'Task 2.3 (W4)', why: KIND_FILTER, widths: PHONE },
+  { route: 'shows-past', task: 'Task 2.3 (W4)', why: `${YEAR_FILTER}; ${KIND_FILTER}`, widths: PHONE },
+  { route: 'shows-calendar', task: 'Task 2.3 (W5)', why: `${YEAR_FILTER}; ${KIND_FILTER}`, widths: PHONE },
+  { route: 'shows-stats', task: 'Task 2.3 (W6)', why: `${YEAR_FILTER}; ${KIND_FILTER}`, widths: PHONE },
+  { route: 'shows-import', task: 'Task 2.3 (W7)', why: `${YEAR_FILTER}; ${KIND_FILTER}`, widths: PHONE },
+  {
+    route: 'long-concert-detail',
+    task: 'Task 2.4 (W8)',
+    why: LONG_H1,
+    widths: [320, 390, 599, 600, 744, 820, 899, 900, 1024, 1180, 1199, 1200],
+  },
+  { route: 'signin', task: 'Task 2.10 (W23)', why: SIGNIN_PANEL, widths: PHONE },
+];
+export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
+  { route: 'shows-upcoming', task: 'Task 2.9 (W20)', why: MENU_CLAMP },
+  { route: 'shows-upcoming', task: 'Task 2.3 (W4)', why: `${KIND_FILTER} at 390` },
+  { route: 'shows-past', task: 'Task 2.9 (W20)', why: MENU_CLAMP },
+  { route: 'shows-past', task: 'Task 2.3 (W4)', why: `${YEAR_FILTER} at 390` },
+  { route: 'shows-calendar', task: 'Task 2.3 (W5)', why: `${YEAR_FILTER} at 390` },
+  { route: 'shows-stats', task: 'Task 2.3 (W6)', why: `${YEAR_FILTER} at 390` },
+  { route: 'shows-import', task: 'Task 2.3 (W7)', why: `${YEAR_FILTER} at 390` },
+  { route: 'long-concert-detail', task: 'Task 2.4 (W8)', why: LONG_H1 },
+  { route: 'signin', task: 'Task 2.10 (W23)', why: `${SIGNIN_PANEL} at 390` },
+];
+export const PINNED_FIXMES: FixmeEntry[] = [
+  {
+    route: 'add',
+    task: 'Task 2.5 (W13)',
+    why: 'aside.add-assist is sticky, 101px of 390 (plus the 2px progress bar)',
+    widths: [844],
+  },
+];
+
 function lookup(list: FixmeEntry[], route: string, width?: number): string | null {
   const hit = list.find(
     (e) => e.route === route && (!e.widths || width === undefined || e.widths.includes(width)),
@@ -38,7 +85,8 @@ function lookup(list: FixmeEntry[], route: string, width?: number): string | nul
 }
 
 export const AUDIT_FIXME = {
-  audit: (route: string, width: number) => lookup(AUDIT_FIXMES, route, width),
-  sweep: (route: string) => lookup(SWEEP_FIXMES, route),
-  sticky: (route: string) => lookup(STICKY_FIXMES, route),
+  audit: (route: string, width: number) => lookup([...AUDIT_FIXMES, ...OVERFLOW_AUDIT_FIXMES], route, width),
+  sweep: (route: string) => lookup([...SWEEP_FIXMES, ...OVERFLOW_SWEEP_FIXMES], route),
+  /** `width` is the short viewport's width (720 or 844). */
+  sticky: (route: string, width?: number) => lookup([...STICKY_FIXMES, ...PINNED_FIXMES], route, width),
 };
