@@ -799,6 +799,16 @@
     display: none;
   }
 
+  /* The empty state can be taller than the pane, so centring would clip the
+     action. Top-align it and let it scroll so the button clears the nav. */
+  .map-empty {
+    height: auto;
+    min-height: 100%;
+    justify-content: flex-start;
+    overflow-y: auto;
+    padding: 24px 16px;
+  }
+
   /* One line, so it never runs under the legend. */
   .map-leaflet .leaflet-control-attribution {
     max-width: calc(100vw - 16px);
