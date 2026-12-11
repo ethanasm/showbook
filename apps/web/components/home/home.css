@@ -658,6 +658,26 @@ a.hm-step:hover .hm-step__label {
 .hm-door--row .hm-door__arrow {
   align-self: center;
 }
+/* One column under 900: the primary doors read as rows too, so the
+   five doors fit on a phone screen instead of three tall cards. */
+@media (max-width: 899px) {
+  .hm-door {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 20px;
+  }
+  .hm-door__icon {
+    width: 48px;
+    height: 48px;
+  }
+  .hm-door__title {
+    font-size: var(--fs-row);
+  }
+  .hm-door__arrow {
+    align-self: center;
+  }
+}
 
 /* ── Skeleton ── */
 .hm-skel {
