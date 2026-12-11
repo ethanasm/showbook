@@ -48,8 +48,8 @@ export function EditableName({
     setDraft(value);
   }, [value]);
 
-  function startEditing(fromKeyboardOrButton: boolean) {
-    restoreFocus.current = fromKeyboardOrButton;
+  function startEditing() {
+    restoreFocus.current = false;
     setEditing(true);
   }
 
@@ -72,10 +72,19 @@ export function EditableName({
           aria-label="Name"
           onChange={(e) => setDraft(e.target.value)}
           maxLength={maxLength}
-          onBlur={commit}
+          // A blur means focus went somewhere the user chose: leave it there.
+          onBlur={() => {
+            restoreFocus.current = false;
+            commit();
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
+            // Enter and Escape finish from the keyboard: hand focus to Rename.
+            if (e.key === "Enter") {
+              restoreFocus.current = true;
+              commit();
+            }
             if (e.key === "Escape") {
+              restoreFocus.current = true;
               setDraft(value);
               setEditing(false);
             }
@@ -90,7 +99,7 @@ export function EditableName({
     <div ref={rootRef} className="dbk-ename">
       <div
         className="dbk-ename__text"
-        onDoubleClick={() => startEditing(false)}
+        onDoubleClick={startEditing}
         title="Double-click to edit"
       >
         {displayValue ?? value}
@@ -100,7 +109,7 @@ export function EditableName({
         size="sm"
         className="dbk-ename__btn"
         aria-label={`Rename ${value}`}
-        onClick={() => startEditing(true)}
+        onClick={startEditing}
       >
         Rename
       </Button>

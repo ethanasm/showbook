@@ -10,7 +10,7 @@
   justify-content: center;
   align-items: flex-start;
   padding: 12vh 24px 24px;
-  background: rgba(20, 21, 26, 0.45);
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 
 .global-search__panel {
@@ -96,7 +96,7 @@
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: var(--surface2);
   color: var(--ink);
   cursor: pointer;

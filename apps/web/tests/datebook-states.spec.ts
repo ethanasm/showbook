@@ -57,6 +57,16 @@ test.describe('Datebook search, menus, loading and error states', () => {
       await expect(page.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
       await noHorizontalScroll(page);
 
+      // A press on the panel's static parts keeps the keys working.
+      await panel.locator('.global-search__section-title, .global-search__status').first().click();
+      await expect(input).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await input.fill('radiohead');
+      await expect(page.getByTestId('global-search-result-show').first()).toBeVisible({ timeout: 10_000 });
+
       // Close button, then focus returns to the trigger.
       await panel.getByRole('button', { name: 'Close' }).click();
       await expect(panel).toHaveCount(0);

@@ -108,8 +108,12 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     const target = rowTarget();
     if (!target || !hoverCapable) return;
     target.setAttribute("aria-haspopup", "menu");
-    return () => target.removeAttribute("aria-haspopup");
-  });
+    target.setAttribute("aria-expanded", String(popoverOpen));
+    return () => {
+      target.removeAttribute("aria-haspopup");
+      target.removeAttribute("aria-expanded");
+    };
+  }, [hoverCapable, popoverOpen]);
 
   // A right-click menu is dismissed by an outside press or any scroll.
   useEffect(() => {
@@ -152,9 +156,11 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
       return;
     }
     if (menuRef.current?.contains(e.target as Node)) return;
-    if (e.key === "ArrowDown" && hoverCapable) {
+    if (e.key === "ArrowDown" && hoverCapable && e.target === rowTarget()) {
       e.preventDefault();
       setKeyboard(true);
+      // Already open from an earlier ArrowDown: the effect won't re-run.
+      menuItems(menuRef.current)[0]?.focus();
       return;
     }
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {

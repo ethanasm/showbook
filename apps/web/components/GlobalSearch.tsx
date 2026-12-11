@@ -181,7 +181,11 @@ export function GlobalSearch() {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => (i - 1 + flatItems.length) % flatItems.length);
-    } else if (e.key === "Enter" && e.target === inputRef.current) {
+    } else if (
+      e.key === "Enter" &&
+      e.target === inputRef.current &&
+      !e.nativeEvent.isComposing
+    ) {
       const item = flatItems[activeIndex];
       if (item) {
         e.preventDefault();
@@ -228,6 +232,16 @@ export function GlobalSearch() {
         aria-modal="true"
         aria-label="Search"
         className="global-search__panel dbk-float"
+        // Focusable itself, and a press on its static parts keeps focus in
+        // the combobox, so Escape, the arrows and the Tab trap keep working.
+        tabIndex={-1}
+        onMouseDown={(e) => {
+          const t = e.target as HTMLElement;
+          if (!t.closest("input, button, a, [role=option]")) {
+            e.preventDefault();
+            inputRef.current?.focus();
+          }
+        }}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onPanelKeyDown}
         data-testid="global-search-panel"

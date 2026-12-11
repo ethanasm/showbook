@@ -144,6 +144,22 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.equal(document.activeElement, getAllByRole('menuitem')[1]);
   });
 
+  it('aria-expanded tracks the popover; ArrowDown re-enters after Shift+Tab back', () => {
+    const { getByRole, getAllByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+    const row = getByRole('link', { name: 'row' });
+    assert.equal(row.getAttribute('aria-expanded'), 'false');
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: 'ArrowDown' });
+    assert.equal(row.getAttribute('aria-expanded'), 'true');
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: 'ArrowDown' });
+    assert.equal(document.activeElement, getAllByRole('menuitem')[0]);
+  });
+
   it('Shift+F10 on the row opens it and focuses the first item', () => {
     const { getByRole, getAllByRole } = render(
       <RowMenu label="Phoebe" items={items([])}>

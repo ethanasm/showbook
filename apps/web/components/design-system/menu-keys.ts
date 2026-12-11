@@ -50,6 +50,7 @@ export function moveMenuFocus(
       return false;
   }
   e.preventDefault();
-  list[(next + list.length) % list.length]?.focus();
+  // No scroll: the menus close on any scroll.
+  list[(next + list.length) % list.length]?.focus({ preventScroll: true });
   return true;
 }

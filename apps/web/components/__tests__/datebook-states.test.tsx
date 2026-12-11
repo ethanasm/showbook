@@ -240,6 +240,23 @@ describe('EditableName', () => {
     assert.equal(document.activeElement, getByRole('button', { name: 'Rename The Fillmore' }));
   });
 
+  it('a blur-save leaves focus where the user put it', () => {
+    const saved: string[] = [];
+    const { getByRole, getByLabelText } = render(
+      <>
+        <EditableName value="The Fillmore" onSave={(n) => saved.push(n)} />
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    fireEvent.click(getByRole('button', { name: 'Rename The Fillmore' }));
+    const input = getByLabelText('Name') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Fillmore SF' } });
+    const other = getByRole('button', { name: 'elsewhere' });
+    act(() => other.focus());
+    assert.deepEqual(saved, ['Fillmore SF']);
+    assert.equal(document.activeElement, other);
+  });
+
   it('opens on double-click; Escape cancels; an unchanged or blank name does not save', () => {
     const saved: string[] = [];
     const { getByText, getByLabelText, queryByLabelText } = render(
