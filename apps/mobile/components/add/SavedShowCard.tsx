@@ -34,7 +34,7 @@ export function SavedShowCard({
       testID="add-saved-confirmation"
     >
       <View style={[styles.icon, { backgroundColor: colors.accentFaded }]}>
-        <Check size={14} color={colors.accent} strokeWidth={2.6} />
+        <Check size={14} color={colors.accentStrong} strokeWidth={2.6} />
       </View>
       <View style={styles.body}>
         <Text style={[styles.text, { color: colors.ink }]}>{confirmation.message}</Text>
@@ -44,8 +44,8 @@ export function SavedShowCard({
           accessibilityLabel="Open the show I just added"
           style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
         >
-          <Text style={[styles.actionText, { color: colors.accent }]}>Open show</Text>
-          <ChevronRight size={12} color={colors.accent} strokeWidth={2.4} />
+          <Text style={[styles.actionText, { color: colors.accentStrong }]}>Open show</Text>
+          <ChevronRight size={12} color={colors.accentStrong} strokeWidth={2.4} />
         </Pressable>
         {chips.length > 0 ? (
           <View style={styles.followSeed}>
@@ -66,13 +66,13 @@ export function SavedShowCard({
                     style={({ pressed }) => [
                       styles.chip,
                       {
-                        borderColor: chip.state === 'done' ? colors.accent : colors.rule,
+                        borderColor: chip.state === 'done' ? colors.accentStrong : colors.rule,
                         opacity: chip.state === 'pending' ? 0.5 : pressed ? 0.7 : 1,
                       },
                     ]}
                   >
                     {chip.state === 'done' ? (
-                      <Check size={12} color={colors.accent} strokeWidth={2.6} />
+                      <Check size={12} color={colors.accentStrong} strokeWidth={2.6} />
                     ) : (
                       <Plus size={12} color={colors.ink} strokeWidth={2.4} />
                     )}
@@ -80,7 +80,7 @@ export function SavedShowCard({
                       numberOfLines={1}
                       style={[
                         styles.chipLabel,
-                        { color: chip.state === 'done' ? colors.accent : colors.ink },
+                        { color: chip.state === 'done' ? colors.accentStrong : colors.ink },
                       ]}
                     >
                       {label}

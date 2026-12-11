@@ -96,7 +96,7 @@ export function FirstRunStep({
             </View>
           )}
           <View style={styles.titleBlock}>
-            <Text style={[styles.eyebrow, { color: colors.accent }]}>{eyebrow}</Text>
+            <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>{eyebrow}</Text>
             {typeof title === 'string' ? (
               <Text style={[styles.title, { color: colors.ink }]}>{title}</Text>
             ) : (

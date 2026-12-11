@@ -184,7 +184,7 @@ export default function RegionsScreen(): React.JSX.Element {
 
         {prefsQuery.isLoading ? (
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
-            <ActivityIndicator color={colors.accent} />
+            <ActivityIndicator color={colors.accentStrong} />
           </View>
         ) : regions.length === 0 ? (
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
@@ -235,8 +235,8 @@ export default function RegionsScreen(): React.JSX.Element {
               pressed && styles.pressed,
             ]}
           >
-            <Plus size={14} color={colors.accent} strokeWidth={2} />
-            <Text style={[styles.addButtonLabel, { color: colors.accent }]}>
+            <Plus size={14} color={colors.accentStrong} strokeWidth={2} />
+            <Text style={[styles.addButtonLabel, { color: colors.accentStrong }]}>
               Add a region
             </Text>
           </Pressable>
@@ -287,7 +287,7 @@ function RegionRowView({
       >
         <MapPin
           size={16}
-          color={region.active ? colors.accent : colors.faint}
+          color={region.active ? colors.accentStrong : colors.faint}
           strokeWidth={2}
         />
         <View style={styles.rowText}>
@@ -298,7 +298,7 @@ function RegionRowView({
             {region.radiusMiles}mi radius {region.active ? '· active' : '· paused'}
           </Text>
         </View>
-        {region.active ? <Check size={16} color={colors.accent} strokeWidth={2} /> : null}
+        {region.active ? <Check size={16} color={colors.accentStrong} strokeWidth={2} /> : null}
       </Pressable>
       <Pressable
         onPress={onRemove}

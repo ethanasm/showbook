@@ -61,9 +61,9 @@ export function FestivalPosterHowToSheet({
       <View style={styles.body} testID="festival-poster-how-to-sheet">
         <View style={styles.header}>
           <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
-            <ImageIcon size={18} color={colors.accent} strokeWidth={1.8} />
+            <ImageIcon size={18} color={colors.accentStrong} strokeWidth={1.8} />
           </View>
-          <Text style={[styles.eyebrow, { color: colors.accent }]}>
+          <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>
             FESTIVAL · LINEUP · POSTER
           </Text>
           <Text style={[styles.title, { color: colors.ink }]}>

@@ -76,7 +76,7 @@ export default function SignInScreen(): React.JSX.Element {
 
           <Text style={[styles.heroLine, { color: colors.ink }]}>
             Every show,
-            <Text style={{ color: colors.accent }}>{'\n'}worth remembering.</Text>
+            <Text style={{ color: colors.accentStrong }}>{'\n'}worth remembering.</Text>
           </Text>
 
           <Text style={[styles.subtitle, { color: colors.muted }]}>

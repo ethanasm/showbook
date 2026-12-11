@@ -113,6 +113,13 @@ describe('getKindColor fallback for unmapped kinds', () => {
 // 4. Color token spot-checks — bg and accent per spec
 // ---------------------------------------------------------------------------
 
+describe('accentStrong (gold text)', () => {
+  it('exact hex per mode', () => {
+    assert.equal(LIGHT_COLORS.accentStrong, '#8A6A00');
+    assert.equal(DARK_COLORS.accentStrong, '#FFD166');
+  });
+});
+
 describe('dark color tokens (Datebook section 2.1)', () => {
   it('bg, surface, ink, accent', () => {
     assert.equal(DARK_COLORS.bg, '#121318');
@@ -214,6 +221,10 @@ describe('contrast', () => {
       });
       it('accentText on accent >= 4.5', () => {
         assert.ok(contrastRatio(c.accentText, c.accent) >= 4.5);
+      });
+      it('accentStrong on bg and surface >= 4.5', () => {
+        assert.ok(contrastRatio(c.accentStrong, c.bg) >= 4.5);
+        assert.ok(contrastRatio(c.accentStrong, c.surface) >= 4.5);
       });
       it('positive on surface >= 4.5', () => {
         assert.ok(contrastRatio(c.positive, c.surface) >= 4.5);

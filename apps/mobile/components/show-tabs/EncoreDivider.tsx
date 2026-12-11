@@ -20,7 +20,7 @@ export function EncoreDivider({
   const { colors } = tokens;
   return (
     <View testID="encore-divider" style={styles.row}>
-      <Text style={[styles.label, { color: colors.accent }]}>— {label}</Text>
+      <Text style={[styles.label, { color: colors.accentStrong }]}>— {label}</Text>
       <View style={[styles.rule, { backgroundColor: colors.rule }]} />
     </View>
   );

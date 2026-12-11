@@ -37,7 +37,7 @@ export function BannerHost(): React.JSX.Element | null {
         // the body text; use the variant foreground so it stays
         // readable on every kind.
         const iconColor = variant.text;
-        const actionColor = b.kind === 'info' ? colors.accent : variant.text;
+        const actionColor = b.kind === 'info' ? colors.accentStrong : variant.text;
         return (
           <View
             key={b.id}

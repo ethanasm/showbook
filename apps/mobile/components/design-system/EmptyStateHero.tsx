@@ -79,7 +79,7 @@ export function EmptyStateHero({
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: colors.ink }]}>
             {head ? <Text>{head}</Text> : null}
-            <GradientEmphasis style={[styles.title, { color: colors.accent }]}>
+            <GradientEmphasis style={[styles.title, { color: colors.accentStrong }]}>
               {tail}
             </GradientEmphasis>
           </Text>

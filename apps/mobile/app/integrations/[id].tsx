@@ -165,12 +165,12 @@ function BuiltInIntegration({
         <View
           style={[styles.heroIcon, { backgroundColor: colors.accentFaded }]}
         >
-          <Icon size={28} color={colors.accent} strokeWidth={2} />
+          <Icon size={28} color={colors.accentStrong} strokeWidth={2} />
         </View>
         <Text style={[styles.heroTitle, { color: colors.ink }]}>{title}</Text>
         <View style={styles.statusRow}>
-          <Check size={14} color={colors.accent} strokeWidth={2.5} />
-          <Text style={[styles.statusLabel, { color: colors.accent }]}>
+          <Check size={14} color={colors.accentStrong} strokeWidth={2.5} />
+          <Text style={[styles.statusLabel, { color: colors.accentStrong }]}>
             CONNECTED · BUILT-IN
           </Text>
         </View>
@@ -198,7 +198,7 @@ function BuiltInIntegration({
               },
             ]}
           >
-            <Check size={14} color={colors.accent} strokeWidth={2} />
+            <Check size={14} color={colors.accentStrong} strokeWidth={2} />
             <Text style={[styles.powerText, { color: colors.ink }]}>{power}</Text>
           </View>
         ))}

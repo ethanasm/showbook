@@ -69,6 +69,8 @@ export interface ColorTokens {
   accent: string;
   accentFaded: string;
   accentText: string;
+  /** Gold for text, icons and glyphs. `accent` is for fills only. */
+  accentStrong: string;
   positive: string;
   danger: string;
 }

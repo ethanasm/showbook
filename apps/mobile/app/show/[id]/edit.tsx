@@ -280,9 +280,9 @@ export default function EditShowScreen(): React.JSX.Element {
               accessibilityLabel="Save"
             >
               {saving ? (
-                <ActivityIndicator size="small" color={colors.accent} />
+                <ActivityIndicator size="small" color={colors.accentStrong} />
               ) : dirty ? (
-                <Check size={22} color={colors.accent} strokeWidth={2.4} />
+                <Check size={22} color={colors.accentStrong} strokeWidth={2.4} />
               ) : (
                 <Circle size={18} color={colors.faint} strokeWidth={2} />
               )}
