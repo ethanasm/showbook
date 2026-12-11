@@ -27,7 +27,8 @@ test.describe('Discover Following panel: highlight on add', () => {
     await input.fill('Irving');
 
     const result = page
-      .locator('.discover-modal__result', { hasText: 'Irving Plaza' })
+      .getByRole('dialog', { name: 'Follow a venue' })
+      .getByRole('button', { name: /Irving Plaza/ })
       .first();
     await expect(result).toBeVisible({ timeout: 5000 });
     await result.click();

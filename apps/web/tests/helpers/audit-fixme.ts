@@ -15,15 +15,7 @@ export interface FixmeEntry {
   os?: NodeJS.Platform;
 }
 
-const NO_H1 = '<main> has no <h1> at any width';
-
-export const AUDIT_FIXMES: FixmeEntry[] = [
-  { route: 'venues', task: 'Task 2.7 (W15)', why: NO_H1 },
-  { route: 'venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },
-  { route: 'no-city-venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },
-  { route: 'artists', task: 'Task 2.7 (W16)', why: NO_H1 },
-  { route: 'artist-detail', task: 'Task 2.7 (W16)', why: NO_H1 },
-];
+export const AUDIT_FIXMES: FixmeEntry[] = [];
 export const SWEEP_FIXMES: FixmeEntry[] = [];
 export const STICKY_FIXMES: FixmeEntry[] = [];
 

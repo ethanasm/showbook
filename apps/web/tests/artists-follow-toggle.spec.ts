@@ -7,7 +7,7 @@ import { loginAndSeedAsWorker } from './helpers/auth';
 // artist detail page instead of toggling follow state.
 
 test.describe('/artists — inline follow toggle', () => {
-  test('clicking the eye toggle flips follow state without navigating', async ({ page }) => {
+  test('clicking the Follow pill flips follow state without navigating', async ({ page }) => {
     await loginAndSeedAsWorker(page);
     await page.goto('/artists');
 
@@ -16,16 +16,21 @@ test.describe('/artists — inline follow toggle', () => {
     const toggle = page.locator('[data-testid^="artist-follow-toggle-"]').first();
     await expect(toggle).toBeVisible();
 
-    const startingPressed = await toggle.getAttribute('aria-pressed');
+    // The visible label is the state: "Follow" or "Following". The
+    // accessible name adds the artist ("Follow Radiohead").
+    const startingLabel = (await toggle.textContent())?.startsWith('Following')
+      ? 'Following'
+      : 'Follow';
+    const flippedLabel = startingLabel === 'Following' ? 'Follow' : 'Following';
 
     await toggle.click();
 
     // URL stays on /artists (no navigation to /artists/<id>).
     await expect(page).toHaveURL(/\/artists(?:\?.*)?$/);
 
-    // aria-pressed flips. The tRPC mutation is async; wait for the
+    // The label flips. The tRPC mutation is async; wait for the
     // re-render to land.
-    await expect(toggle).not.toHaveAttribute('aria-pressed', startingPressed ?? '');
+    await expect(toggle).toHaveText(new RegExp(`^${flippedLabel}\\b`));
 
     // Restore the original state so this test doesn't leak follow rows
     // into the shared worker user — other specs (e.g.
@@ -33,6 +38,6 @@ test.describe('/artists — inline follow toggle', () => {
     // follows. The `/api/test/seed` endpoint does not reset follow
     // rows, so the cleanup has to happen client-side.
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', startingPressed ?? '');
+    await expect(toggle).toHaveText(new RegExp(`^${startingLabel}\\b`));
   });
 });

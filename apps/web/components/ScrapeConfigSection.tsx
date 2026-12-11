@@ -3,14 +3,15 @@
 import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/design-system/Button";
+import { Card } from "@/components/design-system/Card";
 import { Field, FieldInput } from "@/components/design-system/Field";
-import { SettingsCard } from "@/components/PreferencesPrimitives";
-import "@/components/preferences/settings.css";
+import { Modal } from "@/components/design-system/Modal";
+import "@/components/catalog/catalog.css";
 
-function formatRelative(d: Date | null | string): string {
+export function formatRelative(d: Date | null | string, now = Date.now()): string {
   if (!d) return "never";
   const date = typeof d === "string" ? new Date(d) : d;
-  const ms = Date.now() - date.getTime();
+  const ms = now - date.getTime();
   if (ms < 60_000) return "just now";
   const mins = Math.round(ms / 60_000);
   if (mins < 60) return `${mins} min${mins === 1 ? "" : "s"} ago`;
@@ -20,19 +21,27 @@ function formatRelative(d: Date | null | string): string {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
+const FREQUENCIES: Array<[days: number, label: string]> = [
+  [1, "Day"],
+  [7, "Week"],
+  [14, "2 weeks"],
+  [30, "Month"],
+];
+
+function frequencyText(days: number): string {
+  return `every ${days} day${days === 1 ? "" : "s"}`;
+}
+
 interface ScrapeConfigSectionProps {
   venueId: string;
   venueName: string;
 }
 
 /**
- * Venue scrape config, for venues that aren't on Ticketmaster: the URL of
- * the venue's upcoming-events page and how often to fetch it.
+ * Venue detail side card for venues Ticketmaster does not cover: the
+ * calendar page to scrape, how often, and the last run.
  */
-export function ScrapeConfigSection({
-  venueId,
-  venueName,
-}: ScrapeConfigSectionProps) {
+export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionProps) {
   const utils = trpc.useUtils();
   const statusQuery = trpc.venues.scrapeStatus.useQuery(
     { venueId },
@@ -42,6 +51,7 @@ export function ScrapeConfigSection({
   const [url, setUrl] = useState("");
   const [frequency, setFrequency] = useState<number>(7);
   const [editing, setEditing] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
     if (statusQuery.data?.config) {
@@ -50,10 +60,22 @@ export function ScrapeConfigSection({
     }
   }, [statusQuery.data]);
 
+  // Cancel puts the saved values back and clears the last save error.
+  function cancelEdit() {
+    const saved = statusQuery.data?.config;
+    if (saved) {
+      setUrl(saved.url);
+      setFrequency(saved.frequencyDays);
+    }
+    saveMutation.reset();
+    setEditing(false);
+  }
+
   const saveMutation = trpc.venues.saveScrapeConfig.useMutation({
     onSuccess: () => {
       utils.venues.scrapeStatus.invalidate({ venueId });
       setEditing(false);
+      setConfirmRemove(false);
     },
   });
 
@@ -62,61 +84,45 @@ export function ScrapeConfigSection({
   const hasConfig = !!config;
   const showForm = editing || !hasConfig;
 
+  const lastRunText = lastRun
+    ? `Last scrape ${formatRelative(lastRun.completedAt ?? lastRun.startedAt)}: ${
+        lastRun.status === "success"
+          ? `${lastRun.eventsCreated} new events, ${lastRun.eventsFound} found`
+          : lastRun.status === "error"
+            ? `failed, ${lastRun.errorMessage ?? "unknown error"}`
+            : "still running"
+      }`
+    : "No scrape has run yet. The next weekly run will pick this up.";
+
   return (
-    <SettingsCard
-      title="Scrape config"
-      sub="for venues that aren't on Ticketmaster"
-    >
+    <Card className="cat-card" data-testid="scrape-config">
+      <h2 className="cat-card__title">Scrape config</h2>
+      <p className="cat-card__text">
+        This venue has no Ticketmaster ID, so its upcoming shows come from its own
+        calendar page.
+      </p>
       {!showForm && config ? (
         <>
-          <SettingRowStatic label="URL">
-            <a
-              href={config.url}
-              target="_blank"
-              rel="noreferrer"
-              className="set-row__value set-row__value--link"
-            >
+          <div className="cat-card__row-text">
+            <span className="cat-card__row-label">Calendar page</span>
+            <a href={config.url} target="_blank" rel="noreferrer">
               {config.url}
             </a>
-          </SettingRowStatic>
-          <SettingRowStatic label="Frequency">
-            <span className="set-row__value">
-              every {config.frequencyDays} day
-              {config.frequencyDays === 1 ? "" : "s"}
-            </span>
-          </SettingRowStatic>
-          <p className="set-note">
-            {lastRun ? (
-              <>
-                Last scrape:{" "}
-                {formatRelative(lastRun.completedAt ?? lastRun.startedAt)}{" "}
-                {lastRun.status === "success"
-                  ? `— ${lastRun.eventsCreated} new events (${lastRun.eventsFound} found)`
-                  : lastRun.status === "error"
-                    ? `— failed: ${lastRun.errorMessage ?? "unknown error"}`
-                    : "— still running"}
-              </>
-            ) : (
-              <>No scrape has run yet — the next weekly run will pick this up.</>
-            )}
-          </p>
-          <div className="set-actions">
+          </div>
+          <div className="cat-card__row-text">
+            <span className="cat-card__row-label">Check</span>
+            {frequencyText(config.frequencyDays)}
+          </div>
+          <p className="cat-card__text">{lastRunText}</p>
+          <div className="cat-card__actions">
             <Button variant="soft" size="sm" onClick={() => setEditing(true)}>
               Edit
             </Button>
             <Button
               variant="danger"
               size="sm"
-              onClick={() => {
-                if (
-                  confirm(
-                    `Stop scraping ${venueName}? You can re-add the URL anytime.`,
-                  )
-                ) {
-                  saveMutation.mutate({ venueId, config: null });
-                }
-              }}
               disabled={saveMutation.isPending}
+              onClick={() => setConfirmRemove(true)}
             >
               Remove
             </Button>
@@ -124,7 +130,6 @@ export function ScrapeConfigSection({
         </>
       ) : (
         <form
-          className="set-form"
           onSubmit={(e) => {
             e.preventDefault();
             if (!url.trim()) return;
@@ -133,79 +138,74 @@ export function ScrapeConfigSection({
               config: { url: url.trim(), frequencyDays: frequency },
             });
           }}
+          className="cat-card"
         >
-          <p className="set-note">
-            Paste the URL of {venueName}&apos;s upcoming-events page.
-            We&apos;ll fetch the page weekly and use AI to extract upcoming
-            shows.
-          </p>
-          <div className="set-form-row">
-            <div className="set-fld--grow">
-              <Field label="Events page URL">
-                <FieldInput
-                  type="url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://example.com/upcoming"
-                  required
-                />
-              </Field>
+          <Field
+            label="Calendar page"
+            hint={`The URL of ${venueName}'s upcoming-events page. We fetch it on a schedule and use AI to pull out upcoming shows.`}
+            error={saveMutation.error?.message}
+          >
+            <FieldInput
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://example.com/upcoming"
+              required
+            />
+          </Field>
+          <div className="dbk-fld">
+            <span id={`scrape-freq-${venueId}`}>Check every</span>
+            <div
+              className="cat-seg"
+              role="group"
+              aria-labelledby={`scrape-freq-${venueId}`}
+            >
+              {FREQUENCIES.map(([days, label]) => (
+                <button
+                  key={days}
+                  type="button"
+                  aria-pressed={frequency === days}
+                  onClick={() => setFrequency(days)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <Field label="Check every">
-              <SelectInput
-                value={frequency}
-                onChange={(e) => setFrequency(Number(e.target.value))}
-              >
-                <option value={1}>day</option>
-                <option value={7}>week</option>
-                <option value={14}>2 weeks</option>
-                <option value={30}>month</option>
-              </SelectInput>
-            </Field>
           </div>
-          <div className="set-actions">
+          {hasConfig && <p className="cat-card__text">{lastRunText}</p>}
+          <div className="cat-card__actions">
             <Button
               type="submit"
-              variant="ink"
               size="sm"
               disabled={saveMutation.isPending || !url.trim()}
             >
               {saveMutation.isPending ? "Saving…" : "Save"}
             </Button>
             {hasConfig && (
-              <Button variant="soft" size="sm" onClick={() => setEditing(false)}>
+              <Button variant="soft" size="sm" onClick={cancelEdit}>
                 Cancel
               </Button>
             )}
           </div>
-          {saveMutation.error && (
-            <p className="set-error">{saveMutation.error.message}</p>
-          )}
         </form>
       )}
-    </SettingsCard>
+      {confirmRemove && (
+        <Modal title={`Stop scraping ${venueName}?`} onClose={() => setConfirmRemove(false)}>
+          <p className="cat-card__text">You can add the calendar page again anytime.</p>
+          <div className="cat-card__actions">
+            <Button
+              variant="danger"
+              disabled={saveMutation.isPending}
+              onClick={() => saveMutation.mutate({ venueId, config: null })}
+            >
+              Stop scraping
+            </Button>
+            <Button variant="soft" onClick={() => setConfirmRemove(false)}>
+              Cancel
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </Card>
   );
-}
-
-function SettingRowStatic({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="set-row set-row--kv">
-      <span className="set-row__label">{label}</span>
-      <div className="set-row__control">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function SelectInput(
-  props: React.SelectHTMLAttributes<HTMLSelectElement>,
-) {
-  return <select className="dbk-in" {...props} />;
 }
