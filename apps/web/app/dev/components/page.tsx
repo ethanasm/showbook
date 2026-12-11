@@ -185,6 +185,8 @@ function Gallery() {
       <Section title="ShowRow">
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <ShowRow
+            lean
+            hideChevron
             show={{
               kind: "concert",
               state: "past",
@@ -197,6 +199,8 @@ function Gallery() {
             }}
           />
           <ShowRow
+            lean
+            hideChevron
             menu={menuItems}
             show={{
               kind: "theatre",
