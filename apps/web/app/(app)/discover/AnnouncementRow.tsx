@@ -15,22 +15,32 @@ import {
 import { FEED_REASON_LABELS, effectiveShowDate, type FeedReason } from "./feed";
 import { WatchButton } from "./WatchButton";
 
-/** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside `today`'s year. */
-function shortDate(value: string, today: string): string {
-  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value;
+/** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside
+ *  `today`'s year. Formatted in UTC, the same calendar day `dayKey` uses, so
+ *  the server render and the browser agree whatever their timezones. */
+function shortDate(raw: string | Date, today: string): string {
+  const value = isoString(raw);
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const sameYear = String(d.getFullYear()) === today.slice(0, 4);
+  const sameYear = String(d.getUTCFullYear()) === today.slice(0, 4);
   return d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+    timeZone: "UTC",
     ...(sameYear ? {} : { year: "numeric" }),
   });
 }
 
 /** Calendar-day key of an on-sale timestamp, for "before / after today". */
-function dayKey(value: string): string {
-  return value.slice(0, 10);
+function dayKey(value: string | Date): string {
+  return isoString(value).slice(0, 10);
+}
+
+/** tRPC's transformer can hand timestamps over as Date objects (the server
+ *  render does), although the type says string. */
+function isoString(value: string | Date): string {
+  return typeof value === "string" ? value : value.toISOString();
 }
 
 /**
@@ -88,8 +98,10 @@ function downloadCalendar(announcementId: string) {
  * Layout comes from container queries on `.discover-list`: five columns
  * (date, show, venue, on sale, Watch) at 900 and up, two text lines beside
  * the date tile below that. `stretchTitle` (compact and medium windows)
- * turns the headliner link into a whole-row target and drops the inline
- * venue link, so every touch target is 44px; the venue stays in the menu.
+ * turns the headliner's artist link into a whole-row target and drops the
+ * inline venue link, so every touch target is 44px; the venue stays in the
+ * menu. A row with no artist page keeps its venue link, so the row still
+ * has something to focus (focus is what opens its menu from the keyboard).
  *
  * `reasons` arrive in display order (venue, artist, region). The row shows
  * the first; the full list is in its tooltip when there is more than one.
@@ -195,7 +207,7 @@ export function AnnouncementRow({
 
         <div className="discover-row__venue-cell">
           <div className="discover-row__venue-name">
-            {stretchTitle ? (
+            {stretchTitle && a.headlinerPerformerId ? (
               <span>{a.venue.name}</span>
             ) : (
               <Link href={`/venues/${a.venue.id}`} className="discover-row__venue-link">

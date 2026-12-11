@@ -30,7 +30,10 @@ const state: {
   invalidated: [],
 };
 
-let skipOpts: { onSuccess?: () => void } = {};
+let skipOpts: {
+  onSuccess?: () => void;
+  onError?: (err: Error, variables: { spotifyArtistId: string }) => void;
+} = {};
 let importOpts: { onSuccess?: () => void } = {};
 
 const invalidator = (name: string) => ({ invalidate: async () => { state.invalidated.push(name); } });
@@ -233,5 +236,30 @@ describe('SpotifyFollowRail', () => {
     const { getByLabelText, getByTestId } = render(<Mod.SpotifyFollowRail />);
     assert.equal((getByLabelText('Follow Lucy Dacus') as HTMLButtonElement).disabled, true);
     assert.equal((getByTestId('spotify-follow-rail-follow-all') as HTMLButtonElement).disabled, true);
+  });
+
+  it('brings a hidden card back when the skip fails', () => {
+    const { getByLabelText, getAllByTestId } = render(<Mod.SpotifyFollowRail />);
+    fireEvent.click(getByLabelText('Hide Phoebe Bridgers'));
+    assert.equal(getAllByTestId('spotify-follow-rail-card').length, 1);
+    act(() => skipOpts.onError?.(new Error('boom'), { spotifyArtistId: 'sp1' }));
+    assert.equal(getAllByTestId('spotify-follow-rail-card').length, 2);
+  });
+
+  it('brings the cards back when follow-all fails to import', async () => {
+    state.importFails = true;
+    state.listed = [
+      {
+        spotifyId: 'sp1',
+        name: 'Phoebe Bridgers',
+        imageUrl: null,
+        tmMatch: { tmAttractionId: 'tm1', name: null, musicbrainzId: null },
+      },
+    ];
+    const { getByTestId, getAllByTestId } = render(<Mod.SpotifyFollowRail />);
+    await act(async () => {
+      fireEvent.click(getByTestId('spotify-follow-rail-follow-all'));
+    });
+    assert.equal(getAllByTestId('spotify-follow-rail-card').length, 2);
   });
 });

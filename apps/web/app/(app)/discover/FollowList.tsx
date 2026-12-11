@@ -32,7 +32,6 @@ export function FollowList({
   pendingIds,
   unfollowLabel,
   onUnfollow,
-  hidden,
 }: {
   title: string;
   testId: string;
@@ -47,13 +46,11 @@ export function FollowList({
   pendingIds?: Set<string>;
   unfollowLabel: string;
   onUnfollow: (id: string) => void;
-  hidden?: boolean;
 }) {
   return (
     <section
       className="discover-rail"
       data-testid={testId}
-      hidden={hidden}
       aria-label={title}
     >
       <div className="discover-rail__follow">{addControl}</div>

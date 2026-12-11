@@ -127,3 +127,8 @@
   max-width: 420px;
   text-align: left;
 }
+
+/* Wraps the collapsed trigger so focus can return to it; adds no box. */
+.fas-trigger {
+  display: contents;
+}

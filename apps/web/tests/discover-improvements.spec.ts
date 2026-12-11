@@ -52,7 +52,7 @@ test.describe('Discover one feed', () => {
     // Mitski plays Irving Plaza: not followed, inside the New York region.
     await expect(rows.filter({ hasText: 'Mitski' })).toContainText('Near you');
     // The venue is on the row now that per-venue sections are gone. Below
-    // 900px the whole row links to the show, so the venue link lives in the
+    // 900px the whole row links to the artist page, so the venue link lives in the
     // row menu ("Go to venue", covered by discover-layout.spec.ts).
     const venueCell = rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue-cell');
     if ((page.viewportSize()?.width ?? 1440) >= 900) {

@@ -7,6 +7,7 @@ type Artist = { id: string; name: string; imageUrl: string | null; mbid: string 
 const state: {
   results: Artist[] | undefined;
   isLoading: boolean;
+  isError: boolean;
   isPending: boolean;
   lastQuery: { keyword: string; enabled: boolean } | null;
   mutated: unknown[];
@@ -14,6 +15,7 @@ const state: {
 } = {
   results: [],
   isLoading: false,
+  isError: false,
   isPending: false,
   lastQuery: null,
   mutated: [],
@@ -42,7 +44,7 @@ mock.module('@/lib/trpc', {
         searchArtists: {
           useQuery: (input: { keyword: string }, opts: { enabled: boolean }) => {
             state.lastQuery = { keyword: input.keyword, enabled: opts.enabled };
-            return { data: state.results, isLoading: state.isLoading };
+            return { data: state.results, isLoading: state.isLoading, isError: state.isError };
           },
         },
       },
@@ -70,6 +72,7 @@ beforeEach(() => {
   cleanup();
   state.results = [];
   state.isLoading = false;
+  state.isError = false;
   state.isPending = false;
   state.lastQuery = null;
   state.mutated = [];
@@ -185,5 +188,55 @@ describe('FollowArtistSearch', () => {
     const { getByLabelText, getByRole } = render(<Mod.FollowArtistSearch defaultOpen variant="cta" />);
     fireEvent.click(getByLabelText('Cancel artist search'));
     assert.ok(getByRole('button', { name: 'Follow an Artist' }));
+  });
+
+  it('hides its own cap hint when the host already shows the limit', () => {
+    const { queryByText } = render(
+      <Mod.FollowArtistSearch atCap capHint="Maximum 50 artists" showCapHint={false} />,
+    );
+    assert.equal(queryByText('Maximum 50 artists'), null);
+  });
+
+  it('says the search failed instead of "No artists found"', () => {
+    state.isError = true;
+    state.results = undefined;
+    const { getByLabelText, getByText, queryByText } = render(<Mod.FollowArtistSearch defaultOpen />);
+    fireEvent.change(getByLabelText('Search artists to follow'), { target: { value: 'bon' } });
+    assert.ok(getByText('Search failed. Try again.'));
+    assert.equal(queryByText('No artists found'), null);
+  });
+
+  it('returns focus to the trigger on Escape, Cancel and a successful follow', () => {
+    const { getByLabelText, getByRole, getByText } = render(<Mod.FollowArtistSearch />);
+    const trigger = () => getByRole('button', { name: 'Follow another artist' });
+
+    fireEvent.click(trigger());
+    fireEvent.keyDown(getByLabelText('Search artists to follow'), { key: 'Escape' });
+    assert.equal(document.activeElement, trigger());
+
+    fireEvent.click(trigger());
+    fireEvent.click(getByLabelText('Cancel artist search'));
+    assert.equal(document.activeElement, trigger());
+
+    state.results = [{ id: 'tm1', name: 'Bon Iver', imageUrl: null, mbid: null }];
+    fireEvent.click(trigger());
+    fireEvent.change(getByLabelText('Search artists to follow'), { target: { value: 'bon' } });
+    fireEvent.click(getByText('Bon Iver'));
+    act(() => lastOptions.onSuccess?.({ performerId: 'p1' }));
+    assert.equal(document.activeElement, trigger());
+  });
+
+  it('closes on Escape from any control in the search, not just the field', () => {
+    let reachedWindow = 0;
+    const onKey = () => { reachedWindow += 1; };
+    window.addEventListener('keydown', onKey);
+    try {
+      const { getByLabelText, getByRole } = render(<Mod.FollowArtistSearch defaultOpen />);
+      fireEvent.keyDown(getByLabelText('Cancel artist search'), { key: 'Escape' });
+      assert.ok(getByRole('button', { name: 'Follow another artist' }));
+      assert.equal(reachedWindow, 0);
+    } finally {
+      window.removeEventListener('keydown', onKey);
+    }
   });
 });

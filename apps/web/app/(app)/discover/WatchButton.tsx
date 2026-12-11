@@ -11,8 +11,8 @@ import { Button } from "@/components/design-system/Button";
  * button a Discover row keeps. Owns its mutations + nav-count
  * invalidation; the parent controls the "is this row currently watched"
  * boolean and is notified on each optimistic toggle so the list stays in
- * sync. Under 600 wide the label is visually hidden (the button becomes a
- * 44px round icon button) but stays the accessible name.
+ * sync. The label stays visible at every width: rows have no bare icon
+ * buttons.
  */
 export function WatchButton({
   announcementId,

@@ -18,6 +18,9 @@ interface FollowArtistSearchProps {
    *  disabled and `capHint` is shown, mirroring the region rail. */
   atCap?: boolean;
   capHint?: string;
+  /** Show `capHint` under the trigger at the cap. Off where the host
+   *  already shows the same limit (the Following panel's list hint). */
+  showCapHint?: boolean;
 }
 
 export function FollowArtistSearch({
@@ -26,10 +29,22 @@ export function FollowArtistSearch({
   onFollowed,
   atCap = false,
   capHint,
+  showCapHint = true,
 }: FollowArtistSearchProps) {
   const [open, setOpen] = useState(defaultOpen && !atCap);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLSpanElement>(null);
+  // Closing unmounts the focused field, so focus goes back to the trigger
+  // instead of dropping to <body> (which would let Tab and Escape escape
+  // the panel or sheet around it).
+  const restoreFocus = useRef(false);
+
+  function close() {
+    restoreFocus.current = true;
+    setOpen(false);
+    setQuery("");
+  }
   const utils = trpc.useUtils();
   const debounced = useDebouncedValue(query.length >= 2 ? query : "", 350);
 
@@ -44,19 +59,24 @@ export function FollowArtistSearch({
       utils.performers.followed.invalidate();
       utils.performers.list.invalidate();
       utils.discover.ingestStatus.invalidate();
-      setOpen(false);
-      setQuery("");
+      close();
       onFollowed?.(data.performerId);
     },
   });
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    if (open) {
+      inputRef.current?.focus();
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      triggerRef.current?.querySelector("button")?.focus();
+    }
   }, [open]);
 
   if (!open) {
     if (variant === "cta") {
       return (
+        <span ref={triggerRef} className="fas-trigger">
         <Button
           variant="ink"
           icon={<Plus aria-hidden="true" />}
@@ -66,10 +86,11 @@ export function FollowArtistSearch({
         >
           Follow an Artist
         </Button>
+        </span>
       );
     }
     return (
-      <>
+      <span ref={triggerRef} className="fas-trigger">
         <Button
           variant="soft"
           className="discover-rail__follow-link"
@@ -80,17 +101,27 @@ export function FollowArtistSearch({
         >
           Follow another artist
         </Button>
-        {atCap && capHint && (
-          <div className="discover-rail__follow-hint">{capHint}</div>
+        {atCap && capHint && showCapHint && (
+          <span className="discover-rail__follow-hint">{capHint}</span>
         )}
-      </>
+      </span>
     );
   }
 
   const searching = debounced.length >= 2;
 
   return (
-    <div className={`fas fas--${variant}`}>
+    <div
+      className={`fas fas--${variant}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          // Close the search, not the panel around it, from anywhere in it.
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+          close();
+        }
+      }}
+    >
       <div className="fas__field">
         <Search className="fas__icon" aria-hidden="true" />
         <input
@@ -98,15 +129,6 @@ export function FollowArtistSearch({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              // Close the search, not the panel around it.
-              e.stopPropagation();
-              e.nativeEvent.stopImmediatePropagation();
-              setOpen(false);
-              setQuery("");
-            }
-          }}
           placeholder="Search artists..."
           aria-label="Search artists to follow"
           className="fas__input"
@@ -115,10 +137,7 @@ export function FollowArtistSearch({
           type="button"
           className="fas__cancel"
           aria-label="Cancel artist search"
-          onClick={() => {
-            setOpen(false);
-            setQuery("");
-          }}
+          onClick={close}
         >
           <X aria-hidden="true" />
         </button>
@@ -145,7 +164,10 @@ export function FollowArtistSearch({
               <span className="fas__result-action">Follow</span>
             </button>
           ))}
-          {!results.isLoading && (results.data?.length ?? 0) === 0 && (
+          {results.isError && (
+            <div className="fas__note">Search failed. Try again.</div>
+          )}
+          {!results.isLoading && !results.isError && (results.data?.length ?? 0) === 0 && (
             <div className="fas__note">No artists found</div>
           )}
         </div>

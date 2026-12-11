@@ -33,7 +33,11 @@ import {
 } from "./feed";
 import { IngestStatusPoller } from "./IngestStatusPoller";
 import { AnnouncementRow } from "./AnnouncementRow";
-import { FollowingPanel, type FollowingPresentation } from "./FollowingPanel";
+import {
+  FollowingPanel,
+  type FollowingPresentation,
+  type FollowingSection,
+} from "./FollowingPanel";
 import { DayStrip, addDays } from "./DayStrip";
 import "./discover.css";
 
@@ -132,6 +136,7 @@ export default function DiscoverView({ today }: { today: string }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [sort, setSort] = useState<DiscoverSortConfig>(DISCOVER_DEFAULT_SORT);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelSection, setPanelSection] = useState<FollowingSection>("venues");
   const [spotifyModalOpen, setSpotifyModalOpen] = useState(false);
   const [pendingIngest, setPendingIngest] = useState<{
     venueIds: Set<string>;
@@ -382,24 +387,6 @@ export default function DiscoverView({ today }: { today: string }) {
     },
     [sort],
   );
-  useEffect(() => {
-    if (!pendingJump || !daySections || sort.dir !== "asc") return;
-    setPendingJump(null);
-    const target = daySections.find((s) => s.date >= pendingJump);
-    if (!target) {
-      setJumpMessage(`Nothing on or after ${formatDayHeading(pendingJump, today)}.`);
-      return;
-    }
-    setJumpMessage(
-      target.date === pendingJump
-        ? null
-        : `Nothing on ${formatDayHeading(pendingJump, today)}. Showing the next day with shows.`,
-    );
-    const heading = document.getElementById(`discover-day-${target.date}`);
-    heading?.scrollIntoView({ block: "start" });
-    heading?.focus({ preventScroll: true });
-  }, [pendingJump, daySections, sort.dir, today]);
-
   // Reset the feed scroll position whenever the visible list changes
   // wholesale (filter chip or search query). The page-level scroll
   // container (.app-shell__content) scrolls the feed.
@@ -415,6 +402,7 @@ export default function DiscoverView({ today }: { today: string }) {
       }
     }
     setJumpMessage(null);
+    setSelectedDay(null);
   }, [filter, searchQuery]);
 
   const followedVenueCount = followedVenuesList.data?.length ?? 0;
@@ -427,6 +415,40 @@ export default function DiscoverView({ today }: { today: string }) {
     followedArtistsFeed.isLoading ||
     nearbyFeed.isLoading ||
     digestFeed.isLoading;
+  const feedError =
+    followedFeed.isError ||
+    followedArtistsFeed.isError ||
+    nearbyFeed.isError ||
+    digestFeed.isError;
+
+  // Runs once the feed has loaded and the sections exist. The messages say
+  // "in this list" because a filter or search can hide shows on that day.
+  useEffect(() => {
+    if (!pendingJump || isLoading || !daySections || sort.dir !== "asc") return;
+    setPendingJump(null);
+    const target = daySections.find((s) => s.date >= pendingJump);
+    if (!target) {
+      setJumpMessage(`Nothing in this list on or after ${formatDayHeading(pendingJump, today)}.`);
+      return;
+    }
+    setJumpMessage(
+      target.date === pendingJump
+        ? null
+        : `Nothing in this list on ${formatDayHeading(pendingJump, today)}. Showing the next day with shows.`,
+    );
+    const heading = document.getElementById(`discover-day-${target.date}`);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
+  }, [pendingJump, isLoading, daySections, sort.dir, today]);
+
+  // A day choice belongs to the list it was made in: a new sort, filter or
+  // search clears the pressed day and its message.
+  useEffect(() => {
+    if (sort.field !== "showDate" || sort.dir !== "asc") {
+      setSelectedDay(null);
+      setJumpMessage(null);
+    }
+  }, [sort]);
 
   // Refresh button stays "in progress" while either the mutation is
   // round-tripping or the ingest poller still sees pending jobs.
@@ -453,8 +475,14 @@ export default function DiscoverView({ today }: { today: string }) {
         action: null,
       };
     }
-    const openPanelButton = (label: string) => (
-      <Button variant="ink" onClick={() => setPanelOpen(true)}>
+    const openPanelButton = (label: string, section: FollowingSection = "venues") => (
+      <Button
+        variant="ink"
+        onClick={() => {
+          setPanelSection(section);
+          setPanelOpen(true);
+        }}
+      >
         {label}
       </Button>
     );
@@ -520,7 +548,7 @@ export default function DiscoverView({ today }: { today: string }) {
           ? {
               title: "Set your radius",
               body: "Follow a region to see shows at every venue near you.",
-              action: openPanelButton("Follow a region"),
+              action: openPanelButton("Follow a region", "regions"),
             }
           : {
               title: "Nothing near you yet",
@@ -562,6 +590,17 @@ export default function DiscoverView({ today }: { today: string }) {
             </span>
           </div>
         ))}
+      </div>
+    );
+  } else if (visibleItems.length === 0 && feedError) {
+    body = (
+      <div className="discover-empty">
+        <EmptyState
+          kind="discover"
+          title="Couldn't load shows"
+          body="Something went wrong loading Discover. Try Refresh, or reload the page."
+          action={null}
+        />
       </div>
     );
   } else if (visibleItems.length === 0) {
@@ -686,11 +725,10 @@ export default function DiscoverView({ today }: { today: string }) {
           )}
 
           <DayStrip today={today} selected={selectedDay} onJump={jumpToDay} />
-          {jumpMessage && (
-            <p role="status" className="discover-status">
-              {jumpMessage}
-            </p>
-          )}
+          {/* Always mounted, so screen readers announce a new message. */}
+          <p role="status" className={jumpMessage ? "discover-status" : "sr-only"}>
+            {jumpMessage}
+          </p>
 
           <div className="discover-controls">
             <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
@@ -771,6 +809,8 @@ export default function DiscoverView({ today }: { today: string }) {
         <FollowingPanel
           open={panelOpen}
           presentation={presentation}
+          section={panelSection}
+          onSectionChange={setPanelSection}
           onClose={closePanel}
           followedVenues={followedVenuesList.data ?? []}
           followedArtists={followedArtistsList.data ?? []}
@@ -782,7 +822,11 @@ export default function DiscoverView({ today }: { today: string }) {
           pendingVenueIds={pendingIngest.venueIds}
           pendingPerformerIds={pendingIngest.performerIds}
           pendingRegionIds={pendingIngest.regionIds}
-          onImportSpotify={() => setSpotifyModalOpen(true)}
+          onImportSpotify={() => {
+            // Close the panel first so the import dialog owns Escape and focus.
+            setPanelOpen(false);
+            setSpotifyModalOpen(true);
+          }}
           onFollowChanged={handleFollowChanged}
         />
       </div>

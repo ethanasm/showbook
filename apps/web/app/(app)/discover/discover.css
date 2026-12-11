@@ -249,6 +249,20 @@ button.discover-day:hover {
   padding: 0;
 }
 
+/* No showPicker: the input itself stands in for the button. */
+.discover-day__picker--typing {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  min-height: 64px;
+  padding: 0 12px;
+  border-radius: inherit;
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+}
+
 /* ── Filters, search, sort ── */
 
 .discover-controls {
@@ -1009,6 +1023,12 @@ button.discover-day:hover {
 @media (max-width: 899px) {
   .discover-panel__seg-option,
   .discover-rail__unfollow.dbk-btn--sm {
+    min-height: 44px;
+  }
+  /* The name links in the panel's lists: a 44px target, text centred. */
+  .discover-rail__item-link {
+    display: inline-flex;
+    align-items: center;
     min-height: 44px;
   }
 }

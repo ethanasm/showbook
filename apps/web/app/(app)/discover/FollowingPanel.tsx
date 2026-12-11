@@ -16,7 +16,8 @@ import { computeAnnouncementGroupKeys } from "./grouping";
 import type { Announcement } from "./types";
 
 type Region = { id: string; cityName: string; radiusMiles: number };
-type Section = "venues" | "artists" | "regions";
+export type FollowingSection = "venues" | "artists" | "regions";
+type Section = FollowingSection;
 
 /**
  * How the panel presents, by width class:
@@ -42,11 +43,15 @@ function limitHint(kind: Section, count: number) {
  * The "Following" panel: everything the Discover feed is built from, and
  * the controls to change it (follow / unfollow venues, artists and
  * regions, with counts against the per-user limits). A segmented control
- * switches between the three lists.
+ * switches between the three lists. Only the chosen list is rendered, so
+ * the Tab traps never land on a control in a hidden one. The page owns the
+ * chosen list, so an empty-state "Follow a region" can open on Regions.
  */
 export function FollowingPanel({
   open,
   presentation,
+  section,
+  onSectionChange,
   onClose,
   followedVenues,
   followedArtists,
@@ -63,6 +68,8 @@ export function FollowingPanel({
 }: {
   open: boolean;
   presentation: FollowingPresentation;
+  section: FollowingSection;
+  onSectionChange: (section: FollowingSection) => void;
   onClose: () => void;
   followedVenues: { id: string; name: string; city: string }[];
   followedArtists: { id: string; name: string }[];
@@ -75,12 +82,13 @@ export function FollowingPanel({
   pendingVenueIds: Set<string>;
   pendingPerformerIds: Set<string>;
   pendingRegionIds: Set<string>;
+  /** Opens the Spotify import. The page closes the panel first, so the
+   *  import dialog owns Escape and focus on its own. */
   onImportSpotify: () => void;
   /** A follow landed — the page re-polls ingest status. */
   onFollowChanged: () => void;
 }) {
   const utils = trpc.useUtils();
-  const [section, setSection] = useState<Section>("venues");
   const [venueModalOpen, setVenueModalOpen] = useState(false);
   const [regionModalOpen, setRegionModalOpen] = useState(false);
   // The item the user just followed, highlighted in its list.
@@ -185,7 +193,7 @@ export function FollowingPanel({
             type="button"
             className={`discover-panel__seg-option${section === key ? " discover-panel__seg-option--on" : ""}`}
             aria-pressed={section === key}
-            onClick={() => setSection(key)}
+            onClick={() => onSectionChange(key)}
           >
             {SECTION_LABELS[key]}
             <span className="discover-panel__seg-count">{counts[key]}</span>
@@ -193,87 +201,91 @@ export function FollowingPanel({
         ))}
       </div>
 
-      <FollowList
-        title="Venues"
-        testId="following-venues"
-        hidden={section !== "venues"}
-        limitHint={limitHint("venues", venueCount)}
-        addControl={
-          <Button
-            variant="soft"
-            className="discover-rail__follow-link"
-            icon={<Plus aria-hidden="true" />}
-            onClick={() => setVenueModalOpen(true)}
-            disabled={!canAddEntity("venues", venueCount)}
-          >
-            Follow another venue
-          </Button>
-        }
-        items={venueList}
-        emptyText="Follow a venue to see everything it announces."
-        highlightedId={highlightedId}
-        pendingIds={pendingVenueIds}
-        unfollowLabel="Unfollow"
-        onUnfollow={(venueId) => unfollowVenue.mutate({ venueId })}
-      />
-
-      <FollowList
-        title="Artists"
-        testId="following-artists"
-        hidden={section !== "artists"}
-        limitHint={limitHint("artists", artistCount)}
-        addControl={
-          <div className="discover-rail__follow-row">
-            <FollowArtistSearch
-              variant="rail"
-              atCap={!canAddEntity("artists", artistCount)}
-              capHint={limitHint("artists", artistCount)}
-              onFollowed={(performerId) => {
-                setHighlightedId(performerId);
-                onFollowChanged();
-              }}
-            />
+      {section === "venues" && (
+        <FollowList
+          title="Venues"
+          testId="following-venues"
+          limitHint={limitHint("venues", venueCount)}
+          addControl={
             <Button
               variant="soft"
               className="discover-rail__follow-link"
-              icon={<Music aria-hidden="true" />}
-              onClick={onImportSpotify}
+              icon={<Plus aria-hidden="true" />}
+              onClick={() => setVenueModalOpen(true)}
+              disabled={!canAddEntity("venues", venueCount)}
             >
-              Import from Spotify
+              Follow another venue
             </Button>
-          </div>
-        }
-        items={artistList}
-        emptyText="Follow an artist to see their tour dates, wherever they play."
-        highlightedId={highlightedId}
-        pendingIds={pendingPerformerIds}
-        unfollowLabel="Unfollow"
-        onUnfollow={(performerId) => unfollowArtist.mutate({ performerId })}
-      />
+          }
+          items={venueList}
+          emptyText="Follow a venue to see everything it announces."
+          highlightedId={highlightedId}
+          pendingIds={pendingVenueIds}
+          unfollowLabel="Unfollow"
+          onUnfollow={(venueId) => unfollowVenue.mutate({ venueId })}
+        />
+      )}
 
-      <FollowList
-        title="Regions"
-        testId="following-regions"
-        hidden={section !== "regions"}
-        limitHint={limitHint("regions", totalRegionCount)}
-        addControl={
-          <Button
-            variant="soft"
-            className="discover-rail__follow-link"
-            icon={<Plus aria-hidden="true" />}
-            onClick={() => setRegionModalOpen(true)}
-            disabled={!canAddEntity("regions", totalRegionCount)}
-          >
-            Follow another region
-          </Button>
-        }
-        items={regionList}
-        emptyText="Follow a region to see shows at every venue near you. Regions also power your daily email digest."
-        highlightedId={highlightedId}
-        pendingIds={pendingRegionIds}
-        unfollowLabel="Unfollow region"
-        onUnfollow={(regionId) => removeRegion.mutate({ regionId })}
-      />
+      {section === "artists" && (
+        <FollowList
+          title="Artists"
+          testId="following-artists"
+          limitHint={limitHint("artists", artistCount)}
+          addControl={
+            <div className="discover-rail__follow-row">
+              <FollowArtistSearch
+                variant="rail"
+                atCap={!canAddEntity("artists", artistCount)}
+                capHint={limitHint("artists", artistCount)}
+                showCapHint={false}
+                onFollowed={(performerId) => {
+                  setHighlightedId(performerId);
+                  onFollowChanged();
+                }}
+              />
+              <Button
+                variant="soft"
+                className="discover-rail__follow-link"
+                icon={<Music aria-hidden="true" />}
+                onClick={onImportSpotify}
+              >
+                Import from Spotify
+              </Button>
+            </div>
+          }
+          items={artistList}
+          emptyText="Follow an artist to see their tour dates, wherever they play."
+          highlightedId={highlightedId}
+          pendingIds={pendingPerformerIds}
+          unfollowLabel="Unfollow"
+          onUnfollow={(performerId) => unfollowArtist.mutate({ performerId })}
+        />
+      )}
+
+      {section === "regions" && (
+        <FollowList
+          title="Regions"
+          testId="following-regions"
+          limitHint={limitHint("regions", totalRegionCount)}
+          addControl={
+            <Button
+              variant="soft"
+              className="discover-rail__follow-link"
+              icon={<Plus aria-hidden="true" />}
+              onClick={() => setRegionModalOpen(true)}
+              disabled={!canAddEntity("regions", totalRegionCount)}
+            >
+              Follow another region
+            </Button>
+          }
+          items={regionList}
+          emptyText="Follow a region to see shows at every venue near you. Regions also power your daily email digest."
+          highlightedId={highlightedId}
+          pendingIds={pendingRegionIds}
+          unfollowLabel="Unfollow region"
+          onUnfollow={(regionId) => removeRegion.mutate({ regionId })}
+        />
+      )}
     </div>
   );
 
@@ -304,7 +316,7 @@ export function FollowingPanel({
           onClose={() => setVenueModalOpen(false)}
           onFollowed={(venueId) => {
             setVenueModalOpen(false);
-            setSection("venues");
+            onSectionChange("venues");
             setHighlightedId(venueId);
             utils.venues.followed.invalidate();
             utils.discover.followedFeed.invalidate();
@@ -320,7 +332,7 @@ export function FollowingPanel({
           onClose={() => setRegionModalOpen(false)}
           onAdded={(regionId) => {
             setRegionModalOpen(false);
-            setSection("regions");
+            onSectionChange("regions");
             setHighlightedId(regionId);
             utils.preferences.get.invalidate();
             utils.discover.nearbyFeed.invalidate();

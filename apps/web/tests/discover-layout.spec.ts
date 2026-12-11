@@ -43,7 +43,8 @@ test.describe('Discover layout', () => {
       await expect(page.getByTestId('discover-search-input')).toBeVisible();
       await expect(page.getByTestId('discover-sort')).toBeVisible();
 
-      // Rows: Watch inline, the rest in the row menu
+      // Rows: Watch inline, the rest in the row menu (below 900 the whole
+      // card links to the artist page; the venue link moves into the menu)
       const row = page.locator('.dbk-rm', { hasText: 'Bon Iver' }).first();
       await expect(row.getByRole('button', { name: /^Watch/ })).toBeVisible();
       // A visible label at every width: no bare icon buttons on rows.
@@ -55,9 +56,12 @@ test.describe('Discover layout', () => {
         await expect(menu.getByRole('menuitem', { name: new RegExp(item) })).toBeVisible();
       }
 
-      // No horizontal page scroll
+      // No horizontal page scroll. html and body clip overflow-x, so read
+      // body's own scrollWidth too.
       const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
+        () =>
+          Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
+          window.innerWidth,
       );
       expect(overflow).toBeLessThanOrEqual(0);
     });
@@ -105,12 +109,47 @@ test.describe('Discover layout', () => {
     await expect(today).toBeInViewport();
   });
 
+  test('jumping to a day with no shows lands on the next day that has some', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openDiscover(page);
+    // Tomorrow: the seed has nothing until Alvvays a week out (the Hamilton
+    // run is filed under today, the night it is on).
+    const tomorrow = page.getByRole('group', { name: 'Jump to a day' }).getByRole('button').nth(1);
+    await tomorrow.click();
+    await expect(tomorrow).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('status').filter({ hasText: /Nothing in this list on/ })).toBeVisible();
+    const focused = page.locator('.discover-day-section__title:focus');
+    await expect(focused).toBeInViewport();
+    await expect(focused).not.toContainText('Today');
+    const section = page.locator('.discover-day-section', { has: focused });
+    await expect(section).toContainText('Alvvays');
+
+    // A new filter clears the pressed day and its message.
+    await page.getByTestId('discover-filter-venues').click();
+    await expect(tomorrow).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('status').filter({ hasText: /Nothing in this list on/ })).toHaveCount(0);
+  });
+
+  test('a row menu opens from the keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openDiscover(page);
+    const row = page.locator('.dbk-rm', { hasText: 'Bon Iver' }).first();
+    // Focus on the row's first link (artist or venue) is what opens it.
+    await row.getByRole('link').first().focus();
+    await expect(row.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Shift+F10');
+    await expect(row.getByRole('menuitem').first()).toBeFocused();
+  });
+
   test('the sort menu replaces the column headers', async ({ page }) => {
     await openDiscover(page);
     await page.getByTestId('discover-sort').selectOption('headliner:asc');
     // Any sort but show date is one flat list, no day headings.
     await expect(page.locator('.discover-day-section__title')).toHaveCount(0);
-    const names = await page.locator('.discover-row__headliner').allInnerTexts();
+    // The name link or text only: the "New" tag sits beside it.
+    const names = await page
+      .locator('.discover-row__headliner-link, .discover-row__headliner-text')
+      .allInnerTexts();
     const sorted = [...names].sort((a, b) => a.localeCompare(b));
     expect(names).toEqual(sorted);
   });
@@ -130,6 +169,44 @@ test.describe('Discover layout', () => {
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Following/ })).toBeFocused();
+  });
+
+  test('Tab stays inside the floating panel at 1024', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await openDiscover(page);
+    await page.getByRole('button', { name: /^Following/ }).click();
+    const dialog = page.getByRole('dialog', { name: /Following/ });
+    await expect(dialog).toBeVisible();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < 16; i += 1) {
+        await page.keyboard.press(key);
+        expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      }
+    }
+  });
+
+  test('the sheet at 820 closes on Escape and hands focus back', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 900 });
+    await openDiscover(page);
+    await page.getByRole('button', { name: /^Following/ }).click();
+    const sheet = page.getByRole('dialog', { name: /^Following/ });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Following/ })).toBeFocused();
+  });
+
+  test('Escape in the artist search closes the search, not the panel', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await openDiscover(page);
+    await page.getByRole('button', { name: /^Following/ }).click();
+    const dialog = page.getByRole('dialog', { name: /Following/ });
+    await dialog.getByRole('button', { name: /^Artists/ }).click();
+    await dialog.getByRole('button', { name: 'Follow another artist' }).click();
+    await expect(dialog.getByLabel('Search artists to follow')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Follow another artist' })).toBeFocused();
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarDays } from "lucide-react";
 
 const DAY_COUNT = 7;
@@ -16,6 +16,14 @@ function weekday(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
     weekday: "short",
+    timeZone: "UTC",
+  });
+}
+
+function monthName(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+    month: "long",
     timeZone: "UTC",
   });
 }
@@ -45,18 +53,27 @@ export function DayStrip({
   onJump: (date: string) => void;
 }) {
   const pickerRef = useRef<HTMLInputElement>(null);
+  // Browsers without showPicker get the date input itself, shown in place
+  // of the button, so the user can type a date.
+  const [typing, setTyping] = useState(false);
   const days = Array.from({ length: DAY_COUNT }, (_, i) => addDays(today, i));
+
+  useEffect(() => {
+    if (typing) pickerRef.current?.focus();
+  }, [typing]);
 
   function openPicker() {
     const input = pickerRef.current;
     if (!input) return;
-    try {
-      input.showPicker();
-    } catch {
-      // showPicker is missing in older browsers; focusing the input still
-      // lets the user type a date.
-      input.focus();
+    if (typeof input.showPicker === "function") {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Falls through to the visible input.
+      }
     }
+    setTyping(true);
   }
 
   return (
@@ -67,33 +84,46 @@ export function DayStrip({
           type="button"
           className={`discover-day${i >= 5 ? " discover-day--extra" : ""}`}
           aria-pressed={selected === date}
-          aria-label={i === 0 ? `Today, ${longDate(date)}` : longDate(date)}
           onClick={() => onJump(date)}
         >
-          <span className="discover-day__dow">{i === 0 ? "Today" : weekday(date)}</span>
+          {/* The accessible name starts with the visible text ("Fri 11"),
+              then the month (WCAG 2.5.3). */}
+          <span className="discover-day__dow">{i === 0 ? "Today" : weekday(date)}</span>{" "}
           <span className="discover-day__num">{Number(date.slice(8))}</span>
+          <span className="sr-only">
+            {i === 0 ? `, ${longDate(date)}` : ` ${monthName(date)}`}
+          </span>
         </button>
       ))}
       <div className="discover-day discover-day--pick">
-        <button
-          type="button"
-          className="discover-day__pick-btn"
-          onClick={openPicker}
-          aria-label="Pick a date"
-        >
-          <CalendarDays aria-hidden="true" />
-          <span className="discover-day__pick-label">Pick a date</span>
-        </button>
+        {!typing && (
+          <button
+            type="button"
+            className="discover-day__pick-btn"
+            onClick={openPicker}
+            aria-label="Pick a date"
+          >
+            <CalendarDays aria-hidden="true" />
+            <span className="discover-day__pick-label">Pick a date</span>
+          </button>
+        )}
         <input
           ref={pickerRef}
           type="date"
           min={today}
-          tabIndex={-1}
-          aria-hidden="true"
-          className="discover-day__picker"
+          tabIndex={typing ? 0 : -1}
+          aria-hidden={typing ? undefined : true}
+          aria-label="Pick a date"
+          className={`discover-day__picker${typing ? " discover-day__picker--typing" : ""}`}
           data-testid="discover-day-picker"
+          onBlur={() => setTyping(false)}
           onChange={(e) => {
-            if (e.target.value) onJump(e.target.value);
+            const value = e.target.value;
+            if (!value) return;
+            onJump(value);
+            // Cleared, so choosing the same date again still fires.
+            e.target.value = "";
+            setTyping(false);
           }}
         />
       </div>
