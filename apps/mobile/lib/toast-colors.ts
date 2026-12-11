@@ -41,6 +41,21 @@ export interface FeedbackVariantInputColors {
   ruleStrong: string;
 }
 
+/**
+ * White or `accentText`, whichever contrasts more on the danger fill.
+ * `contrastRatio` throws on non-hex input; a token that isn't hex (rgba,
+ * named) must not crash the Toast / Banner render, so fall back to white.
+ */
+function errorTextColor(colors: FeedbackVariantInputColors): string {
+  try {
+    return contrastRatio('#FFFFFF', colors.danger) >= contrastRatio(colors.accentText, colors.danger)
+      ? '#FFFFFF'
+      : colors.accentText;
+  } catch {
+    return '#FFFFFF';
+  }
+}
+
 export function feedbackVariantColors(
   kind: FeedbackVariant,
   colors: FeedbackVariantInputColors,
@@ -51,10 +66,7 @@ export function feedbackVariantColors(
         background: colors.danger,
         // White on the deep light-mode red, near-black (accentText) on the
         // pale dark-mode pink: pick whichever contrasts more.
-        text:
-          contrastRatio('#FFFFFF', colors.danger) >= contrastRatio(colors.accentText, colors.danger)
-            ? '#FFFFFF'
-            : colors.accentText,
+        text: errorTextColor(colors),
         border: colors.danger,
       };
     case 'success':
