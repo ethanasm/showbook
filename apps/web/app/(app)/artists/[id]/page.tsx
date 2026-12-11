@@ -307,20 +307,24 @@ export default function ArtistDetailPage() {
                             className="cat-song"
                             data-testid="artist-songs-row"
                           >
-                            <span className="cat-song__title">
-                              {row.title}
-                              {row.isUserDebut && (
-                                <span title="You heard this song live exactly once">
-                                  <Tag tone="neutral">Heard once</Tag>
+                            <span className="cat-song__body">
+                              <span className="cat-song__title">{row.title}</span>
+                              <span className="cat-song__meta">
+                                <span className="cat-song__date">
+                                  Last heard {formatDateMedium(row.lastHeard)}
                                 </span>
-                              )}
+                                {row.isUserDebut && (
+                                  <span title="You heard this song live exactly once">
+                                    <Tag tone="neutral">Heard once</Tag>
+                                  </span>
+                                )}
+                              </span>
                             </span>
                             <span
                               className={`cat-song__count${row.timesHeard > 1 ? "" : " cat-song__count--once"}`}
                             >
                               {row.timesHeard}×
                             </span>
-                            <span className="cat-song__date">{formatDateMedium(row.lastHeard)}</span>
                           </Link>
                         )}
                       />

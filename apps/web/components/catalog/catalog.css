@@ -979,7 +979,7 @@ a.cat-drow__venue:hover {
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  padding: 0 6px;
+  padding: 8px 6px;
   border-top: 1px solid var(--rule);
   color: inherit;
   text-decoration: none;
@@ -988,16 +988,23 @@ a.cat-drow__venue:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.cat-song__title {
+.cat-song__body {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cat-song__title {
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+.cat-song__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  font-size: var(--fs-row);
-  font-weight: 700;
-  overflow-wrap: anywhere;
 }
 .cat-song__count {
   font-size: var(--fs-row);
@@ -1008,9 +1015,6 @@ a.cat-drow__venue:hover {
   color: var(--muted);
 }
 .cat-song__date {
-  width: 96px;
-  flex: none;
-  text-align: right;
   font-size: var(--fs-meta);
   color: var(--muted);
 }

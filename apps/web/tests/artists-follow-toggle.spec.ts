@@ -7,7 +7,7 @@ import { loginAndSeedAsWorker } from './helpers/auth';
 // artist detail page instead of toggling follow state.
 
 test.describe('/artists — inline follow toggle', () => {
-  test('clicking the eye toggle flips follow state without navigating', async ({ page }) => {
+  test('clicking the Follow pill flips follow state without navigating', async ({ page }) => {
     await loginAndSeedAsWorker(page);
     await page.goto('/artists');
 
