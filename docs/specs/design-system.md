@@ -202,12 +202,19 @@ Rules:
 Every route and overlay on origin/main. "Mockup" names the canvas file, or
 the sibling to build from when the screen was not drawn.
 
+Width and iPad frames: every core screen has a web `expanded` (1024) and
+`medium` (820) frame, named `C-<Screen>-Expanded` and `C-<Screen>-Medium`, and
+an iPad `medium` (820 by 1180) and `tablet` (1366 by 1024) frame, named
+`C-iPad-<Screen>-Medium` and `C-iPad-<Screen>-Tablet`. Core screens: Home,
+Discover, Shows, Show detail and Add on web; Home, Shows, Show detail, Map and
+Add on iPad. Every frame has a `-Dark` sibling.
+
 ### Web
 
 | # | Route or surface | Main files (`apps/web/`) | Mockup |
 |:--|:--|:--|:--|
 | W1 | Shell: top bar, bottom bar, footer | `components/AppShell.tsx`, `design-system/Sidebar.tsx`, `SiteFooter.tsx` | nav in every `C-*` web file |
-| W2 | `/home`, Get started hub | `app/(app)/home/View.client.tsx`, `components/home/GetStartedHub.tsx` | `C-Home` |
+| W2 | `/home`, Get started hub | `app/(app)/home/View.client.tsx`, `components/home/GetStartedHub.tsx` | `C-Home`, `C-Welcome` (Get started hub and checklist card) |
 | W3 | `/discover`, Following panel, follow search, Spotify rail | `app/(app)/discover/*`, `components/discover/*` | `C-Discover` |
 | W4 | `/shows` list, filter bar | `components/shows-list/ShowsListView.tsx`, `FilterBar.tsx` | `C-Shows`, `C-Shows-Past`, `C-Shows-Empty` |
 | W5 | `/shows` calendar | `shows-list/CalendarView.tsx` | `C-Shows-Calendar` |
@@ -220,16 +227,16 @@ the sibling to build from when the screen was not drawn.
 | W12 | `/songs/[songId]` | `app/(app)/songs/[songId]/page.tsx` | sibling: `C-Show` |
 | W13 | `/add` for all four kinds, edit mode, chat, preview, festival lineup modal, media staging, added toast | `app/(app)/add/*`, `components/add/*` | `C-Add`, `C-Add-Festival`, `C-Add-Theatre`; comedy and edit from `C-Add` |
 | W14 | `/map`, inspector, export menu | `app/(app)/map/*` | `C-Map` |
-| W15 | `/venues`, `/venues/[id]`, venue search modal | `app/(app)/venues/*`, `components/VenueSearchModal.tsx` | sibling: `C-Shows`, `C-Show`, `C-Map` inspector |
-| W16 | `/artists`, `/artists/[id]`, follow button | `app/(app)/artists/*`, `components/FollowButton.tsx` | sibling: `C-Shows`, `C-Show` |
+| W15 | `/venues`, `/venues/[id]`, venue search modal | `app/(app)/venues/*`, `components/VenueSearchModal.tsx` | `C-Venues`, `C-Venue`; venue search modal from `C-Shows-Import` |
+| W16 | `/artists`, `/artists/[id]`, follow button | `app/(app)/artists/*`, `components/FollowButton.tsx` | `C-Artists`, `C-Artist` |
 | W17 | `/preferences`, region modal, venue follow modal, Spotify import, connected apps, scrape config | `app/(app)/preferences/View.client.tsx`, `components/preferences/*`, `RegionSearchModal.tsx`, `components/spotify/*` | `C-Preferences`; modals from `C-Shows-Import` |
 | W18 | `/admin`, `/admin/eval` | `app/(app)/admin/*` | sibling: `C-Preferences` |
 | W19 | Global search palette, list search bar | `components/GlobalSearch.tsx`, `ListSearchBar.tsx` | sibling: `.float` panel in `C-Shows-Import` |
 | W20 | Context menu, tooltip, pagination footer, sort header, editable name | `components/ContextMenu.tsx`, `design-system/Tooltip.tsx`, `PaginationFooter.tsx`, `SortHeader.tsx`, `EditableName.tsx` | popover in `C-Shows`; pager in `C-Shows-Past` |
 | W21 | Loading skeletons (nine `loading.tsx`), navigation progress | `components/PageSkeleton.tsx`, `NavigationProgress.tsx` | derive from each screen |
 | W22 | `(app)/error`, `not-found`, `global-error`, empty and centred messages | `app/(app)/error.tsx`, `app/not-found.tsx`, `app/global-error.tsx`, `design-system/EmptyState.tsx`, `CenteredMessage.tsx` | `C-Shows-Empty` |
-| W23 | `/signin` | `app/(auth)/signin/*` | none; ticket motif, centred card |
-| W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | sibling: W23 |
+| W23 | `/signin` | `app/(auth)/signin/*` | `C-Signin` |
+| W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | `C-Consent` |
 | W25 | `/privacy`, `/terms`, `/account-deletion` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
 | W27 | `/` | `app/page.tsx` | redirect only, no work |
@@ -254,8 +261,8 @@ the sibling to build from when the screen was not drawn.
 | M13 | Me, admin section, connected apps, pending writes drawer | `app/me.tsx`, `components/AdminSection.tsx`, `ConnectedAppsSection.tsx`, `PendingWritesDrawer.tsx` | `C-Mobile-Me` |
 | M14 | Regions | `app/regions.tsx` | `C-Mobile-Regions` |
 | M15 | Gmail, Spotify, built-in integration detail, their sheets | `app/integrations/*`, `GmailConsentSheet.tsx`, `SpotifyConnectSheet.tsx`, `spotify-import/*` | `C-Mobile-Gmail`, `C-Mobile-Spotify`; detail from them |
-| M16 | Venues list and detail, Artists list and detail, Song detail | `app/venues/*`, `app/artists/*`, `app/songs/[id].tsx`, `VenueCard.tsx`, `ArtistCard.tsx` | sibling: `C-Mobile-Shows`, `C-Mobile-Show` |
+| M16 | Venues list and detail, Artists list and detail, Song detail | `app/venues/*`, `app/artists/*`, `app/songs/[id].tsx`, `VenueCard.tsx`, `ArtistCard.tsx` | `C-Mobile-Venues`, `-Venue`, `-Artists`, `-Artist`; Song detail from `C-Mobile-Artist` |
 | M17 | Search | `app/search.tsx`, `components/SearchBar.tsx` | sibling: `C-Mobile-Shows` |
-| M18 | Sign-in, first run (welcome, location, notifications, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | none; ticket motif |
+| M18 | Sign-in, first run (welcome, location, notifications, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | `C-Mobile-Signin`, `-Welcome`, `-Region` (template for every first-run step) |
 | M19 | Offline screen and banner, over quota, error boundary, banners, toast, skeletons, pull to refresh | `app/_offline.tsx`, `app/over-quota.tsx`, `components/OfflineBanner.tsx`, `ErrorBoundary.tsx`, `Banner.tsx`, `Toast.tsx`, `skeletons.tsx` | `C-Mobile-Shows-Empty` |
 | M20 | `index`, `oauthredirect` | `app/index.tsx`, `app/oauthredirect.tsx` | redirect only, no work |
