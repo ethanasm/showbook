@@ -1,0 +1,128 @@
+"use client";
+
+import { X } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import "./datebook.css";
+
+export interface ModalProps {
+  title: string;
+  onClose: () => void;
+  size?: "md" | "lg";
+  children: ReactNode;
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Dialog: a bottom sheet under 600 wide (CSS), centred otherwise. Focus
+ * moves in on open, Tab and Shift+Tab wrap inside, Escape and a backdrop
+ * click close it, and focus returns to whatever had it before.
+ */
+export function Modal({ title, onClose, size = "md", children }: ModalProps) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const dialog = dialogRef.current;
+    // Prefer the first control in the body over the close button.
+    const controls = Array.from(
+      dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
+    );
+    const first =
+      controls.find((el) => !el.classList.contains("dbk-modal__close")) ??
+      controls[0];
+    (first ?? dialog)?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      opener?.focus?.();
+    };
+  }, [mounted]);
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onCloseRef.current();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const list = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+    if (list.length === 0) {
+      e.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const firstEl = list[0]!;
+    const lastEl = list[list.length - 1]!;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === firstEl || active === dialog)) {
+      e.preventDefault();
+      lastEl.focus();
+    } else if (!e.shiftKey && active === lastEl) {
+      e.preventDefault();
+      firstEl.focus();
+    }
+  }
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div
+      className="dbk-modal-backdrop"
+      data-testid="modal-backdrop"
+      onClick={() => onCloseRef.current()}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={`dbk-modal dbk-modal--${size}`}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={onKeyDown}
+      >
+        <div className="dbk-modal__head">
+          <h2 id={titleId} className="dbk-modal__title">
+            {title}
+          </h2>
+          <button
+            type="button"
+            className="dbk-modal__close"
+            aria-label="Close"
+            onClick={() => onCloseRef.current()}
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}

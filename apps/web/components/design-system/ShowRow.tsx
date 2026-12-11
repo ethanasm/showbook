@@ -6,6 +6,7 @@ import "./design-system.css";
 import { StateChip, type ShowState } from "./StateChip";
 import type { ShowKind } from "./KindBadge";
 import { RemoteImage } from "./RemoteImage";
+import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { ChevronRight, ChevronDown } from "lucide-react";
 import { KIND_LABELS } from "@/lib/kind-icons";
 
@@ -44,6 +45,12 @@ interface ShowRowProps {
    * glance. Watching shows keep the dashed bar.
    */
   lean?: boolean;
+  /**
+   * Secondary actions for the row (Edit, Delete, ...). On a mouse they show
+   * in a popover on hover, focus and right-click; on touch behind a
+   * "More actions" button that opens a sheet. Rows carry no bare icon buttons.
+   */
+  menu?: RowMenuItem[];
 }
 
 export function ShowRow({
@@ -54,6 +61,7 @@ export function ShowRow({
   onClick,
   hideChevron,
   lean,
+  menu,
 }: ShowRowProps) {
   const router = useRouter();
 
@@ -103,7 +111,7 @@ export function ShowRow({
     }
   }
 
-  return (
+  const row = (
     <div
       className={rowClass}
       onClick={handleRowActivate}
@@ -261,5 +269,12 @@ export function ShowRow({
         )}
       </div>
     </div>
+  );
+
+  if (!menu || menu.length === 0) return row;
+  return (
+    <RowMenu label={show.headliner} items={menu}>
+      {row}
+    </RowMenu>
   );
 }

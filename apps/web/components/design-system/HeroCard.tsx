@@ -54,7 +54,6 @@ const LONG_DOW: Record<string, string> = {
 
 export function HeroCard({ show }: HeroCardProps) {
   const router = useRouter();
-  const kindColor = `var(--kind-${show.kind})`;
   const showId = show.id;
   // Live ticker — falls through to the static countdown when no dateYmd
   // was provided (callers that haven't been migrated yet still render
@@ -71,7 +70,6 @@ export function HeroCard({ show }: HeroCardProps) {
       data-show-id={showId}
       onClick={showId ? () => router.push(`/shows/${showId}`) : undefined}
       style={{
-        borderLeft: `3px solid ${kindColor}`,
         cursor: showId ? "pointer" : undefined,
       }}
     >
