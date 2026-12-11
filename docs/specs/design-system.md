@@ -220,7 +220,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W5 | `/shows` calendar | `shows-list/CalendarView.tsx` | `C-Shows-Calendar` |
 | W6 | `/shows` stats | `shows-list/StatsView.tsx` | `C-Shows-Stats` |
 | W7 | Import modal (Gmail, setlist.fm) | `shows-list/BulkImportModal.tsx`, `components/add/AddShowGmail.tsx` | `C-Shows-Import` |
-| W8 | `/shows/[id]` overview, delete confirm, side panel | `components/show-tabs/OverviewTab.tsx`, `ShowDetailPanel.tsx`, `DeleteShowConfirmModal.tsx` | `C-Show` |
+| W8 | `/shows/[id]` overview, delete confirm | `components/show-tabs/OverviewTab.tsx`, `DeleteShowConfirmModal.tsx` | `C-Show` |
 | W9 | Setlist tab, all variants (predicted, rotating, improvised, theatrical, festival, spoiler curtain, hype playlist, track preview) | `components/show-tabs/*Setlist*`, `SpoilerCurtain.tsx`, `HypePlaylistCard.tsx` | `C-Show-Setlist`; other variants from it |
 | W10 | Media tab, uploader | `show-tabs/MediaTab.tsx`, `components/media/*` | `C-Show-Media` |
 | W11 | Notes tab | `show-tabs/NotesTab.tsx` | `C-Show-Notes` |
