@@ -1054,13 +1054,9 @@ button.discover-day:hover {
   .discover-day__pick-btn {
     min-height: 56px;
   }
+  /* Icon only here; the button's aria-label carries the name. */
   .discover-day__pick-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
+    display: none;
   }
   /* Filter chips scroll sideways. */
   .discover-filters {
