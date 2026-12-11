@@ -4,12 +4,15 @@ import type React from "react";
 import { Check, Eye } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
+import { Button } from "@/components/design-system/Button";
 
 /**
- * Watch / Unwatch toggle for a single announcement row. Owns its
- * mutations + sidebar-count invalidation; the parent controls the
- * "is this row currently watched" boolean and is notified on each
- * optimistic toggle so the list stays in sync.
+ * Watch / Unwatch toggle for a single announcement row: the one inline
+ * button a Discover row keeps. Owns its mutations + nav-count
+ * invalidation; the parent controls the "is this row currently watched"
+ * boolean and is notified on each optimistic toggle so the list stays in
+ * sync. Under 600 wide the label is visually hidden (the button becomes a
+ * 44px round icon button) but stays the accessible name.
  */
 export function WatchButton({
   announcementId,
@@ -60,23 +63,16 @@ export function WatchButton({
   }
 
   return (
-    <button
-      type="button"
-      className={`discover-watch-btn ${isWatching ? "discover-watch-btn--watching" : ""}`}
+    <Button
+      variant={isWatching ? "soft" : "ink"}
+      className={`discover-watch-btn${isWatching ? " discover-watch-btn--watching" : ""}`}
       onClick={handleClick}
       disabled={isPending}
+      icon={isWatching ? <Check aria-hidden="true" /> : <Eye aria-hidden="true" />}
     >
-      {isWatching ? (
-        <>
-          <Check size={11} />
-          Watching
-        </>
-      ) : (
-        <>
-          <Eye size={11} />
-          Watch
-        </>
-      )}
-    </button>
+      <span className="discover-watch-btn__label">
+        {isWatching ? "Watching" : "Watch"}
+      </span>
+    </Button>
   );
 }
