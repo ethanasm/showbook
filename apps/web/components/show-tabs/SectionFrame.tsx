@@ -36,7 +36,10 @@ export function SectionFrame({
         <h2 className="show-section__title">
           {title}
           {count !== undefined && (
-            <span className="show-section__count">{count}</span>
+            <>
+              <span className="sr-only">, </span>
+              <span className="show-section__count">{count}</span>
+            </>
           )}
         </h2>
         {action && (

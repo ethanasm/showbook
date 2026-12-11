@@ -48,7 +48,7 @@ export default function SongDetailPage() {
       errorFallback={() => (
         <CenteredMessage tone="error">
           Couldn&apos;t load this song.{" "}
-          <Button variant="soft" size="sm" onClick={() => router.back()}>
+          <Button variant="soft" onClick={() => router.back()}>
             Go back
           </Button>
         </CenteredMessage>
@@ -127,6 +127,7 @@ export default function SongDetailPage() {
                 <header className="show-section__header">
                   <h2 className="show-section__title">
                     Your shows where it played
+                    <span className="sr-only">, </span>
                     <span className="show-section__count">{timeline.length}</span>
                   </h2>
                 </header>

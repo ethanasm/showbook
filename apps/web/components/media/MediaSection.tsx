@@ -470,6 +470,7 @@ export function MediaSection({
       <div className="media-section__header" style={S.sectionHeader}>
         <h2 className="media-section__eyebrow" style={S.eyebrow}>
           {scope === "show" ? "Photos and videos" : "Media from your shows"}
+          <span className="sr-only">, </span>
           <span style={S.count}>{assets.length}</span>
         </h2>
         <div className="media-section__note" style={S.note}>

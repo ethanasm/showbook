@@ -1,13 +1,14 @@
 /**
  * Datebook Task 2.4: every control on the show page and the song page is
- * reachable at 390, 820 and 1366 wide, and nothing scrolls sideways.
+ * reachable at 390, 820, 1024 and 1366 wide (one width per class), and
+ * nothing scrolls sideways.
  * Under 600 the show actions sit in a bottom bar, with the secondary ones
  * behind "More".
  */
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
 
-const WIDTHS = [390, 820, 1366] as const;
+const WIDTHS = [390, 820, 1024, 1366] as const;
 
 async function gotoShow(
   page: Page,
@@ -102,6 +103,39 @@ for (const width of WIDTHS) {
       await page.getByTestId('delete-show-cancel').click();
       await expect(page.getByTestId('delete-show-modal')).toHaveCount(0);
       await expect(main.locator('h1')).toContainText('Taylor Swift');
+
+      // A secondary action: inline from 600 up, behind More under 600.
+      const secondary = async (testId: string) => {
+        if (width < 600) {
+          await page.getByTestId('show-actions-more').click();
+          return page.getByRole('dialog', { name: 'Show actions' }).getByTestId(testId);
+        }
+        return page.getByTestId(testId);
+      };
+
+      // The confirm opens with focus on Cancel, and Escape dismisses it.
+      await (await secondary('action-delete-show')).click();
+      await expect(page.getByTestId('delete-show-cancel')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('delete-show-modal')).toHaveCount(0);
+
+      // Sold out round trip: the ticket gains a tag and the action flips.
+      const markSoldOut = await secondary('action-mark-sold-out');
+      await expect(markSoldOut).toHaveText('Mark sold out');
+      await markSoldOut.click();
+      await expect(page.getByTestId('ticket-status-sold_out')).toBeVisible({ timeout: 10000 });
+      const clearSoldOut = await secondary('action-mark-sold-out');
+      await expect(clearSoldOut).toHaveText('Clear sold out');
+      await clearSoldOut.click();
+      await expect(page.getByTestId('ticket-status-sold_out')).toHaveCount(0, { timeout: 10000 });
+
+      if (width < 600) {
+        // Escape dismisses the sheet too.
+        await page.getByTestId('show-actions-more').click();
+        await expect(page.getByRole('dialog', { name: 'Show actions' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Show actions' })).toHaveCount(0);
+      }
 
       await expectNoSideScroll(page);
     });

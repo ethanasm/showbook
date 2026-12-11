@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/design-system";
 import "../design-system/datebook.css";
 import "./show-tabs.css";
@@ -21,7 +21,8 @@ interface DeleteShowConfirmModalProps {
  * destructive action gets a styled, dismissable prompt with explicit
  * Delete / Cancel options, on the Datebook modal surface (a bottom
  * sheet under 600, centred above): click-outside + Escape dismiss it,
- * except while the delete is in flight. Focus starts on Cancel. Mobile already has the equivalent via `Alert.alert` in
+ * except while the delete is in flight. Focus starts on Cancel. Mobile
+ * already has the equivalent via `Alert.alert` in
  * `apps/mobile/components/ShowActionSheet.tsx`.
  */
 export function DeleteShowConfirmModal({
@@ -30,6 +31,19 @@ export function DeleteShowConfirmModal({
   onConfirm,
   onCancel,
 }: DeleteShowConfirmModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Focus Cancel in a passive mount effect rather than with `autoFocus`.
+  // Under 600 the dialog opens from the "Show actions" sheet, whose Modal
+  // hands focus back to its opener in a passive cleanup when it closes in
+  // the same commit; `autoFocus` (applied in the layout phase) would lose
+  // to that and leave focus on the More button behind this dialog.
+  useEffect(() => {
+    dialogRef.current
+      ?.querySelector<HTMLButtonElement>('[data-testid="delete-show-cancel"]')
+      ?.focus();
+  }, []);
+
   // Escape closes the dialog (unless a delete is already in flight).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -48,6 +62,7 @@ export function DeleteShowConfirmModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-show-title"
@@ -68,7 +83,6 @@ export function DeleteShowConfirmModal({
             onClick={onCancel}
             disabled={deleting}
             data-testid="delete-show-cancel"
-            autoFocus
           >
             Cancel
           </Button>

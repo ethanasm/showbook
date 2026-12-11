@@ -23,7 +23,7 @@ export default function ShowDetailPage() {
     return (
       <CenteredMessage tone="error">
         Couldn&apos;t load show.{" "}
-        <Button variant="soft" size="sm" onClick={() => router.push("/shows")}>
+        <Button variant="soft" onClick={() => router.push("/shows")}>
           Back to shows
         </Button>
       </CenteredMessage>

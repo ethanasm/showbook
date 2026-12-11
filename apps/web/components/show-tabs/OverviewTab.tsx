@@ -63,9 +63,9 @@ function roleLabel(role: string): string {
 
 /**
  * Overview tab: stat cards, the music-layer card (when supplied), the
- * lineup and the show actions. Actions sit in a side card from 600 up;
- * under 600 they move to a bottom bar, with the secondary ones behind a
- * "More actions" sheet.
+ * lineup and the show actions. Actions sit in a side card from 900 up and
+ * in a full-width card from 600 to 899; under 600 they move to a bottom
+ * bar, with the secondary ones behind a "Show actions" sheet.
  */
 export function OverviewTab({
   isPast,
@@ -101,7 +101,6 @@ export function OverviewTab({
             <button
               type="button"
               className="sd-textaction"
-              aria-pressed={soldOut}
               onClick={run(() => onToggleTicketStatus("sold_out"))}
               data-testid="action-mark-sold-out"
             >
@@ -110,7 +109,6 @@ export function OverviewTab({
             <button
               type="button"
               className="sd-textaction"
-              aria-pressed={cancelled}
               onClick={run(() => onToggleTicketStatus("cancelled"))}
               data-testid="action-mark-cancelled"
             >
@@ -241,6 +239,7 @@ export function OverviewTab({
             <a
               href={onAddToCalendarHref}
               className="sd-textaction"
+              onClick={() => setSheetOpen(false)}
               data-testid="add-to-calendar"
             >
               Add to calendar

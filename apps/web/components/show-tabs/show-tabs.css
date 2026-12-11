@@ -409,13 +409,6 @@ h1.sd-ticket__title {
 .sd-textaction:hover {
   background: var(--surface2);
 }
-.sd-textaction[aria-pressed="true"]::after {
-  content: "On";
-  margin-left: auto;
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--muted);
-}
 .sd-textaction--danger {
   color: var(--danger);
 }
@@ -450,11 +443,6 @@ h1.sd-ticket__title {
   min-height: 50px;
   padding: 0 12px;
   white-space: nowrap;
-}
-@media (max-height: 499px) {
-  .sd-actionbar {
-    position: static;
-  }
 }
 
 /* ── Setlist: confidence / count banner ── */
@@ -1370,7 +1358,8 @@ h1.sd-ticket__title {
 /* ── Delete confirm ── */
 @media (max-width: 599px) {
   /* A short confirm is a bottom sheet sized to its content. */
-  .dbk-modal.sd-confirm {
+  .dbk-modal.sd-confirm,
+  .dbk-modal:has(.sd-actions-sheet) {
     height: auto;
   }
 }

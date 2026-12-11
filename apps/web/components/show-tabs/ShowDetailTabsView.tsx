@@ -11,6 +11,7 @@ import {
 import { initFullTrackDriver } from "@/lib/spotify-playback";
 import {
   formatDateRangeLong,
+  formatDateMedium,
   daysUntil,
   effectiveShowState,
   hasShowStarted,
@@ -647,10 +648,22 @@ function ShowTicketHeader({
         <span className="sd-ticket__stub-label">date to come</span>
       </div>
     );
-  } else if (days <= 0) {
+  } else if (days === 0) {
     stub = (
       <div className="sd-ticket__stub">
         <span className="sd-ticket__big">Tonight</span>
+      </div>
+    );
+  } else if (days < 0) {
+    // A multi-night run or festival that started but hasn't ended yet.
+    stub = (
+      <div className="sd-ticket__stub">
+        <span className="sd-ticket__big">On now</span>
+        {show.endDate && (
+          <span className="sd-ticket__stub-label">
+            until {formatDateMedium(show.endDate)}
+          </span>
+        )}
       </div>
     );
   } else {

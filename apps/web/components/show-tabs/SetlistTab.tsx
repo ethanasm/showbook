@@ -403,6 +403,7 @@ function SetlistTabLoadingState(props: React.HTMLAttributes<HTMLDivElement>) {
       {...props}
       data-testid="setlist-tab-loading"
       className="sd-skeleton"
+      role="status"
       aria-busy="true"
       aria-label="Loading the setlist"
     >

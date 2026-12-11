@@ -223,15 +223,18 @@ export function HypePlaylistCard({
               Preview here
             </button>
           </div>
-          {(statusMsg || isCreating || scopeMissing.length > 0) && (
-            <div
-              data-testid={`hype-card-${kind}-status`}
-              role="status"
-              className={`hype-card__status${scopeMissing.length > 0 ? " hype-card__status--error" : ""}`}
-            >
-              {isCreating ? "Building playlist on Spotify…" : statusMsg}
-            </div>
-          )}
+          {/* The live region stays mounted so screen readers announce text
+              that appears in it; the message itself mounts on demand. */}
+          <div role="status">
+            {(statusMsg || isCreating || scopeMissing.length > 0) && (
+              <div
+                data-testid={`hype-card-${kind}-status`}
+                className={`hype-card__status${scopeMissing.length > 0 ? " hype-card__status--error" : ""}`}
+              >
+                {isCreating ? "Building playlist on Spotify…" : statusMsg}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <SpotifyConnectModal
