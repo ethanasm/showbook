@@ -52,11 +52,11 @@ beforeEach(() => {
 
 describe('ConnectedApps', () => {
   it('shows the empty state, and a loading label while fetching', () => {
-    const { getByText, rerender } = render(<Mod.ConnectedApps cardStyle={{}} />);
+    const { getByText, rerender } = render(<Mod.ConnectedApps />);
     assert.ok(getByText('No apps connected'));
     state.rows = undefined;
     state.isLoading = true;
-    rerender(<Mod.ConnectedApps cardStyle={{}} />);
+    rerender(<Mod.ConnectedApps />);
     assert.ok(getByText('Loading…'));
   });
 
@@ -65,7 +65,7 @@ describe('ConnectedApps', () => {
       { id: 'g1', clientName: 'Claude', createdAt: new Date('2026-12-01T12:00:00Z'), lastUsedAt: new Date('2026-12-08T12:00:00Z') },
       { id: 'g2', clientName: 'Claude Code', createdAt: new Date('2026-12-02T12:00:00Z'), lastUsedAt: null },
     ];
-    const { getByLabelText, getByText } = render(<Mod.ConnectedApps cardStyle={{}} />);
+    const { getByLabelText, getByText } = render(<Mod.ConnectedApps />);
     assert.ok(getByText('Claude Code'));
     assert.match(getByText(/not used yet/).textContent ?? '', /connected/);
     assert.match(getByText(/last used/).textContent ?? '', /last used/);
@@ -81,7 +81,7 @@ describe('ConnectedApps', () => {
   it('disables the buttons while a revoke is in flight', () => {
     state.rows = [{ id: 'g1', clientName: 'Claude', createdAt: new Date(), lastUsedAt: null }];
     state.isPending = true;
-    const { getByLabelText } = render(<Mod.ConnectedApps cardStyle={{}} />);
+    const { getByLabelText } = render(<Mod.ConnectedApps />);
     assert.equal(getByLabelText('Disconnect Claude').hasAttribute('disabled'), true);
   });
 });
