@@ -891,7 +891,8 @@ a.show-row__support-link:hover {
   background: var(--bg);
 }
 
-@media (max-width: 899px) {
+/* Range syntax to match the bottom bar's own query in shell.css. */
+@media (width < 900px) {
   .app-shell__content {
     /* 72px clears the fixed bottom nav; env() adds the iOS home-indicator
        inset so content isn't tucked behind the indicator either. */
