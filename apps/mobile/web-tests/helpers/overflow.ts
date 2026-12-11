@@ -12,8 +12,8 @@ import { expect, type Page } from '@playwright/test';
  *     view): `scrollWidth` past `clientWidth`.
  *   - any visible element, or run of text, whose right edge passes
  *     `innerWidth` by more than 1px. This also catches content a parent
- *     with `overflow: hidden` clips (RN Web's vertical ScrollView is
- *     `overflow-x: hidden`). Skipped: anything inside a real horizontal
+ *     with `overflow: hidden` clips (RN Web's vertical ScrollView
+ *     declares `overflow-x: hidden`, `overflow-y: auto`). Skipped: anything inside a real horizontal
  *     scroller (a box that declares `overflow-x: auto|scroll` and does not
  *     also scroll vertically: an RN `ScrollView horizontal`), text inside
  *     a `text-overflow: ellipsis` box (`numberOfLines` truncation by
@@ -51,13 +51,15 @@ export async function overflowFailures(page: Page): Promise<string[]> {
     };
 
     const flagged = new Set<Element>();
-    // A real horizontal scroller. Computed overflow-x alone cannot tell:
-    // when one axis is non-visible the other's `visible` computes to auto,
-    // so every vertical ScrollView would report overflowX auto. RN Web
-    // writes overflow on the element's class, so pin overflow-y to visible
-    // inline for a moment: if overflow-x was only derived from y it drops
-    // back to visible. A box that also scrolls vertically is a two-way
-    // scroller, not a rail, and is not excused.
+    // A real horizontal scroller. Computed overflow-x alone cannot tell: in
+    // CSS, when one axis is non-visible a `visible` on the other computes to
+    // auto, so a box that declares only `overflow-y: auto` (overflow-x left
+    // visible) also reads overflowX auto. RN Web's own vertical ScrollView
+    // is not one of these (it declares `overflow-x: hidden`, see above), but
+    // other boxes in the tree are. Overflow comes from the element's class,
+    // so pin overflow-y to visible inline for a moment: if overflow-x was
+    // only derived from y it drops back to visible. A box that also scrolls
+    // vertically is a two-way scroller, not a rail, and is not excused.
     const hscroller = new Map<Element, boolean>();
     const isHScroller = (a: Element): boolean => {
       const known = hscroller.get(a);

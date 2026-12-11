@@ -1,15 +1,18 @@
-import { setlistOf, showRow, venueDetail } from './fixtures';
+import { PERFORMER_DETAIL, setlistOf, showRow, venueDetail } from './fixtures';
 
 // Long-content records, mocked over tRPC. They mirror the three records the
-// web Task 1.5 audit seeds (apps/web/app/api/test/long-content/route.ts on
-// the web branch), so web and mobile stress the same data:
-//   - a concert whose headliner is a 59-character name, with a 40-song
-//     setlist;
+// web Task 1.5 audit seeds (apps/web/app/api/test/long-content/route.ts),
+// so web and mobile stress the same data:
+//   - a concert whose headliner is 103 characters and ends in a 63-character
+//     token with no space or hyphen, so only overflow-wrap can break it
+//     (mobile adds a 40-song setlist, which the web record has no need of);
 //   - a 45-artist festival: the first artist is the headliner, the other 44
 //     are support;
 //   - a venue with no city (`city: ''`), which both shows are at.
 
-export const LONG_HEADLINER = 'The Extraordinarily Long Named Ensemble And Their Orchestra';
+/** No space or hyphen: the only wrap opportunity is a forced break. Same string as web. */
+export const UNBROKEN_TOKEN = 'Hyperextendedunbrokenbandnamewithnospacesorhyphensanywhereatall';
+export const LONG_HEADLINER = `The Extraordinarily Long Named Ensemble ${UNBROKEN_TOKEN}`;
 export const FESTIVAL_NAME = 'Overflow Fest With A Deliberately Long Production Name';
 export const NO_CITY_VENUE_NAME = 'The Venue With No City Recorded';
 
@@ -66,5 +69,22 @@ export function longContentStubs(detail: typeof LONG_CONCERT | typeof LONG_FESTI
     'media.listForShow': [],
     'venues.detail': { ...venueDetail(NO_CITY_VENUE), slug: 'the-venue-with-no-city-recorded', userShowCount: 2 },
     'venues.userShows': [LONG_CONCERT, LONG_FESTIVAL],
+  };
+}
+
+/** Artist detail for the long-named headliner, with the long concert as its show. */
+export function longArtistStubs() {
+  return {
+    ...longContentStubs(null),
+    'performers.detail': {
+      ...PERFORMER_DETAIL,
+      id: LONG_IDS.headliner,
+      name: LONG_HEADLINER,
+      isFollowed: false,
+      firstSeen: '2025-03-01',
+      lastSeen: '2025-03-01',
+    },
+    'performers.userShows': [LONG_CONCERT],
+    'performers.upcomingAnnouncements': [],
   };
 }

@@ -238,7 +238,7 @@ export const AUDIT_STUBS: Record<string, unknown> = {
       headlinerName: 'The Midnight',
     },
   ],
-  'shows.songBadges': { byPerformerId: {} },
+  'shows.songBadges': { badges: {}, titleToSongId: {} },
   'setlistIntel.trackPreviewsForShow': { previews: {} },
   'media.listForShow': [MEDIA_ITEM],
   'media.listForVenue': [],

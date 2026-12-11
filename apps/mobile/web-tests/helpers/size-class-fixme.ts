@@ -1,18 +1,30 @@
-// (route, viewport) pairs that fail the size-class audit
-// (size-classes.spec.ts) until their Phase 4 screen lands. Each Phase 4 task
-// deletes its own entries; the count goes to zero by the end of Phase 4.
+// (route, viewport) pairs whose content-column check fails in the size-class
+// audit (size-classes.spec.ts) until their Phase 4 screen lands. Each Phase 4
+// task deletes its own entries; the count goes to zero by the end of Phase 4.
 // Never add an entry for a pair that passes.
 //
-// As of Task 3.4 every entry is the same assertion: the screen has no
-// ContentColumn yet, so a capped route fails the column check on medium and
-// tablet. Converting a screen means wrapping its main column in
+// An entry covers the column check and nothing else. Overflow and the tab
+// shell are asserted on every pair, listed or not, and must pass. For a
+// listed pair the column assertion runs as an expected failure
+// (`test.fail`): while the screen is unconverted the pair reports as
+// expected-to-fail, and once the column holds Playwright fails the pair with
+// "expected to fail, but passed", which is the signal to delete the entry.
+//
+// As of Task 3.4 every entry is the same failure: the screen has no
+// ContentColumn yet, so a capped route has no column on medium and tablet.
+// Converting a screen means wrapping its main column in
 // `<ContentColumn kind=...>` (components/design-system/ContentColumn.tsx,
 // whose default testID `content-column` the check looks for), then deleting
-// the entry. `narrow` routes (sign-in, first run, offline, over quota) take
-// `kind="form"` with `style={{ maxWidth: 480 }}`. On a split layout (Shows,
-// Discover, show detail in the tablet pane) the primary column is the one to
-// wrap. Phone pairs pass today and have no entries: the overflow and shell
-// checks hold on every route at every size.
+// the entry. ContentColumn applies no cap on phone, and that must stay true
+// for every kind. `narrow` routes (sign-in, first run, offline, over quota)
+// need a 480 cap on medium and tablet only, so a bare
+// `style={{ maxWidth: 480 }}` is wrong: it would cap the phone column too.
+// Pass the cap through only off phone, e.g.
+// `style={breakpoint === 'phone' ? undefined : { maxWidth: 480 }}` with
+// `breakpoint` from `useLayout()`, or give ContentColumn a `narrow` kind that
+// `contentMaxWidth` resolves to 480 off phone and undefined on phone. On a
+// split layout (Shows, Discover, show detail in the tablet pane) the primary
+// column is the one to wrap. Phone pairs pass today and have no entries.
 //
 // Rows are grouped by task, one contiguous block each, with the reason
 // inlined: a task deletes its own block and nothing else. To find a task's
@@ -22,11 +34,11 @@
 import { SIZE_CLASS_VIEWPORTS, sizeClassFor, viewportKey } from './viewports';
 
 export interface FixmeEntry {
-  /** SIZE_CLASS_ROUTES name, or a long-content / rotation case name. */
+  /** SIZE_CLASS_ROUTES name. */
   route: string;
   /** Phase 4 task and screen that remove the entry, e.g. 'Task 4.3 (M5)'. */
   task: string;
-  /** The failing assertion, for the record. */
+  /** Why the column check fails, for the record. */
   why: string;
   /** Viewports that fail, as `WIDTHxHEIGHT`; omit for all. */
   viewports?: readonly string[];
@@ -83,6 +95,37 @@ export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
 ];
 
 /** The fixme reason for a (route, viewport) pair, or null when it must pass. */
+/**
+ * Whole cases (not a route's column check) that fail until their Phase 4
+ * task lands, run as expected failures (`test.fail`) like the entries above.
+ * Same rules: the owning task deletes its entry, and the list is empty by the
+ * end of Phase 4.
+ */
+export interface KnownCaseFailure {
+  /** The case name in size-classes.spec.ts. */
+  case: string;
+  task: string;
+  why: string;
+}
+
+export const KNOWN_CASE_FAILURES: KnownCaseFailure[] = [
+  {
+    case: 'rotation-show-action-sheet',
+    task: 'Task 4.2 (M3)',
+    why:
+      'crossing medium to tablet swaps ShowsScreen from <ShowsListPane/> to ' +
+      '<SplitViewLayout list={<ShowsListPane/>}/> (app/(tabs)/shows.tsx), which remounts ' +
+      'the list and drops its actionSheetFor state, so the open sheet closes',
+  },
+];
+
+/** The expected-failure reason for a whole case, or null when it must pass. */
+export function knownCaseFailure(name: string): string | null {
+  const hit = KNOWN_CASE_FAILURES.find((e) => e.case === name);
+  return hit ? `${hit.task}: ${hit.why}` : null;
+}
+
+/** The expected-failure reason for a pair's column check, or null when it must pass. */
 export function sizeClassFixme(route: string, viewport: string): string | null {
   const hit = SIZE_CLASS_FIXMES.find(
     (e) => e.route === route && (!e.viewports || e.viewports.includes(viewport)),

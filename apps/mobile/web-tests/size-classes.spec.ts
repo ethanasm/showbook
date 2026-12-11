@@ -4,18 +4,31 @@ import { overflowFailures } from './helpers/overflow';
 import {
   columnFailures,
   openRoute,
+  SCREEN_TASK,
+  settle,
   shellFailures,
+  showTab,
   SIZE_CLASS_ROUTES,
   taskLabel,
+  type Box,
   type SizeClassRoute,
 } from './helpers/size-class';
-import { SIZE_CLASS_FIXMES, sizeClassFixme } from './helpers/size-class-fixme';
+import {
+  KNOWN_CASE_FAILURES,
+  knownCaseFailure,
+  MEDIUM_AND_TABLET,
+  SIZE_CLASS_FIXMES,
+  sizeClassFixme,
+} from './helpers/size-class-fixme';
 import {
   FESTIVAL_NAME,
   LONG_CONCERT,
   LONG_FESTIVAL,
+  LONG_HEADLINER,
   LONG_IDS,
   NO_CITY_VENUE_NAME,
+  UNBROKEN_TOKEN,
+  longArtistStubs,
   longContentStubs,
 } from './helpers/long-content';
 import {
@@ -35,31 +48,45 @@ import {
 // Plus a rotation case (a sheet open across 820x1180 -> 1180x820) and a
 // long-content case (the web Task 1.5 records) at 320 and 390.
 //
-// Pairs that fail until their Phase 4 screen lands are listed in
-// helpers/size-class-fixme.ts. Every title carries its task, so a Phase 4
-// session runs its own work with `--grep 'Task 4.3'`.
+// Overflow and shell always run and must pass. Pairs whose column check
+// fails until their Phase 4 screen lands are listed in
+// helpers/size-class-fixme.ts: for those, the column assertion runs as an
+// expected failure (`test.fail`), so the pair turns red ("expected to fail,
+// but passed") the moment the screen is converted and its entry must go.
+// Every title carries its task, so a Phase 4 session runs its own work with
+// `--grep 'Task 4.3'`.
 
-const fixmeFor = (name: string, key: string) => {
+/**
+ * Mark the column assertion that follows as an expected failure when the
+ * registry lists the pair. Called after the overflow and shell assertions, so
+ * a failure in those still fails the test as a plain failure: under
+ * `test.fail`, a test that fails passes, so the call must come only once
+ * everything that has to pass has passed.
+ */
+function expectColumnFailureIfListed(name: string, key: string): void {
   const reason = sizeClassFixme(name, key);
-  test.fixme(reason !== null, reason ?? '');
-};
+  if (reason === null) return;
+  test.info().annotations.push({ type: 'expected failure', description: reason });
+  test.fail(true, reason);
+}
 
 test.describe('size classes', () => {
   for (const route of SIZE_CLASS_ROUTES) {
-    test.describe(`${route.name} ${taskLabel(route)}`, () => {
+    test.describe(`${route.name} ${taskLabel(route.screen)}`, () => {
       for (const viewport of SIZE_CLASS_VIEWPORTS) {
         const key = viewportKey(viewport);
         test(key, async ({ page }) => {
-          test.skip(route.skip !== undefined, route.skip ?? '');
-          fixmeFor(route.name, key);
           await page.setViewportSize({ width: viewport.width, height: viewport.height });
           await openRoute(page, route);
-          const failures = [
+          const label = `${route.name} at ${key} (${viewport.device})`;
+          const layout = [
             ...(await overflowFailures(page)).map((f) => `overflow: ${f}`),
             ...(await shellFailures(page, route, viewport)).map((f) => `shell: ${f}`),
-            ...(await columnFailures(page, route, viewport)).map((f) => `column: ${f}`),
           ];
-          expect(failures, `${route.name} at ${key} (${viewport.device})`).toEqual([]);
+          expect(layout, label).toEqual([]);
+          expectColumnFailureIfListed(route.name, key);
+          const column = (await columnFailures(page, route, viewport)).map((f) => `column: ${f}`);
+          expect(column, label).toEqual([]);
         });
       }
     });
@@ -71,8 +98,6 @@ test.describe('size classes', () => {
 // and 540 wide when the window turns to landscape (no reload).
 // ---------------------------------------------------------------------------
 
-type Box = { x: number; y: number; width: number; height: number };
-
 /** Poll until the box passes `check`, and return it. */
 async function settledBox(page: Page, testId: string, check: (box: Box) => boolean): Promise<Box> {
   let last: Box | null = null;
@@ -82,9 +107,12 @@ async function settledBox(page: Page, testId: string, check: (box: Box) => boole
         last = await page.getByTestId(testId).boundingBox();
         return last !== null && check(last);
       },
-      { timeout: 5_000 },
+      { timeout: 5_000, message: `${testId} box never settled` },
     )
-    .toBe(true);
+    .toBe(true)
+    .catch((err: Error) => {
+      throw new Error(`${err.message}\nlast box: ${JSON.stringify(last)}`);
+    });
   return last!;
 }
 
@@ -93,21 +121,41 @@ const centredFormSheet = (w: number, h: number) => (b: Box) =>
   Math.abs(b.x + b.width / 2 - w / 2) < 2 &&
   Math.abs(b.y + b.height / 2 - h / 2) < 2;
 
-const ROTATION = { name: 'rotation-show-action-sheet', task: '4.2', screen: 'M3' } as const;
+const ROTATION = { name: 'rotation-show-action-sheet', screen: 'M3' } as const;
 
-test(`rotation: show action sheet 820x1180 -> 1180x820 ${taskLabel(ROTATION)}`, async ({ page }) => {
-  fixmeFor(ROTATION.name, viewportKey(IPAD_11_LANDSCAPE));
+test(`rotation: show action sheet 820x1180 -> 1180x820 ${taskLabel(ROTATION.screen)}`, async ({ page }) => {
+  const known = knownCaseFailure(ROTATION.name);
+  if (known) {
+    test.info().annotations.push({ type: 'expected failure', description: known });
+    test.fail(true, known);
+  }
   await page.setViewportSize(IPAD_11_PORTRAIT);
   const shows = SIZE_CLASS_ROUTES.find((r) => r.name === 'shows')!;
   await openRoute(page, shows);
   await page.getByRole('button', { name: 'More actions for The Midnight' }).click();
   const panel = page.getByTestId('sheet-panel');
   await expect(panel).toBeVisible({ timeout: 5_000 });
-  await settledBox(page, 'sheet-panel', centredFormSheet(IPAD_11_PORTRAIT.width, IPAD_11_PORTRAIT.height));
+  const before = await settledBox(
+    page,
+    'sheet-panel',
+    centredFormSheet(IPAD_11_PORTRAIT.width, IPAD_11_PORTRAIT.height),
+  );
 
   await page.setViewportSize(IPAD_11_LANDSCAPE);
+  // Wait for the re-layout to finish before judging: a sheet that is still
+  // painted in the first frame after the resize and then unmounted (the
+  // screen re-parenting into the split view) must fail, not pass on that
+  // frame.
+  await settle(page);
   await expect(panel, 'the sheet survives the rotation').toBeVisible();
-  await settledBox(page, 'sheet-panel', centredFormSheet(IPAD_11_LANDSCAPE.width, IPAD_11_LANDSCAPE.height));
+  const after = await settledBox(
+    page,
+    'sheet-panel',
+    centredFormSheet(IPAD_11_LANDSCAPE.width, IPAD_11_LANDSCAPE.height),
+  );
+  // The sheet fits its rows (contentHeight), so turning the window must not
+  // resize it, only move it.
+  expect(Math.abs(after.height - before.height), 'sheet height across the rotation').toBeLessThan(2);
 });
 
 // ---------------------------------------------------------------------------
@@ -115,21 +163,15 @@ test(`rotation: show action sheet 820x1180 -> 1180x820 ${taskLabel(ROTATION)}`, 
 // two phone widths, where they are most likely to overflow.
 // ---------------------------------------------------------------------------
 
-interface LongCase extends Pick<SizeClassRoute, 'path' | 'stubs' | 'ready' | 'after' | 'task' | 'screen'> {
+interface LongCase extends Pick<SizeClassRoute, 'path' | 'stubs' | 'ready' | 'after' | 'screen'> {
   name: string;
 }
-
-const showTab = (key: 'setlist') => async (page: Page) => {
-  await page.getByTestId(`show-tab-${key}`).first().click();
-  await page.waitForTimeout(300);
-};
 
 const LONG_CONTENT_CASES: LongCase[] = [
   {
     name: 'long-shows',
     path: '/shows',
     screen: 'M3',
-    task: '4.2',
     stubs: longContentStubs(null),
     ready: (page) => page.getByText(FESTIVAL_NAME).first(),
   },
@@ -137,7 +179,6 @@ const LONG_CONTENT_CASES: LongCase[] = [
     name: 'long-concert-overview',
     path: `/show/${LONG_IDS.concert}`,
     screen: 'M5',
-    task: '4.3',
     stubs: longContentStubs(LONG_CONCERT),
     ready: (page) => page.getByTestId('show-tab-overview').first(),
   },
@@ -145,7 +186,6 @@ const LONG_CONTENT_CASES: LongCase[] = [
     name: 'long-concert-setlist',
     path: `/show/${LONG_IDS.concert}`,
     screen: 'M5',
-    task: '4.3',
     stubs: longContentStubs(LONG_CONCERT),
     ready: (page) => page.getByTestId('show-tab-setlist').first(),
     after: showTab('setlist'),
@@ -154,7 +194,6 @@ const LONG_CONTENT_CASES: LongCase[] = [
     name: 'long-festival-detail',
     path: `/show/${LONG_IDS.festival}`,
     screen: 'M5',
-    task: '4.3',
     stubs: longContentStubs(LONG_FESTIVAL),
     ready: (page) => page.getByTestId('show-tab-overview').first(),
   },
@@ -162,9 +201,15 @@ const LONG_CONTENT_CASES: LongCase[] = [
     name: 'long-venue-detail',
     path: `/venues/${LONG_IDS.venue}`,
     screen: 'M16',
-    task: '4.8',
     stubs: longContentStubs(null),
     ready: (page) => page.getByText(NO_CITY_VENUE_NAME).first(),
+  },
+  {
+    name: 'long-artist-detail',
+    path: `/artists/${LONG_IDS.headliner}`,
+    screen: 'M16',
+    stubs: longArtistStubs(),
+    ready: (page) => page.getByText(LONG_HEADLINER).first(),
   },
 ];
 
@@ -174,8 +219,7 @@ test.describe('long content', () => {
   for (const c of LONG_CONTENT_CASES) {
     for (const viewport of LONG_VIEWPORTS) {
       const key = viewportKey(viewport);
-      test(`${c.name} ${key} ${taskLabel(c)}`, async ({ page }) => {
-        fixmeFor(c.name, key);
+      test(`${c.name} ${key} ${taskLabel(c.screen)}`, async ({ page }) => {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         await openRoute(page, c);
         expect(await overflowFailures(page), `${c.name} at ${key}`).toEqual([]);
@@ -221,39 +265,63 @@ test.describe('size-class harness', () => {
     expect(await overflowFailures(page), 'inside a horizontal scroller').toEqual([]);
 
     // 3. An unbroken word that spills out of a narrow box is caught as text.
-    await page.evaluate(() => {
+    await page.evaluate((token) => {
       document.getElementById('neg-wide')!.parentElement!.remove();
       const host = document.querySelector('[data-testid="show-card-row-0"]')!.parentElement!;
       const box = document.createElement('div');
       box.setAttribute('data-testid', 'negative-control-text');
       box.style.cssText = 'width:120px;white-space:nowrap';
-      box.textContent = 'Hyperextendedunbrokenbandnamewithnospacesorhyphensanywhereatall';
+      box.textContent = token;
       host.appendChild(box);
-    });
+    }, UNBROKEN_TOKEN);
     const textFailures = await overflowFailures(page);
     test.info().annotations.push({ type: 'detector (unbroken text)', description: textFailures.join('; ') });
     expect(textFailures.join('\n')).toContain('text of div[data-testid="negative-control-text"]');
   });
 
-  test('the route list accounts for every screen M2 to M19', () => {
-    const screens = new Set(SIZE_CLASS_ROUTES.map((r) => r.screen));
+  test('the route list accounts for every screen M2 to M19, each with its Phase 4 task', () => {
     const expected = Array.from({ length: 18 }, (_, i) => `M${i + 2}`);
+    // SCREEN_TASK is the plan §4.2 Task column, and nothing else.
+    expect(Object.keys(SCREEN_TASK).sort()).toEqual([...expected].sort());
+    const byTask: Record<string, string[]> = {};
+    for (const [m, task] of Object.entries(SCREEN_TASK)) (byTask[task] ??= []).push(m);
+    expect(byTask).toEqual({
+      '4.1': ['M2'],
+      '4.2': ['M3', 'M4'],
+      '4.3': ['M5', 'M6', 'M7', 'M8'],
+      '4.4': ['M9'],
+      '4.5': ['M10'],
+      '4.6': ['M11', 'M12'],
+      '4.7': ['M13', 'M14', 'M15'],
+      '4.8': ['M16', 'M17'],
+      '4.9': ['M18', 'M19'],
+    });
+    const screens = new Set<string>(SIZE_CLASS_ROUTES.map((r) => r.screen));
     expect(expected.filter((m) => !screens.has(m))).toEqual([]);
   });
 
-  test('every fixme names a known case, its own task and a real viewport', () => {
-    const known = new Map<string, string>([
-      ...SIZE_CLASS_ROUTES.map((r) => [r.name, taskLabel(r)] as const),
-      ...LONG_CONTENT_CASES.map((c) => [c.name, taskLabel(c)] as const),
-      [ROTATION.name, taskLabel(ROTATION)] as const,
-    ]);
+  test('every fixme names a capped route, its own task and a medium or tablet viewport', () => {
+    const known = new Map<string, SizeClassRoute>(SIZE_CLASS_ROUTES.map((r) => [r.name, r]));
     const keys = new Set(SIZE_CLASS_VIEWPORTS.map(viewportKey));
     const problems: string[] = [];
     for (const e of SIZE_CLASS_FIXMES) {
-      const task = known.get(e.route);
-      if (!task) problems.push(`${e.route}: unknown route`);
-      else if (task !== e.task) problems.push(`${e.route}: task ${e.task}, route says ${task}`);
-      for (const v of e.viewports ?? []) if (!keys.has(v)) problems.push(`${e.route}: unknown viewport ${v}`);
+      const route = known.get(e.route);
+      if (!route) problems.push(`${e.route}: unknown route`);
+      else if (taskLabel(route.screen) !== e.task)
+        problems.push(`${e.route}: task ${e.task}, route says ${taskLabel(route.screen)}`);
+      // Only the column check can be an expected failure, and it only runs
+      // on capped routes off phone.
+      else if (!route.cap) problems.push(`${e.route}: no cap, so no column check to fail`);
+      for (const v of e.viewports ?? MEDIUM_AND_TABLET) {
+        if (!keys.has(v)) problems.push(`${e.route}: unknown viewport ${v}`);
+        else if (!MEDIUM_AND_TABLET.includes(v)) problems.push(`${e.route}: ${v} is phone, no column check`);
+      }
+    }
+    const cases = new Map<string, string>([[ROTATION.name, taskLabel(ROTATION.screen)]]);
+    for (const e of KNOWN_CASE_FAILURES) {
+      const task = cases.get(e.case);
+      if (!task) problems.push(`${e.case}: unknown case`);
+      else if (task !== e.task) problems.push(`${e.case}: task ${e.task}, case says ${task}`);
     }
     expect(problems).toEqual([]);
   });
