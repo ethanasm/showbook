@@ -181,9 +181,10 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
       prediction.rotatingSlots.length;
     const approxMinutes = totalCount > 0 ? Math.round(totalCount * 4) : null;
     return (
-      <div>
+      <div className={hypePlaylistEnabled ? "sd-cols" : "sd-stack"}>
+        <TheatricalSetlistView prediction={prediction} />
         {hypePlaylistEnabled && (
-          <SectionFrame title="Hype playlist">
+          <SectionFrame title="Hype playlist" bare>
             <HypePlaylistCard
               showId={props.showId}
               performerId={props.performerId}
@@ -194,7 +195,6 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
             />
           </SectionFrame>
         )}
-        <TheatricalSetlistView prediction={prediction} />
       </div>
     );
   }
@@ -234,19 +234,79 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
   const setCountPrediction =
     "setCountPrediction" in prediction ? prediction.setCountPrediction : null;
 
-  return (
-    <div>
-      <ConfidenceBanner
-        confidence={prediction.confidence}
-        sampleSize={prediction.sampleSize}
-        tourName={prediction.tourName}
-        confidenceNote={
-          'confidenceNote' in prediction ? prediction.confidenceNote : null
-        }
-      />
-      <SetCountStrip prediction={setCountPrediction} />
+  const rows = (
+    <div className="predicted-grid" data-testid="predicted-setlist-grid">
+      {mainSet.map((song, idx) => {
+        const preview = resolvePreview(song.title, trackPreviews);
+        return (
+          <PredictedSetlistRow
+            key={`main-${idx}-${song.title}`}
+            position={idx + 1}
+            title={song.title}
+            evidence={song.evidence}
+            showId={props.showId}
+            previewUrl={preview.previewUrl}
+            spotifyTrackId={preview.spotifyTrackId}
+          />
+        );
+      })}
+      {encore.length > 0 && (
+        <>
+          <EncoreDivider />
+          {encore.map((song, idx) => {
+            const preview = resolvePreview(song.title, trackPreviews);
+            return (
+              <PredictedSetlistRow
+                key={`encore-${idx}-${song.title}`}
+                position={idx + 1}
+                title={song.title}
+                evidence={song.evidence}
+                showId={props.showId}
+                previewUrl={preview.previewUrl}
+                spotifyTrackId={preview.spotifyTrackId}
+              />
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
 
-      <SectionFrame title="Hype playlist">
+  return (
+    <div className="sd-cols">
+      <div className="sd-stack">
+        <ConfidenceBanner
+          confidence={prediction.confidence}
+          sampleSize={prediction.sampleSize}
+          tourName={prediction.tourName}
+          confidenceNote={
+            'confidenceNote' in prediction ? prediction.confidenceNote : null
+          }
+        />
+        <SetCountStrip prediction={setCountPrediction} />
+
+        <SectionFrame title="Likely setlist" count={totalCount}>
+          {!spoilerShown && prediction.spoilerBlurDefault ? (
+            <SpoilerCurtain
+              artistName={artistName}
+              onReveal={reveal}
+              onOpenSettings={() => props.onOpenSpoilerSettings?.()}
+            />
+          ) : (
+            <>
+              {rows}
+              {totalCount === 0 && <ThinPredictionEmpty />}
+            </>
+          )}
+        </SectionFrame>
+
+        <p className="sd-footnote">
+          The setlist locks in after the show. We&rsquo;ll pull the actual
+          songs from setlist.fm and offer to save tonight to Spotify.
+        </p>
+      </div>
+
+      <SectionFrame title="Hype playlist" bare>
         {hypePlaylistEnabled ? (
           <HypePlaylistCard
             showId={props.showId}
@@ -264,70 +324,6 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
           />
         )}
       </SectionFrame>
-
-      {!spoilerShown && prediction.spoilerBlurDefault ? (
-        <SpoilerCurtain
-          artistName={artistName}
-          onReveal={reveal}
-          onOpenSettings={() => props.onOpenSpoilerSettings?.()}
-        />
-      ) : (
-        <SectionFrame
-          title="Likely setlist"
-          count={totalCount}
-        >
-          <div className="predicted-grid" data-testid="predicted-setlist-grid">
-            {mainSet.map((song, idx) => {
-              const preview = resolvePreview(song.title, trackPreviews);
-              return (
-                <PredictedSetlistRow
-                  key={`main-${idx}-${song.title}`}
-                  position={idx + 1}
-                  title={song.title}
-                  evidence={song.evidence}
-                  showId={props.showId}
-                  previewUrl={preview.previewUrl}
-                  spotifyTrackId={preview.spotifyTrackId}
-                />
-              );
-            })}
-            {encore.length > 0 && (
-              <>
-                <EncoreDivider />
-                {encore.map((song, idx) => {
-                  const preview = resolvePreview(song.title, trackPreviews);
-                  return (
-                    <PredictedSetlistRow
-                      key={`encore-${idx}-${song.title}`}
-                      position={idx + 1}
-                      title={song.title}
-                      evidence={song.evidence}
-                      showId={props.showId}
-                      previewUrl={preview.previewUrl}
-                      spotifyTrackId={preview.spotifyTrackId}
-                    />
-                  );
-                })}
-              </>
-            )}
-          </div>
-          {totalCount === 0 && <ThinPredictionEmpty />}
-        </SectionFrame>
-      )}
-
-      <div
-        style={{
-          padding: "14px var(--page-pad-x) 24px",
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--faint)",
-          lineHeight: 1.6,
-        }}
-      >
-        Setlist locks in after the show. We&rsquo;ll auto-pull the actual
-        songs from setlist.fm and offer a &ldquo;save tonight to Spotify
-        &rdquo; button.
-      </div>
     </div>
   );
 }
@@ -360,12 +356,12 @@ function ConfidenceBanner({
         <div className="setlist-banner__source-label">Predicted from</div>
         <div className="setlist-banner__source-line">
           {tourName ? `${tourName} · ` : ""}
-          {sampleSize} setlists in our corpus
+          {sampleSize} recent setlists
         </div>
         <div className="setlist-banner__source-sub">
           {confidenceNote
             ? confidenceNote
-            : 'We use setlist.fm + your attended shows · model recalibrates each night'}
+            : "From setlist.fm and your attended shows, recalibrated nightly"}
         </div>
       </div>
     </div>
@@ -374,17 +370,10 @@ function ConfidenceBanner({
 
 function ThinPredictionEmpty() {
   return (
-    <div
-      style={{
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 11.5,
-        color: "var(--muted)",
-        lineHeight: 1.6,
-      }}
-    >
-      Not enough confidence in the predicted set to surface specific
-      songs yet — we&rsquo;ll backfill as more recent setlists land.
-    </div>
+    <p className="show-section__note">
+      Not enough confidence in the predicted set to name specific songs
+      yet. We&rsquo;ll fill it in as more recent setlists land.
+    </p>
   );
 }
 
@@ -401,38 +390,9 @@ function SetlistTabColdState({
 }) {
   const copy = coldReasonCopy(reason, artistName);
   return (
-    <div
-      data-testid={`setlist-tab-cold-${reason}`}
-      style={{
-        padding: "48px var(--page-pad-x)",
-        textAlign: "center",
-        background: "var(--surface)",
-        borderBottom: "1px solid var(--rule)",
-      }}
-    >
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 18,
-          fontWeight: 600,
-          color: "var(--ink)",
-        }}
-      >
-        {copy.title}
-      </div>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--muted)",
-          marginTop: 12,
-          maxWidth: 460,
-          marginInline: "auto",
-          lineHeight: 1.6,
-        }}
-      >
-        {copy.body}
-      </div>
+    <div data-testid={`setlist-tab-cold-${reason}`} className="sd-state">
+      <h2 className="sd-state__title">{copy.title}</h2>
+      <p className="sd-state__body">{copy.body}</p>
     </div>
   );
 }
@@ -442,23 +402,13 @@ function SetlistTabLoadingState(props: React.HTMLAttributes<HTMLDivElement>) {
     <div
       {...props}
       data-testid="setlist-tab-loading"
-      style={{
-        padding: "32px var(--page-pad-x)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
+      className="sd-skeleton"
+      aria-busy="true"
+      aria-label="Loading the setlist"
     >
       {Array.from({ length: 8 }).map((_, i) => (
-        <div
-          // eslint-disable-next-line react/no-array-index-key
-          key={i}
-          style={{
-            height: 36,
-            background: "var(--surface)",
-            border: "1px solid var(--rule)",
-          }}
-        />
+         
+        <div key={i} />
       ))}
     </div>
   );
@@ -526,102 +476,79 @@ function SetlistTabPast({
   const approxMinutes = total > 0 ? Math.round(total * 4) : null;
   if (total === 0) {
     return (
-      <div
-        data-testid="setlist-tab-past-empty"
-        style={{
-          padding: "48px var(--page-pad-x)",
-          textAlign: "center",
-          background: "var(--surface)",
-          borderBottom: "1px solid var(--rule)",
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 18,
-            fontWeight: 600,
-            color: "var(--ink)",
-          }}
-        >
-          Setlist not in yet
-        </div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--muted)",
-            marginTop: 12,
-            maxWidth: 460,
-            marginInline: "auto",
-            lineHeight: 1.6,
-          }}
-        >
-          We&rsquo;ll auto-import {artistName}&rsquo;s setlist from
-          setlist.fm during the next nightly run. You can also paste it in
-          manually from the Edit panel.
-        </div>
+      <div data-testid="setlist-tab-past-empty" className="sd-state">
+        <h2 className="sd-state__title">Setlist not in yet</h2>
+        <p className="sd-state__body">
+          We&rsquo;ll import {artistName}&rsquo;s setlist from setlist.fm
+          during the next nightly run. You can also paste it in from Edit
+          show.
+        </p>
       </div>
     );
   }
   return (
-    <div>
-      <ActualBanner total={total} />
-      {hypePlaylistEnabled && (
-        <SectionFrame title={`I Heard ${artistName}`}>
-          <HypePlaylistCard
-            showId={showId}
-            performerId={performerId}
-            kind="heard"
-            artist={artistName}
-            trackCount={total}
-            approxMinutes={approxMinutes}
-          />
+    <div className="sd-cols">
+      <div className="sd-stack">
+        <ActualBanner total={total} />
+        <SectionFrame title="Setlist" count={total}>
+          <div className="predicted-grid" data-testid="actual-setlist-grid">
+            {mainSet.map((song, idx) => {
+              const resolved = resolveBadge(song.title, badgePayload);
+              const preview = resolvePreview(song.title, trackPreviews);
+              return (
+                <PredictedSetlistRow
+                  key={`main-${idx}-${song.title}`}
+                  position={idx + 1}
+                  title={song.title}
+                  evidence={formatSetlistNote(song.note)}
+                  badge={resolved.badge}
+                  songId={resolved.songId}
+                  showId={showId}
+                  previewUrl={preview.previewUrl}
+                  spotifyTrackId={preview.spotifyTrackId}
+                />
+              );
+            })}
+            {encore.length > 0 && (
+              <>
+                <EncoreDivider />
+                {encore.map((song, idx) => {
+                  const resolved = resolveBadge(song.title, badgePayload);
+                  const preview = resolvePreview(song.title, trackPreviews);
+                  return (
+                    <PredictedSetlistRow
+                      key={`encore-${idx}-${song.title}`}
+                      position={idx + 1}
+                      title={song.title}
+                      evidence={formatSetlistNote(song.note)}
+                      badge={resolved.badge}
+                      songId={resolved.songId}
+                      showId={showId}
+                      previewUrl={preview.previewUrl}
+                      spotifyTrackId={preview.spotifyTrackId}
+                    />
+                  );
+                })}
+              </>
+            )}
+          </div>
         </SectionFrame>
-      )}
-      <DiscoveredRail showId={showId} />
-      <SectionFrame title="Setlist" count={total}>
-        <div className="predicted-grid" data-testid="actual-setlist-grid">
-          {mainSet.map((song, idx) => {
-            const resolved = resolveBadge(song.title, badgePayload);
-            const preview = resolvePreview(song.title, trackPreviews);
-            return (
-              <PredictedSetlistRow
-                key={`main-${idx}-${song.title}`}
-                position={idx + 1}
-                title={song.title}
-                evidence={formatSetlistNote(song.note)}
-                badge={resolved.badge}
-                songId={resolved.songId}
-                showId={showId}
-                previewUrl={preview.previewUrl}
-                spotifyTrackId={preview.spotifyTrackId}
-              />
-            );
-          })}
-          {encore.length > 0 && (
-            <>
-              <EncoreDivider />
-              {encore.map((song, idx) => {
-                const resolved = resolveBadge(song.title, badgePayload);
-                const preview = resolvePreview(song.title, trackPreviews);
-                return (
-                  <PredictedSetlistRow
-                    key={`encore-${idx}-${song.title}`}
-                    position={idx + 1}
-                    title={song.title}
-                    evidence={formatSetlistNote(song.note)}
-                    badge={resolved.badge}
-                    songId={resolved.songId}
-                    showId={showId}
-                    previewUrl={preview.previewUrl}
-                    spotifyTrackId={preview.spotifyTrackId}
-                  />
-                );
-              })}
-            </>
-          )}
-        </div>
-      </SectionFrame>
+      </div>
+      <div className="sd-stack">
+        {hypePlaylistEnabled && (
+          <SectionFrame title={`I Heard ${artistName}`} bare>
+            <HypePlaylistCard
+              showId={showId}
+              performerId={performerId}
+              kind="heard"
+              artist={artistName}
+              trackCount={total}
+              approxMinutes={approxMinutes}
+            />
+          </SectionFrame>
+        )}
+        <DiscoveredRail showId={showId} />
+      </div>
     </div>
   );
 }
@@ -638,12 +565,7 @@ function ActualBanner({ total }: { total: number }) {
         </div>
         <div className="setlist-banner__label-block">
           <div className="setlist-banner__small-label">Songs played</div>
-          <div
-            className="setlist-banner__small-value"
-            style={{ color: "var(--accent-strong)" }}
-          >
-            CONFIRMED
-          </div>
+          <div className="setlist-banner__small-value">Confirmed</div>
         </div>
       </div>
       <div className="setlist-banner__source">
@@ -652,7 +574,7 @@ function ActualBanner({ total }: { total: number }) {
           setlist.fm + your edits
         </div>
         <div className="setlist-banner__source-sub">
-          You can amend the setlist any time from the Edit show panel
+          Amend the setlist any time from Edit show
         </div>
       </div>
     </div>
@@ -665,42 +587,17 @@ function ActualBanner({ total }: { total: number }) {
  */
 export function SetlistTabComingSoon({ style }: { style: string }) {
   return (
-    <div
-      data-testid="setlist-tab-coming-soon"
-      style={{
-        padding: "48px var(--page-pad-x)",
-        textAlign: "center",
-        background: "var(--surface)",
-        borderBottom: "1px solid var(--rule)",
-      }}
-    >
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 18,
-          fontWeight: 600,
-          color: "var(--ink)",
-        }}
-      >
+    <div data-testid="setlist-tab-coming-soon" className="sd-state">
+      <h2 className="sd-state__title">
         {style === "rotating"
           ? "Rotating-style display coming in Phase 5"
           : "Predicted-setlist display coming soon"}
-      </div>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--muted)",
-          marginTop: 12,
-          maxWidth: 460,
-          marginInline: "auto",
-          lineHeight: 1.6,
-        }}
-      >
-        Phase 1 ships the stable-style prediction (Tate McRae, Sabrina,
-        major pop tours). The rotating/theatrical/improvised variants
-        land in Phase 5+ — until then we hold the slot.
-      </div>
+      </h2>
+      <p className="sd-state__body">
+        Stable-style predictions ship first (major pop tours). Rotating,
+        theatrical and improvised variants follow; until then we hold the
+        slot.
+      </p>
     </div>
   );
 }

@@ -183,7 +183,7 @@ export function HypePlaylistCard({
         className="hype-card"
         data-testid={`hype-playlist-card-${kind}`}
         data-existing={existing ? "true" : "false"}
-        style={compact ? { padding: 14 } : undefined}
+        style={compact ? { padding: 16 } : undefined}
       >
         <div className="hype-card__cover" aria-hidden="true">
           <div className="hype-card__brand">SHOWBOOK</div>
@@ -226,12 +226,8 @@ export function HypePlaylistCard({
           {(statusMsg || isCreating || scopeMissing.length > 0) && (
             <div
               data-testid={`hype-card-${kind}-status`}
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: scopeMissing.length > 0 ? "#E63946" : "var(--muted)",
-                marginTop: 6,
-              }}
+              role="status"
+              className={`hype-card__status${scopeMissing.length > 0 ? " hype-card__status--error" : ""}`}
             >
               {isCreating ? "Building playlist on Spotify…" : statusMsg}
             </div>

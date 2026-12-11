@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { ShowDetailTabsView } from "@/components/show-tabs";
-import { CenteredMessage } from "@/components/design-system";
+import { Button, CenteredMessage } from "@/components/design-system";
 
 export default function ShowDetailPage() {
   const params = useParams<{ id: string }>();
@@ -23,22 +23,9 @@ export default function ShowDetailPage() {
     return (
       <CenteredMessage tone="error">
         Couldn&apos;t load show.{" "}
-        <button
-          type="button"
-          onClick={() => router.push("/shows")}
-          style={{
-            background: "none",
-            border: "none",
-            color: "var(--accent-strong)",
-            cursor: "pointer",
-            fontFamily: "inherit",
-            fontSize: "inherit",
-            padding: 0,
-            marginLeft: 8,
-          }}
-        >
-          back to shows →
-        </button>
+        <Button variant="soft" size="sm" onClick={() => router.push("/shows")}>
+          Back to shows
+        </Button>
       </CenteredMessage>
     );
   }

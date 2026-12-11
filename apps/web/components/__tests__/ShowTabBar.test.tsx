@@ -79,17 +79,35 @@ describe('ShowTabBar', () => {
     cleanup();
   });
 
-  test('badges are plain muted numbers, not ringed pills', () => {
+  test('tabs are Datebook chips and the count is the chip count', () => {
     const { getByTestId } = renderBar({
       active: 'setlist',
       badges: { overview: null, setlist: '92%', media: '0', notes: null },
     });
-    // The active tab is marked by its underline and 600 label; the count
-    // beside it carries no border and no accent of its own.
+    const active = getByTestId('show-tab-setlist');
+    assert.match(active.className, /dbk-chip--on/);
+    assert.doesNotMatch(getByTestId('show-tab-media').className, /dbk-chip--on/);
     const activeBadge = getByTestId('show-tab-setlist-badge');
-    const style = activeBadge.getAttribute('style') ?? '';
-    assert.match(style, /var\(--muted\)/);
-    assert.doesNotMatch(style, /border/);
+    assert.equal(activeBadge.className, 'dbk-chip__count');
+    assert.equal(activeBadge.getAttribute('style'), null);
+    cleanup();
+  });
+
+  test('arrow keys, Home and End move between tabs', () => {
+    const picked: ShowTabKey[] = [];
+    const { getByTestId } = renderBar({
+      active: 'overview',
+      onSelect: (k) => picked.push(k),
+    });
+    const bar = getByTestId('show-tab-bar');
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    fireEvent.keyDown(bar, { key: 'End' });
+    fireEvent.keyDown(bar, { key: 'Home' });
+    fireEvent.keyDown(bar, { key: 'a' });
+    assert.deepEqual(picked, ['setlist', 'notes', 'notes', 'overview']);
+    assert.equal(getByTestId('show-tab-overview').getAttribute('tabindex'), '0');
+    assert.equal(getByTestId('show-tab-media').getAttribute('tabindex'), '-1');
     cleanup();
   });
 

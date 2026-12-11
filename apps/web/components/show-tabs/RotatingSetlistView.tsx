@@ -33,7 +33,7 @@ interface RotatingSetlistViewProps {
 
 export function RotatingSetlistView({ prediction }: RotatingSetlistViewProps) {
   return (
-    <div data-testid="rotating-setlist-view">
+    <div data-testid="rotating-setlist-view" className="sd-stack">
       <ConfidenceBanner prediction={prediction} />
       {prediction.multiNightContext && (
         <MultiNightContextBanner context={prediction.multiNightContext} />
@@ -124,9 +124,9 @@ export function MultiNightContextBanner({
     <div
       data-testid="multi-night-context-banner"
       style={{
-        padding: "14px var(--page-pad-x)",
+        padding: "14px 22px",
         background: "var(--surface)",
-        borderBottom: "1px solid var(--rule)",
+        borderRadius: "var(--r-lg)",
         display: "flex",
         flexDirection: "column",
         gap: 6,
@@ -134,8 +134,7 @@ export function MultiNightContextBanner({
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 14,
+          fontSize: "var(--fs-row)",
           fontWeight: 600,
           color: "var(--ink)",
         }}
@@ -144,8 +143,7 @@ export function MultiNightContextBanner({
       </div>
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--muted)",
           lineHeight: 1.6,
         }}
@@ -160,12 +158,15 @@ export function MultiNightContextBanner({
           data-testid="multi-night-toggle"
           style={{
             alignSelf: "flex-start",
-            background: "transparent",
-            border: "1px solid var(--rule)",
-            padding: "4px 10px",
+            
+            border: 0,
+            borderRadius: "var(--r-pill)",
+            background: "var(--surface2)",
+            minHeight: 44,
+            fontWeight: 600,
+            padding: "0 16px",
             color: "var(--ink)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             cursor: "pointer",
           }}
         >
@@ -178,8 +179,7 @@ export function MultiNightContextBanner({
           style={{
             margin: 0,
             paddingLeft: 18,
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             color: "var(--muted)",
             lineHeight: 1.5,
           }}
@@ -216,8 +216,7 @@ export function GapChartRow({
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 14,
+            fontSize: "var(--fs-row)",
             color: "var(--ink)",
           }}
         >
@@ -229,22 +228,19 @@ export function GapChartRow({
             background: "var(--rule)",
             height: 6,
             position: "relative",
-            width: "100%",
-          }}
+            width: "100%", borderRadius: "var(--r-pill)" }}
         >
           <div
             style={{
               background: "var(--ink)",
               height: 6,
-              width: `${pct}%`,
-            }}
+              width: `${pct}%`, borderRadius: "var(--r-pill)" }}
           />
         </div>
       </div>
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--muted)",
           whiteSpace: "nowrap",
         }}
@@ -264,16 +260,14 @@ function HotRow({ title, evidence }: { title: string; evidence: string }) {
         justifyContent: "space-between",
         padding: "8px 0",
         borderBottom: "1px solid var(--rule)",
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 13,
+        fontSize: "var(--fs-body)",
         color: "var(--ink)",
       }}
     >
       <span>{title}</span>
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--muted)",
         }}
       >
@@ -300,14 +294,13 @@ export function BustoutCandidateRow({
         alignItems: "center",
       }}
     >
-      <span aria-hidden="true" style={{ fontSize: 16 }}>
+      <span aria-hidden="true" style={{ fontSize: "var(--fs-row)" }}>
         ✨
       </span>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 14,
+            fontSize: "var(--fs-row)",
             color: "var(--ink)",
           }}
         >
@@ -315,8 +308,7 @@ export function BustoutCandidateRow({
         </span>
         <span
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             color: "var(--muted)",
           }}
         >
@@ -325,8 +317,7 @@ export function BustoutCandidateRow({
       </div>
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--accent-strong)",
         }}
       >
@@ -362,8 +353,7 @@ export function PositionPoolCard({
       >
         <div
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             color: "var(--muted)",
           }}
         >
@@ -371,8 +361,7 @@ export function PositionPoolCard({
         </div>
         <div
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             color: "var(--muted)",
           }}
         >
@@ -382,9 +371,8 @@ export function PositionPoolCard({
       {pool.candidates.length === 0 ? (
         <div
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
+            fontSize: "var(--fs-meta)",
+            color: "var(--muted)",
           }}
         >
           No candidates in corpus yet.
@@ -424,8 +412,7 @@ function PositionPoolCandidateRow({
     >
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 13,
+          fontSize: "var(--fs-body)",
           color: "var(--ink)",
         }}
       >
@@ -439,17 +426,14 @@ function PositionPoolCandidateRow({
             padding: "0 6px",
             background: "var(--ink)",
             color: "var(--bg)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-          }}
+            fontSize: "var(--fs-meta)", borderRadius: "var(--r-pill)" }}
         >
           ★ DUE
         </span>
       )}
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--muted)",
         }}
       >

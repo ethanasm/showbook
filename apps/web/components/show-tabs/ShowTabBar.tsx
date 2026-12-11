@@ -1,6 +1,9 @@
 "use client";
 
+import type { KeyboardEvent } from "react";
 import type { ShowTabBadges, ShowTabKey } from "./types";
+import "../design-system/datebook.css";
+import "./show-tabs.css";
 
 interface ShowTabBarProps {
   active: ShowTabKey;
@@ -18,30 +21,38 @@ const TABS: { key: ShowTabKey; label: string }[] = [
 ];
 
 /**
- * Sticky tab bar — labels never change across pre/post show, only the
- * badge content does. The active tab is marked by a 2px `--ink` underline
- * and a 600 label; the counts beside each label are plain numbers rather
- * than ringed badges. Hover and focus light up muted-foreground for
- * non-active tabs.
+ * Tab bar as Datebook chips. Labels never change across pre/post show,
+ * only the counts beside them do. Under 600 the row scrolls sideways.
+ * Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern).
  */
 export function ShowTabBar({ active, badges, onSelect, hiddenTabs }: ShowTabBarProps) {
   const hidden = new Set(hiddenTabs ?? []);
   const visibleTabs = TABS.filter((tab) => !hidden.has(tab.key));
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const idx = visibleTabs.findIndex((t) => t.key === active);
+    let next = -1;
+    if (e.key === "ArrowRight") next = (idx + 1) % visibleTabs.length;
+    else if (e.key === "ArrowLeft")
+      next = (idx - 1 + visibleTabs.length) % visibleTabs.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = visibleTabs.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    const key = visibleTabs[next]!.key;
+    onSelect(key);
+    e.currentTarget
+      .querySelector<HTMLButtonElement>(`#show-tab-${key}`)
+      ?.focus();
+  }
+
   return (
-    <nav
+    <div
       role="tablist"
       aria-label="Show sections"
       data-testid="show-tab-bar"
-      style={{
-        display: "flex",
-        gap: 0,
-        padding: "0 var(--page-pad-x)",
-        borderBottom: "1px solid var(--rule)",
-        background: "var(--bg)",
-        position: "sticky",
-        top: 0,
-        zIndex: 2,
-      }}
+      className="sd-tabs"
+      onKeyDown={onKeyDown}
     >
       {visibleTabs.map((tab) => {
         const isActive = tab.key === active;
@@ -54,37 +65,16 @@ export function ShowTabBar({ active, badges, onSelect, hiddenTabs }: ShowTabBarP
             aria-selected={isActive}
             aria-controls={`show-tab-panel-${tab.key}`}
             id={`show-tab-${tab.key}`}
+            tabIndex={isActive ? 0 : -1}
             data-testid={`show-tab-${tab.key}`}
+            className={`dbk-chip${isActive ? " dbk-chip--on" : ""}`}
             onClick={() => onSelect(tab.key)}
-            style={{
-              padding: "14px 0",
-              marginRight: 26,
-              background: "transparent",
-              border: "none",
-              borderBottom: isActive
-                ? "2px solid var(--ink)"
-                : "2px solid transparent",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 13.5,
-              color: isActive ? "var(--ink)" : "var(--muted)",
-              fontWeight: isActive ? 600 : 400,
-              letterSpacing: "-0.01em",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 7,
-              cursor: "pointer",
-            }}
           >
             <span>{tab.label}</span>
             {badge != null && (
               <span
                 data-testid={`show-tab-${tab.key}-badge`}
-                style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 12,
-                  color: "var(--muted)",
-                  fontWeight: 400,
-                }}
+                className="dbk-chip__count"
               >
                 {badge}
               </span>
@@ -92,6 +82,6 @@ export function ShowTabBar({ active, badges, onSelect, hiddenTabs }: ShowTabBarP
           </button>
         );
       })}
-    </nav>
+    </div>
   );
 }

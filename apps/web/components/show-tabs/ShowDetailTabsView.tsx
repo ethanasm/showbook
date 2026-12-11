@@ -30,8 +30,10 @@ import {
   countFestivalActualSongs,
 } from "@/lib/show-accessors";
 import { MediaSection } from "@/components/media";
-import { KindSwatch, TicketStatusBadge } from "@/components/design-system";
-import type { DiscoverKindKey } from "@/lib/kind-icons";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
+import { Ticket } from "@/components/design-system";
+import { KIND_LABELS } from "@/lib/kind-icons";
 import { ShowTabs } from "./ShowTabs";
 import { OverviewTab, type OverviewLineupEntry } from "./OverviewTab";
 import { DeleteShowConfirmModal } from "./DeleteShowConfirmModal";
@@ -44,6 +46,7 @@ import { MediaTab } from "./MediaTab";
 import { NotesTab } from "./NotesTab";
 import { FanLoyaltyRing } from "./FanLoyaltyRing";
 import { PrimingStat } from "./PrimingStat";
+import "./show-tabs.css";
 import { useTrackTabView } from "./use-track-tab-view";
 import { computeShowTabBadges, isHypePlaylistVisible, type ShowTabKey } from "./types";
 import type { StatCell } from "./StatRow";
@@ -69,7 +72,7 @@ interface ShowDetailTabsViewProps {
     setlists: unknown;
     coverImageUrl: string | null;
     notes: string | null;
-    venue: { id: string; name: string; city: string };
+    venue: { id: string; name: string; city: string; stateRegion?: string | null };
     showPerformers: Array<{
       role: "headliner" | "support" | "cast";
       sortOrder: number;
@@ -461,6 +464,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       showId={show.id}
       isPast={isPast}
       state={show.state}
+      kind={show.kind}
       cells={cells}
       lineup={lineupEntries}
       lineupLabel={show.kind === "theatre" ? "Cast" : "Lineup"}
@@ -505,17 +509,9 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     />
   );
 
-  // Header — collapsed hero strip. Tab bar is sticky below.
+  // The ticket is the page header; the tabs and their panels follow.
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        minHeight: 0,
-        background: "var(--bg)",
-      }}
-    >
+    <div className="sd-page" data-testid="show-detail-page">
       <FullTrackDriverMount />
       {confirmingDelete && (
         <DeleteShowConfirmModal
@@ -525,24 +521,26 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
           onCancel={handleCancelDelete}
         />
       )}
-      <ShowHeaderStrip
-        show={show}
-        showPrimingStat={isPast}
+      <Link
+        href={isPast ? "/shows?view=past" : "/shows"}
+        className="sd-back"
+      >
+        <ChevronLeft size={18} aria-hidden="true" />
+        Shows
+      </Link>
+      <ShowTicketHeader show={show} showPrimingStat={isPast} />
+      <ShowTabs
+        showId={show.id}
+        badges={badges}
+        panels={{
+          overview: overviewPanel,
+          setlist: setlistPanel,
+          media: mediaPanel,
+          notes: notesPanel,
+        }}
+        hiddenTabs={hiddenTabs}
+        onTabChange={trackTabView}
       />
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-        <ShowTabs
-          showId={show.id}
-          badges={badges}
-          panels={{
-            overview: overviewPanel,
-            setlist: setlistPanel,
-            media: mediaPanel,
-            notes: notesPanel,
-          }}
-          hiddenTabs={hiddenTabs}
-          onTabChange={trackTabView}
-        />
-      </div>
     </div>
   );
 }
@@ -602,7 +600,7 @@ function FullTrackDriverMount() {
   return null;
 }
 
-function ShowHeaderStrip({
+function ShowTicketHeader({
   show,
   showPrimingStat = false,
 }: {
@@ -615,139 +613,94 @@ function ShowHeaderStrip({
   const dateLabel = show.date
     ? formatDateRangeLong(show.date, show.endDate)
     : "Date TBD";
-  const countdown =
-    !isPast && show.date && daysUntil(show.date) > 0
-      ? `in ${daysUntil(show.date)} day${daysUntil(show.date) !== 1 ? "s" : ""}`
-      : null;
-  return (
-    <header
-      style={{
-        padding: "22px var(--page-pad-x) 18px",
-        borderBottom: "1px solid var(--rule)",
-        background: "var(--bg)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-      }}
-      data-testid="show-tabs-header"
-    >
-      <KindSwatch kind={show.kind as DiscoverKindKey} />
-      <h1
-        className="display-title"
-        style={{
-          margin: 0,
-          fontSize: 42,
-          letterSpacing: "-0.038em",
-          lineHeight: 1.05,
-          fontWeight: 600,
-        }}
-      >
-        {headlinerName}
-      </h1>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            gap: 10,
-            flexWrap: "wrap",
-          }}
-        >
-          <span
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 14,
-              color: "var(--muted)",
-            }}
-          >
-            {dateLabel}
-          </span>
-          {countdown && (
-            <span
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: "var(--accent-strong)",
-              }}
-            >
-              {countdown}
-            </span>
-          )}
-          {show.tourName && (
-            <span
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: "var(--muted)",
-              }}
-            >
-              · {show.tourName}
-            </span>
-          )}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            gap: 8,
-            flexWrap: "wrap",
-          }}
-        >
-        {show.ticketStatus ? (
-          <TicketStatusBadge status={show.ticketStatus} />
-        ) : null}
-        {isPast ? (
-          <span
-            style={{
-              padding: "4px 10px",
-              border: "1px solid var(--rule-strong)",
-              color: "var(--muted)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-            }}
-            data-testid="went-badge"
-          >
-            Went
-          </span>
-        ) : show.state === "ticketed" ? (
-          <span
-            style={{
-              padding: "4px 10px",
-              background: "var(--ink)",
-              color: "var(--bg)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 600,
-            }}
-          >
-            Ticketed
-          </span>
-        ) : (
-          <span
-            style={{
-              padding: "4px 10px",
-              border: "1px solid var(--ink)",
-              color: "var(--ink)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              fontWeight: 500,
-            }}
-          >
-            Watching
-          </span>
-        )}
-        </div>
+  const days = show.date ? daysUntil(show.date) : null;
+  const kindLabel =
+    (KIND_LABELS as Record<string, string>)[show.kind] ?? show.kind;
+  const stateTag = isPast ? (
+    <span className="sd-ticket__tag" data-testid="went-badge">
+      Went
+    </span>
+  ) : (
+    <span className="sd-ticket__tag">
+      {show.state === "ticketed" ? "Ticketed" : "Watching"}
+    </span>
+  );
+  const place = [
+    isVenuePlaceholder(show.venue.city) ? null : show.venue.city,
+    show.venue.stateRegion ?? null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  let stub: React.ReactNode;
+  if (isPast) {
+    stub = (
+      <div className="sd-ticket__stub">
+        <span className="sd-ticket__big">Went</span>
+        {showPrimingStat && <PrimingStat showId={show.id} />}
       </div>
-      {showPrimingStat && <PrimingStat showId={show.id} />}
+    );
+  } else if (days === null) {
+    stub = (
+      <div className="sd-ticket__stub">
+        <span className="sd-ticket__big">TBD</span>
+        <span className="sd-ticket__stub-label">date to come</span>
+      </div>
+    );
+  } else if (days <= 0) {
+    stub = (
+      <div className="sd-ticket__stub">
+        <span className="sd-ticket__big">Tonight</span>
+      </div>
+    );
+  } else {
+    stub = (
+      <div className="sd-ticket__stub" data-testid="show-countdown">
+        <span className="sd-ticket__big">{days}</span>
+        <span className="sd-ticket__stub-label">
+          day{days === 1 ? "" : "s"} to go
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <header data-testid="show-tabs-header">
+      <Ticket stub={stub} stubWidth={220}>
+        <div className="sd-ticket__tags">
+          <span className="sd-ticket__tag">{kindLabel}</span>
+          {stateTag}
+          {show.ticketStatus ? (
+            <span
+              className="sd-ticket__tag"
+              data-testid={`ticket-status-${show.ticketStatus}`}
+            >
+              {show.ticketStatus === "sold_out" ? "Sold out" : "Cancelled"}
+            </span>
+          ) : null}
+        </div>
+        <h1 className="sd-ticket__title display-title">{headlinerName}</h1>
+        <div className="sd-ticket__meta">
+          <div>
+            <div className="sd-ticket__strong">{dateLabel}</div>
+          </div>
+          <div>
+            <Link
+              href={`/venues/${show.venue.id}`}
+              className="sd-ticket__link"
+            >
+              {show.venue.name}
+            </Link>
+            {place && <div className="sd-ticket__soft">{place}</div>}
+          </div>
+          {show.tourName && (
+            <div>
+              <div className="sd-ticket__strong">{show.tourName}</div>
+              <div className="sd-ticket__soft">Tour</div>
+            </div>
+          )}
+        </div>
+      </Ticket>
     </header>
   );
 }

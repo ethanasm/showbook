@@ -35,8 +35,11 @@ test.describe('Show detail page', () => {
 
     // Hero shows headliner.
     await expect(page.locator('h1')).toContainText('Radiohead');
-    // Venue stat in the Overview tab links to /venues/<id>.
-    const venueLink = page.getByRole('link', { name: /Madison Square Garden/i });
+    // Venue stat in the Overview tab links to /venues/<id> (the ticket
+    // header links there too).
+    const venueLink = page
+      .getByTestId('show-stat-row')
+      .getByRole('link', { name: /Madison Square Garden/i });
     await expect(venueLink).toBeVisible();
 
     await page.screenshot({
