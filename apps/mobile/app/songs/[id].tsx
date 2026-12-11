@@ -127,7 +127,7 @@ function SongView({ data }: { data: SongDetail }): React.JSX.Element {
         <Text style={[styles.title, { color: colors.ink }]} numberOfLines={3}>
           &ldquo;
           {head ? <Text>{head}</Text> : null}
-          <GradientEmphasis style={[styles.title, { color: colors.accent }]}>
+          <GradientEmphasis style={[styles.title, { color: colors.accentStrong }]}>
             {tail}
           </GradientEmphasis>
           &rdquo;
@@ -254,8 +254,8 @@ function TimelineRow({
         </Text>
       </View>
       {isEncore ? (
-        <View style={[styles.encoreChip, { borderColor: colors.accent }]}>
-          <Text style={[styles.encoreChipLabel, { color: colors.accent }]}>ENCORE</Text>
+        <View style={[styles.encoreChip, { borderColor: colors.accentStrong }]}>
+          <Text style={[styles.encoreChipLabel, { color: colors.accentStrong }]}>ENCORE</Text>
         </View>
       ) : null}
     </Pressable>
@@ -280,7 +280,7 @@ function Stat({
   return (
     <View style={styles.stat}>
       <Text style={[styles.statLabel, { color: colors.faint }]}>{label}</Text>
-      <Text style={[styles.statValue, { color: emphasize ? colors.accent : colors.ink }]}>
+      <Text style={[styles.statValue, { color: emphasize ? colors.accentStrong : colors.ink }]}>
         {value}
       </Text>
       {sub ? <Text style={[styles.statSub, { color: colors.muted }]}>{sub}</Text> : null}

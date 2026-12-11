@@ -5,13 +5,13 @@ import {
   AUDIT_PROJECT,
   AUDIT_ROUTES,
   AUDIT_WIDTHS,
-  auditFailures,
+  auditChecks,
   hideDevIndicator,
   openRoute,
   prepareAudit,
   useVariantSeed,
 } from './helpers/audit';
-import { AUDIT_FIXME } from './helpers/audit-fixme';
+import { settle } from './helpers/audit-fixme';
 
 export { AUDIT_ROUTES, AUDIT_WIDTHS };
 
@@ -21,8 +21,12 @@ export { AUDIT_ROUTES, AUDIT_WIDTHS };
 //   - <main> has an <h1>
 //   - no [data-testid] element with content is clipped to zero width
 // and keeps a full-page screenshot under test-results/responsive-audit/.
-// Routes that fail until their Phase 2 screen lands are listed in
-// helpers/audit-fixme.ts; each Phase 2 task removes its entries.
+// A second pass renders the touch layout (hasTouch: no hover, so rows get
+// More buttons and their padding) at every width under 900.
+// Checks that fail until their Phase 2 screen lands are listed in
+// helpers/audit-fixme.ts. A row excuses only the check it names; the other
+// checks still run, and an excused check that passes fails the test until
+// its row is deleted.
 
 const HEIGHT = 900;
 
@@ -35,38 +39,64 @@ test('the noFollows variant route is last', () => {
   expect(variants).toEqual([AUDIT_ROUTES[AUDIT_ROUTES.length - 1]!.name]);
 });
 
-test.describe('responsive audit', () => {
-  let setup: Awaited<ReturnType<typeof prepareAudit>>;
-  test.beforeAll(async ({ browser }) => {
-    test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
-    setup = await prepareAudit(browser);
-  });
+const PASSES = [
+  { name: 'responsive audit', touch: false, widths: AUDIT_WIDTHS },
+  { name: 'responsive audit, touch', touch: true, widths: AUDIT_WIDTHS.filter((w) => w < 900) },
+] as const;
 
-  const tag = process.env.SCREENSHOT_TAG ?? 'audit';
-  const outDir = path.join(__dirname, '..', 'test-results', 'responsive-audit', tag);
-
-  for (const route of AUDIT_ROUTES) {
-    test.describe(route.name, () => {
-      useVariantSeed(route);
-      for (const width of AUDIT_WIDTHS) {
-        test(`${width}px`, async ({ page }) => {
-          const fixme = AUDIT_FIXME.audit(route.name, width);
-          test.fixme(fixme !== null, fixme ?? '');
-
-          await page.setViewportSize({ width, height: HEIGHT });
-          await openRoute(page, route, setup.ids, setup.cookies);
-          await hideDevIndicator(page);
-          await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
-
-          mkdirSync(outDir, { recursive: true });
-          await page.screenshot({
-            path: path.join(outDir, `${tag}-${width}-${route.name}.png`),
-            fullPage: true,
-          });
-
-          expect(await auditFailures(page)).toEqual([]);
-        });
-      }
+for (const pass of PASSES) {
+  test.describe(pass.name, () => {
+    if (pass.touch) test.use({ hasTouch: true });
+    let setup: Awaited<ReturnType<typeof prepareAudit>>;
+    test.beforeAll(async ({ browser }) => {
+      test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+      setup = await prepareAudit(browser);
     });
-  }
-});
+
+    const tag = `${process.env.SCREENSHOT_TAG ?? 'audit'}${pass.touch ? '-touch' : ''}`;
+    const outDir = path.join(__dirname, '..', 'test-results', 'responsive-audit', tag);
+
+    for (const route of AUDIT_ROUTES) {
+      test.describe(route.name, () => {
+        useVariantSeed(route);
+        for (const width of pass.widths) {
+          test(`${width}px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: HEIGHT });
+            await openRoute(page, route, setup.ids, setup.cookies);
+            await hideDevIndicator(page);
+            await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+            if (pass.touch) {
+              const fine = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
+              expect(fine, 'touch pass renders the no-hover layout').toBe(false);
+            }
+
+            mkdirSync(outDir, { recursive: true });
+            await page.screenshot({
+              path: path.join(outDir, `${tag}-${width}-${route.name}.png`),
+              fullPage: true,
+            });
+
+            const checks = await auditChecks(page);
+            const where = { width, touch: pass.touch };
+            const report: string[] = [];
+            for (const [check, failures] of [
+              ['overflow', checks.overflow],
+              ['h1', checks.h1],
+              ['zero-width', checks.zeroWidth],
+            ] as const) {
+              const settled = settle(check, route.name, failures, where);
+              report.push(...settled.report);
+              if (settled.excusedBy && failures.length > 0) {
+                test.info().annotations.push({
+                  type: 'fixme',
+                  description: `${check} excused: ${settled.excusedBy.task} (${settled.excusedBy.why})`,
+                });
+              }
+            }
+            expect(report).toEqual([]);
+          });
+        }
+      });
+    }
+  });
+}

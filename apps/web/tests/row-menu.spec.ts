@@ -31,6 +31,43 @@ test.describe('Row menu, mouse', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
   });
+
+  // The hover popover used to hang below its row over the next two or three
+  // rows, so a click aimed at the row below could land on "Mark as attended".
+  test('with the popover open, a click on the row below reaches that row', async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+    await page.goto('/shows?view=past');
+    const rows = page.locator('.show-row');
+    await expect(rows.nth(1)).toBeVisible();
+    await rows.first().hover();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+
+    const menuBox = (await menu.boundingBox())!;
+    const first = (await rows.first().boundingBox())!;
+    expect(menuBox.y, 'popover top inside its row').toBeGreaterThanOrEqual(first.y);
+    expect(menuBox.y + menuBox.height, 'popover bottom inside its row').toBeLessThanOrEqual(first.y + first.height);
+
+    // A point in the next row, under where the old popover hung (its right
+    // 232px), on a plain cell rather than a link or the expand button.
+    const point = await rows.nth(1).evaluate((row) => {
+      const r = row.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      for (let x = r.right - 20; x > r.right - 232; x -= 6) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && row.contains(hit) && !hit.closest('a, button')) return { x, y };
+      }
+      return null;
+    });
+    expect(point, 'a plain cell of the next row under the old popover').not.toBeNull();
+    // Move straight down from the open popover, as a user would.
+    await page.mouse.move(point!.x, first.y + first.height / 2);
+    await page.mouse.move(point!.x, point!.y, { steps: 4 });
+    const headliner = (await rows.nth(1).locator('.show-row__headliner').first().innerText()).trim();
+    await page.mouse.click(point!.x, point!.y);
+    await expect(page).toHaveURL(/\/shows\/[0-9a-f-]+$/);
+    await expect(page.locator('main h1').first()).toContainText(headliner.slice(0, 20));
+  });
 });
 
 test.describe('Row menu, touch', () => {

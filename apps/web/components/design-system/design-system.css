@@ -563,7 +563,12 @@ button:active:not(:disabled) {
   grid-column: 10;
 }
 
-/* Lean Shows-list row: bar · thumb · date · show · venue · state. */
+/* Lean row: bar · thumb · date · show · venue · state. Six cells, so it
+   needs its own six-track grid wherever it renders; on the nine-track base
+   grid the venue and state land in collapsed fr tracks and overlap. */
+.show-row--lean {
+  grid-template-columns: 14px 32px 92px 1.4fr 1fr 92px;
+}
 .shows-list-table .show-row--lean {
   grid-template-columns: 14px 32px 92px 1.4fr 1fr 92px;
 }
@@ -886,7 +891,8 @@ a.show-row__support-link:hover {
   background: var(--bg);
 }
 
-@media (max-width: 899px) {
+/* Range syntax to match the bottom bar's own query in shell.css. */
+@media (width < 900px) {
   .app-shell__content {
     /* 72px clears the fixed bottom nav; env() adds the iOS home-indicator
        inset so content isn't tucked behind the indicator either. */
@@ -898,14 +904,19 @@ a.show-row__support-link:hover {
    would take a third of the screen. The document scrolls instead of main,
    so the top bar scrolls away, and the bottom bar sits at the end of the
    page. overflow-x stays clipped. The doubled class beats the base rules
-   wherever shell.css lands in the bundle. */
+   wherever shell.css lands in the bundle.
+   The shell is a grid here, not a flex column: main's row is 1fr of a
+   100dvh-minimum grid, so main still has a definite height for full-height
+   pages (Map's `height: 100%` chain) and grows past it for long pages. */
 @media (max-height: 499px) {
   .app-shell.app-shell {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
     height: auto;
     min-height: 100dvh;
   }
   .app-shell .app-shell__content {
-    flex: 1 0 auto;
     overflow-y: visible;
     padding-bottom: 0;
   }

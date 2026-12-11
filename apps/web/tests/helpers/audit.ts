@@ -424,20 +424,28 @@ export async function expectShellMatchesClass(page: Page, width: number) {
 }
 
 /**
- * The three per-width checks, as a list of failure messages (empty = pass).
- * The audit spec asserts the list is empty.
+ * The three per-width checks, each as a list of failure messages (empty =
+ * pass), so a fixme row can excuse one check and leave the others running.
  */
-export async function auditFailures(page: Page): Promise<string[]> {
-  const out: string[] = (await overflowFailures(page)).map((f) => `overflow: ${f}`);
-  const h1 = await page
+export async function auditChecks(page: Page): Promise<{ overflow: string[]; h1: string[]; zeroWidth: string[] }> {
+  const overflow = (await overflowFailures(page)).map((f) => `overflow: ${f}`);
+  const hasH1 = await page
     .locator('main h1')
     .first()
     .waitFor({ state: 'visible', timeout: 1500 })
     .then(() => true, () => false);
-  if (!h1) out.push('main has no h1');
   const clipped = await zeroWidthTestIds(page);
-  if (clipped.length > 0) out.push(`zero-width data-testid: ${clipped.join(', ')}`);
-  return out;
+  return {
+    overflow,
+    h1: hasH1 ? [] : ['main has no h1'],
+    zeroWidth: clipped.length > 0 ? [`zero-width data-testid: ${clipped.join(', ')}`] : [],
+  };
+}
+
+/** All three checks as one list (empty = pass). */
+export async function auditFailures(page: Page): Promise<string[]> {
+  const c = await auditChecks(page);
+  return [...c.overflow, ...c.h1, ...c.zeroWidth];
 }
 
 /** Call inside a describe: reseed around a variant route (see seedVariant). */

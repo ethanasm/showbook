@@ -106,7 +106,7 @@ export function GetStartedHub({
       id: 'add',
       title: 'Add a show',
       subtitle: 'Log one you remember or just bought tickets to.',
-      icon: <Plus size={18} color={colors.accent} />,
+      icon: <Plus size={18} color={colors.accentStrong} />,
       primary: true,
       href: '/add',
     },
@@ -114,14 +114,14 @@ export function GetStartedHub({
       id: 'discover',
       title: 'Find in Discover',
       subtitle: 'See announcements from venues and artists you follow.',
-      icon: <Compass size={18} color={colors.accent} />,
+      icon: <Compass size={18} color={colors.accentStrong} />,
       href: '/discover',
     },
     {
       id: 'gmail',
       title: 'Import from Gmail',
       subtitle: 'Scan your inbox for ticket confirmations.',
-      icon: <Mail size={18} color={colors.accent} />,
+      icon: <Mail size={18} color={colors.accentStrong} />,
       href: '/integrations/gmail',
     },
     {
@@ -147,7 +147,7 @@ export function GetStartedHub({
             {checklist.length > 0 ? (
               <Text
                 testID="get-started-progress"
-                style={[styles.cardProgress, { color: colors.accent }]}
+                style={[styles.cardProgress, { color: colors.accentStrong }]}
               >
                 {doneCount} of {checklist.length}
               </Text>
@@ -172,7 +172,7 @@ export function GetStartedHub({
                 testID={`get-started-step-${s.id}`}
                 style={styles.cardStep}
               >
-                <Check size={14} color={colors.accent} strokeWidth={2.4} />
+                <Check size={14} color={colors.accentStrong} strokeWidth={2.4} />
                 <Text
                   numberOfLines={1}
                   style={[styles.cardStepLabel, { color: colors.muted }]}
@@ -196,7 +196,7 @@ export function GetStartedHub({
                 >
                   {s.label}
                 </Text>
-                <ChevronRight size={14} color={colors.accent} strokeWidth={2} />
+                <ChevronRight size={14} color={colors.accentStrong} strokeWidth={2} />
               </Pressable>
             ),
           )}
@@ -212,7 +212,7 @@ export function GetStartedHub({
         <Eyebrow>GET STARTED</Eyebrow>
         <Text style={[styles.expandedTitle, { color: colors.ink }]}>
           Build your{' '}
-          <GradientEmphasis style={[styles.expandedTitle, { color: colors.accent }]}>
+          <GradientEmphasis style={[styles.expandedTitle, { color: colors.accentStrong }]}>
             showbook
           </GradientEmphasis>
         </Text>
@@ -230,7 +230,7 @@ export function GetStartedHub({
               styles.door,
               {
                 backgroundColor: d.primary ? colors.surface : 'transparent',
-                borderColor: d.primary ? colors.accent : colors.rule,
+                borderColor: d.primary ? colors.accentStrong : colors.rule,
                 opacity: pressed ? 0.6 : 1,
               },
             ]}

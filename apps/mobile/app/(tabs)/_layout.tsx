@@ -6,21 +6,24 @@
  * what's coming up is one tap away; Me/Settings has moved to a stack
  * route reachable via the user icon in the top-right of every main
  * screen (see `components/MeTopBarAction.tsx`). The center "Add" tab
- * is rendered as a raised FAB-style button (accent fill, marginTop:
- * -16) that lifts above the tab bar — this is the primary visual
- * affordance of the bottom nav.
+ * is the yellow Add button — the primary visual affordance of the nav.
  *
- * Tablet (≥900pt window width): the same five sections, but the bar
- * moves to a compact vertical icon rail on the left edge — the
- * signature iPad navigation pattern — via the navigator's
- * `tabBarPosition: 'left'` + `tabBarVariant: 'material'`. Routing,
- * deep links, and tab state are identical to phone; only the chrome
- * placement changes. The content area then belongs to the section:
- * Map gets the full remaining width, and the Shows tab composes a
- * two-pane list / detail split (`components/SplitViewLayout`) instead
- * of pushing show detail as a stack route. This replaced the earlier
- * three-pane shell that crammed Shows + detail + Map into one row and
- * dropped Home / Add / Discover on iPad entirely.
+ * Width classes (lib/responsive.ts):
+ *   - phone (< 600pt): bottom bar, full width.
+ *   - medium (600-899pt, iPad portrait): the same bottom bar, its cells
+ *     capped at 560pt and centred (`tabBarSideInset`); the bar's
+ *     background still spans the window.
+ *   - tablet (>= 900pt): the same five sections as a compact vertical icon
+ *     rail on the left edge via the navigator's `tabBarPosition: 'left'` +
+ *     `tabBarVariant: 'material'`. Routing, deep links, and tab state are
+ *     identical; only the chrome placement changes. Map gets the full
+ *     remaining width and the Shows tab composes a two-pane list / detail
+ *     split (`components/SplitViewLayout`).
+ *
+ * Datebook look: the bar is the page `bg` with a hairline `rule`; the
+ * active tab sits in a yellow pill (accent fill, `accentText` icon) with
+ * its label in `accentStrong`; the Add button is an accent-filled rounded
+ * square with an `accentText` plus, inline with the other cells.
  *
  * The headerShown:false at the screenOptions level means each tab screen
  * owns its own TopBar; the tab bar itself is the only chrome rendered by
@@ -33,13 +36,9 @@
  * Devices without a home indicator get a small floor (4pt) so labels
  * still breathe.
  *
- * FAB tap target (phone): the visible button is raised 16pt above the
- * tab cell with marginTop: -16, so the standard tab cell would not
- * register taps on the top half of the visible disc. We use
- * `tabBarButton` with a `Pressable` plus `hitSlop` so taps anywhere on
- * the visible FAB (and a small margin around it) trigger navigation to
- * the Add tab. On the rail the disc sits inline (no lift — there's no
- * bar edge to pop above).
+ * Add tap target: the navigator passes `tabBarButton` our own `Pressable`
+ * so the whole disc (54pt, plus an 8pt hitSlop) is the touch target on
+ * both the bar and the rail.
  */
 
 import React from 'react';
@@ -48,6 +47,7 @@ import {
   StyleSheet,
   Pressable,
   type AccessibilityRole,
+  type ColorValue,
   type GestureResponderEvent,
   type PressableAndroidRippleConfig,
   type StyleProp,
@@ -57,11 +57,45 @@ import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, List, Plus, MapPin, Compass } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
-import { useBreakpoint } from '@/lib/responsive';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { tabBarSideInset, useLayout } from '@/lib/responsive';
 import { hapticSelection } from '@/lib/haptics';
 
-const TAB_BAR_BASE_HEIGHT = 50;
+// 8pt top padding + a 58pt row: the navigator pads each cell 5pt top and
+// bottom around the 30pt pill, 2pt gap and 14pt label, and the 54pt Add
+// button fits inside. The bottom inset is added on top.
+const TAB_BAR_BASE_HEIGHT = 66;
+const ADD_SIZE = 54;
+// The active-tab pill behind the icon.
+const PILL_WIDTH = 52;
+const PILL_HEIGHT = 30;
+
+type IconComponent = React.ComponentType<{ size?: number; color?: ColorValue; strokeWidth?: number }>;
+
+/**
+ * Tab icon. The navigator renders this twice, stacked, and cross-fades:
+ * the `focused` layer gets the yellow pill and `accentText` icon, the
+ * other layer the plain `muted` icon.
+ */
+function TabIcon({
+  Icon,
+  focused,
+  color,
+  pillColor,
+  onPillColor,
+}: {
+  Icon: IconComponent;
+  focused: boolean;
+  color: ColorValue;
+  pillColor: string;
+  onPillColor: string;
+}): React.JSX.Element {
+  return (
+    <View style={[styles.pill, focused && { backgroundColor: pillColor }]}>
+      <Icon size={22} color={focused ? onPillColor : color} strokeWidth={2} />
+    </View>
+  );
+}
 
 export default function TabsLayout(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -70,8 +104,25 @@ export default function TabsLayout(): React.JSX.Element {
   // Floor at 4pt so devices without a home indicator (older iPhones, most
   // Android phones) still leave a small breathing gap under the labels.
   const bottomPad = Math.max(insets.bottom, 4);
+  const { breakpoint, width } = useLayout();
   // Tablet: vertical icon rail on the left edge instead of bottom tabs.
-  const rail = useBreakpoint() === 'tablet';
+  const rail = breakpoint === 'tablet';
+  // Medium: centre the cells in a 560pt column. Phone keeps an 8pt gutter.
+  const sideInset = tabBarSideInset(breakpoint, width);
+  const icon = (Icon: IconComponent) => {
+    function TabBarIcon({ focused, color }: { focused: boolean; color: ColorValue }) {
+      return (
+        <TabIcon
+          Icon={Icon}
+          focused={focused}
+          color={color}
+          pillColor={colors.accent}
+          onPillColor={colors.accentText}
+        />
+      );
+    }
+    return TabBarIcon;
+  };
 
   return (
     <Tabs
@@ -84,35 +135,42 @@ export default function TabsLayout(): React.JSX.Element {
       }}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        tabBarActiveTintColor: colors.accentStrong,
         tabBarInactiveTintColor: colors.muted,
         // 'material' is the navigator's side-rail variant; it's only
         // valid with a left/right position, hence the paired switch.
         // Labels default to beside-icon on a side bar (a wide Mail-style
         // sidebar) — forcing below-icon collapses it to the compact
         // icon rail so the content area keeps the width.
+        // Below-icon everywhere: the navigator otherwise switches to
+        // beside-icon labels on any bar wider than 768pt (iPad portrait).
         tabBarPosition: rail ? 'left' : 'bottom',
         tabBarVariant: rail ? 'material' : 'uikit',
-        tabBarLabelPosition: rail ? 'below-icon' : undefined,
+        tabBarLabelPosition: 'below-icon',
+        // The pill marks the active tab; drop the rail's own tinted cell.
+        tabBarActiveBackgroundColor: 'transparent',
         tabBarStyle: rail
           ? {
-              backgroundColor: colors.surface,
+              backgroundColor: colors.bg,
               borderRightColor: colors.rule,
               borderRightWidth: StyleSheet.hairlineWidth,
             }
           : {
-              backgroundColor: colors.surface,
+              backgroundColor: colors.bg,
               borderTopColor: colors.rule,
               borderTopWidth: StyleSheet.hairlineWidth,
+              paddingTop: 8,
               paddingBottom: bottomPad,
+              paddingHorizontal: sideInset > 0 ? sideInset : 8,
               height: TAB_BAR_BASE_HEIGHT + bottomPad,
             },
+        tabBarItemStyle: rail ? { minHeight: 48 } : { minHeight: 48, justifyContent: 'center' },
+        tabBarIconStyle: { width: PILL_WIDTH, height: PILL_HEIGHT },
         tabBarLabelStyle: {
-          fontFamily: 'Geist Sans 500',
-          // The rail has room for a legible label; the bottom bar keeps
-          // the tight 10pt to fit five cells on small phones.
-          fontSize: rail ? 12 : 10,
-          letterSpacing: 0.2,
+          fontFamily: 'Geist Sans 600',
+          fontSize: TYPE_RAMP.caption.fontSize,
+          lineHeight: TYPE_RAMP.caption.lineHeight - 1,
+          marginTop: 2,
         },
       }}
     >
@@ -120,14 +178,14 @@ export default function TabsLayout(): React.JSX.Element {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, size }) => <Home size={size} color={color} strokeWidth={2} />,
+          tabBarIcon: icon(Home),
         }}
       />
       <Tabs.Screen
         name="shows"
         options={{
           title: 'Shows',
-          tabBarIcon: ({ color, size }) => <List size={size} color={color} strokeWidth={2} />,
+          tabBarIcon: icon(List),
         }}
       />
       <Tabs.Screen
@@ -140,9 +198,8 @@ export default function TabsLayout(): React.JSX.Element {
           // testID is what Maestro selectors match. React Navigation
           // bottom-tab passes this prop through to tabBarButton.
           tabBarButtonTestID: 'add-tab',
-          // Custom button so the tappable region matches the visible FAB
-          // (which extends 16pt above the tab cell). Without this the top
-          // half of the disc is non-interactive — see header docblock.
+          // Custom button so the whole accent disc is the touch target —
+          // see header docblock.
           tabBarButton: (props) => (
             <AddTabButton
               {...props}
@@ -157,14 +214,14 @@ export default function TabsLayout(): React.JSX.Element {
         name="map"
         options={{
           title: 'Map',
-          tabBarIcon: ({ color, size }) => <MapPin size={size} color={color} strokeWidth={2} />,
+          tabBarIcon: icon(MapPin),
         }}
       />
       <Tabs.Screen
         name="discover"
         options={{
           title: 'Discover',
-          tabBarIcon: ({ color, size }) => <Compass size={size} color={color} strokeWidth={2} />,
+          tabBarIcon: icon(Compass),
         }}
       />
     </Tabs>
@@ -189,8 +246,8 @@ interface AddTabButtonOwnProps {
 }
 
 interface AddTabButtonProps extends AddTabButtonOwnProps {
-  /** True on the tablet rail — the disc sits inline in the column
-   *  instead of lifting above the bottom bar. */
+  /** True on the tablet rail: the cell hugs the disc instead of
+   *  taking a fifth of the bar. */
   vertical?: boolean;
   fabColor: string;
   iconColor: string;
@@ -219,24 +276,11 @@ function AddTabButton({
       accessibilityLabel={accessibilityLabel ?? 'Add'}
       testID={testID}
       android_ripple={android_ripple ?? undefined}
-      // Bottom bar: the visible disc lifts 16pt above the cell, so extend
-      // the hit target up by 20pt to cover the whole disc plus a tap
-      // margin. Rail: the disc is inline, a symmetric margin suffices.
-      hitSlop={
-        vertical
-          ? { top: 8, bottom: 8, left: 8, right: 8 }
-          : { top: 20, bottom: 8, left: 8, right: 8 }
-      }
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={[vertical ? styles.addCellVertical : styles.addCell, style]}
     >
-      <View
-        style={[
-          styles.addFab,
-          !vertical && styles.addFabLifted,
-          { backgroundColor: fabColor, shadowColor: fabColor },
-        ]}
-      >
-        <Plus size={28} color={iconColor} strokeWidth={2.5} />
+      <View style={[styles.addFab, { backgroundColor: fabColor }]}>
+        <Plus size={26} color={iconColor} strokeWidth={2.4} />
       </View>
     </Pressable>
   );
@@ -254,20 +298,17 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   addFab: {
-    width: 48,
-    height: 48,
-    borderRadius: RADII.pill,
+    width: ADD_SIZE,
+    height: ADD_SIZE,
+    borderRadius: RADII.md,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.27,
-    shadowRadius: 16,
-    elevation: 6,
   },
-  addFabLifted: {
-    // Raise the FAB above the tab bar baseline so it visually pops out,
-    // matching the design source (BottomNav, marginTop: -16). Hit-slop on
-    // the parent Pressable makes the lifted region tappable too.
-    marginTop: -16,
+  pill: {
+    width: PILL_WIDTH,
+    height: PILL_HEIGHT,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

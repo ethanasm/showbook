@@ -1,8 +1,12 @@
 /**
- * Responsive helpers — phone vs tablet breakpoint at 900pt window width.
+ * Responsive helpers — three width classes from the window width:
+ * phone (< 600pt), medium (600-899pt) and tablet (>= 900pt). The class
+ * follows the window, not the device, and updates on rotation, Split View
+ * and Stage Manager resizes. Medium layouts are built per screen; until a
+ * screen does, medium takes its phone path.
  *
- * Single source of truth for the tablet split-view decision: the tab
- * shell renders on every breakpoint, but at "tablet" the Shows tab
+ * Single source of truth for the width class (phone / medium / tablet).
+ * The tab shell renders on every class, but at "tablet" the Shows tab
  * composes a two-pane list / detail split (components/SplitViewLayout)
  * instead of pushing detail as a stack route. The threshold matches the
  * design source's iPad-portrait floor; iPhone Pro Max landscape (~932pt)
@@ -19,8 +23,9 @@
 
 import { useEffect, useState } from 'react';
 
-export type Breakpoint = 'phone' | 'tablet';
+export type Breakpoint = 'phone' | 'medium' | 'tablet';
 
+export const MEDIUM_MIN_WIDTH = 600;
 export const TABLET_MIN_WIDTH = 900;
 
 export function isLargeScreen(width: number): boolean {
@@ -29,7 +34,132 @@ export function isLargeScreen(width: number): boolean {
 
 export function breakpointForWidth(width: number): Breakpoint {
   if (!Number.isFinite(width) || width <= 0) return 'phone';
-  return isLargeScreen(width) ? 'tablet' : 'phone';
+  if (isLargeScreen(width)) return 'tablet';
+  return width >= MEDIUM_MIN_WIDTH ? 'medium' : 'phone';
+}
+
+/** Readable column cap: undefined on phone (full width), else 640 forms / 720 lists. */
+export function contentMaxWidth(bp: Breakpoint, kind: 'form' | 'list'): number | undefined {
+  if (bp === 'phone') return undefined;
+  return kind === 'form' ? 640 : 720;
+}
+
+/**
+ * Columns for a grid of tiles at least `minTile` wide separated by `gap`:
+ * the largest n >= 1 with n*minTile + (n-1)*gap <= width, i.e.
+ * floor((width + gap) / (minTile + gap)).
+ */
+export function gridColumns(width: number, minTile: number, gap: number): number {
+  if (!Number.isFinite(width) || !Number.isFinite(minTile) || !Number.isFinite(gap)) return 1;
+  if (width <= 0 || minTile <= 0 || gap < 0) return 1;
+  return Math.max(1, Math.floor((width + gap) / (minTile + gap)));
+}
+
+export function sheetPresentation(bp: Breakpoint): 'bottom' | 'form' {
+  return bp === 'phone' ? 'bottom' : 'form';
+}
+
+/** Centred form sheet on medium and tablet: 540pt wide, at most 80% of the window tall. */
+export const FORM_SHEET_WIDTH = 540;
+export const FORM_SHEET_MAX_HEIGHT_FRACTION = 0.8;
+/**
+ * Percentage snap points are tuned for a phone. A form sheet resolves them
+ * against this phone height (iPhone 14/15, 844pt) rather than the iPad
+ * window, so "44%" stays the ~370pt card its content was laid out for.
+ */
+export const FORM_SHEET_REFERENCE_HEIGHT = 844;
+/** Breathing room either side of a form sheet when the window is barely wider than it. */
+const FORM_SHEET_SIDE_MARGIN = 16;
+
+function finiteOrZero(n: number): number {
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Resolve a Sheet snap point ("50%" or an absolute pt value) against a
+ * height. Absolute values are capped at that height; anything unreadable
+ * falls back to half of it.
+ */
+export function resolveSnapPoint(snapPoint: string | number, height: number): number {
+  if (typeof snapPoint === 'number') return Math.min(snapPoint, height);
+  const percentMatch = snapPoint.match(/^(\d+(?:\.\d+)?)%$/);
+  if (percentMatch) {
+    const percent = Number(percentMatch[1]);
+    if (Number.isFinite(percent)) return Math.round(height * (percent / 100));
+  }
+  return Math.round(height * 0.5);
+}
+
+/**
+ * Size of the centred form sheet for a window and a Sheet snap point.
+ * Width is 540, less a margin when the window is narrower. Height: a
+ * percentage resolves against `FORM_SHEET_REFERENCE_HEIGHT`, an absolute
+ * pt value is used as given; either way it is capped at 80% of the window.
+ */
+export function formSheetSize(
+  windowWidth: number,
+  windowHeight: number,
+  snapPoint: string | number,
+): { width: number; height: number } {
+  const w = finiteOrZero(windowWidth);
+  const h = finiteOrZero(windowHeight);
+  const requested =
+    typeof snapPoint === 'number'
+      ? snapPoint
+      : resolveSnapPoint(snapPoint, FORM_SHEET_REFERENCE_HEIGHT);
+  return {
+    width: Math.min(FORM_SHEET_WIDTH, Math.max(0, w - 2 * FORM_SHEET_SIDE_MARGIN)),
+    height: Math.min(finiteOrZero(requested), Math.floor(h * FORM_SHEET_MAX_HEIGHT_FRACTION)),
+  };
+}
+
+/**
+ * Vertical chrome a Sheet adds around its body, in pt, including the
+ * hairline border(s). Bottom: 10 top padding + 5 handle + 14 handle gap +
+ * 18 bottom padding + 1 top hairline. Form: 20 + 18 padding + 2 hairlines.
+ * Keep in step with the paddings in `components/Sheet.tsx`.
+ */
+export const SHEET_CHROME = { bottom: 48, form: 40 } as const;
+/** A content-fitted bottom sheet stops at 90% of the window, then its body scrolls. */
+export const FIT_BOTTOM_SHEET_MAX_HEIGHT_FRACTION = 0.9;
+
+/**
+ * Height of a Sheet sized to its body (`Sheet`'s `contentHeight`), rather
+ * than to a snap point: body + chrome, plus the bottom safe-area inset on
+ * a bottom sheet so the last row clears the home indicator. Capped at 90%
+ * of the window (bottom) or 80% (form); past the cap the body scrolls.
+ */
+export function fitSheetHeight(
+  contentHeight: number,
+  presentation: 'bottom' | 'form',
+  windowHeight: number,
+  bottomInset = 0,
+): number {
+  const content = finiteOrZero(contentHeight);
+  const h = finiteOrZero(windowHeight);
+  if (presentation === 'form') {
+    return Math.min(
+      Math.ceil(content + SHEET_CHROME.form),
+      Math.floor(h * FORM_SHEET_MAX_HEIGHT_FRACTION),
+    );
+  }
+  return Math.min(
+    Math.ceil(content + SHEET_CHROME.bottom + finiteOrZero(bottomInset)),
+    Math.floor(h * FIT_BOTTOM_SHEET_MAX_HEIGHT_FRACTION),
+  );
+}
+
+/** The bottom tab bar's cells are capped at this width on `medium`. */
+export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
+
+/**
+ * Horizontal padding that centres the bottom tab bar's cells in a
+ * `TAB_BAR_MEDIUM_MAX_WIDTH` column on `medium`. The bar's background still
+ * spans the window. Zero on phone (full width) and tablet (left rail).
+ */
+export function tabBarSideInset(bp: Breakpoint, width: number): number {
+  if (bp !== 'medium' || !Number.isFinite(width)) return 0;
+  return Math.max(0, Math.floor((width - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
 }
 
 export const SPLIT_SIDEBAR_MIN_WIDTH = 320;
@@ -76,18 +206,37 @@ function loadRN(): DimensionsApi | null {
   return _rn;
 }
 
-export function useBreakpoint(): Breakpoint {
-  const [width, setWidth] = useState<number>(() => {
+export interface WindowSize {
+  width: number;
+  height: number;
+}
+
+/** Returns `prev` when `next` has the same width and height, so setState bails out. */
+export function nextSize(prev: WindowSize, next: WindowSize): WindowSize {
+  return prev.width === next.width && prev.height === next.height
+    ? prev
+    : { width: next.width, height: next.height };
+}
+
+export function useLayout(): { breakpoint: Breakpoint; width: number; height: number } {
+  const [size, setSize] = useState<WindowSize>(() => {
     const rn = loadRN();
-    return rn ? rn.Dimensions.get('window').width : 0;
+    return rn ? rn.Dimensions.get('window') : { width: 0, height: 0 };
   });
   useEffect(() => {
     const rn = loadRN();
     if (!rn) return;
+    // A resize between the first render and this effect would be missed, so
+    // re-read the window before subscribing.
+    setSize((prev) => nextSize(prev, rn.Dimensions.get('window')));
     const sub = rn.Dimensions.addEventListener('change', ({ window }) => {
-      setWidth(window.width);
+      setSize((prev) => nextSize(prev, window));
     });
     return () => sub.remove();
   }, []);
-  return breakpointForWidth(width);
+  return { breakpoint: breakpointForWidth(size.width), width: size.width, height: size.height };
+}
+
+export function useBreakpoint(): Breakpoint {
+  return useLayout().breakpoint;
 }

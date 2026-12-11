@@ -331,7 +331,7 @@ function Hero({
         <Eyebrow>{performer.isFollowed ? 'FOLLOWING · ARTIST' : 'ARTIST'}</Eyebrow>
         <Text style={[styles.heroTitle, { color: colors.ink }]} numberOfLines={2}>
           {head ? <Text>{head}</Text> : null}
-          <GradientEmphasis style={[styles.heroTitle, { color: colors.accent }]}>
+          <GradientEmphasis style={[styles.heroTitle, { color: colors.accentStrong }]}>
             {tail}
           </GradientEmphasis>
         </Text>
@@ -777,6 +777,7 @@ function YourShows({
         </View>
       ) : (
         <View style={styles.showsList}>
+          {/* No action sheet here, so the row keeps its Ticketmaster icon; Task 4.8 moves it. */}
           {shows.map((s) => (
             <Link key={s.id} href={`/show/${s.id}`} asChild>
               <ShowCard show={toShowCard(s)} compact={compact} />

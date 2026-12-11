@@ -61,7 +61,7 @@ export function WalletShareHowToSheet({
           <View
             style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}
           >
-            <Ticket size={18} color={colors.accent} strokeWidth={1.8} />
+            <Ticket size={18} color={colors.accentStrong} strokeWidth={1.8} />
           </View>
           <Text style={[styles.title, { color: colors.ink }]}>
             Import from Apple Wallet

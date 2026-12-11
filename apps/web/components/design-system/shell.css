@@ -264,8 +264,11 @@
   }
 }
 
-/* Under 900: bottom bar, no top-bar links, no Add (the bar has it) */
-@media (max-width: 899px) {
+/* Under 900: bottom bar, no top-bar links, no Add (the bar has it).
+   Range syntax, paired with (width >= 900px) below: under browser zoom
+   the CSS width can be fractional (899.5), where max-width: 899px and
+   min-width: 900px would both miss and neither bar would render. */
+@media (width < 900px) {
   .app-shell__bottom-bar {
     display: block;
     position: fixed;
@@ -339,7 +342,7 @@
 }
 
 /* expanded and up: top bar with links, Add as an icon button */
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .topbar {
     gap: 12px;
     padding: 14px 24px;

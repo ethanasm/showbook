@@ -78,8 +78,8 @@ export function useThemedRefreshControl(
     <RefreshControl
       refreshing={manualRefreshing && refreshing}
       onRefresh={onManualRefresh}
-      tintColor={tokens.colors.accent}
-      colors={[tokens.colors.accent]}
+      tintColor={tokens.colors.accentStrong}
+      colors={[tokens.colors.accentStrong]}
       progressBackgroundColor={tokens.colors.surface}
     />
   );

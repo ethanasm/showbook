@@ -2,7 +2,9 @@
  * StateChip — compact status label for a show's lifecycle state.
  *
  * Renders null for 'past' (no chip needed per design).
- * 'wishlist' state: transparent bg, ruleStrong border, ink text, "WISHLIST" label.
+ * Datebook `.tag`: filled, never outlined. Ticketed is `positive` text on
+ * `surfaceRaised` (web `.dbk-tag--positive`); watching and wishlist are
+ * `muted` on `surfaceRaised` (`.dbk-tag--neutral`).
  * Note: ShowState from @showbook/shared has: past | ticketed | watching.
  * 'wishlist' is a display-only state used in the UI (not yet in the DB enum);
  * we accept it as a string union extension here for forward-compat.
@@ -55,9 +57,9 @@ function getChipConfig(
           }
         : {
             label: 'TICKETED',
-            bg: colors.accent,
-            textColor: colors.accentText,
-            icon: <Check size={9} color={colors.accentText} strokeWidth={2.5} />,
+            bg: colors.surfaceRaised,
+            textColor: colors.positive,
+            icon: <Check size={9} color={colors.positive} strokeWidth={2.5} />,
           };
     case 'watching':
       return onPhoto
@@ -70,10 +72,9 @@ function getChipConfig(
           }
         : {
             label: 'WATCHING',
-            bg: 'transparent',
-            textColor: colors.ink,
-            borderColor: colors.ruleStrong,
-            icon: <Eye size={9} color={colors.ink} strokeWidth={2.5} />,
+            bg: colors.surfaceRaised,
+            textColor: colors.muted,
+            icon: <Eye size={9} color={colors.muted} strokeWidth={2.5} />,
           };
     case 'wishlist':
       return onPhoto
@@ -86,10 +87,9 @@ function getChipConfig(
           }
         : {
             label: 'WISHLIST',
-            bg: 'transparent',
-            textColor: colors.ink,
-            borderColor: colors.ruleStrong,
-            icon: <Bookmark size={9} color={colors.ink} strokeWidth={2.5} />,
+            bg: colors.surfaceRaised,
+            textColor: colors.muted,
+            icon: <Bookmark size={9} color={colors.muted} strokeWidth={2.5} />,
           };
   }
 }
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     gap: 4,
     borderRadius: RADII.pill,
     paddingVertical: 2,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     alignSelf: 'flex-start',
   },
   label: {

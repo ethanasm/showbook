@@ -1,6 +1,7 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderHook, cleanup, act } from '@testing-library/react';
+import { renderHook, render, cleanup, act } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { useWidthClass } from '../useWidthClass';
 import { useIsMobile } from '../useIsMobile';
 
@@ -13,8 +14,12 @@ function installMatchMedia(initial: number) {
   const evaluate = (q: string) => {
     const min = /min-width:\s*(\d+)px/.exec(q);
     const max = /max-width:\s*(\d+)px/.exec(q);
+    const ge = /width\s*>=\s*(\d+(?:\.\d+)?)px/.exec(q);
+    const lt = /width\s*<\s*(\d+(?:\.\d+)?)px/.exec(q);
     if (min) return state.width >= Number(min[1]);
     if (max) return state.width <= Number(max[1]);
+    if (ge) return state.width >= Number(ge[1]);
+    if (lt) return state.width < Number(lt[1]);
     return false;
   };
   (window as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({
@@ -59,6 +64,32 @@ describe('useWidthClass', () => {
       assert.equal(result.current, expected, `${w}`);
       unmount();
     }
+  });
+
+  it('reads the real width on the first client render (no wide flash)', () => {
+    installMatchMedia(390);
+    const seen: string[] = [];
+    function Probe() {
+      seen.push(useWidthClass());
+      return null;
+    }
+    render(<Probe />);
+    assert.equal(seen[0], 'compact');
+    assert.ok(!seen.includes('wide'), seen.join(','));
+  });
+
+  it('renders wide on the server, whatever the client width', () => {
+    installMatchMedia(390);
+    function Probe() {
+      return <span>{useWidthClass()}</span>;
+    }
+    assert.match(renderToString(<Probe />), /wide/);
+  });
+
+  it('puts a fractional width just under an edge in the class below it', () => {
+    installMatchMedia(899.5);
+    const { result } = renderHook(() => useWidthClass());
+    assert.equal(result.current, 'medium');
   });
 
   it('re-renders when the width crosses a breakpoint and unsubscribes on unmount', () => {

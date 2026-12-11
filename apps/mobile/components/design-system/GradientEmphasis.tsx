@@ -45,6 +45,6 @@ export function GradientEmphasis({
   style,
 }: GradientEmphasisProps): React.JSX.Element {
   const { tokens } = useTheme();
-  const accent = tokens.colors.accent;
+  const accent = tokens.colors.accentStrong;
   return <Text style={[style, { color: accent }]}>{children}</Text>;
 }

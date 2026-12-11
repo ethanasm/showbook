@@ -224,7 +224,7 @@ export function AddRegionSheetBody({
               style={[
                 styles.radiusChip,
                 {
-                  borderColor: selected ? colors.accent : colors.rule,
+                  borderColor: selected ? colors.accentStrong : colors.rule,
                   backgroundColor: selected ? colors.accentFaded : 'transparent',
                 },
               ]}
@@ -232,7 +232,7 @@ export function AddRegionSheetBody({
               <Text
                 style={[
                   styles.radiusChipLabel,
-                  { color: selected ? colors.accent : colors.muted },
+                  { color: selected ? colors.accentStrong : colors.muted },
                 ]}
               >
                 {mi}mi

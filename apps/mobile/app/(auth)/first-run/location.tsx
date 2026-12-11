@@ -109,7 +109,7 @@ export default function FirstRunLocation(): React.JSX.Element {
       eyebrow={`STEP ${pos.step} OF ${pos.total}`}
       title={
         <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Shows <Text style={{ color: colors.accent }}>near you.</Text>
+          Shows <Text style={{ color: colors.accentStrong }}>near you.</Text>
         </Text>
       }
       body="We use your location only to surface venues nearby, focus your daily email on shows around you, and prioritize on-sales in your region. Coarse location is enough — no background tracking."
