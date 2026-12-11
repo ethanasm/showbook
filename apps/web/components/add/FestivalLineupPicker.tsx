@@ -20,6 +20,8 @@ interface FestivalLineupPickerProps {
   compact?: boolean;
 }
 
+const FILTER_SELECTOR = 'input[aria-label="Filter artists"]';
+
 export function FestivalLineupPicker({
   flow,
   submitLabel,
@@ -32,6 +34,32 @@ export function FestivalLineupPicker({
     if (!trimmed) return flow.rows;
     return flow.rows.filter((r) => r.name.toLowerCase().includes(trimmed));
   }, [flow.rows, trimmed]);
+
+  // Clear, Select all, Deselect all and the inline artist search all
+  // unmount the control that has focus. Focus would fall to <body>,
+  // outside the modal, where its Escape and Tab handling can't see it.
+  // Each of those actions names where focus goes next; the effect moves
+  // it there once the new DOM is in.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [refocus, setRefocus] = useState<
+    { selector: string } | { rowId: string } | null
+  >(null);
+  useEffect(() => {
+    if (!refocus) return;
+    const root = rootRef.current;
+    if (!root) return;
+    let target: HTMLElement | null = null;
+    if ("selector" in refocus) {
+      target = root.querySelector<HTMLElement>(refocus.selector);
+    } else {
+      const row = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-row-id]"),
+      ).find((el) => el.dataset.rowId === refocus.rowId);
+      target = row?.querySelector<HTMLElement>(".flp-row__actions button") ?? null;
+    }
+    (target ?? root.querySelector<HTMLElement>(FILTER_SELECTOR) ?? root).focus();
+    setRefocus(null);
+  }, [refocus]);
 
   const isSubmitting = flow.phase === "submitting";
   const filtering = trimmed.length > 0;
@@ -64,7 +92,7 @@ export function FestivalLineupPicker({
   };
 
   return (
-    <div className="flp">
+    <div className="flp" ref={rootRef} tabIndex={-1}>
       {/* Filter */}
       <div className="add-in">
         <Search aria-hidden="true" />
@@ -79,7 +107,10 @@ export function FestivalLineupPicker({
           <Button
             variant="soft"
             size="sm"
-            onClick={() => setQuery("")}
+            onClick={() => {
+              setQuery("");
+              setRefocus({ selector: FILTER_SELECTOR });
+            }}
             aria-label="Clear filter"
           >
             Clear
@@ -107,7 +138,10 @@ export function FestivalLineupPicker({
               <Button
                 variant="soft"
                 size="sm"
-                onClick={flow.selectAll}
+                onClick={() => {
+                  flow.selectAll();
+                  setRefocus({ selector: '[aria-label="Deselect all artists"]' });
+                }}
                 aria-label="Select all artists"
               >
                 Select all
@@ -117,7 +151,10 @@ export function FestivalLineupPicker({
               <Button
                 variant="soft"
                 size="sm"
-                onClick={flow.deselectAll}
+                onClick={() => {
+                  flow.deselectAll();
+                  setRefocus({ selector: '[aria-label="Select all artists"]' });
+                }}
                 aria-label="Deselect all artists"
               >
                 Deselect all
@@ -146,10 +183,14 @@ export function FestivalLineupPicker({
             onSetTier={(t) => flow.setTier(row.id, t)}
             editing={editingId === row.id}
             onStartEdit={() => setEditingId(row.id)}
-            onCancelEdit={() => setEditingId(null)}
+            onCancelEdit={() => {
+              setEditingId(null);
+              setRefocus({ rowId: row.id });
+            }}
             onPickArtist={(name, tmMatch) => {
               flow.setRowName(row.id, name, tmMatch ?? null);
               setEditingId(null);
+              setRefocus({ rowId: row.id });
             }}
             draggable={!filtering}
             isDragging={dragId === row.id}
@@ -236,6 +277,7 @@ function LineupRow({
     <div
       className={cls}
       data-testid="festival-lineup-row"
+      data-row-id={row.id}
       draggable={draggable && !editing}
       onDragStart={(e) => {
         // Required for Firefox to actually start the drag.

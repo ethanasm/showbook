@@ -8,6 +8,7 @@
 
 import { describe, it, beforeEach, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { useState } from 'react';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { FestivalLineupFlow } from '../add/useFestivalLineup';
 import type { FestivalLineupRow } from '../add/useFestivalLineup';
@@ -221,6 +222,48 @@ describe('FestivalLineupPicker', () => {
     fireEvent.click(getByRole('button', { name: 'Edit Radiohead' }));
     fireEvent.click(getByRole('button', { name: 'Cancel edit' }));
     assert.equal(queryByLabelText('Search artist name'), null);
+  });
+
+  it('keeps focus inside the modal when a control it was on goes away', () => {
+    let closed = 0;
+    function Stateful() {
+      const [selected, setSelected] = useState(new Set(['a']));
+      const { flow } = makeFlow({
+        selected,
+        selectAll: () => setSelected(new Set(['a', 'b'])),
+        deselectAll: () => setSelected(new Set()),
+      } as Partial<FestivalLineupFlow>);
+      return <Modal open onClose={() => { closed += 1; }} flow={flow} submitLabel="Add" />;
+    }
+    const { getByRole, getByLabelText, queryByRole } = render(<Stateful />);
+    const dialog = getByRole('dialog');
+
+    // Select all unmounts itself; focus lands on Deselect all.
+    fireEvent.click(getByRole('button', { name: 'Select all artists' }));
+    assert.equal(queryByRole('button', { name: 'Select all artists' }), null);
+    assert.equal(document.activeElement, getByRole('button', { name: 'Deselect all artists' }));
+
+    // Deselect all unmounts itself; focus lands on Select all.
+    fireEvent.click(getByRole('button', { name: 'Deselect all artists' }));
+    assert.equal(queryByRole('button', { name: 'Deselect all artists' }), null);
+    assert.equal(document.activeElement, getByRole('button', { name: 'Select all artists' }));
+
+    // Clear unmounts itself; focus lands on the filter.
+    fireEvent.change(getByLabelText('Filter artists'), { target: { value: 'radio' } });
+    fireEvent.click(getByRole('button', { name: 'Clear filter' }));
+    assert.equal(document.activeElement, getByLabelText('Filter artists'));
+
+    // Escape in the inline search closes the search, not the modal, and
+    // focus goes back to the row's Edit button.
+    fireEvent.click(getByRole('button', { name: 'Edit Radiohead' }));
+    fireEvent.keyDown(getByLabelText('Search artist name'), { key: 'Escape' });
+    assert.equal(closed, 0);
+    assert.equal(document.activeElement, getByRole('button', { name: 'Edit Radiohead' }));
+    assert.ok(dialog.contains(document.activeElement));
+
+    // Focus is still in the dialog, so its Escape still closes it.
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    assert.equal(closed, 1);
   });
 
   it('keeps the typed name on Enter when nothing matches', async () => {

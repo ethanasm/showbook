@@ -144,15 +144,18 @@ export function AddShowChat({
     if (!dock || !scroller || typeof ResizeObserver === "undefined") return;
     const update = () => {
       const style = getComputedStyle(dock);
-      if (style.position !== "sticky") {
-        scroller.style.removeProperty("--add-dock-space");
-        return;
-      }
+      const scrollerPadding =
+        parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+      // Not docked (900 and up, or a short window): only the scroller's
+      // own padding, which clears the bottom bar where there is one.
+      // Removing the property would leave the CSS fallback in force.
       const space =
-        dock.getBoundingClientRect().height +
-        (parseFloat(style.bottom) || 0) +
-        (parseFloat(getComputedStyle(scroller).paddingBottom) || 0) +
-        12;
+        style.position === "sticky"
+          ? dock.getBoundingClientRect().height +
+            (parseFloat(style.bottom) || 0) +
+            scrollerPadding +
+            12
+          : scrollerPadding + 12;
       scroller.style.setProperty("--add-dock-space", `${Math.ceil(space)}px`);
     };
     update();

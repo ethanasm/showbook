@@ -795,7 +795,7 @@ export default function AddPage() {
           type="button"
           className="add-more__toggle"
           aria-expanded={showMoreDetails}
-          aria-controls="add-more-panel"
+          aria-controls={showMoreDetails ? "add-more-panel" : undefined}
           onClick={() => setShowMoreDetails((v) => !v)}
         >
           <ChevronRight size={18} aria-hidden="true" />
@@ -885,7 +885,7 @@ export default function AddPage() {
   const renderCommit = () => (
     <>
       <div className="add-commit">
-        <span className="add-commit__status" aria-live="polite">
+        <span className="add-commit__status">
           {isEditMode
             ? (updateShow.isError ? "1 error" : "0 errors")
             : !canSave

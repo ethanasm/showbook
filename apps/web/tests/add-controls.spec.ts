@@ -33,7 +33,8 @@ async function reachable(page: Page, loc: Locator, name: string) {
       const dockBox = await dock.boundingBox();
       // Something above the dock, or the dock has reached its own slot
       // at the end of the page.
-      expect(box!.y, `${name} is under the chat dock`).toBeLessThan(dockBox!.y);
+      // The whole control, not just its top edge, sits above the dock.
+      expect(box!.y + box!.height, `${name} is under the chat dock`).toBeLessThanOrEqual(dockBox!.y);
     }
   }
 }
@@ -150,6 +151,10 @@ for (const size of WIDTHS) {
       await reachable(page, row, 'lineup row');
       const role = row.getByRole('group', { name: 'Role for Opening Band' });
       await expect(role.getByRole('button', { name: 'Support' })).toHaveAttribute('aria-pressed', 'true');
+      // Pressing the option already chosen changes nothing.
+      await role.getByRole('button', { name: 'Support' }).click();
+      await expect(role.getByRole('button', { name: 'Support' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(role.getByRole('button', { name: 'Headliner' })).toHaveAttribute('aria-pressed', 'false');
       await role.getByRole('button', { name: 'Headliner' }).click();
       await expect(role.getByRole('button', { name: 'Headliner' })).toHaveAttribute('aria-pressed', 'true');
       await row.getByRole('button', { name: 'Remove Opening Band' }).click();
