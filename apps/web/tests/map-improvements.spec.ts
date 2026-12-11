@@ -138,6 +138,11 @@ for (const vp of [
       await expect(page.getByRole('button', { name: 'New York' })).toBeVisible();
       await page.getByRole('button', { name: 'New York' }).click();
       await expect(page.getByRole('button', { name: 'New York' })).toHaveAttribute('aria-pressed', 'true');
+      // Pins carry their kind class (Leaflet only reads it at creation)
+      // and so are not Leaflet's default blue.
+      const pin = page.locator('path.map-pin').first();
+      await expect(pin).toBeAttached();
+      expect(await pin.evaluate((el) => getComputedStyle(el).fill)).not.toBe('rgb(51, 136, 255)');
       await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Zoom out' })).toBeVisible();
 

@@ -1167,7 +1167,8 @@ export default function MapView() {
             const r = pinRadius(count);
             const kind = pinKind(getMostCommonKind(venue.kindBreakdown));
             const isSelected = venue.venueId === selectedVenueId;
-            // Leaflet sets a path's class only when it is created, so the
+            // Leaflet reads a path's class only when it is created (from the
+            // component props, not pathOptions), so the
             // key carries kind and selection to re-create the pin when
             // either changes. Colours come from CSS (see map.css).
             return [
@@ -1177,15 +1178,16 @@ export default function MapView() {
                   center={[venue.latitude, venue.longitude]}
                   radius={r + 4}
                   interactive={false}
-                  pathOptions={{ className: "map-pin-halo", weight: 3, fill: false }}
+                  className="map-pin-halo"
+                  pathOptions={{ weight: 3, fill: false }}
                 />
               ) : null,
               <CircleMarker
                 key={`${venue.venueId}-${kind}-${isSelected ? "on" : "off"}`}
                 center={[venue.latitude, venue.longitude]}
                 radius={r}
+                className={`map-pin map-pin--${kind}${isSelected ? " map-pin--on" : ""}`}
                 pathOptions={{
-                  className: `map-pin map-pin--${kind}${isSelected ? " map-pin--on" : ""}`,
                   weight: isSelected ? 4 : 3,
                   fillOpacity: 1,
                   opacity: 1,
