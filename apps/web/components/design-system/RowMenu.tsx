@@ -224,7 +224,11 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
       className={`dbk-rm${hoverCapable ? "" : " dbk-rm--more"}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={(e) => {
+        // Keyboard focus only: a mouse click that focuses the row must not
+        // keep the popover open after the pointer leaves.
+        if (e.target.matches(":focus-visible")) setFocused(true);
+      }}
       onBlur={onBlur}
       onContextMenu={onContextMenu}
       onKeyDown={onRootKeyDown}
