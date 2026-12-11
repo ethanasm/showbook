@@ -127,6 +127,13 @@ export function GlobalSearch() {
         e.preventDefault();
         if (open) closeAndReset();
         else openPalette();
+        return;
+      }
+      // Escape closes it even before focus has reached the input (the
+      // panel's own handler stops propagation when focus is inside).
+      if (e.key === "Escape" && open) {
+        e.preventDefault();
+        closeAndReset();
       }
     };
     window.addEventListener("keydown", handler);
