@@ -303,9 +303,56 @@ test.describe('overflow detector', () => {
     expect(await overflowFailures(page)).toEqual([]);
   });
 
+  test('sees a wide block inside an ellipsis line', async ({ page }) => {
+    await openHome(page, 390);
+    await probe(page, 'main', 'max-inline-size:100px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis');
+    await page.evaluate(() => {
+      const block = document.createElement('div');
+      block.dataset.testid = 'block-probe';
+      block.style.cssText = 'display:inline-block;margin-left:300px;inline-size:200px;block-size:10px';
+      document.querySelector('[data-testid="overflow-probe"]')!.appendChild(block);
+    });
+    expect((await overflowFailures(page)).join('\n')).toContain('[data-testid="block-probe"]');
+  });
+
+  // overflow-y: auto makes overflow-x compute to auto too; a box that only
+  // scrolls vertically must not pass as a horizontal scroller.
+  test('sees a wide child inside an overflow-y: auto box', async ({ page }) => {
+    await openHome(page, 390);
+    await probe(page, 'main', 'overflow-y:auto;max-block-size:60px');
+    await page.evaluate(() => {
+      const inner = document.createElement('div');
+      inner.dataset.testid = 'vscroll-child';
+      inner.style.cssText = 'inline-size:1500px;block-size:200px';
+      document.querySelector('[data-testid="overflow-probe"]')!.appendChild(inner);
+    });
+    expect((await overflowFailures(page)).join('\n')).toContain('[data-testid="vscroll-child"]');
+  });
+
+  // The primitive gallery hosts a real Modal. 1280, because the gallery
+  // itself is wider than a phone.
+  test('sees a wide child inside an open Modal', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: HEIGHT });
+    await page.context().addCookies(setup.cookies);
+    await page.goto('/dev/components', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await hideDevIndicator(page);
+    await page.getByRole('button', { name: 'Open modal', exact: true }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor({ state: 'visible' });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 250))); // sheet slide-in
+    expect(await overflowFailures(page), 'the open modal is clean').toEqual([]);
+    await dialog.evaluate((el) => {
+      const inner = document.createElement('div');
+      inner.dataset.testid = 'modal-child';
+      inner.style.cssText = 'inline-size:1500px;block-size:10px';
+      el.appendChild(inner);
+    });
+    expect((await overflowFailures(page)).join('\n')).toContain('[data-testid="modal-child"]');
+  });
+
   test('passes a wide element inside an overflow-x: auto scroller', async ({ page }) => {
     await openHome(page, 390);
-    await probe(page, 'main', 'overflow-x:auto;max-width:100%;height:20px');
+    await probe(page, 'main', 'overflow-x:auto;max-width:100%;height:40px');
     await page.evaluate(() => {
       const inner = document.createElement('div');
       inner.style.cssText = 'width:1500px;height:10px';

@@ -259,10 +259,12 @@ export async function hideDevIndicator(page: Page) {
  *   - elements and text: any visible element, or run of text, whose right
  *     edge passes the viewport. This also catches content an
  *     `overflow: hidden` box clips (the cut-off part is gone, not
- *     scrollable). Skipped: anything inside an `overflow-x: auto` or
- *     `scroll` box (an intentional horizontal scroller), inside a
- *     `text-overflow: ellipsis` box (truncation by design), or inside a
- *     Leaflet map. Only the outermost offender of a subtree is reported.
+ *     scrollable). Skipped: anything inside a box that declares
+ *     `overflow-x: auto|scroll` and does not scroll vertically (an
+ *     intentional horizontal rail; a modal or list that only scrolls
+ *     vertically does not count), text and inline elements inside a
+ *     `text-overflow: ellipsis` box (truncation by design), and anything
+ *     inside a Leaflet map. Only the outermost offender is reported.
  *
  * Works under CSS zoom on <html>: body.scrollWidth is in unzoomed pixels, so
  * it is scaled back by the zoom factor; bounding rects are already on screen.
@@ -301,18 +303,54 @@ export async function overflowFailures(page: Page): Promise<string[]> {
     };
 
     const flagged = new Set<Element>();
-    // True when overflow under `start` (inclusive) is intended or already
-    // reported: an overflow-x auto/scroll box (a horizontal scroller), a
-    // text-overflow: ellipsis box (single-line truncation by design), a
-    // Leaflet map (its tile pane always runs past the map's clip), or an
-    // ancestor already in the report.
-    const excused = (start: Element | null): boolean => {
+    // A real horizontal scroller. Computed overflow-x alone cannot tell:
+    // when one axis is auto the other's `visible` computes to auto, so every
+    // overflow-y: auto box (a modal, a results list) reports overflowX auto.
+    // Pin overflow-y to visible for a moment; if overflow-x was only derived
+    // from y it drops back to visible. A box that also scrolls vertically is
+    // a two-way scroller, not a rail, and is not excused either.
+    const hscroller = new Map<Element, boolean>();
+    const isHScroller = (a: Element): boolean => {
+      const known = hscroller.get(a);
+      if (known !== undefined) return known;
+      let result = false;
+      const cs = getComputedStyle(a);
+      if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
+        let declared = cs.overflowX;
+        const style = (a as HTMLElement).style;
+        if (style && cs.overflowY !== 'visible') {
+          const prev = style.getPropertyValue('overflow-y');
+          const prio = style.getPropertyPriority('overflow-y');
+          style.setProperty('overflow-y', 'visible', 'important');
+          declared = getComputedStyle(a).overflowX;
+          if (prev) style.setProperty('overflow-y', prev, prio);
+          else style.removeProperty('overflow-y');
+        }
+        result = (declared === 'auto' || declared === 'scroll') && a.scrollHeight <= a.clientHeight + 1;
+      }
+      hscroller.set(a, result);
+      return result;
+    };
+    const REPLACED = new Set(['IMG', 'SVG', 'VIDEO', 'CANVAS', 'IFRAME', 'INPUT', 'OBJECT', 'EMBED']);
+    // True when overflow of `subject` (an element, or 'text' for a text run
+    // whose host is `start`) is intended or already reported. Walks up from
+    // `start` (inclusive): a horizontal scroller, a Leaflet map (its tile
+    // pane always runs past the map's clip) or an ancestor already in the
+    // report excuses anything; a text-overflow: ellipsis box (single-line
+    // truncation by design) excuses only text and inline, non-replaced
+    // elements, so a wide block or image inside a truncated line is caught.
+    const excused = (start: Element | null, subject: Element | 'text'): boolean => {
+      const inlineSubject =
+        subject === 'text' ||
+        (getComputedStyle(subject).display === 'inline' && !REPLACED.has(subject.tagName.toUpperCase()));
       for (let a = start; a && a !== document.body; a = a.parentElement) {
         if (flagged.has(a)) return true;
         if (a.classList.contains('leaflet-container')) return true;
-        const cs = getComputedStyle(a);
-        if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') return true;
-        if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') return true;
+        if (isHScroller(a)) return true;
+        if (inlineSubject) {
+          const cs = getComputedStyle(a);
+          if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') return true;
+        }
       }
       return false;
     };
@@ -321,7 +359,7 @@ export async function overflowFailures(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (r.right <= inner + 1 || r.width === 0 || r.height === 0) continue;
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-      if (excused(el.parentElement)) continue;
+      if (excused(el.parentElement, el)) continue;
       flagged.add(el);
       offenders.push(`${describe(el)} right ${Math.round(r.right)}`);
     }
@@ -337,7 +375,7 @@ export async function overflowFailures(page: Page): Promise<string[]> {
       const r = range.getBoundingClientRect();
       if (r.right <= inner + 1 || r.width === 0) continue;
       if (!host.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-      if (excused(host)) continue;
+      if (excused(host, 'text')) continue;
       flagged.add(host);
       offenders.push(`text of ${describe(host)} right ${Math.round(r.right)}`);
     }
