@@ -446,10 +446,11 @@ h1.sd-ticket__title {
   border-top: 1px solid var(--rule-faint);
 }
 .sd-actionbar .dbk-btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 50px;
-  padding: 0 14px;
+  padding: 0 12px;
+  white-space: nowrap;
 }
 @media (max-height: 499px) {
   .sd-actionbar {
@@ -920,9 +921,12 @@ h1.sd-ticket__title {
   font-weight: 700;
 }
 .hype-card__cover-title {
+  overflow: hidden;
   font-size: var(--fs-row);
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.05;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .hype-card__bar {
   width: 14px;
@@ -1549,6 +1553,14 @@ h1.sd-ticket__title {
   margin-bottom: 0;
 }
 @media (max-width: 899px) {
+  .sd-panel__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .sd-panel__actions .sd-panel__label {
+    flex-basis: 100%;
+  }
   .sd-panel .dbk-btn--sm {
     min-height: 44px;
   }
