@@ -192,6 +192,8 @@ for (const vp of [
 
         // Dragging the handle snaps to a detent, and the next key press on the
         // handle still cycles (the post-drag click guard must not linger).
+        // Let the 200ms height transition from peek finish first.
+        await page.waitForTimeout(350);
         const hb = (await handle.boundingBox())!;
         await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
         await page.mouse.down();
