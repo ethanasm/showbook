@@ -8,7 +8,9 @@
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 16px 16px 40px;
+  /* Side padding, shared with the pager's bleed below. */
+  --sl-pad-x: 16px;
+  padding: 16px var(--sl-pad-x) 40px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -16,13 +18,15 @@
 }
 @media (min-width: 600px) {
   .sl {
-    padding: 28px 24px 56px;
+    --sl-pad-x: 24px;
+    padding: 28px var(--sl-pad-x) 56px;
     gap: 22px;
   }
 }
 @media (min-width: 1200px) {
   .sl {
-    padding: 36px 32px 56px;
+    --sl-pad-x: 32px;
+    padding: 36px var(--sl-pad-x) 56px;
   }
 }
 
@@ -87,8 +91,9 @@
   .sl-head__controls > .sl-seg .sl-seg__btn {
     flex: 1 1 0;
   }
+  /* One row at 390; wraps rather than overflowing at 320. */
   .sl-head__tools {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
   .sl-head__tools > .sl-seg .sl-seg__btn {
@@ -225,7 +230,7 @@
 @media (max-width: 599px) {
   .sl-import__scrim {
     z-index: 150;
-    background: color-mix(in srgb, var(--ink) 45%, transparent);
+    background: var(--scrim);
   }
   .sl-import__menu {
     position: fixed;
@@ -792,7 +797,8 @@
   position: sticky;
   bottom: 0;
   z-index: 5;
-  margin: auto calc(-1 * var(--page-pad-x)) 0;
+  /* Bleed to the page edges: exactly the page's own side padding. */
+  margin: auto calc(-1 * var(--sl-pad-x)) 0;
 }
 
 /* ── Calendar ── */
