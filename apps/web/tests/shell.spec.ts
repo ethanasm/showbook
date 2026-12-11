@@ -57,8 +57,13 @@ test.describe('Shell at 1024', () => {
     for (const name of PRIMARY) {
       await expect(nav.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
     }
+    // Counts have loaded (attached) but are hidden below 1200.
+    await expect(nav.locator('.topbar__count').first()).toBeAttached();
     await expect(nav.locator('.topbar__count').first()).toBeHidden();
     await expect(page.getByRole('button', { name: 'Search' })).toBeVisible();
+    await expect(page.locator('.topbar__search-text')).toBeHidden();
+    // Add keeps its name for screen readers but shows only the icon.
+    expect((await page.locator('.topbar__add').boundingBox())!.width).toBeLessThan(60);
     await expect(page.getByTestId('bottom-bar')).toBeHidden();
   });
 
@@ -81,7 +86,12 @@ test.describe('Shell at 1366', () => {
     const nav = page.locator('nav[aria-label="Primary"]');
     await expect(nav.getByRole('link')).toHaveCount(6);
     await expect(nav.locator('.topbar__count').first()).toBeVisible();
-    await expect(page.getByTestId('global-search-trigger')).toContainText('Search');
+    // Visible labels, not just DOM text: the icon variants keep both in the DOM.
+    await expect(page.locator('.topbar__search-text')).toBeVisible();
+    await expect(page.locator('.topbar__search-kbd')).toBeVisible();
+    const search = await page.getByTestId('global-search-trigger').boundingBox();
+    expect(search!.width).toBeGreaterThan(120);
+    await expect(page.locator('.topbar__add-text')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Add a show' })).toBeVisible();
   });
 
@@ -108,5 +118,47 @@ test.describe('Shell at 1366', () => {
   test('skip link is first in tab order', async ({ page }) => {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  });
+});
+
+test.describe('Shell at 1200', () => {
+  test.use({ viewport: { width: 1200, height: 800 } });
+
+  test.beforeEach(async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+  });
+
+  async function expectFits(page: Page) {
+    const m = await page.evaluate(() => {
+      const t = document.querySelector('[data-testid="avatar-menu-trigger"]')!.getBoundingClientRect();
+      const h = document.querySelector('.topbar')!.getBoundingClientRect();
+      return {
+        scroll: document.documentElement.scrollWidth,
+        inner: window.innerWidth,
+        left: t.left,
+        right: t.right,
+        headerHeight: h.height,
+      };
+    });
+    expect(m.scroll).toBeLessThanOrEqual(m.inner);
+    expect(m.left).toBeGreaterThanOrEqual(0);
+    expect(m.right).toBeLessThanOrEqual(m.inner);
+    // One row: wrapping is only a safety net.
+    expect(m.headerHeight).toBeLessThan(100);
+  }
+
+  test('top bar fits in the viewport with real counts', async ({ page }) => {
+    await expect(page.locator('nav[aria-label="Primary"] .topbar__count').first()).toBeVisible();
+    await expectFits(page);
+  });
+
+  test('top bar still fits with four-digit counts', async ({ page }) => {
+    await expect(page.locator('nav[aria-label="Primary"] .topbar__count').first()).toBeVisible();
+    await page.evaluate(() => {
+      document.querySelectorAll('.topbar__count').forEach((el) => {
+        el.textContent = '9999';
+      });
+    });
+    await expectFits(page);
   });
 });

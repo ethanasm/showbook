@@ -366,21 +366,37 @@
   }
 }
 
-/* wide: wordmark, counts, search field with shortcut, labelled Add */
+/* wide: wordmark, counts, search field with shortcut, labelled Add.
+   Spacing is tight so the row fits at 1200 with four-digit counts; wrap
+   is the safety net for anything wider than that. */
 @media (min-width: 1200px) {
   .topbar {
-    padding: 14px 32px;
-    gap: 8px 20px;
+    flex-wrap: wrap;
+    padding: 14px 24px;
+    gap: 8px 10px;
+  }
+  .topbar__brand {
+    margin-right: 4px;
+  }
+  .topbar__nav {
+    gap: 0;
+  }
+  .topbar__link {
+    padding: 0 10px;
+    gap: 6px;
   }
   .topbar__wordmark {
     display: inline;
+    font-size: 19px;
   }
   .topbar__count {
     display: inline;
+    padding: 1px 7px;
   }
   .topbar__search {
-    width: 200px;
-    padding: 0 16px;
+    width: 148px;
+    padding: 0 12px;
+    gap: 8px;
     justify-content: flex-start;
   }
   .topbar__search-text,
@@ -389,7 +405,7 @@
   }
   .topbar__add {
     width: auto;
-    padding: 0 20px;
+    padding: 0 16px;
   }
   .topbar__add-text {
     position: static;
