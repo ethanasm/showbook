@@ -1,28 +1,33 @@
 "use client";
 
-import { fs } from "@/lib/type-scale";
+import Link from "next/link";
+import { useState, type CSSProperties } from "react";
 import type React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { DateTile } from "@/components/design-system";
 import { getHeadliner } from "@/lib/show-accessors";
+import { useWidthClass } from "@/lib/useWidthClass";
 import {
   MONTH_NAMES,
-  MONTHS,
   type CalView,
   type ShowData,
   getDaysInMonth,
   getFirstDayOfWeek,
-  toDateParts,
+  weekSpans,
 } from "./helpers";
+import "@/components/design-system/datebook.css";
+import "./shows-list.css";
 
 /**
- * Calendar view for the Shows list page. Two sub-views:
- *   - "month" — full grid with day cells, an event sidebar, and
- *     prev/next/today nav across years.
- *   - "year"  — 12 mini-month grids with a single dot per
- *     show-bearing day, plus a year stepper.
+ * Calendar view for the Shows page. Two sub-views:
+ *   - "month": a day grid with event labels (dots under 600, where a tap
+ *     picks a day and lists it below), plus "This month and next".
+ *   - "year": 12 mini months with a dot per show day; a click opens
+ *     that month.
  *
- * `shows` is the filtered list rendered as events; `allShows` is
- * the unfiltered list used to compute the navigable year bounds so
- * year-filter toggles in the toolbar don't shrink the range.
+ * `shows` is the list rendered as events; `allShows` is the unfiltered
+ * list used for the navigable year bounds, so a year filter in the
+ * toolbar doesn't shrink the range.
  */
 export interface CalendarViewProps {
   shows: ShowData[];
@@ -33,7 +38,85 @@ export interface CalendarViewProps {
   setCalView: (next: CalView) => void;
   setCalMonth: (next: number) => void;
   setCalYear: React.Dispatch<React.SetStateAction<number>>;
-  isMobile: boolean;
+}
+
+const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function toneClass(kind: ShowData["kind"]): string {
+  return `dbk-tone--${kind}`;
+}
+
+function isMultiDay(s: ShowData): boolean {
+  return Boolean(s.date && s.endDate && s.endDate > s.date);
+}
+
+function dayKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Shows (single-day and multi-day) that fall on a calendar day. */
+function showsOnDay(shows: ShowData[], key: string): ShowData[] {
+  return shows.filter((s) => {
+    if (!s.date) return false;
+    const start = s.date.slice(0, 10);
+    const end = isMultiDay(s) ? s.endDate!.slice(0, 10) : start;
+    return start <= key && key <= end;
+  });
+}
+
+interface Segment {
+  id: string;
+  kind: ShowData["kind"];
+  state: ShowData["state"];
+  week: number;
+  startCol: number;
+  endCol: number;
+  continuesLeft: boolean;
+  continuesRight: boolean;
+  label: string;
+}
+
+/** Multi-day shows overlapping a month, split into per-week bars. */
+function spanSegments(shows: ShowData[], year: number, month: number): Segment[] {
+  const out: Segment[] = [];
+  for (const show of shows) {
+    if (!isMultiDay(show)) continue;
+    for (const span of weekSpans(show.date!, show.endDate!, year, month)) {
+      out.push({
+        id: show.id,
+        kind: show.kind,
+        state: show.state,
+        ...span,
+        label: getHeadliner(show),
+      });
+    }
+  }
+  return out;
+}
+
+function weeksOf(year: number, month: number): (number | null)[][] {
+  const cells: (number | null)[] = [];
+  for (let i = 0; i < getFirstDayOfWeek(year, month); i++) cells.push(null);
+  for (let d = 1; d <= getDaysInMonth(year, month); d++) cells.push(d);
+  while (cells.length % 7) cells.push(null);
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+function SideItem({ show }: { show: ShowData }) {
+  const state =
+    show.state === "ticketed" ? "Ticketed" : show.state === "watching" ? "Watching" : "Past";
+  return (
+    <Link href={`/shows/${show.id}`} className="sl-cal__item">
+      <DateTile date={show.date} kind={show.kind} size="sm" />
+      <span className="sl-cal__item-text">
+        <span className="sl-cal__item-name">{getHeadliner(show)}</span>
+        <span className="sl-cal__item-meta">{show.venue.name}</span>
+      </span>
+      <span className={`sl-cal__item-state sl-cal__item-state--${show.state}`}>{state}</span>
+    </Link>
+  );
 }
 
 export function CalendarView({
@@ -45,35 +128,32 @@ export function CalendarView({
   setCalView,
   setCalMonth,
   setCalYear,
-  isMobile,
 }: CalendarViewProps) {
+  const widthClass = useWidthClass();
+  const compact = widthClass === "compact";
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const today = new Date();
 
-  // Bounds span from Jan of the earliest show year to Dec of the latest
-  // show year (always including the current year so "Today" is reachable
-  // even when the user has no shows yet). Use the unfiltered show set so
-  // that year filters in the toolbar don't shrink the navigable range.
-  // Date-TBD watching rows have a null date — they're surfaced on the
-  // Date-TBD rail and would crash `new Date(null + "T00:00:00")` if we
-  // mapped them blindly, so drop them here.
-  const boundsSource = (allShows.length > 0 ? allShows : shows) as ShowData[];
+  // Bounds run from the earliest to the latest show year, always
+  // including this year so Today is reachable. Date-TBD rows have no date.
+  const boundsSource = allShows.length > 0 ? allShows : shows;
   const showYears = boundsSource
-    .filter((s) => s.date !== null)
+    .filter((s) => s.date)
     .map((s) => new Date(s.date + "T00:00:00").getFullYear());
   const minYear = Math.min(today.getFullYear(), ...showYears);
   const maxYear = Math.max(today.getFullYear(), ...showYears);
 
   const atMin = calYear === minYear && calMonth === 0;
   const atMax = calYear === maxYear && calMonth === 11;
-  const atMinYear = calYear === minYear;
-  const atMaxYear = calYear === maxYear;
 
   const goToday = () => {
+    setSelectedDay(null);
     setCalMonth(today.getMonth());
     setCalYear(today.getFullYear());
   };
 
   const stepMonth = (dir: number) => {
+    setSelectedDay(null);
     const m = calMonth + dir;
     if (m < 0) {
       if (calYear <= minYear) return;
@@ -88,157 +168,20 @@ export function CalendarView({
     }
   };
 
-  const dows = ["S", "M", "T", "W", "T", "F", "S"];
-
-  function buildDayShowsMap(year: number, month: number) {
-    const map = new Map<number, ShowData[]>();
-    for (const show of shows) {
-      // Multi-day shows render as a continuous spanning bar — don't repeat
-      // a per-day pill across each day of the festival.
-      if (show.endDate && show.endDate > show.date) continue;
-      const d = new Date(show.date + "T00:00:00");
-      if (d.getMonth() === month && d.getFullYear() === year) {
-        const day = d.getDate();
-        if (!map.has(day)) map.set(day, []);
-        map.get(day)!.push(show);
-      }
-    }
-    return map;
-  }
-
-  // Multi-day events that overlap the displayed month, split into per-week
-  // segments so each row of the grid can render its slice of the bar.
-  function buildMonthSpanSegments(year: number, month: number) {
-    const monthStart = new Date(year, month, 1).getTime();
-    const monthEnd = new Date(year, month + 1, 0).getTime();
-    const DAY = 86_400_000;
-    type Segment = {
-      id: string;
-      kind: ShowData["kind"];
-      state: ShowData["state"];
-      week: number;
-      startCol: number;
-      endCol: number;
-      continuesLeft: boolean;
-      continuesRight: boolean;
-      label: string;
-    };
-    const result: Segment[] = [];
-    for (const show of shows) {
-      if (!show.endDate || show.endDate <= show.date) continue;
-      const startMs = new Date(show.date + "T00:00:00").getTime();
-      const endMs = new Date(show.endDate + "T00:00:00").getTime();
-      if (endMs < monthStart || startMs > monthEnd) continue;
-      const clippedStart = Math.max(startMs, monthStart);
-      const clippedEnd = Math.min(endMs, monthEnd);
-      let cursor = clippedStart;
-      while (cursor <= clippedEnd) {
-        const cursorDate = new Date(cursor);
-        const dow = cursorDate.getDay();
-        const weekEndCandidate = cursor + (6 - dow) * DAY;
-        const segmentEnd = Math.min(weekEndCandidate, clippedEnd);
-        const dayOfMonth = cursorDate.getDate();
-        const firstDayOfWeekIdx = getFirstDayOfWeek(year, month);
-        const week = Math.floor((firstDayOfWeekIdx + dayOfMonth - 1) / 7);
-        const startCol = dow;
-        const endCol = dow + Math.round((segmentEnd - cursor) / DAY);
-        result.push({
-          id: show.id,
-          kind: show.kind,
-          state: show.state,
-          week,
-          startCol,
-          endCol,
-          continuesLeft: cursor > startMs,
-          continuesRight: segmentEnd < endMs,
-          label: getHeadliner(show),
-        });
-        cursor = segmentEnd + DAY;
-      }
-    }
-    return result;
-  }
-
-  const toolbarNav = (
-    <div style={{ display: "flex", alignItems: "stretch", border: "1px solid var(--rule-strong)" }}>
-      <button
-        onClick={() => stepMonth(-1)}
-        disabled={Boolean(atMin)}
-        style={{
-          padding: "7px 12px",
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: fs.body,
-          color: atMin ? "var(--faint)" : "var(--ink)",
-          cursor: atMin ? "not-allowed" : "pointer",
-          border: "none",
-          borderRight: "1px solid var(--rule-strong)",
-          background: "transparent",
-          fontWeight: 500,
-          opacity: atMin ? 0.4 : 1,
-        }}
-        data-testid="cal-prev"
-      >
-        ‹
-      </button>
-      <button onClick={goToday} style={{
-        padding: "7px 14px",
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: fs.body,
-        color: "var(--ink)",
-        cursor: "pointer",
-        border: "none",
-        borderRight: "1px solid var(--rule-strong)",
-        background: "transparent",
-        fontWeight: 500,
-      }}>
-        Today
-      </button>
-      <button
-        onClick={() => stepMonth(1)}
-        disabled={Boolean(atMax)}
-        style={{
-          padding: "7px 12px",
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: fs.body,
-          color: atMax ? "var(--faint)" : "var(--ink)",
-          cursor: atMax ? "not-allowed" : "pointer",
-          border: "none",
-          background: "transparent",
-          fontWeight: 500,
-          opacity: atMax ? 0.4 : 1,
-        }}
-        data-testid="cal-next"
-      >
-        ›
-      </button>
-    </div>
-  );
-
-  const viewToggle = (
-    <div style={{ display: "flex", alignItems: "stretch", border: "1px solid var(--rule-strong)" }}>
-      {(["month", "year"] as CalView[]).map((v, i, arr) => {
-        const active = calView === v;
-        return (
-          <button
-            key={v}
-            onClick={() => setCalView(v)}
-            data-testid={`cal-view-${v}`}
-            style={{
-              padding: "7px 14px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              border: "none",
-              borderRight: i < arr.length - 1 ? "1px solid var(--rule-strong)" : "none",
-              background: active ? "var(--ink)" : "transparent",
-              color: active ? "var(--bg)" : "var(--ink)",
-              cursor: "pointer",
-              fontWeight: active ? 500 : 400,
-            }}
-          >
-            {v}
-          </button>
-        );
-      })}
+  const rangeToggle = (
+    <div className="sl-seg" role="group" aria-label="Calendar range">
+      {(["month", "year"] as CalView[]).map((v) => (
+        <button
+          key={v}
+          type="button"
+          className="sl-seg__btn"
+          aria-pressed={calView === v}
+          data-testid={`cal-view-${v}`}
+          onClick={() => setCalView(v)}
+        >
+          {v === "month" ? "Month" : "Year"}
+        </button>
+      ))}
     </div>
   );
 
@@ -249,28 +192,35 @@ export function CalendarView({
         today={today}
         calYear={calYear}
         setCalYear={setCalYear}
-        setCalMonth={setCalMonth}
-        setCalView={setCalView}
-        viewToggle={viewToggle}
-        atMinYear={atMinYear}
-        atMaxYear={atMaxYear}
-        isMobile={isMobile}
+        onPickMonth={(month) => {
+          setSelectedDay(null);
+          setCalMonth(month);
+          setCalView("month");
+        }}
+        rangeToggle={rangeToggle}
+        atMinYear={calYear === minYear}
+        atMaxYear={calYear === maxYear}
       />
     );
   }
 
-  const daysInMonth = getDaysInMonth(calYear, calMonth);
-  const firstDay = getFirstDayOfWeek(calYear, calMonth);
-  const dayShowsMap = buildDayShowsMap(calYear, calMonth);
-  const spanSegments = buildMonthSpanSegments(calYear, calMonth);
+  const weeks = weeksOf(calYear, calMonth);
+  const segments = spanSegments(shows, calYear, calMonth);
+  const monthStart = new Date(calYear, calMonth, 1).getTime();
+  const monthEnd = new Date(calYear, calMonth + 1, 0).getTime();
 
-  const cells: (number | null)[] = [];
-  for (let i = 0; i < firstDay; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-  while (cells.length % 7) cells.push(null);
-  const weekRows: (number | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) {
-    weekRows.push(cells.slice(i, i + 7));
+  // Counts for the month: each show once, multi-day runs included.
+  let pastInMonth = 0;
+  let upInMonth = 0;
+  let watchInMonth = 0;
+  for (const s of shows) {
+    if (!s.date) continue;
+    const startMs = new Date(s.date + "T00:00:00").getTime();
+    const endMs = isMultiDay(s) ? new Date(s.endDate + "T00:00:00").getTime() : startMs;
+    if (endMs < monthStart || startMs > monthEnd) continue;
+    if (s.state === "past") pastInMonth++;
+    else if (s.state === "ticketed") upInMonth++;
+    else if (s.state === "watching") watchInMonth++;
   }
 
   const isToday = (d: number | null) =>
@@ -279,31 +229,7 @@ export function CalendarView({
     calMonth === today.getMonth() &&
     d === today.getDate();
 
-  let pastInMonth = 0,
-    upInMonth = 0,
-    watchInMonth = 0;
-  for (let d = 1; d <= daysInMonth; d++) {
-    const dayShows = dayShowsMap.get(d) ?? [];
-    for (const s of dayShows) {
-      if (s.state === "past") pastInMonth++;
-      else if (s.state === "ticketed") upInMonth++;
-      else if (s.state === "watching") watchInMonth++;
-    }
-  }
-  // Spans live outside the per-day map; bucket them into the month
-  // counters once each so multi-night runs still register.
-  for (const show of shows) {
-    if (!show.endDate || show.endDate <= show.date) continue;
-    const startMs = new Date(show.date + "T00:00:00").getTime();
-    const endMs = new Date(show.endDate + "T00:00:00").getTime();
-    const monthStart = new Date(calYear, calMonth, 1).getTime();
-    const monthEnd = new Date(calYear, calMonth + 1, 0).getTime();
-    if (endMs < monthStart || startMs > monthEnd) continue;
-    if (show.state === "past") pastInMonth++;
-    else if (show.state === "ticketed") upInMonth++;
-    else if (show.state === "watching") watchInMonth++;
-  }
-
+  const nextMonth = calMonth === 11 ? 0 : calMonth + 1;
   const railShows = shows
     .filter((s) => {
       if (!s.date) return false;
@@ -317,321 +243,198 @@ export function CalendarView({
       );
     })
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const nextMonthEmpty = !railShows.some(
+    (s) => new Date(s.date + "T00:00:00").getMonth() === nextMonth,
+  );
+
+  const selectedShows =
+    compact && selectedDay !== null
+      ? showsOnDay(shows, dayKey(calYear, calMonth, selectedDay))
+      : null;
+
+  const bar = (
+    <div className="sl-cal__bar">
+      <button
+        type="button"
+        className="sl-iconbtn"
+        onClick={() => stepMonth(-1)}
+        disabled={atMin}
+        aria-label="Previous month"
+        data-testid="cal-prev"
+      >
+        <ChevronLeft size={20} aria-hidden="true" />
+      </button>
+      <button type="button" className="dbk-chip" onClick={goToday}>
+        Today
+      </button>
+      <button
+        type="button"
+        className="sl-iconbtn"
+        onClick={() => stepMonth(1)}
+        disabled={atMax}
+        aria-label="Next month"
+        data-testid="cal-next"
+      >
+        <ChevronRight size={20} aria-hidden="true" />
+      </button>
+      <h2 className="sl-cal__title" aria-live="polite">
+        {MONTH_NAMES[calMonth]} {calYear}
+        <span className="sl-cal__tally">
+          {pastInMonth} past · {upInMonth} upcoming · {watchInMonth} watching
+        </span>
+      </h2>
+      {rangeToggle}
+    </div>
+  );
+
+  const grid = compact ? (
+    <div className="sl-cal__compact" role="group" aria-label={`${MONTH_NAMES[calMonth]} ${calYear}`}>
+      {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+        <span key={i} className="sl-cal__dowc" aria-hidden="true">
+          {d}
+        </span>
+      ))}
+      {weeks.flat().map((d, i) => {
+        if (d === null) return <span key={i} className="sl-cal__dayc sl-cal__dayc--out" />;
+        const evs = showsOnDay(shows, dayKey(calYear, calMonth, d));
+        const cls = `sl-cal__dayc${isToday(d) ? " sl-cal__dayc--today" : ""}`;
+        if (evs.length === 0) {
+          return (
+            <span key={i} className={cls}>
+              {d}
+            </span>
+          );
+        }
+        return (
+          <button
+            key={i}
+            type="button"
+            className={cls}
+            aria-pressed={selectedDay === d}
+            aria-label={`${MONTH_NAMES[calMonth]} ${d}, ${evs.length} show${evs.length === 1 ? "" : "s"}`}
+            onClick={() => setSelectedDay(selectedDay === d ? null : d)}
+          >
+            {d}
+            <span className="sl-cal__dots" aria-hidden="true">
+              {evs.slice(0, 3).map((s) => (
+                <span key={s.id} className={`sl-cal__dot ${toneClass(s.kind)}`} />
+              ))}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  ) : (
+    <div className="sl-cal__grid-wrap">
+      <div className="sl-cal__dows" aria-hidden="true">
+        {DOWS.map((d) => (
+          <div key={d} className="sl-cal__dow">
+            {d}
+          </div>
+        ))}
+      </div>
+      <div className="sl-cal__weeks">
+        {weeks.map((row, weekIdx) => {
+          const weekSegs = segments.filter((s) => s.week === weekIdx);
+          return (
+            <div key={weekIdx} className="sl-cal__week">
+              {row.map((d, c) => {
+                if (d === null) {
+                  return <div key={c} className="sl-cal__day sl-cal__day--out" />;
+                }
+                const evs = showsOnDay(shows, dayKey(calYear, calMonth, d)).filter(
+                  (s) => !isMultiDay(s),
+                );
+                return (
+                  <div
+                    key={c}
+                    className={`sl-cal__day${isToday(d) ? " sl-cal__day--today" : ""}`}
+                  >
+                    <span>{d}</span>
+                    {weekSegs.length > 0 && (
+                      <span
+                        className="sl-cal__spacer"
+                        style={{ height: weekSegs.length * 26 }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {evs.map((s) => (
+                      <Link
+                        key={s.id}
+                        href={`/shows/${s.id}`}
+                        className={`sl-cal__ev ${toneClass(s.kind)}${s.state === "watching" ? " sl-cal__ev--watching" : ""}`}
+                      >
+                        {getHeadliner(s)}
+                      </Link>
+                    ))}
+                  </div>
+                );
+              })}
+              {weekSegs.map((seg, idx) => {
+                const style: CSSProperties = {
+                  left: `calc(${(seg.startCol * 100) / 7}% + ${seg.continuesLeft ? 0 : 6}px)`,
+                  width: `calc(${((seg.endCol - seg.startCol + 1) * 100) / 7}% - ${(seg.continuesLeft ? 0 : 6) + (seg.continuesRight ? 0 : 12)}px)`,
+                  top: 30 + idx * 26,
+                };
+                return (
+                  <Link
+                    key={`${seg.id}-${idx}`}
+                    href={`/shows/${seg.id}`}
+                    title={seg.label}
+                    aria-label={seg.continuesLeft ? `${seg.label}, continued` : seg.label}
+                    style={style}
+                    className={`sl-cal__ev sl-cal__span ${toneClass(seg.kind)}${seg.state === "watching" ? " sl-cal__ev--watching" : ""}${seg.continuesLeft ? " sl-cal__span--cl" : ""}${seg.continuesRight ? " sl-cal__span--cr" : ""}`}
+                  >
+                    {seg.continuesLeft ? "" : seg.label}
+                  </Link>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  // One <aside> throughout, so on compact the live region already exists
+  // when a day is picked and the change is announced.
+  const side = (
+    <aside className="sl-cal__side dbk-card" aria-live={compact ? "polite" : undefined}>
+      {selectedShows ? (
+        <>
+          <h3 className="sl-cal__side-title">
+            {DOWS[new Date(calYear, calMonth, selectedDay!).getDay()]}, {MONTH_NAMES[calMonth]}{" "}
+            {selectedDay}
+          </h3>
+          {selectedShows.map((s) => (
+            <SideItem key={s.id} show={s} />
+          ))}
+          {selectedShows.length === 0 && <p className="sl-cal__empty">No shows on this day.</p>}
+        </>
+      ) : (
+        <>
+          <h3 className="sl-cal__side-title">This month and next</h3>
+          {railShows.map((s) => (
+            <SideItem key={s.id} show={s} />
+          ))}
+          {railShows.length === 0 ? (
+            <p className="sl-cal__empty">No shows this month or next.</p>
+          ) : (
+            nextMonthEmpty && (
+              <p className="sl-cal__empty">Nothing in {MONTH_NAMES[nextMonth]} yet.</p>
+            )
+          )}
+        </>
+      )}
+    </aside>
+  );
 
   return (
-    <div
-      style={{
-        background: "var(--bg)",
-        padding: isMobile ? "18px 16px 24px" : "22px var(--page-pad-x) var(--page-pad-x)",
-        ...(isMobile ? {} : { flex: 1, minHeight: 0, overflow: "auto" }),
-      }}
-    >
-      {/* Month toolbar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: isMobile ? "stretch" : "center",
-          justifyContent: "space-between",
-          flexDirection: isMobile ? "column" : "row",
-          gap: isMobile ? 10 : 0,
-          marginBottom: 14,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.page,
-              fontWeight: 600,
-              color: "var(--ink)",
-              letterSpacing: -0.9,
-            }}
-          >
-            {MONTH_NAMES[calMonth]}{" "}
-            <span style={{ color: "var(--faint)", fontWeight: 400 }}>{calYear}</span>
-          </div>
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--muted)",
-            }}
-          >
-            {pastInMonth} past &middot; {upInMonth} upcoming &middot; {watchInMonth} watching
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {viewToggle}
-          {toolbarNav}
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: isMobile ? "1fr" : "1fr 320px",
-          gap: isMobile ? 18 : 22,
-          minHeight: 0,
-        }}
-      >
-        {/* Calendar grid */}
-        <div style={{ background: "var(--surface)", border: "1px solid var(--rule)" }}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(7, 1fr)",
-              borderBottom: "1px solid var(--rule)",
-            }}
-          >
-            {dows.map((d, i) => (
-              <div
-                key={i}
-                style={{
-                  padding: "9px 10px",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.meta,
-                  color: "var(--faint)",
-                }}
-              >
-                {d}
-              </div>
-            ))}
-          </div>
-          <div>
-            {weekRows.map((row, weekIdx) => {
-              const segmentsForWeek = spanSegments.filter((s) => s.week === weekIdx);
-              return (
-                <div
-                  key={weekIdx}
-                  style={{
-                    position: "relative",
-                    display: "grid",
-                    gridTemplateColumns: "repeat(7, 1fr)",
-                    minHeight: 92,
-                  }}
-                >
-                  {row.map((d, c) => {
-                    const todayCell = isToday(d);
-                    const evs = d ? (dayShowsMap.get(d) ?? []) : [];
-                    return (
-                      <div
-                        key={c}
-                        style={{
-                          padding: "7px 9px",
-                          borderRight: c === 6 ? "none" : "1px solid var(--rule)",
-                          borderBottom: "1px solid var(--rule)",
-                          background: todayCell ? "var(--surface2)" : "transparent",
-                          opacity: d ? 1 : 0.35,
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 5,
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontFamily: "var(--font-geist-sans), sans-serif",
-                            fontSize: fs.meta,
-                            color: todayCell
-                              ? "var(--ink)"
-                              : d
-                                ? "var(--muted)"
-                                : "var(--faint)",
-                            fontWeight: todayCell ? 600 : 400,
-                          }}
-                        >
-                          {d ?? ""}
-                        </div>
-                        {segmentsForWeek.length > 0 ? (
-                          <div style={{ height: 4 + segmentsForWeek.length * 18 }} />
-                        ) : null}
-                        {evs.map((s) => (
-                          <div
-                            key={s.id}
-                            style={{
-                              fontFamily: "var(--font-geist-sans), sans-serif",
-                              fontSize: fs.meta,
-                              color: "var(--ink)",
-                              padding: "3px 6px",
-                              background:
-                                s.state === "past"
-                                  ? "transparent"
-                                  : `var(--kind-${s.kind}, rgba(255,255,255,0.1))`,
-                              borderLeft: `2px solid var(--kind-${s.kind})`,
-                              whiteSpace: "nowrap",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                            }}
-                          >
-                            {getHeadliner(s)}
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })}
-                  {segmentsForWeek.map((seg, idx) => {
-                    const widthPct = ((seg.endCol - seg.startCol + 1) * 100) / 7;
-                    const leftPct = (seg.startCol * 100) / 7;
-                    const alpha = seg.state === "watching" ? 0.55 : 1;
-                    return (
-                      <div
-                        key={`${seg.id}-${idx}`}
-                        title={seg.label}
-                        style={{
-                          position: "absolute",
-                          left: `${leftPct}%`,
-                          width: `${widthPct}%`,
-                          top: 26 + idx * 18,
-                          height: 16,
-                          paddingLeft: seg.continuesLeft ? 6 : 8,
-                          paddingRight: seg.continuesRight ? 6 : 8,
-                          marginLeft: seg.continuesLeft ? 0 : 4,
-                          marginRight: seg.continuesRight ? 0 : 4,
-                          background: `var(--kind-${seg.kind}, rgba(255,255,255,0.12))`,
-                          borderLeft: seg.continuesLeft
-                            ? "none"
-                            : `2px solid var(--kind-${seg.kind})`,
-                          borderTopLeftRadius: seg.continuesLeft ? 0 : 3,
-                          borderBottomLeftRadius: seg.continuesLeft ? 0 : 3,
-                          borderTopRightRadius: seg.continuesRight ? 0 : 3,
-                          borderBottomRightRadius: seg.continuesRight ? 0 : 3,
-                          opacity: alpha,
-                          display: "flex",
-                          alignItems: "center",
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: fs.meta,
-                          color: "var(--ink)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          pointerEvents: "none",
-                        }}
-                      >
-                        {seg.continuesLeft ? "" : seg.label}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right rail */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--ink)",
-              fontWeight: 500,
-            }}
-          >
-            This month & next
-          </div>
-          {railShows.map((show) => {
-            const dp = toDateParts(show.date);
-            const stateTag =
-              show.state === "past"
-                ? "past"
-                : show.state === "ticketed"
-                  ? "tix"
-                  : "watch";
-            return (
-              <div
-                key={show.id}
-                style={{
-                  padding: "12px 14px",
-                  background: "var(--surface)",
-                  borderLeft: `2px solid var(--kind-${show.kind})`,
-                  display: "grid",
-                  gridTemplateColumns: "58px 1fr auto",
-                  columnGap: 12,
-                  alignItems: "start",
-                }}
-              >
-                <div>
-                  <div
-                    style={{
-                      fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: fs.row,
-                      fontWeight: 500,
-                      color: stateTag === "past" ? "var(--muted)" : "var(--ink)",
-                      letterSpacing: -0.3,
-                      lineHeight: 1,
-                      fontFeatureSettings: '"tnum"',
-                    }}
-                  >
-                    {dp.month} {dp.day}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: fs.meta,
-                      color: "var(--faint)",
-                      marginTop: 3,
-                    }}
-                  >
-                    {dp.dow.toLowerCase()}
-                  </div>
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: fs.body,
-                      fontWeight: 500,
-                      color: stateTag === "past" ? "var(--muted)" : "var(--ink)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {getHeadliner(show)}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: fs.meta,
-                      color: "var(--muted)",
-                      marginTop: 2,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {show.venue.name}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: fs.meta,
-                    color:
-                      stateTag === "past"
-                        ? "var(--faint)"
-                        : stateTag === "watch"
-                          ? "var(--muted)"
-                          : "var(--ink)",
-                    fontWeight: 500,
-                  }}
-                >
-                  {stateTag}
-                </div>
-              </div>
-            );
-          })}
-          {railShows.length === 0 && (
-            <div
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-                color: "var(--faint)",
-              }}
-            >
-              No shows this month or next
-            </div>
-          )}
-        </div>
+    <div className="sl-cal">
+      {bar}
+      <div className="sl-cal__body">
+        {grid}
+        {side}
       </div>
     </div>
   );
@@ -642,12 +445,10 @@ interface YearViewProps {
   today: Date;
   calYear: number;
   setCalYear: React.Dispatch<React.SetStateAction<number>>;
-  setCalMonth: (next: number) => void;
-  setCalView: (next: CalView) => void;
-  viewToggle: React.ReactNode;
+  onPickMonth: (month: number) => void;
+  rangeToggle: React.ReactNode;
   atMinYear: boolean;
   atMaxYear: boolean;
-  isMobile: boolean;
 }
 
 function YearView({
@@ -655,314 +456,109 @@ function YearView({
   today,
   calYear,
   setCalYear,
-  setCalMonth,
-  setCalView,
-  viewToggle,
+  onPickMonth,
+  rangeToggle,
   atMinYear,
   atMaxYear,
-  isMobile,
 }: YearViewProps) {
-  // Build all-shows-by-date map. Multi-day events are bucketed onto every
-  // day they cover so the year view's per-day dot logic stays simple — the
-  // bar overlay below uses the raw show list to draw spanning rails.
-  const dateShowsMap = new Map<string, ShowData[]>();
-  for (const show of shows) {
-    // Multi-day shows render as bars; skip the per-day dot logic for them
-    // so a 3-day festival doesn't compete with single-day events for the
-    // single dot slot.
-    if (show.endDate && show.endDate > show.date) continue;
-    const key = show.date; // "YYYY-MM-DD"
-    if (!dateShowsMap.has(key)) dateShowsMap.set(key, []);
-    dateShowsMap.get(key)!.push(show);
+  // Single-day shows get a dot; multi-day runs draw a bar instead.
+  const dotDays = new Set<string>();
+  for (const s of shows) {
+    if (s.date && !isMultiDay(s)) dotDays.add(s.date.slice(0, 10));
   }
 
-  const YEAR_MONTHS = Array.from({ length: 12 }, (_, i) => i);
-  const dows = ["S", "M", "T", "W", "T", "F", "S"];
-
-  function buildMiniSpanSegments(year: number, month: number) {
-    const monthStart = new Date(year, month, 1).getTime();
-    const monthEnd = new Date(year, month + 1, 0).getTime();
-    const DAY = 86_400_000;
-    type Seg = {
-      id: string;
-      kind: ShowData["kind"];
-      state: ShowData["state"];
-      week: number;
-      startCol: number;
-      endCol: number;
-      continuesLeft: boolean;
-      continuesRight: boolean;
-    };
-    const firstDayOfWeekIdx = getFirstDayOfWeek(year, month);
-    const out: Seg[] = [];
-    for (const show of shows) {
-      if (!show.endDate || show.endDate <= show.date) continue;
-      const startMs = new Date(show.date + "T00:00:00").getTime();
-      const endMs = new Date(show.endDate + "T00:00:00").getTime();
-      if (endMs < monthStart || startMs > monthEnd) continue;
-      const clippedStart = Math.max(startMs, monthStart);
-      const clippedEnd = Math.min(endMs, monthEnd);
-      let cursor = clippedStart;
-      while (cursor <= clippedEnd) {
-        const cursorDate = new Date(cursor);
-        const dow = cursorDate.getDay();
-        const weekEndCandidate = cursor + (6 - dow) * DAY;
-        const segmentEnd = Math.min(weekEndCandidate, clippedEnd);
-        const week = Math.floor((firstDayOfWeekIdx + cursorDate.getDate() - 1) / 7);
-        out.push({
-          id: show.id,
-          kind: show.kind,
-          state: show.state,
-          week,
-          startCol: dow,
-          endCol: dow + Math.round((segmentEnd - cursor) / DAY),
-          continuesLeft: cursor > startMs,
-          continuesRight: segmentEnd < endMs,
-        });
-        cursor = segmentEnd + DAY;
-      }
-    }
-    return out;
-  }
-
-  function miniMonthGrid(year: number, month: number) {
-    const daysInMonth = getDaysInMonth(year, month);
-    const firstDay = getFirstDayOfWeek(year, month);
-    const cells: (number | null)[] = [];
-    for (let i = 0; i < firstDay; i++) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-    while (cells.length % 7) cells.push(null);
-    const weeks: (number | null)[][] = [];
-    for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
-    const segs = buildMiniSpanSegments(year, month);
-
-    const isThisMonth = year === today.getFullYear() && month === today.getMonth();
-
+  function miniMonth(month: number) {
+    const weeks = weeksOf(calYear, month);
+    const segs = spanSegments(shows, calYear, month);
+    const isThisMonth = calYear === today.getFullYear() && month === today.getMonth();
+    const count = shows.filter((s) => {
+      if (!s.date) return false;
+      const d = new Date(s.date + "T00:00:00");
+      return d.getFullYear() === calYear && d.getMonth() === month;
+    }).length;
     return (
-      <div
+      <button
         key={month}
+        type="button"
         data-testid={`year-mini-grid-${month}`}
-        style={{
-          background: "var(--surface)",
-          border: isThisMonth ? "1px solid var(--ink)" : "1px solid var(--rule)",
-          padding: "8px",
-          cursor: "pointer",
-        }}
-        onClick={() => {
-          setCalMonth(month);
-          setCalYear(year);
-          setCalView("month");
-        }}
+        className={`sl-mini${isThisMonth ? " sl-mini--now" : ""}`}
+        aria-label={`${MONTH_NAMES[month]} ${calYear}, ${count} show${count === 1 ? "" : "s"}`}
+        onClick={() => onPickMonth(month)}
       >
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: fs.meta,
-            color: "var(--ink)",
-            fontWeight: 500,
-            marginBottom: 4,
-          }}
-        >
-          {MONTHS[month]}
-        </div>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(7, 1fr)",
-            gap: 1,
-            marginBottom: 2,
-          }}
-        >
-          {dows.map((d, i) => (
-            <div
-              key={i}
-              style={{
-                fontSize: 6,
-                color: "var(--faint)",
-                textAlign: "center",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-              }}
-            >
-              {d}
-            </div>
-          ))}
-        </div>
-        <div>
-          {weeks.map((row, weekIdx) => {
-            const segmentsForWeek = segs.filter((s) => s.week === weekIdx);
-            return (
-              <div
-                key={weekIdx}
-                style={{
-                  position: "relative",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(7, 1fr)",
-                  gap: 1,
-                }}
-              >
-                {row.map((d, ci) => {
-                  const dateKey = d
-                    ? `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-                    : null;
-                  const hasDot = dateKey
-                    ? (dateShowsMap.get(dateKey) ?? []).length > 0
-                    : false;
-                  const isToday =
-                    d !== null &&
-                    year === today.getFullYear() &&
-                    month === today.getMonth() &&
-                    d === today.getDate();
-                  return (
-                    <div
-                      key={ci}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        height: 10,
-                        position: "relative",
-                      }}
-                    >
-                      {d && (
-                        <>
-                          {isToday && (
-                            <div
-                              style={{
-                                position: "absolute",
-                                inset: 0,
-                                background: "var(--ink)",
-                                opacity: 0.15,
-                                borderRadius: 1,
-                              }}
-                            />
-                          )}
-                          {hasDot && (
-                            <div
-                              style={{
-                                width: 4,
-                                height: 4,
-                                borderRadius: "50%",
-                                background: "var(--ink)",
-                              }}
-                            />
-                          )}
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-                {segmentsForWeek.map((seg, idx) => {
-                  const widthPct = ((seg.endCol - seg.startCol + 1) * 100) / 7;
-                  const leftPct = (seg.startCol * 100) / 7;
-                  return (
-                    <div
-                      key={`${seg.id}-${idx}`}
-                      style={{
-                        position: "absolute",
-                        left: `${leftPct}%`,
-                        width: `${widthPct}%`,
-                        bottom: idx * 3,
-                        height: 2,
-                        background: `var(--kind-${seg.kind}, var(--ink))`,
-                        opacity: seg.state === "watching" ? 0.5 : 1,
-                        borderTopLeftRadius: seg.continuesLeft ? 0 : 1,
-                        borderBottomLeftRadius: seg.continuesLeft ? 0 : 1,
-                        borderTopRightRadius: seg.continuesRight ? 0 : 1,
-                        borderBottomRightRadius: seg.continuesRight ? 0 : 1,
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+        <span className="sl-mini__name">
+          {MONTH_NAMES[month]!.slice(0, 3)}
+          {count > 0 && <span className="sl-mini__count">{count}</span>}
+        </span>
+        {weeks.map((row, weekIdx) => (
+          <span key={weekIdx} className="sl-mini__week">
+            {row.map((d, ci) => {
+              const today_ =
+                d !== null &&
+                calYear === today.getFullYear() &&
+                month === today.getMonth() &&
+                d === today.getDate();
+              return (
+                <span
+                  key={ci}
+                  className={`sl-mini__cell${d !== null ? " sl-mini__cell--day" : ""}${today_ ? " sl-mini__cell--today" : ""}`}
+                >
+                  {d !== null && dotDays.has(dayKey(calYear, month, d)) && (
+                    <span className="sl-mini__dot" />
+                  )}
+                </span>
+              );
+            })}
+            {segs
+              .filter((s) => s.week === weekIdx)
+              .map((seg, idx) => (
+                <span
+                  key={`${seg.id}-${idx}`}
+                  className={`sl-mini__bar ${toneClass(seg.kind)}`}
+                  style={{
+                    left: `${(seg.startCol * 100) / 7}%`,
+                    width: `${((seg.endCol - seg.startCol + 1) * 100) / 7}%`,
+                    bottom: idx * 4,
+                  }}
+                />
+              ))}
+          </span>
+        ))}
+      </button>
     );
   }
 
   return (
-    <div
-      style={{
-        background: "var(--bg)",
-        padding: isMobile ? "18px 16px 24px" : "22px var(--page-pad-x) var(--page-pad-x)",
-        ...(isMobile ? {} : { flex: 1, minHeight: 0, overflow: "auto" }),
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: isMobile ? "stretch" : "center",
-          justifyContent: "space-between",
-          flexDirection: isMobile ? "column" : "row",
-          gap: isMobile ? 10 : 0,
-          marginBottom: 14,
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: fs.page,
-            fontWeight: 600,
-            color: "var(--ink)",
-            letterSpacing: -0.9,
+    <div className="sl-cal">
+      <div className="sl-cal__bar">
+        <button
+          type="button"
+          className="dbk-chip"
+          onClick={() => {
+            if (!atMinYear) setCalYear((y) => y - 1);
           }}
+          disabled={atMinYear}
+          data-testid="cal-year-prev"
+          aria-label={`Previous year, ${calYear - 1}`}
         >
-          {calYear}
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {viewToggle}
-          <div style={{ display: "flex", gap: 6 }}>
-            <button
-              onClick={() => {
-                if (!atMinYear) setCalYear((y) => y - 1);
-              }}
-              disabled={atMinYear}
-              data-testid="cal-year-prev"
-              style={{
-                padding: "7px 12px",
-                border: "1px solid var(--rule-strong)",
-                background: "transparent",
-                color: atMinYear ? "var(--faint)" : "var(--ink)",
-                cursor: atMinYear ? "not-allowed" : "pointer",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-                opacity: atMinYear ? 0.4 : 1,
-              }}
-            >
-              ‹ {calYear - 1}
-            </button>
-            <button
-              onClick={() => {
-                if (!atMaxYear) setCalYear((y) => y + 1);
-              }}
-              disabled={atMaxYear}
-              data-testid="cal-year-next"
-              style={{
-                padding: "7px 12px",
-                border: "1px solid var(--rule-strong)",
-                background: "transparent",
-                color: atMaxYear ? "var(--faint)" : "var(--ink)",
-                cursor: atMaxYear ? "not-allowed" : "pointer",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-                opacity: atMaxYear ? 0.4 : 1,
-              }}
-            >
-              {calYear + 1} ›
-            </button>
-          </div>
-        </div>
+          <ChevronLeft size={18} aria-hidden="true" /> {calYear - 1}
+        </button>
+        <button
+          type="button"
+          className="dbk-chip"
+          onClick={() => {
+            if (!atMaxYear) setCalYear((y) => y + 1);
+          }}
+          disabled={atMaxYear}
+          data-testid="cal-year-next"
+          aria-label={`Next year, ${calYear + 1}`}
+        >
+          {calYear + 1} <ChevronRight size={18} aria-hidden="true" />
+        </button>
+        <h2 className="sl-cal__title">{calYear}</h2>
+        {rangeToggle}
       </div>
-      <div
-        data-testid="year-view-grid"
-        style={{
-          display: "grid",
-          gridTemplateColumns: isMobile ? "repeat(3, 1fr)" : "repeat(4, 1fr)",
-          gap: 10,
-        }}
-      >
-        {YEAR_MONTHS.map((m) => miniMonthGrid(calYear, m))}
+      <div className="sl-year" data-testid="year-view-grid">
+        {Array.from({ length: 12 }, (_, m) => miniMonth(m))}
       </div>
     </div>
   );

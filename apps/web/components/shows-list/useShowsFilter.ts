@@ -96,18 +96,29 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   }, []);
 
   // Reset page when filters change
-  const prevFiltersRef = useRef({ selectedYear, selectedKind: selectedKind ?? "", searchQuery });
+  const prevFiltersRef = useRef({
+    selectedYear,
+    selectedKind: selectedKind ?? "",
+    searchQuery,
+    upcomingFilter,
+  });
   useEffect(() => {
     const prev = prevFiltersRef.current;
     if (
       prev.selectedYear !== selectedYear ||
       prev.selectedKind !== (selectedKind ?? "") ||
-      prev.searchQuery !== searchQuery
+      prev.searchQuery !== searchQuery ||
+      prev.upcomingFilter !== upcomingFilter
     ) {
       setCurrentPage(0);
-      prevFiltersRef.current = { selectedYear, selectedKind: selectedKind ?? "", searchQuery };
+      prevFiltersRef.current = {
+        selectedYear,
+        selectedKind: selectedKind ?? "",
+        searchQuery,
+        upcomingFilter,
+      };
     }
-  }, [selectedYear, selectedKind, searchQuery]);
+  }, [selectedYear, selectedKind, searchQuery, upcomingFilter]);
 
   // Year filter for the server-side `shows.list` query — undefined on
   // "All time" / "older" so the server returns everything and the

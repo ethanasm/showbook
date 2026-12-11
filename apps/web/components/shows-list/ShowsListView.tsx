@@ -1,40 +1,20 @@
 "use client";
 
-import { fs } from "@/lib/type-scale";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, Download, Mail, Plus, Search, Ticket, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import {
-  EmptyState,
-  ShowRow,
-} from "@/components/design-system";
-import {
-  Archive,
-  Calendar,
-  ArrowDownUp,
-  ChevronDown,
-  Download,
-  Mail,
-  Eye,
-} from "lucide-react";
+import { Button } from "@/components/design-system";
 import { useCompactMode } from "@/lib/useCompactMode";
-import { useIsMobile } from "@/lib/useIsMobile";
 import { useShowContextMenu } from "@/lib/useShowContextMenu";
 import { PaginationFooter } from "@/components/PaginationFooter";
-import { ListSearchBar } from "@/components/ListSearchBar";
-import {
-  getHeadliner,
-  getHeadlinerId,
-  getHeadlinerImageUrl,
-  getSupport,
-  getSupportPerformers,
-} from "@/lib/show-accessors";
+import { getHeadliner } from "@/lib/show-accessors";
 import {
   MODE_LABELS,
-  getNeighborhood,
-  toDateParts,
+  getUniqueYears,
+  groupByMonth,
   type ShowData,
   type ShowsListMode,
   type ShowsView,
@@ -44,14 +24,13 @@ import {
 import { StatsView } from "./StatsView";
 import { CalendarView } from "./CalendarView";
 import { FilterBar } from "./FilterBar";
+import { ShowsListRow } from "./ShowsListRow";
+import { useToday } from "./useToday";
 import { useShowsFilter } from "./useShowsFilter";
 import { useBulkImportScan, type ImportSource } from "./useBulkImportScan";
 import { BulkImportModal, GmailConsentModal } from "./BulkImportModal";
-
-
-// ---------------------------------------------------------------------------
-// Main Page
-// ---------------------------------------------------------------------------
+import "@/components/design-system/datebook.css";
+import "./shows-list.css";
 
 // `ShowsListMode` is re-exported so the existing `import { type ShowsListMode }
 // from "@/components/shows-list/ShowsListView"` consumers stay green.
@@ -63,11 +42,21 @@ interface ShowsListViewProps {
   onViewChange?: (view: ShowsView) => void;
 }
 
+const VIEW_LABELS: Record<ViewMode, string> = {
+  list: "List",
+  calendar: "Calendar",
+  stats: "Stats",
+};
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
 export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const compact = useCompactMode();
-  const isMobile = useIsMobile();
+  const today = useToday();
 
   const labels = MODE_LABELS[mode];
   const isUpcoming = mode === "upcoming";
@@ -76,16 +65,13 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
 
   const PAGE_SIZE = compact ? 10 : 12;
 
-  // Show row context menu + watching → ticketed transition modal.
-  const {
-    buildMenuItems,
-    portal: showContextMenuPortal,
-  } = useShowContextMenu<ShowData>();
+  // Row menu (Edit, state changes, Ticketmaster, Delete) and the
+  // watching → ticketed transition modal.
+  const { buildMenuItems, portal: showContextMenuPortal } = useShowContextMenu<ShowData>();
 
-  // One "Import" button opens the importers: a dropdown on desktop, a bottom
-  // sheet on phones. Delete all lives in Preferences → Danger zone now.
+  // One Import button opens the importers: a dropdown, or a bottom sheet
+  // under 600. Delete all lives in Preferences → Danger zone.
   const [importOpen, setImportOpen] = useState(false);
-  // Only one trigger/menu pair is mounted at a time (desktop or phone).
   const importTriggerRef = useRef<HTMLButtonElement>(null);
   const importMenuRef = useRef<HTMLDivElement>(null);
 
@@ -103,6 +89,10 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         importTriggerRef.current?.focus();
         return;
       }
+      if (e.key === "Tab") {
+        setImportOpen(false);
+        return;
+      }
       const list = items();
       if (list.length === 0) return;
       const at = list.indexOf(document.activeElement as HTMLElement);
@@ -113,16 +103,14 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
       else if (e.key === "End") next = list.length - 1;
       if (next >= 0) {
         e.preventDefault();
-        list[next].focus();
+        list[next]!.focus();
       }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [importOpen]);
 
-  const prefsQuery = trpc.preferences.get.useQuery(undefined, {
-    staleTime: 60_000,
-  });
+  const prefsQuery = trpc.preferences.get.useQuery(undefined, { staleTime: 60_000 });
   const acceptGmailScanMutation = trpc.preferences.acceptGmailScan.useMutation();
 
   const filter = useShowsFilter({ mode, pageSize: PAGE_SIZE });
@@ -160,7 +148,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     { value: "venue:asc", label: "Venue A–Z" },
   ];
 
-  // Same query (and cache entry) the sidebar badge reads.
+  // Same query (and cache entry) the top bar badge reads.
   const segmentCounts = trpc.shows.countsByMode.useQuery(undefined, {
     staleTime: 60_000,
   }).data;
@@ -191,15 +179,14 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     desc: string;
     icon: React.ReactNode;
   }[] = [
-    { source: "gmail", label: "Gmail", desc: "Scan ticket confirmation emails", icon: <Image src="/google-g.svg" alt="" width={16} height={16} /> },
-    { source: "setlistfm", label: "setlist.fm", desc: "Shows you marked attended", icon: <Mail size={16} /> },
+    { source: "gmail", label: "Gmail", desc: "Scan ticket confirmation emails", icon: <Image src="/google-g.svg" alt="" width={18} height={18} /> },
+    { source: "setlistfm", label: "setlist.fm", desc: "Shows you marked attended", icon: <Mail size={18} aria-hidden="true" /> },
   ];
 
   // Back-compat: ?gmail=1 still opens Gmail. New: ?import=gmail|setlistfm.
   useEffect(() => {
     const importParam = searchParams.get("import");
-    const isValidImport =
-      importParam === "gmail" || importParam === "setlistfm";
+    const isValidImport = importParam === "gmail" || importParam === "setlistfm";
     if (isValidImport) {
       scan.openModal(importParam as ImportSource);
       router.replace(selfHref);
@@ -211,634 +198,377 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-
   // ---------------------------------------------------------------------------
-  // Render: Loading / Error
+  // Loading / error
   // ---------------------------------------------------------------------------
 
   if (isLoading) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-        {/* skeleton mode/filter header */}
-        <div style={{ padding: "14px var(--page-pad-x)", borderBottom: "1px solid var(--rule)", flexShrink: 0, height: 52 }} />
-        {/* skeleton stats strip */}
-        <div style={{ padding: "12px var(--page-pad-x)", borderBottom: "1px solid var(--rule)", flexShrink: 0, height: 64, background: "var(--surface)" }} />
-        {/* skeleton table rows */}
-        <div style={{ flex: 1, minHeight: 0, padding: "12px var(--page-pad-x) 24px", overflow: "hidden" }}>
-          <div style={{ background: "var(--surface)" }}>
-            {Array.from({ length: 10 }).map((_, i) => (
-              <div key={i} style={{ height: 48, borderBottom: "1px solid var(--rule)", background: "var(--surface)" }} />
-            ))}
-          </div>
-        </div>
+      <div className="sl" aria-busy="true">
+        <h1 className="sl-head__title">Shows</h1>
+        <div className="sl-skel sl-skel--chips" />
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="sl-skel sl-skel--row" />
+        ))}
       </div>
     );
   }
 
   if (error) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 300, fontFamily: "var(--font-geist-sans), sans-serif", fontSize: "0.85rem", color: "var(--kind-theatre)" }}>
-        Failed to load shows.
+      <div className="sl">
+        <h1 className="sl-head__title">Shows</h1>
+        <p className="sl-error" role="alert">Failed to load shows.</p>
       </div>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Render: Header
+  // Header
   // ---------------------------------------------------------------------------
 
+  const upcomingTotal = ticketedCount + watchingCount;
+  const pastYears = getUniqueYears(allShowsUnfiltered.filter((s) => s.state === "past" && s.date));
+  const pastTotal = segmentCounts?.logbook ?? allShowsUnfiltered.filter((s) => s.state === "past").length;
+  const summary = isUpcoming
+    ? upcomingTotal === 0
+      ? "Nothing upcoming."
+      : `${upcomingTotal} upcoming: ${ticketedCount} ticketed, ${watchingCount} watching.`
+    : pastTotal === 0
+      ? "No past shows yet."
+      : `${plural(pastTotal, "show")}${pastYears.length > 0 ? ` since ${pastYears[pastYears.length - 1]}` : ""}.`;
+
   function renderHeader() {
-    // Stats is past-context only — total spent / new artists / rhythm don't
-    // make sense for a future-only view. Calendar lives on both pages but
-    // is scoped to that page's state set via filteredShows.
-    const allModes: { k: ViewMode; l: string; Ic: React.ComponentType<{ size?: number; color?: string }> }[] = [
-      { k: "list", l: "List", Ic: Archive },
-      { k: "calendar", l: "Calendar", Ic: Calendar },
-      { k: "stats", l: "Stats", Ic: ArrowDownUp },
-    ];
-    const modes = isUpcoming ? allModes.filter((m) => m.k !== "stats") : allModes;
-
-    const tabsRow = (
-      <div style={{ display: "flex", alignItems: "stretch", border: "1px solid var(--rule-strong)" }}>
-        {modes.map(({ k, l, Ic }, i) => {
-          const active = k === viewMode;
-          return (
-            <button
-              key={k}
-              onClick={() => setViewMode(k)}
-              style={{
-                border: "none",
-                cursor: "pointer",
-                borderRight: i === modes.length - 1 ? "none" : "1px solid var(--rule-strong)",
-                background: active ? "var(--ink)" : "transparent",
-                color: active ? "var(--bg)" : "var(--ink)",
-                padding: isMobile ? "10px 12px" : "10px 18px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                fontWeight: active ? 600 : 500,
-                letterSpacing: -0.2,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                flex: isMobile ? 1 : "0 0 auto",
-              }}
-            >
-              <Ic size={14} />
-              <span>{l}</span>
-            </button>
-          );
-        })}
-      </div>
-    );
-
+    // Stats is past-context only. Calendar lives on both sides.
+    const modes: ViewMode[] = isUpcoming ? ["list", "calendar"] : ["list", "calendar", "stats"];
     const segments: { view: ShowsView; label: string; count?: number }[] = [
       { view: "upcoming", label: "Upcoming", count: segmentCounts?.upcoming },
       { view: "past", label: "Past", count: segmentCounts?.logbook },
     ];
     const activeView: ShowsView = isUpcoming ? "upcoming" : "past";
 
-    const titleBlock = (
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <h1 style={{
-          margin: 0,
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: fs.page,
-          fontWeight: 600,
-          color: "var(--ink)",
-          letterSpacing: "-0.035em",
-          lineHeight: 1.05,
-        }}>
-          Shows
-        </h1>
-        <div
-          role="group"
-          aria-label="Upcoming or past shows"
-          data-testid="shows-segment"
-          style={{ display: "flex", gap: 20 }}
-        >
-          {segments.map(({ view, label, count }) => {
-            const active = view === activeView;
-            return (
-              <button
-                key={view}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  if (!active) onViewChange?.(view);
-                }}
-                style={{
-                  border: "none",
-                  borderBottom: `2px solid ${active ? "var(--ink)" : "transparent"}`,
-                  background: "transparent",
-                  padding: "0 0 4px",
-                  cursor: active ? "default" : "pointer",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.row,
-                  fontWeight: active ? 600 : 500,
-                  color: active ? "var(--ink)" : "var(--muted)",
-                  display: "flex",
-                  alignItems: "baseline",
-                  gap: 6,
-                }}
-              >
-                {label}
-                {count !== undefined && (
-                  <span style={{ fontSize: fs.body, fontWeight: 400, color: "var(--faint)" }}>
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-
-    if (isMobile) {
-      // Mobile header: title + single Import button on one row, then
-      // full-width tabs below. The importers live in a bottom sheet
-      // behind the Import button.
-      // The right padding (52px) leaves room for the floating
-      // GlobalSearch trigger at top-right (position: fixed; right: 12px;
-      // ~30px wide) so the Import button doesn't sit under it.
-      return (
-        <div style={{
-          padding: "14px 16px 14px 16px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-          borderBottom: "1px solid var(--rule)",
-        }}>
-          <div style={{
-            display: "flex",
-            alignItems: "flex-start",
-            justifyContent: "space-between",
-            gap: 12,
-            paddingRight: 52,
-          }}>
-            {titleBlock}
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              aria-haspopup="menu"
-              aria-expanded={importOpen}
-              data-testid="mobile-import-trigger"
-              ref={importTriggerRef}
-              style={{
-                border: "1px solid var(--rule-strong)",
-                cursor: "pointer",
-                background: "transparent",
-                color: "var(--ink)",
-                padding: "7px 12px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                fontWeight: 500,
-                letterSpacing: -0.2,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                flexShrink: 0,
-                marginTop: 2,
-              }}
-            >
-              <span>Import</span>
-              <span aria-hidden style={{ fontSize: fs.meta }}>▾</span>
-            </button>
-          </div>
-          {tabsRow}
-        </div>
-      );
-    }
-
     return (
-      <div style={{
-        padding: "16px var(--page-pad-x)",
-        display: "flex",
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 0,
-        borderBottom: "1px solid var(--rule)",
-      }}>
-        {titleBlock}
-        <div style={{
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-        }}>
-          <div style={{ position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setImportOpen((open) => !open)}
-              aria-haspopup="menu"
-              aria-expanded={importOpen}
-              data-testid="import-trigger"
-              ref={importTriggerRef}
-              style={{
-                border: "1px solid var(--rule-strong)",
-                cursor: "pointer",
-                background: "transparent",
-                color: "var(--ink)",
-                padding: "10px 14px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                fontWeight: 500,
-                letterSpacing: -0.2,
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-              }}
-            >
-              <Download size={14} />
-              <span>Import</span>
-              <ChevronDown size={14} />
-            </button>
-            {importOpen && (
-              <>
-                <div
-                  role="presentation"
-                  onClick={() => setImportOpen(false)}
-                  style={{ position: "fixed", inset: 0, zIndex: 40 }}
-                />
-                <div
-                  role="menu"
-                  ref={importMenuRef}
-                  aria-label="Import shows"
-                  style={{
-                    position: "absolute",
-                    top: "calc(100% + 6px)",
-                    right: 0,
-                    zIndex: 41,
-                    width: 260,
-                    background: "var(--surface)",
-                    border: "1px solid var(--rule-strong)",
-                    padding: 6,
-                    display: "flex",
-                    flexDirection: "column",
+      <header className="sl-head">
+        <div>
+          <h1 className="sl-head__title">Shows</h1>
+          <p className="sl-head__summary">{summary}</p>
+        </div>
+        <div className="sl-head__controls">
+          <div
+            className="sl-seg"
+            role="group"
+            aria-label="Upcoming or past shows"
+            data-testid="shows-segment"
+          >
+            {segments.map(({ view, label, count }) => {
+              const active = view === activeView;
+              return (
+                <button
+                  key={view}
+                  type="button"
+                  className="sl-seg__btn"
+                  aria-pressed={active}
+                  onClick={() => {
+                    if (!active) onViewChange?.(view);
                   }}
                 >
-                  {importSources.map(({ source, label, desc, icon }) => (
+                  {label}
+                  {count !== undefined && <span className="sl-seg__count">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="sl-head__tools">
+            <div className="sl-seg" role="group" aria-label="View">
+              {modes.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="sl-seg__btn"
+                  aria-pressed={m === viewMode}
+                  data-testid={`shows-view-${m}`}
+                  onClick={() => setViewMode(m)}
+                >
+                  {VIEW_LABELS[m]}
+                </button>
+              ))}
+            </div>
+            <div className="sl-import">
+              <button
+                type="button"
+                ref={importTriggerRef}
+                className="dbk-chip"
+                onClick={() => setImportOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={importOpen}
+                data-testid="import-trigger"
+              >
+                <Download size={20} aria-hidden="true" />
+                Import
+                <ChevronDown className="sl-import__chev" aria-hidden="true" />
+              </button>
+              {importOpen && (
+                <>
+                  <div
+                    role="presentation"
+                    className="sl-import__scrim"
+                    onClick={() => setImportOpen(false)}
+                  />
+                  <div ref={importMenuRef} className="sl-import__menu dbk-float">
+                    <div className="sl-import__label" aria-hidden="true">
+                      Import from
+                    </div>
+                    <div role="menu" aria-label="Import shows">
+                    {importSources.map(({ source, label, desc, icon }) => (
+                      <button
+                        key={source}
+                        type="button"
+                        role="menuitem"
+                        data-testid={`import-${source}`}
+                        className="sl-import__item"
+                        onClick={() => {
+                          // Focus the trigger first so the dialog returns
+                          // focus there on close (this item unmounts).
+                          importTriggerRef.current?.focus();
+                          setImportOpen(false);
+                          scan.openModal(source);
+                        }}
+                      >
+                        <span className="sl-import__icon">{icon}</span>
+                        <span>
+                          <span className="sl-import__name">{label}</span>
+                          <span className="sl-import__desc">{desc}</span>
+                        </span>
+                      </button>
+                    ))}
+                    </div>
+                    {/* Touch sheet only (hidden from 600 up, where Escape and
+                        clicking outside close the dropdown). */}
                     <button
-                      key={source}
                       type="button"
-                      role="menuitem"
-                      data-testid={`import-${source}`}
+                      className="sl-import__cancel"
                       onClick={() => {
                         setImportOpen(false);
-                        scan.openModal(source);
-                      }}
-                      className="shows-import-menu__item"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        width: "100%",
-                        padding: "10px 10px",
-                        border: "none",
-                        background: "transparent",
-                        color: "var(--ink)",
-                        cursor: "pointer",
-                        fontFamily: "var(--font-geist-sans), sans-serif",
-                        textAlign: "left",
+                        importTriggerRef.current?.focus();
                       }}
                     >
-                      <span style={{ width: 16, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
-                      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                        <span style={{ fontSize: fs.body, fontWeight: 500 }}>{label}</span>
-                        <span style={{ fontSize: fs.meta, color: "var(--muted)", marginTop: 1 }}>{desc}</span>
-                      </span>
+                      Cancel
                     </button>
-                  ))}
-                </div>
-              </>
-            )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-          {tabsRow}
         </div>
-      </div>
+      </header>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Render: List Mode
+  // List
   // ---------------------------------------------------------------------------
 
-  function renderList() {
-    if (filteredShows.length === 0 && searchQuery.trim() !== "") {
-      // A search is active and nothing matched — a search-specific empty
-      // state with a one-tap clear, not the onboarding hero (which would
-      // wrongly imply an empty logbook).
+  function renderEmpty() {
+    if (searchQuery.trim() !== "") {
+      // A search matched nothing: say so and offer a one-tap clear, not the
+      // onboarding message (which would wrongly imply an empty logbook).
       return (
-        <div style={{ padding: isMobile ? "20px 16px" : "28px var(--page-pad-x)" }}>
-          <EmptyState
-            kind="shows"
-            title="No matches"
-            body={`No ${isUpcoming ? "upcoming" : "past"} shows match “${searchQuery.trim()}”.`}
-            action={
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                style={{
-                  padding: "10px 18px",
-                  background: "transparent",
-                  color: "var(--ink)",
-                  border: "1px solid var(--rule-strong)",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.meta,
-                  fontWeight: 500,
-                }}
+        <section className="sl-empty">
+          <span className="sl-empty__mark" aria-hidden="true">
+            <Search size={32} />
+          </span>
+          <h2 className="sl-empty__title">No matches</h2>
+          <p className="sl-empty__body">
+            No {isUpcoming ? "upcoming" : "past"} shows match “{searchQuery.trim()}”.
+          </p>
+          <div className="sl-empty__actions empty-state__action">
+            <Button variant="soft" onClick={() => setSearchQuery("")}>
+              Clear search
+            </Button>
+          </div>
+        </section>
+      );
+    }
+    // Upcoming leans on Discover; Past leans on the importers.
+    return (
+      <section className="sl-empty">
+        <span className="sl-empty__mark" aria-hidden="true">
+          <Ticket size={32} />
+        </span>
+        <h2 className="sl-empty__title">{labels.emptyTitle}</h2>
+        <p className="sl-empty__body">{labels.emptyBody}</p>
+        <div className="sl-empty__actions empty-state__action">
+          {isUpcoming ? (
+            <Button variant="ink" href="/discover">
+              Find shows in Discover
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="ink"
+                icon={<Image src="/google-g.svg" alt="" width={18} height={18} />}
+                onClick={() => scan.openModal("gmail")}
               >
-                Clear search
-              </button>
-            }
-          />
+                Gmail
+              </Button>
+              <Button
+                variant="soft"
+                icon={<Mail aria-hidden="true" />}
+                onClick={() => scan.openModal("setlistfm")}
+              >
+                setlist.fm
+              </Button>
+            </>
+          )}
+          <Button variant="accent" href="/add" icon={<Plus aria-hidden="true" />}>
+            {isUpcoming ? "Add a show" : "Add a past show"}
+          </Button>
         </div>
-      );
-    }
-    if (filteredShows.length === 0) {
-      // Empty-state asymmetry per the IA cleanup plan:
-      //   /upcoming → Discover-leaning ("Nothing on the horizon")
-      //   /logbook  → Gmail-leaning ("Your history starts here")
-      const primary = isUpcoming ? (
-        <Link
-          href="/discover"
-          style={{
-            padding: "10px 18px",
-            background: "var(--ink)",
-            color: "var(--bg)",
-            border: "none",
-            borderRadius: 8,
-            cursor: "pointer",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: fs.meta,
-            fontWeight: 500,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            textDecoration: "none",
-          }}
-        >
-          <Eye size={13} />
-          Find shows in Discover
-        </Link>
-      ) : (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
-          <button
-            type="button"
-            onClick={() => scan.openModal("gmail")}
-            style={{
-              padding: "10px 18px",
-              background: "var(--ink)",
-              color: "var(--bg)",
-              border: "none",
-              borderRadius: 8,
-              cursor: "pointer",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              fontWeight: 500,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
+      </section>
+    );
+  }
+
+  function renderTools() {
+    return (
+      <div className="sl-tools">
+        <label className="sl-search">
+          <Search size={20} aria-hidden="true" />
+          <input
+            type="search"
+            className="sl-search__input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search shows, artists, venues…"
+            aria-label="Search shows, artists, venues…"
+            data-testid="shows-search-input"
+          />
+          {searchQuery !== "" && (
+            <button
+              type="button"
+              className="sl-search__clear"
+              aria-label="Clear search"
+              onClick={() => setSearchQuery("")}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
+        </label>
+        <span className="sl-sort">
+          <select
+            className="sl-sort__select"
+            data-testid="shows-sort"
+            aria-label="Sort"
+            value={`${sort.field}:${sort.dir}`}
+            onChange={(e) => {
+              const [field, dir] = e.target.value.split(":") as [SortField, "asc" | "desc"];
+              setSort({ field, dir });
             }}
           >
-            <Image src="/google-g.svg" alt="" width={14} height={14} />
-            Gmail
-          </button>
-          <button
-            type="button"
-            onClick={() => scan.openModal("setlistfm")}
-            style={{
-              padding: "10px 18px",
-              background: "transparent",
-              color: "var(--ink)",
-              border: "1px solid var(--rule-strong)",
-              borderRadius: 8,
-              cursor: "pointer",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              fontWeight: 500,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <Mail size={13} />
-            setlist.fm
-          </button>
-        </div>
-      );
-      const secondary = (
-        <Link
-          href="/add"
-          style={{
-            padding: "10px 18px",
-            background: "transparent",
-            color: "var(--ink)",
-            border: "1px solid var(--rule-strong)",
-            borderRadius: 8,
-            cursor: "pointer",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: fs.meta,
-            fontWeight: 500,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            textDecoration: "none",
-          }}
-        >
-          {isUpcoming ? "Add a show" : "Add a past show"}
-        </Link>
-      );
-      return (
-        <div style={{ padding: isMobile ? "20px 16px" : "28px var(--page-pad-x)" }}>
-          <EmptyState
-            kind="shows"
-            title={labels.emptyTitle}
-            body={labels.emptyBody}
-            action={
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-                {primary}
-                {secondary}
-              </div>
-            }
-          />
-        </div>
-      );
-    }
+            {sortOptions.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="sl-sort__chev" aria-hidden="true" />
+        </span>
+      </div>
+    );
+  }
+
+  function renderList() {
+    if (filteredShows.length === 0) return renderEmpty();
+
+    // Month headings only read right when the list is in date order.
+    const byDate = sort.field === "date";
+    const groups = byDate
+      ? groupByMonth(pagedShows)
+      : [{ key: "all", label: "", items: pagedShows }];
 
     return (
-      <div style={{
-        background: "var(--bg)",
-        display: "flex",
-        flexDirection: "column",
-        // Desktop keeps the inner scroll so the toolbar above stays
-        // pinned. Mobile lets the page scroll as a whole — otherwise
-        // the visible list area shrinks to ~1.5 rows once the header
-        // and filter bar take their share of a 700px viewport.
-        ...(isMobile ? {} : { flex: 1, minHeight: 0, overflow: "auto" }),
-      }}>
-        {/* Date-TBD rail (Upcoming only): watching shows with no date set
-            yet — typically a multi-night theatre run the user wants to
-            see but hasn't picked a night for. Surfaced separately so they
-            don't sink to the bottom of a date-asc sort. */}
-        {isUpcoming && dateTbdShows.length > 0 && (
-          <div data-testid="date-tbd-rail" style={{ padding: isMobile ? "12px 16px 0" : "14px var(--page-pad-x) 0", display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--muted)",
-            }}>
-              Date TBD &middot; {dateTbdShows.length}
-            </div>
-            <div style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--faint)",
-              lineHeight: 1.5,
-            }}>
-              {dateTbdShows.map((s, i) => (
-                <span key={s.id}>
-                  <Link
-                    href={`/shows/${s.id}`}
-                    style={{ color: "var(--ink)", textDecoration: "none" }}
-                  >
-                    {getHeadliner(s)}
-                  </Link>
-                  {i < dateTbdShows.length - 1 ? " · " : ""}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-        {/* Summary + sort. The segment and filter bar already carry the
-            counts, so this row only adds the ticketed/watching split
-            (upcoming) and the sort order. */}
-        <div style={{ padding: isMobile ? "14px 16px 6px" : "16px var(--page-pad-x) 6px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
-          <div style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: fs.body,
-            color: "var(--muted)",
-          }}>
-            {isUpcoming ? `${ticketedCount} ticketed · ${watchingCount} watching` : null}
-          </div>
-          <label style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: fs.body,
-            color: "var(--muted)",
-          }}>
-            Sort
-            <select
-              data-testid="shows-sort"
-              value={`${sort.field}:${sort.dir}`}
-              onChange={(e) => {
-                const [field, dir] = e.target.value.split(":") as [SortField, "asc" | "desc"];
-                setSort({ field, dir });
-              }}
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                color: "var(--ink)",
-                background: "transparent",
-                border: "1px solid var(--rule-strong)",
-                padding: "5px 8px",
-                cursor: "pointer",
-              }}
-            >
-              {sortOptions.map(({ value, label }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        {/* Show list */}
-        <div className="shows-list-table" style={{ margin: isMobile ? "4px 12px 0" : "4px var(--page-pad-x) 0", background: "var(--surface)" }}>
-          {pagedShows.map((show) => (
-            <div key={show.id} data-show-id={show.id}>
-              <ShowRow
-                show={{
-                  kind: show.kind,
-                  state: show.state,
-                  headliner: getHeadliner(show),
-                  headlinerId: getHeadlinerId(show),
-                  imageUrl: getHeadlinerImageUrl(show),
-                  support: getSupport(show),
-                  supportPerformers: getSupportPerformers(show),
-                  venue: show.venue.name,
-                  venueId: show.venue.id,
-                  showId: show.id,
-                  neighborhood: getNeighborhood(show),
-                  date: toDateParts(show.date),
-                  seat: show.seat ?? undefined,
-                  paid: show.pricePaid ? parseFloat(show.pricePaid) : undefined,
-                  ticketCount: show.ticketCount,
-                }}
-                missingCoords={show.venue.latitude == null || show.venue.longitude == null}
-                hideChevron
-                lean
-                menu={buildMenuItems(show)}
-              />
-            </div>
+      <>
+        <div className="sl-list">
+          {groups.map((g) => (
+            <section key={g.key} className="sl-month" aria-label={g.label || undefined}>
+              {g.label && <h2 className="sl-month__title">{g.label}</h2>}
+              <div className="sl-rows">
+                {g.items.map((show) => (
+                  <ShowsListRow
+                    key={show.id}
+                    show={show}
+                    compact={compact}
+                    today={today}
+                    menu={buildMenuItems(show)}
+                  />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
 
-        <PaginationFooter
-          currentPage={currentPage}
-          totalPages={totalPages}
-          pageSize={PAGE_SIZE}
-          totalItems={filteredShows.length}
-          itemLabel="shows"
-          onPageChange={setCurrentPage}
-        />
-      </div>
+        {/* Watched shows with no date yet: typically a multi-night run the
+            user hasn't picked a night for. Upcoming only. */}
+        {isUpcoming && dateTbdShows.length > 0 && (
+          <section className="sl-tbd" data-testid="date-tbd-rail">
+            <h2 className="sl-tbd__title">
+              Date to be announced <span className="sl-tbd__count">{dateTbdShows.length}</span>
+            </h2>
+            <div className="sl-tbd__items">
+              {dateTbdShows.map((s) => (
+                <Link key={s.id} href={`/shows/${s.id}`} className="dbk-chip sl-tbd__chip">
+                  {getHeadliner(s)}
+                  <span className="dbk-chip__count">Watching</span>
+                </Link>
+              ))}
+            </div>
+            <p className="sl-tbd__note">Watched shows with no date yet wait here.</p>
+          </section>
+        )}
+
+        {/* Always rendered, even on a single page: it carries the
+            "1–N of N shows" count and stays pinned to the bottom of the
+            scroll area, as the pre-Datebook footer did. */}
+        <div className="sl-pager">
+          <PaginationFooter
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredShows.length}
+            itemLabel="shows"
+            onPageChange={setCurrentPage}
+          />
+        </div>
+      </>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Render: Page
+  // Page
   // ---------------------------------------------------------------------------
 
   return (
-    <div style={{
-      display: "flex",
-      flexDirection: "column",
-      // Desktop pins the whole shell to the viewport height and lets the
-      // inner list/stats/calendar scroll inside their own container.
-      // Mobile lets the entire page scroll naturally so the user can
-      // reach the pagination footer and Stats sections beyond the fold
-      // without fighting a nested scroll inside a 700px-tall column.
-      ...(isMobile ? {} : { height: "100%", minHeight: 0 }),
-    }}>
+    <div className="sl">
       {renderHeader()}
-      {viewMode === "list" && (
-        <ListSearchBar
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search shows, artists, venues…"
-          isMobile={isMobile}
-          testId="shows-search-input"
+
+      {viewMode !== "stats" && (
+        <FilterBar
+          isLogbook={isLogbook}
+          yearButtons={yearButtons}
+          selectedYear={selectedYear}
+          onSelectYear={setSelectedYear}
+          upcomingFilter={upcomingFilter}
+          onUpcomingFilterChange={setUpcomingFilter}
+          upcomingCounts={
+            isUpcoming
+              ? { all: ticketedCount + watchingCount, ticketed: ticketedCount, watching: watchingCount }
+              : undefined
+          }
+          selectedKind={selectedKind}
+          onSelectKind={setSelectedKind}
         />
       )}
-      <FilterBar
-        isMobile={isMobile}
-        isLogbook={isLogbook}
-        yearButtons={yearButtons}
-        selectedYear={selectedYear}
-        onSelectYear={setSelectedYear}
-        upcomingFilter={upcomingFilter}
-        onUpcomingFilterChange={setUpcomingFilter}
-        selectedKind={selectedKind}
-        onSelectKind={setSelectedKind}
-        filteredCount={filteredShows.length}
-      />
 
+      {viewMode === "list" && renderTools()}
       {viewMode === "list" && renderList()}
       {viewMode === "calendar" && (
         <CalendarView
@@ -850,7 +580,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           setCalView={setCalView}
           setCalMonth={setCalMonth}
           setCalYear={setCalYear}
-          isMobile={isMobile}
         />
       )}
       {viewMode === "stats" && (
@@ -858,108 +587,13 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           shows={allShowsUnfiltered}
           timeframe={statsTimeframe}
           onTimeframeChange={setStatsTimeframe}
-          isMobile={isMobile}
         />
       )}
 
-      {isMobile && importOpen && (
-        <div
-          onClick={() => setImportOpen(false)}
-          role="presentation"
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0, 0, 0, 0.45)",
-            zIndex: 150,
-            display: "flex",
-            alignItems: "flex-end",
-          }}
-        >
-          <div
-            role="menu"
-            ref={importMenuRef}
-            aria-label="Import shows"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: "var(--bg)",
-              width: "100%",
-              borderTop: "1px solid var(--rule-strong)",
-              padding: "16px 16px calc(20px + env(safe-area-inset-bottom, 0px))",
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            <div style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--muted)",
-              marginBottom: 4,
-              padding: "0 2px",
-            }}>
-              Import from
-            </div>
-            {importSources.map(({ source, label, desc, icon }) => (
-              <button
-                key={source}
-                type="button"
-                role="menuitem"
-                data-testid={`mobile-import-${source}`}
-                onClick={() => {
-                  setImportOpen(false);
-                  scan.openModal(source);
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  width: "100%",
-                  padding: "14px 14px",
-                  border: "1px solid var(--rule-strong)",
-                  background: "var(--surface)",
-                  color: "var(--ink)",
-                  cursor: "pointer",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  textAlign: "left",
-                }}
-              >
-                <span style={{ width: 18, display: "inline-flex", justifyContent: "center", flexShrink: 0 }}>{icon}</span>
-                <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                  <span style={{ fontSize: fs.body, fontWeight: 600, letterSpacing: -0.2 }}>{label}</span>
-                  <span style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: fs.meta,
-                    color: "var(--muted)",
-                    marginTop: 2,
-                  }}>{desc}</span>
-                </span>
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              style={{
-                marginTop: 6,
-                width: "100%",
-                padding: "12px",
-                border: "1px solid var(--rule)",
-                background: "transparent",
-                color: "var(--muted)",
-                cursor: "pointer",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Show row context menu + watching → ticketed transition modal */}
+      {/* Row menu: the watching → ticketed modal and delete confirm. */}
       {showContextMenuPortal}
 
-      {/* Bulk import modal — Gmail / setlist.fm share this UI. */}
+      {/* Bulk import dialog: Gmail and setlist.fm share it. */}
       <BulkImportModal
         scan={scan}
         isDuplicate={isDuplicate}
@@ -978,9 +612,9 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               scan.setPendingGmailToken(null);
               if (tok) scan.startGmailScan(tok);
             } catch {
-              // The mutation surfaces its own toast via the global
-              // tRPC error wrapper; just keep the modal up so the
-              // user can retry without losing the held token.
+              // The mutation surfaces its own toast via the global tRPC
+              // error wrapper; keep the dialog up so the user can retry
+              // without losing the held token.
             }
           }}
         />

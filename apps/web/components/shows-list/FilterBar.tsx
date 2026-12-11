@@ -1,25 +1,20 @@
 "use client";
 
-import { fs } from "@/lib/type-scale";
 import type { ShowKind } from "@/components/design-system";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import { ALL_KINDS } from "./helpers";
-import "@/components/design-system/segmented-filter.css";
+import "@/components/design-system/datebook.css";
+import "./shows-list.css";
 
 /**
- * Filter strip under the page header. Two modes:
- *   - logbook: year-only chips (All time · 2024 · 2023 · … · older)
- *   - upcoming: state chips (All · Tickets · Watching)
- * Both modes share the kind toggles + the filtered-count read-out.
- *
- * The chip group uses the shared `.segmented-filter` styling so the
- * year/state strip and the kind strip render as flush segmented
- * controls with identical heights, matching the /map filter bar.
+ * The chip row under the Shows header. Two modes:
+ *   - logbook: year chips (All time · 2026 · 2025 · … · Older)
+ *   - upcoming: state chips (All · Tickets · Watching), with counts
+ * Both share the kind chips. Under 600 the row scrolls sideways.
  */
 export type UpcomingFilter = "all" | "ticketed" | "watching";
 
 export interface FilterBarProps {
-  isMobile: boolean;
   isLogbook: boolean;
   /** Year buttons shown when `isLogbook` is true. */
   yearButtons: string[];
@@ -27,9 +22,10 @@ export interface FilterBarProps {
   onSelectYear: (next: string) => void;
   upcomingFilter: UpcomingFilter;
   onUpcomingFilterChange: (next: UpcomingFilter) => void;
+  /** Per-state counts for the upcoming chips. */
+  upcomingCounts?: Record<UpcomingFilter, number>;
   selectedKind: ShowKind | null;
   onSelectKind: (next: ShowKind | null) => void;
-  filteredCount: number;
 }
 
 const UPCOMING_CHIPS: { k: UpcomingFilter; l: string }[] = [
@@ -38,116 +34,103 @@ const UPCOMING_CHIPS: { k: UpcomingFilter; l: string }[] = [
   { k: "watching", l: "Watching" },
 ];
 
+function chipClass(on: boolean): string {
+  return `dbk-chip${on ? " dbk-chip--on" : ""}`;
+}
+
+/** "older" is the stored value; the chip reads "Older". */
+function yearLabel(y: string): string {
+  return y === "older" ? "Older" : y;
+}
+
 export function FilterBar({
-  isMobile,
   isLogbook,
   yearButtons,
   selectedYear,
   onSelectYear,
   upcomingFilter,
   onUpcomingFilterChange,
+  upcomingCounts,
   selectedKind,
   onSelectKind,
-  filteredCount,
 }: FilterBarProps) {
   return (
-    <div
-      style={{
-        padding: isMobile ? "11px 16px" : "11px var(--page-pad-x)",
-        display: "flex",
-        alignItems: "center",
-        gap: isMobile ? 12 : 18,
-        flexWrap: "wrap",
-        background: "var(--surface)",
-        borderBottom: isMobile ? "1px solid var(--rule-strong)" : "1px solid var(--rule)",
-        // Mobile: pin the in-list filter row so users can flip year / kind /
-        // upcoming-vs-watching mid-scroll without scrolling back to the top.
-        // Desktop has the sidebar + a non-scrolling header band, so sticky is
-        // mobile-only.
-        ...(isMobile ? { position: "sticky" as const, top: 0, zIndex: 5 } : {}),
-      }}
-    >
-      {/* Mode-specific primary filter */}
+    <div className="sl-filters" role="group" aria-label="Filter shows">
       {isLogbook ? (
-        <div data-testid="logbook-year-filter" className="segmented-filter">
+        <div
+          data-testid="logbook-year-filter"
+          className="sl-filters__group"
+          role="group"
+          aria-label="Year"
+        >
           {yearButtons.map((y) => {
-            const active = y === selectedYear;
+            const on = y === selectedYear;
             return (
               <button
                 key={y}
                 type="button"
+                aria-pressed={on}
                 onClick={() => onSelectYear(y)}
-                className={`segmented-filter__btn ${
-                  active ? "segmented-filter__btn--active" : ""
-                }`}
+                className={chipClass(on)}
               >
-                {y}
+                {yearLabel(y)}
               </button>
             );
           })}
         </div>
       ) : (
-        <div data-testid="upcoming-state-filter" className="segmented-filter">
+        <div
+          data-testid="upcoming-state-filter"
+          className="sl-filters__group"
+          role="group"
+          aria-label="Ticket state"
+        >
           {UPCOMING_CHIPS.map(({ k, l }) => {
-            const active = upcomingFilter === k;
+            const on = upcomingFilter === k;
+            const count = upcomingCounts?.[k];
             return (
               <button
                 key={k}
                 type="button"
+                aria-pressed={on}
                 data-testid={`upcoming-filter-${k}`}
                 onClick={() => onUpcomingFilterChange(k)}
-                className={`segmented-filter__btn ${
-                  active ? "segmented-filter__btn--active" : ""
-                }`}
+                className={chipClass(on)}
               >
                 {l}
+                {count !== undefined && <span className="dbk-chip__count">{count}</span>}
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Kind chips — All kinds is the no-filter sentinel. */}
-      <div className="segmented-filter">
+      <span className="sl-filters__rule" aria-hidden="true" />
+
+      {/* All kinds is the no-filter sentinel. */}
+      <div className="sl-filters__group" role="group" aria-label="Kind">
         <button
-          key="all"
           type="button"
+          aria-pressed={selectedKind === null}
           onClick={() => onSelectKind(null)}
-          className={`segmented-filter__btn segmented-filter__btn--kind ${
-            selectedKind === null ? "segmented-filter__btn--active" : ""
-          }`}
+          className={chipClass(selectedKind === null)}
         >
           All kinds
         </button>
         {ALL_KINDS.map((k) => {
-          const active = selectedKind === k;
+          const on = selectedKind === k;
           return (
             <button
               key={k}
               type="button"
-              onClick={() => onSelectKind(active ? null : k)}
-              className={`segmented-filter__btn segmented-filter__btn--kind ${
-                active ? `segmented-filter__btn--active-${k}` : ""
-              }`}
+              aria-pressed={on}
+              onClick={() => onSelectKind(on ? null : k)}
+              className={chipClass(on)}
             >
               {KIND_LABELS[k]}
             </button>
           );
         })}
-      </div>
-
-      {/* Spacer */}
-      <div style={{ flex: 1 }} />
-
-      {/* Filtered count */}
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: fs.meta,
-          color: "var(--muted)",
-        }}
-      >
-        {filteredCount} show{filteredCount !== 1 ? "s" : ""}
       </div>
     </div>
   );

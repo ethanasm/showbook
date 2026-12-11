@@ -1,9 +1,11 @@
 "use client";
 
-import { fs } from "@/lib/type-scale";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
+import { Button, Field, FieldInput, Modal, Tag } from "@/components/design-system";
 import { ExternalSourceDisclaimer } from "@/components/external-connection/ExternalSourceDisclaimer";
+import { toDateParts } from "./helpers";
 import type { BulkImportScanApi, BulkResult } from "./useBulkImportScan";
+import "./shows-list.css";
 
 interface BulkImportModalProps {
   scan: BulkImportScanApi;
@@ -11,21 +13,25 @@ interface BulkImportModalProps {
   gmailScanAccepted: boolean;
 }
 
+function ticketDate(date: string | null): string | null {
+  if (!date) return null;
+  const p = toDateParts(date);
+  return p.year ? `${p.month} ${p.day}, ${p.year}` : date;
+}
+
 /**
- * Bulk-import review modal shared by Gmail / setlist.fm.
+ * Bulk-import review dialog shared by Gmail and setlist.fm.
  *
- * Renders four stacked phases driven by `scan` state — only one shows
- * at a time because their guards are mutually exclusive:
- *   1. setlist.fm username form (no OAuth — public profile lookup).
- *   2. OAuth consent step for Gmail (disclaimer + "Continue with
- *      Gmail" button that fires `startOauthPopup`).
- *   3. Loading indicator with per-message progress bar (Gmail only —
- *      SSE progress from the LLM extraction pass).
- *   4. Checkbox-selectable review list + "Add selected (N)" footer.
+ * One of four phases shows at a time, driven by `scan` state:
+ *   1. setlist.fm username form (no OAuth, a public profile lookup).
+ *   2. Gmail consent step (disclaimer, then "Continue with Gmail", which
+ *      opens the OAuth popup).
+ *   3. Progress while scanning (Gmail streams per-message progress).
+ *   4. A checkbox list of what was found, and "Add selected (N)".
  *
- * The Groq-disclosure modal (`GmailConsentModal`) is a sibling of this
- * one — when `pendingGmailToken` is set, the parent renders it on top
- * to gate the first scan behind the GDPR Art. 6 / Art. 28 disclosure.
+ * `GmailConsentModal` is a sibling: while `pendingGmailToken` is set the
+ * parent stacks it on top to gate the first scan behind the Groq
+ * disclosure (GDPR Art. 6 / Art. 28).
  */
 export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkImportModalProps) {
   const {
@@ -49,16 +55,19 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
 
   if (importSource === null) return null;
 
-  const headerSubtitle = loading
+  const title = importSource === "gmail" ? "Import from Gmail" : "Import from setlist.fm";
+  const processing = importSource === "gmail" && progress?.phase === "processing";
+
+  const subtitle = loading
     ? importSource === "gmail"
-      ? progress?.phase === "processing"
-        ? `Processing ${progress.processed} of ${progress.total} emails · ${progress.found} tickets found`
+      ? processing
+        ? `Processing ${progress!.processed} of ${progress!.total} emails, ${progress!.found} tickets found.`
         : "Searching Gmail for ticket emails..."
       : "Fetching attended setlists..."
     : error
       ? error
       : results.length > 0
-        ? `${results.length} ticket${results.length !== 1 ? "s" : ""} found · ${selected.size} selected`
+        ? `${results.length} ticket${results.length !== 1 ? "s" : ""} found, ${selected.size} selected.`
         : importSource === "gmail"
           ? gmailAccessToken
             ? "No tickets found"
@@ -67,472 +76,195 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
               : "Review what we'll store before connecting"
           : "Enter your setlist.fm username";
 
-  return (
-    <div
-      onClick={closeModal}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.6)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 200,
-        backdropFilter: "blur(4px)",
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "var(--bg)",
-          border: "1px solid var(--rule)",
-          width: "100%",
-          maxWidth: 640,
-          maxHeight: "80vh",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {/* Modal header */}
-        <div style={{
-          padding: "16px 20px",
-          borderBottom: "1px solid var(--rule)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}>
-          <div>
-            <div style={{
-              fontFamily: "var(--font-display)",
-              fontSize: fs.row,
-              fontWeight: 600,
-              color: "var(--ink)",
-              letterSpacing: "-0.01em",
-              lineHeight: 1.1,
-            }}>
-              {importSource === "gmail" && "Import from Gmail"}
-              {importSource === "setlistfm" && "Import from setlist.fm"}
-            </div>
-            <div style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--muted)",
-              marginTop: 2,
-            }}>
-              {headerSubtitle}
-            </div>
-          </div>
-          <button
-            onClick={closeModal}
-            style={{
-              border: "none",
-              background: "transparent",
-              cursor: "pointer",
-              color: "var(--muted)",
-              padding: 4,
-            }}
-          >
-            <X size={18} />
-          </button>
-        </div>
+  const pct =
+    processing && progress!.total > 0
+      ? Math.round((progress!.processed / progress!.total) * 100)
+      : null;
 
-        {/* Loading indicator */}
-        {loading && (
-          <div style={{
-            padding: "16px 20px",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            borderBottom: results.length > 0 ? "1px solid var(--rule)" : "none",
-          }}>
-            <Loader2
-              size={14}
-              color="var(--muted)"
-              style={{ animation: "spin 1s linear infinite" }}
-            />
-            <span style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: fs.meta,
-              color: "var(--muted)",
-            }}>
+  return (
+    <Modal title={title} onClose={closeModal}>
+      <p className={`sl-imp__sub${error && !loading ? " sl-imp__sub--error" : ""}`} role="status">
+        {subtitle}
+      </p>
+
+      {loading && (
+        <div className="sl-imp__stack">
+          {pct !== null && (
+            <div
+              className="sl-imp__progress"
+              role="progressbar"
+              aria-label="Emails processed"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct}
+            >
+              <span className="sl-imp__progress-fill" style={{ width: `${pct}%` }} />
+            </div>
+          )}
+          <div className="sl-imp__loading">
+            <Loader2 size={18} className="sl-imp__spin" aria-hidden="true" />
+            <span>
               {importSource === "gmail"
-                ? progress?.phase === "processing"
-                  ? `Processing ${progress.processed} of ${progress.total} · ${progress.found} found`
+                ? processing
+                  ? `Processing ${progress!.processed} of ${progress!.total}, ${progress!.found} found`
                   : "Searching Gmail..."
                 : "Fetching attended setlists from setlist.fm..."}
             </span>
-            {importSource === "gmail" && progress?.phase === "processing" && progress.total > 0 && (
-              <div style={{
-                flex: 1,
-                height: 3,
-                background: "var(--rule)",
-                borderRadius: 2,
-                overflow: "hidden",
-              }}>
-                <div style={{
-                  width: `${Math.round((progress.processed / progress.total) * 100)}%`,
-                  height: "100%",
-                  background: "var(--ink)",
-                  borderRadius: 2,
-                  transition: "width 0.3s ease",
-                }} />
-              </div>
-            )}
-            <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* setlist.fm: username form (no OAuth, just public username lookup). */}
-        {importSource === "setlistfm" && !loading && results.length === 0 && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmed = setlistfmUsername.trim();
-              if (!trimmed) return;
-              startSetlistfmScan(trimmed);
-            }}
-            style={{
-              padding: "20px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-              borderBottom: "1px solid var(--rule)",
-            }}
-          >
-            <label
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-                color: "var(--muted)",
-              }}
-            >
-              Your setlist.fm username
-            </label>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
+      {/* setlist.fm: a public username lookup, no OAuth. */}
+      {importSource === "setlistfm" && !loading && results.length === 0 && (
+        <form
+          className="sl-imp__stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = setlistfmUsername.trim();
+            if (!trimmed) return;
+            startSetlistfmScan(trimmed);
+          }}
+        >
+          <div className="sl-imp__form-row">
+            <Field label="Your setlist.fm username">
+              <FieldInput
                 type="text"
                 value={setlistfmUsername}
                 onChange={(e) => setSetlistfmUsername(e.target.value)}
                 placeholder="e.g. yourname"
                 autoFocus
-                style={{
-                  flex: 1,
-                  padding: "10px 12px",
-                  border: "1px solid var(--rule-strong)",
-                  background: "transparent",
-                  color: "var(--ink)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.body,
-                }}
               />
-              <button
-                type="submit"
-                disabled={!setlistfmUsername.trim()}
-                style={{
-                  padding: "8px 16px",
-                  border: "none",
-                  background: setlistfmUsername.trim() ? "var(--ink)" : "var(--rule)",
-                  color: setlistfmUsername.trim() ? "var(--bg)" : "var(--muted)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.body,
-                  fontWeight: 600,
-                  cursor: setlistfmUsername.trim() ? "pointer" : "default",
-                  letterSpacing: -0.1,
-                }}
-              >
-                Fetch
-              </button>
-            </div>
-            <ExternalSourceDisclaimer source="setlistfm" />
-          </form>
-        )}
+            </Field>
+            <Button type="submit" variant="ink" disabled={!setlistfmUsername.trim()}>
+              Fetch
+            </Button>
+          </div>
+          <ExternalSourceDisclaimer source="setlistfm" />
+        </form>
+      )}
 
-        {/* gmail: consent step. Renders before the OAuth popup
-            opens so the user sees what we store and why first.
-            "Continue with Gmail" opens the popup. */}
-        {importSource === "gmail"
-          && !oauthConsentStarted
-          && !loading
-          && results.length === 0
-          && !gmailAccessToken
-          && (
-          <div
-            style={{
-              padding: "20px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-              borderBottom: "1px solid var(--rule)",
-            }}
-          >
-            <div
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                lineHeight: 1.5,
-                color: "var(--ink)",
-              }}
-            >
-              Showbook will scan your inbox for ticket emails and surface them here so you can pick which shows to import.
-            </div>
+      {/* Gmail: say what we store before the OAuth popup opens. */}
+      {importSource === "gmail" &&
+        !oauthConsentStarted &&
+        !loading &&
+        results.length === 0 &&
+        !gmailAccessToken && (
+          <div className="sl-imp__stack">
+            <p className="sl-imp__text">
+              Showbook will scan your inbox for ticket emails and surface them here so you can pick
+              which shows to import.
+            </p>
             <ExternalSourceDisclaimer source={importSource} />
-            <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-              <button
-                type="button"
+            <div className="sl-imp__actions sl-imp__actions--end">
+              <Button variant="soft" onClick={closeModal}>
+                Not now
+              </Button>
+              <Button
+                variant="ink"
                 onClick={() => startOauthPopup(gmailScanAccepted)}
                 data-testid="gmail-consent-continue"
-                style={{
-                  padding: "10px 16px",
-                  border: "none",
-                  background: "var(--ink)",
-                  color: "var(--bg)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.meta,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
               >
                 Continue with Gmail →
-              </button>
-              <button
-                type="button"
-                onClick={closeModal}
-                style={{
-                  padding: "10px 12px",
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--muted)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.meta,
-                  cursor: "pointer",
-                }}
-              >
-                Not now
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
-        {/* Zero-results explanation — a finished scan that found nothing
-            looks like a failure unless we say why and what to try. Only
-            for Gmail: setlist.fm re-renders its username form on empty
-            results instead. */}
-        {!loading
-          && !error
-          && results.length === 0
-          && importSource === "gmail"
-          && gmailAccessToken
-          && (
-          <div
-            data-testid="bulk-import-no-results"
-            style={{
-              padding: "20px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                lineHeight: 1.6,
-                color: "var(--ink)",
-              }}
-            >
-              The scan came up empty — it looks for ticket receipts (Ticketmaster, AXS, Dice, Eventbrite, venue box offices) in this inbox.
-            </div>
-            <div
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-                lineHeight: 1.7,
-                color: "var(--muted)",
-              }}
-            >
-              If your tickets live in another Google account, run the scan again and pick that account. Or skip the inbox entirely — describe a show in one sentence on the Add page.
-            </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
-              <button
-                type="button"
-                onClick={() => startOauthPopup(gmailScanAccepted)}
-                style={{
-                  padding: "9px 14px",
-                  border: "1px solid var(--rule-strong)",
-                  background: "transparent",
-                  color: "var(--ink)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.meta,
-                  cursor: "pointer",
-                }}
-              >
-                Try another account
-              </button>
-              <a
-                href="/add"
-                style={{
-                  padding: "9px 14px",
-                  border: "none",
-                  background: "var(--ink)",
-                  color: "var(--bg)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: fs.meta,
-                  cursor: "pointer",
-                  textDecoration: "none",
-                  display: "inline-flex",
-                  alignItems: "center",
-                }}
-              >
-                Describe a show instead
-              </a>
-            </div>
+      {/* A finished Gmail scan that found nothing looks like a failure
+          unless we say why and what to try. setlist.fm shows its form again. */}
+      {!loading && !error && results.length === 0 && importSource === "gmail" && gmailAccessToken && (
+        <div className="sl-imp__stack sl-imp__body" data-testid="bulk-import-no-results">
+          <p className="sl-imp__text">
+            The scan came up empty — it looks for ticket receipts (Ticketmaster, AXS, Dice,
+            Eventbrite, venue box offices) in this inbox.
+          </p>
+          <p className="sl-imp__hint">
+            If your tickets live in another Google account, run the scan again and pick that
+            account. Or skip the inbox entirely — describe a show in one sentence on the Add page.
+          </p>
+          <div className="sl-imp__actions">
+            <Button variant="soft" onClick={() => startOauthPopup(gmailScanAccepted)}>
+              Try another account
+            </Button>
+            <Button variant="ink" href="/add">
+              Describe a show instead
+            </Button>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Results list */}
-        {results.length > 0 && (
-          <div style={{
-            flex: 1,
-            overflowY: "auto",
-            minHeight: 0,
-          }}>
+      {results.length > 0 && (
+        <>
+          <div className="sl-imp__list" role="group" aria-label="Tickets found">
             {results.map((ticket: BulkResult, i: number) => {
               const dup = isDuplicate(ticket);
-              const isSelected = selected.has(i);
+              const name = ticket.production_name ?? ticket.headliner;
+              const date = ticketDate(ticket.date);
+              const meta = [
+                ticket.venue_name,
+                ticket.venue_city,
+                ticket.seat,
+                ticket.kind_hint,
+              ].filter(Boolean);
               return (
-                <div
+                <label
                   key={`${ticket.gmailMessageId}-${i}`}
-                  onClick={() => toggleSelected(i)}
-                  style={{
-                    padding: "12px 20px",
-                    borderTop: i > 0 ? "1px solid var(--rule)" : "none",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 14,
-                    cursor: "pointer",
-                    opacity: dup ? 0.5 : 1,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "var(--surface)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "transparent";
-                  }}
+                  className={`sl-imp__row${dup ? " sl-imp__row--dup" : ""}`}
                 >
-                  {/* Checkbox */}
-                  <div style={{
-                    width: 18,
-                    height: 18,
-                    border: `1px solid ${isSelected ? "var(--ink)" : "var(--rule-strong)"}`,
-                    background: isSelected ? "var(--ink)" : "transparent",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}>
-                    {isSelected && <Check size={12} color="var(--bg)" />}
-                  </div>
-
-                  {/* Details */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                    }}>
-                      <span style={{
-                        fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: fs.body,
-                        fontWeight: 500,
-                        color: "var(--ink)",
-                        letterSpacing: -0.1,
-                      }}>
-                        {ticket.production_name ?? ticket.headliner}
+                  <span className="sl-imp__check">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(i)}
+                      onChange={() => toggleSelected(i)}
+                    />
+                    <Check size={14} strokeWidth={3} aria-hidden="true" />
+                  </span>
+                  {date && <span className="sl-imp__date">{date}</span>}
+                  <span className="sl-imp__main">
+                    <span className="sl-imp__name">
+                      {name}
+                      {dup && <Tag>Already added</Tag>}
+                    </span>
+                    {(meta.length > 0 || date) && (
+                      <span className="sl-imp__meta">
+                        {meta.join(", ")}
+                        {date && (
+                          <span className="sl-imp__meta-date">
+                            {meta.length > 0 ? ", " : ""}
+                            {date}
+                          </span>
+                        )}
                       </span>
-                      {dup && (
-                        <span style={{
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: fs.meta,
-                          color: "var(--muted)",
-                          padding: "1px 5px",
-                          border: "1px solid var(--rule-strong)",
-                        }}>
-                          Already added
-                        </span>
-                      )}
-                      {ticket.kind_hint && (
-                        <span style={{
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: fs.meta,
-                          color: "var(--faint)",
-                        }}>
-                          {ticket.kind_hint}
-                        </span>
-                      )}
-                    </div>
-                    <div style={{
-                      fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: fs.meta,
-                      color: "var(--muted)",
-                      marginTop: 2,
-                      display: "flex",
-                      gap: 12,
-                    }}>
-                      {ticket.venue_name && <span>{ticket.venue_name}</span>}
-                      {ticket.venue_city && <span>{ticket.venue_city}</span>}
-                      {ticket.date && <span>{ticket.date}</span>}
-                      {ticket.seat && <span>{ticket.seat}</span>}
-                      {ticket.price && <span>${ticket.price}{ticket.ticket_count && ticket.ticket_count > 1 ? ` (${ticket.ticket_count} tix)` : ""}</span>}
-                    </div>
-                  </div>
-                </div>
+                    )}
+                  </span>
+                  {ticket.price && (
+                    <span className="sl-imp__price">
+                      ${ticket.price}
+                      {ticket.ticket_count && ticket.ticket_count > 1
+                        ? ` (${ticket.ticket_count} tix)`
+                        : ""}
+                    </span>
+                  )}
+                </label>
               );
             })}
           </div>
-        )}
-
-        {/* Footer */}
-        {results.length > 0 && (
-          <div style={{
-            padding: "12px 20px",
-            borderTop: "1px solid var(--rule)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: 10,
-          }}>
+          <div className="sl-imp__actions sl-imp__actions--end">
             {addedCount > 0 && !adding && (
-              <span style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.meta,
-                color: "var(--kind-concert)",
-              }}>
+              <span className="sl-imp__added" role="status">
                 {addedCount} added
               </span>
             )}
-            <button
-              onClick={addSelected}
-              disabled={selected.size === 0 || adding}
-              style={{
-                padding: "8px 16px",
-                border: "none",
-                background: selected.size > 0 && !adding ? "var(--ink)" : "var(--rule)",
-                color: selected.size > 0 && !adding ? "var(--bg)" : "var(--muted)",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: fs.body,
-                fontWeight: 600,
-                cursor: selected.size > 0 && !adding ? "pointer" : "default",
-                letterSpacing: -0.1,
-              }}
-            >
-              {adding
-                ? `Adding... ${addedCount}/${selected.size}`
-                : `Add selected (${selected.size})`}
-            </button>
+            <Button variant="soft" onClick={closeModal}>
+              Cancel
+            </Button>
+            <Button variant="ink" onClick={addSelected} disabled={selected.size === 0 || adding}>
+              {adding ? `Adding... ${addedCount}/${selected.size}` : `Add selected (${selected.size})`}
+            </Button>
           </div>
-        )}
-      </div>
-    </div>
+        </>
+      )}
+    </Modal>
   );
 }
 
@@ -542,137 +274,33 @@ interface GmailConsentModalProps {
   onCancel: () => void;
 }
 
-/**
- * One-time consent modal for the Gmail → Groq scan flow. Mirrors the
- * `DeleteAccountModal` pattern in `apps/web/app/(app)/preferences/View.client.tsx`:
- * hand-rolled fixed-position overlay, `role="dialog"`, click-outside
- * to dismiss.
- */
-export function GmailConsentModal({
-  submitting,
-  onAccept,
-  onCancel,
-}: GmailConsentModalProps) {
+/** One-time consent for the Gmail → Groq scan. */
+export function GmailConsentModal({ submitting, onAccept, onCancel }: GmailConsentModalProps) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="gmail-consent-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 100,
-        display: "grid",
-        placeItems: "center",
-        background: "rgba(0, 0, 0, 0.6)",
-        padding: 16,
+    <Modal
+      title="Before we scan your email"
+      onClose={() => {
+        if (!submitting) onCancel();
       }}
     >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 460,
-          background: "var(--surface)",
-          border: "1px solid var(--rule-strong)",
-          borderRadius: 12,
-          padding: 24,
-          display: "grid",
-          gap: 16,
-        }}
-      >
-        <div style={{ display: "grid", gap: 6 }}>
-          <h2
-            id="gmail-consent-title"
-            style={{
-              margin: 0,
-              fontFamily: "var(--font-display)",
-              fontSize: fs.section,
-              fontWeight: 600,
-              color: "var(--ink)",
-            }}
-          >
-            Before we scan your email
-          </h2>
-          <p
-            style={{
-              margin: 0,
-              fontSize: fs.body,
-              lineHeight: 1.5,
-              color: "var(--muted)",
-            }}
-          >
-            Showbook will send the matched email subject + body (first
-            8&nbsp;KB) to <strong style={{ color: "var(--ink)" }}>Groq</strong>, a
-            third-party AI provider, to extract ticket details. We
-            don&apos;t store the raw email content — only the
-            structured result. By accepting, you consent to this
-            processing under our{" "}
-            <a
-              href="/privacy"
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                color: "var(--accent-strong)",
-                textDecoration: "underline",
-              }}
-            >
-              privacy policy
-            </a>
-            . You can change your mind anytime by disconnecting Gmail
-            and not running another scan.
-          </p>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            gap: 10,
-            justifyContent: "flex-end",
-            marginTop: 4,
-          }}
-        >
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={submitting}
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: fs.meta,
-              fontWeight: 500,
-              color: "var(--ink)",
-              background: "transparent",
-              border: "1px solid var(--rule-strong)",
-              borderRadius: 0,
-              padding: "6px 12px",
-              cursor: submitting ? "not-allowed" : "pointer",
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onAccept}
-            disabled={submitting}
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: fs.meta,
-              fontWeight: 600,
-              color: "var(--bg)",
-              background: "var(--ink)",
-              border: "1px solid var(--ink)",
-              borderRadius: 0,
-              padding: "6px 12px",
-              cursor: submitting ? "not-allowed" : "pointer",
-              opacity: submitting ? 0.6 : 1,
-            }}
-          >
-            {submitting ? "Saving…" : "Accept and scan"}
-          </button>
-        </div>
+      <p className="sl-imp__text sl-imp__body">
+        Showbook will send the matched email subject + body (first 8&nbsp;KB) to{" "}
+        <strong>Groq</strong>, a third-party AI provider, to extract ticket details. We don&apos;t
+        store the raw email content — only the structured result. By accepting, you consent to this
+        processing under our{" "}
+        <a href="/privacy" target="_blank" rel="noreferrer">
+          privacy policy
+        </a>
+        . You can change your mind anytime by disconnecting Gmail and not running another scan.
+      </p>
+      <div className="sl-imp__actions sl-imp__actions--end">
+        <Button variant="soft" onClick={onCancel} disabled={submitting}>
+          Cancel
+        </Button>
+        <Button variant="ink" onClick={onAccept} disabled={submitting}>
+          {submitting ? "Saving…" : "Accept and scan"}
+        </Button>
       </div>
-    </div>
+    </Modal>
   );
 }
-
