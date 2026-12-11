@@ -4,20 +4,18 @@
  * (390), medium (820) and wide (1366) width, with no horizontal page
  * scroll and 44px touch targets under 900.
  *
- * The admin cases need the worker users in `ADMIN_EMAILS` on the server
- * (CI leaves it unset, so they skip there):
- *   ADMIN_EMAILS=e2e-w0@showbook.dev,e2e-w1@showbook.dev,...
+ * The admin cases sign in as E2E_ADMIN_EMAIL, which the dev:e2e and
+ * start:e2e scripts put in ADMIN_EMAILS.
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { loginAndSeedAsWorker } from './helpers/auth';
+import { loginAndSeedAsWorker, loginAsWorker } from './helpers/auth';
+import { E2E_ADMIN_EMAIL } from './helpers/audit';
 
 const WIDTHS = [
   { name: 'compact', width: 390, height: 844 },
   { name: 'medium', width: 820, height: 1180 },
   { name: 'wide', width: 1366, height: 1024 },
 ] as const;
-
-const ADMIN_ENABLED = /e2e-w\d+@showbook\.dev/.test(process.env.ADMIN_EMAILS ?? '');
 
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
@@ -131,11 +129,10 @@ for (const w of WIDTHS) {
   });
 
   test.describe(`Admin at ${w.name} (${w.width})`, () => {
-    test.skip(!ADMIN_ENABLED, 'Set ADMIN_EMAILS to the e2e worker users');
     test.use({ viewport: { width: w.width, height: w.height } });
 
     test('every trigger is reachable', async ({ page }) => {
-      await loginAndSeedAsWorker(page);
+      await loginAsWorker(page, { email: E2E_ADMIN_EMAIL });
       await page.goto('/admin');
       await expect(page.getByRole('heading', { name: 'Admin', level: 1 })).toBeVisible();
       await expectNoHorizontalScroll(page);
@@ -159,7 +156,7 @@ for (const w of WIDTHS) {
     });
 
     test('eval page fits and its controls are reachable', async ({ page }) => {
-      await loginAndSeedAsWorker(page);
+      await loginAsWorker(page, { email: E2E_ADMIN_EMAIL });
       await page.goto('/admin/eval');
       await expect(
         page.getByRole('heading', { name: /Setlist eval harness/i }),
