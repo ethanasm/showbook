@@ -26,9 +26,16 @@ async function gotoShow(
 }
 
 async function expectNoSideScroll(page: Page) {
+  // html and body set overflow-x: hidden, so documentElement.scrollWidth
+  // is pinned to the viewport; body (and main) hold any overflow.
   const overflow = await page.evaluate(() => {
-    const el = document.querySelector('main') ?? document.documentElement;
-    return el.scrollWidth - el.clientWidth;
+    const main = document.querySelector('main');
+    const scroll = Math.max(
+      document.documentElement.scrollWidth,
+      document.body.scrollWidth,
+      main ? main.scrollWidth - main.clientWidth + window.innerWidth : 0,
+    );
+    return scroll - window.innerWidth;
   });
   expect(overflow).toBeLessThanOrEqual(1);
 }
