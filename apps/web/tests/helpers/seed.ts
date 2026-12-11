@@ -110,8 +110,8 @@ export interface LongContentIds {
 }
 
 /**
- * Adds the long-content fixtures (60-character headliner, 45-artist
- * festival, venue with no city) to the current worker's user. Call after
+ * Adds the long-content fixtures (headliner ending in a 60+ character
+ * unbroken token, 45-artist festival, venue with no city) to the current worker's user. Call after
  * seedForWorker, which wipes the user's shows.
  */
 export async function seedLongContent(page: Page): Promise<LongContentIds> {

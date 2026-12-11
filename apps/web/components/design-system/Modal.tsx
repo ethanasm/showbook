@@ -102,7 +102,12 @@ export function Modal({ title, onClose, size = "md", children }: ModalProps) {
     <div
       className="dbk-modal-backdrop"
       data-testid="modal-backdrop"
-      onClick={() => onCloseRef.current()}
+      onClick={(e) => {
+        // React events bubble through the portal to the opener's ancestors
+        // (a row's click handler, say); a dismiss must not reach them.
+        e.stopPropagation();
+        onCloseRef.current();
+      }}
     >
       <div
         ref={dialogRef}
