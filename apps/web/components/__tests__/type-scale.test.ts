@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { TYPE_SCALE_PX, fs, stepFor } from "../../lib/type-scale";
 
-// Ratchet for the 2026-12 type scale (12 / 14 / 16 / 20 / 28). New code uses
+// Ratchet for the 2026-12 type scale (12 / 14 / 16 / 20 / 32). New code uses
 // the `fs` tokens; this counts the raw pixel font sizes that are left and
 // fails if the number goes up. When a change converts more of them, lower
 // RAW_FONT_SIZE_BASELINE to the new count so it can't drift back.

@@ -1,7 +1,7 @@
 /**
- * Ad-hoc visual capture for the Archivo typography pass. Not part of the
+ * Ad-hoc visual capture for the Figtree typography pass (Datebook tokens). Not part of the
  * suite's assertions — it walks the five screens the design handoff mocks
- * (Home, Show detail, Discover, Upcoming, Venues) in light theme and writes a
+ * (Home, Show detail, Discover, Upcoming, Venues) in the theme named by TYPO_THEME (default dark) and writes a
  * PNG per screen so the result can be diffed against the mocks by eye.
  *
  * Opt-in via `RUN_TYPO_SCREENSHOTS=1`.

@@ -7,7 +7,7 @@
  *   body    14  body copy and controls (buttons, inputs, tabs)
  *   row     16  row titles (headliner, venue name in a list)
  *   section 20  section heads, modal titles
- *   page    28  page titles
+ *   page    32  page titles
  *
  * A one-off display size (Home's hero) can stay a literal. The ratchet in
  * `components/__tests__/type-scale.test.ts` fails if raw sizes grow.
@@ -17,7 +17,7 @@ export const TYPE_SCALE_PX = {
   body: 14,
   row: 16,
   section: 20,
-  page: 28,
+  page: 32,
 } as const;
 
 export type TypeStep = keyof typeof TYPE_SCALE_PX;
