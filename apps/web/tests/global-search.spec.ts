@@ -49,10 +49,9 @@ test.describe('Global search', () => {
     await expect(page.getByTestId('global-search-panel')).toHaveCount(0);
   });
 
-  // The header search button ("global-search-trigger") is the entry point
-  // at every width; this run covers it at the mobile project's viewport.
-  test('floating trigger opens the modal (mobile only)', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'mobile', 'Trigger is mobile-only');
+  // The top bar's search button ("global-search-trigger") is the entry
+  // point at every width, so both projects run this.
+  test('header search button opens the palette', async ({ page }) => {
     await page.goto('/home');
     await page.waitForLoadState('networkidle');
     await page.getByTestId('global-search-trigger').click();

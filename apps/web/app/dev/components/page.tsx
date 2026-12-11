@@ -24,6 +24,13 @@ import {
   Toggle,
 } from "@/components/design-system";
 import { Plus } from "lucide-react";
+import { EmptyState, CenteredMessage } from "@/components/design-system";
+import { ListSearchBar } from "@/components/ListSearchBar";
+import { SortHeader, type SortConfig } from "@/components/SortHeader";
+import { PaginationFooter } from "@/components/PaginationFooter";
+import { EditableName } from "@/components/EditableName";
+import { PageSkeleton } from "@/components/PageSkeleton";
+import { Button as DbkButton } from "@/components/design-system/Button";
 
 function futureDate(daysFromNow: number): {
   month: string;
@@ -46,6 +53,10 @@ function Gallery() {
   const [chip, setChip] = useState(true);
   const [sw, setSw] = useState(true);
   const [modal, setModal] = useState<"md" | "lg" | null>(null);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortConfig<"name" | "city">>({ field: "name", dir: "asc" });
+  const [page, setPage] = useState(0);
+  const [name, setName] = useState("The Fillmore");
   const menuItems = [
     { label: "Edit", hint: "E", onSelect: () => {} },
     { label: "Open page", href: "/shows" },
@@ -214,6 +225,54 @@ function Gallery() {
             }}
           />
         </div>
+      </Section>
+      <Section title="ListSearchBar, SortHeader, PaginationFooter">
+        <div style={{ position: "relative" }}>
+          <ListSearchBar value={query} onChange={setQuery} placeholder="Search shows, artists, venues…" />
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: "8px 0" }}>
+          {(["name", "city"] as const).map((f) => (
+            <SortHeader<"name" | "city">
+              key={f}
+              field={f}
+              label={f === "name" ? "Name" : "City"}
+              sort={sort}
+              onToggle={(field) =>
+                setSort((s) => ({ field, dir: s.field === field && s.dir === "asc" ? "desc" : "asc" }))
+              }
+            />
+          ))}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <PaginationFooter
+            currentPage={page}
+            totalPages={5}
+            pageSize={12}
+            totalItems={50}
+            itemLabel="shows"
+            onPageChange={setPage}
+          />
+        </div>
+      </Section>
+      <Section title="EditableName">
+        <EditableName value={name} onSave={setName} />
+      </Section>
+      <Section title="EmptyState, CenteredMessage">
+        <EmptyState
+          kind="shows"
+          title="Nothing on the horizon"
+          body="Watch a show in Discover or add one you already have tickets for, and it lands here."
+          action={
+            <>
+              <DbkButton variant="ink" href="/discover">Find shows in Discover</DbkButton>
+              <DbkButton variant="accent" href="/add">Add a show</DbkButton>
+            </>
+          }
+        />
+        <CenteredMessage tone="error">Failed to load venues.</CenteredMessage>
+      </Section>
+      <Section title="PageSkeleton (shows)">
+        <PageSkeleton variant="shows" />
       </Section>
       <Section title="HeroCard">
         <HeroCard

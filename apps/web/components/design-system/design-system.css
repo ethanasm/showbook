@@ -407,70 +407,6 @@ button:active:not(:disabled) {
   border: 1px solid var(--rule);
 }
 
-/* Editorial empty state */
-.empty-state {
-  position: relative;
-  min-height: 360px;
-  overflow: hidden;
-  border-radius: var(--r-xl);
-  background: var(--surface);
-  display: grid;
-  grid-template-columns: minmax(260px, 0.9fr) minmax(320px, 1.1fr);
-  gap: 34px;
-  align-items: center;
-  padding: 38px;
-}
-
-.empty-state__content,
-.empty-state__visual {
-  position: relative;
-  z-index: 1;
-}
-
-.empty-state__content {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-  min-width: 0;
-}
-
-.empty-state__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(28px, 4vw, 48px);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-  max-width: 11ch;
-}
-
-.empty-state__body {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--muted);
-  max-width: 40ch;
-}
-
-.empty-state__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.empty-state__action {
-  margin-top: 10px;
-}
-
-.empty-state__visual {
-  display: flex;
-  justify-content: center;
-  min-width: 0;
-}
-
 .venue-photo-band {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -504,21 +440,6 @@ button:active:not(:disabled) {
 }
 
 @media (max-width: 899px) {
-  .empty-state {
-    grid-template-columns: 1fr;
-    /* Extra bottom padding so action buttons clear the fixed bottom nav
-       (72px) plus the iOS browser toolbar / home indicator. Without this
-       buffer, scrolling to the end of the empty state still leaves the
-       buttons hidden behind the nav. */
-    padding: 28px 22px calc(96px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .empty-state__visual {
-    order: -1;
-    transform: scale(0.82);
-    transform-origin: center;
-  }
-
   .stacked-card {
     grid-template-columns: 3px 54px 1fr;
   }

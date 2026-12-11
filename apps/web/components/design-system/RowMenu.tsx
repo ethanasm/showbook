@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { Modal } from "./Modal";
+import { moveMenuFocus } from "./menu-keys";
 import "./datebook.css";
 
 export interface RowMenuItem {
@@ -146,28 +147,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
   }
 
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const list = Array.from(
-      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
-    );
-    const idx = list.indexOf(document.activeElement as HTMLElement);
-    const go = (i: number) => {
-      e.preventDefault();
-      list[(i + list.length) % list.length]?.focus();
-    };
-    switch (e.key) {
-      case "ArrowDown":
-        go(idx + 1);
-        break;
-      case "ArrowUp":
-        go(idx - 1);
-        break;
-      case "Home":
-        go(0);
-        break;
-      case "End":
-        go(list.length - 1);
-        break;
-    }
+    moveMenuFocus(e, menuRef.current);
   }
 
   function select(item: RowMenuItem) {

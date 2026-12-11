@@ -1,20 +1,31 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import {
-  Search as SearchIcon,
-  X,
-  Music,
-  MapPin,
-  User,
-} from "lucide-react";
+  useState,
+  useEffect,
+  useId,
+  useRef,
+  useMemo,
+  useCallback,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { Search as SearchIcon, X, MapPin, User } from "lucide-react";
+import { Kind } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
-import { KIND_ICONS } from "@/lib/kind-icons";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
+import { DateTile } from "@/components/design-system/DateTile";
+import "./design-system/datebook.css";
 import "./GlobalSearch.css";
 
 type FlatItem = { href: string };
+
+const KINDS = new Set<string>(Object.values(Kind));
+function asKind(kind: string | null | undefined): Kind {
+  return kind && KINDS.has(kind) ? (kind as Kind) : "unknown";
+}
 
 function formatShortDate(dateStr: string | null): string {
   if (!dateStr) return "Date TBD";
@@ -22,21 +33,39 @@ function formatShortDate(dateStr: string | null): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 let openGlobalSearchFn: (() => void) | null = null;
 export function openGlobalSearch() { openGlobalSearchFn?.(); }
 
+/**
+ * The ⌘K palette: a full-screen sheet under 600 wide, a centred `.float`
+ * panel (560 in medium, 640 from 900) otherwise. The input is a combobox
+ * over a listbox of results; arrow keys move the highlight, Enter opens
+ * it, Escape closes and hands focus back to whatever opened the palette.
+ */
 export function GlobalSearch() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    openGlobalSearchFn = () => setOpen(true);
-    return () => { openGlobalSearchFn = null; };
-  }, []);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const listboxId = useId();
+  const optionId = (i: number) => `${listboxId}-opt-${i}`;
+
+  const openPalette = useCallback(() => {
+    openerRef.current = document.activeElement as HTMLElement | null;
+    setActiveIndex(0);
+    setOpen(true);
+  }, []);
+
+  useEffect(() => {
+    openGlobalSearchFn = openPalette;
+    return () => { openGlobalSearchFn = null; };
+  }, [openPalette]);
 
   const debouncedQuery = useDebouncedValue(query.trim(), 200);
 
@@ -73,35 +102,47 @@ export function GlobalSearch() {
     setOpen(false);
     setQuery("");
     setActiveIndex(0);
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (opener && opener !== document.body && opener.isConnected) {
+      // After the panel unmounts, so focus isn't trapped inside it.
+      setTimeout(() => opener.focus({ preventScroll: true }), 0);
+    }
   }, []);
 
   const navigate = useCallback(
     (href: string) => {
+      // Navigation moves focus on its own; don't pull it back to the opener.
+      openerRef.current = null;
       router.push(href);
       closeAndReset();
     },
     [router, closeAndReset],
   );
 
-  // Global keyboard shortcut: ⌘K / Ctrl-K
+  // Global keyboard shortcut: ⌘K / Ctrl-K toggles the palette.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
-        setActiveIndex(0);
+        if (open) closeAndReset();
+        else openPalette();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [open, openPalette, closeAndReset]);
 
-  // Focus input on open
+  // Focus the input on open and stop the page behind from scrolling.
   useEffect(() => {
-    if (open) {
-      const t = setTimeout(() => inputRef.current?.focus(), 0);
-      return () => clearTimeout(t);
-    }
+    if (!open) return;
+    const t = setTimeout(() => inputRef.current?.focus(), 0);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      clearTimeout(t);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open]);
 
   // Reset highlight when results change
@@ -109,35 +150,47 @@ export function GlobalSearch() {
     setActiveIndex(0);
   }, [flatItems.length]);
 
-  // Modal-level keyboard nav
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+  function onPanelKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeAndReset();
+      return;
+    }
+    if (e.key === "Tab") {
+      // Keep focus inside the dialog.
+      const list = Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
+      );
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!first || !last) return;
+      if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
-        closeAndReset();
-        return;
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
-      if (flatItems.length === 0) return;
-      if (e.key === "ArrowDown") {
+      return;
+    }
+    if (flatItems.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((i) => (i + 1) % flatItems.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((i) => (i - 1 + flatItems.length) % flatItems.length);
+    } else if (e.key === "Enter" && e.target === inputRef.current) {
+      const item = flatItems[activeIndex];
+      if (item) {
         e.preventDefault();
-        setActiveIndex((i) => (i + 1) % flatItems.length);
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIndex((i) => (i - 1 + flatItems.length) % flatItems.length);
-      } else if (e.key === "Enter") {
-        const item = flatItems[activeIndex];
-        if (item) {
-          e.preventDefault();
-          navigate(item.href);
-        }
+        navigate(item.href);
       }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, flatItems, activeIndex, navigate, closeAndReset]);
+    }
+  }
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const showsList = data?.shows ?? [];
   const performersList = data?.performers ?? [];
@@ -156,25 +209,41 @@ export function GlobalSearch() {
   // Show "Searching…" until both queries have something (or finished).
   const isSearching =
     (isFetching || futureShowsQuery.isFetching) && flatItems.length === 0;
+  const hasResults = debouncedQuery.length >= 2 && !isSearching && flatItems.length > 0;
 
-  return (
-    <>
+  let status: string | null = null;
+  if (debouncedQuery.length < 2) status = "Type at least 2 characters to search";
+  else if (isSearching) status = "Searching…";
+  else if (flatItems.length === 0) status = "No matches";
+
+  return createPortal(
+    <div
+      className="global-search__overlay"
+      onClick={closeAndReset}
+      data-testid="global-search-overlay"
+    >
       <div
-        className="global-search__overlay"
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
-        onClick={closeAndReset}
+        aria-label="Search"
+        className="global-search__panel dbk-float"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={onPanelKeyDown}
+        data-testid="global-search-panel"
       >
-        <div
-          className="global-search__panel"
-          onClick={(e) => e.stopPropagation()}
-          data-testid="global-search-panel"
-        >
-          <div className="global-search__input-row">
-            <SearchIcon size={14} className="global-search__input-icon" />
+        <div className="global-search__input-row">
+          <label className="global-search__field">
+            <SearchIcon size={20} className="global-search__input-icon" aria-hidden="true" />
             <input
               ref={inputRef}
               type="text"
+              role="combobox"
+              aria-label="Search shows, artists, venues"
+              aria-expanded={hasResults}
+              aria-controls={listboxId}
+              aria-autocomplete="list"
+              aria-activedescendant={hasResults ? optionId(activeIndex) : undefined}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search shows, artists, venues…"
@@ -182,40 +251,46 @@ export function GlobalSearch() {
               data-testid="global-search-input"
               autoComplete="off"
               spellCheck={false}
+              enterKeyHint="go"
             />
-            <button
-              type="button"
-              onClick={closeAndReset}
-              className="global-search__close"
-              aria-label="Close"
-            >
-              <X size={14} />
-            </button>
-          </div>
+          </label>
+          <button
+            type="button"
+            onClick={closeAndReset}
+            className="global-search__close"
+            aria-label="Close"
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
 
-          <div className="global-search__body">
-            {debouncedQuery.length < 2 ? (
-              <div className="global-search__empty">
-                Type at least 2 characters to search
-              </div>
-            ) : isSearching ? (
-              <div className="global-search__empty">Searching…</div>
-            ) : flatItems.length === 0 ? (
-              <div className="global-search__empty">No matches</div>
-            ) : (
-              <div className="global-search__results">
+        <div className="global-search__body">
+          {status !== null ? (
+            <div className="global-search__empty" role="status">
+              {status}
+            </div>
+          ) : null}
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label="Results"
+            className="global-search__results"
+            hidden={!hasResults}
+          >
+            {hasResults && (
+              <>
                 {showsList.length > 0 && (
                   <Section title="Shows">
                     {showsList.map((s, i) => {
                       const idx = showsStart + i;
-                      const Kind = KIND_ICONS[s.kind as keyof typeof KIND_ICONS] ?? Music;
                       return (
                         <Row
                           key={s.id}
+                          id={optionId(idx)}
                           active={idx === activeIndex}
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => navigate(`/shows/${s.id}`)}
-                          icon={<Kind size={13} />}
+                          icon={<DateTile date={s.date} kind={asKind(s.kind)} size="sm" tbd={!s.date} />}
                           primary={s.title}
                           secondary={`${s.venueName}${s.venueCity ? ` · ${s.venueCity}` : ""}`}
                           meta={formatShortDate(s.date)}
@@ -232,10 +307,11 @@ export function GlobalSearch() {
                       return (
                         <Row
                           key={p.id}
+                          id={optionId(idx)}
                           active={idx === activeIndex}
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => navigate(`/artists/${p.id}`)}
-                          icon={<User size={13} />}
+                          icon={<IconTile><User size={20} /></IconTile>}
                           primary={p.name}
                           secondary={`${p.showCount} show${p.showCount !== 1 ? "s" : ""}`}
                           dataTestId="global-search-result-performer"
@@ -251,12 +327,22 @@ export function GlobalSearch() {
                       return (
                         <Row
                           key={v.id}
+                          id={optionId(idx)}
                           active={idx === activeIndex}
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => navigate(`/venues/${v.id}`)}
-                          icon={<MapPin size={13} />}
+                          icon={<IconTile><MapPin size={20} /></IconTile>}
                           primary={v.name}
-                          secondary={`${v.city ?? ""}${v.showCount > 0 ? ` · ${v.showCount} show${v.showCount !== 1 ? "s" : ""}` : ""}`}
+                          secondary={
+                            [
+                              v.city ?? "",
+                              v.showCount > 0
+                                ? `${v.showCount} show${v.showCount !== 1 ? "s" : ""}`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          }
                           dataTestId="global-search-result-venue"
                         />
                       );
@@ -267,10 +353,10 @@ export function GlobalSearch() {
                   <Section title="Future shows">
                     {futureShowsList.map((f, i) => {
                       const idx = futureShowsStart + i;
-                      const Kind = KIND_ICONS[f.kind] ?? Music;
                       return (
                         <Row
                           key={f.tmEventId}
+                          id={optionId(idx)}
                           active={idx === activeIndex}
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() =>
@@ -278,7 +364,7 @@ export function GlobalSearch() {
                               `/add?tmEventId=${encodeURIComponent(f.tmEventId)}`,
                             )
                           }
-                          icon={<Kind size={13} />}
+                          icon={<DateTile date={f.date} kind={asKind(f.kind)} size="sm" tbd={!f.date} />}
                           primary={f.title}
                           secondary={`${f.venueName}${f.venueCity ? ` · ${f.venueCity}` : ""}`}
                           meta={formatShortDate(f.date)}
@@ -288,31 +374,40 @@ export function GlobalSearch() {
                     })}
                   </Section>
                 )}
-              </div>
+              </>
             )}
           </div>
+        </div>
 
-          <div className="global-search__footer">
-            <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-            <span><kbd>↵</kbd> open</span>
-            <span><kbd>Esc</kbd> close</span>
-          </div>
+        <div className="global-search__footer" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> open</span>
+          <span><kbd>Esc</kbd> close</span>
         </div>
       </div>
-    </>
+    </div>,
+    document.body,
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <div className="global-search__section">
-      <div className="global-search__section-title">{title}</div>
-      <div>{children}</div>
+    <div role="group" aria-labelledby={id} className="global-search__section">
+      <div id={id} className="global-search__section-title">
+        {title}
+      </div>
+      {children}
     </div>
   );
 }
 
+function IconTile({ children }: { children: ReactNode }) {
+  return <span className="global-search__icon-tile">{children}</span>;
+}
+
 function Row({
+  id,
   active,
   onClick,
   onMouseEnter,
@@ -322,36 +417,42 @@ function Row({
   meta,
   dataTestId,
 }: {
+  id: string;
   active: boolean;
   onClick: () => void;
   onMouseEnter: () => void;
-  icon: React.ReactNode;
+  icon: ReactNode;
   primary: string;
   secondary: string;
   meta?: string;
   dataTestId?: string;
 }) {
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (active && ref.current) {
-      ref.current.scrollIntoView({ block: "nearest" });
+      ref.current.scrollIntoView?.({ block: "nearest" });
     }
   }, [active]);
   return (
-    <button
+    <div
       ref={ref}
-      type="button"
+      id={id}
+      role="option"
+      aria-selected={active}
+      tabIndex={-1}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
-      className={`global-search__row ${active ? "global-search__row--active" : ""}`}
+      className={`global-search__row${active ? " global-search__row--active" : ""}`}
       data-testid={dataTestId}
     >
-      <span className="global-search__row-icon">{icon}</span>
+      <span className="global-search__row-icon" aria-hidden="true">
+        {icon}
+      </span>
       <span className="global-search__row-text">
         <span className="global-search__row-primary">{primary}</span>
-        <span className="global-search__row-secondary">{secondary}</span>
+        {secondary && <span className="global-search__row-secondary">{secondary}</span>}
       </span>
       {meta && <span className="global-search__row-meta">{meta}</span>}
-    </button>
+    </div>
   );
 }
