@@ -25,7 +25,6 @@ export const AUDIT_FIXMES: FixmeEntry[] = [
   { route: 'artist-detail', task: 'Task 2.7 (W16)', why: NO_H1 },
   { route: 'admin', task: 'Task 2.8 (W18)', why: NO_H1 },
   { route: 'admin-eval', task: 'Task 2.8 (W18)', why: NO_H1 },
-  { route: 'not-found', task: 'Task 2.9 (W22)', why: NO_H1 },
 ];
 export const SWEEP_FIXMES: FixmeEntry[] = [];
 export const STICKY_FIXMES: FixmeEntry[] = [];

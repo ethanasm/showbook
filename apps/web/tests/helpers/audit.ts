@@ -56,7 +56,8 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   app('preferences', () => '/preferences'),
   app('admin', () => '/admin'),
   app('admin-eval', () => '/admin/eval'),
-  // The root not-found page renders outside the app shell today.
+  // The root not-found page renders outside the app shell, with its own
+  // <main>, brand link and <h1> (Task 2.9).
   { name: 'not-found', path: () => '/this-route-does-not-exist', auth: true, shell: false },
   // Long-content fixtures: 60-character headliner, 45-artist festival,
   // venue with no city.
