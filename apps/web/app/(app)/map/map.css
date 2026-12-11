@@ -730,6 +730,12 @@
 /* ── Compact and medium (under 900): the map fills; a bottom sheet ──────── */
 
 @media (max-width: 899px) {
+  /* 44px touch targets under 900. */
+  .map-export__menu .dbk-pop__item,
+  .map-backfill-banner .dbk-btn--soft {
+    min-height: 44px;
+  }
+
   .map-page {
     height: 100%;
     min-height: 0;
@@ -832,6 +838,16 @@
 
   .venue-inspector[data-detent="peek"] {
     height: min(208px, calc(100% - 12px));
+  }
+
+  /* Peek is a fixed 208px, sized for a one-line header. A long venue name
+     or city would wrap and push the Follow / Log a visit row out of the
+     sheet, so at peek they truncate; half and full show them whole. */
+  .venue-inspector[data-detent="peek"] :is(.venue-inspector__name, .venue-inspector__city) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
   }
 
   .venue-inspector[data-detent="half"] {

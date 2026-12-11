@@ -11,21 +11,38 @@ export const SHEET_DETENTS: readonly SheetDetent[] = ['peek', 'half', 'full'];
 
 /** Peek height in px: handle, header and the action row. */
 export const SHEET_PEEK_PX = 208;
-/** Gap left above the sheet at the full detent, in px. */
+/** Gap left above the sheet at the full detent, in px (compact). */
 export const SHEET_TOP_GAP_PX = 12;
+/**
+ * At medium the sheet floats 16px above the map's bottom edge, so the
+ * height it can take is the area less 28px (12 above, 16 below). Must
+ * match map.css.
+ */
+export const SHEET_MEDIUM_INSET_PX = 28;
 
-/** Pixel height of each detent inside an area `areaPx` tall. */
-export function detentHeights(areaPx: number): Record<SheetDetent, number> {
-  const area = Math.max(0, areaPx);
-  const full = Math.max(0, area - SHEET_TOP_GAP_PX);
+/**
+ * Pixel height of each detent inside an area `areaPx` tall. `insetPx` is
+ * the area the sheet can never cover: SHEET_TOP_GAP_PX at compact,
+ * SHEET_MEDIUM_INSET_PX at medium. A non-finite area counts as zero.
+ */
+export function detentHeights(
+  areaPx: number,
+  insetPx: number = SHEET_TOP_GAP_PX,
+): Record<SheetDetent, number> {
+  const area = Number.isFinite(areaPx) ? Math.max(0, areaPx) : 0;
+  const full = Math.max(0, area - insetPx);
   const peek = Math.min(SHEET_PEEK_PX, full);
   const half = Math.min(full, Math.max(peek, Math.round(area / 2)));
   return { peek, half, full };
 }
 
 /** The detent whose height is nearest `heightPx`. Ties go to the smaller. */
-export function nearestDetent(heightPx: number, areaPx: number): SheetDetent {
-  const heights = detentHeights(areaPx);
+export function nearestDetent(
+  heightPx: number,
+  areaPx: number,
+  insetPx: number = SHEET_TOP_GAP_PX,
+): SheetDetent {
+  const heights = detentHeights(areaPx, insetPx);
   let best: SheetDetent = 'peek';
   let bestDist = Infinity;
   for (const d of SHEET_DETENTS) {

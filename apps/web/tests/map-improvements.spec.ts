@@ -177,9 +177,29 @@ for (const vp of [
         await expect(panel).toHaveAttribute('data-detent', 'full');
         await handle.click();
         await expect(panel).toHaveAttribute('data-detent', 'peek');
-        await expect(panel.getByRole('button', { name: 'Log a visit' })).toBeInViewport();
+        // A long venue name must not push the action row out of the peek
+        // sheet: the whole button stays inside the panel.
+        await panel
+          .locator('.venue-inspector__name-link')
+          .evaluate((el) => (el.textContent = 'The Extraordinarily Long Venue Name Theatre and Hall'));
+        await page.waitForTimeout(250);
+        const logVisit = panel.getByRole('button', { name: 'Log a visit' });
+        const [btnBox, peekBox] = [await logVisit.boundingBox(), await panel.boundingBox()];
+        expect(btnBox!.y + btnBox!.height).toBeLessThanOrEqual(peekBox!.y + peekBox!.height);
+        await expect(logVisit).toBeInViewport({ ratio: 1 });
         await handle.press('ArrowUp');
         await expect(panel).toHaveAttribute('data-detent', 'half');
+
+        // Dragging the handle snaps to a detent, and the next key press on the
+        // handle still cycles (the post-drag click guard must not linger).
+        const hb = (await handle.boundingBox())!;
+        await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(hb.x + hb.width / 2, hb.y - 400, { steps: 8 });
+        await page.mouse.up();
+        await expect(panel).toHaveAttribute('data-detent', 'full');
+        await handle.press('Enter');
+        await expect(panel).toHaveAttribute('data-detent', 'peek');
       } else {
         await expect(handle).toBeHidden();
       }

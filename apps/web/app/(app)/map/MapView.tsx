@@ -39,6 +39,8 @@ import {
   cycleDetent,
   nearestDetent,
   pinRadius,
+  SHEET_MEDIUM_INSET_PX,
+  SHEET_TOP_GAP_PX,
   stepDetent,
   type SheetDetent,
 } from "@/lib/map-sheet";
@@ -280,11 +282,12 @@ function ExportMenu({ venues }: { venues: VenueGroup[] }) {
     const onDown = (e: Event) => {
       if (!rootRef.current?.contains(e.target as Node)) close(false);
     };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
+    // Capture phase: Leaflet's zoom control stops mousedown from bubbling.
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("touchstart", onDown, true);
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
+      document.removeEventListener("mousedown", onDown, true);
+      document.removeEventListener("touchstart", onDown, true);
     };
   }, [open, close]);
 
@@ -325,7 +328,7 @@ function ExportMenu({ venues }: { venues: VenueGroup[] }) {
       e.preventDefault();
       close(true);
     } else if (e.key === "Tab") {
-      close(false);
+      close(true);
     } else if (e.key === "ArrowDown") go(idx + 1);
     else if (e.key === "ArrowUp") go(idx - 1);
     else if (e.key === "Home") go(0);
@@ -522,9 +525,14 @@ function VenueInspector({
   const rootRef = useRef<HTMLElement>(null);
   const [detent, setDetent] = useState<SheetDetent>("half");
   const [dragHeight, setDragHeight] = useState<number | null>(null);
-  const drag = useRef<{ startY: number; startH: number; moved: boolean } | null>(null);
-  // A drag ends in a click on the handle; that click must not also cycle.
+  const drag = useRef<{ startY: number; startH: number; lastH: number; moved: boolean } | null>(
+    null,
+  );
+  // A mouse drag ends in a click on the handle, and that click must not also
+  // cycle. Touch drags and cancelled pointers fire no click, so the flag is
+  // cleared on the next task rather than by the click that may never come.
   const justDragged = useRef(false);
+  const sheetInset = useWidthClass() === "medium" ? SHEET_MEDIUM_INSET_PX : SHEET_TOP_GAP_PX;
 
   const isFollowed = useMemo(
     () => followedVenues?.some((v) => v.id === venue.venueId) ?? false,
@@ -597,7 +605,7 @@ function VenueInspector({
   function onHandlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const h = rootRef.current?.getBoundingClientRect().height ?? 0;
-    drag.current = { startY: e.clientY, startH: h, moved: false };
+    drag.current = { startY: e.clientY, startH: h, lastH: h, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
 
@@ -607,17 +615,22 @@ function VenueInspector({
     const dy = e.clientY - d.startY;
     if (!d.moved && Math.abs(dy) < 6) return;
     d.moved = true;
-    setDragHeight(Math.max(96, Math.min(areaHeight(), d.startH - dy)));
+    d.lastH = Math.max(96, Math.min(areaHeight(), d.startH - dy));
+    setDragHeight(d.lastH);
   }
 
+  // Also runs on pointercancel and lostpointercapture, so a drag can never be
+  // left half-finished with the sheet following the pointer.
   function onHandlePointerUp() {
     const d = drag.current;
     drag.current = null;
     if (!d?.moved) return;
     justDragged.current = true;
-    const h = dragHeight ?? d.startH;
+    window.setTimeout(() => {
+      justDragged.current = false;
+    }, 0);
     setDragHeight(null);
-    setDetent(nearestDetent(h, areaHeight()));
+    setDetent(nearestDetent(d.lastH, areaHeight(), sheetInset));
   }
 
   function onHandleKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
@@ -663,6 +676,7 @@ function VenueInspector({
         onPointerMove={onHandlePointerMove}
         onPointerUp={onHandlePointerUp}
         onPointerCancel={onHandlePointerUp}
+        onLostPointerCapture={onHandlePointerUp}
       >
         <span className="venue-inspector__grip" aria-hidden="true" />
       </button>
@@ -781,10 +795,9 @@ function VenueInspector({
           className="venue-inspector__cta-btn"
           onClick={handleFollowToggle}
           disabled={isMutating}
-          aria-pressed={isFollowed}
           icon={isFollowed ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
         >
-          {isMutating ? "..." : isFollowed ? "Following" : "Follow"}
+          {isMutating ? "Saving…" : isFollowed ? "Following" : "Follow"}
         </Button>
         <Button
           variant="ink"
@@ -1162,7 +1175,12 @@ export default function MapView() {
           {deepLinkVenueId && (
             <FlyToVenue venueId={deepLinkVenueId} venues={filteredVenues} />
           )}
-          {filteredVenues.map((venue) => {
+          {[...filteredVenues]
+            .sort(
+              (a, b) =>
+                Number(a.venueId === selectedVenueId) - Number(b.venueId === selectedVenueId),
+            )
+            .map((venue) => {
             const count = venue.shows.length;
             const r = pinRadius(count);
             const kind = pinKind(getMostCommonKind(venue.kindBreakdown));

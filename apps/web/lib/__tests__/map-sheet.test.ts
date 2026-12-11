@@ -7,6 +7,7 @@ import {
   pinRadius,
   stepDetent,
   SHEET_PEEK_PX,
+  SHEET_MEDIUM_INSET_PX,
   SHEET_TOP_GAP_PX,
 } from '../map-sheet';
 
@@ -72,5 +73,17 @@ describe('pinRadius', () => {
     assert.equal(pinRadius(9), 28);
     assert.equal(pinRadius(50), 28);
     assert.equal(pinRadius(-3), 12);
+  });
+});
+
+describe('detentHeights inset and bad input', () => {
+  it('uses the medium inset so full matches map.css', () => {
+    assert.equal(detentHeights(600, SHEET_MEDIUM_INSET_PX).full, 572);
+    assert.equal(nearestDetent(570, 600, SHEET_MEDIUM_INSET_PX), 'full');
+  });
+
+  it('treats a non-finite area as zero', () => {
+    assert.deepEqual(detentHeights(Number.NaN), { peek: 0, half: 0, full: 0 });
+    assert.deepEqual(detentHeights(Number.POSITIVE_INFINITY), { peek: 0, half: 0, full: 0 });
   });
 });
