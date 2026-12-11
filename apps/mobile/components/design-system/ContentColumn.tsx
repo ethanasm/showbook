@@ -4,6 +4,11 @@
  * `kind="form"` caps at 640pt, `kind="list"` at 720pt (`contentMaxWidth`
  * in lib/responsive.ts), centred in the window. On `phone` there is no cap
  * and the column is simply full width.
+ *
+ * `testID` defaults to `content-column`: the size-class audit
+ * (web-tests/size-classes.spec.ts) finds a screen's main column by it and
+ * fails a capped route that has none. Keep the default on a screen's main
+ * column.
  */
 
 import React from 'react';
@@ -21,7 +26,7 @@ export function ContentColumn({
   kind,
   children,
   style,
-  testID,
+  testID = 'content-column',
 }: ContentColumnProps): React.JSX.Element {
   const { breakpoint } = useLayout();
   const maxWidth = contentMaxWidth(breakpoint, kind);
