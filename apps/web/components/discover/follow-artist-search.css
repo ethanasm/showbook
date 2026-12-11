@@ -1,0 +1,134 @@
+/* Follow-an-artist search: the inline Ticketmaster artist lookup in the
+   Discover Following panel and the Discover empty state. Tokens only. */
+
+.fas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.fas__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 4px 0 16px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+  color: var(--muted);
+}
+
+.fas__field:focus-within {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.fas__icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.fas__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 500;
+}
+
+.fas__input::placeholder {
+  color: var(--faint);
+}
+
+.fas__cancel {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fas__cancel:hover {
+  background: var(--surface3);
+  color: var(--ink);
+}
+
+.fas__cancel svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fas__results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.fas__result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fas__result:hover:not(:disabled) {
+  background: var(--surface3);
+}
+
+.fas__result:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.fas__result-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fas__result-action {
+  flex: none;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+
+.fas__note {
+  padding: 8px 2px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+
+/* In the empty state the search sits in a centred column. */
+.fas--cta {
+  max-width: 420px;
+  text-align: left;
+}
+
+/* Wraps the collapsed trigger so focus can return to it; adds no box. */
+.fas-trigger {
+  display: contents;
+}

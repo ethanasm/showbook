@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Music, Plus, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { trapTab } from "@/lib/focus-trap";
 import { entityLimit, canAddEntity } from "@showbook/shared";
+import { Button } from "@/components/design-system/Button";
+import { Modal } from "@/components/design-system/Modal";
 import { VenueSearchModal } from "@/components/VenueSearchModal";
 import { RegionSearchModal } from "@/components/RegionSearchModal";
 import { FollowArtistSearch } from "@/components/discover/FollowArtistSearch";
@@ -13,22 +16,42 @@ import { computeAnnouncementGroupKeys } from "./grouping";
 import type { Announcement } from "./types";
 
 type Region = { id: string; cityName: string; radiusMiles: number };
+export type FollowingSection = "venues" | "artists" | "regions";
+type Section = FollowingSection;
 
-function limitHint(kind: "venues" | "artists" | "regions", count: number) {
+/**
+ * How the panel presents, by width class:
+ *   side   wide (1200 and up): a column beside the list, not modal
+ *   float  expanded (900-1199): a 360 floating panel over the list
+ *   sheet  compact and medium: the Modal primitive (full sheet under 600)
+ */
+export type FollowingPresentation = "side" | "float" | "sheet";
+
+const SECTION_LABELS: Record<Section, string> = {
+  venues: "Venues",
+  artists: "Artists",
+  regions: "Regions",
+};
+
+function limitHint(kind: Section, count: number) {
   return canAddEntity(kind, count)
     ? `${count} / ${entityLimit(kind)} ${kind}`
     : `Maximum ${entityLimit(kind)} ${kind}`;
 }
 
 /**
- * The "Following" panel: everything the Discover feed is built from, and the
- * controls to change it. Opened from the Discover header; a right-hand drawer
- * on desktop, a bottom sheet on narrow screens. Replaces the per-tab left
- * rail (follow / unfollow venues, artists and regions, with counts against
- * the per-user limits).
+ * The "Following" panel: everything the Discover feed is built from, and
+ * the controls to change it (follow / unfollow venues, artists and
+ * regions, with counts against the per-user limits). A segmented control
+ * switches between the three lists. Only the chosen list is rendered, so
+ * the Tab traps never land on a control in a hidden one. The page owns the
+ * chosen list, so an empty-state "Follow a region" can open on Regions.
  */
 export function FollowingPanel({
   open,
+  presentation,
+  section,
+  onSectionChange,
   onClose,
   followedVenues,
   followedArtists,
@@ -44,6 +67,9 @@ export function FollowingPanel({
   onFollowChanged,
 }: {
   open: boolean;
+  presentation: FollowingPresentation;
+  section: FollowingSection;
+  onSectionChange: (section: FollowingSection) => void;
   onClose: () => void;
   followedVenues: { id: string; name: string; city: string }[];
   followedArtists: { id: string; name: string }[];
@@ -56,6 +82,8 @@ export function FollowingPanel({
   pendingVenueIds: Set<string>;
   pendingPerformerIds: Set<string>;
   pendingRegionIds: Set<string>;
+  /** Opens the Spotify import. The page closes the panel first, so the
+   *  import dialog owns Escape and focus on its own. */
   onImportSpotify: () => void;
   /** A follow landed — the page re-polls ingest status. */
   onFollowChanged: () => void;
@@ -65,31 +93,7 @@ export function FollowingPanel({
   const [regionModalOpen, setRegionModalOpen] = useState(false);
   // The item the user just followed, highlighted in its list.
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const modalOpen = venueModalOpen || regionModalOpen;
-
-  // Focus moves into the panel on open and back to whatever opened it
-  // (the header's Following button) on close.
-  useEffect(() => {
-    if (!open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    return () => opener?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      // The search modals sit on top of the panel; Escape and Tab belong
-      // to them while they are open.
-      if (modalOpen) return;
-      if (e.key === "Escape") onClose();
-      else if (panelRef.current) trapTab(e, panelRef.current);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, modalOpen, onClose]);
 
   useEffect(() => {
     if (!open) setHighlightedId(null);
@@ -125,7 +129,13 @@ export function FollowingPanel({
       counts.set(item.venue.id, (counts.get(item.venue.id) ?? 0) + 1);
     }
     return followedVenues
-      .map((v) => ({ id: v.id, name: v.name, label: v.city, count: counts.get(v.id) ?? 0 }))
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        href: `/venues/${v.id}`,
+        label: v.city,
+        count: counts.get(v.id) ?? 0,
+      }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }, [followedVenues, venueItems]);
 
@@ -138,7 +148,12 @@ export function FollowingPanel({
       }
     }
     return followedArtists
-      .map((a) => ({ id: a.id, name: a.name, count: counts.get(a.id) ?? 0 }))
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        href: `/artists/${a.id}`,
+        count: counts.get(a.id) ?? 0,
+      }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }, [followedArtists, artistItems]);
 
@@ -159,27 +174,237 @@ export function FollowingPanel({
 
   const venueCount = followedVenues.length;
   const artistCount = followedArtists.length;
+  const counts: Record<Section, number> = {
+    venues: venueCount,
+    artists: artistCount,
+    regions: activeRegions.length,
+  };
+  const total = venueCount + artistCount + activeRegions.length;
+
+  const content = (
+    <div className="discover-panel__content">
+      <p className="discover-panel__subtitle">
+        Discover lists upcoming shows from everything here.
+      </p>
+      <div className="dbk-seg discover-panel__seg" role="group" aria-label="Following type">
+        {(Object.keys(SECTION_LABELS) as Section[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            className={`discover-panel__seg-option${section === key ? " discover-panel__seg-option--on" : ""}`}
+            aria-pressed={section === key}
+            onClick={() => onSectionChange(key)}
+          >
+            {SECTION_LABELS[key]}
+            <span className="discover-panel__seg-count">{counts[key]}</span>
+          </button>
+        ))}
+      </div>
+
+      {section === "venues" && (
+        <FollowList
+          title="Venues"
+          testId="following-venues"
+          limitHint={limitHint("venues", venueCount)}
+          addControl={
+            <Button
+              variant="soft"
+              className="discover-rail__follow-link"
+              icon={<Plus aria-hidden="true" />}
+              onClick={() => setVenueModalOpen(true)}
+              disabled={!canAddEntity("venues", venueCount)}
+            >
+              Follow another venue
+            </Button>
+          }
+          items={venueList}
+          emptyText="Follow a venue to see everything it announces."
+          highlightedId={highlightedId}
+          pendingIds={pendingVenueIds}
+          unfollowLabel="Unfollow"
+          onUnfollow={(venueId) => unfollowVenue.mutate({ venueId })}
+        />
+      )}
+
+      {section === "artists" && (
+        <FollowList
+          title="Artists"
+          testId="following-artists"
+          limitHint={limitHint("artists", artistCount)}
+          addControl={
+            <div className="discover-rail__follow-row">
+              <FollowArtistSearch
+                variant="rail"
+                atCap={!canAddEntity("artists", artistCount)}
+                capHint={limitHint("artists", artistCount)}
+                showCapHint={false}
+                onFollowed={(performerId) => {
+                  setHighlightedId(performerId);
+                  onFollowChanged();
+                }}
+              />
+              <Button
+                variant="soft"
+                className="discover-rail__follow-link"
+                icon={<Music aria-hidden="true" />}
+                onClick={onImportSpotify}
+              >
+                Import from Spotify
+              </Button>
+            </div>
+          }
+          items={artistList}
+          emptyText="Follow an artist to see their tour dates, wherever they play."
+          highlightedId={highlightedId}
+          pendingIds={pendingPerformerIds}
+          unfollowLabel="Unfollow"
+          onUnfollow={(performerId) => unfollowArtist.mutate({ performerId })}
+        />
+      )}
+
+      {section === "regions" && (
+        <FollowList
+          title="Regions"
+          testId="following-regions"
+          limitHint={limitHint("regions", totalRegionCount)}
+          addControl={
+            <Button
+              variant="soft"
+              className="discover-rail__follow-link"
+              icon={<Plus aria-hidden="true" />}
+              onClick={() => setRegionModalOpen(true)}
+              disabled={!canAddEntity("regions", totalRegionCount)}
+            >
+              Follow another region
+            </Button>
+          }
+          items={regionList}
+          emptyText="Follow a region to see shows at every venue near you. Regions also power your daily email digest."
+          highlightedId={highlightedId}
+          pendingIds={pendingRegionIds}
+          unfollowLabel="Unfollow region"
+          onUnfollow={(regionId) => removeRegion.mutate({ regionId })}
+        />
+      )}
+    </div>
+  );
 
   return (
     <>
-      <div className="discover-panel-overlay" onClick={onClose} />
-      <div
+      {presentation === "sheet" ? (
+        <Modal title={`Following · ${total}`} onClose={onClose}>
+          <div data-testid="discover-following-panel" className="discover-panel discover-panel--sheet">
+            {content}
+          </div>
+        </Modal>
+      ) : (
+        <PanelSurface
+          presentation={presentation}
+          total={total}
+          onClose={onClose}
+          suspended={modalOpen}
+        >
+          {content}
+        </PanelSurface>
+      )}
+
+      {/* Portalled after the panel so they stack above the sheet presentation
+          (same z-index, later in the document). */}
+      {venueModalOpen &&
+        createPortal(
+        <VenueSearchModal
+          onClose={() => setVenueModalOpen(false)}
+          onFollowed={(venueId) => {
+            setVenueModalOpen(false);
+            onSectionChange("venues");
+            setHighlightedId(venueId);
+            utils.venues.followed.invalidate();
+            utils.discover.followedFeed.invalidate();
+            utils.discover.nearbyFeed.invalidate();
+            onFollowChanged();
+          }}
+        />,
+          document.body,
+        )}
+      {regionModalOpen &&
+        createPortal(
+        <RegionSearchModal
+          onClose={() => setRegionModalOpen(false)}
+          onAdded={(regionId) => {
+            setRegionModalOpen(false);
+            onSectionChange("regions");
+            setHighlightedId(regionId);
+            utils.preferences.get.invalidate();
+            utils.discover.nearbyFeed.invalidate();
+            onFollowChanged();
+          }}
+        />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/**
+ * The side column (wide) and the floating panel (expanded). Focus moves to
+ * the close button when the surface mounts — on open, and when a resize
+ * swaps one presentation for another. Escape closes both; the floating
+ * panel is modal, so it also traps Tab and dims the list behind it.
+ */
+function PanelSurface({
+  presentation,
+  total,
+  onClose,
+  suspended,
+  children,
+}: {
+  presentation: "side" | "float";
+  total: number;
+  onClose: () => void;
+  /** A search modal is open on top: Escape and Tab belong to it. */
+  suspended: boolean;
+  children: ReactNode;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const modal = presentation === "float";
+
+  useEffect(() => {
+    closeRef.current?.focus({ preventScroll: true });
+  }, [presentation]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (suspended) return;
+      if (e.key === "Escape") {
+        // The side column is not modal: Escape closes it only while focus
+        // is inside, so it doesn't steal Escape from the rest of the page.
+        if (modal || panelRef.current?.contains(document.activeElement)) onClose();
+      } else if (modal && panelRef.current) {
+        trapTab(e, panelRef.current);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modal, suspended, onClose]);
+
+  return (
+    <>
+      {modal && (
+        <div className="discover-panel-overlay" aria-hidden="true" onClick={onClose} />
+      )}
+      <aside
         ref={panelRef}
-        className="discover-panel"
-        role="dialog"
-        aria-modal="true"
+        className={`discover-panel discover-panel--${presentation}`}
+        role={modal ? "dialog" : "complementary"}
+        aria-modal={modal ? true : undefined}
         aria-labelledby="discover-panel-title"
         data-testid="discover-following-panel"
       >
-        <div className="discover-panel__header">
-          <div>
-            <h2 id="discover-panel-title" className="discover-panel__title">
-              Following
-            </h2>
-            <div className="discover-panel__subtitle">
-              Discover lists upcoming shows from everything here.
-            </div>
-          </div>
+        <header className="discover-panel__header">
+          <h2 id="discover-panel-title" className="discover-panel__title">
+            Following <span className="discover-panel__count">{total}</span>
+          </h2>
           <button
             ref={closeRef}
             type="button"
@@ -187,117 +412,11 @@ export function FollowingPanel({
             onClick={onClose}
             aria-label="Close Following"
           >
-            <X size={16} />
+            <X size={20} aria-hidden="true" />
           </button>
-        </div>
-
-        <div className="discover-panel__body">
-          <FollowList
-            title="Venues"
-            testId="following-venues"
-            limitHint={limitHint("venues", venueCount)}
-            addControl={
-              <button
-                type="button"
-                className="discover-rail__follow-link"
-                onClick={() => setVenueModalOpen(true)}
-                disabled={!canAddEntity("venues", venueCount)}
-              >
-                <Plus size={11} />
-                Follow another venue
-              </button>
-            }
-            items={venueList}
-            emptyText="Follow a venue to see everything it announces."
-            highlightedId={highlightedId}
-            pendingIds={pendingVenueIds}
-            unfollowLabel="Unfollow"
-            onUnfollow={(venueId) => unfollowVenue.mutate({ venueId })}
-          />
-
-          <FollowList
-            title="Artists"
-            testId="following-artists"
-            limitHint={limitHint("artists", artistCount)}
-            addControl={
-              <div className="discover-rail__follow-row">
-                <FollowArtistSearch
-                  variant="rail"
-                  atCap={!canAddEntity("artists", artistCount)}
-                  capHint={limitHint("artists", artistCount)}
-                  onFollowed={(performerId) => {
-                    setHighlightedId(performerId);
-                    onFollowChanged();
-                  }}
-                />
-                <button
-                  type="button"
-                  className="discover-rail__follow-link"
-                  onClick={onImportSpotify}
-                >
-                  <Music size={11} />
-                  Import from Spotify
-                </button>
-              </div>
-            }
-            items={artistList}
-            emptyText="Follow an artist to see their tour dates, wherever they play."
-            highlightedId={highlightedId}
-            pendingIds={pendingPerformerIds}
-            unfollowLabel="Unfollow"
-            onUnfollow={(performerId) => unfollowArtist.mutate({ performerId })}
-          />
-
-          <FollowList
-            title="Regions"
-            testId="following-regions"
-            limitHint={limitHint("regions", totalRegionCount)}
-            addControl={
-              <button
-                type="button"
-                className="discover-rail__follow-link"
-                onClick={() => setRegionModalOpen(true)}
-                disabled={!canAddEntity("regions", totalRegionCount)}
-              >
-                <Plus size={11} />
-                Follow another region
-              </button>
-            }
-            items={regionList}
-            emptyText="Follow a region to see shows at every venue near you. Regions also power your daily email digest."
-            highlightedId={highlightedId}
-            pendingIds={pendingRegionIds}
-            unfollowLabel="Unfollow region"
-            onUnfollow={(regionId) => removeRegion.mutate({ regionId })}
-          />
-        </div>
-      </div>
-
-      {venueModalOpen && (
-        <VenueSearchModal
-          onClose={() => setVenueModalOpen(false)}
-          onFollowed={(venueId) => {
-            setVenueModalOpen(false);
-            setHighlightedId(venueId);
-            utils.venues.followed.invalidate();
-            utils.discover.followedFeed.invalidate();
-            utils.discover.nearbyFeed.invalidate();
-            onFollowChanged();
-          }}
-        />
-      )}
-      {regionModalOpen && (
-        <RegionSearchModal
-          onClose={() => setRegionModalOpen(false)}
-          onAdded={(regionId) => {
-            setRegionModalOpen(false);
-            setHighlightedId(regionId);
-            utils.preferences.get.invalidate();
-            utils.discover.nearbyFeed.invalidate();
-            onFollowChanged();
-          }}
-        />
-      )}
+        </header>
+        {children}
+      </aside>
     </>
   );
 }

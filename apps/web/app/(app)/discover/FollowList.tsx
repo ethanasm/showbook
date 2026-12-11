@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
+import { Button } from "@/components/design-system/Button";
 
 export type FollowListItem = {
   id: string;
   name: string;
+  /** The item's own page, when it has one (venues, artists). */
+  href?: string;
   /** Secondary line: a venue's city, a region's radius. */
   label?: string;
   /** Upcoming announcements in the feed for this item. */
@@ -14,10 +17,9 @@ export type FollowListItem = {
 
 /**
  * One section of the Discover "Following" panel (venues, artists, or
- * regions). Started life as the left rail that filtered the old per-tab
- * feeds; it keeps the rail's markup and class names, but each row is now a
- * management row (name, upcoming count, ingest-pending dot, explicit
- * Unfollow) rather than a filter.
+ * regions): the follow control, the count against the per-user limit, and
+ * a management row per item (name, upcoming count, ingest-pending dot,
+ * Unfollow).
  */
 export function FollowList({
   title,
@@ -46,55 +48,55 @@ export function FollowList({
   onUnfollow: (id: string) => void;
 }) {
   return (
-    <section className="discover-rail" data-testid={testId}>
-      <div className="discover-rail__header">
-        <h3 className="discover-rail__title">{title}</h3>
-        <span className="discover-rail__follow-hint">{limitHint}</span>
-      </div>
-
+    <section
+      className="discover-rail"
+      data-testid={testId}
+      aria-label={title}
+    >
       <div className="discover-rail__follow">{addControl}</div>
+      <div className="discover-rail__follow-hint">{limitHint}</div>
 
       {items.length === 0 ? (
-        <div className="discover-rail__empty">{emptyText}</div>
+        <p className="discover-rail__empty">{emptyText}</p>
       ) : (
         <ul className="discover-rail__list">
           {items.map((item) => {
             const pending = pendingIds?.has(item.id) ?? false;
+            const sub = [item.label, `${item.count} upcoming`].filter(Boolean).join(" · ");
             return (
               <li
                 key={item.id}
-                className={`discover-rail__item ${highlightedId === item.id ? "discover-rail__item--active" : ""}`}
+                className={`discover-rail__item${highlightedId === item.id ? " discover-rail__item--active" : ""}`}
               >
                 <div className="discover-rail__item-body">
                   <div className="discover-rail__item-name">
-                    {item.name}
+                    {item.href ? (
+                      <Link href={item.href} className="discover-rail__item-link">
+                        {item.name}
+                      </Link>
+                    ) : (
+                      item.name
+                    )}
                     {pending && (
                       <span
                         aria-label="Loading shows"
+                        role="img"
                         className="discover-ingest-dot discover-ingest-dot--inline"
                         data-testid="rail-item-ingest-dot"
                       />
                     )}
                   </div>
-                  {item.label && (
-                    <div className="discover-rail__item-nbhd">{item.label}</div>
-                  )}
+                  <div className="discover-rail__item-sub">{sub}</div>
                 </div>
-                <div
-                  className="discover-rail__item-count"
-                  title={`${item.count} upcoming`}
-                >
-                  {item.count}
-                </div>
-                <button
-                  type="button"
+                <Button
+                  variant="soft"
+                  size="sm"
                   className="discover-rail__unfollow"
                   onClick={() => onUnfollow(item.id)}
                   aria-label={`${unfollowLabel} ${item.name}`}
-                  title={unfollowLabel}
                 >
-                  <X size={13} />
-                </button>
+                  Unfollow
+                </Button>
               </li>
             );
           })}

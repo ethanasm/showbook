@@ -2,28 +2,29 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
+import { ChevronDown, Music, RefreshCw, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { useWidthClass } from "@/lib/useWidthClass";
 import { matchesSearchQuery } from "@showbook/shared";
-import { SortHeader } from "@/components/SortHeader";
-import { ListSearchBar } from "@/components/ListSearchBar";
 import { EmptyState } from "@/components/design-system";
-import { Music } from "lucide-react";
+import { Button } from "@/components/design-system/Button";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
 import { FollowArtistSearch } from "@/components/discover/FollowArtistSearch";
 import { SpotifyFollowRail } from "@/components/discover/SpotifyFollowRail";
 import {
   type Announcement,
   type DiscoverSortConfig,
-  type DiscoverSortField,
   type PendingIngestSnapshot,
   DISCOVER_DEFAULT_SORT,
   compareAnnouncements,
 } from "./types";
 import {
+  type FeedEntry,
   type FeedFilter,
   FEED_FILTERS,
   buildDiscoverFeed,
   countByFilter,
+  effectiveShowDate,
   filterFromParam,
   feedCutoff,
   matchesFilter,
@@ -32,7 +33,12 @@ import {
 } from "./feed";
 import { IngestStatusPoller } from "./IngestStatusPoller";
 import { AnnouncementRow } from "./AnnouncementRow";
-import { FollowingPanel } from "./FollowingPanel";
+import {
+  FollowingPanel,
+  type FollowingPresentation,
+  type FollowingSection,
+} from "./FollowingPanel";
+import { DayStrip, addDays } from "./DayStrip";
 import "./discover.css";
 
 const DIGEST_COPY = "daily digest · 08:00 ET";
@@ -47,46 +53,50 @@ function formatCutoff(date: string): string {
     timeZone: "UTC",
   });
 }
+
+/** "2026-12-10" → "Thursday, December 10" (plus the year when it isn't this year). */
+function formatDayHeading(date: string, today: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  });
+}
+
 const NEXT_DIGEST_COPY = "New shows appear after the next daily digest at 08:00 ET.";
 
-const headerButtonStyle: React.CSSProperties = {
-  fontFamily: "var(--font-geist-sans), sans-serif",
-  fontSize: 11.5,
-  padding: "6px 10px",
-  border: "1px solid var(--rule)",
-  background: "transparent",
-  color: "var(--ink)",
-  cursor: "pointer",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-};
+/** Every sort the old column headers offered, as one menu. */
+const SORT_OPTIONS: { value: string; label: string; sort: DiscoverSortConfig }[] = [
+  { value: "showDate:asc", label: "Soonest first", sort: { field: "showDate", dir: "asc" } },
+  { value: "showDate:desc", label: "Latest first", sort: { field: "showDate", dir: "desc" } },
+  { value: "onSaleDate:asc", label: "On sale, soonest", sort: { field: "onSaleDate", dir: "asc" } },
+  { value: "onSaleDate:desc", label: "On sale, latest", sort: { field: "onSaleDate", dir: "desc" } },
+  { value: "onSaleStatus:asc", label: "Status, announced first", sort: { field: "onSaleStatus", dir: "asc" } },
+  { value: "onSaleStatus:desc", label: "Status, cancelled first", sort: { field: "onSaleStatus", dir: "desc" } },
+  { value: "headliner:asc", label: "Headliner, A to Z", sort: { field: "headliner", dir: "asc" } },
+  { value: "headliner:desc", label: "Headliner, Z to A", sort: { field: "headliner", dir: "desc" } },
+  { value: "venue:asc", label: "Venue, A to Z", sort: { field: "venue", dir: "asc" } },
+  { value: "venue:desc", label: "Venue, Z to A", sort: { field: "venue", dir: "desc" } },
+  { value: "kind:asc", label: "Kind", sort: { field: "kind", dir: "asc" } },
+  { value: "kind:desc", label: "Kind, reversed", sort: { field: "kind", dir: "desc" } },
+];
 
-const emptyCtaStyle: React.CSSProperties = {
-  padding: "10px 18px",
-  background: "var(--ink)",
-  color: "var(--bg)",
-  border: "none",
-  borderRadius: 8,
-  cursor: "pointer",
-  fontFamily: "var(--font-geist-sans), sans-serif",
-  fontSize: 11.5,
-  fontWeight: 500,
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 8,
-};
+const sortValue = (s: DiscoverSortConfig) => `${s.field}:${s.dir}`;
 
-const emptyCtaSecondaryStyle: React.CSSProperties = {
-  ...emptyCtaStyle,
-  background: "transparent",
-  color: "var(--ink)",
-  border: "1px solid var(--rule-strong)",
+const PRESENTATION: Record<ReturnType<typeof useWidthClass>, FollowingPresentation> = {
+  wide: "side",
+  expanded: "float",
+  medium: "sheet",
+  compact: "sheet",
 };
 
 export default function DiscoverView({ today }: { today: string }) {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
+  const widthClass = useWidthClass();
   const [filter, setFilter] = useState<FeedFilter>(() => filterFromParam(tabParam));
   // Follow the URL while mounted: the Spotify importer soft-navigates to
   // /discover?tab=artists after an import, which reuses this view.
@@ -110,9 +120,9 @@ export default function DiscoverView({ today }: { today: string }) {
     { staleTime: 60_000 },
   );
   const [watchedIds, setWatchedIds] = useState<Set<string>>(new Set());
-  // Seed the local watched set from the server so the yellow row + "Watching"
-  // button persist when the user navigates back to Discover. Merge with any
-  // optimistic local additions instead of replacing wholesale.
+  // Seed the local watched set from the server so the watched row +
+  // "Watching" button persist when the user navigates back to Discover.
+  // Merge with any optimistic local additions instead of replacing wholesale.
   useEffect(() => {
     const serverIds = watchedAnnouncementIds.data;
     if (!serverIds) return;
@@ -126,6 +136,7 @@ export default function DiscoverView({ today }: { today: string }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [sort, setSort] = useState<DiscoverSortConfig>(DISCOVER_DEFAULT_SORT);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelSection, setPanelSection] = useState<FollowingSection>("venues");
   const [spotifyModalOpen, setSpotifyModalOpen] = useState(false);
   const [pendingIngest, setPendingIngest] = useState<{
     venueIds: Set<string>;
@@ -137,6 +148,7 @@ export default function DiscoverView({ today }: { today: string }) {
     regionIds: new Set(),
   }));
   const [peakPending, setPeakPending] = useState(0);
+  const followingButtonRef = useRef<HTMLButtonElement>(null);
 
   const utils = trpc.useUtils();
 
@@ -235,7 +247,7 @@ export default function DiscoverView({ today }: { today: string }) {
 
   // Seed the pending-ingest set with newly-imported performer IDs the moment
   // import completes, so per-artist loading dots and the "Loading shows…"
-  // header light up in the same render rather than waiting for the next
+  // status light up in the same render rather than waiting for the next
   // ingestStatus poll cycle.
   const handleSpotifyImported = useCallback(
     ({ performerIds }: { count: number; performerIds: string[] }) => {
@@ -255,7 +267,12 @@ export default function DiscoverView({ today }: { today: string }) {
     utils.discover.ingestStatus.invalidate();
   }, [utils]);
 
-  const closePanel = useCallback(() => setPanelOpen(false), []);
+  const closePanel = useCallback(() => {
+    setPanelOpen(false);
+    // Focus goes back to the button that opened the panel. A frame later,
+    // so it lands after the sheet's own focus restore.
+    requestAnimationFrame(() => followingButtonRef.current?.focus());
+  }, []);
 
   function handleToggleWatch(announcementId: string, watching: boolean) {
     setWatchedIds((prev) => {
@@ -268,14 +285,6 @@ export default function DiscoverView({ today }: { today: string }) {
       return next;
     });
   }
-
-  const toggleSort = useCallback((field: DiscoverSortField) => {
-    setSort((prev) =>
-      prev.field === field
-        ? { field, dir: prev.dir === "asc" ? "desc" : "asc" }
-        : { field, dir: "asc" },
-    );
-  }, []);
 
   const venueItems = followedFeed.data?.items as Announcement[] | undefined;
   const artistItems = followedArtistsFeed.data?.items as Announcement[] | undefined;
@@ -321,9 +330,9 @@ export default function DiscoverView({ today }: { today: string }) {
     [venueItems, artistItems, regionItems, digestItems, today, cutoff],
   );
 
-  // Pinned search bar: free-text filter across headliner / support /
-  // show name / festival name / venue. Festival names live in
-  // `productionName`. Applied client-side to the already-loaded feed.
+  // Free-text filter across headliner / support / show name / festival
+  // name / venue. Festival names live in `productionName`. Applied
+  // client-side to the already-loaded feed.
   const searchedFeed = useMemo(() => {
     if (searchQuery.trim() === "") return feed;
     return feed.filter((a) =>
@@ -347,22 +356,53 @@ export default function DiscoverView({ today }: { today: string }) {
     [searchedFeed, filter, sort, today],
   );
 
+  // Sorted by show date, the list falls into one section per day. Any
+  // other sort is one flat list.
+  const byDay = sort.field === "showDate";
+  const daySections = useMemo(() => {
+    if (!byDay) return null;
+    const sections: { date: string; items: FeedEntry<Announcement>[] }[] = [];
+    for (const item of visibleItems) {
+      const date = effectiveShowDate(item.showDate, today);
+      const last = sections[sections.length - 1];
+      if (last && last.date === date) last.items.push(item);
+      else sections.push({ date, items: [item] });
+    }
+    return sections;
+  }, [byDay, visibleItems, today]);
+
+  // Day strip: jump to a day's section, or the next one with shows. A
+  // non-date sort switches back to "Soonest first" first; the scroll then
+  // happens once the sections exist.
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [pendingJump, setPendingJump] = useState<string | null>(null);
+  const [jumpMessage, setJumpMessage] = useState<string | null>(null);
+  const jumpToDay = useCallback(
+    (date: string) => {
+      setSelectedDay(date);
+      if (sort.field !== "showDate" || sort.dir !== "asc") {
+        setSort({ field: "showDate", dir: "asc" });
+      }
+      setPendingJump(date);
+    },
+    [sort],
+  );
   // Reset the feed scroll position whenever the visible list changes
-  // wholesale (filter chip or search query). On desktop `.discover-feed` is
-  // its own scroll container; on mobile-web a page-level ancestor scrolls —
-  // reset whichever applies.
+  // wholesale (filter chip or search query). The page-level scroll
+  // container (.app-shell__content) scrolls the feed.
   const feedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
-    el.scrollTop = 0;
     for (let p = el.parentElement; p; p = p.parentElement) {
       const oy = getComputedStyle(p).overflowY;
       if (oy === "auto" || oy === "scroll") {
-        p.scrollTop = 0;
+        if (p.scrollTop > el.offsetTop) p.scrollTop = 0;
         break;
       }
     }
+    setJumpMessage(null);
+    setSelectedDay(null);
   }, [filter, searchQuery]);
 
   const followedVenueCount = followedVenuesList.data?.length ?? 0;
@@ -375,6 +415,40 @@ export default function DiscoverView({ today }: { today: string }) {
     followedArtistsFeed.isLoading ||
     nearbyFeed.isLoading ||
     digestFeed.isLoading;
+  const feedError =
+    followedFeed.isError ||
+    followedArtistsFeed.isError ||
+    nearbyFeed.isError ||
+    digestFeed.isError;
+
+  // Runs once the feed has loaded and the sections exist. The messages say
+  // "in this list" because a filter or search can hide shows on that day.
+  useEffect(() => {
+    if (!pendingJump || isLoading || !daySections || sort.dir !== "asc") return;
+    setPendingJump(null);
+    const target = daySections.find((s) => s.date >= pendingJump);
+    if (!target) {
+      setJumpMessage(`Nothing in this list on or after ${formatDayHeading(pendingJump, today)}.`);
+      return;
+    }
+    setJumpMessage(
+      target.date === pendingJump
+        ? null
+        : `Nothing in this list on ${formatDayHeading(pendingJump, today)}. Showing the next day with shows.`,
+    );
+    const heading = document.getElementById(`discover-day-${target.date}`);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
+  }, [pendingJump, isLoading, daySections, sort.dir, today]);
+
+  // A day choice belongs to the list it was made in: a new sort, filter or
+  // search clears the pressed day and its message.
+  useEffect(() => {
+    if (sort.field !== "showDate" || sort.dir !== "asc") {
+      setSelectedDay(null);
+      setJumpMessage(null);
+    }
+  }, [sort]);
 
   // Refresh button stays "in progress" while either the mutation is
   // round-tripping or the ingest poller still sees pending jobs.
@@ -388,6 +462,10 @@ export default function DiscoverView({ today }: { today: string }) {
         ? "Refreshing…"
         : "Refresh";
 
+  const presentation = PRESENTATION[widthClass];
+  const panelBeside = panelOpen && presentation === "side";
+  const stretchTitle = widthClass === "compact" || widthClass === "medium";
+
   function renderEmpty() {
     const query = searchQuery.trim();
     if (query !== "") {
@@ -397,20 +475,25 @@ export default function DiscoverView({ today }: { today: string }) {
         action: null,
       };
     }
-    const openPanelButton = (label: string) => (
-      <button type="button" onClick={() => setPanelOpen(true)} style={emptyCtaStyle}>
+    const openPanelButton = (label: string, section: FollowingSection = "venues") => (
+      <Button
+        variant="ink"
+        onClick={() => {
+          setPanelSection(section);
+          setPanelOpen(true);
+        }}
+      >
         {label}
-      </button>
+      </Button>
     );
     const spotifyButton = (
-      <button
-        type="button"
+      <Button
+        variant="soft"
+        icon={<Music aria-hidden="true" />}
         onClick={() => setSpotifyModalOpen(true)}
-        style={emptyCtaSecondaryStyle}
       >
-        <Music size={13} />
         Import from Spotify
-      </button>
+      </Button>
     );
     if (followsLoaded && followingCount === 0) {
       return {
@@ -465,7 +548,7 @@ export default function DiscoverView({ today }: { today: string }) {
           ? {
               title: "Set your radius",
               body: "Follow a region to see shows at every venue near you.",
-              action: openPanelButton("Follow a region"),
+              action: openPanelButton("Follow a region", "regions"),
             }
           : {
               title: "Nothing near you yet",
@@ -481,17 +564,43 @@ export default function DiscoverView({ today }: { today: string }) {
     }
   }
 
+  const renderRow = (item: FeedEntry<Announcement>) => (
+    <AnnouncementRow
+      key={item.id}
+      announcement={item}
+      reasons={reasonsForFilter(item.reasons, filter)}
+      isNew={item.isNew}
+      isWatching={watchedIds.has(item.id)}
+      onToggleWatch={handleToggleWatch}
+      today={today}
+      stretchTitle={stretchTitle}
+    />
+  );
+
   let body: React.ReactNode;
   if (isLoading) {
     body = (
-      <div className="discover-list" aria-busy="true">
+      <div className="discover-list discover-list--loading" aria-busy="true" aria-label="Loading shows">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="discover-skeleton-row">
-            <div style={{ height: 14, width: "40%", background: "var(--rule)" }} />
-            <div style={{ height: 12, width: "65%", background: "var(--rule)" }} />
-            <div style={{ height: 10, width: "25%", background: "var(--rule)" }} />
+            <span className="discover-skeleton-row__tile" />
+            <span className="discover-skeleton-row__lines">
+              <span />
+              <span />
+            </span>
           </div>
         ))}
+      </div>
+    );
+  } else if (visibleItems.length === 0 && feedError) {
+    body = (
+      <div className="discover-empty">
+        <EmptyState
+          kind="discover"
+          title="Couldn't load shows"
+          body="Something went wrong loading Discover. Try Refresh, or reload the page."
+          action={null}
+        />
       </div>
     );
   } else if (visibleItems.length === 0) {
@@ -507,189 +616,221 @@ export default function DiscoverView({ today }: { today: string }) {
       </div>
     );
   } else {
+    const tomorrow = addDays(today, 1);
     body = (
       <>
-        <div className="discover-col-headers">
-          <SortHeader<DiscoverSortField>
-            field="showDate"
-            label="Show date"
-            sort={sort}
-            onToggle={toggleSort}
-          />
-          <SortHeader<DiscoverSortField>
-            field="kind"
-            label="Kind"
-            sort={sort}
-            onToggle={toggleSort}
-          />
-          <SortHeader<DiscoverSortField>
-            field="headliner"
-            label="Headliner"
-            sort={sort}
-            onToggle={toggleSort}
-          />
-          <SortHeader<DiscoverSortField>
-            field="venue"
-            label="Venue"
-            sort={sort}
-            onToggle={toggleSort}
-          />
-          <div>Why</div>
-          <SortHeader<DiscoverSortField>
-            field="onSaleDate"
-            label="On sale"
-            sort={sort}
-            onToggle={toggleSort}
-          />
-          <SortHeader<DiscoverSortField>
-            field="onSaleStatus"
-            label="Status"
-            sort={sort}
-            onToggle={toggleSort}
-          />
-          <div />
+        <div className="discover-list" data-testid="discover-feed-rows">
+          {daySections
+            ? daySections.map((section) => (
+                <section
+                  key={section.date}
+                  className="discover-day-section"
+                  aria-labelledby={`discover-day-${section.date}`}
+                >
+                  <h2
+                    id={`discover-day-${section.date}`}
+                    className="discover-day-section__title"
+                    tabIndex={-1}
+                  >
+                    {formatDayHeading(section.date, today)}
+                    {(section.date === today || section.date === tomorrow) && (
+                      <span className="discover-day-section__rel">
+                        {section.date === today ? "Today" : "Tomorrow"}
+                      </span>
+                    )}
+                  </h2>
+                  <div className="discover-day-section__rows">
+                    {section.items.map(renderRow)}
+                  </div>
+                </section>
+              ))
+            : (
+              <div className="discover-day-section__rows">{visibleItems.map(renderRow)}</div>
+            )}
         </div>
-        <div data-testid="discover-feed-rows">
-          {visibleItems.map((item) => (
-            <AnnouncementRow
-              key={item.id}
-              announcement={item}
-              reasons={reasonsForFilter(item.reasons, filter)}
-              isNew={item.isNew}
-              isWatching={watchedIds.has(item.id)}
-              onToggleWatch={handleToggleWatch}
-            />
-          ))}
-        </div>
-        <div className="discover-footer">
+        <footer className="discover-footer">
           <span>
             {cutoff
-              ? `showing shows through ${formatCutoff(cutoff)} · later ones appear as these pass`
-              : "past shows drop off after their date · no dismiss needed"}
+              ? `Showing shows through ${formatCutoff(cutoff)}. Later ones appear as these pass.`
+              : "Past shows drop off after their date. No dismiss needed."}
           </span>
           <span className="discover-footer__right">{DIGEST_COPY} &middot; email</span>
-        </div>
+        </footer>
       </>
     );
   }
 
   return (
-    <div className="discover-page">
+    <div className={`discover-page${panelBeside ? " discover-page--with-panel" : ""}`}>
       {/* Hidden poller — single source of truth for ingest status across
           venues, performers, and regions. */}
       <IngestStatusPoller onUpdate={handleIngestUpdate} />
 
-      {/* Header */}
-      <header className="discover-header">
-        <div>
-          <div className="discover-header__subtitle">
-            {visibleItems.length} upcoming &middot; {DIGEST_COPY}
-          </div>
-          <h1 className="discover-header__title">Discover</h1>
-        </div>
-        <div className="discover-header__actions">
-          <button
-            type="button"
-            onClick={() => setPanelOpen(true)}
-            title="The venues, artists and regions this feed is built from"
-            aria-haspopup="dialog"
-            aria-expanded={panelOpen}
-            style={headerButtonStyle}
-          >
-            Following
-            {followsLoaded && (
-              <span className="discover-header__count">{followingCount}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSpotifyModalOpen(true)}
-            title="Import the artists you follow on Spotify"
-            style={headerButtonStyle}
-          >
-            <Music size={11} color="var(--accent-strong)" />
-            Import from Spotify
-          </button>
-          <button
-            type="button"
-            className="discover-refresh-btn"
-            onClick={() => refreshNow.mutate()}
-            disabled={refreshInFlight}
-            title="Pull the latest events from Ticketmaster + scraped venues for everything you follow"
-            style={{
-              ...headerButtonStyle,
-              color: refreshInFlight ? "var(--muted)" : "var(--ink)",
-              cursor: refreshInFlight ? "default" : "pointer",
-            }}
-          >
-            {totalPending > 0 && (
-              <span aria-hidden="true" className="discover-ingest-dot" />
-            )}
-            {refreshLabel}
-          </button>
-        </div>
-      </header>
-      {(ingestProgressLabel || refreshError) && (
-        <div role="status" aria-live="polite" className="discover-status">
-          {ingestProgressLabel && (
-            <span aria-hidden="true" className="discover-ingest-dot" />
+      <div className="discover-layout">
+        <div className="discover-main">
+          <header className="discover-header">
+            <div className="discover-header__text">
+              <h1 className="discover-header__title">Discover</h1>
+              <p className="discover-header__subtitle">
+                {visibleItems.length} upcoming &middot; {DIGEST_COPY}
+              </p>
+            </div>
+            <div className="discover-header__actions">
+              <button
+                ref={followingButtonRef}
+                type="button"
+                className={`dbk-chip discover-header__chip${panelOpen ? " dbk-chip--on" : ""}`}
+                onClick={() => (panelOpen ? closePanel() : setPanelOpen(true))}
+                title="The venues, artists and regions this feed is built from"
+                aria-expanded={panelOpen}
+                aria-haspopup={presentation === "side" ? undefined : "dialog"}
+              >
+                Following
+                {followsLoaded && (
+                  <span className="dbk-chip__count discover-header__count">{followingCount}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                className="dbk-chip discover-header__chip"
+                onClick={() => setSpotifyModalOpen(true)}
+                title="Import the artists you follow on Spotify"
+              >
+                <Music aria-hidden="true" className="discover-header__icon" />
+                Import from Spotify
+              </button>
+              <button
+                type="button"
+                className="dbk-chip discover-header__chip discover-refresh-btn"
+                onClick={() => refreshNow.mutate()}
+                disabled={refreshInFlight}
+                title="Pull the latest events from Ticketmaster + scraped venues for everything you follow"
+              >
+                {totalPending > 0 ? (
+                  <span aria-hidden="true" className="discover-ingest-dot" />
+                ) : (
+                  <RefreshCw aria-hidden="true" className="discover-header__icon" />
+                )}
+                {refreshLabel}
+              </button>
+            </div>
+          </header>
+          {(ingestProgressLabel || refreshError) && (
+            <div role="status" aria-live="polite" className="discover-status">
+              {ingestProgressLabel && !refreshError && (
+                <span aria-hidden="true" className="discover-ingest-dot" />
+              )}
+              {refreshError ?? ingestProgressLabel}
+            </div>
           )}
-          {refreshError ?? ingestProgressLabel}
-        </div>
-      )}
 
-      {/* Filter chips */}
-      <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
-        {FEED_FILTERS.map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            className={`discover-filter ${filter === key ? "discover-filter--active" : ""}`}
-            aria-pressed={filter === key}
-            data-testid={`discover-filter-${key}`}
-            onClick={() => selectFilter(key)}
-          >
-            {label}
-            {!isLoading && (
-              <span className="discover-filter__count">{filterCounts[key]}</span>
-            )}
-          </button>
-        ))}
+          <DayStrip today={today} selected={selectedDay} onJump={jumpToDay} />
+          {/* Always mounted, so screen readers announce a new message. */}
+          <p role="status" className={jumpMessage ? "discover-status" : "sr-only"}>
+            {jumpMessage}
+          </p>
+
+          <div className="discover-controls">
+            <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
+              {FEED_FILTERS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`dbk-chip discover-filter${filter === key ? " dbk-chip--on discover-filter--active" : ""}`}
+                  aria-pressed={filter === key}
+                  data-testid={`discover-filter-${key}`}
+                  onClick={() => selectFilter(key)}
+                >
+                  {label}
+                  {!isLoading && (
+                    <span className="dbk-chip__count discover-filter__count">
+                      {filterCounts[key]}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <div className="discover-controls__row">
+              <label className="discover-search">
+                <Search aria-hidden="true" className="discover-search__icon" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search announcements…"
+                  aria-label="Search announcements"
+                  data-testid="discover-search-input"
+                  className="discover-search__input"
+                />
+                {searchQuery.length > 0 && (
+                  <button
+                    type="button"
+                    className="discover-search__clear"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    data-testid="discover-search-input-clear"
+                  >
+                    <X aria-hidden="true" />
+                  </button>
+                )}
+              </label>
+              <label className="discover-sort">
+                <span className="sr-only">Sort the feed</span>
+                <select
+                  value={sortValue(sort)}
+                  onChange={(e) => {
+                    const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
+                    if (next) setSort(next.sort);
+                  }}
+                  className="discover-sort__select"
+                  data-testid="discover-sort"
+                >
+                  {SORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
+              </label>
+            </div>
+          </div>
+
+          {filter === "artists" && <SpotifyFollowRail />}
+
+          <div className="discover-feed" ref={feedRef}>
+            {body}
+          </div>
+        </div>
+
+        {/* One instance at every width, so its tab and highlight survive a
+            resize. Beside the list it is a grid column; the floating panel
+            and the sheet are fixed / portalled and take no grid cell. */}
+        <FollowingPanel
+          open={panelOpen}
+          presentation={presentation}
+          section={panelSection}
+          onSectionChange={setPanelSection}
+          onClose={closePanel}
+          followedVenues={followedVenuesList.data ?? []}
+          followedArtists={followedArtistsList.data ?? []}
+          activeRegions={activeRegions}
+          totalRegionCount={preferences.data?.regions?.length ?? 0}
+          venueItems={venueItems}
+          artistItems={artistItems}
+          regionItems={regionItems}
+          pendingVenueIds={pendingIngest.venueIds}
+          pendingPerformerIds={pendingIngest.performerIds}
+          pendingRegionIds={pendingIngest.regionIds}
+          onImportSpotify={() => {
+            // Close the panel first so the import dialog owns Escape and focus.
+            setPanelOpen(false);
+            setSpotifyModalOpen(true);
+          }}
+          onFollowChanged={handleFollowChanged}
+        />
       </div>
 
-      {/* Pinned search bar — filters the feed by headliner / support /
-          show name / festival name / venue. */}
-      <ListSearchBar
-        value={searchQuery}
-        onChange={setSearchQuery}
-        placeholder="Search announcements…"
-        testId="discover-search-input"
-      />
-
-      {filter === "artists" && <SpotifyFollowRail />}
-
-      <div className="discover-main">
-        <div className="discover-feed" ref={feedRef}>
-          {body}
-        </div>
-      </div>
-
-      <FollowingPanel
-        open={panelOpen}
-        onClose={closePanel}
-        followedVenues={followedVenuesList.data ?? []}
-        followedArtists={followedArtistsList.data ?? []}
-        activeRegions={activeRegions}
-        totalRegionCount={preferences.data?.regions?.length ?? 0}
-        venueItems={venueItems}
-        artistItems={artistItems}
-        regionItems={regionItems}
-        pendingVenueIds={pendingIngest.venueIds}
-        pendingPerformerIds={pendingIngest.performerIds}
-        pendingRegionIds={pendingIngest.regionIds}
-        onImportSpotify={() => setSpotifyModalOpen(true)}
-        onFollowChanged={handleFollowChanged}
-      />
       <SpotifyImportModal
         open={spotifyModalOpen}
         onClose={() => setSpotifyModalOpen(false)}
