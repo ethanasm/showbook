@@ -51,10 +51,15 @@ test.describe('Discover one feed', () => {
     await expect(rows.filter({ hasText: 'Bon Iver' })).toContainText('Venue you follow');
     // Mitski plays Irving Plaza: not followed, inside the New York region.
     await expect(rows.filter({ hasText: 'Mitski' })).toContainText('Near you');
-    // The venue is on the row now that per-venue sections are gone.
-    await expect(
-      rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue-cell a'),
-    ).toHaveAttribute('href', /^\/venues\//);
+    // The venue is on the row now that per-venue sections are gone. Below
+    // 900px the whole row links to the show, so the venue link lives in the
+    // row menu ("Go to venue", covered by discover-layout.spec.ts).
+    const venueCell = rows.filter({ hasText: 'Bon Iver' }).locator('.discover-row__venue-cell');
+    if ((page.viewportSize()?.width ?? 1440) >= 900) {
+      await expect(venueCell.locator('a')).toHaveAttribute('href', /^\/venues\//);
+    } else {
+      await expect(venueCell).not.toBeEmpty();
+    }
     await expect(page.locator('.discover-venue-group')).toHaveCount(0);
   });
 

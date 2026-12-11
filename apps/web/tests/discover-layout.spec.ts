@@ -46,6 +46,8 @@ test.describe('Discover layout', () => {
       // Rows: Watch inline, the rest in the row menu
       const row = page.locator('.dbk-rm', { hasText: 'Bon Iver' }).first();
       await expect(row.getByRole('button', { name: /^Watch/ })).toBeVisible();
+      // A visible label at every width: no bare icon buttons on rows.
+      await expect(row.locator('.discover-watch-btn__label')).toBeVisible();
       await row.hover();
       const menu = row.getByRole('menu');
       await expect(menu).toBeVisible();

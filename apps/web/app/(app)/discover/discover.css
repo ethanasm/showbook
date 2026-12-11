@@ -661,8 +661,8 @@ button.discover-day:hover {
 }
 
 /* ── Row: under 600 of list width — compact ──
-   Smaller tile; Watch becomes a 44px round icon button (its label stays
-   the accessible name). */
+   Smaller tile; Watch keeps its label (no bare icon buttons on rows) but
+   tightens its padding. */
 @container discover-list (max-width: 599px) {
   .discover-row {
     column-gap: 12px;
@@ -702,18 +702,8 @@ button.discover-day:hover {
     font-size: var(--fs-meta);
   }
   .discover-watch-btn {
-    width: 44px;
-    padding: 0;
-    border-radius: 50%;
-    gap: 0;
-  }
-  .discover-watch-btn__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
+    padding-inline: 14px;
+    gap: 6px;
   }
 }
 
@@ -1067,11 +1057,14 @@ button.discover-day:hover {
   .discover-filter {
     flex: none;
   }
+  /* Search gets its own line so the placeholder isn't cut short; the
+     sort select sits under it at its natural width. */
   .discover-controls__row {
     flex-basis: 100%;
+    flex-wrap: wrap;
   }
   .discover-search {
-    flex-basis: 0;
+    flex-basis: 100%;
   }
   .discover-footer__right {
     display: none;
