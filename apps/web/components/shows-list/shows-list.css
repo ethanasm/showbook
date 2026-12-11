@@ -672,6 +672,17 @@
   .dbk-rm--more .sl-row__status {
     padding-right: 0;
   }
+  /* Compact mode (Preferences): shorter cards. */
+  [data-compact="true"] .sl-list .sl-row.show-row,
+  [data-compact="true"] .sl-list .sl-row__date .dbk-tile {
+    min-height: 64px;
+  }
+  [data-compact="true"] .sl-list .sl-row__main {
+    padding-top: 6px;
+  }
+  [data-compact="true"] .sl-list .sl-row__status {
+    padding-bottom: 6px;
+  }
 }
 
 /* ── Date to be announced ── */

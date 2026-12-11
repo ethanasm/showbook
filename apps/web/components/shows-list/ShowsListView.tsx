@@ -438,6 +438,12 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
             className="sl-search__input"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && searchQuery !== "") {
+                e.preventDefault();
+                setSearchQuery("");
+              }
+            }}
             placeholder="Search shows, artists, venues…"
             aria-label="Search shows, artists, venues…"
             data-testid="shows-search-input"
@@ -447,6 +453,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               type="button"
               className="sl-search__clear"
               aria-label="Clear search"
+              data-testid="shows-search-input-clear"
               onClick={() => setSearchQuery("")}
             >
               <X size={18} aria-hidden="true" />

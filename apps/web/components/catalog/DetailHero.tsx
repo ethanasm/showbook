@@ -106,6 +106,7 @@ export function DetailHero({
                 variant="soft"
                 size="sm"
                 icon={<Pencil aria-hidden="true" />}
+                aria-label={`Rename ${name}`}
                 onClick={start}
               >
                 Rename

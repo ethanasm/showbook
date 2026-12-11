@@ -265,7 +265,7 @@ describe('DetailHero', () => {
     const names: string[] = [];
     const { getByRole, queryByRole } = hero((n) => names.push(n));
     assert.equal(getByRole('heading', { level: 1 }).textContent, 'Brooklyn Steel');
-    fireEvent.click(getByRole('button', { name: 'Rename' }));
+    fireEvent.click(getByRole('button', { name: 'Rename Brooklyn Steel' }));
     const input = getByRole('textbox', { name: 'Name' });
     assert.equal(document.activeElement, input);
     // The page keeps its h1 while editing.
@@ -274,7 +274,7 @@ describe('DetailHero', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     assert.deepEqual(names, ['Steel']);
     assert.equal(queryByRole('textbox'), null);
-    assert.equal(document.activeElement, getByRole('button', { name: 'Rename' }));
+    assert.equal(document.activeElement, getByRole('button', { name: 'Rename Brooklyn Steel' }));
   });
 
   it('edits on double-click and discards on Escape', () => {
@@ -288,12 +288,12 @@ describe('DetailHero', () => {
     fireEvent.blur(input);
     assert.equal(queryByRole('textbox'), null);
     assert.deepEqual(names, []);
-    assert.equal(document.activeElement, getByRole('button', { name: 'Rename' }));
+    assert.equal(document.activeElement, getByRole('button', { name: 'Rename Brooklyn Steel' }));
   });
 
   it('leaves focus where a blur sent it', () => {
     const { getByRole } = hero(() => {});
-    fireEvent.click(getByRole('button', { name: 'Rename' }));
+    fireEvent.click(getByRole('button', { name: 'Rename Brooklyn Steel' }));
     const follow = getByRole('button', { name: 'Follow' });
     follow.focus();
     fireEvent.blur(getByRole('textbox', { name: 'Name' }));
@@ -303,10 +303,10 @@ describe('DetailHero', () => {
   it('saves on blur but not when the name is unchanged', () => {
     const names: string[] = [];
     const { getByRole } = hero((n) => names.push(n));
-    fireEvent.click(getByRole('button', { name: 'Rename' }));
+    fireEvent.click(getByRole('button', { name: 'Rename Brooklyn Steel' }));
     fireEvent.blur(getByRole('textbox', { name: 'Name' }));
     assert.deepEqual(names, []);
-    fireEvent.click(getByRole('button', { name: 'Rename' }));
+    fireEvent.click(getByRole('button', { name: 'Rename Brooklyn Steel' }));
     fireEvent.change(getByRole('textbox', { name: 'Name' }), { target: { value: 'New' } });
     fireEvent.blur(getByRole('textbox', { name: 'Name' }));
     assert.deepEqual(names, ['New']);
