@@ -15,10 +15,9 @@
  * sees the latest token after sign-in/sign-out without being recreated.
  *
  * Font loading: loadAppFonts() is called during mount with the splash
- * screen kept visible until fonts are ready. Fraunces 700 is loaded via
- * `@expo-google-fonts/fraunces` and registered under the 'Fraunces' family
- * for heroTitle / headliner usage; Geist Sans still falls back to the
- * system sans (polish pass).
+ * screen kept visible until fonts are ready. Figtree 400-800 is loaded via
+ * `@expo-google-fonts/figtree` and registered under the legacy 'Geist Sans',
+ * 'Geist Mono' and 'Fraunces' family names (see lib/fonts.ts).
  */
 
 // MUST be the first import in this file. `crash-reporter` has a side

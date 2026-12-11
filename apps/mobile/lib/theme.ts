@@ -4,13 +4,10 @@
  * Persists user preference via expo-secure-store (overkill for a theme pref,
  * but it's the only persistent K/V installed in M1 — documented choice).
  *
- * Font loading: fontFamily values ('Geist Sans', 'Fraunces') are declared here
- * as logical names. Actual font loading via expo-font happens in `lib/fonts.ts`
- * and is awaited by the root layout's splash-screen gate. Fraunces 700 is
- * bundled via `@expo-google-fonts/fraunces` and registered under the family
- * name 'Fraunces' so the type ramp's `fontWeight: '700'` style picks up the
- * real bold cut. Geist Sans is still a no-op — RN falls back to the system
- * sans on iOS / Android until that polish pass lands.
+ * Font loading: fontFamily values ('Geist Sans 600', 'Figtree 800', ...) are
+ * declared here as logical names. Actual font loading via expo-font happens in
+ * `lib/fonts.ts` and is awaited by the root layout's splash-screen gate. Every
+ * legacy family name is an alias for a Figtree weight (see fonts.ts).
  *
  * KIND_COLORS is imported from @showbook/shared to avoid duplication.
  * The shared type is `Kind = 'concert' | 'theatre' | 'comedy' | 'festival'`
@@ -29,6 +26,8 @@ import {
   type Kind,
   type ThemeMode,
   getKindColor,
+  kindTint,
+  kindInk,
   DARK_COLORS,
   LIGHT_COLORS,
   SPACING,
@@ -60,14 +59,17 @@ export interface ColorTokens {
   bg: string;
   surface: string;
   surfaceRaised: string;
+  surfaceHover: string;
   ink: string;
   muted: string;
   faint: string;
   rule: string;
   ruleStrong: string;
+  float: string;
   accent: string;
   accentFaded: string;
   accentText: string;
+  positive: string;
   danger: string;
 }
 
@@ -83,7 +85,7 @@ export interface TypeStyle {
 export interface Tokens {
   colors: ColorTokens;
   spacing: readonly number[];
-  radii: { none: 0; xs: 2; sm: 4; md: 8; lg: 12; xl: 16; pill: 999 };
+  radii: { none: 0; xs: 10; sm: 14; md: 18; lg: 24; xl: 28; pill: 999 };
   type: {
     heroTitle: TypeStyle;
     screenTitle: TypeStyle;
@@ -96,6 +98,10 @@ export interface Tokens {
   };
   kindColor: (kind: Kind) => string;
   kindAccent: (kind: Kind) => string; // alias for kindColor
+  /** Datebook chip / row background for a kind, resolved for the current mode. */
+  kindTint: (kind: Kind) => string;
+  /** Text colour to draw on `kindTint(kind)`. */
+  kindInk: (kind: Kind) => string;
 }
 
 function buildTokens(mode: ThemeMode): Tokens {
@@ -108,6 +114,8 @@ function buildTokens(mode: ThemeMode): Tokens {
     type: TYPE_RAMP,
     kindColor,
     kindAccent: kindColor, // alias
+    kindTint: (kind: Kind) => kindTint(kind, mode),
+    kindInk: (kind: Kind) => kindInk(kind, mode),
   };
 }
 
