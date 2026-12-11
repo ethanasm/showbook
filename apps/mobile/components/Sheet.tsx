@@ -1,3 +1,16 @@
+/**
+ * Sheet — the app's modal sheet.
+ *
+ * Presentation follows the window class (`sheetPresentation` in
+ * lib/responsive.ts): a bottom sheet on `phone`; a centred form sheet,
+ * 540pt wide and at most 80% of the window tall, on `medium` and `tablet`.
+ * The class is read on every render, so rotating or resizing the window
+ * while the sheet is open re-presents it in place.
+ *
+ * Datebook: the panel is the `float` surface with the floating shadow and a
+ * 1px `rule` ring; sheets use the `xl` radius.
+ */
+
 import React from 'react';
 import {
   Keyboard,
@@ -7,7 +20,6 @@ import {
   Pressable,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import Animated, {
   Easing,
@@ -17,7 +29,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
+import { formSheetSize, sheetPresentation, useLayout } from '@/lib/responsive';
 
 const OPEN_DURATION_MS = 320;
 const CLOSE_DURATION_MS = 240;
@@ -30,6 +43,8 @@ const KEYBOARD_TOP_MARGIN = 56;
 // Floor on the keyboard-shrunk height so a tiny landscape keyboard
 // can't collapse the sheet to a sliver.
 const MIN_SHEET_HEIGHT = 240;
+// The form sheet rises this far as it fades in.
+const FORM_RISE = 24;
 
 export interface SheetProps {
   open: boolean;
@@ -46,7 +61,9 @@ export function Sheet({
 }: SheetProps): React.JSX.Element | null {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const { height } = useWindowDimensions();
+  const { breakpoint, width, height } = useLayout();
+  const presentation = sheetPresentation(breakpoint);
+  const isForm = presentation === 'form';
 
   // Track the on-screen keyboard so we can shrink the sheet to fit the
   // visible area above it. Without this, a tall sheet (e.g. the
@@ -69,7 +86,9 @@ export function Sheet({
     };
   }, []);
 
-  const snapHeight = resolveSnapPoint(snapPoints[0] ?? '50%', height);
+  const requestedHeight = resolveSnapPoint(snapPoints[0] ?? '50%', height);
+  const form = formSheetSize(width, height, requestedHeight);
+  const snapHeight = isForm ? form.height : requestedHeight;
   const sheetHeight =
     keyboardHeight > 0
       ? Math.max(
@@ -103,9 +122,17 @@ export function Sheet({
     opacity: progress.value,
   }));
 
-  const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * sheetHeight }],
-  }));
+  const sheetStyle = useAnimatedStyle(() =>
+    isForm
+      ? {
+          opacity: progress.value,
+          transform: [{ translateY: (1 - progress.value) * FORM_RISE }],
+        }
+      : {
+          opacity: 1,
+          transform: [{ translateY: (1 - progress.value) * sheetHeight }],
+        },
+  );
 
   if (!mounted) return null;
 
@@ -118,7 +145,7 @@ export function Sheet({
       statusBarTranslucent
     >
       <KeyboardAvoidingView
-        style={styles.root}
+        style={[styles.root, isForm && styles.rootForm]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Animated.View style={[styles.backdrop, backdropStyle]}>
@@ -130,16 +157,22 @@ export function Sheet({
           />
         </Animated.View>
         <Animated.View
+          testID="sheet-panel"
           style={[
             styles.sheet,
+            isForm ? styles.sheetForm : styles.sheetBottom,
             {
               height: sheetHeight,
-              backgroundColor: colors.surfaceRaised,
+              backgroundColor: colors.float,
+              borderColor: colors.rule,
             },
+            isForm && { width: form.width },
             sheetStyle,
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.ruleStrong }]} />
+          {isForm ? null : (
+            <View style={[styles.handle, { backgroundColor: colors.ruleStrong }]} />
+          )}
           {children}
         </Animated.View>
       </KeyboardAvoidingView>
@@ -166,6 +199,10 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
+  rootForm: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   backdrop: {
     position: 'absolute',
     top: 0,
@@ -175,18 +212,27 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
   sheet: {
+    paddingBottom: 18,
+    overflow: 'hidden',
+    ...FLOAT_SHADOW,
+  },
+  sheetBottom: {
     width: '100%',
     borderTopLeftRadius: RADII.xl,
     borderTopRightRadius: RADII.xl,
     paddingTop: 10,
-    paddingBottom: 18,
-    overflow: 'hidden',
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  sheetForm: {
+    borderRadius: RADII.xl,
+    paddingTop: 20,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   handle: {
     alignSelf: 'center',
-    width: 38,
-    height: 4,
+    width: 40,
+    height: 5,
     borderRadius: RADII.pill,
-    marginBottom: 8,
+    marginBottom: 14,
   },
 });

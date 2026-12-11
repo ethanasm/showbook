@@ -6,13 +6,18 @@
  * via react-native-safe-area-context. If used outside a Stack, wrap the parent
  * in <SafeAreaView edges={['top']}.
  *
- * Large variant: 28/700 Geist title, no bottom border, bottom padding 16.
- * Regular variant: 17/600 Geist title, 1px rule bottom border, bottom padding 12.
+ * Datebook: no bottom rule on either variant (the page `bg` runs straight
+ * into the content; rules only separate items inside a surface).
+ * Large variant: `TYPE_RAMP.screenTitle` (Figtree 800, 28/32), tight
+ * tracking, bottom padding 16.
+ * Regular variant: Figtree 700 at the section-title size, bottom padding 12.
+ * Eyebrow: the caption ramp in `muted`.
  */
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '@/lib/theme';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 
 export interface TopBarProps {
   title: string;
@@ -37,7 +42,6 @@ export function TopBar({
       style={[
         styles.container,
         large ? styles.containerLarge : styles.containerRegular,
-        !large && { borderBottomColor: colors.rule, borderBottomWidth: 1 },
         { backgroundColor: colors.bg },
       ]}
     >
@@ -101,25 +105,18 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   eyebrow: {
+    ...TYPE_RAMP.caption,
     fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 10.5 * 0.1, // 0.1em per design
-    textTransform: 'uppercase',
     marginBottom: 2,
   },
   titleRegular: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-    lineHeight: 21,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
   },
   titleLarge: {
-    // Same Geist Sans family as the regular variant — just larger/bolder.
-    // Matches the design source (showbook-appheader.jsx) where AppHeader's
-    // large variant uses 'Geist', not Fraunces. Fraunces is reserved for
-    // serif headlines on detail screens (heroTitle / headliner type ramp).
-    fontFamily: 'Geist Sans 700',
-    fontSize: 28,
-    lineHeight: 31, // 28 × 1.1
-    letterSpacing: -0.28, // -0.01em
+    ...TYPE_RAMP.screenTitle,
+    letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
   },
 });

@@ -59,3 +59,219 @@ test.describe('mobile web smoke', () => {
     await expect(page.getByText('Sign in with Google')).toBeHidden();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Datebook tab shell + primitives (Task 3.3). One case per width class:
+// phone (390), medium (820, iPad portrait) and tablet (1366, iPad
+// landscape). The tRPC stub mirrors tablet-split-view.spec.ts.
+// ---------------------------------------------------------------------------
+
+const DATEBOOK_SESSION = {
+  token: 'datebook-shell-token',
+  user: {
+    id: 'datebook-shell-user',
+    email: 'datebook@showbook.dev',
+    name: 'Datebook Tester',
+    image: null,
+  },
+};
+
+const DATEBOOK_VENUE = {
+  id: 'sb-venue-fox',
+  name: 'Fox Theater',
+  city: 'Oakland',
+  stateRegion: 'CA',
+  country: 'US',
+  latitude: 37.808,
+  longitude: -122.272,
+  googlePlaceId: null,
+  photoUrl: null,
+};
+
+const DATEBOOK_SHOW = {
+  id: 'sb-show-midnight',
+  userId: DATEBOOK_SESSION.user.id,
+  kind: 'concert',
+  state: 'past',
+  date: '2026-05-09',
+  endDate: null,
+  seat: 'GA',
+  pricePaid: '55',
+  ticketCount: 1,
+  productionName: null,
+  coverImageUrl: null,
+  tourName: null,
+  notes: null,
+  rating: null,
+  source: 'manual',
+  ticketmasterId: null,
+  ticketUrl: null,
+  createdAt: '2026-04-01T18:00:00.000Z',
+  updatedAt: '2026-05-10T18:00:00.000Z',
+  venue: DATEBOOK_VENUE,
+  showPerformers: [
+    {
+      showId: 'sb-show-midnight',
+      performerId: 'sb-performer-midnight',
+      role: 'headliner',
+      sortOrder: 0,
+      characterName: null,
+      performer: { id: 'sb-performer-midnight', name: 'The Midnight', imageUrl: null },
+    },
+  ],
+  setlists: null,
+};
+
+const DATEBOOK_STUBS: Record<string, unknown> = {
+  'shows.list': [DATEBOOK_SHOW],
+  'shows.detail': DATEBOOK_SHOW,
+  'shows.songBadges': { byPerformerId: {} },
+  'setlistIntel.trackPreviewsForShow': { previews: {} },
+  'media.listForShow': [],
+  'shows.listForMap': [],
+  'discover.watchedAnnouncementIds': [],
+};
+
+async function seedDatebook(page: import('@playwright/test').Page): Promise<void> {
+  await page.addInitScript(
+    ({ token, userJson }) => {
+      window.localStorage.setItem('secureStore::showbook.auth.token', token);
+      window.localStorage.setItem('secureStore::showbook.auth.user', userJson);
+      window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
+    },
+    { token: DATEBOOK_SESSION.token, userJson: JSON.stringify(DATEBOOK_SESSION.user) },
+  );
+  await page.route('**/api/trpc/**', async (route) => {
+    const url = new URL(route.request().url());
+    const procedurePath = url.pathname.split('/api/trpc/')[1] ?? '';
+    const baseProcedure = procedurePath.split('?')[0] ?? '';
+    const isBatch = url.searchParams.get('batch') === '1';
+    const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
+    const dataFor = (proc: string): unknown => {
+      if (proc in DATEBOOK_STUBS) return DATEBOOK_STUBS[proc];
+      if (proc.startsWith('discover.')) {
+        if (proc === 'discover.mapFeed') return [];
+        return { items: [], hasRegions: false, nextCursor: null };
+      }
+      if (
+        proc === 'performers.list' ||
+        proc === 'performers.followed' ||
+        proc === 'venues.list' ||
+        proc === 'venues.followed'
+      ) {
+        return [];
+      }
+      return null;
+    };
+    const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(isBatch ? results : results[0]),
+    });
+  });
+}
+
+async function tabBox(page: import('@playwright/test').Page, name: string) {
+  const tab = page.getByRole('tablist').first().getByRole('tab', { name }).first();
+  await expect(tab).toBeVisible({ timeout: 15_000 });
+  const box = await tab.boundingBox();
+  expect(box, `tab "${name}" has a box`).not.toBeNull();
+  return box!;
+}
+
+test.describe('Datebook shell: phone (390)', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('bottom tabs span the bar with the yellow Add in the middle', async ({ page }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const home = await tabBox(page, 'Home');
+    const discover = await tabBox(page, 'Discover');
+    // Bottom bar: every tab sits in the last ~110pt of the window, in one row.
+    expect(home.y).toBeGreaterThan(844 - 110);
+    expect(Math.abs(home.y - discover.y)).toBeLessThan(4);
+    expect(discover.x).toBeGreaterThan(home.x + 200);
+    const add = page.getByTestId('add-tab');
+    await expect(add).toBeVisible();
+    const addBox = (await add.boundingBox())!;
+    expect(addBox.y).toBeGreaterThan(844 - 110);
+    expect(addBox.width).toBeGreaterThanOrEqual(44);
+    expect(addBox.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('a show row exposes a "More actions for …" button that opens a bottom sheet', async ({
+    page,
+  }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const more = page.getByRole('button', { name: 'More actions for The Midnight' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    const moreBox = (await more.boundingBox())!;
+    expect(moreBox.width).toBeGreaterThanOrEqual(44);
+    expect(moreBox.height).toBeGreaterThanOrEqual(44);
+
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    await expect(panel.getByText('Edit show')).toBeVisible();
+    // Opening the sheet must not navigate to the show.
+    expect(new URL(page.url()).pathname).not.toContain('/show/');
+    // Let the open animation settle, then check it's anchored to the bottom.
+    await page.waitForTimeout(500);
+    const box = (await panel.boundingBox())!;
+    expect(Math.abs(box.y + box.height - 844)).toBeLessThan(2);
+    expect(box.width).toBeGreaterThan(385);
+  });
+});
+
+test.describe('Datebook shell: medium (820)', () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test('bottom tabs, bar content capped at 560 and centred', async ({ page }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const home = await tabBox(page, 'Home');
+    const discover = await tabBox(page, 'Discover');
+    expect(home.y).toBeGreaterThan(1180 - 110);
+    expect(Math.abs(home.y - discover.y)).toBeLessThan(4);
+    // (820 - 560) / 2 = 130: the cells live inside [130, 690].
+    expect(home.x).toBeGreaterThanOrEqual(129);
+    expect(discover.x + discover.width).toBeLessThanOrEqual(691);
+    // Labels sit below the icons (one column per tab), not beside.
+    expect(home.height).toBeGreaterThan(home.width * 0.4);
+  });
+
+  test('a sheet opens as a centred 540-wide form sheet', async ({ page }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const more = page.getByRole('button', { name: 'More actions for The Midnight' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    await page.waitForTimeout(500);
+    const box = (await panel.boundingBox())!;
+    expect(Math.abs(box.width - 540)).toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - 410)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - 590)).toBeLessThan(2);
+    expect(box.height).toBeLessThanOrEqual(1180 * 0.8 + 1);
+  });
+});
+
+test.describe('Datebook shell: tablet (1366)', () => {
+  test.use({ viewport: { width: 1366, height: 1024 } });
+
+  test('tabs render as a left rail with the yellow Add', async ({ page }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const home = await tabBox(page, 'Home');
+    const discover = await tabBox(page, 'Discover');
+    expect(home.x).toBeLessThan(120);
+    expect(discover.x).toBeLessThan(120);
+    expect(discover.y).toBeGreaterThan(home.y + 40);
+    const add = page.getByTestId('add-tab');
+    await expect(add).toBeVisible();
+    expect((await add.boundingBox())!.x).toBeLessThan(120);
+  });
+});

@@ -10,6 +10,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  FLOAT_SHADOW,
   getKindColor,
   DARK_COLORS,
   LIGHT_COLORS,
@@ -318,5 +319,14 @@ describe('spacing scale', () => {
 describe('radii', () => {
   it('matches section 2.3', () => {
     assert.deepEqual(RADII, { none: 0, xs: 10, sm: 14, md: 18, lg: 24, xl: 28, pill: 999 });
+  });
+});
+
+describe('FLOAT_SHADOW', () => {
+  it('is the single Datebook floating shadow: 0 8 24 at 14% ink', () => {
+    assert.equal(FLOAT_SHADOW.shadowColor, '#14151A');
+    assert.deepEqual(FLOAT_SHADOW.shadowOffset, { width: 0, height: 8 });
+    assert.equal(FLOAT_SHADOW.shadowOpacity, 0.14);
+    assert.equal(FLOAT_SHADOW.shadowRadius, 24);
   });
 });

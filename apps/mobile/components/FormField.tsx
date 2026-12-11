@@ -4,6 +4,11 @@
  * that the add/form and show/[id]/edit screens were both defining
  * with identical typography + border treatment.
  *
+ * Datebook `.fld` / `.in`: the input is a filled `surfaceRaised` field,
+ * radius `sm`, 48pt tall, with no outline at rest; a 1px border appears
+ * only for an error (`danger`) or a chat-filled highlight (`accentStrong`).
+ * The label keeps its uppercase treatment in `muted` (body-text contrast).
+ *
  * The `children` slot keeps the door open for screens that need a
  * custom control under the label (date picker, segmented control,
  * venue typeahead) — pass `children` instead of `value` /
@@ -13,7 +18,7 @@
 import React from 'react';
 import { View, Text, TextInput, StyleSheet, type TextInputProps } from 'react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
 export interface FormFieldProps extends Omit<TextInputProps, 'style'> {
   label: string;
@@ -47,7 +52,7 @@ export function FormField({
   const { colors } = tokens;
   return (
     <View style={[styles.field, flex !== undefined && { flex }]}>
-      <Text style={[styles.label, { color: highlighted ? colors.accentStrong : colors.faint }]}>
+      <Text style={[styles.label, { color: highlighted ? colors.accentStrong : colors.muted }]}>
         {label.toUpperCase()}
       </Text>
       {children ?? (
@@ -59,8 +64,8 @@ export function FormField({
             styles.input,
             {
               color: colors.ink,
-              borderColor: error ? colors.danger : highlighted ? colors.accentStrong : colors.rule,
-              backgroundColor: colors.surface,
+              borderColor: error ? colors.danger : highlighted ? colors.accentStrong : 'transparent',
+              backgroundColor: colors.surfaceRaised,
             },
             multiline && styles.multiline,
           ]}
@@ -87,12 +92,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.05,
   },
   input: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.body.fontSize,
+    borderWidth: 1,
+    borderRadius: RADII.sm,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   multiline: {
     minHeight: 72,

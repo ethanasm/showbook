@@ -3,6 +3,10 @@
  *
  * Use for ongoing state: offline, syncing, stale data, etc. Renders below
  * the safe area but above scroll content.
+ *
+ * Datebook: a full-width strip in the variant colours (info is the `float`
+ * surface) separated from the page by a hairline `rule`; the dismiss and
+ * action controls keep a 44pt touch target.
  */
 
 import React from 'react';
@@ -12,6 +16,7 @@ import { X } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
 import { useFeedback } from '@/lib/feedback';
 import { feedbackVariantColors } from '@/lib/toast-colors';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 
 export function BannerHost(): React.JSX.Element | null {
   const { banners, dismissBanner } = useFeedback();
@@ -45,7 +50,7 @@ export function BannerHost(): React.JSX.Element | null {
               styles.banner,
               {
                 backgroundColor: variant.background,
-                borderBottomColor: colors.ruleStrong,
+                borderBottomColor: colors.rule,
               },
             ]}
           >
@@ -53,19 +58,20 @@ export function BannerHost(): React.JSX.Element | null {
               style={{
                 color: variant.text,
                 fontFamily: 'Geist Sans 500',
-                fontSize: 13,
+                fontSize: TYPE_RAMP.bodySmall.fontSize,
+                lineHeight: TYPE_RAMP.bodySmall.lineHeight,
                 flex: 1,
               }}
             >
               {b.text}
             </Text>
             {b.action ? (
-              <Pressable onPress={b.action.onPress} hitSlop={8}>
+              <Pressable onPress={b.action.onPress} hitSlop={12} accessibilityRole="button">
                 <Text
                   style={{
                     color: actionColor,
                     fontFamily: 'Geist Sans 700',
-                    fontSize: 13,
+                    fontSize: TYPE_RAMP.bodySmall.fontSize,
                     marginLeft: 12,
                   }}
                 >
@@ -75,8 +81,9 @@ export function BannerHost(): React.JSX.Element | null {
             ) : null}
             <Pressable
               onPress={() => dismissBanner(b.id)}
-              hitSlop={8}
+              hitSlop={14}
               style={{ marginLeft: 12 }}
+              accessibilityRole="button"
               accessibilityLabel="Dismiss"
             >
               <X size={16} color={iconColor} />
@@ -98,8 +105,9 @@ const styles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
 });

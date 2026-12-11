@@ -38,9 +38,10 @@ describe('feedbackVariantColors', () => {
         assert.ok(contrastRatio(out.text, out.background) >= 4.5);
       });
 
-      it('info returns surfaceRaised + ink (solid neutral pair)', () => {
+      it('info returns the float surface + ink, ringed by rule', () => {
         const out = feedbackVariantColors('info', palette);
-        assert.equal(out.background, palette.surfaceRaised);
+        assert.equal(out.background, palette.float);
+        assert.equal(out.border, palette.rule);
         assert.equal(out.text, palette.ink);
         assert.ok(contrastRatio(out.text, out.background) >= 4.5);
       });

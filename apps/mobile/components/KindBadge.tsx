@@ -7,8 +7,9 @@
  *   comedy   😂 → Smile
  *   festival ⛺ → Tent
  *
- * Alpha bg: the design source uses `color + '22'` (hex literal 0x22 = 34/255 ≈ 13% opacity).
- * The design comment says "+22%" but the literal hex is 0x22, so we follow the literal.
+ * Datebook: the default tone is the kind's tint behind its ink
+ * (`kindTint` / `kindInk`), which holds 4.5:1 in both themes — the old
+ * `kindColor + '22'` alpha wash did not.
  */
 
 import React from 'react';
@@ -62,7 +63,6 @@ export function KindBadge({
   tone = 'default',
 }: KindBadgeProps): React.JSX.Element {
   const { tokens } = useTheme();
-  const kindColor = tokens.kindColor(kind);
   const IconComponent = KIND_ICON[kind];
 
   const isSm = size === 'sm';
@@ -73,9 +73,8 @@ export function KindBadge({
   const gap = isSm ? 4 : 5;
 
   const onPhoto = tone === 'onPhoto';
-  // hex '22' = 0x22 = 34 alpha ≈ 13% opacity — matches design literal
-  const backgroundColor = onPhoto ? 'rgba(255,255,255,0.92)' : kindColor + '22';
-  const fg = onPhoto ? '#1a1a1a' : kindColor;
+  const backgroundColor = onPhoto ? 'rgba(255,255,255,0.92)' : tokens.kindTint(kind);
+  const fg = onPhoto ? '#1a1a1a' : tokens.kindInk(kind);
 
   return (
     <View

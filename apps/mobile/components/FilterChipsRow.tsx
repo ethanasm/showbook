@@ -12,6 +12,10 @@
  *
  * Used by Discover (region + venue rails), the Shows → Stats year
  * picker, and the festival setlist tab.
+ *
+ * Datebook `.pill`: 36pt filled pills (`surfaceRaised`; active is `ink`
+ * with `bg` text), no outlines, with a 4pt vertical hitSlop so each chip
+ * is a 44pt touch target. Counts sit in `muted`.
  */
 
 import React from 'react';
@@ -26,7 +30,7 @@ import {
 } from 'react-native';
 import { Check, ChevronDown, Plus, Search, Trash2, X } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { Sheet } from './Sheet';
 
 export interface FilterGroup {
@@ -60,6 +64,8 @@ const WRAP_H_PADDING = 16;
 const LEAD_KEY = '__lead';
 const ALL_KEY = '__all';
 const MORE_KEY = '__more';
+/** Grows each 36pt chip to a 44pt touch target without changing layout. */
+const CHIP_HIT_SLOP = { top: 4, bottom: 4, left: 0, right: 0 } as const;
 
 type ColorTokens = ReturnType<typeof useTheme>['tokens']['colors'];
 
@@ -257,12 +263,11 @@ export function FilterChipsRow({
             }
             onPress={leadingAction.onPress}
             testID={leadingAction.testID}
+            hitSlop={CHIP_HIT_SLOP}
             style={({ pressed }) => [
               styles.chip,
               {
-                backgroundColor: colors.accentFaded,
-                borderColor: 'transparent',
-                opacity: pressed ? 0.7 : 1,
+                backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised,
               },
             ]}
           >
@@ -309,12 +314,11 @@ export function FilterChipsRow({
             }`}
             onPress={() => setSheetOpen(true)}
             testID={testIdPrefix ? `${testIdPrefix}-more` : undefined}
+            hitSlop={CHIP_HIT_SLOP}
             style={({ pressed }) => [
               styles.chip,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.rule,
-                opacity: pressed ? 0.7 : 1,
+                backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised,
               },
             ]}
           >
@@ -332,7 +336,7 @@ export function FilterChipsRow({
             <View
               style={[
                 styles.pickerSearchRow,
-                { borderColor: colors.rule, backgroundColor: colors.bg },
+                { backgroundColor: colors.surfaceRaised },
               ]}
             >
               <Search size={14} color={colors.muted} strokeWidth={2} />
@@ -605,12 +609,16 @@ function Chip({
       onLongPress={onLongPress}
       delayLongPress={350}
       testID={testID}
+      hitSlop={CHIP_HIT_SLOP}
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: active ? colors.ink : colors.surface,
-          borderColor: active ? colors.ink : colors.rule,
-          opacity: pressed ? 0.7 : 1,
+          backgroundColor: active
+            ? colors.ink
+            : pressed
+              ? colors.surfaceHover
+              : colors.surfaceRaised,
+          opacity: pressed && active ? 0.85 : 1,
         },
       ]}
     >
@@ -660,7 +668,6 @@ function ChipBody({
           styles.chipLabel,
           {
             color: active ? colors.bg : colors.ink,
-            fontWeight: active ? '600' : '500',
           },
         ]}
       >
@@ -682,8 +689,8 @@ function ChipBody({
           style={[
             styles.chipCount,
             {
-              color: active ? colors.bg : colors.faint,
-              opacity: active ? 0.7 : 1,
+              color: active ? colors.bg : colors.muted,
+              opacity: active ? 0.75 : 1,
             },
           ]}
         >
@@ -716,7 +723,7 @@ function MoreChipBody({
 }): React.JSX.Element {
   return (
     <>
-      <Text style={[styles.chipLabel, { color: colors.ink, fontWeight: '600' }]}>
+      <Text style={[styles.chipLabel, { color: colors.ink }]}>
         {`+${count}`}
       </Text>
       <ChevronDown size={13} color={colors.muted} strokeWidth={2.25} />
@@ -761,7 +768,7 @@ function PickerRow({
       style={({ pressed }) => [
         styles.pickerRow,
         {
-          backgroundColor: active ? colors.accentFaded : 'transparent',
+          backgroundColor: active ? colors.surfaceRaised : 'transparent',
           opacity: pressed ? 0.6 : 1,
         },
       ]}
@@ -773,7 +780,7 @@ function PickerRow({
         numberOfLines={1}
         style={[
           styles.pickerLabel,
-          { color: colors.ink, fontWeight: active ? '600' : '500' },
+          { color: colors.ink, fontFamily: active ? 'Geist Sans 600' : 'Geist Sans 500' },
         ]}
       >
         {label}
@@ -785,7 +792,7 @@ function PickerRow({
         ) : null}
       </Text>
       {renderedBadge.length > 0 ? (
-        <Text style={[styles.pickerCount, { color: colors.faint }]}>
+        <Text style={[styles.pickerCount, { color: colors.muted }]}>
           {renderedBadge}
         </Text>
       ) : null}
@@ -798,7 +805,7 @@ function PickerRow({
           hitSlop={8}
           style={({ pressed }) => [styles.pickerRemove, { opacity: pressed ? 0.5 : 1 }]}
         >
-          <Trash2 size={15} color={colors.faint} strokeWidth={2} />
+          <Trash2 size={15} color={colors.muted} strokeWidth={2} />
         </Pressable>
       ) : null}
     </Pressable>
@@ -836,24 +843,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    minHeight: 36,
     borderRadius: RADII.pill,
     maxWidth: 220,
   },
   chipLabel: {
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    letterSpacing: -0.1,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   chipSublabel: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   chipCount: {
-    fontFamily: 'Geist Mono 400',
-    fontSize: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   sheet: {
     flex: 1,
@@ -861,7 +866,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     paddingHorizontal: 8,
@@ -877,10 +882,9 @@ const styles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 8,
     marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    borderRadius: RADII.sm,
   },
   pickerSearchInput: {
     flex: 1,
@@ -899,9 +903,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    minHeight: 48,
     paddingVertical: 12,
     paddingHorizontal: 8,
-    borderRadius: RADII.md,
+    borderRadius: RADII.sm,
   },
   pickerCheck: {
     width: 18,
@@ -909,20 +914,19 @@ const styles = StyleSheet.create({
   },
   pickerLabel: {
     flex: 1,
-    fontFamily: 'Geist Sans',
-    fontSize: 15,
+    fontSize: TYPE_RAMP.body.fontSize,
   },
   pickerSublabel: {
     fontFamily: 'Geist Sans 400',
     fontSize: 13,
   },
   pickerCount: {
-    fontFamily: 'Geist Mono 400',
-    fontSize: 12,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   pickerRemove: {
-    width: 30,
-    height: 30,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 2,

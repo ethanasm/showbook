@@ -59,6 +59,47 @@ export function sheetPresentation(bp: Breakpoint): 'bottom' | 'form' {
   return bp === 'phone' ? 'bottom' : 'form';
 }
 
+/** Centred form sheet on medium and tablet: 540pt wide, at most 80% of the window tall. */
+export const FORM_SHEET_WIDTH = 540;
+export const FORM_SHEET_MAX_HEIGHT_FRACTION = 0.8;
+/** Breathing room either side of a form sheet when the window is barely wider than it. */
+const FORM_SHEET_SIDE_MARGIN = 16;
+
+function finiteOrZero(n: number): number {
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Size of the centred form sheet for a window and the height the caller
+ * asked for (its resolved snap point). Width is 540, less a margin when the
+ * window is narrower; height is the request capped at 80% of the window.
+ */
+export function formSheetSize(
+  windowWidth: number,
+  windowHeight: number,
+  requestedHeight: number,
+): { width: number; height: number } {
+  const w = finiteOrZero(windowWidth);
+  const h = finiteOrZero(windowHeight);
+  return {
+    width: Math.min(FORM_SHEET_WIDTH, Math.max(0, w - 2 * FORM_SHEET_SIDE_MARGIN)),
+    height: Math.min(finiteOrZero(requestedHeight), Math.floor(h * FORM_SHEET_MAX_HEIGHT_FRACTION)),
+  };
+}
+
+/** The bottom tab bar's cells are capped at this width on `medium`. */
+export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
+
+/**
+ * Horizontal padding that centres the bottom tab bar's cells in a
+ * `TAB_BAR_MEDIUM_MAX_WIDTH` column on `medium`. The bar's background still
+ * spans the window. Zero on phone (full width) and tablet (left rail).
+ */
+export function tabBarSideInset(bp: Breakpoint, width: number): number {
+  if (bp !== 'medium' || !Number.isFinite(width)) return 0;
+  return Math.max(0, Math.floor((width - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
+}
+
 export const SPLIT_SIDEBAR_MIN_WIDTH = 320;
 export const SPLIT_SIDEBAR_MAX_WIDTH = 380;
 const SPLIT_SIDEBAR_FRACTION = 0.32;

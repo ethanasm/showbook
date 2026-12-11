@@ -20,17 +20,22 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  FORM_SHEET_MAX_HEIGHT_FRACTION,
+  FORM_SHEET_WIDTH,
   MEDIUM_MIN_WIDTH,
+  TAB_BAR_MEDIUM_MAX_WIDTH,
   SPLIT_SIDEBAR_MAX_WIDTH,
   SPLIT_SIDEBAR_MIN_WIDTH,
   TABLET_MIN_WIDTH,
   breakpointForWidth,
   contentMaxWidth,
+  formSheetSize,
   gridColumns,
   isLargeScreen,
   nextSize,
   sheetPresentation,
   splitSidebarWidth,
+  tabBarSideInset,
   useBreakpoint,
   useLayout,
 } from '../responsive';
@@ -154,6 +159,40 @@ describe('sheetPresentation', () => {
     assert.equal(sheetPresentation('phone'), 'bottom');
     assert.equal(sheetPresentation('medium'), 'form');
     assert.equal(sheetPresentation('tablet'), 'form');
+  });
+});
+
+describe('formSheetSize', () => {
+  it('is 540 wide and at most 80% of the window tall', () => {
+    assert.equal(FORM_SHEET_WIDTH, 540);
+    assert.equal(FORM_SHEET_MAX_HEIGHT_FRACTION, 0.8);
+    assert.deepEqual(formSheetSize(820, 1180, 400), { width: 540, height: 400 });
+    assert.deepEqual(formSheetSize(1366, 1024, 2000), { width: 540, height: 819 });
+  });
+
+  it('leaves a margin when the window is narrower than the sheet', () => {
+    assert.deepEqual(formSheetSize(560, 800, 300), { width: 528, height: 300 });
+  });
+
+  it('never returns a negative or non-finite size', () => {
+    assert.deepEqual(formSheetSize(0, 0, 300), { width: 0, height: 0 });
+    assert.deepEqual(formSheetSize(Number.NaN, 800, Number.NaN), { width: 0, height: 0 });
+    assert.deepEqual(formSheetSize(820, 1180, -5), { width: 540, height: 0 });
+  });
+});
+
+describe('tabBarSideInset', () => {
+  it('centres a 560 bar on medium', () => {
+    assert.equal(TAB_BAR_MEDIUM_MAX_WIDTH, 560);
+    assert.equal(tabBarSideInset('medium', 820), 130);
+    assert.equal(tabBarSideInset('medium', 744), 92);
+  });
+
+  it('is zero on phone, tablet and when the window is narrower than the cap', () => {
+    assert.equal(tabBarSideInset('phone', 390), 0);
+    assert.equal(tabBarSideInset('tablet', 1366), 0);
+    assert.equal(tabBarSideInset('medium', 500), 0);
+    assert.equal(tabBarSideInset('medium', Number.NaN), 0);
   });
 });
 

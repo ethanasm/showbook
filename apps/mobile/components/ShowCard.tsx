@@ -1,27 +1,31 @@
 /**
  * ShowCard — primary list-row component for showing a show entry.
  *
- * Design notes:
- * - Headliner uses Geist Sans (sans-serif), NOT Fraunces. Confirmed in design
- *   source: fontFamily "'Geist', system-ui, sans-serif". Fraunces is reserved
- *   for heroTitle/headliner type on detail screens.
- * - 3px left edge bar encodes state:
- *     ticketed → accent (gold)
- *     watching → kindColor
- *     past/wishlist → rule (subtle)
- * - compact mode: no surface bg, no card padding, just row + bottom border rule
+ * Datebook row (comfortable): a filled `surface` row, radius `md`, with the
+ * date as a kind-tinted tile flush on the left (`kindTint` behind
+ * `kindInk`), then kind + state tags, headliner and venue.
+ *
+ * Compact (Density): no surface fill, a hairline `rule` under each row, and
+ * a 3px left bar that encodes state, since compact drops the state tag:
+ *     ticketed → accent, watching → kindColor, past → rule.
+ *
+ * When the row has a long-press action sheet (`onLongPress`), it also shows
+ * a `MoreButton` ("More actions for <headliner>") that opens the same sheet
+ * — the one icon button Datebook allows on a row. Rows without a sheet
+ * (artist / venue detail) keep the push-navigation chevron instead.
  */
 
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Linking } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import { useFeedback } from '@/lib/feedback';
 import { KindBadge } from './KindBadge';
 import { StateChip } from './StateChip';
 import { RemoteImage } from './design-system/RemoteImage';
+import { MoreButton } from './design-system/MoreButton';
 import { TicketmasterMark } from './BrandIcons';
 import type { Kind, ShowState } from '@/lib/theme';
 
@@ -105,6 +109,15 @@ export function ShowCard({
         ? tokens.kindColor(show.kind)
         : colors.rule;
 
+  const tint = tokens.kindTint(show.kind);
+  const tintInk = tokens.kindInk(show.kind);
+  const fireLongPress = onLongPress
+    ? () => {
+        void hapticImpactMedium();
+        onLongPress();
+      }
+    : undefined;
+
   const showTicketAction =
     Boolean(show.ticketUrl) &&
     (show.state === 'watching' || show.state === 'ticketed');
@@ -113,14 +126,7 @@ export function ShowCard({
     <Pressable
       testID={testID}
       onPress={onPress}
-      onLongPress={
-        onLongPress
-          ? () => {
-              void hapticImpactMedium();
-              onLongPress();
-            }
-          : undefined
-      }
+      onLongPress={fireLongPress}
       delayLongPress={300}
       accessibilityState={selected === undefined ? undefined : { selected }}
       style={({ pressed }) => [
@@ -128,28 +134,32 @@ export function ShowCard({
         compact ? styles.compact : styles.card,
         { backgroundColor: compact ? 'transparent' : colors.surface },
         compact && { borderBottomColor: colors.rule },
-        selected && { backgroundColor: colors.surfaceRaised },
-        pressed && styles.pressed,
+        selected && { backgroundColor: colors.surfaceHover },
+        pressed && !compact && { backgroundColor: colors.surfaceHover },
+        pressed && compact && styles.pressed,
       ]}
     >
-      {/* 3px left edge state bar */}
-      <View style={[styles.stateBar, { backgroundColor: barColor }]} />
+      {/* Compact: 3px left edge state bar (the state tag is dropped). */}
+      {compact ? <View style={[styles.stateBar, { backgroundColor: barColor }]} /> : null}
 
-      {/* Date block — 44pt min width. Compact drops the day-of-week and
-          year lines (year already shows in the timeline section header)
-          and shrinks the day number so the row collapses height-wise. */}
-      <View style={styles.dateBlock}>
-        <Text style={[styles.dateMonth, { color: colors.muted }]}>{show.month}</Text>
-        <Text style={[compact ? styles.dateDayCompact : styles.dateDay, { color: colors.ink }]}>
-          {show.day}
-        </Text>
-        {!compact && (
-          <Text style={[styles.dateDow, { color: colors.faint }]}>{show.dow}</Text>
-        )}
-        {!compact && show.year ? (
-          <Text style={[styles.dateYear, { color: colors.faint }]}>{show.year}</Text>
-        ) : null}
-      </View>
+      {/* Date. Comfortable: a kind-tinted tile flush with the row's left
+          edge (month / day / weekday / year). Compact: plain month + a
+          shrunk day so the row collapses height-wise. */}
+      {compact ? (
+        <View style={styles.dateBlock}>
+          <Text style={[styles.dateMonth, { color: colors.muted }]}>{show.month}</Text>
+          <Text style={[styles.dateDayCompact, { color: colors.ink }]}>{show.day}</Text>
+        </View>
+      ) : (
+        <View style={[styles.dateTile, { backgroundColor: tint }]}>
+          <Text style={[styles.dateMonth, { color: tintInk }]}>{show.month}</Text>
+          <Text style={[styles.dateDay, { color: tintInk }]}>{show.day}</Text>
+          <Text style={[styles.dateDow, { color: tintInk }]}>{show.dow}</Text>
+          {show.year ? (
+            <Text style={[styles.dateDow, { color: tintInk }]}>{show.year}</Text>
+          ) : null}
+        </View>
+      )}
 
       {/* Optional headliner avatar — opt-in via `show.avatarUrl`. When the
           URL is missing the kind-coloured monogram fallback still renders,
@@ -240,21 +250,30 @@ export function ShowCard({
           testID={`show-card-tickets-${show.id}`}
           style={({ pressed }) => [
             styles.ticketAction,
-            { borderColor: colors.rule, backgroundColor: colors.surface },
-            pressed && { opacity: 0.6 },
+            { backgroundColor: colors.surfaceRaised },
+            pressed && { backgroundColor: colors.surfaceHover },
           ]}
         >
           <TicketmasterMark size={16} />
         </Pressable>
       ) : null}
 
-      {/* Chevron — push-navigation affordance, dropped for split-view
-          rows (selection happens in place, nothing is pushed). */}
-      {selected === undefined ? (
+      {/* More: opens the same sheet as long-press. Rows without a sheet
+          keep the chevron — push-navigation affordance, dropped for
+          split-view rows (selection happens in place, nothing is pushed). */}
+      {fireLongPress ? (
+        <MoreButton
+          label={show.headliner}
+          onPress={fireLongPress}
+          style={styles.more}
+        />
+      ) : selected === undefined ? (
         <View style={styles.chevronContainer}>
-          <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
+          <ChevronRight size={16} color={colors.muted} strokeWidth={2} />
         </View>
-      ) : null}
+      ) : (
+        <View style={styles.endGutter} />
+      )}
     </Pressable>
   );
 }
@@ -266,9 +285,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   card: {
-    borderRadius: RADII.lg,
-    paddingVertical: 14,
-    paddingRight: 12,
+    borderRadius: RADII.md,
+    minHeight: 76,
   },
   compact: {
     paddingVertical: 7,
@@ -277,6 +295,14 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  dateTile: {
+    width: 62,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    marginRight: 12,
+    paddingVertical: 8,
   },
   stateBar: {
     width: 3,
@@ -296,13 +322,13 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   dateMonth: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Geist Sans 700',
     fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 11 * 0.05,
   },
   dateDay: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
     fontSize: 22,
     lineHeight: 26,
   },
@@ -312,24 +338,21 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   dateDow: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Geist Sans 600',
     fontSize: 10,
     textTransform: 'uppercase',
-  },
-  dateYear: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 9,
-    letterSpacing: 0.3,
-    marginTop: 1,
   },
   content: {
     flex: 1,
     minWidth: 0,
     gap: 4,
+    justifyContent: 'center',
+    paddingVertical: 12,
   },
   contentCompact: {
     gap: 1,
     justifyContent: 'center',
+    paddingVertical: 0,
   },
   compactHeadlineRow: {
     flexDirection: 'row',
@@ -383,13 +406,21 @@ const styles = StyleSheet.create({
   chevronContainer: {
     justifyContent: 'center',
     paddingLeft: 8,
+    paddingRight: 12,
+  },
+  endGutter: {
+    width: 12,
+  },
+  more: {
+    alignSelf: 'center',
+    marginLeft: 2,
+    marginRight: 2,
   },
   ticketAction: {
     alignSelf: 'center',
     width: 30,
     height: 30,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 8,

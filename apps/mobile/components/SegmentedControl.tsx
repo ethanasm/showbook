@@ -3,14 +3,15 @@
  * mobile segmented-control pattern (Light / Dark / System on Me; Timeline /
  * Month / Stats on Shows in M2; etc.).
  *
- * Visual: rule-colored track with a `surface`-tinted active pill. Active
- * label uses ink + 600; inactive uses muted + 400.
+ * Datebook `.seg`: a `surfaceRaised` pill track (4pt inset) holding 36pt
+ * pill segments, so the whole control is a 44pt touch target. The active
+ * segment is an `ink` pill with `bg` text; inactive labels are `muted`.
  */
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 
 export interface SegmentedControlOption<V extends string> {
@@ -36,7 +37,7 @@ export function SegmentedControl<V extends string>({
   return (
     <View
       testID={testID}
-      style={[styles.track, { backgroundColor: colors.rule }]}
+      style={[styles.track, { backgroundColor: colors.surfaceRaised }]}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -53,16 +54,15 @@ export function SegmentedControl<V extends string>({
             style={[
               styles.segment,
               active && {
-                backgroundColor: colors.surface,
+                backgroundColor: colors.ink,
               },
             ]}
           >
             <Text
               style={{
-                color: active ? colors.ink : colors.muted,
-                fontFamily: 'Geist Sans',
-                fontSize: 13,
-                fontWeight: active ? '600' : '400',
+                color: active ? colors.bg : colors.muted,
+                fontFamily: 'Geist Sans 600',
+                fontSize: TYPE_RAMP.bodySmall.fontSize,
               }}
             >
               {opt.label}
@@ -78,11 +78,13 @@ const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
     borderRadius: RADII.pill,
-    padding: 3,
+    padding: 4,
+    gap: 2,
   },
   segment: {
     flex: 1,
-    paddingVertical: 6,
+    minHeight: 36,
+    paddingHorizontal: 12,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',

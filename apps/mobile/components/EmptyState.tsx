@@ -1,14 +1,17 @@
 /**
  * EmptyState — centered placeholder for empty list/screen states.
  *
- * The icon slot accepts any React node (typically a lucide icon at size 40).
- * Opacity 0.3 wrapper gives the faded look from the design.
+ * Datebook: the icon sits in a filled `surfaceRaised` tile (radius `lg`),
+ * the title is Figtree 800, the subtitle `muted`, and the optional CTA is
+ * the primary (accent) pill `Button`. The icon slot accepts any React node
+ * (typically a lucide icon at size 32-40).
  */
 
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { Button } from './design-system/Button';
 
 export interface EmptyStateProps {
   icon?: React.ReactNode;
@@ -23,7 +26,9 @@ export function EmptyState({ icon, title, subtitle, cta }: EmptyStateProps): Rea
 
   return (
     <View style={styles.container}>
-      {icon && <View style={styles.iconWrapper}>{icon}</View>}
+      {icon && (
+        <View style={[styles.iconWrapper, { backgroundColor: colors.surfaceRaised }]}>{icon}</View>
+      )}
 
       <Text style={[styles.title, { color: colors.ink }]}>{title}</Text>
 
@@ -31,18 +36,7 @@ export function EmptyState({ icon, title, subtitle, cta }: EmptyStateProps): Rea
         <Text style={[styles.subtitle, { color: colors.muted }]}>{subtitle}</Text>
       )}
 
-      {cta && (
-        <Pressable
-          onPress={cta.onPress}
-          style={({ pressed }) => [
-            styles.ctaButton,
-            { backgroundColor: colors.accent },
-            pressed && styles.ctaPressed,
-          ]}
-        >
-          <Text style={[styles.ctaLabel, { color: colors.accentText }]}>{cta.label}</Text>
-        </Pressable>
-      )}
+      {cta && <Button label={cta.label} onPress={cta.onPress} style={styles.cta} />}
     </View>
   );
 }
@@ -54,38 +48,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 48,
     paddingHorizontal: 32,
-    gap: 12,
+    gap: 10,
   },
   iconWrapper: {
-    opacity: 0.3,
-    width: 40,
-    height: 40,
+    width: 68,
+    height: 68,
+    borderRadius: RADII.lg,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 6,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
     textAlign: 'center',
   },
   subtitle: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 14,
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
     textAlign: 'center',
-    maxWidth: 260,
-    lineHeight: 20,
+    maxWidth: 300,
   },
-  ctaButton: {
+  cta: {
+    alignSelf: 'center',
     marginTop: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
-    borderRadius: RADII.pill,
-  },
-  ctaPressed: {
-    opacity: 0.85,
-  },
-  ctaLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 14,
   },
 });

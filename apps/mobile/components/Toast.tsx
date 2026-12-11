@@ -1,17 +1,21 @@
 /**
  * Toast — top-anchored transient notification (4s default, auto-dismiss).
  *
+ * Datebook: a floating surface — radius `lg`, the single `FLOAT_SHADOW`,
+ * and the variant colours from `feedbackVariantColors` (info is the `float`
+ * surface with a 1px `rule` ring).
+ *
  * Renders a stack of toasts read from useFeedback(). Place once in
  * app/_layout.tsx near the top of the tree (inside SafeAreaProvider).
  */
 
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/lib/theme';
 import { useFeedback } from '@/lib/feedback';
 import { feedbackVariantColors } from '@/lib/toast-colors';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
 export function ToastHost(): React.JSX.Element | null {
   const { toasts, dismissToast } = useFeedback();
@@ -36,8 +40,8 @@ export function ToastHost(): React.JSX.Element | null {
         // body text, so it has to use the same foreground. For the
         // success variant that's `accentText` (dark on gold); for
         // error it's white on red; for info it's ink on a neutral
-        // surface — fall back to the brand accent there so the action
-        // still pops.
+        // surface — use the gold text colour there so the action still
+        // pops.
         const actionColor =
           t.kind === 'info' ? tokens.colors.accentStrong : variant.text;
         return (
@@ -58,7 +62,8 @@ export function ToastHost(): React.JSX.Element | null {
               style={{
                 color: variant.text,
                 fontFamily: 'Geist Sans 500',
-                fontSize: 13,
+                fontSize: TYPE_RAMP.bodySmall.fontSize,
+                lineHeight: TYPE_RAMP.bodySmall.lineHeight,
                 flex: 1,
               }}
             >
@@ -70,13 +75,14 @@ export function ToastHost(): React.JSX.Element | null {
                   t.action?.onPress();
                   dismissToast(t.id);
                 }}
-                hitSlop={8}
+                hitSlop={12}
+                accessibilityRole="button"
               >
                 <Text
                   style={{
                     color: actionColor,
                     fontFamily: 'Geist Sans 700',
-                    fontSize: 13,
+                    fontSize: TYPE_RAMP.bodySmall.fontSize,
                     marginLeft: 12,
                   }}
                 >
@@ -101,25 +107,14 @@ const styles = StyleSheet.create({
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 48,
     paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     marginBottom: 8,
     borderRadius: RADII.lg,
     borderWidth: 1,
     // Lift the toast off the page so the user reads it as floating UI
-    // rather than a page element. iOS uses shadow*; Android uses
-    // elevation; react-native-web reads boxShadow if available.
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.18,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 6,
-      },
-      default: {},
-    }),
+    // rather than a page element.
+    ...FLOAT_SHADOW,
   },
 });

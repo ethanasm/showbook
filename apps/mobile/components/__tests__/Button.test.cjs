@@ -55,7 +55,7 @@ describe('Button', () => {
     assert.equal(s.backgroundColor, '#FFD166');
   });
 
-  it('secondary variant uses a hairline border and surface fill', () => {
+  it('secondary variant is a filled pill with no outline', () => {
     const r = render(
       React.createElement(Button, {
         label: 'Cancel',
@@ -64,11 +64,13 @@ describe('Button', () => {
       }),
     );
     const s = styleOf(r.root.findByType('rn-pressable'));
-    assert.ok(s.borderWidth && s.borderWidth > 0);
+    // Datebook: surfaceRaised fill (dark token = #23252D), no border.
+    assert.equal(s.backgroundColor, '#23252D');
+    assert.ok(!s.borderWidth);
     assert.equal(s.borderRadius, 999);
   });
 
-  it('ghost variant is transparent with a ruleStrong border', () => {
+  it('ghost variant is transparent with no outline', () => {
     const r = render(
       React.createElement(Button, {
         label: 'Skip',
@@ -78,7 +80,17 @@ describe('Button', () => {
     );
     const s = styleOf(r.root.findByType('rn-pressable'));
     assert.equal(s.backgroundColor, 'transparent');
-    assert.ok(s.borderWidth && s.borderWidth > 0);
+    assert.ok(!s.borderWidth);
+  });
+
+  it('sm keeps a 44pt touch target through hitSlop', () => {
+    const r = render(
+      React.createElement(Button, { label: 'Edit', onPress: () => {}, size: 'sm' }),
+    );
+    const pressable = r.root.findByType('rn-pressable');
+    const s = styleOf(pressable);
+    assert.equal(s.minHeight, 36);
+    assert.equal(s.minHeight + 2 * pressable.props.hitSlop, 44);
   });
 
   it('loading swaps the label for an ActivityIndicator and locks the press', () => {
