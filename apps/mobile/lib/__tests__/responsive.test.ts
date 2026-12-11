@@ -20,17 +20,26 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  FORM_SHEET_MAX_HEIGHT_FRACTION,
+  FORM_SHEET_REFERENCE_HEIGHT,
+  SHEET_CHROME,
+  fitSheetHeight,
+  FORM_SHEET_WIDTH,
   MEDIUM_MIN_WIDTH,
+  TAB_BAR_MEDIUM_MAX_WIDTH,
   SPLIT_SIDEBAR_MAX_WIDTH,
   SPLIT_SIDEBAR_MIN_WIDTH,
   TABLET_MIN_WIDTH,
   breakpointForWidth,
   contentMaxWidth,
+  formSheetSize,
   gridColumns,
   isLargeScreen,
   nextSize,
+  resolveSnapPoint,
   sheetPresentation,
   splitSidebarWidth,
+  tabBarSideInset,
   useBreakpoint,
   useLayout,
 } from '../responsive';
@@ -154,6 +163,92 @@ describe('sheetPresentation', () => {
     assert.equal(sheetPresentation('phone'), 'bottom');
     assert.equal(sheetPresentation('medium'), 'form');
     assert.equal(sheetPresentation('tablet'), 'form');
+  });
+});
+
+describe('resolveSnapPoint', () => {
+  it('resolves percentages against the given height', () => {
+    assert.equal(resolveSnapPoint('50%', 812), 406);
+    assert.equal(resolveSnapPoint('44.5%', 1000), 445);
+  });
+  it('caps absolute values at the height', () => {
+    assert.equal(resolveSnapPoint(300, 812), 300);
+    assert.equal(resolveSnapPoint(2000, 812), 812);
+  });
+  it('falls back to half the height for an unreadable snap point', () => {
+    assert.equal(resolveSnapPoint('tall', 800), 400);
+  });
+});
+
+describe('formSheetSize', () => {
+  it('is 540 wide; percentages resolve against the 844pt phone reference', () => {
+    assert.equal(FORM_SHEET_WIDTH, 540);
+    assert.equal(FORM_SHEET_MAX_HEIGHT_FRACTION, 0.8);
+    assert.equal(FORM_SHEET_REFERENCE_HEIGHT, 844);
+    // ShowActionSheet's 58% on an 820x1180 iPad: 0.58 * 844, not 0.58 * 1180.
+    assert.deepEqual(formSheetSize(820, 1180, '58%'), { width: 540, height: 490 });
+    assert.deepEqual(formSheetSize(1366, 1024, '44%'), { width: 540, height: 371 });
+  });
+
+  it('uses an absolute snap point as given', () => {
+    assert.deepEqual(formSheetSize(820, 1180, 400), { width: 540, height: 400 });
+  });
+
+  it('caps the height at 80% of a short window', () => {
+    // 80% of 844 = 675pt; capped at 80% of a 500pt window = 400.
+    assert.deepEqual(formSheetSize(1024, 500, '80%'), { width: 540, height: 400 });
+    assert.deepEqual(formSheetSize(1366, 1024, 2000), { width: 540, height: 819 });
+  });
+
+  it('leaves a margin when the window is narrower than the sheet', () => {
+    assert.deepEqual(formSheetSize(560, 800, 300), { width: 528, height: 300 });
+  });
+
+  it('never returns a negative or non-finite size', () => {
+    assert.deepEqual(formSheetSize(0, 0, 300), { width: 0, height: 0 });
+    assert.deepEqual(formSheetSize(Number.NaN, 800, Number.NaN), { width: 0, height: 0 });
+    assert.deepEqual(formSheetSize(820, 1180, -5), { width: 540, height: 0 });
+  });
+});
+
+describe('fitSheetHeight', () => {
+  it('is body + chrome on a form sheet (no blank band under the last row)', () => {
+    assert.deepEqual(SHEET_CHROME, { bottom: 48, form: 40 });
+    // ShowActionSheet, past show: 8pt top padding + 3 rows x 48pt.
+    assert.equal(fitSheetHeight(152, 'form', 1180), 192);
+  });
+
+  it('adds the bottom safe-area inset on a bottom sheet', () => {
+    // Five rows on a watching show with a ticket URL, iPhone with a home indicator.
+    assert.equal(fitSheetHeight(248, 'bottom', 844, 34), 330);
+    assert.equal(fitSheetHeight(248, 'bottom', 667), 296);
+  });
+
+  it('caps at 90% (bottom) / 80% (form) of the window; the body scrolls past that', () => {
+    assert.equal(fitSheetHeight(2000, 'bottom', 667, 0), 600);
+    assert.equal(fitSheetHeight(2000, 'form', 1024), 819);
+  });
+
+  it('rounds up fractional (font-scaled) content and ignores junk input', () => {
+    assert.equal(fitSheetHeight(150.2, 'form', 1180), 191);
+    assert.equal(fitSheetHeight(Number.NaN, 'form', 1180), 40);
+    assert.equal(fitSheetHeight(100, 'bottom', 844, Number.NaN), 148);
+    assert.equal(fitSheetHeight(100, 'bottom', -1), 0);
+  });
+});
+
+describe('tabBarSideInset', () => {
+  it('centres a 560 bar on medium', () => {
+    assert.equal(TAB_BAR_MEDIUM_MAX_WIDTH, 560);
+    assert.equal(tabBarSideInset('medium', 820), 130);
+    assert.equal(tabBarSideInset('medium', 744), 92);
+  });
+
+  it('is zero on phone, tablet and when the window is narrower than the cap', () => {
+    assert.equal(tabBarSideInset('phone', 390), 0);
+    assert.equal(tabBarSideInset('tablet', 1366), 0);
+    assert.equal(tabBarSideInset('medium', 500), 0);
+    assert.equal(tabBarSideInset('medium', Number.NaN), 0);
   });
 });
 

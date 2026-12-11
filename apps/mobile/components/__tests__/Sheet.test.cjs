@@ -12,7 +12,7 @@
 
 require('./_setup-rn-mocks.cjs');
 
-const { describe, it } = require('node:test');
+const { afterEach, beforeEach, describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const React = require('react');
 const TestRenderer = require('react-test-renderer');
@@ -102,5 +102,92 @@ describe('Sheet', () => {
     const kav = r.root.findAllByType('rn-keyboardavoidingview');
     assert.equal(kav.length, 1, 'Sheet must wrap its contents in a KeyboardAvoidingView');
     assert.equal(kav[0].props.behavior, 'padding');
+  });
+
+  it('renders the panel in exactly one view, fitted to contentHeight on a phone', () => {
+    const r = render(
+      React.createElement(
+        Sheet,
+        { open: true, onClose: () => {}, snapPoints: ['44%'], contentHeight: 152 },
+        React.createElement('rn-text', null, 'rows'),
+      ),
+    );
+    const panel = r.root.findAll(
+      (node) => node.type === 'rn-view' && node.props.testID === 'sheet-panel',
+    );
+    assert.equal(panel.length, 1);
+    // 152 body + 48 bottom chrome + 0 safe-area inset (stub); snapPoints ignored.
+    assert.equal(flattenStyle(panel[0].props.style).height, 200);
+  });
+
+  it('allows every orientation, so iPad rotation re-presents the open sheet', () => {
+    const r = render(
+      React.createElement(Sheet, { open: true, onClose: () => {} }, null),
+    );
+    const modal = r.root.findAllByType('rn-modal');
+    assert.equal(modal.length, 1);
+    assert.deepEqual(modal[0].props.supportedOrientations, [
+      'portrait',
+      'portrait-upside-down',
+      'landscape-left',
+      'landscape-right',
+    ]);
+  });
+
+  describe('form presentation at 820x1180 (medium)', () => {
+    const RN = require('react-native');
+    let originalGet;
+    beforeEach(() => {
+      originalGet = RN.Dimensions.get;
+      RN.Dimensions.get = () => ({ width: 820, height: 1180, scale: 2, fontScale: 1 });
+    });
+    afterEach(() => {
+      RN.Dimensions.get = originalGet;
+    });
+
+    function panelOf(r) {
+      const panel = r.root.findAll(
+        (node) => node.type === 'rn-view' && node.props.testID === 'sheet-panel',
+      );
+      assert.equal(panel.length, 1);
+      return flattenStyle(panel[0].props.style);
+    }
+
+    it('is a centred 540-wide card; a percentage resolves against the 844pt phone', () => {
+      const r = render(
+        React.createElement(
+          Sheet,
+          { open: true, onClose: () => {}, snapPoints: ['44%'] },
+          React.createElement('rn-text', null, 'hello'),
+        ),
+      );
+      const style = panelOf(r);
+      assert.equal(style.width, 540);
+      assert.equal(style.height, Math.round(0.44 * 844));
+      // Centred both ways by the root.
+      const kav = flattenStyle(r.root.findAllByType('rn-keyboardavoidingview')[0].props.style);
+      assert.equal(kav.justifyContent, 'center');
+      assert.equal(kav.alignItems, 'center');
+      // No drag handle on a form sheet: the only 40x5 view would be the handle.
+      const handles = r.root.findAll((node) => {
+        if (node.type !== 'rn-view') return false;
+        const st = flattenStyle(node.props.style);
+        return st.width === 40 && st.height === 5;
+      });
+      assert.equal(handles.length, 0);
+    });
+
+    it('fits contentHeight exactly: body + 40pt form chrome, no blank band', () => {
+      const r = render(
+        React.createElement(
+          Sheet,
+          { open: true, onClose: () => {}, contentHeight: 152 },
+          React.createElement('rn-text', null, 'rows'),
+        ),
+      );
+      const style = panelOf(r);
+      assert.equal(style.width, 540);
+      assert.equal(style.height, 192);
+    });
   });
 });

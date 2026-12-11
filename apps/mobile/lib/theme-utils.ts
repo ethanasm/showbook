@@ -121,6 +121,20 @@ export function kindInk(kind: Kind | string, mode: ThemeMode): string {
 /** Spacing scale (4pt grid) */
 export const SPACING = [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const;
 
+/**
+ * The one Datebook shadow, for floating surfaces only (sheets, toasts,
+ * popovers): `0 8px 24px rgba(20,21,26,.14)`, paired by callers with a 1px
+ * `rule` ring. The colour is the light-theme ink in both themes so the
+ * shadow stays dark on a dark page.
+ */
+export const FLOAT_SHADOW = {
+  shadowColor: '#14151A',
+  shadowOffset: { width: 0, height: 8 },
+  shadowOpacity: 0.14,
+  shadowRadius: 24,
+  elevation: 12,
+} as const;
+
 /** Border radii */
 export const RADII = { none: 0, xs: 10, sm: 14, md: 18, lg: 24, xl: 28, pill: 999 } as const;
 
