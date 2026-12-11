@@ -1,15 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Eye, Music, Plus, X, ArrowRight, Mail, Check, Circle } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Compass, ListMusic, Music, Plus } from "lucide-react";
 import { useDismissableFlag } from "@/lib/dismissable-flag";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
-import "@/components/design-system/design-system.css";
+import "./home.css";
 
 const STORAGE_KEY = "showbook:get-started-dismissed";
-const SANS = "var(--font-geist-sans), sans-serif";
 
 export function useGetStartedDismissed() {
   return useDismissableFlag(STORAGE_KEY);
@@ -31,17 +30,22 @@ export interface GetStartedStep {
 
 interface Door {
   id: string;
-  icon: React.ReactNode;
+  icon: ReactNode;
   title: string;
-  // Shorter label used in the card variant on mobile, where the
-  // 2-column grid can't fit the full "Import from …" sentence.
-  shortTitle: string;
   subtitle: string;
   primary?: boolean;
   href?: string;
   onClick?: () => void;
 }
 
+/**
+ * The Get started surfaces on Home (mockup C-Welcome).
+ *
+ * - `expanded`: the whole page for a user with no shows. Three primary
+ *   doors (imports and Spotify), then two secondary ones.
+ * - `card`: the checklist above the dashboard once a show exists, until
+ *   every step is done or it is dismissed.
+ */
 export function GetStartedHub({
   variant,
   onDismiss,
@@ -54,264 +58,170 @@ export function GetStartedHub({
 }) {
   const [spotifyOpen, setSpotifyOpen] = useState(false);
 
-  const doors: Door[] = [
-    {
-      id: "gmail",
-      icon: <Image src="/google-g.svg" alt="" width={16} height={16} />,
-      title: "Import from Gmail",
-      shortTitle: "Gmail",
-      subtitle: "Backfill past shows from your ticket receipts.",
-      primary: true,
-      href: "/shows?view=past&import=gmail",
-    },
-    {
-      id: "setlistfm",
-      icon: <Mail size={16} color="var(--accent-strong)" />,
-      title: "Import from setlist.fm",
-      shortTitle: "setlist.fm",
-      subtitle: "Pull every concert you've marked attended (with setlists).",
-      primary: true,
-      href: "/shows?view=past&import=setlistfm",
-    },
-    {
-      id: "spotify",
-      icon: <Music size={16} color="var(--accent-strong)" />,
-      title: "Follow your Spotify artists",
-      shortTitle: "Spotify",
-      subtitle: "Seeds Discover with their announcements — it won't add shows.",
-      primary: true,
-      onClick: () => setSpotifyOpen(true),
-    },
-    {
-      id: "discover",
-      icon: <Eye size={16} color="var(--accent-strong)" />,
-      title: "Find shows in Discover",
-      shortTitle: "Discover",
-      subtitle: "See announcements from venues and artists you follow.",
-      href: "/discover",
-    },
-    {
-      id: "add",
-      icon: <Plus size={16} color="var(--ink)" />,
-      title: "Add a show manually",
-      shortTitle: "Add manually",
-      subtitle: "Log one you remember, or one you just bought tickets to.",
-      href: "/add",
-    },
-  ];
-
   if (variant === "card") {
     const checklist = steps ?? [];
     const doneCount = checklist.filter((s) => s.done).length;
     return (
-      <div className="get-started-card" data-testid="get-started-card">
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss get started"
-          className="get-started-card__dismiss"
-        >
-          <X size={14} />
-        </button>
-        <div className="get-started-card__copy">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "baseline",
-              gap: 10,
-              marginBottom: 4,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: SANS,
-                fontSize: 11.5,
-                color: "var(--faint)",
-              }}
-            >
-              Get started
-            </div>
+      <section
+        className="hm-checklist"
+        data-testid="get-started-card"
+        aria-labelledby="get-started-card-title"
+      >
+        <div className="hm-checklist__head">
+          <h2 id="get-started-card-title" className="hm-checklist__title">
+            Get started
             {checklist.length > 0 && (
-              <div
+              <span
+                className="hm-checklist__progress"
                 data-testid="get-started-progress"
-                style={{
-                  fontFamily: SANS,
-                  fontSize: 11.5,
-                  color: "var(--accent-strong)",
-                  fontFeatureSettings: '"tnum"',
-                }}
               >
                 {doneCount} of {checklist.length}
-              </div>
+              </span>
             )}
-          </div>
-          <div
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              color: "var(--muted)",
-              lineHeight: 1.5,
-            }}
+          </h2>
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss get started"
+            className="hm-checklist__dismiss"
           >
-            A couple of steps and Showbook starts working for you.
-          </div>
+            Dismiss
+          </button>
         </div>
-        <div className="get-started-card__steps">
+        <p className="hm-checklist__copy">
+          A couple of steps and Showbook starts working for you.
+        </p>
+        <div className="hm-checklist__steps">
           {checklist.map((s) =>
             s.done ? (
               <span
                 key={s.id}
                 data-testid={`get-started-step-${s.id}`}
-                className="get-started-card__step get-started-card__step--done"
+                className="hm-step hm-step--done"
               >
-                <Check size={13} color="var(--accent-strong)" strokeWidth={2.4} />
-                <span className="get-started-card__step-label">{s.label}</span>
+                <span className="hm-step__mark" aria-hidden="true">
+                  <Check size={14} strokeWidth={3} />
+                </span>
+                <span className="hm-step__label">
+                  {s.label}
+                  <span className="sr-only"> (done)</span>
+                </span>
               </span>
             ) : (
               <Link
                 key={s.id}
                 href={s.href}
                 data-testid={`get-started-step-${s.id}`}
-                className="get-started-card__step"
+                className="hm-step"
               >
-                <Circle size={11} color="var(--faint)" strokeWidth={2} />
-                <span className="get-started-card__step-label">{s.label}</span>
-                <ArrowRight size={11} color="var(--accent-strong)" />
+                <span className="hm-step__mark" aria-hidden="true" />
+                <span className="hm-step__label">{s.label}</span>
+                <ChevronRight
+                  size={18}
+                  className="hm-step__arrow"
+                  aria-hidden="true"
+                />
               </Link>
             ),
           )}
         </div>
-      </div>
+      </section>
     );
   }
 
-  // Expanded variant — full empty-state hub. On mobile we leave the layout
-  // top-aligned with extra bottom padding so the bottom row of doors clears
-  // the fixed bottom nav; on desktop we still vertically center the hub.
-  return (
-    <div className="get-started-hub" data-testid="get-started-hub">
-      <div className="get-started-hub__inner">
-        <div style={{ textAlign: "center", display: "flex", flexDirection: "column", gap: 10 }}>
-          <div
-            style={{
-              fontFamily: SANS,
-              fontSize: 11.5,
-              color: "var(--faint)",
-            }}
-          >
-            Get started
-          </div>
-          <h1
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 28,
-              fontWeight: 600,
-              color: "var(--ink)",
-              letterSpacing: -0.4,
-              margin: 0,
-            }}
-          >
-            Build your <span className="gradient-emphasis">showbook</span>
-          </h1>
-          <p
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              color: "var(--muted)",
-              margin: 0,
-              lineHeight: 1.6,
-            }}
-          >
-            Pick a door. You can always come back to add more later.
-          </p>
-        </div>
+  const doors: Door[] = [
+    {
+      id: "gmail",
+      icon: <Image src="/google-g.svg" alt="" width={22} height={22} />,
+      title: "Import from Gmail",
+      subtitle: "Backfill past shows from your ticket receipts.",
+      primary: true,
+      href: "/shows?view=past&import=gmail",
+    },
+    {
+      id: "setlistfm",
+      icon: <ListMusic size={24} aria-hidden="true" />,
+      title: "Import from setlist.fm",
+      subtitle: "Pull every concert you've marked attended, with setlists.",
+      primary: true,
+      href: "/shows?view=past&import=setlistfm",
+    },
+    {
+      id: "spotify",
+      icon: <Music size={24} aria-hidden="true" />,
+      title: "Follow your Spotify artists",
+      subtitle: "Seeds Discover with their announcements. It won't add shows.",
+      primary: true,
+      onClick: () => setSpotifyOpen(true),
+    },
+    {
+      id: "discover",
+      icon: <Compass size={22} aria-hidden="true" />,
+      title: "Find shows in Discover",
+      subtitle: "See announcements from venues and artists you follow.",
+      href: "/discover",
+    },
+    {
+      id: "add",
+      icon: <Plus size={22} aria-hidden="true" />,
+      title: "Add a show manually",
+      subtitle: "Log one you remember, or one you just bought tickets to.",
+      href: "/add",
+    },
+  ];
 
-        <div className="get-started-hub__doors">
-          {doors.map((d) => {
-            const cardContent = (
-              <div
-                style={{
-                  padding: "16px 16px",
-                  background: d.primary ? "var(--surface)" : "transparent",
-                  border: d.primary
-                    ? "1px solid var(--ink)"
-                    : "1px solid var(--rule)",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                  height: "100%",
-                  textAlign: "left",
-                  transition: "background 0.12s",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--surface2, var(--surface))";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = d.primary
-                    ? "var(--surface)"
-                    : "transparent";
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {d.icon}
-                  <span
-                    style={{
-                      fontFamily: SANS,
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      color: "var(--ink)",
-                    }}
-                  >
-                    {d.title}
-                  </span>
-                  <span style={{ flex: 1 }} />
-                  <ArrowRight size={12} color="var(--faint)" />
-                </div>
-                <div
-                  style={{
-                    fontFamily: SANS,
-                    fontSize: 11.5,
-                    color: "var(--muted)",
-                    lineHeight: 1.5,
-                  }}
-                >
-                  {d.subtitle}
-                </div>
-              </div>
-            );
-            if (d.href) {
-              return (
-                <Link
-                  key={d.id}
-                  href={d.href}
-                  data-testid={`get-started-door-${d.id}`}
-                  style={{ textDecoration: "none" }}
-                >
-                  {cardContent}
-                </Link>
-              );
-            }
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={d.onClick}
-                data-testid={`get-started-door-${d.id}`}
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  textAlign: "left",
-                  cursor: "pointer",
-                }}
-              >
-                {cardContent}
-              </button>
-            );
-          })}
-        </div>
+  const renderDoor = (d: Door) => {
+    const cls = `hm-door${d.primary ? "" : " hm-door--row"}`;
+    const content = (
+      <>
+        <span className="hm-door__icon">{d.icon}</span>
+        <span className="hm-door__text">
+          <span className="hm-door__title">{d.title}</span>
+          <span className="hm-door__sub">{d.subtitle}</span>
+        </span>
+        <ArrowRight size={20} className="hm-door__arrow" aria-hidden="true" />
+      </>
+    );
+    if (d.href) {
+      return (
+        <Link
+          key={d.id}
+          href={d.href}
+          data-testid={`get-started-door-${d.id}`}
+          className={cls}
+        >
+          {content}
+        </Link>
+      );
+    }
+    return (
+      <button
+        key={d.id}
+        type="button"
+        onClick={d.onClick}
+        data-testid={`get-started-door-${d.id}`}
+        className={cls}
+        aria-haspopup="dialog"
+      >
+        {content}
+      </button>
+    );
+  };
+
+  return (
+    <div className="hm-page hm-hub" data-testid="get-started-hub">
+      <header>
+        <p className="hm-hub__eyebrow">Get started</p>
+        <h1 className="hm-title hm-hub__title">Build your showbook</h1>
+        <p className="hm-hub__lede">
+          Pick a door. You can always come back to add more later.
+        </p>
+      </header>
+      <div className="hm-doors hm-doors--primary">
+        {doors.filter((d) => d.primary).map(renderDoor)}
+      </div>
+      <div className="hm-doors hm-doors--secondary">
+        {doors.filter((d) => !d.primary).map(renderDoor)}
       </div>
       {spotifyOpen && (
         <SpotifyImportModal

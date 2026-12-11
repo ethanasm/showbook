@@ -107,6 +107,22 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.ok(getByTestId('context-menu'));
   });
 
+  it('a contextmenu event without coordinates still gets finite offsets', () => {
+    const { getByTestId, container } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <div>row</div>
+      </RowMenu>,
+    );
+    act(() => {
+      container.firstElementChild!.dispatchEvent(
+        new window.Event('contextmenu', { bubbles: true, cancelable: true }),
+      );
+    });
+    const menu = getByTestId('context-menu');
+    assert.match(menu.style.left, /^\d+(\.\d+)?px$/);
+    assert.match(menu.style.top, /^\d+(\.\d+)?px$/);
+  });
+
   it('the keyboard context-menu key opens it', () => {
     const { getAllByRole, container } = render(
       <RowMenu label="Phoebe" items={items([])}>

@@ -119,10 +119,23 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     else setSheet(true);
   }
 
+  /** Opens at the row itself, for events that carry no pointer position. */
+  function openAtRow() {
+    const r = rootRef.current?.getBoundingClientRect();
+    openAt((r?.left ?? 0) + 24, (r?.top ?? 0) + (r?.height ?? 0) / 2);
+  }
+
   function onContextMenu(e: MouseEvent<HTMLDivElement>) {
     if (menuRef.current?.contains(e.target as Node)) return;
     e.preventDefault();
-    openAt(e.clientX, e.clientY);
+    // A synthetic `contextmenu` (a plain Event) has no clientX/clientY;
+    // NaN offsets would drop the fixed menu at its in-flow spot, which
+    // can be off-screen.
+    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+      openAt(e.clientX, e.clientY);
+    } else {
+      openAtRow();
+    }
   }
 
   function onRootKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -136,8 +149,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     if (menuRef.current?.contains(e.target as Node)) return;
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
-      const r = rootRef.current?.getBoundingClientRect();
-      openAt((r?.left ?? 0) + 24, (r?.top ?? 0) + (r?.height ?? 0) / 2);
+      openAtRow();
     }
   }
 

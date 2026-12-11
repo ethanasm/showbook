@@ -93,9 +93,9 @@ test.describe('Home page — seeded shows', () => {
     const expectedId = await hero.getAttribute('data-show-id');
     expect(expectedId).toMatch(/^[0-9a-f-]+$/);
 
-    // Click on a region that is NOT an artist / venue link — the date column
-    // on the right is plain text so it's a safe click target.
-    await hero.locator('.hero-card__date').click();
+    // Click the ticket stub (the countdown) — it is the show's own link, not
+    // an artist / venue link.
+    await hero.getByTestId('next-up-stub').click();
     await page.waitForURL(new RegExp(`/shows/${expectedId}`), { timeout: 8000 });
   });
 
@@ -146,4 +146,117 @@ test.describe('Home page — seeded shows', () => {
     // Spent column should not be present
     await expect(stats.getByText('spent', { exact: true })).toHaveCount(0);
   });
+});
+
+// ── Datebook Home: every control reachable at each width class ─────────
+// One assertion per control from the screen's checklist, at a compact,
+// medium and wide viewport. Runs once (desktop project) since it sets its
+// own viewport sizes.
+const REACH_WIDTHS = [390, 820, 1366] as const;
+
+async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test.describe('Home — controls reachable at every width (mouse)', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-dark', 'sets its own viewports');
+    await loginSeeded(page);
+  });
+
+  for (const width of REACH_WIDTHS) {
+    test(`dashboard controls at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const main = page.getByRole('main');
+      await expect(main.getByTestId('home-wordmark')).toBeVisible({ timeout: 10000 });
+      await expect(main.getByTestId('home-stats')).toBeVisible();
+
+      const hero = main.getByTestId('hero-card');
+      await expect(hero).toBeVisible();
+      await expect(hero.getByText('Next up')).toBeVisible();
+      await expect(hero.locator('a[href^="/artists/"]').first()).toBeVisible();
+      await expect(hero.locator('a[href^="/venues/"]').first()).toBeVisible();
+      await expect(hero.getByTestId('next-up-stub')).toBeVisible();
+
+      await expect(main.getByRole('link', { name: /^See all \d+ upcoming$/ })).toBeVisible();
+      const mini = main.getByTestId('upcoming-mini-card');
+      if ((await mini.count()) > 0) {
+        await mini.first().scrollIntoViewIfNeeded();
+        await expect(mini.first()).toBeVisible();
+        await expect(mini.first().locator('a[href^="/shows/"]')).toHaveCount(1);
+        await expect(mini.first().locator('a[href^="/venues/"]')).toBeVisible();
+      }
+
+      const openInShows = main.getByRole('link', { name: 'Open in Shows' });
+      await openInShows.scrollIntoViewIfNeeded();
+      await expect(openInShows).toHaveAttribute('href', '/shows?view=past');
+
+      const row = main.getByTestId('recent-row').first();
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeVisible();
+      await expect(row.locator('a[href^="/shows/"]')).toHaveCount(1);
+      await expect(row.locator('a[href^="/venues/"]')).toBeVisible();
+      // Secondary actions are a hover popover with a mouse.
+      await row.hover();
+      const menu = page.getByRole('menu').first();
+      await expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+
+      await noHorizontalOverflow(page);
+    });
+  }
+});
+
+test.describe('Home — row actions on touch', () => {
+  test.use({ hasTouch: true, isMobile: false });
+
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-dark', 'sets its own viewports');
+    await loginSeeded(page);
+  });
+
+  for (const width of [390, 1366] as const) {
+    test(`recent row More button opens a sheet at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const row = page.getByRole('main').getByTestId('recent-row').first();
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeVisible({ timeout: 10000 });
+      const more = page.getByRole('button', { name: /^More actions for / }).first();
+      await expect(more).toBeVisible();
+      const box = await more.boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      await more.tap();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+      await expect(sheet.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    });
+  }
+});
+
+test.describe('Home — Get started hub at every width', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-dark', 'sets its own viewports');
+    await loginEmpty(page);
+  });
+
+  for (const width of REACH_WIDTHS) {
+    test(`all five doors reachable at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const hub = page.getByRole('main').getByTestId('get-started-hub');
+      await expect(hub).toBeVisible({ timeout: 10000 });
+      await expect(hub.getByRole('heading', { level: 1, name: 'Build your showbook' })).toBeVisible();
+      for (const id of ['gmail', 'setlistfm', 'spotify', 'discover', 'add']) {
+        const door = hub.getByTestId(`get-started-door-${id}`);
+        await door.scrollIntoViewIfNeeded();
+        await expect(door).toBeVisible();
+        const box = await door.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+      await noHorizontalOverflow(page);
+    });
+  }
 });
