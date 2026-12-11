@@ -170,7 +170,8 @@ describe('FollowPill', () => {
     const pill = getByTestId('pill');
     // The label is the state, so there is no aria-pressed to contradict it.
     assert.equal(pill.hasAttribute('aria-pressed'), false);
-    assert.match(pill.textContent ?? '', /^Follow Radiohead$/);
+    assert.equal(pill.textContent, 'Follow');
+    assert.equal(pill.getAttribute('aria-label'), 'Follow Radiohead');
     fireEvent.click(pill);
     assert.equal(toggles, 1);
     assert.equal(bubbled, 0);
@@ -180,7 +181,8 @@ describe('FollowPill', () => {
         <FollowPill name="Radiohead" isFollowed pending onToggle={() => {}} testId="pill" />
       </div>,
     );
-    assert.match(getByTestId('pill').textContent ?? '', /Following/);
+    assert.equal(getByTestId('pill').textContent, 'Following');
+    assert.equal(getByTestId('pill').getAttribute('aria-label'), 'Following Radiohead');
     assert.equal((getByTestId('pill') as HTMLButtonElement).disabled, true);
   });
 });

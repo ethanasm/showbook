@@ -16,8 +16,8 @@ test.describe('/artists — inline follow toggle', () => {
     const toggle = page.locator('[data-testid^="artist-follow-toggle-"]').first();
     await expect(toggle).toBeVisible();
 
-    // The visible label is the state: "Follow" or "Following" (then the
-    // visually hidden artist name).
+    // The visible label is the state: "Follow" or "Following". The
+    // accessible name adds the artist ("Follow Radiohead").
     const startingLabel = (await toggle.textContent())?.startsWith('Following')
       ? 'Following'
       : 'Follow';

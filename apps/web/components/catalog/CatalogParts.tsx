@@ -223,6 +223,9 @@ export function FollowPill({
     <button
       type="button"
       className="cat-follow"
+      // Starts with the visible label (label-in-name), then says whom. Not a
+      // visually hidden span: its text would run past the row's right edge.
+      aria-label={`${isFollowed ? "Following" : "Follow"} ${name}`}
       data-testid={testId}
       disabled={pending}
       onClick={(e) => {
@@ -233,7 +236,6 @@ export function FollowPill({
     >
       {isFollowed ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
       {isFollowed ? "Following" : "Follow"}
-      <span className="cat-sr"> {name}</span>
     </button>
   );
 }

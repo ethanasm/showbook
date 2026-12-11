@@ -114,16 +114,35 @@ export default function ArtistsView() {
       invalidateSidebarCounts();
     },
   });
+  // Follow and unfollow flip the row at once (the request can take a few
+  // seconds), roll back on error, then refetch.
+  async function setFollowedInList(performerId: string, isFollowed: boolean) {
+    await utils.performers.list.cancel();
+    const prev = utils.performers.list.getData();
+    utils.performers.list.setData(undefined, (old) =>
+      old?.map((a) => (a.id === performerId ? { ...a, isFollowed } : a)),
+    );
+    return { prev };
+  }
   const followMutation = trpc.performers.follow.useMutation({
     meta: { successToast: "Following artist" },
-    onSuccess: () => utils.performers.invalidate(),
+    onMutate: ({ performerId }) => setFollowedInList(performerId, true),
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) utils.performers.list.setData(undefined, ctx.prev);
+    },
+    onSettled: () => utils.performers.invalidate(),
   });
   const unfollowMutation = trpc.performers.unfollow.useMutation({
     meta: { successToast: "Unfollowed artist" },
-    onSuccess: () => utils.performers.invalidate(),
+    onMutate: ({ performerId }) => setFollowedInList(performerId, false),
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) utils.performers.list.setData(undefined, ctx.prev);
+    },
+    onSettled: () => utils.performers.invalidate(),
   });
-  // The row only flips once the list refetches, so a second click while a
-  // follow is in flight would send it again.
+  // A second click while a follow is in flight would send the opposite
+  // request before the first lands: the pill is disabled until then, and
+  // the menu item is ignored.
   const followBusyId = followMutation.isPending
     ? followMutation.variables?.performerId
     : unfollowMutation.isPending
@@ -389,6 +408,7 @@ export default function ArtistsView() {
                         name={artist.name}
                         isFollowed={artist.isFollowed}
                         testId={`artist-follow-toggle-${artist.id}`}
+                        pending={followBusyId === artist.id}
                         onToggle={() => toggleFollow(artist.id, artist.isFollowed)}
                       />
                     </div>
