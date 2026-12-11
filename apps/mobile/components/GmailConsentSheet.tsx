@@ -64,7 +64,7 @@ export function GmailConsentSheet({
           }}
           accessibilityRole="link"
         >
-          <Text style={[styles.link, { color: colors.accent, fontFamily: 'Geist Mono' }]}>
+          <Text style={[styles.link, { color: colors.accentStrong, fontFamily: 'Geist Mono' }]}>
             VIEW PRIVACY POLICY →
           </Text>
         </Pressable>

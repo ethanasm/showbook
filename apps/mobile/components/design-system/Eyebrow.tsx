@@ -23,7 +23,7 @@ export function Eyebrow({ children, style, color }: EyebrowProps): React.JSX.Ele
           fontSize: 11,
           letterSpacing: 2.4,
           textTransform: 'uppercase',
-          color: color ?? tokens.colors.accent,
+          color: color ?? tokens.colors.accentStrong,
         },
         style,
       ]}

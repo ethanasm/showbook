@@ -257,6 +257,21 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.ok(!queryByRole("menu"));
   });
 
+  it('a disabled item is shown but cannot be chosen', () => {
+    const calls: string[] = [];
+    const { getByText, queryByRole, container } = render(
+      <RowMenu label="Phoebe" items={[{ label: 'Mark attended', disabled: true, onSelect: () => calls.push('x') }]}>
+        <div>row</div>
+      </RowMenu>,
+    );
+    fireEvent.mouseEnter(container.firstElementChild!);
+    const item = getByText('Mark attended').closest('button')!;
+    assert.equal(item.disabled, true);
+    fireEvent.click(item);
+    assert.deepEqual(calls, []);
+    assert.ok(queryByRole('menu'));
+  });
+
   it('clicks inside the menu do not reach the row', () => {
     let rowClicks = 0;
     const { getByText, container } = render(
@@ -330,6 +345,45 @@ describe('RowMenu dismissal and focus (mouse)', () => {
     const rule = /\.dbk-pop__item:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     assert.match(rule, /outline:\s*2px solid var\(--ink\)/);
     assert.doesNotMatch(rule, /outline:\s*none/);
+  });
+
+  it('a mouse click that focuses the row does not open it; keyboard focus does', () => {
+    const { queryByRole, getByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <button type="button">row</button>
+      </RowMenu>,
+    );
+    const row = getByRole('button', { name: 'row' });
+    // A mouse click focuses without :focus-visible.
+    Object.defineProperty(row, 'matches', {
+      configurable: true,
+      value: (sel: string) => (sel === ':focus-visible' ? false : Element.prototype.matches.call(row, sel)),
+    });
+    act(() => row.focus());
+    assert.ok(!queryByRole('menu'));
+    act(() => row.blur());
+    delete (row as Partial<HTMLElement>).matches;
+    act(() => row.focus());
+    assert.ok(queryByRole('menu'));
+  });
+
+  it('keeps the hover popover inside the row box, off the rows around it (CSS)', () => {
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    const rule = /\.dbk-pop--hover\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    assert.match(rule, /top:\s*50%/);
+    assert.match(rule, /translate:\s*0 -50%/);
+    assert.match(rule, /flex-direction:\s*row/);
+    assert.doesNotMatch(rule, /top:\s*calc\(100%/);
+    const item = /\.dbk-pop--hover \.dbk-pop__item\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    // 36px items plus 2px padding fit the 44px minimum row.
+    assert.match(item, /min-height:\s*36px/);
+  });
+
+  it('keeps the intent delay under reduced motion (CSS)', () => {
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.dbk-pop--hover\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    assert.match(reduced, /animation-duration:\s*1ms/);
+    assert.doesNotMatch(reduced, /animation:\s*none/);
   });
 });
 

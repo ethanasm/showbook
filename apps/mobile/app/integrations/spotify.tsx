@@ -212,7 +212,7 @@ export default function SpotifyIntegrationScreen(): React.JSX.Element {
               { backgroundColor: colors.surface, borderColor: colors.rule },
             ]}
           >
-            <Music size={20} color={colors.accent} />
+            <Music size={20} color={colors.accentStrong} />
             <Text style={[styles.title, { color: colors.ink }]}>
               Connected to{' '}
               {connection.displayName ?? connection.spotifyUserId ?? 'Spotify'}
@@ -228,7 +228,7 @@ export default function SpotifyIntegrationScreen(): React.JSX.Element {
             </Text>
             <ExternalSourceDisclaimer source="spotify" />
             {importFlow.importedCount !== null ? (
-              <Text style={[styles.body3, { color: colors.accent }]}>
+              <Text style={[styles.body3, { color: colors.accentStrong }]}>
                 Imported {importFlow.importedCount} artist
                 {importFlow.importedCount === 1 ? '' : 's'}.
               </Text>

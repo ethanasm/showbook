@@ -27,6 +27,7 @@ point `showbook.md`.
 | [`infrastructure.md`](infrastructure.md) | Stack (TypeScript/Nx), service architecture, costs, offline strategy, Drizzle migration path |
 | [`operations.md`](operations.md) | Operator runbook — self-hosted runner / CD, prod DB query endpoint, E2E DB isolation, dev/prod port layout |
 | [`VERIFICATION.md`](./VERIFICATION.md) | Playwright testing strategy, screenshot conventions, data integrity checks, visual checklist |
+| [`design-system.md`](design-system.md) | Datebook visual system: colour, type and radius tokens, web width classes, iPad size classes, per-screen responsive rules, screen inventory |
 
 ### Mobile
 

@@ -56,7 +56,7 @@ export function SetlistRow({
       <Text
         style={[
           styles.trackNumber,
-          { color: isEncore ? colors.accent : colors.faint },
+          { color: isEncore ? colors.accentStrong : colors.faint },
           isEncore && styles.trackNumberEncore,
         ]}
       >

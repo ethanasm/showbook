@@ -448,7 +448,7 @@ function AdminActionSheet({
                     { backgroundColor: colors.accentFaded },
                   ]}
                 >
-                  <SheetIcon size={18} color={colors.accent} strokeWidth={2} />
+                  <SheetIcon size={18} color={colors.accentStrong} strokeWidth={2} />
                 </View>
               ) : null}
               <Text style={[sheetStyles.title, { color: colors.ink }]}>

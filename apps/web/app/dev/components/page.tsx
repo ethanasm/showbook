@@ -306,7 +306,7 @@ function DevContent() {
         color: "var(--ink)",
       }}
     >
-      <TopBar active="home" />
+      <TopBar active="home" userName="Sample User" userInitials="SU" />
       <main style={{ flex: 1, padding: 40, maxWidth: 1400 }}>
         <h1 style={{ fontSize: "var(--fs-page)", fontWeight: 800, marginBottom: 8 }}>
           Design System Preview
@@ -324,7 +324,7 @@ function DevContent() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))",
             gap: 24,
           }}
         >

@@ -296,9 +296,9 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             accessibilityLabel="Save"
           >
             {saving ? (
-              <ActivityIndicator size="small" color={colors.accent} />
+              <ActivityIndicator size="small" color={colors.accentStrong} />
             ) : (
-              <Save size={20} color={colors.accent} strokeWidth={2.2} />
+              <Save size={20} color={colors.accentStrong} strokeWidth={2.2} />
             )}
           </Pressable>
         }
@@ -356,7 +356,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             accessibilityRole="button"
             accessibilityLabel="Borrow setlist"
           >
-            <Text style={[styles.borrowAction, { color: colors.accent }]}>
+            <Text style={[styles.borrowAction, { color: colors.accentStrong }]}>
               Borrow
             </Text>
           </Pressable>
@@ -388,7 +388,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
               >
                 {showEncoreDivider ? (
                   <SectionLabel
-                    icon={<Sparkles size={12} color={colors.accent} strokeWidth={2} />}
+                    icon={<Sparkles size={12} color={colors.accentStrong} strokeWidth={2} />}
                     label="Encore"
                     accent
                   />
@@ -429,8 +429,8 @@ export default function SetlistComposerScreen(): React.JSX.Element {
                 accessibilityRole="button"
                 accessibilityLabel="Add encore track"
               >
-                <Sparkles size={14} color={colors.accent} strokeWidth={2} />
-                <Text style={[styles.addBtnText, { color: colors.accent }]}>
+                <Sparkles size={14} color={colors.accentStrong} strokeWidth={2} />
+                <Text style={[styles.addBtnText, { color: colors.accentStrong }]}>
                   Add encore track
                 </Text>
               </Pressable>
@@ -458,7 +458,7 @@ function SectionLabel({
       <Text
         style={[
           styles.sectionLabelText,
-          { color: accent ? tokens.colors.accent : tokens.colors.faint },
+          { color: accent ? tokens.colors.accentStrong : tokens.colors.faint },
         ]}
       >
         {label.toUpperCase()}

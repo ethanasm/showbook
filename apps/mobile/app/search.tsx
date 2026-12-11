@@ -692,9 +692,9 @@ function FollowPill({
     );
   }
   return (
-    <View style={[styles.followPill, { borderColor: colors.accent }]}>
-      <Plus size={12} color={colors.accent} strokeWidth={2.5} />
-      <Text style={[styles.followPillLabel, { color: colors.accent }]}>Follow</Text>
+    <View style={[styles.followPill, { borderColor: colors.accentStrong }]}>
+      <Plus size={12} color={colors.accentStrong} strokeWidth={2.5} />
+      <Text style={[styles.followPillLabel, { color: colors.accentStrong }]}>Follow</Text>
     </View>
   );
 }
@@ -720,7 +720,7 @@ function HighlightedText({
   return (
     <Text style={style} numberOfLines={1} ellipsizeMode="tail">
       {match.before}
-      <Text style={{ color: tokens.colors.accent, fontWeight: '700' }}>{match.match}</Text>
+      <Text style={{ color: tokens.colors.accentStrong, fontWeight: '700' }}>{match.match}</Text>
       {match.after}
     </Text>
   );

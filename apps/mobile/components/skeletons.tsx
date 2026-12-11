@@ -12,8 +12,9 @@ import { Skeleton } from './Skeleton';
 import { useTheme } from '@/lib/theme';
 
 /**
- * ShowCardSkeleton — matches the dimensions of `<ShowCard>`.
- * Date block (44pt) + content column (kind chip + headliner + venue).
+ * ShowCardSkeleton — matches the dimensions of the Datebook `<ShowCard>`:
+ * a filled `surface` row (radius `md`) with the 62pt date tile flush left
+ * (`surfaceRaised` while loading), then tags, headliner and venue.
  */
 export function ShowCardSkeleton(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -23,20 +24,17 @@ export function ShowCardSkeleton(): React.JSX.Element {
         styles.showCard,
         {
           backgroundColor: tokens.colors.surface,
-          borderRadius: tokens.radii.lg,
-          borderLeftColor: tokens.colors.rule,
+          borderRadius: tokens.radii.md,
         },
       ]}
     >
-      <View style={styles.dateBlock}>
-        <Skeleton width={32} height={11} />
+      <View style={[styles.dateBlock, { backgroundColor: tokens.colors.surfaceRaised }]}>
+        <Skeleton width={28} height={11} radius={tokens.radii.xs} />
         <View style={{ height: 4 }} />
-        <Skeleton width={28} height={22} />
-        <View style={{ height: 4 }} />
-        <Skeleton width={24} height={10} />
+        <Skeleton width={26} height={22} radius={tokens.radii.xs} />
       </View>
       <View style={styles.content}>
-        <Skeleton width={80} height={16} radius={999} />
+        <Skeleton width={80} height={16} radius={tokens.radii.pill} />
         <View style={{ height: 6 }} />
         <Skeleton width="80%" height={16} />
         <View style={{ height: 4 }} />
@@ -51,7 +49,8 @@ export function ShowCardSkeleton(): React.JSX.Element {
  * Pass `size` to match the grid's tile dimensions.
  */
 export function MediaTileSkeleton({ size = 96 }: { size?: number }): React.JSX.Element {
-  return <Skeleton width={size} height={size} radius={12} />;
+  const { tokens } = useTheme();
+  return <Skeleton width={size} height={size} radius={tokens.radii.sm} />;
 }
 
 /**
@@ -65,9 +64,10 @@ export function RowSkeleton({
   showAvatar?: boolean;
   showMeta?: boolean;
 }): React.JSX.Element {
+  const { tokens } = useTheme();
   return (
     <View style={styles.row}>
-      {showAvatar ? <Skeleton width={32} height={32} radius={6} /> : null}
+      {showAvatar ? <Skeleton width={32} height={32} radius={tokens.radii.xs} /> : null}
       <View style={styles.rowContent}>
         <Skeleton width="55%" height={14} />
         <View style={{ height: 4 }} />
@@ -95,17 +95,19 @@ const styles = StyleSheet.create({
   showCard: {
     flexDirection: 'row',
     gap: 12,
-    padding: 14,
-    paddingLeft: 16,
-    borderLeftWidth: 3,
+    minHeight: 76,
+    overflow: 'hidden',
   },
   dateBlock: {
-    minWidth: 44,
+    width: 62,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     flex: 1,
     minWidth: 0,
+    paddingVertical: 14,
+    paddingRight: 14,
   },
   row: {
     flexDirection: 'row',

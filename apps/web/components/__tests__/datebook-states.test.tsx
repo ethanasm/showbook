@@ -177,7 +177,7 @@ describe('ContextMenu (Datebook)', () => {
 
   it('menu items are 44px under 900 wide and on touch (CSS)', () => {
     const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
-    const block = /@media \(max-width: 899px\), \(pointer: coarse\)\s*\{\s*\.dbk-pop__item\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const block = /@media \(max-width: 899px\), \(pointer: coarse\)\s*\{\s*\.dbk-pop__item,\s*\.dbk-pop--hover \.dbk-pop__item\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     assert.match(block, new RegExp(`min-height:\\s*${MENU_ITEM_H_TOUCH}px`));
   });
 });

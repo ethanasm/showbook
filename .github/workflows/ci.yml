@@ -115,10 +115,11 @@ jobs:
 
       - name: Run verify:coverage
         env:
-          # Optional — when unset, ticketmaster.ts short-circuits to empty
-          # results so integration tests stay hermetic. When the secret is
-          # configured, integration tests exercise the real client.
-          TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
+          # TICKETMASTER_API_KEY is deliberately not passed: without it,
+          # ticketmaster.ts returns empty results and the integration tests
+          # stay hermetic. With the live key, a Ticketmaster 429 on
+          # 2026-12-11 pushed shows.integration past its 60s limit and left
+          # queue rows that broke setlist-retry, failing every PR.
           # AES key for encrypting persisted Spotify tokens. Unit tests
           # set their own per-test key (hermetic); this stub keeps the
           # integration suite + any future test that touches

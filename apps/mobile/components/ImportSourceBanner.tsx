@@ -41,12 +41,12 @@ export function ImportSourceBanner({
         styles.frame,
         {
           backgroundColor: colors.accentFaded,
-          borderColor: colors.accent,
+          borderColor: colors.accentStrong,
         },
       ]}
     >
       <View style={styles.icon}>
-        <Ticket size={18} color={colors.accent} strokeWidth={2} />
+        <Ticket size={18} color={colors.accentStrong} strokeWidth={2} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.title, { color: colors.ink }]}>{copy.title}</Text>

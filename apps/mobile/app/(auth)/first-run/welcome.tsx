@@ -79,7 +79,7 @@ export default function FirstRunWelcome(): React.JSX.Element {
           </View>
 
           <View style={styles.titleBlock}>
-            <Text style={[styles.eyebrow, { color: colors.accent }]}>SIGNED IN VIA GOOGLE</Text>
+            <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>SIGNED IN VIA GOOGLE</Text>
             <Text style={[styles.title, { color: colors.ink }]}>
               Welcome,{'\n'}
               {displayName}.
@@ -102,7 +102,7 @@ export default function FirstRunWelcome(): React.JSX.Element {
                 <View
                   style={[styles.agendaIcon, { backgroundColor: colors.bg, borderColor: colors.rule }]}
                 >
-                  <Icon size={14} color={colors.accent} strokeWidth={2} />
+                  <Icon size={14} color={colors.accentStrong} strokeWidth={2} />
                 </View>
                 <Text style={[styles.agendaLabel, { color: colors.ink }]}>{label}</Text>
                 <Text style={[styles.agendaSub, { color: colors.muted }]}>{sub}</Text>

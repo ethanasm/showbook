@@ -223,7 +223,7 @@ function Stat({
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const valueColor = emphasize ? colors.accent : faint ? colors.faint : colors.ink;
+  const valueColor = emphasize ? colors.accentStrong : faint ? colors.faint : colors.ink;
   return (
     <View style={styles.stat}>
       <Text style={[styles.statValue, { color: valueColor }]}>{value}</Text>
