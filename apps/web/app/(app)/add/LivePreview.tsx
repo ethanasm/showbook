@@ -1,38 +1,30 @@
 "use client";
 
 import type { ShowKind } from "@/components/design-system";
+import { Ticket } from "@/components/design-system";
 import {
   StagedMediaPreview,
   type StagedMediaItem,
 } from "@/components/media";
 import type { PerformerSetlist } from "@showbook/shared";
-import { KIND_GLYPHS, KIND_LABELS, setlistTotalSongs } from "@showbook/shared";
+import {
+  classifyShowDate,
+  destinationName,
+  KIND_LABELS,
+  relativeDayLabel,
+  setlistTotalSongs,
+} from "@showbook/shared";
 
 /**
- * Live preview panel rendered on the right of the Add Show screen.
- * Pure read-only render of the current form state — no setters,
- * no mutations. Lifted out of `app/(app)/add/page.tsx` so the
- * parent's monolithic body shrinks by ~285 lines.
- *
- * The kind / date / venue / headliner / performers / pricing /
- * setlists / media inputs all come in as props. Provenance status
- * is computed in the parent (depends on tRPC query state) and
- * passed in as an already-resolved array.
+ * The Add page's preview: the record as a Datebook ticket. Read-only —
+ * every value comes in from the form. The stub says where the show
+ * goes (Logbook or Upcoming), which the date alone decides.
  */
-
-const sans = "var(--font-geist-sans), sans-serif";
-
-const kindColor = (k: ShowKind) => `var(--kind-${k})`;
-
-export interface ProvenanceRow {
-  source: string;
-  what: string;
-  status: string;
-}
 
 export interface LivePreviewProps {
   kind: ShowKind | null;
   date: string;
+  endDate?: string;
   venue: { name: string; city: string };
   headliner: { name: string };
   productionName: string;
@@ -41,20 +33,38 @@ export interface LivePreviewProps {
   pricePaid: string;
   ticketCount: string;
   tourName: string;
+  /** Upcoming shows only: the "Got tickets?" answer. */
+  hasTickets?: boolean;
   setlistsByPerformer: Record<string, PerformerSetlist>;
   stagedMedia: StagedMediaItem[];
-  provenanceStatuses: ProvenanceRow[];
   isEditMode: boolean;
-  /**
-   * Just the card, for the Add page's chat column: no section header, no
-   * placeholder photo strip, no provenance log.
-   */
-  compact?: boolean;
+}
+
+function formatDay(date: string, withYear: boolean): string {
+  const d = new Date(`${date}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return date;
+  return d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(withYear ? { year: "numeric" } : {}),
+  });
+}
+
+/** "Sun, Feb 7, 2027", or "Fri, Aug 6 to Sun, Aug 8, 2027" for a run. */
+export function formatPreviewDate(date: string, endDate?: string): string {
+  if (!date) return "";
+  if (endDate && endDate !== date) {
+    const sameYear = endDate.slice(0, 4) === date.slice(0, 4);
+    return `${formatDay(date, !sameYear)} to ${formatDay(endDate, true)}`;
+  }
+  return formatDay(date, true);
 }
 
 export function LivePreview({
   kind,
   date,
+  endDate,
   venue,
   headliner,
   productionName,
@@ -63,419 +73,101 @@ export function LivePreview({
   pricePaid,
   ticketCount,
   tourName,
+  hasTickets,
   setlistsByPerformer,
   stagedMedia,
-  provenanceStatuses,
   isEditMode,
-  compact = false,
 }: LivePreviewProps) {
-  const kindLabel = kind ? KIND_LABELS[kind] : "Show";
-  const kColor = kind ? kindColor(kind) : "var(--muted)";
+  const titled = kind === "theatre" || kind === "festival";
+  const title = titled ? productionName : headliner.name;
+  const timing = classifyShowDate(date);
+  const count = parseInt(ticketCount) || 1;
 
-  // Format date for display
-  let dateDisplay = "";
-  let dateSub = "";
-  let dateYear = "";
-  if (date) {
-    const d = new Date(date + "T12:00:00");
-    const day = String(d.getDate()).padStart(2, "0");
-    const monthNames = [
-      "JAN",
-      "FEB",
-      "MAR",
-      "APR",
-      "MAY",
-      "JUN",
-      "JUL",
-      "AUG",
-      "SEP",
-      "OCT",
-      "NOV",
-      "DEC",
-    ];
-    const dayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-    const month = monthNames[d.getMonth()] ?? "";
-    const dayOfWeek = dayNames[d.getDay()] ?? "";
-    dateDisplay = `${day}`;
-    dateSub = `${month} · ${dayOfWeek}`;
-    dateYear = String(d.getFullYear());
-  }
+  const status = isEditMode
+    ? null
+    : timing === "past"
+      ? "attended"
+      : timing === "upcoming"
+        ? hasTickets === false ? "watching" : "ticketed"
+        : null;
+  const metaParts = [
+    kind ? KIND_LABELS[kind] : "Show",
+    status,
+    count > 1 ? `${count} tickets` : null,
+    kind === "festival" && performers.length > 0 ? `${performers.length} artists` : null,
+  ].filter(Boolean);
 
-  // Time ago
-  let timeAgo = "";
-  if (date) {
-    const now = new Date();
-    const showDate = new Date(date + "T12:00:00");
-    const diff = Math.floor(
-      (now.getTime() - showDate.getTime()) / (1000 * 60 * 60 * 24),
-    );
-    if (diff > 0) timeAgo = `PAST · ${diff} DAYS AGO`;
-    else if (diff === 0) timeAgo = "TODAY";
-    else timeAgo = `IN ${Math.abs(diff)} DAYS`;
-  }
-
-  // Build detail rows
-  const detailRows: [string, string][] = [];
-  if (venue.name) detailRows.push(["Venue", venue.name]);
-  if (venue.city) detailRows.push(["City", venue.city]);
-  if (seat && kind !== "festival") detailRows.push(["Seat", seat]);
+  const details: [string, string][] = [];
+  if (seat && kind !== "festival") details.push(["Seat", seat]);
   if (pricePaid) {
-    const count = parseInt(ticketCount) || 1;
     const perTicket = (parseFloat(pricePaid) / count).toFixed(2);
-    detailRows.push([
+    details.push([
       "Paid",
-      `$${pricePaid}${count > 1 ? ` ($${perTicket}/ea × ${count})` : ""}`,
+      `$${pricePaid}${count > 1 ? ` ($${perTicket} each × ${count})` : ""}`,
     ]);
   }
-  if (tourName && kind !== "festival") detailRows.push(["Tour", tourName]);
+  if (tourName && kind !== "festival") details.push(["Tour", tourName]);
   const totalSongs = Object.values(setlistsByPerformer).reduce(
     (sum, sl) => sum + setlistTotalSongs(sl),
     0,
   );
-  if (totalSongs > 0) detailRows.push(["Setlist", `${totalSongs} songs`]);
+  if (totalSongs > 0) details.push(["Setlist", `${totalSongs} songs`]);
+
+  const venueLine = [venue.name, venue.city].filter(Boolean).join(", ");
+  const relative = date ? relativeDayLabel(date) : "";
 
   return (
-    <div
-      data-testid={compact ? "live-preview-compact" : "live-preview"}
-      style={{
-        padding: compact ? 0 : "28px 28px 40px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 22,
-        minHeight: 0,
-        overflow: "auto",
-      }}
+    <section
+      data-testid={isEditMode ? "live-preview" : "live-preview-compact"}
+      aria-label={isEditMode ? "Preview" : "Live preview"}
     >
-      {/* Section header */}
-      {!compact && (
-      <div>
-        <div
-          style={{
-            fontFamily: sans,
-            fontSize: 11.5,
-            color: "var(--muted)",
-          }}
-        >
-          {isEditMode ? "Preview" : "Live preview"}
-        </div>
-        <div
-          style={{
-            fontFamily: sans,
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginTop: 3,
-          }}
-        >
-          {isEditMode
-            ? "updated record preview"
-            : "what the archive row will look like"}
-        </div>
-      </div>
-      )}
-
-      {/* Preview card */}
-      <div
-        style={{
-          padding: compact ? "16px 18px" : "22px 22px",
-          background: "var(--surface)",
-          borderLeft: `3px solid ${kColor}`,
-        }}
-      >
-        {/* Kind + time badge */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            marginBottom: 10,
-          }}
-        >
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontFamily: sans,
-              fontSize: 11.5,
-              color: kColor,
-              fontWeight: 500,
-            }}
-          >
-            {kind ? KIND_GLYPHS[kind] : "·"}{" "}
-            {kindLabel}
-          </span>
-          {timeAgo && (
-            <span
-              style={{
-                fontFamily: sans,
-                fontSize: 11.5,
-                color: "var(--muted)",
-              }}
-            >
-              {timeAgo}
+      <Ticket
+        stubWidth={104}
+        stub={
+          <div className="add-ticket__stub-label">
+            Goes to
+            <span className="add-ticket__stub-dest">
+              {timing ? destinationName(timing) : "Pick a date"}
             </span>
-          )}
-        </div>
-
-        {/* Headliner / Title */}
-        <div
-          style={{
-            fontFamily: sans,
-            fontSize: 30,
-            fontWeight: 600,
-            color:
-              productionName || headliner.name ? "var(--ink)" : "var(--faint)",
-            letterSpacing: -1.1,
-            lineHeight: 1,
-          }}
-        >
-          {kind === "theatre" || kind === "festival"
-            ? productionName || "Title"
-            : headliner.name || "Headliner"}
-        </div>
-        {(kind === "theatre" || kind === "festival") && headliner.name && (
-          <div
-            style={{
-              fontFamily: sans,
-              fontSize: 14,
-              color: "var(--muted)",
-              marginTop: 6,
-              letterSpacing: -0.15,
-            }}
-          >
-            {headliner.name}
           </div>
+        }
+      >
+        <div className="add-ticket__eyebrow">{isEditMode ? "Preview" : "Live preview"}</div>
+        <div className={`add-ticket__title${title ? "" : " add-ticket__title--empty"}`}>
+          {title || (titled ? "Title" : "Headliner")}
+        </div>
+        {titled && headliner.name && (
+          <div className="add-ticket__line">{headliner.name}</div>
         )}
-
-        {/* Support */}
-        {performers.length > 0 && (
-          <div
-            style={{
-              fontFamily: sans,
-              fontSize: 14,
-              color: "var(--muted)",
-              marginTop: 6,
-              letterSpacing: -0.15,
-            }}
-          >
+        {performers.length > 0 && kind !== "festival" && (
+          <div className="add-ticket__line">
             with {performers.map((p) => p.name).join(", ")}
           </div>
         )}
-
-        {/* Date display */}
         {date && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "baseline",
-              gap: 10,
-              marginTop: 18,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: sans,
-                fontSize: 48,
-                fontWeight: 500,
-                color: "var(--ink)",
-                letterSpacing: -1.8,
-                lineHeight: 0.9,
-                fontFeatureSettings: '"tnum"',
-              }}
-            >
-              {dateDisplay}
-            </div>
-            <div>
-              <div
-                style={{
-                  fontFamily: sans,
-                  fontSize: 11.5,
-                  color: kColor,
-                  fontWeight: 500,
-                }}
-              >
-                {dateSub}
-              </div>
-              <div
-                style={{
-                  fontFamily: sans,
-                  fontSize: 11.5,
-                  color: "var(--muted)",
-                  marginTop: 3,
-                }}
-              >
-                {dateYear}
-              </div>
-            </div>
+          <div className="add-ticket__line add-ticket__line--strong">
+            {formatPreviewDate(date, kind === "festival" ? endDate : undefined)}
+            {relative ? ` · ${relative}` : ""}
           </div>
         )}
-
-        {/* Detail rows */}
-        {detailRows.length > 0 && (
-          <div
-            style={{
-              marginTop: 18,
-              fontFamily: sans,
-              fontSize: 11.5,
-              display: "grid",
-              gridTemplateColumns: "1fr",
-              rowGap: 0,
-            }}
-          >
-            {detailRows.map(([k, v]) => (
-              <div
-                key={k}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "82px 1fr",
-                  columnGap: 10,
-                  padding: "6px 0",
-                  borderTop: `1px solid var(--rule)`,
-                  alignItems: "baseline",
-                }}
-              >
-                <div
-                  style={{
-                    color: "var(--faint)",
-                    fontSize: 11.5,
-                  }}
-                >
-                  {k}
-                </div>
-                <div style={{ color: "var(--ink)" }}>
-                  {v}
-                </div>
+        {venueLine && <div className="add-ticket__line">{venueLine}</div>}
+        <div className="add-ticket__line">{metaParts.join(", ")}</div>
+        {details.length > 0 && (
+          <dl className="add-ticket__details">
+            {details.map(([k, v]) => (
+              <div key={k} style={{ display: "contents" }}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         )}
-
-        {/* Photo strip — staged thumbs if any, else placeholders (the
-            placeholders are noise in the compact card) */}
-        {(!compact || stagedMedia.length > 0) && (
-        <div style={{ marginTop: 16 }}>
-          {stagedMedia.length > 0 ? (
+        {stagedMedia.length > 0 && (
+          <div className="add-ticket__media">
             <StagedMediaPreview staged={stagedMedia} />
-          ) : (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(3, 1fr)",
-                gap: 6,
-              }}
-            >
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  style={{
-                    aspectRatio: "4/3",
-                    background: `repeating-linear-gradient(135deg, var(--surface2) 0 6px, var(--bg) 6px 12px)`,
-                    border: `1px solid var(--rule)`,
-                    display: "flex",
-                    alignItems: "flex-end",
-                    padding: 5,
-                  }}
-                >
-                  <div
-                    style={{
-                      fontFamily: sans,
-                      fontSize: 11.5,
-                      color: "var(--faint)",
-                    }}
-                  >
-                    IMG_{String(i).padStart(2, "0")}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+          </div>
         )}
-      </div>
-
-      {/* ── Provenance Log (hidden in edit mode and in the compact card) ── */}
-      {!isEditMode && !compact && (
-        <div>
-          <div
-            style={{
-              fontFamily: sans,
-              fontSize: 11.5,
-              color: "var(--muted)",
-              marginBottom: 10,
-            }}
-          >
-            Provenance · auto-fetched
-          </div>
-          <div style={{ border: `1px solid var(--rule-strong)` }}>
-            {provenanceStatuses.map((row, i) => {
-              const isOk = row.status === "ok";
-              const isSkipped = row.status === "skipped";
-              return (
-                <div
-                  key={row.source}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "110px 1fr auto",
-                    columnGap: 12,
-                    padding: "10px 14px",
-                    borderTop: i === 0 ? "none" : `1px solid var(--rule)`,
-                    alignItems: "center",
-                  }}
-                >
-                  <div
-                    style={{
-                      fontFamily: sans,
-                      fontSize: 11.5,
-                      color: "var(--ink)",
-                      fontWeight: 500,
-                    }}
-                  >
-                    {row.source}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: sans,
-                      fontSize: 12.5,
-                      color: "var(--muted)",
-                      letterSpacing: -0.1,
-                    }}
-                  >
-                    {row.what}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: sans,
-                      fontSize: 11.5,
-                      color: isOk
-                        ? "var(--kind-festival)"
-                        : isSkipped
-                          ? "var(--muted)"
-                          : "var(--faint)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                    }}
-                  >
-                    {isOk ? "✓" : isSkipped ? "–" : "···"} {row.status}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div
-            style={{
-              marginTop: 10,
-              fontFamily: sans,
-              fontSize: 11.5,
-              color: "var(--faint)",
-              lineHeight: 1.5,
-            }}
-          >
-            we never ask you to type cast, setlists, or tour names — these are
-            fetched from sources when you pick an artist + date.
-          </div>
-        </div>
-      )}
-    </div>
+      </Ticket>
+    </section>
   );
 }

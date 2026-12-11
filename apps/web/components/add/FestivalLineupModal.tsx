@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
-import { Star, X } from "lucide-react";
+import { Button } from "@/components/design-system/Button";
+import { Modal } from "@/components/design-system/Modal";
 import { FestivalLineupPicker } from "./FestivalLineupPicker";
 import type { FestivalLineupFlow } from "./useFestivalLineup";
-
-const sans = "var(--font-geist-sans)";
+import "./add.css";
 
 interface FestivalLineupModalProps {
   open: boolean;
@@ -15,21 +14,17 @@ interface FestivalLineupModalProps {
   submitLabel: string;
 }
 
+/**
+ * The festival poster's lineup, read by the LLM, in a Datebook modal:
+ * a bottom sheet under 600 wide, centred above. Shows a reading state,
+ * an error state, then the picker.
+ */
 export function FestivalLineupModal({
   open,
   onClose,
   flow,
   submitLabel,
 }: FestivalLineupModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   const isExtracting = flow.phase === "extracting";
@@ -43,209 +38,40 @@ export function FestivalLineupModal({
     flow.meta?.festivalName ?? (isExtracting ? "Reading poster…" : "Festival lineup");
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,.6)",
-        backdropFilter: "blur(4px)",
-        WebkitBackdropFilter: "blur(4px)",
-        zIndex: 1000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "var(--surface)",
-          border: "1px solid var(--rule)",
-          borderRadius: 8,
-          width: "100%",
-          maxWidth: 560,
-          maxHeight: "min(720px, 92vh)",
-          display: "flex",
-          flexDirection: "column",
-          overflow: "hidden",
-          boxShadow: "0 24px 60px -12px rgba(0,0,0,.5)",
-        }}
-      >
-        <div style={headerStyle}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            <span style={iconBadgeStyle}>
-              <Star size={14} />
-            </span>
-            <div style={{ minWidth: 0 }}>
-              <div className="display-title" style={titleStyle}>
-                {heading}
-              </div>
-              {flow.meta?.startDate && (
-                <div style={subtitleStyle}>
-                  {flow.meta.startDate}
-                  {flow.meta.endDate && flow.meta.endDate !== flow.meta.startDate
-                    ? ` – ${flow.meta.endDate}`
-                    : ""}
-                  {flow.meta.venueHint ? ` · ${flow.meta.venueHint}` : ""}
-                </div>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={closeButtonStyle}
-            aria-label="Close"
+    <Modal title={heading} onClose={onClose} size="lg">
+      {flow.meta?.startDate && (
+        <p className="add-lineup-modal__sub" data-testid="festival-lineup-dates">
+          {flow.meta.startDate}
+          {flow.meta.endDate && flow.meta.endDate !== flow.meta.startDate
+            ? ` – ${flow.meta.endDate}`
+            : ""}
+          {flow.meta.venueHint ? ` · ${flow.meta.venueHint}` : ""}
+        </p>
+      )}
+      {isExtracting && (
+        <div className="add-lineup-modal__state" role="status">
+          <span className="add-spinner" aria-hidden="true" />
+          Reading the poster and pulling artist names…
+        </div>
+      )}
+      {isError && (
+        <div className="add-lineup-modal__state">
+          <p className="add-error" role="alert">
+            {flow.error ?? "Extraction failed."}
+          </p>
+          <Button
+            onClick={() => {
+              flow.reset();
+              onClose();
+            }}
           >
-            <X size={14} />
-          </button>
+            Close & try again
+          </Button>
         </div>
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            flex: 1,
-            minHeight: 0,
-          }}
-        >
-          {isExtracting && <ExtractingState />}
-          {isError && (
-            <ErrorState
-              message={flow.error ?? "Extraction failed."}
-              onRetry={() => {
-                flow.reset();
-                onClose();
-              }}
-            />
-          )}
-          {isPicking && (
-            <FestivalLineupPicker
-              flow={flow}
-              submitLabel={submitLabel}
-              compact
-            />
-          )}
-        </div>
-      </div>
-    </div>
+      )}
+      {isPicking && (
+        <FestivalLineupPicker flow={flow} submitLabel={submitLabel} compact />
+      )}
+    </Modal>
   );
 }
-
-function ExtractingState() {
-  return (
-    <div style={statePanelStyle}>
-      <span style={spinnerStyle} aria-hidden />
-      <div style={{ fontFamily: sans, fontSize: 11.5, color: "var(--muted)" }}>
-        Reading the poster and pulling artist names…
-      </div>
-      <style>{spinnerKeyframes}</style>
-    </div>
-  );
-}
-
-function ErrorState({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry: () => void;
-}) {
-  return (
-    <div style={statePanelStyle}>
-      <div
-        style={{
-          fontFamily: sans,
-          fontSize: 12.5,
-          color: "#E63946",
-          textAlign: "center",
-          maxWidth: 340,
-        }}
-      >
-        {message}
-      </div>
-      <button type="button" onClick={onRetry} style={retryButtonStyle}>
-        Close & try again
-      </button>
-    </div>
-  );
-}
-
-const headerStyle: React.CSSProperties = {
-  padding: "16px 20px 12px",
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  borderBottom: "1px solid var(--rule)",
-  gap: 12,
-};
-const iconBadgeStyle: React.CSSProperties = {
-  width: 28,
-  height: 28,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: "var(--surface2)",
-  border: "1px solid var(--rule)",
-  color: "var(--accent-strong)",
-  flexShrink: 0,
-  borderRadius: 6,
-};
-const titleStyle: React.CSSProperties = {
-  fontSize: 16,
-  color: "var(--ink)",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-};
-const subtitleStyle: React.CSSProperties = {
-  fontFamily: sans,
-  fontSize: 11.5,
-  color: "var(--muted)",
-  marginTop: 2,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-};
-const closeButtonStyle: React.CSSProperties = {
-  background: "none",
-  border: "none",
-  color: "var(--muted)",
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: 4,
-  borderRadius: 4,
-};
-const statePanelStyle: React.CSSProperties = {
-  padding: "36px 28px 32px",
-  textAlign: "center",
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  gap: 16,
-};
-const spinnerStyle: React.CSSProperties = {
-  width: 14,
-  height: 14,
-  borderRadius: "50%",
-  border: "1.5px solid var(--rule-strong)",
-  borderTopColor: "var(--ink)",
-  display: "inline-block",
-  animation: "festival-lineup-spin .9s linear infinite",
-};
-const retryButtonStyle: React.CSSProperties = {
-  fontFamily: sans,
-  fontSize: 11.5,
-  fontWeight: 600,
-  color: "var(--bg)",
-  background: "var(--ink)",
-  border: "none",
-  borderRadius: 0,
-  padding: "10px 18px",
-  cursor: "pointer",
-};
-const spinnerKeyframes = `@keyframes festival-lineup-spin { to { transform: rotate(360deg); } }`;

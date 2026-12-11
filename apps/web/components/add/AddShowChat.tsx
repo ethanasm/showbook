@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { sans } from "@/app/(app)/add/constants";
+import { ImagePlus, Sparkles } from "lucide-react";
+import { Button } from "@/components/design-system/Button";
+import "./add.css";
 import type { ChatParsedResult, TMResult } from "@/app/(app)/add/types";
 import type { ChatFilledField } from "@/app/(app)/add/useAddShowForm";
 import { isUpcomingDateHint, tmDateWindow } from "@/app/(app)/add/chat-tm-match";
@@ -130,6 +132,40 @@ export function AddShowChat({
     return () => vv.removeEventListener("resize", update);
   }, []);
 
+  // Under 900 the chat is a sticky dock above the bottom bar. A field
+  // moved into view by Tab must land above it, so the scroller's
+  // scroll-padding tracks the dock: its height, its sticky offset and
+  // the scroller's own bottom padding (sticky offsets count from inside
+  // that padding).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dock = rootRef.current?.closest<HTMLElement>(".add-assist");
+    const scroller = dock?.closest<HTMLElement>(".app-shell__content");
+    if (!dock || !scroller || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const style = getComputedStyle(dock);
+      if (style.position !== "sticky") {
+        scroller.style.removeProperty("--add-dock-space");
+        return;
+      }
+      const space =
+        dock.getBoundingClientRect().height +
+        (parseFloat(style.bottom) || 0) +
+        (parseFloat(getComputedStyle(scroller).paddingBottom) || 0) +
+        12;
+      scroller.style.setProperty("--add-dock-space", `${Math.ceil(space)}px`);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(dock);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+      scroller.style.removeProperty("--add-dock-space");
+    };
+  }, []);
+
   const handleChatSend = useCallback(async () => {
     if (busy || !chatInput.trim()) return;
     const seq = ++sendSeqRef.current;
@@ -238,6 +274,7 @@ export function AddShowChat({
 
   return (
     <div
+      ref={rootRef}
       className={`add-chat${expanded ? " is-expanded" : ""}`}
       data-testid="add-chat"
       style={
@@ -247,9 +284,13 @@ export function AddShowChat({
       }
     >
       <div className="add-chat__head">
-        <span className="add-chat__title">✦ Fill it in by chat</span>
-        <button
-          type="button"
+        <h2 className="add-chat__title">
+          <Sparkles size={20} aria-hidden="true" />
+          Fill it in by chat
+        </h2>
+        <Button
+          variant="soft"
+          size="sm"
           className="add-chat__toggle"
           aria-expanded={expanded}
           aria-controls="add-chat-thread"
@@ -257,7 +298,7 @@ export function AddShowChat({
           onClick={() => setExpanded((v) => !v)}
         >
           {expanded ? "Hide" : chatMessages.length > 1 ? "Show chat" : "How it works"}
-        </button>
+        </Button>
       </div>
 
       <div
@@ -269,104 +310,67 @@ export function AddShowChat({
         data-testid="add-chat-thread"
       >
         {chatMessages.map((msg, i) => (
-          <div
-            key={i}
-            style={{
-              maxWidth: "88%",
-              alignSelf: msg.role === "user" ? "flex-end" : "flex-start",
-              padding: "10px 14px",
-              borderRadius: 12,
-              background: msg.role === "user" ? "var(--ink)" : "var(--surface)",
-              color: msg.role === "user" ? "var(--bg)" : "var(--ink)",
-              fontFamily: sans,
-              fontSize: 13,
-              lineHeight: 1.5,
-            }}
-          >
+          <div key={i} className={`add-chat__msg add-chat__msg--${msg.role}`}>
             {msg.content.split("\n").map((line, j) => (
               <div key={j}>{line || " "}</div>
             ))}
           </div>
         ))}
         {busy && (
-          <div style={{
-            alignSelf: "flex-start",
-            padding: "10px 14px",
-            borderRadius: 12,
-            background: "var(--surface)",
-            color: "var(--muted)",
-            fontFamily: sans,
-            fontSize: 12.5,
-          }}>
+          <div className="add-chat__msg add-chat__msg--assistant add-chat__msg--busy">
             {tmSearching ? "Checking Ticketmaster..." : "Thinking..."}
-          </div>
-        )}
-
-        {/* Example pills — until the first message goes out, show what a
-            parseable sentence looks like. Clicking fills the composer so
-            the user can edit before sending. */}
-        {showSuggestions && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setChatInput(s)}
-                data-testid="chat-suggestion"
-                className="add-chat__pill"
-              >
-                {s}
-              </button>
-            ))}
           </div>
         )}
 
         {/* Ticketmaster "did you mean one of these?" picker */}
         {tmMatches && tmMatches.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div className="add-chat__matches">
             {tmMatches.map((match) => (
               <button
                 key={match.tmEventId}
                 type="button"
+                className="add-chat__match"
                 onClick={() => handleSelectMatch(match)}
-                style={{
-                  padding: "11px 14px",
-                  background: "var(--surface)",
-                  border: `1px solid var(--rule-strong)`,
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
               >
-                <div style={{ fontFamily: sans, fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>
-                  {match.name}
-                </div>
-                <div style={{ fontFamily: sans, fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
+                <b>{match.name}</b>
+                <span>
                   {[match.venueName, match.venueCity, match.date]
                     .filter(Boolean)
                     .join(" · ")}
-                </div>
+                </span>
               </button>
             ))}
-            <button
-              type="button"
+            <Button
+              variant="soft"
+              size="sm"
               onClick={handleRejectMatches}
-              style={{
-                padding: "9px 14px",
-                border: `1px solid var(--rule-strong)`,
-                background: "transparent",
-                color: "var(--ink)",
-                fontFamily: sans,
-                fontSize: 11.5,
-                cursor: "pointer",
-                alignSelf: "flex-start",
-              }}
+              style={{ alignSelf: "flex-start" }}
             >
               None of these
-            </button>
+            </Button>
           </div>
         )}
         <div ref={threadEndRef} />
       </div>
+
+      {/* Example chips — until the first message goes out, show what a
+          parseable sentence looks like. Clicking fills the composer so
+          the user can edit before sending. */}
+      {showSuggestions && (
+        <div className="add-chat__chips">
+          {SUGGESTIONS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setChatInput(s)}
+              data-testid="chat-suggestion"
+              className="add-chat__chip"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="add-chat__composer">
         <input
@@ -374,43 +378,11 @@ export function AddShowChat({
           type="file"
           accept="image/*,application/pdf"
           onChange={handleChatFestivalFileChange}
-          style={{ display: "none" }}
+          hidden
         />
-        <button
-          type="button"
-          title="Attach a festival poster or schedule"
-          aria-label="Attach a festival poster or schedule"
-          onClick={() => chatFestivalFileInputRef.current?.click()}
-          disabled={festivalFlowPhase === "extracting"}
-          style={{
-            padding: "0 12px",
-            background: "transparent",
-            color: "var(--muted)",
-            fontFamily: sans,
-            fontSize: 15,
-            border: `1px solid var(--rule-strong)`,
-            cursor: festivalFlowPhase === "extracting" ? "wait" : "pointer",
-            opacity: festivalFlowPhase === "extracting" ? 0.6 : 1,
-            lineHeight: 1,
-          }}
-        >
-          📎
-        </button>
         <textarea
           aria-label="Describe your show"
           className="add-chat__input"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            padding: "11px 14px",
-            background: "var(--surface)",
-            border: `1px solid var(--rule-strong)`,
-            color: "var(--ink)",
-            fontFamily: sans,
-            outline: "none",
-            resize: "none",
-            minHeight: 44,
-          }}
           placeholder="Describe your show…"
           value={chatInput}
           onChange={(e) => setChatInput(e.target.value)}
@@ -425,22 +397,21 @@ export function AddShowChat({
         />
         <button
           type="button"
-          style={{
-            padding: "0 16px",
-            background: "var(--ink)",
-            color: "var(--bg)",
-            fontFamily: sans,
-            fontSize: 11.5,
-            fontWeight: 500,
-            border: "none",
-            cursor: "pointer",
-            opacity: busy || !chatInput.trim() ? 0.4 : 1,
-          }}
+          className="add-chat__attach"
+          title="Attach a festival poster or schedule"
+          aria-label="Attach a festival poster or schedule"
+          onClick={() => chatFestivalFileInputRef.current?.click()}
+          disabled={festivalFlowPhase === "extracting"}
+        >
+          <ImagePlus size={20} aria-hidden="true" />
+        </button>
+        <Button
+          className="add-chat__send"
           onClick={handleChatSend}
           disabled={busy || !chatInput.trim()}
         >
           Send
-        </button>
+        </Button>
       </div>
     </div>
   );

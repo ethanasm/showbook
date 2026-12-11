@@ -1,65 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
-import { ImagePlus, Trash2, Video } from "lucide-react";
-import "./media.css";
-
-// Structural styles inlined so the uploader renders correctly even when
-// media.css doesn't apply (FOUC / chunk failure). See the matching block
-// in MediaSection.tsx for the rationale.
-const UPLOADER_STYLE: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) auto",
-  gap: 18,
-  alignItems: "center",
-  padding: 16,
-  background: "var(--surface)",
-  border: "1px solid var(--rule)",
-};
-const UPLOADER_TITLE_STYLE: CSSProperties = {
-  fontFamily: "var(--font-geist-sans), sans-serif",
-  fontSize: 15,
-  fontWeight: 600,
-  color: "var(--ink)",
-  letterSpacing: "-0.2px",
-};
-const UPLOADER_META_STYLE: CSSProperties = {
-  marginTop: 4,
-  fontFamily: "var(--font-geist-sans), sans-serif",
-  fontSize: 11.5,
-  color: "var(--muted)",
-  lineHeight: 1.45,
-};
-const UPLOADER_ACTIONS_STYLE: CSSProperties = {
-  display: "flex",
-  gap: 8,
-  flexWrap: "wrap",
-  justifyContent: "flex-end",
-};
-const BUTTON_STYLE: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 7,
-  minHeight: 34,
-  padding: "8px 12px",
-  border: "1px solid var(--rule-strong)",
-  background: "transparent",
-  color: "var(--ink)",
-  fontFamily: "var(--font-geist-sans), sans-serif",
-  fontSize: 12.5,
-  fontWeight: 500,
-  cursor: "pointer",
-};
-const BUTTON_PRIMARY_STYLE: CSSProperties = {
-  background: "var(--ink)",
-  color: "var(--bg)",
-  borderColor: "var(--ink)",
-};
-const BUTTON_DISABLED_STYLE: CSSProperties = {
-  cursor: "default",
-  opacity: 0.45,
-};
+import { useEffect, useRef } from "react";
+import { ImagePlus, Video } from "lucide-react";
+import { Button } from "@/components/design-system/Button";
+import "@/components/add/add.css";
 
 export type StagedMediaItem = {
   id: string;
@@ -185,49 +129,38 @@ export function AddShowMediaStaging({
   }
 
   return (
-    <div data-testid="add-show-media-staging">
-      <div className="media-uploader" style={UPLOADER_STYLE}>
-        <div>
-          <div className="media-uploader__title" style={UPLOADER_TITLE_STYLE}>Photos & videos</div>
-          <div className="media-uploader__meta" style={UPLOADER_META_STYLE}>
-            Optional. Files upload after the show is saved. JPEG/PNG/HEIC photos and MP4 videos.
-          </div>
-        </div>
-        <div className="media-uploader__actions" style={UPLOADER_ACTIONS_STYLE}>
-          <button
-            type="button"
-            className="media-button media-button--primary"
-            style={{
-              ...BUTTON_STYLE,
-              ...BUTTON_PRIMARY_STYLE,
-              ...(disabled ? BUTTON_DISABLED_STYLE : {}),
-            }}
+    <div data-testid="add-show-media-staging" className="add-media">
+      <div className="add-media__drop">
+        <span className="add-media__drop-text">
+          <ImagePlus size={20} aria-hidden="true" />
+          Optional. Files upload after the show is saved. JPEG/PNG/HEIC photos and MP4 videos.
+        </span>
+        <div className="add-media__actions">
+          <Button
+            variant="ink"
+            size="sm"
+            icon={<ImagePlus size={16} aria-hidden="true" />}
             disabled={disabled}
             onClick={() => photoInputRef.current?.click()}
           >
-            <ImagePlus size={14} /> Photo
-          </button>
-          <button
-            type="button"
-            className="media-button"
-            style={{
-              ...BUTTON_STYLE,
-              ...(disabled ? BUTTON_DISABLED_STYLE : {}),
-            }}
+            Photo
+          </Button>
+          <Button
+            variant="soft"
+            size="sm"
+            icon={<Video size={16} aria-hidden="true" />}
             disabled={disabled}
             onClick={() => videoInputRef.current?.click()}
           >
-            <Video size={14} /> Video
-          </button>
+            Video
+          </Button>
           <input
             ref={photoInputRef}
-            className="media-file-input"
             data-testid="add-show-photo-input"
             type="file"
             multiple
             accept={PHOTO_ACCEPT}
             hidden
-            style={{ display: "none" }}
             onChange={(event) => {
               if (event.target.files) addFiles(event.target.files);
               if (photoInputRef.current) photoInputRef.current.value = "";
@@ -235,13 +168,11 @@ export function AddShowMediaStaging({
           />
           <input
             ref={videoInputRef}
-            className="media-file-input"
             data-testid="add-show-video-input"
             type="file"
             multiple
             accept={VIDEO_ACCEPT}
             hidden
-            style={{ display: "none" }}
             onChange={(event) => {
               if (event.target.files) addFiles(event.target.files);
               if (videoInputRef.current) videoInputRef.current.value = "";
@@ -251,42 +182,28 @@ export function AddShowMediaStaging({
       </div>
 
       {staged.length > 0 && (
-        <div
-          data-testid="add-show-staged-list"
-          style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}
-        >
+        <div data-testid="add-show-staged-list" className="add-media__list">
           {staged.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                border: "1px solid var(--rule)",
-                padding: "8px 10px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <span
-                  className="media-card__label"
-                  title={item.file.name}
-                  style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                >
+            <div key={item.id} className="add-media__item">
+              <div className="add-media__item-head">
+                <span className="add-media__name" title={item.file.name}>
                   {item.file.name} · {formatBytes(item.file.size)}
                 </span>
-                <button
-                  type="button"
-                  className="media-card__delete"
-                  aria-label="Remove media"
+                <Button
+                  variant="soft"
+                  size="sm"
+                  aria-label={`Remove media ${item.file.name}`}
                   onClick={() => removeItem(item.id)}
                 >
-                  <Trash2 size={13} />
-                </button>
+                  Remove
+                </Button>
               </div>
               {lineupNames.length > 1 && (
                 <div
                   data-testid="add-show-staged-tags"
-                  style={{ display: "flex", flexWrap: "wrap", gap: 4 }}
+                  className="add-media__tags"
+                  role="group"
+                  aria-label={`Who is in ${item.file.name}`}
                 >
                   {lineupNames.map((name) => {
                     const checked = item.performerNames.includes(name);
@@ -294,9 +211,8 @@ export function AddShowMediaStaging({
                       <button
                         key={name}
                         type="button"
-                        className={
-                          checked ? "media-tag" : "media-tag media-tag--button"
-                        }
+                        className="add-media__tag"
+                        aria-pressed={checked}
                         onClick={() => togglePerformer(item.id, name)}
                       >
                         {checked ? "✓ " : "+ "}{name}
@@ -315,40 +231,18 @@ export function AddShowMediaStaging({
 
 export function StagedMediaPreview({ staged }: { staged: StagedMediaItem[] }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+    <div className="add-thumbs">
       {staged.slice(0, 6).map((item) => (
-        <div
-          key={item.id}
-          style={{
-            aspectRatio: "4/3",
-            border: "1px solid var(--rule)",
-            background: "var(--surface2)",
-            overflow: "hidden",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
+        <div key={item.id} className="add-thumb">
           {item.kind === "photo" ? (
             item.previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={item.previewUrl}
-                alt=""
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
+              <img src={item.previewUrl} alt="" />
             ) : (
-              <div style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: "var(--faint)" }}>
-                Decoding…
-              </div>
+              <span>Decoding…</span>
             )
           ) : (
-            <video
-              src={item.previewUrl}
-              muted
-              preload="metadata"
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-            />
+            <video src={item.previewUrl} muted preload="metadata" />
           )}
         </div>
       ))}

@@ -92,18 +92,25 @@ test.describe('Add Show redesign', () => {
     await expect(page.getByRole('button', { name: /add to logbook/i })).toBeVisible();
   });
 
-  test('chat sits beside the form on a wide screen', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+  for (const width of [1440, 1024]) {
+  test(`chat sits beside the form at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
     const composer = page.getByPlaceholder(/Describe your show/i);
     await expect(composer).toBeVisible();
     await expect(page.getByTestId('add-chat-thread')).toBeVisible();
     await expect(page.getByTestId('live-preview-compact')).toBeVisible();
     // No Chat/Form tabs any more.
     await expect(page.getByTestId('add-mode-chat')).toHaveCount(0);
+    // The chat card sits to the right of the form, not docked under it.
+    const formBox = await page.locator('form.add-form').boundingBox();
+    const chatBox = await page.locator('.add-assist').boundingBox();
+    expect(chatBox!.x).toBeGreaterThanOrEqual(formBox!.x + formBox!.width);
+    await expect(page.getByTestId('add-chat-toggle')).toBeHidden();
   });
+  }
 
   for (const size of [
-    { width: 1024, height: 800 },
+    { width: 820, height: 1180 },
     { width: 375, height: 812 },
   ]) {
     test(`chat docks as a bar at ${size.width}px and expands`, async ({ page }) => {
@@ -118,7 +125,7 @@ test.describe('Add Show redesign', () => {
       // The bar must not hide the save button once the form is scrolled
       // to the end.
       await page.getByTestId('add-chat-toggle').click();
-      const save = page.getByRole('button', { name: /^✓ add/i });
+      const save = page.getByTestId('add-save');
       await save.scrollIntoViewIfNeeded();
       const saveBox = await save.boundingBox();
       const barBox = await page.locator('.add-assist').boundingBox();
@@ -179,13 +186,16 @@ test.describe('Add Show redesign', () => {
     });
     await page.goto('/add?venueName=QA%20Hall&venueCity=Testville');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByPlaceholder(/Describe your show/i).fill('Wolf Parade at the Castro Feb 7 2024');
-    await page.getByRole('button', { name: 'Send' }).click();
+    // Scoped to <main>: a production build can leave the streamed
+    // Suspense copy of the page behind in a hidden div.
+    const main = page.locator('main');
+    await main.getByPlaceholder(/Describe your show/i).fill('Wolf Parade at the Castro Feb 7 2024');
+    await main.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByText(/Filled in the form: Wolf Parade/)).toBeVisible();
 
     // "Testville" belonged to QA Hall. The Castro has to be picked
     // before the show can be saved.
-    await expect(page.getByRole('button', { name: /add to logbook/i })).toBeDisabled();
+    await expect(main.getByRole('button', { name: /add to logbook/i })).toBeDisabled();
   });
 
   test('Got tickets? works as a radio group from the keyboard', async ({ page }) => {
@@ -205,7 +215,7 @@ test.describe('Add Show redesign', () => {
   });
 
   for (const size of [
-    { width: 1024, height: 800 },
+    { width: 820, height: 1180 },
     { width: 390, height: 844 },
   ]) {
     test(`Tab never leaves focus under the chat bar at ${size.width}px`, async ({ page }) => {
