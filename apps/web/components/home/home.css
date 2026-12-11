@@ -130,7 +130,7 @@
   position: relative;
 }
 .hm-next:has(.hm-next__link:focus-visible) .dbk-ticket {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .hm-next__body {
@@ -266,7 +266,7 @@
   background: var(--surface3);
 }
 .hm-card:has(> .hm-stretch:focus-visible) {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .hm-card__date {
@@ -370,7 +370,7 @@
   background: var(--surface);
 }
 .hm-row:has(> .hm-stretch:focus-visible) {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 [data-compact="true"] .hm-row {
