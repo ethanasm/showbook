@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { useState } from "react";
+import { Plus, Search } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { usePlaceSearch } from "@/lib/usePlaceSearch";
+import { Modal } from "@/components/design-system/Modal";
+import "@/components/catalog/catalog.css";
+import "./VenueSearchModal.css";
 
 interface VenueSearchModalProps {
   onClose: () => void;
   onFollowed: (venueId: string) => void;
 }
 
-export function VenueSearchModal({
-  onClose,
-  onFollowed,
-}: VenueSearchModalProps) {
+/**
+ * Follow a venue: searches your venues and Google Places. A full-height
+ * sheet under 600 wide and a centred dialog above (the `Modal` primitive).
+ */
+export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps) {
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const searchResults = trpc.venues.search.useQuery(
     { query },
@@ -38,115 +41,79 @@ export function VenueSearchModal({
     },
   });
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
   const localVenues = searchResults.data ?? [];
-  const localIds = new Set(
-    localVenues.map((v) => v.googlePlaceId).filter(Boolean),
-  );
-  const filteredPlaces = placesSearch.results.filter(
-    (p) => !localIds.has(p.placeId),
-  );
+  const localIds = new Set(localVenues.map((v) => v.googlePlaceId).filter(Boolean));
+  const filteredPlaces = placesSearch.results.filter((p) => !localIds.has(p.placeId));
   const isPending = followMutation.isPending || createAndFollow.isPending;
 
   return (
-    <div className="discover-modal-overlay" onClick={onClose}>
-      <div
-        className="discover-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="discover-modal__header">
-          <div className="discover-modal__title">Follow a venue</div>
+    <Modal title="Follow a venue" onClose={onClose}>
+      <label className="cat-search vsm-search">
+        <Search size={20} aria-hidden="true" />
+        <input
+          type="search"
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search venues..."
+          aria-label="Search venues"
+        />
+      </label>
+
+      <div className="vsm-results" aria-live="polite">
+        {query.length < 2 && (
+          <p className="vsm-hint">Type at least 2 characters to search</p>
+        )}
+        {query.length >= 2 && searchResults.isLoading && (
+          <p className="vsm-hint">Searching...</p>
+        )}
+        {localVenues.map((venue) => (
           <button
+            key={venue.id}
             type="button"
-            className="discover-modal__close"
-            onClick={onClose}
+            className="vsm-result"
+            onClick={() => followMutation.mutate({ venueId: venue.id })}
+            disabled={isPending}
           >
-            <X size={14} />
+            <span className="vsm-result__body">
+              <span className="vsm-result__name">{venue.name}</span>
+              <span className="vsm-result__meta">
+                {[venue.city, venue.stateRegion].filter(Boolean).join(", ")}
+              </span>
+            </span>
+            <span className="vsm-result__action">
+              <Plus size={16} aria-hidden="true" />
+              Follow
+            </span>
           </button>
-        </div>
-
-        <div className="discover-modal__search">
-          <Search size={13} color="var(--muted)" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search venues..."
-            className="discover-modal__input"
-          />
-        </div>
-
-        <div className="discover-modal__results">
-          {query.length < 2 && (
-            <div className="discover-modal__hint">
-              Type at least 2 characters to search
-            </div>
-          )}
-          {query.length >= 2 && searchResults.isLoading && (
-            <div className="discover-modal__hint">Searching...</div>
-          )}
-          {localVenues.map((venue) => (
-            <button
-              key={venue.id}
-              type="button"
-              className="discover-modal__result"
-              onClick={() => followMutation.mutate({ venueId: venue.id })}
-              disabled={isPending}
-            >
-              <div className="discover-modal__result-body">
-                <div className="discover-modal__result-name">{venue.name}</div>
-                <div className="discover-modal__result-meta">
-                  {[venue.city, venue.stateRegion].filter(Boolean).join(", ")}
-                </div>
-              </div>
-              <div className="discover-modal__result-action">
-                <Plus size={12} />
-                Follow
-              </div>
-            </button>
-          ))}
-          {filteredPlaces.length > 0 && localVenues.length > 0 && (
-            <div
-              className="discover-modal__hint"
-              style={{ borderBottom: "1px solid var(--rule)" }}
-            >
-              From Google Places
-            </div>
-          )}
-          {filteredPlaces.map((place) => (
-            <button
-              key={place.placeId}
-              type="button"
-              className="discover-modal__result"
-              onClick={() => createAndFollow.mutate({ placeId: place.placeId })}
-              disabled={isPending}
-            >
-              <div className="discover-modal__result-body">
-                <div className="discover-modal__result-name">
-                  {place.displayName}
-                </div>
-                <div className="discover-modal__result-meta">
-                  {place.formattedAddress}
-                </div>
-              </div>
-              <div className="discover-modal__result-action">
-                <Plus size={12} />
-                Follow
-              </div>
-            </button>
-          ))}
-          {query.length >= 2 &&
-            !searchResults.isLoading &&
-            !placesSearch.isSearching &&
-            localVenues.length === 0 &&
-            filteredPlaces.length === 0 && (
-              <div className="discover-modal__hint">No venues found</div>
-            )}
-        </div>
+        ))}
+        {filteredPlaces.length > 0 && localVenues.length > 0 && (
+          <p className="vsm-hint vsm-hint--group">From Google Places</p>
+        )}
+        {filteredPlaces.map((place) => (
+          <button
+            key={place.placeId}
+            type="button"
+            className="vsm-result"
+            onClick={() => createAndFollow.mutate({ placeId: place.placeId })}
+            disabled={isPending}
+          >
+            <span className="vsm-result__body">
+              <span className="vsm-result__name">{place.displayName}</span>
+              <span className="vsm-result__meta">{place.formattedAddress}</span>
+            </span>
+            <span className="vsm-result__action">
+              <Plus size={16} aria-hidden="true" />
+              Follow
+            </span>
+          </button>
+        ))}
+        {query.length >= 2 &&
+          !searchResults.isLoading &&
+          !placesSearch.isSearching &&
+          localVenues.length === 0 &&
+          filteredPlaces.length === 0 && <p className="vsm-hint">No venues found</p>}
       </div>
-    </div>
+    </Modal>
   );
 }
