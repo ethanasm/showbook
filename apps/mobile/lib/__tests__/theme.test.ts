@@ -226,6 +226,10 @@ describe('contrast', () => {
         assert.ok(contrastRatio(c.accentStrong, c.bg) >= 4.5);
         assert.ok(contrastRatio(c.accentStrong, c.surface) >= 4.5);
       });
+      it('accentStrong on surfaceRaised >= 4.5 (Toast / Banner info action)', () => {
+        const r = contrastRatio(c.accentStrong, c.surfaceRaised);
+        assert.ok(r >= 4.5, `accentStrong on surfaceRaised = ${r.toFixed(2)}`);
+      });
       it('positive on surface >= 4.5', () => {
         assert.ok(contrastRatio(c.positive, c.surface) >= 4.5);
       });
@@ -256,6 +260,18 @@ describe('type ramp', () => {
     assert.equal(TYPE_RAMP.screenTitle.fontSize, 28);
     assert.equal(TYPE_RAMP.screenTitle.lineHeight, 32);
     assert.equal(TYPE_RAMP.screenTitle.fontFamily, 'Figtree 800');
+  });
+
+  it('figure-carrying entries use tabular numerals', () => {
+    for (const k of ['body', 'bodySmall', 'caption', 'stat'] as const) {
+      assert.deepEqual(TYPE_RAMP[k].fontVariant, ['tabular-nums'], k);
+    }
+  });
+
+  it('weight lives in the family name: no fontWeight on any ramp entry', () => {
+    for (const [k, v] of Object.entries(TYPE_RAMP)) {
+      assert.equal('fontWeight' in v, false, `${k} sets fontWeight`);
+    }
   });
 
   it('body: 15pt 400, lineHeight 23', () => {

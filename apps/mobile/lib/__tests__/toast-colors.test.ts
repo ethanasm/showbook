@@ -16,7 +16,7 @@ describe('feedbackVariantColors', () => {
     ['dark', DARK_COLORS],
   ] as const) {
     describe(`${name} mode`, () => {
-      it('error returns solid danger background with white text', () => {
+      it('error returns solid danger background with readable text', () => {
         const out = feedbackVariantColors('error', palette);
         assert.equal(out.background, palette.danger);
         // Text is white or near-black, whichever reads better on the
@@ -59,5 +59,17 @@ describe('feedbackVariantColors', () => {
       out.text.toLowerCase(),
       'red-on-red was the original bug; bg and text must differ',
     );
+  });
+
+  it('error never throws when danger / accentText are not hex', () => {
+    const odd = {
+      ...LIGHT_COLORS,
+      danger: 'rgba(166,31,42,1)',
+      accentText: 'rgb(26,20,8)',
+    };
+    assert.doesNotThrow(() => feedbackVariantColors('error', odd));
+    const out = feedbackVariantColors('error', odd);
+    assert.equal(out.background, 'rgba(166,31,42,1)');
+    assert.ok(out.text.length > 0);
   });
 });

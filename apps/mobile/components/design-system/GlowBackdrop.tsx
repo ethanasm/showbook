@@ -51,7 +51,7 @@ export function GlowBackdrop(_props: GlowBackdropProps = {}): React.JSX.Element 
   // body text stays legible — the previous build ran at 0.14/0.16 which
   // looked fine in mockups but stacked into a saturated pink in
   // practice. 0.08 reads as a soft tint behind the title.
-  const goldEdge = mode === 'dark' ? 'rgba(255,209,102,0.10)' : 'rgba(229,168,0,0.08)';
+  const goldEdge = 'rgba(255,209,102,0.10)';
   const blueEdge = mode === 'dark' ? 'rgba(58,134,255,0.10)' : 'rgba(58,134,255,0.08)';
   const transparent = 'rgba(0,0,0,0)';
 
