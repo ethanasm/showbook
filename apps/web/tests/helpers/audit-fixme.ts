@@ -18,7 +18,6 @@ export interface FixmeEntry {
 const NO_H1 = '<main> has no <h1> at any width';
 
 export const AUDIT_FIXMES: FixmeEntry[] = [
-  { route: 'map', task: 'Task 2.6 (W14)', why: NO_H1 },
   { route: 'venues', task: 'Task 2.7 (W15)', why: NO_H1 },
   { route: 'venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },
   { route: 'no-city-venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },

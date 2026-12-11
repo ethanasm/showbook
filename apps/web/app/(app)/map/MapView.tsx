@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useCallback,
+  useRef,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -8,36 +16,41 @@ import {
   TileLayer,
   CircleMarker,
   Tooltip,
+  ZoomControl,
   useMap,
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { trpc } from "@/lib/trpc";
+import { useWidthClass } from "@/lib/useWidthClass";
 import { effectiveShowState } from "@showbook/shared";
-import { EmptyState, RemoteImage, type ShowKind } from "@/components/design-system";
-import { ArrowUpRight, MapPin, Plus, X } from "lucide-react";
-import { KIND_ICONS, KIND_LABELS } from "@/lib/kind-icons";
+import {
+  Button,
+  Chip,
+  EmptyState,
+  RemoteImage,
+  Tag,
+  useTheme,
+  type ShowKind,
+} from "@/components/design-system";
+import { Check, ChevronDown, Download, Plus, X } from "lucide-react";
+import { KIND_LABELS } from "@/lib/kind-icons";
+import {
+  cycleDetent,
+  nearestDetent,
+  pinRadius,
+  SHEET_MEDIUM_INSET_PX,
+  SHEET_TOP_GAP_PX,
+  stepDetent,
+  type SheetDetent,
+} from "@/lib/map-sheet";
 import "./map.css";
-import "@/components/design-system/segmented-filter.css";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const KIND_COLORS: Record<string, string> = {
-  concert: "var(--kind-concert)",
-  theatre: "var(--kind-theatre)",
-  comedy: "var(--kind-comedy)",
-  festival: "var(--kind-festival)",
-};
-
-// Raw hex needed for CircleMarker (Leaflet doesn't support CSS vars)
-const KIND_COLORS_HEX: Record<string, string> = {
-  concert: "#3A86FF",
-  theatre: "#E63946",
-  comedy: "#9D4EDD",
-  festival: "#2A9D8F",
-};
+const PIN_KINDS = ["concert", "theatre", "comedy", "festival"] as const;
 
 const KINDS = [
   { k: "all", label: "All kinds" },
@@ -51,15 +64,13 @@ const KINDS = [
 // user's own logbook by show state (`all` is the whole logbook, labelled
 // "My shows" in the UI); `discoverable` swaps in the announcements that
 // power the three Discover tabs (followed venues / artists / regions).
-// The filter bar renders the logbook modes and `discoverable` as separate
-// segmented groups so the dataset switch doesn't read as a fourth logbook
-// subset (mirrors the divider on the mobile map's mode strip).
 type MapMode = "all" | "past" | "upcoming" | "discoverable";
 
-const LOGBOOK_MODES = [
+const MODES = [
   { m: "all", label: "My shows" },
   { m: "past", label: "Past" },
   { m: "upcoming", label: "Upcoming" },
+  { m: "discoverable", label: "Discoverable" },
 ] as const satisfies ReadonlyArray<{ m: MapMode; label: string }>;
 
 const MODE_DESCRIPTIONS: Record<MapMode, string> = {
@@ -68,6 +79,22 @@ const MODE_DESCRIPTIONS: Record<MapMode, string> = {
   upcoming: "Upcoming shows you're going to",
   discoverable: "Shows to discover near you",
 };
+
+// Esri canvas tiles need no key (CARTO's keyless basemaps started serving an
+// "API KEY REQUIRED" placeholder). Light and dark follow the app theme.
+// Real imagery stops at z16, so Leaflet upscales past that.
+const TILES = {
+  light: {
+    base: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    labels:
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+  },
+  dark: {
+    base: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    labels:
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+  },
+} as const;
 
 // Common row shape across `shows.listForMap` (logbook) and
 // `discover.mapFeed` (announcements) so one venue-grouping path serves both.
@@ -142,10 +169,6 @@ interface VenueGroup {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function dotRadius(count: number): number {
-  return Math.max(4, Math.min(18, 3 + count * 1.2));
-}
-
 function getMostCommonKind(breakdown: Record<string, number>): string {
   let maxKind = "concert";
   let maxCount = 0;
@@ -158,27 +181,24 @@ function getMostCommonKind(breakdown: Record<string, number>): string {
   return maxKind;
 }
 
-function formatDateParts(dateStr: string) {
-  const d = new Date(dateStr + "T00:00:00");
-  const month = d.toLocaleDateString("en-US", { month: "short" });
-  const day = d.getDate();
-  const year = d.getFullYear();
-  return { month, day, year };
+function pinKind(kind: string): string {
+  return (PIN_KINDS as readonly string[]).includes(kind) ? kind : "unknown";
 }
 
-function gradientLastWord(name: string) {
-  const words = name.trim().split(/\s+/);
-  if (words.length <= 1) return <span className="gradient-emphasis">{name}</span>;
-  const last = words.pop();
-  return (
-    <>
-      {words.join(" ")} <span className="gradient-emphasis">{last}</span>
-    </>
-  );
+function formatVisitDate(dateStr: string) {
+  return new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
 // ---------------------------------------------------------------------------
-// FitBounds component
+// Leaflet controllers
 // ---------------------------------------------------------------------------
 
 function FitBounds({ venues }: { venues: VenueGroup[] }) {
@@ -199,10 +219,6 @@ function FitBounds({ venues }: { venues: VenueGroup[] }) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// MapViewChanger — used by view presets
-// ---------------------------------------------------------------------------
-
 function MapViewChanger({
   center,
   zoom,
@@ -219,8 +235,24 @@ function MapViewChanger({
   return null;
 }
 
+// Deep-link flyTo controller: flies to a venue when it becomes available
+function FlyToVenue({ venueId, venues }: { venueId: string | null; venues: VenueGroup[] }) {
+  const map = useMap();
+  const didFly = useRef(false);
+
+  useEffect(() => {
+    if (!venueId || didFly.current) return;
+    const venue = venues.find((v) => v.venueId === venueId);
+    if (!venue) return;
+    map.flyTo([venue.latitude, venue.longitude], 14);
+    didFly.current = true;
+  }, [venueId, venues, map]);
+
+  return null;
+}
+
 // ---------------------------------------------------------------------------
-// Top Bar
+// Export menu
 // ---------------------------------------------------------------------------
 
 function downloadBlob(content: string, filename: string, mimeType: string) {
@@ -233,18 +265,31 @@ function downloadBlob(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-function TopBar({ venues }: { venues: VenueGroup[] }) {
-  const [showExport, setShowExport] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+function ExportMenu({ venues }: { venues: VenueGroup[] }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) buttonRef.current?.focus();
+  }, []);
 
   useEffect(() => {
-    if (!showExport) return;
-    const handler = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) setShowExport(false);
+    if (!open) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const onDown = (e: Event) => {
+      if (!rootRef.current?.contains(e.target as Node)) close(false);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [showExport]);
+    // Capture phase: Leaflet's zoom control stops mousedown from bubbling.
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("touchstart", onDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      document.removeEventListener("touchstart", onDown, true);
+    };
+  }, [open, close]);
 
   const escapeCSV = (val: string) => `"${val.replace(/"/g, '""')}"`;
 
@@ -255,8 +300,8 @@ function TopBar({ venues }: { venues: VenueGroup[] }) {
     );
     const csv = [headers, ...rows].map((r) => r.map((c) => escapeCSV(c)).join(",")).join("\n");
     downloadBlob(csv, "showbook-export.csv", "text/csv");
-    setShowExport(false);
-  }, [venues]);
+    close(true);
+  }, [venues, close]);
 
   const exportJSON = useCallback(() => {
     const data = venues.flatMap((g) =>
@@ -267,58 +312,104 @@ function TopBar({ venues }: { venues: VenueGroup[] }) {
       }))
     );
     downloadBlob(JSON.stringify(data, null, 2), "showbook-export.json", "application/json");
-    setShowExport(false);
-  }, [venues]);
+    close(true);
+  }, [venues, close]);
+
+  function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+    );
+    const idx = items.indexOf(document.activeElement as HTMLElement);
+    const go = (i: number) => {
+      e.preventDefault();
+      items[(i + items.length) % items.length]?.focus();
+    };
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close(true);
+    } else if (e.key === "Tab") {
+      close(true);
+    } else if (e.key === "ArrowDown") go(idx + 1);
+    else if (e.key === "ArrowUp") go(idx - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+  }
 
   return (
-    <div className="map-topbar">
-      <div>
-        <div className="map-topbar__subtitle">Map &middot; geographic view</div>
-        <div className="map-topbar__title">Where you&apos;ve been</div>
-      </div>
-      <div className="map-topbar__actions">
-        <div ref={dropdownRef} style={{ position: "relative" }}>
-          <button className="map-topbar__btn-outline" type="button" onClick={() => setShowExport((v) => !v)}>
-            <ArrowUpRight size={12} />
-            Export
+    <div ref={rootRef} className="map-export">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="dbk-chip map-export__btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <Download size={20} aria-hidden="true" />
+        Export
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="Export"
+          className="dbk-pop dbk-float map-export__menu"
+          onKeyDown={onMenuKeyDown}
+        >
+          <button type="button" role="menuitem" className="dbk-pop__item" onClick={exportCSV}>
+            Export as CSV
+            <span className="dbk-pop__hint">Spreadsheet</span>
           </button>
-          {showExport && (
-            <div style={{
-              position: "absolute", top: "100%", right: 0, marginTop: 4,
-              background: "var(--surface)", border: "1px solid var(--rule-strong)",
-              zIndex: 10, minWidth: 160,
-            }}>
-              <button type="button" onClick={exportCSV} style={{
-                display: "block", width: "100%", padding: "10px 14px", background: "none", border: "none",
-                color: "var(--ink)", fontFamily: "var(--font-geist-sans)", fontSize: 11.5,
-                textAlign: "left", cursor: "pointer", borderBottom: "1px solid var(--rule)",
-              }}>
-                Export as CSV
-              </button>
-              <button type="button" onClick={exportJSON} style={{
-                display: "block", width: "100%", padding: "10px 14px", background: "none", border: "none",
-                color: "var(--ink)", fontFamily: "var(--font-geist-sans)", fontSize: 11.5,
-                textAlign: "left", cursor: "pointer",
-              }}>
-                Export as JSON
-              </button>
-            </div>
-          )}
+          <button type="button" role="menuitem" className="dbk-pop__item" onClick={exportJSON}>
+            Export as JSON
+            <span className="dbk-pop__hint">With coordinates</span>
+          </button>
         </div>
-        <button className="map-topbar__btn-solid" type="button">
-          <Plus size={12} />
-          Add a show
-        </button>
-      </div>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Filter Bar
+// Filters
 // ---------------------------------------------------------------------------
 
-function FilterBar({
+function YearSelect({
+  year,
+  setYear,
+  years,
+}: {
+  year: string;
+  setYear: (y: string) => void;
+  years: string[];
+}) {
+  return (
+    <label className="map-year">
+      <span className="sr-only">Year</span>
+      <select
+        className="map-year__select"
+        value={year}
+        onChange={(e) => setYear(e.target.value)}
+      >
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {y}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={16} aria-hidden="true" className="map-year__chevron" />
+    </label>
+  );
+}
+
+function Filters({
   mode,
   setMode,
   year,
@@ -326,6 +417,7 @@ function FilterBar({
   kind,
   setKind,
   years,
+  yearInFilters,
 }: {
   mode: MapMode;
   setMode: (m: MapMode) => void;
@@ -334,126 +426,57 @@ function FilterBar({
   kind: string;
   setKind: (k: string) => void;
   years: string[];
+  yearInFilters: boolean;
 }) {
-  // Two fixed rows so controls keep a stable home across mode switches:
-  // row 1 is the (fixed-width) Viewing label + layer control, row 2 anchors
-  // the constant-width kind group first and lets the year group — whose
-  // button count varies wildly per layer (12 past years vs. 2 future ones)
-  // — grow rightward without displacing anything else.
+  // One row. Under 900 it scrolls sideways instead of wrapping, so each
+  // control keeps its place when the year list changes length.
   return (
-    <div className="map-filterbar">
-      <div className="map-filterbar__row">
-        <div className="map-filterbar__viewing">
-          <div className="map-filterbar__viewing-label">Viewing</div>
-          <div className="map-filterbar__viewing-text">
-            {MODE_DESCRIPTIONS[mode]}
-          </div>
-        </div>
-
-        <div className="map-filterbar__layers" role="group" aria-label="Show layer">
-          <div className="segmented-filter">
-            {LOGBOOK_MODES.map(({ m, label }) => (
-              <button
-                key={m}
-                className={`segmented-filter__btn ${
-                  m === mode ? "segmented-filter__btn--active" : ""
-                }`}
-                onClick={() => setMode(m)}
-                type="button"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="segmented-filter">
-            <button
-              className={`segmented-filter__btn ${
-                mode === "discoverable" ? "segmented-filter__btn--active" : ""
-              }`}
-              onClick={() => setMode("discoverable")}
-              type="button"
-            >
-              Discoverable
-            </button>
-          </div>
-        </div>
+    <div className="map-filters">
+      <div className="dbk-seg map-seg" role="group" aria-label="Show layer">
+        {MODES.map(({ m, label }) => (
+          <button
+            key={m}
+            type="button"
+            className={`map-seg__btn${m === mode ? " map-seg__btn--on" : ""}`}
+            aria-pressed={m === mode}
+            onClick={() => setMode(m)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-
-      <div className="map-filterbar__row">
-        <div className="segmented-filter" role="group" aria-label="Kind">
-          {KINDS.map(({ k, label }) => {
-            const active = k === kind;
-            const KindIcon = k !== "all" ? KIND_ICONS[k] : null;
-            let activeClass = "";
-            if (active) {
-              activeClass =
-                k === "all"
-                  ? "segmented-filter__btn--active"
-                  : `segmented-filter__btn--active-${k}`;
-            }
-            return (
-              <button
-                key={k}
-                className={`segmented-filter__btn segmented-filter__btn--kind ${activeClass}`}
-                onClick={() => setKind(k)}
-                type="button"
-              >
-                {KindIcon && <KindIcon size={12} />}
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="segmented-filter" role="group" aria-label="Year">
-          {years.map((y) => (
-            <button
-              key={y}
-              className={`segmented-filter__btn ${
-                y === year ? "segmented-filter__btn--active" : ""
-              }`}
-              onClick={() => setYear(y)}
-              type="button"
-            >
-              {y}
-            </button>
-          ))}
-        </div>
+      <span className="map-filters__rule" aria-hidden="true" />
+      <div className="map-filters__kinds" role="group" aria-label="Kind">
+        {KINDS.map(({ k, label }) => (
+          <Chip key={k} selected={k === kind} onClick={() => setKind(k)}>
+            {label}
+          </Chip>
+        ))}
       </div>
+      {yearInFilters && <YearSelect year={year} setYear={setYear} years={years} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Map Overlays
+// Map overlays
 // ---------------------------------------------------------------------------
 
 function MapLegend() {
-  const sizes = [1, 3, 6, 12];
   return (
-    <div className="map-overlay-legend">
-      <div className="map-overlay-legend__title">
-        dot size &middot; # of shows
-      </div>
-      <div className="map-overlay-legend__dots">
-        {sizes.map((n) => {
-          const d = dotRadius(n) * 2;
-          return (
-            <div key={n} className="map-overlay-legend__dot-item">
-              <div
-                className="map-overlay-legend__dot"
-                style={{ width: d, height: d }}
-              />
-              <div className="map-overlay-legend__dot-label">{n}</div>
-            </div>
-          );
-        })}
-      </div>
+    <div className="dbk-float map-legend" aria-label="Map key" role="note">
+      {PIN_KINDS.map((k) => (
+        <span key={k} className="map-legend__item">
+          <span className={`map-legend__dot map-legend__dot--${k}`} aria-hidden="true" />
+          {KIND_LABELS[k]}
+        </span>
+      ))}
+      <span className="map-legend__note">Bigger circle, more shows</span>
     </div>
   );
 }
 
-function ViewToggle({
+function RegionPresets({
   presets,
   activeView,
   setActiveView,
@@ -464,48 +487,27 @@ function ViewToggle({
 }) {
   if (presets.length === 0) return null;
   return (
-    <div className="map-overlay-viewtoggle">
+    <div className="map-presets" role="group" aria-label="Jump to a followed region">
       {presets.map((v, i) => (
         <button
           key={v.label}
-          className={`map-overlay-viewtoggle__btn ${
-            i === activeView ? "map-overlay-viewtoggle__btn--active" : ""
-          }`}
-          onClick={() => setActiveView(i)}
           type="button"
+          className={`dbk-chip dbk-float map-presets__btn${
+            i === activeView ? " dbk-chip--on" : ""
+          }`}
+          aria-pressed={i === activeView}
+          onClick={() => setActiveView(i)}
         >
-          <MapPin size={12} strokeWidth={2} className="map-overlay-viewtoggle__pin" />
-          <span>{v.label}</span>
+          {v.label}
         </button>
       ))}
     </div>
   );
 }
 
-function StatsOverlay({
-  venueCount,
-  showCount,
-}: {
-  venueCount: number;
-  showCount: number;
-}) {
-  return (
-    <div className="map-overlay-stats">
-      <div>
-        <div className="map-overlay-stats__value">{venueCount}</div>
-        <div className="map-overlay-stats__label">venues</div>
-      </div>
-      <div className="map-overlay-stats__divider" />
-      <div>
-        <div className="map-overlay-stats__value">{showCount}</div>
-        <div className="map-overlay-stats__label">shows</div>
-      </div>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
-// Venue Inspector Panel
+// Venue inspector: a floating panel from 900 up, a bottom sheet with three
+// detents below.
 // ---------------------------------------------------------------------------
 
 function VenueInspector({
@@ -520,6 +522,17 @@ function VenueInspector({
   const router = useRouter();
   const utils = trpc.useUtils();
   const { data: followedVenues } = trpc.venues.followed.useQuery();
+  const rootRef = useRef<HTMLElement>(null);
+  const [detent, setDetent] = useState<SheetDetent>("half");
+  const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const drag = useRef<{ startY: number; startH: number; lastH: number; moved: boolean } | null>(
+    null,
+  );
+  // A mouse drag ends in a click on the handle, and that click must not also
+  // cycle. Touch drags and cancelled pointers fire no click, so the flag is
+  // cleared on the next task rather than by the click that may never come.
+  const justDragged = useRef(false);
+  const sheetInset = useWidthClass() === "medium" ? SHEET_MEDIUM_INSET_PX : SHEET_TOP_GAP_PX;
 
   const isFollowed = useMemo(
     () => followedVenues?.some((v) => v.id === venue.venueId) ?? false,
@@ -586,160 +599,209 @@ function VenueInspector({
     return copy;
   }, [venue.shows, mode]);
 
+  const areaHeight = () =>
+    rootRef.current?.parentElement?.getBoundingClientRect().height ?? 0;
+
+  function onHandlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const h = rootRef.current?.getBoundingClientRect().height ?? 0;
+    drag.current = { startY: e.clientY, startH: h, lastH: h, moved: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+
+  function onHandlePointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    const d = drag.current;
+    if (!d) return;
+    const dy = e.clientY - d.startY;
+    if (!d.moved && Math.abs(dy) < 6) return;
+    d.moved = true;
+    d.lastH = Math.max(96, Math.min(areaHeight(), d.startH - dy));
+    setDragHeight(d.lastH);
+  }
+
+  // Also runs on pointercancel and lostpointercapture, so a drag can never be
+  // left half-finished with the sheet following the pointer.
+  function onHandlePointerUp() {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.moved) return;
+    justDragged.current = true;
+    window.setTimeout(() => {
+      justDragged.current = false;
+    }, 0);
+    setDragHeight(null);
+    setDetent(nearestDetent(d.lastH, areaHeight(), sheetInset));
+  }
+
+  function onHandleKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setDetent((d) => stepDetent(d, 1));
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setDetent((d) => stepDetent(d, -1));
+    }
+  }
+
+  const detentLabel = { peek: "minimised", half: "half height", full: "full height" }[detent];
+
   return (
-    <div className="venue-inspector">
-      <div className="venue-inspector__photo">
-        <RemoteImage
-          src={venue.photoUrl || venue.googlePlaceId ? `/api/venue-photo/${venue.venueId}` : null}
-          alt={`${venue.name} venue photo`}
-          kind="venue"
-          name={venue.name}
-          aspect="16/9"
-          size="hero"
-        />
-      </div>
+    <aside
+      ref={rootRef}
+      className="dbk-float venue-inspector"
+      aria-label="Selected venue"
+      data-detent={detent}
+      data-dragging={dragHeight !== null ? "true" : undefined}
+      style={dragHeight !== null ? { height: dragHeight } : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="venue-inspector__handle"
+        aria-label={`Resize venue panel, ${detentLabel}`}
+        onClick={() => {
+          if (justDragged.current) {
+            justDragged.current = false;
+            return;
+          }
+          setDetent((d) => cycleDetent(d));
+        }}
+        onKeyDown={onHandleKeyDown}
+        onPointerDown={onHandlePointerDown}
+        onPointerMove={onHandlePointerMove}
+        onPointerUp={onHandlePointerUp}
+        onPointerCancel={onHandlePointerUp}
+        onLostPointerCapture={onHandlePointerUp}
+      >
+        <span className="venue-inspector__grip" aria-hidden="true" />
+      </button>
 
-      {/* Header */}
       <div className="venue-inspector__header">
-        <div className="venue-inspector__header-top">
-          <div className="venue-inspector__label">
-            <span className="pulse-dot" />
-            Selected venue
+        <div className="venue-inspector__photo">
+          <RemoteImage
+            src={venue.photoUrl || venue.googlePlaceId ? `/api/venue-photo/${venue.venueId}` : null}
+            alt={`${venue.name} venue photo`}
+            kind="venue"
+            name={venue.name}
+            aspect="square"
+            size="thumb"
+          />
+        </div>
+        <div className="venue-inspector__heading">
+          <div className="venue-inspector__label">Selected venue</div>
+          <h2 className="venue-inspector__name">
+            <Link href={`/venues/${venue.venueId}`} className="venue-inspector__name-link">
+              {venue.name}
+            </Link>
+          </h2>
+          <div className="venue-inspector__city">{venue.city}</div>
+          <div className="venue-inspector__coords">
+            {venue.latitude.toFixed(4)}&deg; N &middot;{" "}
+            {Math.abs(venue.longitude).toFixed(4)}&deg;{" "}
+            {venue.longitude >= 0 ? "E" : "W"}
           </div>
-          <button
-            className="venue-inspector__close"
-            onClick={onClose}
-            type="button"
-            aria-label="Close panel"
-          >
-            <X size={16} />
-          </button>
         </div>
-        <h2 className="venue-inspector__name">
-          <Link href={`/venues/${venue.venueId}`} className="venue-inspector__name-link">
-            {gradientLastWord(venue.name)}
-          </Link>
-        </h2>
-        <div className="venue-inspector__neighborhood">{venue.city}</div>
-        <div className="venue-inspector__coords">
-          {venue.latitude.toFixed(4)}&deg; N &middot;{" "}
-          {Math.abs(venue.longitude).toFixed(4)}&deg;{" "}
-          {venue.longitude >= 0 ? "E" : "W"}
-        </div>
+        <button
+          className="venue-inspector__close"
+          onClick={onClose}
+          type="button"
+          aria-label="Close panel"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
       </div>
 
-      {/* Stats strip */}
-      <div className="venue-inspector__stats">
-        <div className="venue-inspector__stat">
-          <div className="venue-inspector__stat-value">
-            {venue.shows.length}
+      <div className="venue-inspector__scroll">
+        <div className="venue-inspector__stats">
+          <div className="venue-inspector__stat">
+            <div className="venue-inspector__stat-label">Shows</div>
+            <div className="venue-inspector__stat-value">{venue.shows.length}</div>
+            <div className="venue-inspector__stat-sub">since {firstYear}</div>
           </div>
-          <div className="venue-inspector__stat-label">Shows</div>
-          <div className="venue-inspector__stat-sub">since {firstYear}</div>
-        </div>
-        <div className="venue-inspector__stat">
-          <div className="venue-inspector__stat-value">{uniqueArtists}</div>
-          <div className="venue-inspector__stat-label">Artists</div>
-          <div className="venue-inspector__stat-sub">unique</div>
-        </div>
-        <div className="venue-inspector__stat">
-          <div className="venue-inspector__stat-value">
-            ${Math.round(totalSpent).toLocaleString()}
+          <div className="venue-inspector__stat">
+            <div className="venue-inspector__stat-label">Artists</div>
+            <div className="venue-inspector__stat-value">{uniqueArtists}</div>
+            <div className="venue-inspector__stat-sub">unique</div>
           </div>
-          <div className="venue-inspector__stat-label">Spent</div>
-          <div className="venue-inspector__stat-sub">lifetime</div>
-        </div>
-      </div>
-
-      {/* Kind mix */}
-      <div className="venue-inspector__kindmix">
-        <div className="venue-inspector__kindmix-label">Kind mix</div>
-        {Object.entries(venue.kindBreakdown).map(([k, count]) => {
-          const KindIcon = KIND_ICONS[k as keyof typeof KIND_ICONS];
-          const color = KIND_COLORS[k] ?? "var(--muted)";
-          return (
-            <div
-              key={k}
-              className="venue-inspector__kindmix-chip"
-              style={{ color }}
-            >
-              {KindIcon && <KindIcon size={12} />}
-              {KIND_LABELS[k as keyof typeof KIND_LABELS] ?? k} &middot; {count}
+          <div className="venue-inspector__stat">
+            <div className="venue-inspector__stat-label">Spent</div>
+            <div className="venue-inspector__stat-value">
+              ${Math.round(totalSpent).toLocaleString()}
             </div>
-          );
-        })}
-      </div>
-
-      {/* Visits / shows header */}
-      <div className="venue-inspector__visits-header">
-        <div className="venue-inspector__visits-title">
-          {mode === "past" ? "All visits" : "Shows"}
+            <div className="venue-inspector__stat-sub">lifetime</div>
+          </div>
         </div>
-        <div className="venue-inspector__visits-count">
-          {venue.shows.length} &middot;{" "}
-          {mode === "past"
-            ? "newest first"
-            : mode === "all"
-              ? "oldest first"
-              : "soonest first"}
-        </div>
-      </div>
 
-      {/* Visits list */}
-      <div className="venue-inspector__visits-list">
-        {sortedShows.map((show) => {
-          const { month, day, year } = formatDateParts(show.date);
-          return (
-            <div key={show.id} className="venue-inspector__visit-row">
-              <div>
-                <div className="venue-inspector__visit-date-display">
-                  {month} {day}
-                </div>
-                <div className="venue-inspector__visit-date-year">{year}</div>
-              </div>
-              <div className="venue-inspector__visit-info">
-                <div className="venue-inspector__visit-artist">
+        <div className="venue-inspector__kindmix">
+          <span className="venue-inspector__kindmix-label">Kind mix</span>
+          {Object.entries(venue.kindBreakdown).map(([k, count]) => (
+            <Tag key={k} tone={pinKind(k) as ShowKind}>
+              {KIND_LABELS[k as keyof typeof KIND_LABELS] ?? k} {count}
+            </Tag>
+          ))}
+        </div>
+
+        <div className="venue-inspector__visits">
+          <div className="venue-inspector__visits-header">
+            <h3 className="venue-inspector__visits-title">
+              {mode === "past" ? "All visits" : "Shows"}
+            </h3>
+            <span className="venue-inspector__visits-count">
+              {venue.shows.length} &middot;{" "}
+              {mode === "past"
+                ? "newest first"
+                : mode === "all"
+                  ? "oldest first"
+                  : "soonest first"}
+            </span>
+          </div>
+          <ul className="venue-inspector__visits-list">
+            {sortedShows.map((show) => (
+              <li key={show.id} className="venue-inspector__visit-row">
+                <span className="venue-inspector__visit-date">
+                  {formatVisitDate(show.date)}
+                </span>
+                <span className="venue-inspector__visit-artist">
                   {show.headlinerId ? (
-                    <Link
-                      href={`/artists/${show.headlinerId}`}
-                      style={{ color: "inherit", textDecoration: "none" }}
-                      onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
-                      onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
-                    >
+                    <Link href={`/artists/${show.headlinerId}`} className="venue-inspector__visit-link">
                       {show.headliner}
                     </Link>
                   ) : (
                     show.headliner
                   )}
-                </div>
-                <div className="venue-inspector__visit-seat">
+                </span>
+                <span className="venue-inspector__visit-seat">
                   {show.seat ? show.seat : "General"}
-                </div>
-              </div>
-              <div className="venue-inspector__visit-price">
-                {show.pricePaid ? `$${Math.round(parseFloat(show.pricePaid) / (show.ticketCount || 1))}/ea` : "--"}
-              </div>
-            </div>
-          );
-        })}
+                </span>
+                <span className="venue-inspector__visit-price">
+                  {show.pricePaid
+                    ? `$${Math.round(parseFloat(show.pricePaid) / (show.ticketCount || 1))}/ea`
+                    : "--"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
-      {/* CTA buttons */}
       <div className="venue-inspector__cta">
-        <button
-          className={`venue-inspector__cta-follow ${
-            isFollowed ? "venue-inspector__cta-follow--following" : ""
-          }`}
+        <Button
+          variant="soft"
+          className="venue-inspector__cta-btn"
           onClick={handleFollowToggle}
           disabled={isMutating}
-          type="button"
+          icon={isFollowed ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
         >
-          <Plus size={13} />
-          {isMutating ? "..." : isFollowed ? "Following" : "Follow"}
-        </button>
-        <button
-          className="venue-inspector__cta-solid"
-          type="button"
+          {isMutating ? "Saving…" : isFollowed ? "Following" : "Follow"}
+        </Button>
+        <Button
+          variant="ink"
+          className="venue-inspector__cta-btn"
           onClick={() => {
             const params = new URLSearchParams({
               timeframe: "past",
@@ -749,11 +811,10 @@ function VenueInspector({
             router.push(`/add?${params.toString()}`);
           }}
         >
-          <Plus size={13} />
           Log a visit
-        </button>
+        </Button>
       </div>
-    </div>
+    </aside>
   );
 }
 
@@ -761,25 +822,15 @@ function VenueInspector({
 // Main MapView
 // ---------------------------------------------------------------------------
 
-// Deep-link flyTo controller: flies to a venue when it becomes available
-function FlyToVenue({ venueId, venues }: { venueId: string | null; venues: VenueGroup[] }) {
-  const map = useMap();
-  const didFly = useRef(false);
-
-  useEffect(() => {
-    if (!venueId || didFly.current) return;
-    const venue = venues.find((v) => v.venueId === venueId);
-    if (!venue) return;
-    map.flyTo([venue.latitude, venue.longitude], 14);
-    didFly.current = true;
-  }, [venueId, venues, map]);
-
-  return null;
-}
-
 export default function MapView() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { resolved: theme } = useTheme();
+  // The year picker sits at the end of the filter row where that row has
+  // room (wide) or scrolls (compact); at medium and expanded it would wrap
+  // alone onto a second line, so it joins Export in the header instead.
+  const widthClass = useWidthClass();
+  const yearInFilters = widthClass === "wide" || widthClass === "compact";
   const deepLinkVenueId = searchParams.get("venue");
   const [selectedVenueId, setSelectedVenueId] = useState<string | null>(deepLinkVenueId);
   const [mode, setMode] = useState<MapMode>("past");
@@ -820,9 +871,9 @@ export default function MapView() {
     setSelectedVenueId(null);
   }, []);
 
-  // Bottom-right focus toggle is driven by the user's active followed
+  // The region focus chips are driven by the user's active followed
   // regions (max 5, enforced by `preferences.addRegion`). Inactive
-  // regions stay out so the toggle matches what the discover feed and
+  // regions stay out so the chips match what the discover feed and
   // daily digest already respect.
   const viewPresets = useMemo<ViewPreset[]>(() => {
     const regions = prefs?.regions ?? [];
@@ -901,7 +952,6 @@ export default function MapView() {
       .map((venue) => {
         let filtered = venue.shows;
 
-        // Year filter
         if (yearFilter !== "All time") {
           const yr = parseInt(yearFilter);
           filtered = filtered.filter((s) => {
@@ -910,14 +960,12 @@ export default function MapView() {
           });
         }
 
-        // Kind filter
         if (kindFilter !== "all") {
           filtered = filtered.filter((s) => s.kind === kindFilter);
         }
 
         if (filtered.length === 0) return null;
 
-        // Rebuild kindBreakdown for filtered shows
         const kindBreakdown: Record<string, number> = {};
         for (const s of filtered) {
           kindBreakdown[s.kind] = (kindBreakdown[s.kind] ?? 0) + 1;
@@ -956,6 +1004,16 @@ export default function MapView() {
   const utils = trpc.useUtils();
   const [backfilling, setBackfilling] = useState(false);
 
+  const runBackfill = useCallback(async () => {
+    setBackfilling(true);
+    try {
+      await backfillCoordinates.mutateAsync();
+      await utils.shows.invalidate();
+    } finally {
+      setBackfilling(false);
+    }
+  }, [backfillCoordinates, utils]);
+
   const selectedVenue = useMemo(
     () => filteredVenues.find((v) => v.venueId === selectedVenueId) ?? null,
     [filteredVenues, selectedVenueId]
@@ -975,6 +1033,7 @@ export default function MapView() {
   if (isLoading) {
     return (
       <div className="map-loading">
+        <h1 className="sr-only">Map</h1>
         <p>Loading your shows...</p>
       </div>
     );
@@ -984,7 +1043,7 @@ export default function MapView() {
     (loggedShows?.length ?? 0) > 0 || (discoverableShows?.length ?? 0) > 0;
 
   // In-map hint shown when the *current* layer has nothing to plot but
-  // another layer does — keeps the filter bar reachable so the user can
+  // another layer does — keeps the filters reachable so the user can
   // switch instead of being dropped onto the full-page empty state.
   let emptyHint: { title: string; body: string } | null = null;
   if (mode === "discoverable" && discoverableLoading && venueGroups.length === 0) {
@@ -1025,36 +1084,20 @@ export default function MapView() {
   if (!hasAnyData && !discoverableLoading) {
     return (
       <div className="map-empty">
+        <h1 className="sr-only">Map</h1>
         <EmptyState
           kind="map"
           title="No mapped venues"
           body={unmappedCount > 0 ? "Some venues need coordinates before they can appear here." : "Add a show with a venue to see it on the map."}
           action={
             unmappedCount > 0 && isAdmin ? (
-              <button
-                type="button"
-                className="map-backfill-banner__btn"
-                disabled={backfilling}
-                onClick={async () => {
-                  setBackfilling(true);
-                  try {
-                    await backfillCoordinates.mutateAsync();
-                    await utils.shows.invalidate();
-                  } finally {
-                    setBackfilling(false);
-                  }
-                }}
-              >
-                {backfilling ? "Geocoding..." : `Geocode ${unmappedCount} venue${unmappedCount !== 1 ? "s" : ""}`}
-              </button>
+              <Button variant="ink" disabled={backfilling} onClick={runBackfill}>
+                {backfilling ? "Geocoding..." : `Geocode ${plural(unmappedCount, "venue")}`}
+              </Button>
             ) : (
-              <button
-                type="button"
-                className="map-backfill-banner__btn"
-                onClick={() => router.push("/add")}
-              >
+              <Button variant="accent" icon={<Plus aria-hidden="true" />} onClick={() => router.push("/add")}>
                 Add a Show
-              </button>
+              </Button>
             )
           }
         />
@@ -1062,10 +1105,27 @@ export default function MapView() {
     );
   }
 
+  const tiles = TILES[theme];
+
   return (
     <div className="map-page">
-      <TopBar venues={filteredVenues} />
-      <FilterBar
+      <header className="map-head">
+        <div className="map-head__text">
+          <h1 className="map-head__title">Map</h1>
+          <p className="map-head__sub">
+            {MODE_DESCRIPTIONS[mode]}: {plural(filteredVenues.length, "venue")},{" "}
+            {plural(totalShowCount, "show")}.
+          </p>
+        </div>
+        <div className="map-head__actions">
+          {!yearInFilters && (
+            <YearSelect year={yearFilter} setYear={setYearFilter} years={yearOptions} />
+          )}
+          <ExportMenu venues={filteredVenues} />
+        </div>
+      </header>
+
+      <Filters
         mode={mode}
         setMode={handleModeChange}
         year={yearFilter}
@@ -1073,137 +1133,114 @@ export default function MapView() {
         kind={kindFilter}
         setKind={setKindFilter}
         years={yearOptions}
+        yearInFilters={yearInFilters}
       />
 
       {unmappedCount > 0 && isAdmin && (
         <div className="map-backfill-banner">
-          <span>
-            {unmappedCount} show{unmappedCount !== 1 ? "s" : ""} at venues
-            without coordinates
+          <span className="map-backfill-banner__text">
+            <b>{plural(unmappedCount, "show")}</b> {unmappedCount === 1 ? "is" : "are"} at
+            venues without coordinates, so {unmappedCount === 1 ? "it is" : "they are"} not on the map.
           </span>
-          <button
-            type="button"
-            disabled={backfilling}
-            onClick={async () => {
-              setBackfilling(true);
-              try {
-                await backfillCoordinates.mutateAsync();
-                await utils.shows.invalidate();
-              } finally {
-                setBackfilling(false);
-              }
-            }}
-          >
+          <Button variant="soft" size="sm" disabled={backfilling} onClick={runBackfill}>
             {backfilling ? "Geocoding..." : "Geocode now"}
-          </button>
+          </Button>
         </div>
       )}
 
-      <div className="map-body">
-        {/* Map area */}
-        <div className="map-area">
-          <MapContainer
-            center={defaultCenter}
-            zoom={12}
-            className="map-leaflet"
-            zoomControl={true}
-          >
-            {/* Esri Dark Gray Canvas (base + label reference layers). CARTO's
-                keyless basemaps started serving an "API KEY REQUIRED"
-                placeholder tile; Esri's canvas tiles need no key. Real
-                imagery stops at z16, so Leaflet upscales past that. */}
-            <TileLayer
-              attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-              maxNativeZoom={16}
-              maxZoom={18}
-            />
-            <TileLayer
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-              maxNativeZoom={16}
-              maxZoom={18}
-            />
-            {activeView !== null && viewPresets[activeView] ? (
-              <MapViewChanger
-                center={viewPresets[activeView].center}
-                zoom={viewPresets[activeView].zoom}
-              />
-            ) : (
-              <FitBounds venues={filteredVenues} />
-            )}
-            {deepLinkVenueId && (
-              <FlyToVenue venueId={deepLinkVenueId} venues={filteredVenues} />
-            )}
-            {filteredVenues.map((venue) => {
-              const count = venue.shows.length;
-              const r = dotRadius(count);
-              const dominantKind = getMostCommonKind(venue.kindBreakdown);
-              const color = KIND_COLORS_HEX[dominantKind] ?? "#3A86FF";
-              const isSelected = venue.venueId === selectedVenueId;
-
-              return (
-                <CircleMarker
-                  key={venue.venueId}
-                  center={[venue.latitude, venue.longitude]}
-                  radius={r}
-                  pathOptions={{
-                    fillColor: color,
-                    fillOpacity: isSelected ? 1.0 : 0.85,
-                    color: isSelected ? "#F5F5F3" : color,
-                    weight: isSelected ? 1.5 : 0,
-                    opacity: 1,
-                  }}
-                  eventHandlers={{
-                    click: () => setSelectedVenueId(venue.venueId),
-                  }}
-                >
-                  {count >= 4 && (
-                    <Tooltip
-                      permanent
-                      direction="center"
-                      className="map-circle-count"
-                    >
-                      <span
-                        style={{
-                          fontSize: r > 10 ? 10 : 9,
-                          fontWeight: 600,
-                          color: "#0C0C0C",
-                          fontFamily:
-                            'var(--font-geist-sans), sans-serif',
-                        }}
-                      >
-                        {count}
-                      </span>
-                    </Tooltip>
-                  )}
-                </CircleMarker>
-              );
-            })}
-          </MapContainer>
-
-          {/* Overlays */}
-          <MapLegend />
-          <ViewToggle
-            presets={viewPresets}
-            activeView={activeView ?? -1}
-            setActiveView={setActiveView}
+      <div className={`map-area${selectedVenue ? " map-area--inspecting" : ""}`}>
+        <MapContainer
+          center={defaultCenter}
+          zoom={12}
+          className="map-leaflet"
+          zoomControl={false}
+        >
+          <ZoomControl position="topright" />
+          <TileLayer
+            key={`base-${theme}`}
+            attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+            url={tiles.base}
+            maxNativeZoom={16}
+            maxZoom={18}
           />
-          <StatsOverlay
-            venueCount={filteredVenues.length}
-            showCount={totalShowCount}
-          />
-
-          {emptyHint && (
-            <div className="map-area__empty">
-              <div className="map-area__empty-title">{emptyHint.title}</div>
-              <div className="map-area__empty-body">{emptyHint.body}</div>
-            </div>
+          <TileLayer key={`labels-${theme}`} url={tiles.labels} maxNativeZoom={16} maxZoom={18} />
+          {activeView !== null && viewPresets[activeView] ? (
+            <MapViewChanger
+              center={viewPresets[activeView].center}
+              zoom={viewPresets[activeView].zoom}
+            />
+          ) : (
+            <FitBounds venues={filteredVenues} />
           )}
-        </div>
+          {deepLinkVenueId && (
+            <FlyToVenue venueId={deepLinkVenueId} venues={filteredVenues} />
+          )}
+          {[...filteredVenues]
+            .sort(
+              (a, b) =>
+                Number(a.venueId === selectedVenueId) - Number(b.venueId === selectedVenueId),
+            )
+            .map((venue) => {
+            const count = venue.shows.length;
+            const r = pinRadius(count);
+            const kind = pinKind(getMostCommonKind(venue.kindBreakdown));
+            const isSelected = venue.venueId === selectedVenueId;
+            // Leaflet reads a path's class only when it is created (from the
+            // component props, not pathOptions), so the
+            // key carries kind and selection to re-create the pin when
+            // either changes. Colours come from CSS (see map.css).
+            return [
+              isSelected ? (
+                <CircleMarker
+                  key={`${venue.venueId}-halo`}
+                  center={[venue.latitude, venue.longitude]}
+                  radius={r + 4}
+                  interactive={false}
+                  className="map-pin-halo"
+                  pathOptions={{ weight: 3, fill: false }}
+                />
+              ) : null,
+              <CircleMarker
+                key={`${venue.venueId}-${kind}-${isSelected ? "on" : "off"}`}
+                center={[venue.latitude, venue.longitude]}
+                radius={r}
+                className={`map-pin map-pin--${kind}${isSelected ? " map-pin--on" : ""}`}
+                pathOptions={{
+                  weight: isSelected ? 4 : 3,
+                  fillOpacity: 1,
+                  opacity: 1,
+                }}
+                eventHandlers={{
+                  click: () => setSelectedVenueId(venue.venueId),
+                }}
+              >
+                {count >= 4 && (
+                  <Tooltip permanent direction="center" className="map-circle-count">
+                    {count}
+                  </Tooltip>
+                )}
+              </CircleMarker>,
+            ];
+          })}
+        </MapContainer>
 
-        {/* Inspector panel */}
+        <RegionPresets
+          presets={viewPresets}
+          activeView={activeView ?? -1}
+          setActiveView={setActiveView}
+        />
+        <MapLegend />
+
+        {emptyHint && (
+          <div className="map-area__empty">
+            <div className="map-area__empty-title">{emptyHint.title}</div>
+            <div className="map-area__empty-body">{emptyHint.body}</div>
+          </div>
+        )}
+
         {selectedVenue && (
           <VenueInspector
+            key={selectedVenue.venueId}
             venue={selectedVenue}
             onClose={() => setSelectedVenueId(null)}
             mode={mode}
