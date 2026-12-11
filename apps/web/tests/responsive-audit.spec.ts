@@ -9,6 +9,7 @@ import {
   hideDevIndicator,
   openRoute,
   prepareAudit,
+  useVariantSeed,
 } from './helpers/audit';
 import { AUDIT_FIXME } from './helpers/audit-fixme';
 
@@ -36,6 +37,7 @@ test.describe('responsive audit', () => {
 
   for (const route of AUDIT_ROUTES) {
     test.describe(route.name, () => {
+      useVariantSeed(route);
       for (const width of AUDIT_WIDTHS) {
         test(`${width}px`, async ({ page }) => {
           const fixme = AUDIT_FIXME.audit(route.name, width);
