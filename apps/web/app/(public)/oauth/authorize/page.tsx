@@ -3,7 +3,9 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from '@showbook/db';
 import { OAUTH_PATHS, validateAuthorizeRequest } from '@showbook/mcp';
+import Link from 'next/link';
 import { auth } from '@/auth';
+import { ShowbookMark } from '@/components/design-system';
 import { flattenSearchParams, mcpBaseUrl } from '@/lib/mcp-web';
 import { ConsentForm } from './ConsentForm';
 import './consent.css';
@@ -13,6 +15,17 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 export const dynamic = 'force-dynamic';
+
+// The public shell hides its header on this page (see globals.css), so the
+// card carries the same "Showbook home" link.
+function Brand() {
+  return (
+    <Link href="/" className="mcp-consent__brand" aria-label="Showbook home">
+      <ShowbookMark size={22} />
+      <span>showbook</span>
+    </Link>
+  );
+}
 
 // OAuth consent screen for MCP clients (Claude, Claude Code, ...). Lives in
 // the public route group so the signed-out case can bounce through /signin
@@ -42,7 +55,8 @@ export default async function AuthorizePage({
 
   if (!checked.ok && !checked.redirectable) {
     return (
-      <article className="legal-doc mcp-consent">
+      <article className="mcp-consent">
+        <Brand />
         <h1>Can&apos;t connect this app</h1>
         <p>{checked.message}</p>
       </article>
@@ -52,7 +66,8 @@ export default async function AuthorizePage({
     // Invalid request with a trusted redirect URI: the consent POST turns
     // it into a spec-shaped error redirect without asking anything.
     return (
-      <article className="legal-doc mcp-consent">
+      <article className="mcp-consent">
+        <Brand />
         <h1>Can&apos;t connect this app</h1>
         <p>{checked.message}</p>
         <ConsentForm params={params} errorOnly />
@@ -62,7 +77,8 @@ export default async function AuthorizePage({
 
   const redirectHost = new URL(checked.value.redirectUri).host;
   return (
-    <article className="legal-doc mcp-consent">
+    <article className="mcp-consent">
+      <Brand />
       <h1>Connect {checked.value.clientName} to Showbook?</h1>
       <p>
         Signed in as <strong>{session.user.email ?? 'you'}</strong>. Approving lets this app read

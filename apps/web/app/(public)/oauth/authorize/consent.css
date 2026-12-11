@@ -1,41 +1,105 @@
-.mcp-consent code {
-  font-family: var(--font-geist-mono);
-  background: var(--surface2);
-  padding: 1px 6px;
-  border-radius: 4px;
+/* ── MCP consent card (Datebook, C-Consent) ──────────────────────
+   The public shell turns into a surface-coloured stage with one centred
+   card: 480 wide from medium up, the full column (16px page padding) in
+   compact. The card carries the brand link, so the shell header hides. */
+
+.public-shell:has(.mcp-consent) {
+  background: var(--surface);
 }
-.mcp-consent__host,
+.public-shell:has(.mcp-consent) .public-shell__header {
+  display: none;
+}
+.public-shell:has(.mcp-consent) .public-shell__main {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.mcp-consent {
+  width: 100%;
+  max-width: 480px;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: var(--r-xl);
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: var(--fs-row);
+  line-height: 1.5;
+}
+
+.mcp-consent__brand {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 800;
+  font-size: var(--fs-section);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.mcp-consent h1 {
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.mcp-consent strong {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.mcp-consent__host {
+  border-radius: var(--r-md);
+  background: var(--surface);
+  padding: 14px 16px;
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+.mcp-consent__host code {
+  font-family: inherit;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .mcp-consent__note {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
+
 .mcp-consent__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 6px;
 }
 .mcp-consent__btn {
-  font: inherit;
-  font-weight: 600;
-  padding: 10px 20px;
-  border-radius: 999px;
-  border: 1px solid var(--rule-strong);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
+  flex: 1 1 0;
 }
-.mcp-consent__btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-.mcp-consent__btn:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
+
 .mcp-consent__error {
   flex-basis: 100%;
   margin: 0;
-  color: var(--kind-theatre);
+  color: var(--danger);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+@media (min-width: 600px) {
+  .public-shell:has(.mcp-consent) .public-shell__main {
+    padding: 48px 24px;
+  }
+  .mcp-consent {
+    padding: 36px;
+  }
+  .mcp-consent__btn {
+    flex: none;
+  }
 }
