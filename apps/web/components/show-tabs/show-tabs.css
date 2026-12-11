@@ -265,13 +265,12 @@ h1.sd-ticket__title {
 
 /* ── Overview: stat cards ── */
 .show-stat-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 12px;
 }
 .show-stat-cell {
   box-sizing: border-box;
-  flex: 1 1 200px;
   min-width: 0;
   padding: 18px 20px;
   border-radius: var(--r-lg);
