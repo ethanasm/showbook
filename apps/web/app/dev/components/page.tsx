@@ -9,7 +9,7 @@ import {
   ShowRow,
   HeroCard,
   SegmentedControl,
-  Sidebar,
+  TopBar,
 } from "@/components/design-system";
 
 function futureDate(daysFromNow: number): {
@@ -31,19 +31,18 @@ function futureDate(daysFromNow: number): {
 function DevContent() {
   const { theme, setTheme, resolved } = useTheme();
   const [segment, setSegment] = useState("Upcoming");
-  const [sidebarActive, setSidebarActive] = useState("home");
 
   return (
     <div
       style={{
         display: "flex",
+        flexDirection: "column",
         minHeight: "100vh",
         background: "var(--bg)",
         color: "var(--text-primary)",
       }}
     >
-      {/* Sidebar */}
-      <Sidebar active={sidebarActive} onNavigate={setSidebarActive} />
+      <TopBar active="home" />
 
       {/* Main content */}
       <main style={{ flex: 1, padding: 40, maxWidth: 800 }}>

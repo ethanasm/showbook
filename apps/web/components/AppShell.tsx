@@ -1,7 +1,9 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { Sidebar, NAV_ITEMS, BOTTOM_NAV_ITEMS } from "@/components/design-system/Sidebar";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { TopBar } from "@/components/design-system/TopBar";
+import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from "@/components/design-system/nav-items";
 import { ThemeProvider } from "@/components/design-system/ThemeProvider";
 import { PrefsServerSync } from "@/components/PrefsServerSync";
 import { GlobalSearch, openGlobalSearch } from "@/components/GlobalSearch";
@@ -17,10 +19,6 @@ function pathnameToNavId(pathname: string): string {
   return "";
 }
 
-function navIdToPath(id: string): string {
-  return `/${id}`;
-}
-
 function deriveInitials(name: string | null | undefined, email: string | null | undefined): string {
   const source = (name ?? email ?? "").trim();
   if (!source) return "?";
@@ -31,7 +29,6 @@ function deriveInitials(name: string | null | undefined, email: string | null | 
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const activeId = pathnameToNavId(pathname);
   const { data: session } = useSession();
 
@@ -60,57 +57,55 @@ export function AppShell({ children }: { children: ReactNode }) {
   const userName = sessionUser?.name ?? sessionUser?.email ?? undefined;
   const userInitials = deriveInitials(sessionUser?.name, sessionUser?.email);
 
-  const handleNavigate = (id: string) => {
-    router.push(navIdToPath(id));
-  };
-
   return (
     <ThemeProvider>
       <PrefsServerSync />
       <div className="app-shell">
-        <div className="app-shell__sidebar">
-          <Sidebar
-            active={activeId}
-            onNavigate={handleNavigate}
-            onSearchClick={openGlobalSearch}
-            counts={counts}
-            userName={userName}
-            userInitials={userInitials}
-            isAdmin={isAdmin}
-          />
-        </div>
-        <main className="app-shell__content">
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
+        <TopBar
+          active={activeId}
+          onSearchClick={openGlobalSearch}
+          counts={counts}
+          userName={userName}
+          userInitials={userInitials}
+          isAdmin={isAdmin}
+        />
+        <main id="main-content" className="app-shell__content">
           <GlobalSearch />
           {children}
-          {/* SiteFooter hides on mobile (bottom nav fills its role) via
+          {/* SiteFooter hides under 900 (bottom nav fills its role) via
               the `.app-shell .site-footer` rule in globals.css. */}
           <SiteFooter />
         </main>
-        <nav className="app-shell__bottom-bar">
-          {BOTTOM_NAV_ITEMS.map((item) => {
-            const isActive = activeId === item.id;
-            const isAdd = "isAddButton" in item && item.isAddButton;
-            return (
-              <button
-                key={item.id}
-                className={`bottom-bar__item ${isAdd ? "bottom-bar__item--add" : ""} ${isActive && !isAdd ? "bottom-bar__item--active" : ""}`}
-                onClick={() => handleNavigate(item.id)}
-                type="button"
-                aria-label={isAdd ? "Add a show" : undefined}
-              >
-                {isAdd ? (
-                  <span className="bottom-bar__add-circle">
-                    <item.icon size={20} strokeWidth={2.5} />
-                  </span>
-                ) : (
-                  <span className="bottom-bar__icon">
-                    <item.icon size={18} />
-                  </span>
-                )}
-                <span className="bottom-bar__label">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="app-shell__bottom-bar" aria-label="Tabs" data-testid="bottom-bar">
+          <div className="bottom-bar__inner">
+            {BOTTOM_NAV_ITEMS.map((item) => {
+              const isActive = activeId === item.id;
+              const isAdd = item.isAddButton === true;
+              return (
+                <Link
+                  key={item.id}
+                  href={`/${item.id}`}
+                  className={`bottom-bar__item${isAdd ? " bottom-bar__item--add" : ""}${isActive && !isAdd ? " bottom-bar__item--active" : ""}`}
+                  aria-label={isAdd ? item.label : undefined}
+                  aria-current={isActive && !isAdd ? "page" : undefined}
+                >
+                  {isAdd ? (
+                    <item.icon size={26} strokeWidth={2.4} />
+                  ) : (
+                    <>
+                      <span className="bottom-bar__icon">
+                        <item.icon size={20} />
+                      </span>
+                      <span className="bottom-bar__label">{item.label}</span>
+                    </>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
         </nav>
       </div>
     </ThemeProvider>

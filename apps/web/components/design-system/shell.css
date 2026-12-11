@@ -1,0 +1,401 @@
+/* ── App shell: top bar, avatar menu, bottom bar ───────────────
+   Width classes: compact <600, medium 600-899, expanded 900-1199,
+   wide 1200+. Only those edges appear in media queries. */
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -64px;
+  z-index: 300;
+  padding: 10px 16px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 8px;
+}
+
+.topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
+  position: relative;
+  z-index: 60;
+}
+
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  min-height: 44px;
+  flex: none;
+}
+.topbar__mark {
+  display: block;
+  flex: none;
+}
+.topbar__wordmark {
+  display: none;
+}
+
+.topbar__nav {
+  display: none;
+}
+
+.topbar__spacer {
+  flex: 1;
+}
+
+.topbar__search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+  flex: none;
+}
+.topbar__search:hover {
+  background: var(--surface3);
+  color: var(--ink);
+}
+.topbar__search-text,
+.topbar__search-kbd {
+  display: none;
+}
+.topbar__search-text {
+  flex: 1;
+  text-align: left;
+}
+.topbar__search-kbd {
+  font: inherit;
+  font-size: 12px;
+}
+
+.topbar__add {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  box-sizing: border-box;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: none;
+}
+.topbar__add:hover {
+  opacity: 0.9;
+}
+/* Visible label from 1200; below that it is still the link's name. */
+.topbar__add-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.topbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.topbar__link:hover {
+  background: var(--surface2);
+  color: var(--ink);
+}
+.topbar__link--active,
+.topbar__link--active:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+.topbar__count {
+  display: none;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.topbar__link--active .topbar__count {
+  background: transparent;
+  color: inherit;
+}
+
+/* Avatar menu */
+.avatar-menu {
+  position: relative;
+  flex: none;
+}
+.avatar-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.avatar-menu__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.avatar-menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 70;
+  width: 240px;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: var(--r-sm);
+  background: var(--float);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--rule);
+  display: flex;
+  flex-direction: column;
+}
+.avatar-menu__who {
+  padding: 8px 12px 6px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.avatar-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.avatar-menu__item:hover,
+.avatar-menu__item:focus-visible {
+  background: var(--surface2);
+}
+.avatar-menu__item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.avatar-menu__count {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.avatar-menu__rule {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 6px 4px;
+}
+
+/* Bottom bar (under 900) */
+.app-shell__bottom-bar {
+  display: none;
+}
+
+/* medium and up: wordmark, search field */
+@media (min-width: 600px) {
+  .topbar {
+    padding: 12px 24px;
+  }
+  .topbar__wordmark {
+    display: inline;
+  }
+  .topbar__search {
+    width: 300px;
+    justify-content: flex-start;
+    padding: 0 16px;
+    box-sizing: border-box;
+  }
+  .topbar__search-text {
+    display: inline;
+  }
+}
+
+/* Under 900: bottom bar, no top-bar links, no Add (the bar has it) */
+@media (max-width: 899px) {
+  .app-shell__bottom-bar {
+    display: block;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--bg);
+    border-top: 1px solid var(--rule);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 100;
+  }
+  .bottom-bar__inner {
+    max-width: 560px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    padding: 8px;
+    box-sizing: border-box;
+  }
+  .bottom-bar__item {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .bottom-bar__item:hover {
+    color: var(--ink);
+  }
+  .bottom-bar__icon {
+    height: 30px;
+    display: grid;
+    place-items: center;
+  }
+  .bottom-bar__item--active {
+    color: var(--ink);
+  }
+  .bottom-bar__item--active .bottom-bar__icon {
+    width: 52px;
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .bottom-bar__item--add {
+    flex: none;
+    width: 54px;
+    height: 54px;
+    min-height: 0;
+    margin: 0 6px;
+    border-radius: 20px;
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .bottom-bar__item--add:hover {
+    color: var(--accent-text);
+    opacity: 0.9;
+  }
+  .bottom-bar__label--sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* expanded and up: top bar with links, Add as an icon button */
+@media (min-width: 900px) {
+  .topbar {
+    gap: 12px;
+    padding: 14px 24px;
+  }
+  .topbar__wordmark {
+    display: none;
+  }
+  .topbar__nav {
+    display: flex;
+    gap: 2px;
+  }
+  .topbar__search {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .topbar__search-text {
+    display: none;
+  }
+  .topbar__add {
+    display: inline-flex;
+    width: 44px;
+    padding: 0;
+  }
+}
+
+/* wide: wordmark, counts, search field with shortcut, labelled Add */
+@media (min-width: 1200px) {
+  .topbar {
+    padding: 14px 32px;
+    gap: 8px 20px;
+  }
+  .topbar__wordmark {
+    display: inline;
+  }
+  .topbar__count {
+    display: inline;
+  }
+  .topbar__search {
+    width: 200px;
+    padding: 0 16px;
+    justify-content: flex-start;
+  }
+  .topbar__search-text,
+  .topbar__search-kbd {
+    display: inline;
+  }
+  .topbar__add {
+    width: auto;
+    padding: 0 20px;
+  }
+  .topbar__add-text {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
