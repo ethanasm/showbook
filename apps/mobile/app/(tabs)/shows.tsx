@@ -286,6 +286,7 @@ function ShowsListPane(): React.JSX.Element {
   const [actionSheetFor, setActionSheetFor] = React.useState<{
     id: string;
     state: ShowState;
+    ticketUrl: string | null;
   } | null>(null);
   const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
   // Header kind filter, applied on top of the Upcoming/Past bucket. Feeds
@@ -382,7 +383,7 @@ function ShowsListPane(): React.JSX.Element {
   );
 
   const onLongPressShow = React.useCallback((row: ShowRow) => {
-    setActionSheetFor({ id: row.id, state: row.state });
+    setActionSheetFor({ id: row.id, state: row.state, ticketUrl: row.ticketUrl });
   }, []);
 
   // In the tablet split view a tap selects the row into the detail pane
@@ -545,6 +546,7 @@ function ShowsListPane(): React.JSX.Element {
           onClose={() => setActionSheetFor(null)}
           showId={actionSheetFor.id}
           state={actionSheetFor.state}
+          ticketUrl={actionSheetFor.ticketUrl}
           onMarkTicketed={() => setMarkTicketedForId(actionSheetFor.id)}
           // In the split view, deleting the show that's open in the
           // detail pane must clear the selection so the pane doesn't

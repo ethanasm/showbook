@@ -62,6 +62,12 @@ export function sheetPresentation(bp: Breakpoint): 'bottom' | 'form' {
 /** Centred form sheet on medium and tablet: 540pt wide, at most 80% of the window tall. */
 export const FORM_SHEET_WIDTH = 540;
 export const FORM_SHEET_MAX_HEIGHT_FRACTION = 0.8;
+/**
+ * Percentage snap points are tuned for a phone. A form sheet resolves them
+ * against this phone height (iPhone 14/15, 844pt) rather than the iPad
+ * window, so "44%" stays the ~370pt card its content was laid out for.
+ */
+export const FORM_SHEET_REFERENCE_HEIGHT = 844;
 /** Breathing room either side of a form sheet when the window is barely wider than it. */
 const FORM_SHEET_SIDE_MARGIN = 16;
 
@@ -70,20 +76,40 @@ function finiteOrZero(n: number): number {
 }
 
 /**
- * Size of the centred form sheet for a window and the height the caller
- * asked for (its resolved snap point). Width is 540, less a margin when the
- * window is narrower; height is the request capped at 80% of the window.
+ * Resolve a Sheet snap point ("50%" or an absolute pt value) against a
+ * height. Absolute values are capped at that height; anything unreadable
+ * falls back to half of it.
+ */
+export function resolveSnapPoint(snapPoint: string | number, height: number): number {
+  if (typeof snapPoint === 'number') return Math.min(snapPoint, height);
+  const percentMatch = snapPoint.match(/^(\d+(?:\.\d+)?)%$/);
+  if (percentMatch) {
+    const percent = Number(percentMatch[1]);
+    if (Number.isFinite(percent)) return Math.round(height * (percent / 100));
+  }
+  return Math.round(height * 0.5);
+}
+
+/**
+ * Size of the centred form sheet for a window and a Sheet snap point.
+ * Width is 540, less a margin when the window is narrower. Height: a
+ * percentage resolves against `FORM_SHEET_REFERENCE_HEIGHT`, an absolute
+ * pt value is used as given; either way it is capped at 80% of the window.
  */
 export function formSheetSize(
   windowWidth: number,
   windowHeight: number,
-  requestedHeight: number,
+  snapPoint: string | number,
 ): { width: number; height: number } {
   const w = finiteOrZero(windowWidth);
   const h = finiteOrZero(windowHeight);
+  const requested =
+    typeof snapPoint === 'number'
+      ? snapPoint
+      : resolveSnapPoint(snapPoint, FORM_SHEET_REFERENCE_HEIGHT);
   return {
     width: Math.min(FORM_SHEET_WIDTH, Math.max(0, w - 2 * FORM_SHEET_SIDE_MARGIN)),
-    height: Math.min(finiteOrZero(requestedHeight), Math.floor(h * FORM_SHEET_MAX_HEIGHT_FRACTION)),
+    height: Math.min(finiteOrZero(requested), Math.floor(h * FORM_SHEET_MAX_HEIGHT_FRACTION)),
   };
 }
 

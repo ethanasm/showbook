@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 
 import {
   FORM_SHEET_MAX_HEIGHT_FRACTION,
+  FORM_SHEET_REFERENCE_HEIGHT,
   FORM_SHEET_WIDTH,
   MEDIUM_MIN_WIDTH,
   TAB_BAR_MEDIUM_MAX_WIDTH,
@@ -33,6 +34,7 @@ import {
   gridColumns,
   isLargeScreen,
   nextSize,
+  resolveSnapPoint,
   sheetPresentation,
   splitSidebarWidth,
   tabBarSideInset,
@@ -162,11 +164,37 @@ describe('sheetPresentation', () => {
   });
 });
 
+describe('resolveSnapPoint', () => {
+  it('resolves percentages against the given height', () => {
+    assert.equal(resolveSnapPoint('50%', 812), 406);
+    assert.equal(resolveSnapPoint('44.5%', 1000), 445);
+  });
+  it('caps absolute values at the height', () => {
+    assert.equal(resolveSnapPoint(300, 812), 300);
+    assert.equal(resolveSnapPoint(2000, 812), 812);
+  });
+  it('falls back to half the height for an unreadable snap point', () => {
+    assert.equal(resolveSnapPoint('tall', 800), 400);
+  });
+});
+
 describe('formSheetSize', () => {
-  it('is 540 wide and at most 80% of the window tall', () => {
+  it('is 540 wide; percentages resolve against the 844pt phone reference', () => {
     assert.equal(FORM_SHEET_WIDTH, 540);
     assert.equal(FORM_SHEET_MAX_HEIGHT_FRACTION, 0.8);
+    assert.equal(FORM_SHEET_REFERENCE_HEIGHT, 844);
+    // ShowActionSheet's 58% on an 820x1180 iPad: 0.58 * 844, not 0.58 * 1180.
+    assert.deepEqual(formSheetSize(820, 1180, '58%'), { width: 540, height: 490 });
+    assert.deepEqual(formSheetSize(1366, 1024, '44%'), { width: 540, height: 371 });
+  });
+
+  it('uses an absolute snap point as given', () => {
     assert.deepEqual(formSheetSize(820, 1180, 400), { width: 540, height: 400 });
+  });
+
+  it('caps the height at 80% of a short window', () => {
+    // 80% of 844 = 675pt; capped at 80% of a 500pt window = 400.
+    assert.deepEqual(formSheetSize(1024, 500, '80%'), { width: 540, height: 400 });
     assert.deepEqual(formSheetSize(1366, 1024, 2000), { width: 540, height: 819 });
   });
 

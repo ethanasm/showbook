@@ -57,9 +57,10 @@ export interface ShowCardShow {
    */
   avatarHeaders?: Record<string, string>;
   /**
-   * When set on a watching/ticketed row, a Ticket icon button renders
-   * before the chevron so the user can jump straight to the listing
-   * (Ticketmaster, etc.) without opening the show detail first.
+   * When set on a watching/ticketed row with no action sheet, a Ticket
+   * icon button renders before the chevron so the user can jump straight
+   * to the listing. Rows with a sheet get "Get tickets" in the sheet
+   * instead (the caller passes the URL to ShowActionSheet).
    */
   ticketUrl?: string | null;
 }
@@ -118,7 +119,10 @@ export function ShowCard({
       }
     : undefined;
 
+  // Rows with an action sheet move the Ticketmaster jump into it ("Get
+  // tickets"), leaving MoreButton as the row's only icon button.
   const showTicketAction =
+    !fireLongPress &&
     Boolean(show.ticketUrl) &&
     (show.state === 'watching' || show.state === 'ticketed');
 
@@ -235,7 +239,9 @@ export function ShowCard({
         </Text>
       </View>
 
-      {/* Ticketmaster jump — watching/ticketed shows with a ticket URL */}
+      {/* Ticketmaster jump — watching/ticketed shows with a ticket URL, on
+          rows with no action sheet only (artist / venue detail; Task 4.8
+          moves it off those rows). */}
       {showTicketAction && show.ticketUrl ? (
         <Pressable
           onPress={() => {

@@ -19,12 +19,13 @@
  */
 
 import React from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
   CheckCircle,
+  ExternalLink,
   ListMusic,
   Pencil,
   Ticket,
@@ -64,6 +65,13 @@ export interface ShowActionSheetProps {
    * for rendering the `MarkTicketedSheet` — see the file header for why.
    */
   onMarkTicketed?: () => void;
+  /**
+   * The show's ticket listing (Ticketmaster etc.). On a watching or
+   * ticketed show this adds a "Get tickets" row — the action that used to
+   * be an icon button on the list row (Datebook allows one icon button per
+   * row, the MoreButton that opens this sheet).
+   */
+  ticketUrl?: string | null;
 }
 
 export function ShowActionSheet({
@@ -75,6 +83,7 @@ export function ShowActionSheet({
   popAfterDelete = false,
   onDeleted,
   onMarkTicketed,
+  ticketUrl,
 }: ShowActionSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -90,6 +99,15 @@ export function ShowActionSheet({
   const goSetlist = () => {
     onClose();
     router.push(`/show/${showId}/setlist`);
+  };
+
+  const showTickets =
+    Boolean(ticketUrl) && (state === 'watching' || state === 'ticketed');
+  const openTickets = () => {
+    onClose();
+    Linking.openURL(ticketUrl as string).catch(() => {
+      showToast({ kind: 'error', text: "Couldn't open Ticketmaster." });
+    });
   };
 
   const openMarkTicketed = () => {
@@ -227,6 +245,15 @@ export function ShowActionSheet({
           label="Edit setlist"
           onPress={goSetlist}
         />
+        {showTickets ? (
+          <ActionRow
+            icon={<ExternalLink size={18} color={colors.ink} strokeWidth={2} />}
+            label="Get tickets"
+            accessibilityLabel="Open tickets on Ticketmaster"
+            onPress={openTickets}
+            testID="action-open-tickets"
+          />
+        ) : null}
         {state === 'watching' ? (
           <ActionRow
             icon={<Ticket size={18} color={colors.ink} strokeWidth={2} />}
@@ -283,9 +310,11 @@ function ActionRow({
   danger = false,
   disabled = false,
   testID,
+  accessibilityLabel,
 }: {
   icon: React.ReactNode;
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -303,7 +332,7 @@ function ActionRow({
         pressed && { backgroundColor: colors.surface },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
     >
       {icon}

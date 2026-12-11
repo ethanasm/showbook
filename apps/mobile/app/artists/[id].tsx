@@ -777,6 +777,7 @@ function YourShows({
         </View>
       ) : (
         <View style={styles.showsList}>
+          {/* No action sheet here, so the row keeps its Ticketmaster icon; Task 4.8 moves it. */}
           {shows.map((s) => (
             <Link key={s.id} href={`/show/${s.id}`} asChild>
               <ShowCard show={toShowCard(s)} compact={compact} />

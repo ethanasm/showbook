@@ -30,7 +30,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
-import { formSheetSize, sheetPresentation, useLayout } from '@/lib/responsive';
+import {
+  formSheetSize,
+  resolveSnapPoint,
+  sheetPresentation,
+  useLayout,
+} from '@/lib/responsive';
 
 const OPEN_DURATION_MS = 320;
 const CLOSE_DURATION_MS = 240;
@@ -86,9 +91,13 @@ export function Sheet({
     };
   }, []);
 
-  const requestedHeight = resolveSnapPoint(snapPoints[0] ?? '50%', height);
-  const form = formSheetSize(width, height, requestedHeight);
-  const snapHeight = isForm ? form.height : requestedHeight;
+  // A bottom sheet resolves its snap point against the window. A form
+  // sheet resolves a percentage against a phone-sized reference height
+  // (callers' percentages are tuned for phone content), capped at 80% of
+  // the window — see `formSheetSize`.
+  const snapPoint = snapPoints[0] ?? '50%';
+  const form = formSheetSize(width, height, snapPoint);
+  const snapHeight = isForm ? form.height : resolveSnapPoint(snapPoint, height);
   const sheetHeight =
     keyboardHeight > 0
       ? Math.max(
@@ -156,42 +165,36 @@ export function Sheet({
             style={StyleSheet.absoluteFill}
           />
         </Animated.View>
+        {/* Two layers so iOS keeps the shadow: the outer one carries the
+            shadow, size and animation; the inner one clips the content to
+            the rounded corners (overflow: hidden on the shadowed view would
+            drop the shadow). */}
         <Animated.View
           testID="sheet-panel"
           style={[
-            styles.sheet,
-            isForm ? styles.sheetForm : styles.sheetBottom,
-            {
-              height: sheetHeight,
-              backgroundColor: colors.float,
-              borderColor: colors.rule,
-            },
-            isForm && { width: form.width },
+            styles.sheetShadow,
+            isForm ? styles.cornersForm : styles.cornersBottom,
+            { height: sheetHeight, backgroundColor: colors.float },
+            isForm ? { width: form.width } : styles.fullWidth,
             sheetStyle,
           ]}
         >
-          {isForm ? null : (
-            <View style={[styles.handle, { backgroundColor: colors.ruleStrong }]} />
-          )}
-          {children}
+          <View
+            style={[
+              styles.sheet,
+              isForm ? styles.sheetForm : styles.sheetBottom,
+              { backgroundColor: colors.float, borderColor: colors.rule },
+            ]}
+          >
+            {isForm ? null : (
+              <View style={[styles.handle, { backgroundColor: colors.ruleStrong }]} />
+            )}
+            {children}
+          </View>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
-}
-
-function resolveSnapPoint(snapPoint: string | number, screenHeight: number): number {
-  if (typeof snapPoint === 'number') return Math.min(snapPoint, screenHeight);
-
-  const percentMatch = snapPoint.match(/^(\d+(?:\.\d+)?)%$/);
-  if (percentMatch) {
-    const percent = Number(percentMatch[1]);
-    if (Number.isFinite(percent)) {
-      return Math.round(screenHeight * (percent / 100));
-    }
-  }
-
-  return Math.round(screenHeight * 0.5);
 }
 
 const styles = StyleSheet.create({
@@ -211,13 +214,25 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
-  sheet: {
-    paddingBottom: 18,
-    overflow: 'hidden',
+  sheetShadow: {
     ...FLOAT_SHADOW,
   },
-  sheetBottom: {
+  fullWidth: {
     width: '100%',
+  },
+  cornersBottom: {
+    borderTopLeftRadius: RADII.xl,
+    borderTopRightRadius: RADII.xl,
+  },
+  cornersForm: {
+    borderRadius: RADII.xl,
+  },
+  sheet: {
+    flex: 1,
+    paddingBottom: 18,
+    overflow: 'hidden',
+  },
+  sheetBottom: {
     borderTopLeftRadius: RADII.xl,
     borderTopRightRadius: RADII.xl,
     paddingTop: 10,

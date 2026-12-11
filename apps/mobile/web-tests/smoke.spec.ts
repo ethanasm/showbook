@@ -132,7 +132,11 @@ const DATEBOOK_STUBS: Record<string, unknown> = {
   'discover.watchedAnnouncementIds': [],
 };
 
-async function seedDatebook(page: import('@playwright/test').Page): Promise<void> {
+async function seedDatebook(
+  page: import('@playwright/test').Page,
+  overrides: Record<string, unknown> = {},
+): Promise<void> {
+  const stubs = { ...DATEBOOK_STUBS, ...overrides };
   await page.addInitScript(
     ({ token, userJson }) => {
       window.localStorage.setItem('secureStore::showbook.auth.token', token);
@@ -148,7 +152,7 @@ async function seedDatebook(page: import('@playwright/test').Page): Promise<void
     const isBatch = url.searchParams.get('batch') === '1';
     const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
     const dataFor = (proc: string): unknown => {
-      if (proc in DATEBOOK_STUBS) return DATEBOOK_STUBS[proc];
+      if (proc in stubs) return stubs[proc];
       if (proc.startsWith('discover.')) {
         if (proc === 'discover.mapFeed') return [];
         return { items: [], hasRegions: false, nextCursor: null };
@@ -179,6 +183,55 @@ async function tabBox(page: import('@playwright/test').Page, name: string) {
   expect(box, `tab "${name}" has a box`).not.toBeNull();
   return box!;
 }
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * Wait for the sheet panel to stop moving (the open animation, or a
+ * re-presentation after a resize) and return its settled box.
+ */
+async function settledBox(
+  locator: import('@playwright/test').Locator,
+  check: (box: Box) => boolean,
+): Promise<Box> {
+  let last: Box | null = null;
+  await expect
+    .poll(
+      async () => {
+        last = await locator.boundingBox();
+        return last !== null && check(last);
+      },
+      { timeout: 5_000 },
+    )
+    .toBe(true);
+  return last!;
+}
+
+const isBottomSheet = (viewportHeight: number, minWidth: number) => (b: Box) =>
+  Math.abs(b.y + b.height - viewportHeight) < 2 && b.width > minWidth;
+
+const isFormSheet = (viewportWidth: number, viewportHeight: number) => (b: Box) =>
+  Math.abs(b.width - 540) < 2 &&
+  Math.abs(b.x + b.width / 2 - viewportWidth / 2) < 2 &&
+  Math.abs(b.y + b.height / 2 - viewportHeight / 2) < 2;
+
+const WATCHING_SHOW = {
+  ...DATEBOOK_SHOW,
+  id: 'sb-show-watching',
+  state: 'watching',
+  date: '2027-03-14',
+  seat: null,
+  pricePaid: null,
+  ticketUrl: 'https://www.ticketmaster.com/event/sb-test',
+  showPerformers: [
+    {
+      ...DATEBOOK_SHOW.showPerformers[0],
+      showId: 'sb-show-watching',
+      performerId: 'sb-performer-watching',
+      performer: { id: 'sb-performer-watching', name: 'Wet Leg', imageUrl: null },
+    },
+  ],
+};
 
 test.describe('Datebook shell: phone (390)', () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -217,11 +270,48 @@ test.describe('Datebook shell: phone (390)', () => {
     await expect(panel.getByText('Edit show')).toBeVisible();
     // Opening the sheet must not navigate to the show.
     expect(new URL(page.url()).pathname).not.toContain('/show/');
-    // Let the open animation settle, then check it's anchored to the bottom.
-    await page.waitForTimeout(500);
-    const box = (await panel.boundingBox())!;
-    expect(Math.abs(box.y + box.height - 844)).toBeLessThan(2);
-    expect(box.width).toBeGreaterThan(385);
+    // Once the open animation settles it's anchored to the bottom.
+    await settledBox(panel, isBottomSheet(844, 385));
+  });
+
+  test('a watching row has no Ticketmaster icon; its sheet has "Get tickets"', async ({
+    page,
+  }) => {
+    await seedDatebook(page, { 'shows.list': [DATEBOOK_SHOW, WATCHING_SHOW] });
+    await page.goto('/shows');
+    await page.getByText('Upcoming', { exact: true }).first().click({ timeout: 15_000 });
+    const more = page.getByRole('button', { name: 'More actions for Wet Leg' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    // MoreButton is the row's only icon button.
+    await expect(page.getByTestId('show-card-tickets-sb-show-watching')).toHaveCount(0);
+
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    const tickets = panel.getByRole('button', { name: 'Open tickets on Ticketmaster' });
+    await expect(tickets).toBeVisible();
+    await expect(tickets).toHaveText(/Get tickets/);
+  });
+
+  test('a sheet open at 390 re-presents as a form sheet at 820 and back', async ({ page }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const more = page.getByRole('button', { name: 'More actions for The Midnight' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    await settledBox(panel, isBottomSheet(844, 385));
+
+    // Resize without reloading: the open sheet becomes the centred form sheet.
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(panel).toBeVisible();
+    await settledBox(panel, isFormSheet(820, 1180));
+
+    // And back to the phone: bottom-anchored again.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(panel).toBeVisible();
+    await settledBox(panel, isBottomSheet(844, 385));
   });
 });
 
@@ -250,12 +340,13 @@ test.describe('Datebook shell: medium (820)', () => {
     await more.click();
     const panel = page.getByTestId('sheet-panel');
     await expect(panel).toBeVisible({ timeout: 5_000 });
-    await page.waitForTimeout(500);
-    const box = (await panel.boundingBox())!;
-    expect(Math.abs(box.width - 540)).toBeLessThan(2);
-    expect(Math.abs(box.x + box.width / 2 - 410)).toBeLessThan(2);
-    expect(Math.abs(box.y + box.height / 2 - 590)).toBeLessThan(2);
-    expect(box.height).toBeLessThanOrEqual(1180 * 0.8 + 1);
+    const box = await settledBox(panel, isFormSheet(820, 1180));
+    // The phone-tuned snap point resolves against an 844pt phone, not the
+    // 1180pt window: ShowActionSheet asks for 44% (58% with ticket-status
+    // rows), so the card is 371–490pt, not 520–685pt.
+    expect(box.height).toBeLessThan(600);
+    expect(box.height).toBeGreaterThanOrEqual(Math.round(0.44 * 844) - 2);
+    expect(box.height).toBeLessThanOrEqual(Math.round(0.58 * 844) + 2);
   });
 });
 
