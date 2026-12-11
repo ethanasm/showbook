@@ -83,3 +83,112 @@ test.describe('Map improvements', () => {
     await expect(page.locator('.map-page, .map-loading, .map-empty')).toBeVisible({ timeout: 8000 });
   });
 });
+
+// Datebook Map (Task 2.6): every control that existed before the rebuild
+// is reachable at each width class, whether it sits inline, in a menu, in
+// the header or in the bottom sheet.
+async function firstMappedVenueId(page: Page): Promise<string> {
+  const res = await page.request.get('/api/trpc/shows.listForMap');
+  const rows = ((await res.json())?.result?.data?.json ?? []) as Array<{
+    state: string;
+    venue: { id: string; latitude: number | null } | null;
+  }>;
+  const hit = rows.find((r) => r.state === 'past' && r.venue?.latitude != null);
+  expect(hit, 'seed should have a past show at a mapped venue').toBeTruthy();
+  return hit!.venue!.id;
+}
+
+for (const vp of [
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+  { width: 1366, height: 1024 },
+]) {
+  test.describe(`Map controls at ${vp.width}`, () => {
+    test.use({ viewport: vp });
+
+    test.beforeEach(async ({ page }) => {
+      await loginAndSeed(page);
+    });
+
+    test('filters, presets, zoom and export are reachable', async ({ page }) => {
+      await page.goto('/map');
+      await expect(page.getByRole('heading', { level: 1, name: 'Map' })).toBeVisible({ timeout: 30000 });
+
+      const layer = page.getByRole('group', { name: 'Show layer' });
+      for (const label of ['My shows', 'Past', 'Upcoming', 'Discoverable']) {
+        await expect(layer.getByRole('button', { name: label })).toBeVisible();
+      }
+      await layer.getByRole('button', { name: 'My shows' }).click();
+      await expect(layer.getByRole('button', { name: 'My shows' })).toHaveAttribute('aria-pressed', 'true');
+
+      const kinds = page.getByRole('group', { name: 'Kind' });
+      for (const label of ['All kinds', 'Concert', 'Theatre', 'Comedy', 'Festival']) {
+        await expect(kinds.getByRole('button', { name: label })).toBeAttached();
+      }
+      await kinds.getByRole('button', { name: 'Concert' }).click();
+      await expect(kinds.getByRole('button', { name: 'Concert' })).toHaveAttribute('aria-pressed', 'true');
+      await kinds.getByRole('button', { name: 'All kinds' }).click();
+
+      const year = page.getByLabel('Year');
+      await expect(year).toHaveCount(1);
+      await year.scrollIntoViewIfNeeded();
+      await expect(year).toBeVisible();
+      await expect(year).toHaveValue('All time');
+
+      await expect(page.getByRole('button', { name: 'New York' })).toBeVisible();
+      await page.getByRole('button', { name: 'New York' }).click();
+      await expect(page.getByRole('button', { name: 'New York' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Zoom out' })).toBeVisible();
+
+      await page.getByRole('button', { name: 'Export' }).click();
+      const menu = page.getByRole('menu', { name: 'Export' });
+      await expect(menu.getByRole('menuitem', { name: /Export as CSV/ })).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: /Export as JSON/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Export' })).toBeFocused();
+
+      // No horizontal page scroll; the filter row scrolls on its own.
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+
+    test('venue inspector actions are reachable', async ({ page }) => {
+      const venueId = await firstMappedVenueId(page);
+      await page.goto(`/map?venue=${venueId}`);
+      const panel = page.getByRole('complementary', { name: 'Selected venue' });
+      await expect(panel).toBeVisible({ timeout: 30000 });
+
+      await expect(panel.getByRole('link').first()).toHaveAttribute('href', `/venues/${venueId}`);
+      await expect(panel.getByRole('button', { name: /^(Follow|Following)$/ })).toBeVisible();
+      await expect(panel.getByRole('button', { name: 'Log a visit' })).toBeVisible();
+
+      const handle = panel.getByRole('button', { name: /Resize venue panel/ });
+      if (vp.width < 900) {
+        // Three detents: half, full, peek, and the actions stay on screen.
+        await expect(panel).toHaveAttribute('data-detent', 'half');
+        await handle.click();
+        await expect(panel).toHaveAttribute('data-detent', 'full');
+        await handle.click();
+        await expect(panel).toHaveAttribute('data-detent', 'peek');
+        await expect(panel.getByRole('button', { name: 'Log a visit' })).toBeInViewport();
+        await handle.press('ArrowUp');
+        await expect(panel).toHaveAttribute('data-detent', 'half');
+      } else {
+        await expect(handle).toBeHidden();
+      }
+
+      const box = await panel.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(vp.width);
+      if (vp.width >= 600 && vp.width < 900) expect(box!.width).toBeLessThanOrEqual(480);
+      if (vp.width >= 1200) expect(Math.round(box!.width)).toBe(380);
+
+      await panel.getByRole('button', { name: 'Close panel' }).click();
+      await expect(panel).toHaveCount(0);
+    });
+  });
+}
