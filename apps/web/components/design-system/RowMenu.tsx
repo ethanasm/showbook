@@ -175,8 +175,14 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
 
   function onBlur(e: FocusEvent<HTMLDivElement>) {
     if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
+      // Focus left the row and its menu (Tab out of a keyboard-opened
+      // right-click menu, say): close it all, the fixed menu included.
       setFocused(false);
       setKeyboard(false);
+      // Only when focus landed on something else: Safari blurs to nothing
+      // on a click inside the menu, and the outside-press handler covers
+      // real outside clicks.
+      if (e.relatedTarget) setContext(null);
     }
   }
 

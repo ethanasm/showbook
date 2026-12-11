@@ -116,6 +116,13 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
       className="dbk-pop dbk-float dbk-pop--context dbk-ctx"
       style={{ left, top }}
       onKeyDown={onKeyDown}
+      onBlur={(e) => {
+        // Focus moved to something outside the menu: close it. A blur to
+        // nothing (Safari, on a click inside) is left to the click and the
+        // outside-press handler.
+        const next = e.relatedTarget as Node | null;
+        if (next && !ref.current?.contains(next)) onCloseRef.current();
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((item, i) => {

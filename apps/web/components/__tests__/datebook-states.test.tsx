@@ -102,6 +102,23 @@ describe('ContextMenu (Datebook)', () => {
     assert.ok(getByTestId('icon'));
   });
 
+  it('closes when focus moves outside, not on a blur to nothing', () => {
+    let closed = 0;
+    const { getAllByRole, getByRole } = render(
+      <>
+        <ContextMenu items={items} position={{ x: 4, y: 4 }} onClose={() => closed++} />
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const first = getAllByRole('menuitem')[0]!;
+    fireEvent.blur(first, { relatedTarget: null });
+    assert.equal(closed, 0);
+    fireEvent.blur(first, { relatedTarget: getAllByRole('menuitem')[1] });
+    assert.equal(closed, 0);
+    fireEvent.blur(first, { relatedTarget: getByRole('button', { name: 'elsewhere' }) });
+    assert.equal(closed, 1);
+  });
+
   it('closes on Tab and on scroll', () => {
     let closed = 0;
     const { getByTestId } = render(

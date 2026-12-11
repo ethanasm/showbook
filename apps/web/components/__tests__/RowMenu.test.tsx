@@ -185,6 +185,34 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.ok(!queryByRole('menu'));
   });
 
+  it('Tab out of a keyboard-opened right-click menu closes it', () => {
+    const { queryByRole, getAllByRole, getByRole } = render(
+      <>
+        <RowMenu label="Phoebe" items={items([])}>
+          <a href="#row">row</a>
+        </RowMenu>
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const row = getByRole('link', { name: 'row' });
+    fireEvent.keyDown(row, { key: 'ContextMenu' });
+    const first = getAllByRole('menuitem')[0]!;
+    assert.equal(document.activeElement, first);
+    fireEvent.blur(first, { relatedTarget: getByRole('button', { name: 'elsewhere' }) });
+    assert.ok(!queryByRole('menu'));
+  });
+
+  it('a blur to nothing (Safari click inside) keeps the right-click menu', () => {
+    const { queryByRole, getAllByRole, getByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+    fireEvent.keyDown(getByRole('link', { name: 'row' }), { key: 'ContextMenu' });
+    fireEvent.blur(getAllByRole('menuitem')[0]!, { relatedTarget: null });
+    assert.ok(queryByRole('menu'));
+  });
+
   it('Escape closes and an outside mousedown closes a right-click menu', () => {
     const { queryByRole, getByRole, container } = render(
       <RowMenu label="Phoebe" items={items([])}>
