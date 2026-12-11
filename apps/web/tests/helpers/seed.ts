@@ -1,3 +1,6 @@
+import type { Page } from '@playwright/test';
+import { workerIndex } from './auth';
+
 // Seed data helper - will use DB client when available (T06)
 // For now, defines the test dataset structure
 
@@ -98,4 +101,23 @@ export async function seedTestData() {
 
 export async function cleanTestData() {
   console.log('Clean data: DB client not yet available');
+}
+
+export interface LongContentIds {
+  concertId: string;
+  festivalId: string;
+  venueId: string;
+}
+
+/**
+ * Adds the long-content fixtures (60-character headliner, 45-artist
+ * festival, venue with no city) to the current worker's user. Call after
+ * seedForWorker, which wipes the user's shows.
+ */
+export async function seedLongContent(page: Page): Promise<LongContentIds> {
+  const res = await page.request.get(`/api/test/long-content?worker=${workerIndex()}`);
+  if (!res.ok()) {
+    throw new Error(`long-content seed failed (${res.status()}): ${await res.text()}`);
+  }
+  return (await res.json()) as LongContentIds;
 }
