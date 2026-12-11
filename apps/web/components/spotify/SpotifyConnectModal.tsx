@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Music } from "lucide-react";
-
+import { Button } from "@/components/design-system/Button";
+import { Modal } from "@/components/design-system/Modal";
 import { ExternalSourceDisclaimer } from "../external-connection/ExternalSourceDisclaimer";
-
-const sans = "var(--font-geist-sans)";
+import "@/components/preferences/settings.css";
 
 /**
  * The universal "Connect Spotify" modal. Mounted once per
@@ -13,11 +11,9 @@ const sans = "var(--font-geist-sans)";
  * popup wiring. Copy is generic so the same modal fits every entry
  * point (artist import, hype playlist, save-to-Spotify, etc.).
  *
- * Visual rules:
- *   - Centered overlay, surface-bg card, rule-strong border.
- *   - One primary button (Connect) + a secondary "Not now" link.
- *   - Optional inline error row when the popup post-back failed.
- *   - Click-outside / Escape closes via `onClose`.
+ * One primary button (Connect) and a secondary "Not now"; an optional
+ * inline error row when the popup post-back failed. A backdrop click,
+ * Escape and the close button all call `onClose` (the `Modal` primitive).
  *
  * The `ctaLabel` lets each call site explain *what* the user is about
  * to do (e.g. "Connect to make a hype playlist for tonight's show").
@@ -25,7 +21,7 @@ const sans = "var(--font-geist-sans)";
  */
 export interface SpotifyConnectModalProps {
   open: boolean;
-  /** Inline copy below the icon — context for the action that triggered the modal. */
+  /** Inline copy below the title — context for the action that triggered the modal. */
   ctaLabel?: string;
   /** Inline error string surfaced under the Connect button. */
   error?: string | null;
@@ -34,145 +30,38 @@ export interface SpotifyConnectModalProps {
 }
 
 export function SpotifyConnectModal(props: SpotifyConnectModalProps) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!props.open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") props.onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [props]);
-
   if (!props.open) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="spotify-connect-title"
-      style={overlayStyle}
-      onClick={(e) => {
-        // Click-outside-to-close. Inner clicks bubble up; the inner card
-        // calls e.stopPropagation() to prevent that.
-        if (e.target === e.currentTarget) props.onClose();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        style={cardStyle}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={iconRowStyle}>
-          <Music size={18} aria-hidden />
-          <span id="spotify-connect-title" style={titleStyle}>
-            Connect Spotify
-          </span>
-        </div>
-        <p style={bodyStyle}>
+    <Modal title="Connect Spotify" onClose={props.onClose}>
+      <div className="set-modal">
+        <p className="set-note">
           {props.ctaLabel ??
             "Showbook uses Spotify to make playlists, identify songs, and surface stats about your shows. Connect once and we'll handle the rest."}
         </p>
         <ExternalSourceDisclaimer source="spotify" />
-        <button
-          type="button"
-          onClick={props.onConnect}
-          style={primaryButtonStyle}
-          data-testid="spotify-connect-button"
-        >
-          Connect Spotify →
-        </button>
         {props.error ? (
-          <div role="alert" style={errorStyle}>
+          <p role="alert" className="set-error">
             {props.error}
-          </div>
+          </p>
         ) : null}
-        <button
-          type="button"
-          onClick={props.onClose}
-          style={secondaryButtonStyle}
-          data-testid="spotify-connect-cancel"
-        >
-          Not now
-        </button>
+        <div className="set-modal__actions">
+          <Button
+            variant="soft"
+            onClick={props.onClose}
+            data-testid="spotify-connect-cancel"
+          >
+            Not now
+          </Button>
+          <Button
+            variant="ink"
+            onClick={props.onConnect}
+            data-testid="spotify-connect-button"
+          >
+            Connect Spotify →
+          </Button>
+        </div>
       </div>
-    </div>
+    </Modal>
   );
 }
-
-const overlayStyle: React.CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  background: "rgba(0,0,0,0.55)",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  zIndex: 1000,
-  padding: 24,
-};
-
-const cardStyle: React.CSSProperties = {
-  background: "var(--surface)",
-  border: "1px solid var(--rule-strong)",
-  borderRadius: 8,
-  width: "100%",
-  maxWidth: 420,
-  padding: "28px 24px 22px",
-  display: "flex",
-  flexDirection: "column",
-  gap: 14,
-  fontFamily: "var(--font-geist-sans)",
-  color: "var(--ink)",
-};
-
-const iconRowStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  color: "var(--ink)",
-};
-
-const titleStyle: React.CSSProperties = {
-  fontFamily: sans,
-  fontSize: 11.5,
-  color: "var(--ink)",
-};
-
-const bodyStyle: React.CSSProperties = {
-  fontSize: 14,
-  lineHeight: 1.5,
-  color: "var(--ink)",
-  margin: 0,
-};
-
-const primaryButtonStyle: React.CSSProperties = {
-  marginTop: 6,
-  fontFamily: sans,
-  fontSize: 11.5,
-  fontWeight: 500,
-  background: "var(--ink)",
-  color: "var(--bg)",
-  border: "none",
-  borderRadius: 0,
-  padding: "12px 18px",
-  cursor: "pointer",
-};
-
-const secondaryButtonStyle: React.CSSProperties = {
-  fontFamily: sans,
-  fontSize: 11.5,
-  background: "transparent",
-  color: "var(--muted)",
-  border: "none",
-  cursor: "pointer",
-  padding: "8px",
-  alignSelf: "center",
-};
-
-const errorStyle: React.CSSProperties = {
-  fontFamily: sans,
-  fontSize: 11.5,
-  color: "#E63946",
-  marginTop: -4,
-};

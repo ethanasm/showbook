@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Activity } from "lucide-react";
+import Link from "next/link";
 import { trpc } from "@/lib/trpc";
-import { SectionHead } from "@/components/PreferencesPrimitives";
+import { Button } from "@/components/design-system/Button";
+import "@/components/preferences/settings.css";
 import { SpecialEventRulesSection } from "./SpecialEventRulesSection.client";
 
 interface CalibrationBin {
@@ -45,10 +46,10 @@ function MetricCard({
   hint?: string;
 }) {
   return (
-    <div style={styles.metricCard}>
-      <div style={styles.metricLabel}>{label}</div>
-      <div style={styles.metricValue}>{value}</div>
-      {hint && <div style={styles.metricHint}>{hint}</div>}
+    <div className="set-metric">
+      <span className="set-metric__label">{label}</span>
+      <span className="set-metric__value">{value}</span>
+      {hint && <span className="set-metric__hint">{hint}</span>}
     </div>
   );
 }
@@ -61,7 +62,7 @@ interface ChartPoint {
 
 function MiniChart({ points }: { points: ChartPoint[] }) {
   if (points.length === 0) {
-    return <div style={styles.chartEmpty}>No runs yet</div>;
+    return <p className="set-hint">No runs yet</p>;
   }
   const width = 640;
   const height = 180;
@@ -192,6 +193,9 @@ function CalibrationCurve({ bins }: { bins: CalibrationBin[] }) {
   );
 }
 
+const STYLE_COLS = "minmax(0, 1fr) repeat(5, 88px)";
+const RECENT_COLS = "minmax(0, 1.4fr) minmax(0, 0.8fr) repeat(4, 72px) 24px";
+
 export default function EvalView() {
   const summary = trpc.eval.summary.useQuery({ days: 30 });
   const latest = trpc.eval.latest.useQuery();
@@ -221,479 +225,271 @@ export default function EvalView() {
     const raw = (latestRun.byStyle ?? []) as unknown as StyleSummary[];
     return raw;
   }, [latestRun]);
+  const recentRows = recent.data ?? [];
 
   return (
-    <div style={styles.container}>
-      <div style={styles.header}>
-        <div style={styles.headerLabel}>Settings · Admin</div>
-        <h1 style={styles.pageTitle}>
-          <Activity size={20} style={styles.titleIcon} />
-          Setlist eval harness
-        </h1>
-        <div style={styles.headerSub}>
+    <div className="set-page">
+      <header className="set-head">
+        <span className="set-eyebrow">
+          Settings · <Link href="/admin">Admin</Link>
+        </span>
+        <h1 className="set-title">Setlist eval harness</h1>
+        <p className="set-sub">
           Shadow-mode back-test of the §4c predicted-setlist algorithm. Phase
           4 records numbers; Phase 5 turns them into a release gate. Cron at
           03:00 ET; manual re-run available per show.
+        </p>
+      </header>
+
+      <EvalSection
+        title="Latest run"
+        sub={
+          latestRun
+            ? `Ran ${new Date(latestRun.ranAt).toLocaleString()} · window ${latestRun.windowDays}d`
+            : "No runs recorded yet — wait for the 03:00 ET cron"
+        }
+      >
+        <div className="set-metrics">
+          <MetricCard
+            label="Brier (mean)"
+            value={formatScore(latestRun?.brierScore)}
+            hint="lower is better"
+          />
+          <MetricCard
+            label="Precision@10"
+            value={formatPct(latestRun?.precisionTop10)}
+            hint="stable-gate metric"
+          />
+          <MetricCard
+            label="Recall@15"
+            value={formatPct(latestRun?.recallTop15)}
+            hint="rotating-gate (SI-14)"
+          />
+          <MetricCard
+            label="Predictions"
+            value={latestRun ? String(latestRun.predictions) : "—"}
+            hint="songs scored"
+          />
         </div>
-      </div>
+      </EvalSection>
 
-      <div style={styles.content}>
-        <div style={styles.contentInner}>
-          <SectionHead
-            label="Latest run"
-            sub={
-              latestRun
-                ? `Ran ${new Date(latestRun.ranAt).toLocaleString()} · window ${latestRun.windowDays}d`
-                : "No runs recorded yet — wait for the 03:00 ET cron"
-            }
-          />
-          <div style={styles.metricsRow}>
-            <MetricCard
-              label="Brier (mean)"
-              value={formatScore(latestRun?.brierScore)}
-              hint="lower is better"
-            />
-            <MetricCard
-              label="Precision@10"
-              value={formatPct(latestRun?.precisionTop10)}
-              hint="stable-gate metric"
-            />
-            <MetricCard
-              label="Recall@15"
-              value={formatPct(latestRun?.recallTop15)}
-              hint="rotating-gate (SI-14)"
-            />
-            <MetricCard
-              label="Predictions"
-              value={latestRun ? String(latestRun.predictions) : "—"}
-              hint="songs scored"
-            />
-          </div>
-
-          <SectionHead
-            label="Trailing 30 days"
-            sub="Brier (solid, left axis 0→0.5) vs. P@10 (dashed, right axis 0→1)"
-          />
-          <div style={styles.chartCard}>
+      <div className="set-cols">
+        <EvalSection
+          title="Trailing 30 days"
+          sub="Brier (solid, left axis 0→0.5) vs. P@10 (dashed, right axis 0→1)"
+        >
+          <div className="dbk-card set-card">
             <MiniChart points={chartPoints} />
-            <div style={styles.legendRow}>
-              <span style={styles.legendItem}>
-                <span style={{ ...styles.swatch, background: "var(--ink)" }} />
+            <div className="set-legend">
+              <span className="set-legend__item">
+                <span className="set-legend__swatch" aria-hidden="true" />
                 Brier (0–0.5)
               </span>
-              <span style={styles.legendItem}>
+              <span className="set-legend__item">
                 <span
-                  style={{
-                    ...styles.swatch,
-                    background: "var(--ink)",
-                    backgroundImage:
-                      "linear-gradient(90deg, var(--ink) 50%, transparent 50%)",
-                    backgroundSize: "6px 100%",
-                  }}
+                  className="set-legend__swatch set-legend__swatch--dashed"
+                  aria-hidden="true"
                 />
                 Precision@10 (0–1)
               </span>
             </div>
           </div>
+        </EvalSection>
 
-          <SectionHead
-            label="Calibration curve (latest)"
-            sub="Each dot is one probability bin; dot size = bin count. Hugging the diagonal is well-calibrated."
-          />
-          <div style={styles.chartCard}>
+        <EvalSection
+          title="Calibration curve (latest)"
+          sub="Each dot is one probability bin; dot size = bin count. Hugging the diagonal is well-calibrated."
+        >
+          <div className="dbk-card set-card">
             <CalibrationCurve
               bins={(latestRun?.calibrationCurve ?? []) as CalibrationBin[]}
             />
           </div>
+        </EvalSection>
+      </div>
 
-          {styleRows.length > 0 && (
-            <>
-              <SectionHead
-                label="Per-style breakdown"
-                sub="Phase 1 ships stable only; rotating / theatrical / improvised come from Phase 5+."
-              />
-              <div style={styles.styleTable}>
-                <div style={styles.styleHeaderRow}>
-                  <span>Style</span>
-                  <span>Brier</span>
-                  <span>P@10</span>
-                  <span>R@15</span>
-                  <span>Cal. err.</span>
-                  <span>Preds</span>
-                </div>
-                {styleRows.map((s) => (
-                  <div key={s.style} style={styles.styleRow}>
-                    <span style={styles.styleName}>{s.style}</span>
-                    <span>{formatScore(s.brier)}</span>
-                    <span>{formatPct(s.precisionTop10)}</span>
-                    <span>{formatPct(s.recallTop15)}</span>
-                    <span>{formatPct(s.calibrationError)}</span>
-                    <span>{s.predictions}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          <SectionHead
-            label="Most recent show evaluations"
-            sub="Per-(performer, date) back-test rows. Click a row to expand the predicted-vs-played comparison."
-          />
-          <div style={styles.recentTable}>
-            <div style={styles.recentHeaderRow}>
-              <span>Performer</span>
-              <span>Date</span>
-              <span>Brier</span>
-              <span>P@10</span>
-              <span>R@15</span>
-              <span>Sample</span>
-              <span />
+      {styleRows.length > 0 && (
+        <EvalSection
+          title="Per-style breakdown"
+          sub="Phase 1 ships stable only; rotating / theatrical / improvised come from Phase 5+."
+        >
+          <div
+            className="set-table"
+            role="table"
+            aria-label="Per-style breakdown"
+            style={{ "--set-cols": STYLE_COLS } as React.CSSProperties}
+          >
+            <div className="set-table__head" role="row">
+              <span role="columnheader">Style</span>
+              <span role="columnheader">Brier</span>
+              <span role="columnheader">P@10</span>
+              <span role="columnheader">R@15</span>
+              <span role="columnheader">Cal. err.</span>
+              <span role="columnheader">Preds</span>
             </div>
-            {(recent.data ?? []).map((row) => {
-              const open = activeRow === row.id;
-              return (
-                <div key={row.id} style={styles.recentRowOuter}>
-                  <button
-                    type="button"
-                    style={styles.recentRow}
-                    onClick={() => setActiveRow(open ? null : row.id)}
-                  >
-                    <span style={styles.styleName}>{row.performerName}</span>
-                    <span>{row.performanceDate}</span>
-                    <span>{formatScore(row.brier)}</span>
-                    <span>{formatPct(row.precisionTop10)}</span>
-                    <span>{formatPct(row.recallTop15 ?? 0)}</span>
-                    <span>{row.sampleSize}</span>
-                    <span style={styles.muted}>{open ? "▾" : "▸"}</span>
-                  </button>
-                  {open && (
-                    <div style={styles.expandPanel}>
-                      <div style={styles.expandHeader}>
-                        <button
-                          type="button"
-                          disabled={rerunMutation.isPending}
-                          style={
-                            rerunMutation.isPending
-                              ? styles.rerunButtonDisabled
-                              : styles.rerunButton
-                          }
-                          onClick={() =>
-                            row.tourSetlistId &&
-                            rerunMutation.mutate({
-                              tourSetlistId: row.tourSetlistId,
-                            })
-                          }
-                        >
-                          {rerunMutation.isPending ? "Re-running…" : "Re-run for show"}
-                        </button>
-                        {rerunMutation.error && (
-                          <span style={styles.errorLine}>
-                            {rerunMutation.error.message}
-                          </span>
-                        )}
-                      </div>
-                      <div style={styles.expandGrid}>
-                        <div style={styles.expandCol}>
-                          <div style={styles.expandColTitle}>
-                            Predicted (top 15)
-                          </div>
-                          <ol style={styles.songList}>
-                            {[...row.predicted]
-                              .sort((a, b) => b.probability - a.probability)
-                              .slice(0, 15)
-                              .map((p, i) => (
-                                <li
-                                  key={`${p.title}-${i}`}
-                                  style={p.hit ? styles.songHit : styles.songMiss}
-                                >
+            {styleRows.map((s) => (
+              <div key={s.style} className="set-table__row" role="row">
+                <span className="set-table__cell set-table__cell--lead" role="cell">
+                  {s.style}
+                </span>
+                <span className="set-table__cell" role="cell" data-label="Brier">
+                  {formatScore(s.brier)}
+                </span>
+                <span className="set-table__cell" role="cell" data-label="P@10">
+                  {formatPct(s.precisionTop10)}
+                </span>
+                <span className="set-table__cell" role="cell" data-label="R@15">
+                  {formatPct(s.recallTop15)}
+                </span>
+                <span className="set-table__cell" role="cell" data-label="Cal. err.">
+                  {formatPct(s.calibrationError)}
+                </span>
+                <span className="set-table__cell" role="cell" data-label="Preds">
+                  {s.predictions}
+                </span>
+              </div>
+            ))}
+          </div>
+        </EvalSection>
+      )}
+
+      <EvalSection
+        title="Most recent show evaluations"
+        sub="Per-(performer, date) back-test rows. Click a row to expand the predicted-vs-played comparison."
+      >
+        <div
+          className="set-table"
+          style={{ "--set-cols": RECENT_COLS } as React.CSSProperties}
+        >
+          <div className="set-table__head" aria-hidden="true">
+            <span>Performer</span>
+            <span>Date</span>
+            <span>Brier</span>
+            <span>P@10</span>
+            <span>R@15</span>
+            <span>Sample</span>
+            <span />
+          </div>
+          {recentRows.map((row) => {
+            const open = activeRow === row.id;
+            const panelId = `eval-row-${row.id}`;
+            return (
+              <div key={row.id} className="set-evalrow">
+                <button
+                  type="button"
+                  className="set-table__row"
+                  aria-expanded={open}
+                  aria-controls={open ? panelId : undefined}
+                  aria-label={`${row.performerName}, ${row.performanceDate}: Brier ${formatScore(row.brier)}, P@10 ${formatPct(row.precisionTop10)}, R@15 ${formatPct(row.recallTop15 ?? 0)}, sample ${row.sampleSize}`}
+                  onClick={() => setActiveRow(open ? null : row.id)}
+                >
+                  <span className="set-table__cell set-table__cell--lead">
+                    {row.performerName}
+                  </span>
+                  <span className="set-table__cell" data-label="Date">
+                    {row.performanceDate}
+                  </span>
+                  <span className="set-table__cell" data-label="Brier">
+                    {formatScore(row.brier)}
+                  </span>
+                  <span className="set-table__cell" data-label="P@10">
+                    {formatPct(row.precisionTop10)}
+                  </span>
+                  <span className="set-table__cell" data-label="R@15">
+                    {formatPct(row.recallTop15 ?? 0)}
+                  </span>
+                  <span className="set-table__cell" data-label="Sample">
+                    {row.sampleSize}
+                  </span>
+                  <span className="set-table__cell set-table__cell--bare set-chev" aria-hidden="true">
+                    {open ? "▾" : "▸"}
+                  </span>
+                </button>
+                {open && (
+                  <div id={panelId} className="set-expand">
+                    <div className="set-actions">
+                      <Button
+                        variant="soft"
+                        size="sm"
+                        disabled={rerunMutation.isPending}
+                        onClick={() =>
+                          row.tourSetlistId &&
+                          rerunMutation.mutate({
+                            tourSetlistId: row.tourSetlistId,
+                          })
+                        }
+                      >
+                        {rerunMutation.isPending ? "Re-running…" : "Re-run for show"}
+                      </Button>
+                      {rerunMutation.error && (
+                        <span className="set-error">{rerunMutation.error.message}</span>
+                      )}
+                    </div>
+                    <div className="set-expand__cols">
+                      <div>
+                        <h3 className="set-expand__title">Predicted (top 15)</h3>
+                        <ol className="set-songs">
+                          {[...row.predicted]
+                            .sort((a, b) => b.probability - a.probability)
+                            .slice(0, 15)
+                            .map((p, i) => (
+                              <li
+                                key={`${p.title}-${i}`}
+                                className={p.hit ? undefined : "set-song--miss"}
+                              >
+                                <span className="set-song__row">
                                   <span>{p.title}</span>
-                                  <span style={styles.songProb}>
+                                  <span className="set-song__prob">
                                     {(p.probability * 100).toFixed(0)}%
                                   </span>
-                                </li>
-                              ))}
-                          </ol>
-                        </div>
-                        <div style={styles.expandCol}>
-                          <div style={styles.expandColTitle}>Actual</div>
-                          <ol style={styles.songList}>
-                            {row.actual.map((title, i) => (
-                              <li key={`${title}-${i}`} style={styles.songNeutral}>
-                                {title}
+                                </span>
                               </li>
                             ))}
-                          </ol>
-                        </div>
+                        </ol>
+                      </div>
+                      <div>
+                        <h3 className="set-expand__title">Actual</h3>
+                        <ol className="set-songs">
+                          {row.actual.map((title, i) => (
+                            <li key={`${title}-${i}`}>{title}</li>
+                          ))}
+                        </ol>
                       </div>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-            {(recent.data ?? []).length === 0 && (
-              <div style={styles.recentEmpty}>
-                No per-show eval rows yet. Will populate after the next cron run.
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })}
+          {recentRows.length === 0 && (
+            <p className="set-hint">
+              No per-show eval rows yet. Will populate after the next cron run.
+            </p>
+          )}
         </div>
-      </div>
+      </EvalSection>
+
       <SpecialEventRulesSection />
     </div>
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
-  container: {
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
-    minWidth: 0,
-  },
-  header: {
-    padding: "16px var(--page-pad-x)",
-    borderBottom: "1px solid var(--rule)",
-  },
-  headerLabel: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  },
-  pageTitle: {
-    fontFamily: "var(--font-display)",
-    fontWeight: 600,
-    fontSize: 26,
-    color: "var(--ink)",
-    letterSpacing: "-0.01em",
-    lineHeight: 1.1,
-    marginTop: 4,
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-  },
-  titleIcon: {
-    color: "var(--accent-strong)",
-  },
-  headerSub: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-    marginTop: 8,
-    maxWidth: 640,
-    lineHeight: 1.5,
-  },
-  content: {
-    flex: 1,
-    overflow: "auto",
-    padding: "28px var(--page-pad-x) 60px",
-  },
-  contentInner: {
-    maxWidth: 880,
-  },
-  metricsRow: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-    gap: 12,
-    marginBottom: 28,
-  },
-  metricCard: {
-    background: "var(--surface)",
-    border: "1px solid var(--rule)",
-    padding: "14px 16px",
-  },
-  metricLabel: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  },
-  metricValue: {
-    fontFamily: "var(--font-display)",
-    fontSize: 22,
-    color: "var(--ink)",
-    marginTop: 4,
-    letterSpacing: "-0.02em",
-  },
-  metricHint: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--faint)",
-    marginTop: 2,
-  },
-  chartCard: {
-    background: "var(--surface)",
-    border: "1px solid var(--rule)",
-    padding: "18px 16px",
-    marginBottom: 28,
-  },
-  chartEmpty: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--faint)",
-    padding: "40px 0",
-    textAlign: "center",
-  },
-  legendRow: {
-    display: "flex",
-    gap: 20,
-    marginTop: 12,
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  },
-  legendItem: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-  },
-  swatch: {
-    width: 14,
-    height: 3,
-    display: "inline-block",
-  },
-  styleTable: {
-    marginBottom: 28,
-    border: "1px solid var(--rule)",
-  },
-  styleHeaderRow: {
-    display: "grid",
-    gridTemplateColumns: "1fr 80px 80px 80px 100px 80px",
-    gap: 8,
-    padding: "10px 14px",
-    background: "var(--surface)",
-    borderBottom: "1px solid var(--rule)",
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  },
-  styleRow: {
-    display: "grid",
-    gridTemplateColumns: "1fr 80px 80px 80px 100px 80px",
-    gap: 8,
-    padding: "10px 14px",
-    borderBottom: "1px solid var(--rule)",
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 12.5,
-    color: "var(--ink)",
-  },
-  styleName: {
-    fontWeight: 500,
-  },
-  recentTable: {
-    border: "1px solid var(--rule)",
-  },
-  recentHeaderRow: {
-    display: "grid",
-    gridTemplateColumns: "1.4fr 0.8fr 80px 80px 80px 70px 28px",
-    gap: 8,
-    padding: "10px 14px",
-    background: "var(--surface)",
-    borderBottom: "1px solid var(--rule)",
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  },
-  recentRowOuter: {
-    borderBottom: "1px solid var(--rule)",
-  },
-  recentRow: {
-    display: "grid",
-    gridTemplateColumns: "1.4fr 0.8fr 80px 80px 80px 70px 28px",
-    gap: 8,
-    padding: "10px 14px",
-    width: "100%",
-    background: "transparent",
-    border: "none",
-    textAlign: "left",
-    cursor: "pointer",
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 12.5,
-    color: "var(--ink)",
-  },
-  recentEmpty: {
-    padding: "24px",
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--faint)",
-    textAlign: "center",
-  },
-  expandPanel: {
-    padding: "14px 16px 20px",
-    background: "var(--surface-deep, var(--surface))",
-    borderTop: "1px dashed var(--rule)",
-  },
-  expandHeader: {
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-    marginBottom: 14,
-  },
-  expandGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 24,
-  },
-  expandCol: {
-    minWidth: 0,
-  },
-  expandColTitle: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-    marginBottom: 6,
-  },
-  songList: {
-    listStyle: "decimal",
-    paddingLeft: 20,
-    margin: 0,
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    lineHeight: 1.55,
-  },
-  songHit: {
-    color: "var(--ink)",
-    display: "flex",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  songMiss: {
-    color: "var(--faint)",
-    display: "flex",
-    justifyContent: "space-between",
-    gap: 12,
-    textDecoration: "line-through",
-  },
-  songNeutral: {
-    color: "var(--ink)",
-  },
-  songProb: {
-    color: "var(--muted)",
-  },
-  rerunButton: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    fontWeight: 600,
-    color: "var(--accent-strong)",
-    background: "transparent",
-    border: "1px solid var(--ink)",
-    padding: "6px 12px",
-    cursor: "pointer",
-  },
-  rerunButtonDisabled: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    fontWeight: 600,
-    color: "var(--faint)",
-    background: "transparent",
-    border: "1px solid var(--rule-strong)",
-    padding: "6px 12px",
-    cursor: "not-allowed",
-  },
-  errorLine: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "#E63946",
-  },
-  muted: {
-    color: "var(--muted)",
-  },
-};
+function EvalSection({
+  title,
+  sub,
+  children,
+}: {
+  title: string;
+  sub: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="set-section">
+      <div className="set-section__head">
+        <h2 className="set-section__title">{title}</h2>
+        <p className="set-section__sub">{sub}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
