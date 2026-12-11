@@ -1,7 +1,8 @@
 /**
  * Test-only helper: adds the long-content stress fixtures for the
  * responsive audit to the worker's user:
- *   - a concert whose headliner name is 60 characters
+ *   - a concert whose headliner is over 60 characters with spaces and
+ *     ends in a 60-plus character unbroken token (no wrap opportunity)
  *   - a 45-artist festival
  *   - a show at a venue with no city
  * Call after /api/test/seed (which wipes the user's shows).
@@ -11,14 +12,18 @@ import { db, shows, showPerformers, performers, venues, users, eq } from '@showb
 import { testRouteGuard } from '../_guard';
 import { workerEmail } from '../_worker';
 
-const LONG_HEADLINER = 'The Extraordinarily Long Named Ensemble And Their Orchestra';
+// 60+ characters with no space or hyphen: only overflow-wrap can break it.
+const UNBROKEN_TOKEN = 'Hyperextendedunbrokenbandnamewithnospacesorhyphensanywhereatall';
+const LONG_HEADLINER = `The Extraordinarily Long Named Ensemble ${UNBROKEN_TOKEN}`;
 const FESTIVAL_NAME = 'Overflow Fest With A Deliberately Long Production Name';
 
+// performers.name has no unique index, so an insert never conflicts: look
+// the name up first, or every call would add another 46 rows.
 async function performerId(name: string): Promise<string> {
-  const [row] = await db.insert(performers).values({ name }).onConflictDoNothing().returning();
-  if (row) return row.id;
   const existing = await db.query.performers.findFirst({ where: eq(performers.name, name) });
-  return existing!.id;
+  if (existing) return existing.id;
+  const [row] = await db.insert(performers).values({ name }).returning();
+  return row!.id;
 }
 
 export async function GET(req: NextRequest) {
