@@ -54,8 +54,6 @@ export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [
     widths: [320, 390, 599, 600, 744, 820, 899, 900, 1024, 1180, 1199, 1200],
   },
 
-  // Task 2.10
-  { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide', widths: [320, 390] },
 ];
 
 export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
@@ -73,8 +71,6 @@ export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
   { route: 'shows-upcoming', task: 'Task 2.9 (W20)', why: 'div[data-testid="context-menu"] opened at 1440 keeps its spot and runs past the viewport at 820 (right 891)' },
   { route: 'shows-past', task: 'Task 2.9 (W20)', why: 'div[data-testid="context-menu"] opened at 1440 keeps its spot and runs past the viewport at 820 (right 891)' },
 
-  // Task 2.10
-  { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide at 390' },
 ];
 
 export const PINNED_FIXMES: FixmeEntry[] = [

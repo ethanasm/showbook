@@ -270,7 +270,7 @@ a {
   font-size: var(--fs-row);
 }
 .public-shell__brand:focus-visible {
-  outline: 2px solid var(--accent-strong);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: var(--r-xs);
 }
