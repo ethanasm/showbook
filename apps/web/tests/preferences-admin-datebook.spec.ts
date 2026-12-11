@@ -27,14 +27,26 @@ async function expectNoHorizontalScroll(page: Page) {
 }
 
 /** On screen once scrolled to, inside the viewport's width, and tall enough to tap. */
-async function expectReachable(page: Page, control: Locator, width: number) {
+async function expectReachable(control: Locator, width: number) {
   await control.scrollIntoViewIfNeeded();
   await expect(control).toBeVisible();
   const box = await control.boundingBox();
   expect(box, 'control has a box').not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(width + 0.5);
-  if (width < 900) expect(box!.height).toBeGreaterThanOrEqual(44);
+  if (width < 900) {
+    // A control may extend its tap area with an absolutely positioned
+    // ::before (the 48 by 28 switch does, to 44 tall); count that.
+    const tapHeight = await control.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const before = getComputedStyle(el, '::before');
+      if (before.content === 'none' || before.position !== 'absolute') return rect.height;
+      const top = parseFloat(before.top) || 0;
+      const bottom = parseFloat(before.bottom) || 0;
+      return Math.max(rect.height, rect.height - Math.min(top, 0) - Math.min(bottom, 0));
+    });
+    expect(tapHeight, 'tap target height').toBeGreaterThanOrEqual(44);
+  }
 }
 
 async function gotoPrefs(page: Page) {
@@ -76,18 +88,18 @@ for (const w of WIDTHS) {
         main.getByRole('button', { name: 'Delete all shows' }),
         main.getByRole('button', { name: 'Delete account' }),
       ];
-      for (const control of controls) await expectReachable(page, control, w.width);
+      for (const control of controls) await expectReachable(control, w.width);
       await expect(main.getByTestId('connected-apps')).toBeVisible();
       await expect(main.getByText('Built-in integrations')).toBeVisible();
 
       // Add a region expands an inline form with a manual-coordinates path.
       await main.getByRole('button', { name: 'Add a region' }).click();
       const manual = main.getByRole('button', { name: 'Enter coordinates manually' });
-      await expectReachable(page, manual, w.width);
+      await expectReachable(manual, w.width);
       await manual.click();
-      await expectReachable(page, main.getByLabel('Latitude'), w.width);
-      await expectReachable(page, main.getByLabel('Longitude'), w.width);
-      await expectReachable(page, main.getByRole('button', { name: 'Add Region' }), w.width);
+      await expectReachable(main.getByLabel('Latitude'), w.width);
+      await expectReachable(main.getByLabel('Longitude'), w.width);
+      await expectReachable(main.getByRole('button', { name: 'Add Region' }), w.width);
       await main.getByRole('button', { name: 'Cancel' }).click();
       await expectNoHorizontalScroll(page);
     });
@@ -111,7 +123,7 @@ for (const w of WIDTHS) {
           // Compact: a sheet from the bottom edge.
           expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(w.height - 1);
         }
-        await expectReachable(page, dialog.getByRole('button', { name: 'Close' }), w.width);
+        await expectReachable(dialog.getByRole('button', { name: 'Close' }), w.width);
         await page.keyboard.press('Escape');
         await expect(dialog).toHaveCount(0);
       }
@@ -141,9 +153,9 @@ for (const w of WIDTHS) {
         'Enqueue corpus fill',
         'Enqueue corpus refresh',
       ]) {
-        await expectReachable(page, main.getByRole('button', { name }), w.width);
+        await expectReachable(main.getByRole('button', { name }), w.width);
       }
-      await expectReachable(page, main.getByLabel('Performer name or UUID'), w.width);
+      await expectReachable(main.getByLabel('Performer name or UUID'), w.width);
     });
 
     test('eval page fits and its controls are reachable', async ({ page }) => {
@@ -155,20 +167,20 @@ for (const w of WIDTHS) {
       await expectNoHorizontalScroll(page);
       const main = page.getByRole('main');
       await expect(main.getByText('Brier (mean)')).toBeVisible();
-      await expectReachable(page, main.getByRole('button', { name: 'Add rule' }), w.width);
-      await expectReachable(page, main.getByLabel('Performer ID (UUID)'), w.width);
-      await expectReachable(page, main.getByLabel('Rule kind'), w.width);
+      await expectReachable(main.getByRole('button', { name: 'Add rule' }), w.width);
+      await expectReachable(main.getByLabel('Performer ID (UUID)'), w.width);
+      await expectReachable(main.getByLabel('Rule kind'), w.width);
       // The 20px box's touch target is its label row.
       await expect(main.getByRole('checkbox', { name: 'Active' })).toBeVisible();
-      await expectReachable(page, main.locator('label.set-check'), w.width);
+      await expectReachable(main.locator('label.set-check'), w.width);
 
       // With eval rows seeded, the first row expands to the re-run control.
       const firstRow = main.locator('.set-evalrow > button').first();
       if ((await firstRow.count()) > 0) {
-        await expectReachable(page, firstRow, w.width);
+        await expectReachable(firstRow, w.width);
         await firstRow.click();
         await expect(firstRow).toHaveAttribute('aria-expanded', 'true');
-        await expectReachable(page, main.getByRole('button', { name: 'Re-run for show' }), w.width);
+        await expectReachable(main.getByRole('button', { name: 'Re-run for show' }), w.width);
         await expectNoHorizontalScroll(page);
       }
     });
