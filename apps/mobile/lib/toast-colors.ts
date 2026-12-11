@@ -11,7 +11,8 @@
  * hosts pick up the same solid backgrounds + contrasting text.
  *
  * Variants:
- *   - error:   solid danger background, white foreground
+ *   - error:   solid danger background, white or near-black foreground
+ *              (whichever contrasts more; dark-mode danger is a light pink)
  *   - success: solid accent background, accent-on-accent foreground
  *   - info:    surfaceRaised + ink (subtle but solid)
  *
@@ -19,6 +20,8 @@
  * doesn't double up the visual weight; callers that want a contrast
  * border (e.g. the Banner separator) can override.
  */
+
+import { contrastRatio } from './contrast';
 
 export type FeedbackVariant = 'info' | 'success' | 'error';
 
@@ -46,10 +49,12 @@ export function feedbackVariantColors(
     case 'error':
       return {
         background: colors.danger,
-        // Hard-coded white instead of a theme color: every theme's
-        // `ink` is dark, and we want max-contrast on the red surface
-        // regardless of light/dark mode.
-        text: '#FFFFFF',
+        // White on the deep light-mode red, near-black (accentText) on the
+        // pale dark-mode pink: pick whichever contrasts more.
+        text:
+          contrastRatio('#FFFFFF', colors.danger) >= contrastRatio(colors.accentText, colors.danger)
+            ? '#FFFFFF'
+            : colors.accentText,
         border: colors.danger,
       };
     case 'success':

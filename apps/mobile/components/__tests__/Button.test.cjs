@@ -127,8 +127,8 @@ describe('Button', () => {
     );
     const text = r.root.findByType('rn-text');
     const style = flatten(text.props.style);
-    // DARK_COLORS.danger is #E63946
-    assert.equal(style.color, '#E63946');
+    // DARK_COLORS.danger is #FFA4AA (Datebook)
+    assert.equal(style.color, '#FFA4AA');
   });
 
   it('renders the leftIcon slot when provided', () => {

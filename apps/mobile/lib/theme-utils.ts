@@ -26,50 +26,109 @@ export function getKindColor(kind: Kind | string, mode: ThemeMode): string {
   return swatch[mode];
 }
 
-/** Design token color values — exported for test assertions */
+/** Design token color values — Datebook section 2.1. Exported for test assertions */
 export const DARK_COLORS = {
-  bg: '#0C0C0C',
-  surface: '#141414',
-  surfaceRaised: '#1A1A1A',
-  ink: '#F5F5F3',
-  muted: 'rgba(245,245,243,0.55)',
-  faint: 'rgba(245,245,243,0.32)',
-  rule: 'rgba(245,245,243,0.10)',
-  ruleStrong: 'rgba(245,245,243,0.22)',
+  bg: '#121318',
+  surface: '#1B1D24',
+  surfaceRaised: '#23252D',
+  surfaceHover: '#2B2E37',
+  ink: '#F3F4F7',
+  muted: '#A3A8B5',
+  faint: '#6B7180',
+  rule: '#2B2E37',
+  ruleStrong: '#343741',
+  float: '#262830',
   accent: '#FFD166',
   accentFaded: 'rgba(255,209,102,0.14)',
-  accentText: '#0C0C0C',
-  danger: '#E63946',
+  accentText: '#1A1408',
+  positive: '#7DDBA3',
+  danger: '#FFA4AA',
 } as const;
 
 export const LIGHT_COLORS = {
-  bg: '#FAFAF8',
-  surface: '#FFFFFF',
-  surfaceRaised: '#F0F0EE',
-  ink: '#0B0B0A',
-  muted: 'rgba(11,11,10,0.55)',
-  faint: 'rgba(11,11,10,0.32)',
-  rule: 'rgba(11,11,10,0.10)',
-  ruleStrong: 'rgba(11,11,10,0.22)',
-  accent: '#E5A800',
-  accentFaded: 'rgba(229,168,0,0.14)',
-  accentText: '#FFFFFF',
-  danger: '#D42F3A',
+  bg: '#FFFFFF',
+  surface: '#F6F7F9',
+  surfaceRaised: '#F1F2F5',
+  surfaceHover: '#E6E8EC',
+  ink: '#14151A',
+  muted: '#5E6370',
+  faint: '#9299A6',
+  rule: '#E6E8EC',
+  ruleStrong: '#DDE0E6',
+  float: '#FFFFFF',
+  accent: '#FFD166',
+  accentFaded: 'rgba(255,209,102,0.14)',
+  accentText: '#1A1408',
+  positive: '#17694A',
+  danger: '#A61F2A',
 } as const;
+
+/**
+ * Per-kind tint (chip / row background) and ink (text on that tint), section
+ * 2.1 second table. The solid KIND_COLORS stay for map pins and bars.
+ * `sports` and `film` / `unknown` are the spec's "(call)" rows. Kept in the
+ * mobile app (not packages/shared) for now; Task 6.1 dedupes with shared.
+ */
+type TintPair = { tint: string; ink: string };
+type KindTintRow = { light: TintPair; dark: TintPair };
+
+const NEUTRAL_TINT: KindTintRow = {
+  light: { tint: '#EEF0F3', ink: '#5E6370' },
+  dark: { tint: '#262830', ink: '#A3A8B5' },
+};
+
+const KIND_TINT_TABLE: Record<string, KindTintRow> = {
+  concert: {
+    light: { tint: '#E3EEFF', ink: '#1D4FA8' },
+    dark: { tint: '#1A2A47', ink: '#8FB8FF' },
+  },
+  comedy: {
+    light: { tint: '#EFE4FC', ink: '#6527A8' },
+    dark: { tint: '#2E1F45', ink: '#CFA6F7' },
+  },
+  theatre: {
+    light: { tint: '#FFE5E6', ink: '#A61F2A' },
+    dark: { tint: '#45201F', ink: '#FFA4AA' },
+  },
+  festival: {
+    light: { tint: '#DDF4EF', ink: '#17695D' },
+    dark: { tint: '#15332E', ink: '#6FD6C6' },
+  },
+  sports: {
+    light: { tint: '#FFEBDD', ink: '#9A4A12' },
+    dark: { tint: '#40240F', ink: '#FFB98A' },
+  },
+  film: NEUTRAL_TINT,
+  unknown: NEUTRAL_TINT,
+};
+
+function tintRow(kind: Kind | string): KindTintRow {
+  return KIND_TINT_TABLE[kind] ?? NEUTRAL_TINT;
+}
+
+/** Tint (background) for a kind chip or row in the given mode. */
+export function kindTint(kind: Kind | string, mode: ThemeMode): string {
+  return tintRow(kind)[mode].tint;
+}
+
+/** Ink (text colour) to draw on `kindTint(kind, mode)`. */
+export function kindInk(kind: Kind | string, mode: ThemeMode): string {
+  return tintRow(kind)[mode].ink;
+}
 
 /** Spacing scale (4pt grid) */
 export const SPACING = [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const;
 
 /** Border radii */
-export const RADII = { none: 0, xs: 2, sm: 4, md: 8, lg: 12, xl: 16, pill: 999 } as const;
+export const RADII = { none: 0, xs: 10, sm: 14, md: 18, lg: 24, xl: 28, pill: 999 } as const;
 
 /**
  * Type ramp: absolute lineHeight (fontSize × multiplier, rounded).
  * letterSpacing in pixels (RN); caption = 0.08em × 11.5px ≈ 0.9px.
  */
 export const TYPE_RAMP = {
-  heroTitle: { fontSize: 32, fontWeight: '700' as const, fontFamily: 'Fraunces', lineHeight: 35 },
-  screenTitle: { fontSize: 24, fontFamily: 'Geist Sans 700', lineHeight: 29 },
+  heroTitle: { fontSize: 36, fontFamily: 'Figtree 800', lineHeight: 40 },
+  screenTitle: { fontSize: 28, fontFamily: 'Figtree 800', lineHeight: 32 },
   sectionTitle: { fontSize: 18, fontFamily: 'Geist Sans 600', lineHeight: 23 },
   body: { fontSize: 15, fontFamily: 'Geist Sans 400', lineHeight: 23 },
   bodySmall: { fontSize: 13, fontFamily: 'Geist Sans 400', lineHeight: 18 },
