@@ -76,10 +76,7 @@ export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
   { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide at 390' },
 ];
 
-export const PINNED_FIXMES: FixmeEntry[] = [
-  // Task 2.5
-  { route: 'add', task: 'Task 2.5 (W13)', why: 'aside.add-assist is sticky, 101px of 390 (plus the 2px progress bar)', widths: [844] },
-];
+export const PINNED_FIXMES: FixmeEntry[] = [];
 
 function lookup(list: FixmeEntry[], route: string, width?: number): string | null {
   const hit = list.find(

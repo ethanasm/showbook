@@ -1425,10 +1425,12 @@ textarea.add-in__control {
   }
 }
 
-/* Short windows: nothing sticks. */
+/* Short windows (under 500 tall, phone landscape): nothing sticks, so
+   pinned chrome stays under a quarter of the height. The doubled class
+   beats the sticky rules above wherever the bundle puts this file. */
 @media (max-height: 499px) {
-  .add-page--add .add-assist,
-  .add-side {
+  .add-page.add-page--add .add-assist,
+  .add-page .add-side {
     position: static;
     max-height: none;
   }
