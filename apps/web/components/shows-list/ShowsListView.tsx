@@ -25,6 +25,7 @@ import { StatsView } from "./StatsView";
 import { CalendarView } from "./CalendarView";
 import { FilterBar } from "./FilterBar";
 import { ShowsListRow } from "./ShowsListRow";
+import { useToday } from "./useToday";
 import { useShowsFilter } from "./useShowsFilter";
 import { useBulkImportScan, type ImportSource } from "./useBulkImportScan";
 import { BulkImportModal, GmailConsentModal } from "./BulkImportModal";
@@ -55,6 +56,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   const router = useRouter();
   const searchParams = useSearchParams();
   const compact = useCompactMode();
+  const today = useToday();
 
   const labels = MODE_LABELS[mode];
   const isUpcoming = mode === "upcoming";
@@ -312,15 +314,11 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                     className="sl-import__scrim"
                     onClick={() => setImportOpen(false)}
                   />
-                  <div
-                    role="menu"
-                    ref={importMenuRef}
-                    aria-label="Import shows"
-                    className="sl-import__menu dbk-float"
-                  >
+                  <div ref={importMenuRef} className="sl-import__menu dbk-float">
                     <div className="sl-import__label" aria-hidden="true">
                       Import from
                     </div>
+                    <div role="menu" aria-label="Import shows">
                     {importSources.map(({ source, label, desc, icon }) => (
                       <button
                         key={source}
@@ -329,6 +327,9 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                         data-testid={`import-${source}`}
                         className="sl-import__item"
                         onClick={() => {
+                          // Focus the trigger first so the dialog returns
+                          // focus there on close (this item unmounts).
+                          importTriggerRef.current?.focus();
                           setImportOpen(false);
                           scan.openModal(source);
                         }}
@@ -340,6 +341,19 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                         </span>
                       </button>
                     ))}
+                    </div>
+                    {/* Touch sheet only (hidden from 600 up, where Escape and
+                        clicking outside close the dropdown). */}
+                    <button
+                      type="button"
+                      className="sl-import__cancel"
+                      onClick={() => {
+                        setImportOpen(false);
+                        importTriggerRef.current?.focus();
+                      }}
+                    >
+                      Cancel
+                    </button>
                   </div>
                 </>
               )}
@@ -483,6 +497,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                     key={show.id}
                     show={show}
                     compact={compact}
+                    today={today}
                     menu={buildMenuItems(show)}
                   />
                 ))}

@@ -219,10 +219,11 @@ export function getFirstDayOfWeek(year: number, month: number): number {
 const DAY_MS = 86_400_000;
 
 /** Local-midnight Date for a calendar date (YYYY-MM-DD or a longer ISO string). */
+/** Local midnight of the calendar day in `dateStr`. Reads only the
+ *  YYYY-MM-DD part, so a UTC timestamp ("…T03:00:00Z") can't shift the day. */
 function localDay(dateStr: string): Date {
-  const d = new Date(dateStr.length > 10 ? dateStr : `${dateStr}T00:00:00`);
-  d.setHours(0, 0, 0, 0);
-  return d;
+  const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
+  return new Date(y!, m! - 1, d!);
 }
 
 function plural(n: number, word: string): string {
@@ -252,17 +253,17 @@ export function relativeWhen(
   if (d === -1) return "yesterday";
   if (d > 0) {
     if (d < 100) return `in ${d} days`;
-    if (d < 365) return `in ${plural(Math.round(d / 30), "month")}`;
-    return `in ${plural(Math.round(d / 365), "year")}`;
+    if (d < 345) return `in ${plural(Math.round(d / 30), "month")}`;
+    return `in ${plural(Math.max(1, Math.round(d / 365)), "year")}`;
   }
   const n = -d;
   if (n < 14) return `${n} days ago`;
   if (n < 60) return `${plural(Math.round(n / 7), "week")} ago`;
-  if (n < 365) return `${plural(Math.round(n / 30), "month")} ago`;
+  if (n < 345) return `${plural(Math.round(n / 30), "month")} ago`;
   return `${plural(Math.round(n / 365), "year")} ago`;
 }
 
-/** "Festival, 3 days to Aug 9" fragment for a multi-day show, else null. */
+/** "3 days to Aug 9" for a multi-day show (inclusive day count), else null. */
 export function spanLabel(
   date: string | null | undefined,
   endDate: string | null | undefined,
@@ -300,4 +301,62 @@ export function groupByMonth<T extends { date: string | null }>(items: T[]): Mon
     groups.push({ key, label, items: [item] });
   }
   return groups;
+}
+
+/** "Feb 14, 2025": a fixed date label that doesn't depend on today. */
+export function shortDate(dateStr: string): string {
+  const d = localDay(dateStr);
+  return `${MONTH_NAMES[d.getMonth()]!.slice(0, 3)} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** One week's slice of a multi-day run inside a month grid. */
+export interface WeekSpan {
+  /** Row of the month grid (0 = the week holding the 1st). */
+  week: number;
+  /** First and last column, 0 = Sunday. */
+  startCol: number;
+  endCol: number;
+  /** The run carries on before / after this slice. */
+  continuesLeft: boolean;
+  continuesRight: boolean;
+}
+
+/**
+ * Splits a run from `startDate` to `endDate` (YYYY-MM-DD, inclusive) into
+ * per-week slices of the month grid for (`year`, `month` 0-based). Works
+ * in whole day-of-month numbers, never milliseconds, so DST days can't
+ * duplicate or drop a column.
+ */
+export function weekSpans(
+  startDate: string,
+  endDate: string,
+  year: number,
+  month: number,
+): WeekSpan[] {
+  const key = (s: string) => Number(s.slice(0, 10).replace(/-/g, ""));
+  const monthKey = (year * 100 + month + 1) * 100;
+  const daysInMonth = getDaysInMonth(year, month);
+  const startKey = key(startDate);
+  const endKey = key(endDate);
+  const monthStartKey = monthKey + 1;
+  const monthEndKey = monthKey + daysInMonth;
+  if (endKey < startKey || endKey < monthStartKey || startKey > monthEndKey) return [];
+  const firstDay = startKey < monthStartKey ? 1 : startKey - monthKey;
+  const lastDay = endKey > monthEndKey ? daysInMonth : endKey - monthKey;
+  const firstDow = getFirstDayOfWeek(year, month);
+  const out: WeekSpan[] = [];
+  let day = firstDay;
+  while (day <= lastDay) {
+    const col = (firstDow + day - 1) % 7;
+    const segEnd = Math.min(day + (6 - col), lastDay);
+    out.push({
+      week: Math.floor((firstDow + day - 1) / 7),
+      startCol: col,
+      endCol: col + (segEnd - day),
+      continuesLeft: day > firstDay || startKey < monthStartKey,
+      continuesRight: segEnd < lastDay || endKey > monthEndKey,
+    });
+    day = segEnd + 1;
+  }
+  return out;
 }

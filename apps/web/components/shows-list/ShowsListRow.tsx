@@ -12,7 +12,7 @@ import {
   getSupport,
   getSupportPerformers,
 } from "@/lib/show-accessors";
-import { getNeighborhood, relativeWhen, spanLabel, type ShowData } from "./helpers";
+import { getNeighborhood, relativeWhen, shortDate, spanLabel, type ShowData } from "./helpers";
 import "./shows-list.css";
 
 export interface ShowsListRowProps {
@@ -20,6 +20,8 @@ export interface ShowsListRowProps {
   /** Edit, Delete, ... through RowMenu: hover popover, right-click, or a More sheet on touch. */
   menu: RowMenuItem[];
   compact?: boolean;
+  /** Today, or null until the client has mounted (see useToday). */
+  today: Date | null;
 }
 
 const STATE_LABEL = { ticketed: "Ticketed", watching: "Watching", past: null } as const;
@@ -29,14 +31,14 @@ const STATE_LABEL = { ticketed: "Ticketed", watching: "Watching", past: null } a
  * (linked), the state and how far away it is. The whole row opens the
  * show. Layout per width class lives in shows-list.css.
  */
-export function ShowsListRow({ show, menu, compact }: ShowsListRowProps) {
+export function ShowsListRow({ show, menu, compact, today }: ShowsListRowProps) {
   const router = useRouter();
   const headliner = getHeadliner(show);
   const headlinerId = getHeadlinerId(show);
   const support = getSupport(show);
   const supportPerformers = getSupportPerformers(show);
   const neighborhood = getNeighborhood(show);
-  const when = relativeWhen(show.date);
+  const when = today ? relativeWhen(show.date, today) : null;
   const span = spanLabel(show.date, show.endDate);
   const stateLabel = STATE_LABEL[show.state];
   const missingCoords = show.venue.latitude == null || show.venue.longitude == null;
@@ -77,7 +79,7 @@ export function ShowsListRow({ show, menu, compact }: ShowsListRowProps) {
         className="sl-row show-row"
         role="link"
         tabIndex={0}
-        aria-label={`${headliner}${show.date ? `, ${when}` : ""}`}
+        aria-label={`${headliner}, ${show.date ? shortDate(show.date) : "date to be announced"}, ${show.venue.name}`}
         data-show-id={show.id}
         onClick={open}
         onKeyDown={onKeyDown}
@@ -112,11 +114,7 @@ export function ShowsListRow({ show, menu, compact }: ShowsListRowProps) {
           {stateLabel && (
             <span className={`sl-row__state sl-row__state--${show.state}`}>{stateLabel}</span>
           )}
-          {when ? (
-            <span className="sl-row__when">{when}</span>
-          ) : (
-            <span className="sl-row__when">Date TBD</span>
-          )}
+          <span className="sl-row__when">{show.date ? when : "Date TBD"}</span>
         </span>
         <span className="sl-row__chev" aria-hidden="true">
           <ChevronRight size={20} />

@@ -105,7 +105,11 @@ export function computeStats(
     new Set(list.flatMap((s) => s.showPerformers.map((sp) => sp.performer.name)));
   const uniqueArtists = performerNames(shows).size;
   const thisYear = shows.filter((s) => getYear(s.date) === currentYear);
-  const before = performerNames(shows.filter((s) => getYear(s.date) < currentYear));
+  // "New" means never seen before this year at all, so look at every show,
+  // not only the ones inside the timeframe.
+  const before = performerNames(
+    rawShows.filter((s) => s.date && getYear(s.date) < currentYear),
+  );
   const newArtistsThisYear = Array.from(performerNames(thisYear)).filter(
     (a) => !before.has(a),
   ).length;

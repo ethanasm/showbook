@@ -1639,3 +1639,26 @@ a.sl-rank:hover .sl-rank__name {
     flex-basis: 0;
   }
 }
+
+/* Import sheet Cancel: compact only. */
+.sl-import__cancel {
+  display: none;
+}
+@media (max-width: 599px) {
+  .sl-import__cancel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 6px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--surface2);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

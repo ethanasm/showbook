@@ -13,6 +13,7 @@ import {
   type ShowData,
   getDaysInMonth,
   getFirstDayOfWeek,
+  weekSpans,
 } from "./helpers";
 import "@/components/design-system/datebook.css";
 import "./shows-list.css";
@@ -40,7 +41,6 @@ export interface CalendarViewProps {
 }
 
 const DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const DAY = 86_400_000;
 
 function toneClass(kind: ShowData["kind"]): string {
   return `dbk-tone--${kind}`;
@@ -78,36 +78,17 @@ interface Segment {
 
 /** Multi-day shows overlapping a month, split into per-week bars. */
 function spanSegments(shows: ShowData[], year: number, month: number): Segment[] {
-  const monthStart = new Date(year, month, 1).getTime();
-  const monthEnd = new Date(year, month + 1, 0).getTime();
-  const firstDow = getFirstDayOfWeek(year, month);
   const out: Segment[] = [];
   for (const show of shows) {
     if (!isMultiDay(show)) continue;
-    const startMs = new Date(show.date + "T00:00:00").getTime();
-    const endMs = new Date(show.endDate + "T00:00:00").getTime();
-    if (endMs < monthStart || startMs > monthEnd) continue;
-    let cursor = Math.max(startMs, monthStart);
-    const clippedEnd = Math.min(endMs, monthEnd);
-    while (cursor <= clippedEnd) {
-      const c = new Date(cursor);
-      const dow = c.getDay();
-      const segmentEnd = Math.min(cursor + (6 - dow) * DAY, clippedEnd);
+    for (const span of weekSpans(show.date!, show.endDate!, year, month)) {
       out.push({
         id: show.id,
         kind: show.kind,
         state: show.state,
-        week: Math.floor((firstDow + c.getDate() - 1) / 7),
-        startCol: dow,
-        endCol: dow + Math.round((segmentEnd - cursor) / DAY),
-        continuesLeft: cursor > startMs,
-        continuesRight: segmentEnd < endMs,
+        ...span,
         label: getHeadliner(show),
       });
-      // Step by calendar day so DST shifts don't skip a day.
-      const next = new Date(segmentEnd);
-      next.setDate(next.getDate() + 1);
-      cursor = next.getTime();
     }
   }
   return out;
@@ -415,27 +396,35 @@ export function CalendarView({
     </div>
   );
 
-  const side = selectedShows ? (
-    <aside className="sl-cal__side dbk-card" aria-live="polite">
-      <h3 className="sl-cal__side-title">
-        {DOWS[new Date(calYear, calMonth, selectedDay!).getDay()]}, {MONTH_NAMES[calMonth]} {selectedDay}
-      </h3>
-      {selectedShows.map((s) => (
-        <SideItem key={s.id} show={s} />
-      ))}
-    </aside>
-  ) : (
-    <aside className="sl-cal__side dbk-card">
-      <h3 className="sl-cal__side-title">This month and next</h3>
-      {railShows.map((s) => (
-        <SideItem key={s.id} show={s} />
-      ))}
-      {railShows.length === 0 ? (
-        <p className="sl-cal__empty">No shows this month or next.</p>
+  // One <aside> throughout, so on compact the live region already exists
+  // when a day is picked and the change is announced.
+  const side = (
+    <aside className="sl-cal__side dbk-card" aria-live={compact ? "polite" : undefined}>
+      {selectedShows ? (
+        <>
+          <h3 className="sl-cal__side-title">
+            {DOWS[new Date(calYear, calMonth, selectedDay!).getDay()]}, {MONTH_NAMES[calMonth]}{" "}
+            {selectedDay}
+          </h3>
+          {selectedShows.map((s) => (
+            <SideItem key={s.id} show={s} />
+          ))}
+          {selectedShows.length === 0 && <p className="sl-cal__empty">No shows on this day.</p>}
+        </>
       ) : (
-        nextMonthEmpty && (
-          <p className="sl-cal__empty">Nothing in {MONTH_NAMES[nextMonth]} yet.</p>
-        )
+        <>
+          <h3 className="sl-cal__side-title">This month and next</h3>
+          {railShows.map((s) => (
+            <SideItem key={s.id} show={s} />
+          ))}
+          {railShows.length === 0 ? (
+            <p className="sl-cal__empty">No shows this month or next.</p>
+          ) : (
+            nextMonthEmpty && (
+              <p className="sl-cal__empty">Nothing in {MONTH_NAMES[nextMonth]} yet.</p>
+            )
+          )}
+        </>
       )}
     </aside>
   );
