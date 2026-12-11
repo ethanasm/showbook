@@ -319,7 +319,10 @@ jobs:
       - name: Install Maestro CLI
         shell: bash
         run: |
-          if ! command -v maestro >/dev/null 2>&1; then
+          # Already installed on the runner: skip the download, so a flaky
+          # outbound network (showbook run 48691237789: curl exit 7 in 56 ms) can't
+          # fail the job before it starts.
+          if ! command -v maestro >/dev/null 2>&1 && [ ! -x "$HOME/.maestro/bin/maestro" ]; then
             curl -fsSL "https://get.maestro.mobile.dev" | bash
           fi
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
