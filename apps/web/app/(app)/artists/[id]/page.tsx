@@ -94,6 +94,7 @@ export default function ArtistDetailPage() {
     onSettled: () => {
       utils.performers.detail.invalidate({ performerId });
       utils.performers.followed.invalidate();
+      utils.performers.list.invalidate();
     },
   });
 
@@ -113,6 +114,7 @@ export default function ArtistDetailPage() {
     onSettled: () => {
       utils.performers.detail.invalidate({ performerId });
       utils.performers.followed.invalidate();
+      utils.performers.list.invalidate();
     },
   });
 

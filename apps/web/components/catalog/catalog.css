@@ -1062,3 +1062,13 @@ a.cat-drow__venue:hover {
     min-height: 44px;
   }
 }
+
+/* Standalone links in detail rows and cards: a 44px touch target under 900
+   without changing the line layout (inline padding doesn't move text). */
+@media (max-width: 899px) {
+  .cat-drow__venue,
+  .cat-drow a.cat-drow__name,
+  .cat-card__row-text a {
+    padding-block: 12px;
+  }
+}

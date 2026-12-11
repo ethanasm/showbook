@@ -89,6 +89,7 @@ export default function VenueDetailPage() {
     onSettled: () => {
       utils.venues.detail.invalidate({ venueId });
       utils.venues.followed.invalidate();
+      utils.venues.list.invalidate();
       utils.discover.followedFeed.invalidate();
       utils.discover.nearbyFeed.invalidate();
     },
@@ -113,6 +114,7 @@ export default function VenueDetailPage() {
     onSettled: () => {
       utils.venues.detail.invalidate({ venueId });
       utils.venues.followed.invalidate();
+      utils.venues.list.invalidate();
       utils.discover.followedFeed.invalidate();
       utils.discover.nearbyFeed.invalidate();
     },
@@ -132,6 +134,7 @@ export default function VenueDetailPage() {
       utils.venues.detail.invalidate();
       utils.venues.followed.invalidate();
       utils.venues.list.invalidate();
+      utils.venues.list.invalidate();
     },
   });
   const adminUpdateLocationMutation = trpc.admin.updateVenueLocation.useMutation({
@@ -139,6 +142,7 @@ export default function VenueDetailPage() {
     onSuccess: () => {
       utils.venues.detail.invalidate();
       utils.venues.followed.invalidate();
+      utils.venues.list.invalidate();
       utils.venues.list.invalidate();
     },
   });
