@@ -153,6 +153,14 @@ test.describe('Add Show redesign', () => {
     // Regression: the server read "YYYY-MM-DD" as UTC midnight and
     // compared it with local midnight, so on a server west of UTC
     // tonight's show was filed as past.
+    //
+    // Pinned to local noon: a ticketed show reads as past 3 h after its
+    // 19:00 doors anchor (effectiveShowState), so from 22:00 the real
+    // clock moved tonight's show to the Logbook and this failed every
+    // evening (runs 48670679381, 48673681984).
+    const noon = new Date();
+    noon.setHours(12, 0, 0, 0);
+    await page.clock.setFixedTime(noon);
     const name = `Tonight Band ${Date.now()}`;
     await page.goto('/add?venueName=QA%20Hall&venueCity=Testville');
     await page.locator('button', { hasText: 'Concert' }).first().click();
