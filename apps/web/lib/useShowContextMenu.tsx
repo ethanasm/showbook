@@ -11,6 +11,21 @@ import { STATE_TRANSITIONS } from "@/lib/show-state";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
 import type { ShowState, RowMenuItem } from "@/components/design-system";
 
+/**
+ * Right-click items in the RowMenu shape. RowMenu has no separators, so
+ * they are dropped; `disabled` carries over.
+ */
+export function toRowMenuItems(items: ContextMenuItem[]): RowMenuItem[] {
+  return items
+    .filter((item) => !item.separator)
+    .map((item) => ({
+      label: item.label,
+      danger: item.danger,
+      disabled: item.disabled,
+      onSelect: item.onClick,
+    }));
+}
+
 export interface ShowForContextMenu extends ShowLike {
   id: string;
   state: ShowState;
@@ -157,12 +172,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
 
   /** The same items as the right-click menu, in the RowMenu shape. */
   const buildMenuItems = useCallback(
-    (show: T): RowMenuItem[] =>
-      buildItems(show).map((item) => ({
-        label: item.label,
-        danger: item.danger,
-        onSelect: item.onClick,
-      })),
+    (show: T): RowMenuItem[] => toRowMenuItems(buildItems(show)),
     [buildItems],
   );
 

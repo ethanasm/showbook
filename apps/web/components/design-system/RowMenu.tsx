@@ -20,6 +20,8 @@ export interface RowMenuItem {
   href?: string;
   onSelect?: () => void;
   danger?: boolean;
+  /** Shown but not choosable. */
+  disabled?: boolean;
 }
 
 export interface RowMenuProps {
@@ -171,6 +173,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
   }
 
   function select(item: RowMenuItem) {
+    if (item.disabled) return;
     closeAll();
     item.onSelect?.();
   }
@@ -189,6 +192,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
           key={item.label}
           href={item.href}
           role="menuitem"
+          aria-disabled={item.disabled || undefined}
           className={cls}
           onClick={() => select(item)}
         >
@@ -199,6 +203,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
           key={item.label}
           type="button"
           role="menuitem"
+          disabled={item.disabled}
           className={cls}
           onClick={() => select(item)}
         >

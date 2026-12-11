@@ -161,6 +161,21 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.ok(!queryByRole("menu"));
   });
 
+  it('a disabled item is shown but cannot be chosen', () => {
+    const calls: string[] = [];
+    const { getByText, queryByRole, container } = render(
+      <RowMenu label="Phoebe" items={[{ label: 'Mark attended', disabled: true, onSelect: () => calls.push('x') }]}>
+        <div>row</div>
+      </RowMenu>,
+    );
+    fireEvent.mouseEnter(container.firstElementChild!);
+    const item = getByText('Mark attended').closest('button')!;
+    assert.equal(item.disabled, true);
+    fireEvent.click(item);
+    assert.deepEqual(calls, []);
+    assert.ok(queryByRole('menu'));
+  });
+
   it('clicks inside the menu do not reach the row', () => {
     let rowClicks = 0;
     const { getByText, container } = render(
