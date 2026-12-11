@@ -365,12 +365,15 @@
 .dbk-pop--context {
   position: fixed;
 }
+/* Hidden (and so not hit-testable) through the 300ms intent delay. */
 @keyframes dbk-pop-in {
   from {
     opacity: 0;
+    visibility: hidden;
   }
   to {
     opacity: 1;
+    visibility: visible;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -397,10 +400,15 @@
   cursor: pointer;
   width: 100%;
 }
-.dbk-pop__item:hover,
+.dbk-pop__item:hover {
+  background: var(--surface2);
+}
+/* A ring that clears 3:1 on the floating surface in both themes */
 .dbk-pop__item:focus-visible {
   background: var(--surface2);
-  outline: none;
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 .dbk-pop__item:disabled {
   color: var(--faint);
@@ -450,11 +458,20 @@
   color: var(--ink);
   box-shadow: var(--shadow-float), 0 0 0 1px var(--rule);
 }
+/* medium (600-899): md 560 wide, lg full width less margins */
 .dbk-modal--md {
-  max-width: 440px;
+  max-width: 560px;
 }
 .dbk-modal--lg {
-  max-width: 640px;
+  max-width: 100%;
+}
+@media (min-width: 900px) {
+  .dbk-modal--md {
+    max-width: 620px;
+  }
+  .dbk-modal--lg {
+    max-width: 760px;
+  }
 }
 .dbk-modal__head {
   display: flex;
@@ -484,14 +501,18 @@
 .dbk-modal__close:hover {
   background: var(--surface3);
 }
+/* compact (under 600): a full-height sheet from the bottom, both sizes */
 @media (max-width: 599px) {
   .dbk-modal-backdrop {
     align-items: flex-end;
     padding: 0;
   }
-  .dbk-modal {
+  .dbk-modal,
+  .dbk-modal--md,
+  .dbk-modal--lg {
     max-width: none;
-    max-height: 90dvh;
+    height: calc(100dvh - env(safe-area-inset-top));
+    max-height: calc(100dvh - env(safe-area-inset-top));
     border-end-start-radius: 0;
     border-end-end-radius: 0;
     padding-bottom: max(24px, env(safe-area-inset-bottom));

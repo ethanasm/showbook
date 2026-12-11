@@ -32,6 +32,13 @@ export function Modal({ title, onClose, size = "md", children }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const [mounted, setMounted] = useState(false);
+  // Read during the first render, before any child (an autoFocus input,
+  // say) can take focus.
+  const [opener] = useState<HTMLElement | null>(() =>
+    typeof document === "undefined"
+      ? null
+      : (document.activeElement as HTMLElement | null),
+  );
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -43,7 +50,6 @@ export function Modal({ title, onClose, size = "md", children }: ModalProps) {
 
   useEffect(() => {
     if (!mounted) return;
-    const opener = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const dialog = dialogRef.current;
@@ -54,12 +60,13 @@ export function Modal({ title, onClose, size = "md", children }: ModalProps) {
     const first =
       controls.find((el) => !el.classList.contains("dbk-modal__close")) ??
       controls[0];
-    (first ?? dialog)?.focus();
+    // A child that already took focus (autoFocus) keeps it.
+    if (!dialog?.contains(document.activeElement)) (first ?? dialog)?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
       opener?.focus?.();
     };
-  }, [mounted]);
+  }, [mounted, opener]);
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "Escape") {

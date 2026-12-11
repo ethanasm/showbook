@@ -31,7 +31,43 @@ function Harness({ onClose }: { onClose?: () => void }) {
   );
 }
 
+function AutoFocusHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      {open && (
+        <Modal title="Auto" onClose={() => setOpen(false)}>
+          <input aria-label="Seat" autoFocus />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 describe('Modal', () => {
+  it('returns focus to the opener even when a child uses autoFocus', () => {
+    const { getByRole, queryByRole } = render(<AutoFocusHarness />);
+    const opener = getByRole('button', { name: 'Open' });
+    opener.focus();
+    fireEvent.click(opener);
+    const input = getByRole('textbox', { name: 'Seat' });
+    assert.equal(document.activeElement, input);
+    fireEvent.keyDown(getByRole('dialog'), { key: 'Escape' });
+    assert.equal(queryByRole('dialog'), null);
+    assert.equal(document.activeElement, opener);
+  });
+
+  it('follows the spec widths: md 560 then 620 from 900, lg 760, full-height sheet in compact (CSS)', () => {
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    assert.match(css, /\.dbk-modal--md\s*\{\s*max-width:\s*560px/);
+    assert.match(css, /@media \(min-width:\s*900px\)\s*\{\s*\.dbk-modal--md\s*\{\s*max-width:\s*620px;\s*\}\s*\.dbk-modal--lg\s*\{\s*max-width:\s*760px/);
+    assert.match(css, /max-width:\s*599px\)\s*\{[^@]*height:\s*calc\(100dvh/);
+    assert.match(css, /safe-area-inset-bottom/);
+  });
+
   it('renders a labelled modal dialog', () => {
     const { getByRole } = render(
       <Modal title="Hello" onClose={() => {}}>

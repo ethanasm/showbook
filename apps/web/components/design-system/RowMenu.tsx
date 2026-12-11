@@ -66,7 +66,27 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
 
   const popoverOpen = hoverCapable && (hovered || focused || context !== null);
 
+  /** The row's own focus target, outside the menu and the More button. */
+  function rowTarget(): HTMLElement | null {
+    const all = Array.from(
+      rootRef.current?.querySelectorAll<HTMLElement>(
+        'a[href], button, [tabindex]:not([tabindex="-1"])',
+      ) ?? [],
+    );
+    return (
+      all.find(
+        (el) =>
+          !menuRef.current?.contains(el) &&
+          !el.classList.contains("dbk-rm__more"),
+      ) ?? null
+    );
+  }
+
   function closeAll() {
+    // Focus inside the menu would be lost when it unmounts; hand it back.
+    if (menuRef.current?.contains(document.activeElement)) {
+      rowTarget()?.focus({ preventScroll: true });
+    }
     setHovered(false);
     setFocused(false);
     setContext(null);
@@ -106,6 +126,13 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
   }
 
   function onRootKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // WCAG 1.4.13: Escape dismisses the popover from the row too. It stays
+    // dismissed until the pointer or focus leaves and comes back.
+    if (e.key === "Escape" && popoverOpen) {
+      e.preventDefault();
+      closeAll();
+      return;
+    }
     if (menuRef.current?.contains(e.target as Node)) return;
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
@@ -128,11 +155,6 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
       list[(i + list.length) % list.length]?.focus();
     };
     switch (e.key) {
-      case "Escape":
-        e.preventDefault();
-        e.stopPropagation();
-        closeAll();
-        break;
       case "ArrowDown":
         go(idx + 1);
         break;

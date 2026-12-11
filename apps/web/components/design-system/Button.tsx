@@ -12,6 +12,10 @@ export interface ButtonProps
   icon?: ReactNode;
   /** Renders a link instead of a button. */
   href?: string;
+  /** Link only. */
+  target?: string;
+  /** Link only. */
+  rel?: string;
   className?: string;
 }
 
@@ -23,6 +27,8 @@ export function Button({
   className,
   children,
   type = "button",
+  target,
+  rel,
   ...rest
 }: ButtonProps) {
   const cls = [`dbk-btn dbk-btn--${variant} dbk-btn--${size}`, className]
@@ -35,8 +41,24 @@ export function Button({
     </>
   );
   if (href !== undefined) {
+    const { disabled, onClick, ...anchorRest } = rest;
     return (
-      <Link href={href} className={cls}>
+      <Link
+        {...(anchorRest as Record<string, unknown>)}
+        href={href}
+        target={target}
+        rel={rel}
+        className={cls}
+        aria-disabled={disabled ? true : undefined}
+        tabIndex={disabled ? -1 : undefined}
+        onClick={(e) => {
+          if (disabled) {
+            e.preventDefault();
+            return;
+          }
+          (onClick as ((ev: unknown) => void) | undefined)?.(e);
+        }}
+      >
         {content}
       </Link>
     );

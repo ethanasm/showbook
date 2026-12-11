@@ -47,6 +47,41 @@ describe('Button', () => {
     assert.equal(getByRole('link', { name: 'Add a show' }).getAttribute('href'), '/add');
   });
 
+  it('passes aria-label, data-testid, target, rel and onClick through to the link', () => {
+    let clicks = 0;
+    const { getByTestId } = render(
+      <Button
+        href="/x"
+        aria-label="Open x"
+        data-testid="lnk"
+        target="_blank"
+        rel="noopener"
+        onClick={() => clicks++}
+      >
+        X
+      </Button>,
+    );
+    const el = getByTestId('lnk');
+    assert.equal(el.getAttribute('aria-label'), 'Open x');
+    assert.equal(el.getAttribute('target'), '_blank');
+    assert.equal(el.getAttribute('rel'), 'noopener');
+    fireEvent.click(el);
+    assert.equal(clicks, 1);
+  });
+
+  it('a disabled link is aria-disabled and does not fire onClick', () => {
+    let clicks = 0;
+    const { getByRole } = render(
+      <Button href="/x" disabled onClick={() => clicks++}>
+        X
+      </Button>,
+    );
+    const el = getByRole('link');
+    assert.equal(el.getAttribute('aria-disabled'), 'true');
+    fireEvent.click(el);
+    assert.equal(clicks, 0);
+  });
+
   it('renders the icon before the label and forwards clicks', () => {
     let clicks = 0;
     const { getByRole } = render(

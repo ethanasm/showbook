@@ -40,6 +40,18 @@ test.describe('Row menu, touch', () => {
     isMobile: false,
   });
 
+  test('tapping the row opens the show and never a menu', async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+    await page.goto('/shows?view=past');
+    const row = page.locator('.show-row').first();
+    await expect(row).toBeVisible();
+    await row.locator('.show-row__date').tap();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/shows\/[0-9a-f-]+/);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
   test('no menu on tapping the row; a More button opens a sheet with the same items', async ({
     page,
   }) => {

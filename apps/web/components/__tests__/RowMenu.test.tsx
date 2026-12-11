@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { RowMenu, type RowMenuItem } from '../design-system/RowMenu';
 
@@ -169,6 +171,69 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     fireEvent.mouseEnter(container.firstElementChild!);
     fireEvent.click(getByText('Edit'));
     assert.equal(rowClicks, 0);
+  });
+});
+
+describe('RowMenu dismissal and focus (mouse)', () => {
+  beforeEach(() => stubInput(true));
+
+  it('Escape on the row hides the hover popover until the pointer re-enters', () => {
+    const { queryByRole, getByRole, container } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <button type="button">row</button>
+      </RowMenu>,
+    );
+    const root = container.firstElementChild!;
+    fireEvent.mouseEnter(root);
+    assert.ok(queryByRole('menu'));
+    fireEvent.keyDown(getByRole('button', { name: 'row' }), { key: 'Escape' });
+    assert.ok(!queryByRole('menu'));
+    fireEvent.mouseLeave(root);
+    fireEvent.mouseEnter(root);
+    assert.ok(queryByRole('menu'));
+  });
+
+  it('Escape with focus inside the menu returns focus to the row', () => {
+    const { getByRole, getAllByRole, queryByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <button type="button">row</button>
+      </RowMenu>,
+    );
+    const row = getByRole('button', { name: 'row' });
+    act(() => row.focus());
+    act(() => getAllByRole('menuitem')[0]!.focus());
+    fireEvent.keyDown(getByRole('menu'), { key: 'Escape' });
+    assert.ok(!queryByRole('menu'));
+    assert.equal(document.activeElement, row);
+  });
+
+  it('selecting an item returns focus to the row', () => {
+    const { getByRole, getByText, queryByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <button type="button">row</button>
+      </RowMenu>,
+    );
+    const row = getByRole('button', { name: 'row' });
+    act(() => row.focus());
+    const edit = getByText('Edit');
+    act(() => edit.focus());
+    fireEvent.click(edit);
+    assert.ok(!queryByRole('menu'));
+    assert.equal(document.activeElement, row);
+  });
+
+  it('keeps the popover invisible and inert through the intent delay (CSS)', () => {
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    const kf = /@keyframes dbk-pop-in\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    assert.match(kf, /from\s*\{[^}]*visibility:\s*hidden/);
+    assert.match(kf, /to\s*\{[^}]*visibility:\s*visible/);
+  });
+
+  it('menu items keep a visible focus ring (CSS)', () => {
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    const rule = /\.dbk-pop__item:focus-visible\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    assert.match(rule, /outline:\s*2px solid var\(--ink\)/);
+    assert.doesNotMatch(rule, /outline:\s*none/);
   });
 });
 
