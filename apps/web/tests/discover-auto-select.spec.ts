@@ -61,6 +61,7 @@ test.describe('Discover Following panel: highlight on add', () => {
     });
 
     const panel = await openFollowingPanel(page);
+    await panel.getByRole('button', { name: /^Artists/ }).click();
     await panel.getByRole('button', { name: /Follow another artist/i }).click();
     const searchInput = panel.locator('input[placeholder*="Search artists"]');
     await expect(searchInput).toBeVisible({ timeout: 3000 });
@@ -77,6 +78,7 @@ test.describe('Discover Following panel: highlight on add', () => {
 
   test('newly added region is highlighted in the panel', async ({ page }) => {
     const panel = await openFollowingPanel(page);
+    await panel.getByRole('button', { name: /^Regions/ }).click();
     await panel.getByRole('button', { name: /Follow another region/i }).click();
     // Place search needs a Google key the test env doesn't have — use
     // the manual-coordinates path.

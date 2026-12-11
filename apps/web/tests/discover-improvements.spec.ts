@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
 // The one-feed Discover page: filter chips over a single list, a reason chip
@@ -21,6 +21,12 @@ async function openFollowingPanel(page: Page) {
   const panel = page.getByTestId('discover-following-panel');
   await expect(panel).toBeVisible();
   return panel;
+}
+
+// The panel shows one list at a time behind a Venues / Artists / Regions
+// segmented control (venues first).
+async function showSection(panel: Locator, name: 'Venues' | 'Artists' | 'Regions') {
+  await panel.getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }
 
 test.describe('Discover one feed', () => {
@@ -113,7 +119,9 @@ test.describe('Discover one feed', () => {
     await expect(venues).toContainText('Madison Square Garden');
     await expect(venues).toContainText(/4 \/ \d+ venues/);
     await expect(venues.getByRole('button', { name: /Follow another venue/i })).toBeVisible();
+    await showSection(panel, 'Artists');
     await expect(panel.getByTestId('following-artists').getByRole('button', { name: /Follow another artist/i })).toBeVisible();
+    await showSection(panel, 'Regions');
     const regions = panel.getByTestId('following-regions');
     await expect(regions).toContainText('New York');
     await expect(regions).toContainText('30 mi radius');
@@ -127,13 +135,15 @@ test.describe('Discover one feed', () => {
     const panel = await openFollowingPanel(page);
     await panel.getByRole('button', { name: 'Unfollow Madison Square Garden' }).click();
     await expect(panel.getByTestId('following-venues')).not.toContainText('Madison Square Garden', { timeout: 5000 });
-    await page.getByRole('button', { name: 'Close Following' }).click();
+    // "Close Following" on the side / floating panel, the sheet's "Close" below 900.
+    await page.getByRole('button', { name: /^Close( Following)?$/ }).click();
     await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toContainText('Near you', { timeout: 10_000 });
   });
 
   test('regions in the panel can be unfollowed', async ({ page }) => {
     await openDiscover(page);
     const panel = await openFollowingPanel(page);
+    await showSection(panel, 'Regions');
     const regions = panel.getByTestId('following-regions');
     await regions.getByRole('button', { name: 'Unfollow region Brooklyn' }).click();
     await expect(regions).not.toContainText('Brooklyn', { timeout: 5000 });
@@ -160,6 +170,7 @@ test.describe('Discover one feed', () => {
 
     await openDiscover(page);
     const panel = await openFollowingPanel(page);
+    await showSection(panel, 'Artists');
     await panel.getByRole('button', { name: /Follow another artist/i }).click();
     const searchInput = panel.locator('input[placeholder*="Search artists"]');
     await expect(searchInput).toBeVisible();
