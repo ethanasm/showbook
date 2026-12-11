@@ -205,7 +205,8 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--bg);
+  /* Off: a muted knob, at least 3:1 on the --surface3 track. */
+  background: var(--muted);
   transition: left 120ms ease;
 }
 .dbk-sw[aria-checked="true"] {
@@ -453,7 +454,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  background: var(--scrim);
 }
 .dbk-modal {
   display: flex;

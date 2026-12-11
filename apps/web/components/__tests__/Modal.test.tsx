@@ -137,6 +137,21 @@ describe('Modal', () => {
     assert.equal(closed, 2);
   });
 
+  it('does not let a backdrop click bubble through the portal to ancestors', () => {
+    let closed = 0;
+    let ancestorClicks = 0;
+    const { getByTestId } = render(
+      <div onClick={() => ancestorClicks++}>
+        <Modal title="x" onClose={() => closed++}>
+          <p>inside</p>
+        </Modal>
+      </div>,
+    );
+    fireEvent.click(getByTestId('modal-backdrop'));
+    assert.equal(closed, 1);
+    assert.equal(ancestorClicks, 0);
+  });
+
   it('locks body scroll while open and releases it after', () => {
     const { unmount } = render(
       <Modal title="x" onClose={() => {}}>
