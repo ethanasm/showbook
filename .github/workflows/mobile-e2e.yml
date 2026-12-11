@@ -112,6 +112,11 @@ jobs:
       # sibling repo's (VPT uses the 5554 default).
       ANDROID_EMULATOR_PORT: '5600'
       ANDROID_SERIAL: emulator-5600
+      # Host-wide lock that serializes the emulator phase (boot →
+      # Maestro → shutdown) with vacation-price-tracker's e2e job on
+      # this box. MUST be the same path in both repos' workflows. See
+      # the "Acquire shared emulator lock" step for why.
+      ANDROID_E2E_HOST_LOCK: /home/ethan/.android-e2e-emulator.lock
       # Repo-unique Maestro debug dir (used literally as
       # /tmp/showbook-maestro-debug in the steps below). Both repos'
       # workflows used /tmp/maestro-debug, so a failure here published
@@ -314,7 +319,10 @@ jobs:
       - name: Install Maestro CLI
         shell: bash
         run: |
-          if ! command -v maestro >/dev/null 2>&1; then
+          # Already installed on the runner: skip the download, so a flaky
+          # outbound network (showbook run 48691237789: curl exit 7 in 56 ms) can't
+          # fail the job before it starts.
+          if ! command -v maestro >/dev/null 2>&1 && [ ! -x "$HOME/.maestro/bin/maestro" ]; then
             curl -fsSL "https://get.maestro.mobile.dev" | bash
           fi
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
@@ -569,15 +577,73 @@ jobs:
       # and Gradle was OOM-killed mid-build. Sequencing the two phases
       # keeps the peak footprint within budget; the warm-cache Gradle
       # build is short enough that the lost parallelism doesn't matter.
+      #
+      # Only one repo's emulator may be up on this box at a time.
+      # Pinning serials and ports was not enough: both repos share the
+      # one adb server on 5037 (Maestro 2.x only talks to 5037, so a
+      # per-repo ANDROID_ADB_SERVER_PORT is not an option) and Maestro's
+      # driver forward on host port 7001. When the sibling job booted
+      # its emulator mid-run, that adb server reset — run 48647609512
+      # lost emulator-5600 at 21:21:50, one second after
+      # vacation-price-tracker run 48647670446 launched its emulator,
+      # whose own `adb wait-for-device` died with "protocol fault" in
+      # the same second. So hold a host-wide flock from emulator boot
+      # until shutdown. Gradle builds still overlap; only the
+      # emulator phase is serialized.
+      #
+      # The lock is held by a background flock process because an fd
+      # can't outlive a step. It lets go when the release step at the
+      # end of the job removes the hold file, when the runner reaps
+      # orphan processes at job end (cancel/crash), or after a 45-min
+      # backstop, so a dead job can't wedge the other repo forever.
+      - name: Acquire shared emulator lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v flock >/dev/null || { echo "::error::flock (util-linux) is not installed on the runner"; exit 1; }
+          HOLD="$RUNNER_TEMP/emulator-lock.hold"
+          HELD="$RUNNER_TEMP/emulator-lock.held"
+          touch "$HOLD"
+          rm -f "$HELD"
+          # flock -w: give up after 25 min (the sibling's emulator phase
+          # normally takes under 10).
+          # shellcheck disable=SC2016 # the inner script expands its own $1/$2
+          nohup flock -w 1500 "$ANDROID_E2E_HOST_LOCK" bash -c '
+            touch "$1"
+            end=$((SECONDS + 2700))
+            while [ -e "$2" ] && [ "$SECONDS" -lt "$end" ]; do sleep 2; done
+          ' _ "$HELD" "$HOLD" >/dev/null 2>&1 &
+          HOLDER=$!
+          start=$SECONDS
+          until [ -e "$HELD" ]; do
+            if ! kill -0 "$HOLDER" 2>/dev/null; then
+              rc=0; wait "$HOLDER" || rc=$?  # set -e would exit on a bare failing wait
+              echo "::error::could not take the shared emulator lock ($ANDROID_E2E_HOST_LOCK) after $((SECONDS - start))s (flock exit $rc; 1 = still held by the other repo's e2e job after 25 min)"
+              exit 1
+            fi
+            if [ $(( (SECONDS - start) % 60 )) -lt 2 ] && [ $((SECONDS - start)) -ge 60 ]; then
+              echo "  waiting for the shared emulator lock ($((SECONDS - start))s)…"
+            fi
+            sleep 2
+          done
+          echo "acquired shared emulator lock after $((SECONDS - start))s (holder pid $HOLDER)"
+
       - name: Start Android emulator (background)
         shell: bash
         run: |
           set -euo pipefail
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
-          # No `adb kill-server` here — the server is shared with the
-          # sibling repo's runner; killing it nukes their live e2e
-          # session. start-server is a no-op when it's already up.
-          adb start-server
+          # We hold the shared emulator lock and the other repo's emulator is
+          # down, so nothing else is using adb: restart the server with
+          # RUNNER_TRACKING_ID cleared. The runner kills a job's tracked
+          # orphans when the job ends, and the server is an orphan of
+          # whichever job started it. Showbook run 48692827275 ended at
+          # 02:06:02.54, its cleanup killed that server ("Terminate orphan
+          # process ... (adb)"), and VPT, which had just taken the lock,
+          # failed `adb wait-for-device` with "protocol fault" 90 ms later.
+          # An untracked server outlives every job.
+          adb kill-server 2>/dev/null || true
+          RUNNER_TRACKING_ID='' adb start-server
           # -port: fixed console port so our serial is deterministic
           #   ($ANDROID_SERIAL = emulator-$ANDROID_EMULATOR_PORT) and
           #   every adb call in this job targets OUR device even when
@@ -614,6 +680,13 @@ jobs:
               adb shell settings put global window_animation_scale 0 || true
               adb shell settings put global transition_animation_scale 0 || true
               adb shell settings put global animator_duration_scale 0 || true
+              # Suppress system crash/ANR dialogs. Run 48603765293's
+              # cold launch landed on "Pixel Launcher isn't responding"
+              # and every flow then failed to find "Sign in with
+              # Google" under the dialog. With dialogs hidden the
+              # system kills the stalled process instead; if OUR app
+              # is the one that ANRs, the flow still fails.
+              adb shell settings put global hide_error_dialogs 1 || true
               exit 0
             fi
             if [ $((i % 3)) -eq 0 ]; then
@@ -700,12 +773,27 @@ jobs:
           # "Device emulator-5600 was requested, but it is not connected"
           # while every other flow passed. Only that message triggers a
           # retry, so a flow that actually fails still fails the job.
+          #
+          # A flow whose app process died natively also gets one more
+          # try, with the crash header in a warning. Run 48670679266:
+          # spotify-hype's cold launch SIGSEGV'd 4s in (GWP-ASan's
+          # backtrace recorder faulting inside libhermesvm.so), Maestro
+          # saw the launcher and reported "Sign in with Google" missing.
+          # A crash that happens on both attempts still fails the job.
+          #
+          # `set +e`: Actions runs this with `bash -e -o pipefail`, and
+          # `set -uo pipefail` above doesn't clear -e. Without this, a
+          # failing `maestro | tee` killed the step on the spot: the
+          # retry below never ran (run 48647609512) and every later
+          # flow was skipped (run 48642871472 ran only add-show).
+          set +e
           RC=0
           FLOW_LOG=/tmp/showbook-maestro-flow.log
           for flow in apps/mobile/e2e/flows/*.yaml; do
             for attempt in 1 2; do
               echo "::group::pm clear before $(basename "$flow")"
               adb shell pm clear me.ethanasm.showbook || true
+              adb logcat -b crash -c || true
               sleep 2
               echo "::endgroup::"
               maestro --device "$ANDROID_SERIAL" test --debug-output /tmp/showbook-maestro-debug "$flow" 2>&1 | tee "$FLOW_LOG"
@@ -717,6 +805,11 @@ jobs:
                 timeout 120 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done' || true
                 continue
               fi
+              CRASH=$(adb logcat -b crash -d 2>/dev/null | grep -m1 -E "Fatal signal|FATAL EXCEPTION" || true)
+              if [ -n "$CRASH" ] && adb logcat -b crash -d 2>/dev/null | grep -q "me.ethanasm.showbook"; then
+                echo "::warning::$(basename "$flow"): the app crashed (attempt $attempt): ${CRASH}"
+                [ "$attempt" -eq 1 ] && continue
+              fi
               echo "::warning::$(basename "$flow") failed with status $status"
               RC=$status
               break
@@ -724,6 +817,57 @@ jobs:
           done
           exit $RC
 
+      # Shut down and hand the box over as soon as Maestro is done: none
+      # of the artifact / PR-comment steps below touch the emulator, so
+      # holding the shared lock through them only delays the sibling repo.
+      - name: Shut down emulator
+        if: always()
+        shell: bash
+        run: |
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          # `adb emu kill` honours $ANDROID_SERIAL, so only OUR
+          # emulator's console gets the kill. No `adb kill-server` —
+          # shared with the sibling repo's runner (see the reset step).
+          adb emu kill || true
+          # Wait for the emulator process to actually release its lock
+          # files. `adb emu kill` sends SIGTERM and returns immediately,
+          # but the qemu/emulator process keeps running for another
+          # second or two while it cleans up *.lock files in the AVD
+          # dir. Without this wait the leftover locks accumulate on
+          # disk and the next run starts with a stale state.
+          # Match "-avd <name>", not "emulator -avd <name>": the launcher
+          # execs into qemu-system-*, whose argv keeps -avd but drops the
+          # `emulator` prefix, so the old pattern never matched and this
+          # wait returned instantly. That would now hand the shared
+          # emulator lock to the sibling repo while ours still runs.
+          for _ in $(seq 1 30); do
+            pgrep -f -- "-avd ${ANDROID_AVD_NAME}( |$)" >/dev/null || break
+            sleep 1
+          done
+          # Fallback if the console kill didn't land (e.g. the device had
+          # dropped off adb) — scoped to OUR AVD name, never a broad pkill
+          # on emulator/qemu (shared box). Then wait for it to exit before
+          # the lock is released.
+          if pgrep -f -- "-avd ${ANDROID_AVD_NAME}( |$)" >/dev/null; then
+            pkill -f -- "-avd ${ANDROID_AVD_NAME}( |$)" 2>/dev/null || true
+            for _ in $(seq 1 15); do
+              pgrep -f -- "-avd ${ANDROID_AVD_NAME}( |$)" >/dev/null || break
+              sleep 1
+            done
+            pkill -9 -f -- "-avd ${ANDROID_AVD_NAME}( |$)" 2>/dev/null || true
+          fi
+          # Belt-and-suspenders: nuke any stragglers if the emulator
+          # didn't release them itself.
+          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock 2>/dev/null || true
+          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock.lock 2>/dev/null || true
+
+      # After the emulator is gone, hand the box to the sibling repo.
+      # Removing the hold file makes the background flock holder exit
+      # within ~2s; a no-op if the acquire step never ran.
+      - name: Release shared emulator lock
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/emulator-lock.hold"
       # Summarise the debug dir into the run log so a failed Maestro
       # step is diagnosable from the GitHub Actions UI even when the
       # artifact viewer fails to render the .png screenshots. The
@@ -758,6 +902,10 @@ jobs:
           path: |
             /tmp/showbook-maestro-debug/**
             /tmp/emulator.log
+          # Maestro writes its per-flow screenshots + hierarchy under
+          # the hidden .maestro/ subdir, which upload-artifact skips by
+          # default — the artifact only ever held cold-launch.*.
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 
@@ -968,26 +1116,3 @@ jobs:
           NEW_BODY="${STRIPPED%$'\n'}"$'\n\n'"$NEW_SECTION"
           gh pr edit "$PR_NUMBER" --body "$NEW_BODY"
 
-      - name: Shut down emulator
-        if: always()
-        shell: bash
-        run: |
-          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
-          # `adb emu kill` honours $ANDROID_SERIAL, so only OUR
-          # emulator's console gets the kill. No `adb kill-server` —
-          # shared with the sibling repo's runner (see the reset step).
-          adb emu kill || true
-          # Wait for the emulator process to actually release its lock
-          # files. `adb emu kill` sends SIGTERM and returns immediately,
-          # but the qemu/emulator process keeps running for another
-          # second or two while it cleans up *.lock files in the AVD
-          # dir. Without this wait the leftover locks accumulate on
-          # disk and the next run starts with a stale state.
-          for i in $(seq 1 30); do
-            pgrep -f "emulator -avd ${ANDROID_AVD_NAME}" >/dev/null || break
-            sleep 1
-          done
-          # Belt-and-suspenders: nuke any stragglers if the emulator
-          # didn't release them itself.
-          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock 2>/dev/null || true
-          rm -f "$ANDROID_AVD_HOME/${ANDROID_AVD_NAME}.avd"/*.lock.lock 2>/dev/null || true
