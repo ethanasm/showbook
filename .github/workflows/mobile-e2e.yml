@@ -633,10 +633,17 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
-          # No `adb kill-server` here — the server is shared with the
-          # sibling repo's runner; killing it nukes their live e2e
-          # session. start-server is a no-op when it's already up.
-          adb start-server
+          # We hold the shared emulator lock and the other repo's emulator is
+          # down, so nothing else is using adb: restart the server with
+          # RUNNER_TRACKING_ID cleared. The runner kills a job's tracked
+          # orphans when the job ends, and the server is an orphan of
+          # whichever job started it. Showbook run 48692827275 ended at
+          # 02:06:02.54, its cleanup killed that server ("Terminate orphan
+          # process ... (adb)"), and VPT, which had just taken the lock,
+          # failed `adb wait-for-device` with "protocol fault" 90 ms later.
+          # An untracked server outlives every job.
+          adb kill-server 2>/dev/null || true
+          RUNNER_TRACKING_ID='' adb start-server
           # -port: fixed console port so our serial is deterministic
           #   ($ANDROID_SERIAL = emulator-$ANDROID_EMULATOR_PORT) and
           #   every adb call in this job targets OUR device even when
