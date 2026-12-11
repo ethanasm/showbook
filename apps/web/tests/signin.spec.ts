@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsWorker } from './helpers/auth';
-import { expectNoHorizontalOverflow } from './helpers/audit';
+import { expectNoHorizontalOverflow, oauthAuthorizeQuery } from './helpers/audit';
 
 // Task 2.10 checklist: every control on these pages is reachable at one
 // width per class the Datebook plan names for screen tasks.
@@ -123,48 +123,31 @@ test.describe('Sign-in page', () => {
 });
 
 test.describe('MCP consent page', () => {
-  const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
-  // 43 base64url chars: the shape of a SHA-256 PKCE challenge.
-  const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
-
-  async function registerClient(page: Page, name: string): Promise<string> {
-    const res = await page.request.post('/api/oauth/register', {
-      data: { client_name: name, redirect_uris: [REDIRECT] },
-    });
-    expect(res.ok(), await res.text()).toBe(true);
-    const body = (await res.json()) as { client_id: string };
-    return body.client_id;
-  }
-
-  function authorizeUrl(clientId: string): string {
-    const q = new URLSearchParams({
-      client_id: clientId,
-      redirect_uri: REDIRECT,
-      response_type: 'code',
-      code_challenge: CHALLENGE,
-      code_challenge_method: 'S256',
-      state: 'e2e-state',
-    });
-    return `/oauth/authorize?${q.toString()}`;
-  }
+  // `/api/oauth/register` is rate limited per IP (10/h, in memory), so reuse
+  // the one client the responsive audit registers per Playwright run.
+  const CLIENT_NAME = 'Responsive audit client';
 
   test('renders the real client name and every control at each width', async ({ page }) => {
-    const clientName = `E2E Consent Client ${test.info().parallelIndex}`;
-    const clientId = await registerClient(page, clientName);
+    const query = await oauthAuthorizeQuery(page);
     await loginAsWorker(page);
 
     for (const width of CONTROL_WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(authorizeUrl(clientId));
+      await page.goto(`/oauth/authorize?${query}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-        `Connect ${clientName} to Showbook?`,
+        `Connect ${CLIENT_NAME} to Showbook?`,
       );
-      await expect(page.getByText('claude.ai', { exact: true })).toBeVisible();
+      await expect(page.getByText('localhost:9876', { exact: true })).toBeVisible();
       await expectInViewportReachable(page, 'Deny', 'button');
       await expectInViewportReachable(page, 'Approve', 'button');
       await expectInViewportReachable(page, 'Showbook home', 'link');
       await expectInViewportReachable(page, 'Privacy', 'link');
       await expectInViewportReachable(page, 'Terms', 'link');
+
+      // The brand link moves into the card: the shell header is hidden and
+      // exactly one "Showbook home" link remains.
+      await expect(page.locator('.public-shell__header')).toBeHidden();
+      await expect(page.getByRole('link', { name: 'Showbook home' })).toHaveCount(1);
 
       const card = await page.locator('.mcp-consent').boundingBox();
       expect(card!.width).toBeLessThanOrEqual(width >= 600 ? 480 : width);
@@ -172,12 +155,34 @@ test.describe('MCP consent page', () => {
     }
   });
 
+  for (const [label, approve] of [['Approve', true], ['Deny', false]] as const) {
+    test(`${label} posts the same decision body as before`, async ({ page }) => {
+      const query = await oauthAuthorizeQuery(page);
+      await loginAsWorker(page);
+
+      let posted: { params: Record<string, string>; approve: boolean } | null = null;
+      await page.route('**/api/oauth/authorize', async (route) => {
+        posted = route.request().postDataJSON();
+        expect(route.request().method()).toBe('POST');
+        await route.fulfill({ json: { error: 'stubbed by test' } });
+      });
+
+      await page.goto(`/oauth/authorize?${query}`);
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await expect(page.locator('.mcp-consent__error')).toHaveText('stubbed by test');
+
+      expect(posted).not.toBeNull();
+      expect(posted!.approve).toBe(approve);
+      expect(posted!.params).toEqual(Object.fromEntries(new URLSearchParams(query)));
+    });
+  }
+
   test('unknown client shows the error card', async ({ page }) => {
     await loginAsWorker(page);
-    await page.goto(authorizeUrl('not-a-real-client'));
+    await page.goto('/oauth/authorize?client_id=not-a-real-client');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Can.t connect this app/);
     await expect(page.getByText(/Unknown client/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Showbook home' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Showbook home' })).toHaveCount(1);
   });
 });
 
@@ -208,6 +213,10 @@ test.describe('Public prose pages', () => {
           return { colWidth: el.getBoundingClientRect().width, fontSize: cs.fontSize, maxCh: ch68 };
         });
         expect(fontSize).toBe('16px');
+        // The header brand sits on the column's left edge, not centred.
+        const brandX = (await page.getByRole('link', { name: 'Showbook home' }).boundingBox())!.x;
+        const colX = (await page.locator('.legal-doc').boundingBox())!.x;
+        expect(Math.abs(brandX - colX)).toBeLessThanOrEqual(1);
         expect(colWidth).toBeLessThanOrEqual(maxCh + 0.5);
         if (width < 600) expect(colWidth).toBeLessThanOrEqual(width - 32 + 0.5);
         await expectNoHorizontalOverflow(page);

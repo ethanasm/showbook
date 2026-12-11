@@ -249,13 +249,20 @@ a {
   flex-direction: column;
 }
 .public-shell__header {
-  /* Same 68ch measure as the prose column below it (16px ground), so the
-     brand sits on the column's left edge rather than the page's. */
-  box-sizing: content-box;
-  max-width: 68ch;
+  /* Same 68ch measure as the prose column below it (16px ground) plus the
+     page padding, so the brand sits on the column's left edge. The shell is
+     a flex column: without the explicit width the header would shrink to
+     its content and centre. */
+  width: 100%;
+  max-width: calc(68ch + 32px);
   margin: 0 auto;
   padding: 16px;
   font-size: var(--fs-row);
+}
+.public-shell__brand:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+  border-radius: var(--r-xs);
 }
 .public-shell__brand {
   display: inline-flex;
@@ -276,6 +283,7 @@ a {
 }
 @media (min-width: 600px) {
   .public-shell__header {
+    max-width: calc(68ch + 48px);
     padding: 24px;
   }
   .public-shell__main {

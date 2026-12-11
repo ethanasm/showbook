@@ -84,6 +84,15 @@
   flex: 1 1 0;
 }
 
+.mcp-consent__btn:focus-visible,
+.mcp-consent__brand:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+.mcp-consent__brand:focus-visible {
+  border-radius: var(--r-xs);
+}
+
 .mcp-consent__error {
   flex-basis: 100%;
   margin: 0;

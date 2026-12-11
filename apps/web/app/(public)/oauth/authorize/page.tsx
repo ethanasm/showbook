@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 export const dynamic = 'force-dynamic';
 
-// The public shell hides its header on this page (see globals.css), so the
+// The public shell hides its header on this page (see consent.css), so the
 // card carries the same "Showbook home" link.
 function Brand() {
   return (

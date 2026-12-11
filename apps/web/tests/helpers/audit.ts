@@ -127,7 +127,7 @@ const REDIRECT_URI = 'http://localhost:9876/callback';
 // The registration endpoint is rate limited and a failing test restarts the
 // worker (which re-runs prepareAudit), so register one client per Playwright
 // run and share it through a file keyed on the runner's pid.
-async function oauthAuthorizeQuery(page: Page): Promise<string> {
+export async function oauthAuthorizeQuery(page: Page): Promise<string> {
   const file = path.join(__dirname, '..', '..', 'test-results', `audit-oauth-${process.ppid}.json`);
   if (existsSync(file)) return readFileSync(file, 'utf8');
   const reg = await page.request.post('/api/oauth/register', {

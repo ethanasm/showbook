@@ -1,5 +1,7 @@
 /* ── Sign-in (Datebook, C-Signin) ──────────────────────────────
-   compact and medium: a yellow band with two tickets above one column.
+   compact and medium: a yellow band with two tickets above one column
+   (216 tall in compact, so the Google button stays above the fold on a
+   667-tall phone).
    expanded and wide: the yellow stage on the left, the panel on the right.
    Colours, radii and sizes come from the tokens in app/globals.css. */
 
@@ -17,7 +19,7 @@
 .signin__stage {
   position: relative;
   flex: none;
-  height: 280px;
+  height: 216px;
   overflow: hidden;
   background: var(--accent);
   color: var(--accent-text);
@@ -204,7 +206,7 @@
 .signin__google-icon {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: var(--bg);
   display: grid;
   place-items: center;
