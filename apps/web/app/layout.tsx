@@ -1,24 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
-import { Archivo } from "next/font/google";
+import { Figtree } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import { Toaster } from "sonner";
 import { TRPCProvider } from "@/lib/trpc";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import "./globals.css";
 
-// Type system — one family, three weights (design handoff: "Showbook web —
-// typography system, direction 1b"). Archivo 400/500/600 replaces the old
-// Geist / Geist Mono / Fraunces trio: figures keep their alignment through
-// Archivo's tabular numerals (`font-feature-settings: "tnum"`) rather than a
-// monospace face, and display sizes use 600 rather than a serif at 700.
-// The variable keeps its `--font-geist-sans` name so the several hundred
-// inline-style call sites across the app keep resolving; `--font-geist-mono`
-// and `--font-display` are aliased to the same stack in `globals.css` so any
-// site not yet migrated still lands on Archivo.
-const sansFont = Archivo({
+// Type system: Figtree, weights 400 to 800 (Datebook design system). Figures
+// keep their alignment through tabular numerals (`font-feature-settings:
+// "tnum"`) rather than a monospace face. The variable keeps its
+// `--font-geist-sans` name so the inline-style call sites across the app keep
+// resolving; `--font-geist-mono` and `--font-display` are aliased to the same
+// stack in `globals.css`.
+const sansFont = Figtree({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700", "800"],
   variable: "--font-geist-sans",
   display: "swap",
 });

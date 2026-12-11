@@ -21,7 +21,7 @@
   row-gap: 0;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 599px) {
   .show-stat-row {
     grid-template-columns: repeat(2, 1fr);
     column-gap: 14px;
@@ -51,7 +51,7 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 599px) {
   .show-stat-cell__value {
     font-size: 15px;
   }
@@ -109,7 +109,7 @@
   align-items: center;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 599px) {
   .setlist-banner {
     grid-template-columns: 1fr;
     padding: 20px var(--page-pad-x);
@@ -168,7 +168,7 @@
   padding-left: 24px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 599px) {
   .setlist-banner__source {
     border-left: none;
     padding-left: 0;
@@ -518,7 +518,7 @@
   align-items: stretch;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 599px) {
   .hype-card {
     padding: 14px;
     gap: 12px;
@@ -538,7 +538,7 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 599px) {
   .hype-card__cover {
     width: 84px;
     height: 84px;

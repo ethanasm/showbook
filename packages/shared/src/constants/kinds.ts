@@ -17,6 +17,42 @@ export const KIND_COLORS = {
   unknown: { light: '#6B7280', dark: '#9CA3AF' },
 } as const;
 
+// Per-kind tint (fill) and ink (text on that fill) for chips, tiles and
+// tickets. Each ink clears 4.5:1 on its tint. The solid KIND_COLORS stay for
+// map pins and bars. Mirrors `--kind-<k>-tint` / `--kind-<k>-ink` in
+// apps/web/app/globals.css (a web test keeps the two in sync).
+const NEUTRAL_TINT = {
+  light: { tint: '#EEF0F3', ink: '#5E6370' },
+  dark: { tint: '#262830', ink: '#A3A8B5' },
+} as const;
+
+export const KIND_TINTS: Record<
+  Kind,
+  {
+    light: { tint: string; ink: string };
+    dark: { tint: string; ink: string };
+  }
+> = {
+  concert: {
+    light: { tint: '#E3EEFF', ink: '#1D4FA8' },
+    dark: { tint: '#1A2A47', ink: '#8FB8FF' },
+  },
+  comedy: {
+    light: { tint: '#EFE4FC', ink: '#6527A8' },
+    dark: { tint: '#2E1F45', ink: '#CFA6F7' },
+  },
+  theatre: {
+    light: { tint: '#FFE5E6', ink: '#A61F2A' },
+    dark: { tint: '#45201F', ink: '#FFA4AA' },
+  },
+  festival: {
+    light: { tint: '#DDF4EF', ink: '#17695D' },
+    dark: { tint: '#15332E', ink: '#6FD6C6' },
+  },
+  film: NEUTRAL_TINT,
+  unknown: NEUTRAL_TINT,
+};
+
 export const KIND_LABELS = {
   concert: 'Concert',
   theatre: 'Theatre',

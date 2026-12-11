@@ -191,12 +191,13 @@ export function Tooltip({
                 position: "fixed",
                 top: position.y,
                 left: position.x,
-                background: "var(--surface2)",
-                border: "1px solid var(--rule-strong)",
+                background: "var(--float)",
+                boxShadow: "var(--shadow-float), 0 0 0 1px var(--rule)",
+                borderRadius: "var(--r-xs)",
                 color: "var(--ink)",
                 fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                padding: "4px 8px",
+                fontSize: "var(--fs-meta)",
+                padding: "6px 10px",
                 // Wrap long labels (e.g. badge tooltips on narrow mobile
                 // viewports) instead of clipping off-screen. The
                 // viewport-margin clamp on `x` still keeps the box

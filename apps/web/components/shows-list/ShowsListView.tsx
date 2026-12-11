@@ -78,7 +78,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
 
   // Show row context menu + watching → ticketed transition modal.
   const {
-    openContextMenu: handleContextMenu,
+    buildMenuItems,
     portal: showContextMenuPortal,
   } = useShowContextMenu<ShowData>();
 
@@ -761,11 +761,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
         {/* Show list */}
         <div className="shows-list-table" style={{ margin: isMobile ? "4px 12px 0" : "4px var(--page-pad-x) 0", background: "var(--surface)" }}>
           {pagedShows.map((show) => (
-            <div
-              key={show.id}
-              data-show-id={show.id}
-              onContextMenu={(e) => handleContextMenu(e, show)}
-            >
+            <div key={show.id} data-show-id={show.id}>
               <ShowRow
                 show={{
                   kind: show.kind,
@@ -787,6 +783,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                 missingCoords={show.venue.latitude == null || show.venue.longitude == null}
                 hideChevron
                 lean
+                menu={buildMenuItems(show)}
               />
             </div>
           ))}

@@ -23,22 +23,6 @@ function formatShortDate(dateStr: string | null): string {
 }
 
 
-export function GlobalSearchTrigger({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="global-search__trigger"
-      aria-label="Search"
-      data-testid="global-search-trigger"
-    >
-      <SearchIcon size={13} />
-      <span className="global-search__trigger-label">Search</span>
-      <span className="global-search__trigger-kbd">⌘K</span>
-    </button>
-  );
-}
-
 let openGlobalSearchFn: (() => void) | null = null;
 export function openGlobalSearch() { openGlobalSearchFn?.(); }
 
@@ -153,9 +137,7 @@ export function GlobalSearch() {
     return () => window.removeEventListener("keydown", handler);
   }, [open, flatItems, activeIndex, navigate, closeAndReset]);
 
-  if (!open) {
-    return <GlobalSearchTrigger onClick={() => setOpen(true)} />;
-  }
+  if (!open) return null;
 
   const showsList = data?.shows ?? [];
   const performersList = data?.performers ?? [];
@@ -177,7 +159,6 @@ export function GlobalSearch() {
 
   return (
     <>
-      <GlobalSearchTrigger onClick={() => setOpen(true)} />
       <div
         className="global-search__overlay"
         role="dialog"

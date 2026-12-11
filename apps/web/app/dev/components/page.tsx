@@ -9,8 +9,21 @@ import {
   ShowRow,
   HeroCard,
   SegmentedControl,
-  Sidebar,
+  TopBar,
+  Button,
+  Chip,
+  Tag,
+  Card,
+  Field,
+  FieldInput,
+  DateTile,
+  KindTile,
+  Ticket,
+  RowMenu,
+  Modal,
+  Toggle,
 } from "@/components/design-system";
+import { Plus } from "lucide-react";
 
 function futureDate(daysFromNow: number): {
   month: string;
@@ -28,170 +41,252 @@ function futureDate(daysFromNow: number): {
   };
 }
 
-function DevContent() {
-  const { theme, setTheme, resolved } = useTheme();
+function Gallery() {
   const [segment, setSegment] = useState("Upcoming");
-  const [sidebarActive, setSidebarActive] = useState("home");
-
-  return (
+  const [chip, setChip] = useState(true);
+  const [sw, setSw] = useState(true);
+  const [modal, setModal] = useState<"md" | "lg" | null>(null);
+  const menuItems = [
+    { label: "Edit", hint: "E", onSelect: () => {} },
+    { label: "Open page", href: "/shows" },
+    { label: "Delete", danger: true, onSelect: () => {} },
+  ];
+  const row = (
     <div
+      tabIndex={0}
       style={{
         display: "flex",
-        minHeight: "100vh",
-        background: "var(--bg)",
-        color: "var(--text-primary)",
+        alignItems: "center",
+        gap: 14,
+        padding: "10px 14px",
+        borderRadius: "var(--r-md)",
+        background: "var(--surface)",
       }}
     >
-      {/* Sidebar */}
-      <Sidebar active={sidebarActive} onNavigate={setSidebarActive} />
-
-      {/* Main content */}
-      <main style={{ flex: 1, padding: 40, maxWidth: 800 }}>
-        <h1
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: "1.8rem",
-            fontWeight: 600,
-            letterSpacing: "-0.02em",
-            marginBottom: 8,
-          }}
-        >
-          Design System Preview
-        </h1>
-        <p
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: "0.8rem",
-            color: "var(--text-secondary)",
-            marginBottom: 32,
-          }}
-        >
-          Theme: {theme} (resolved: {resolved})
-        </p>
-
-        {/* Theme Toggle */}
-        <Section title="Theme Toggle">
-          <div style={{ display: "flex", gap: 8 }}>
-            {(["dark", "light", "system"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTheme(t)}
-                style={{
-                  padding: "6px 16px",
-                  borderRadius: 999,
-                  border:
-                    theme === t
-                      ? "1px solid var(--marquee-gold)"
-                      : "1px solid var(--border)",
-                  background:
-                    theme === t ? "var(--marquee-gold)" : "transparent",
-                  color: theme === t ? "#0C0C0C" : "var(--text-secondary)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: "0.75rem",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        {/* KindBadge */}
-        <Section title="KindBadge">
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <KindBadge kind="concert" />
-            <KindBadge kind="theatre" />
-            <KindBadge kind="comedy" />
-            <KindBadge kind="festival" />
-          </div>
-        </Section>
-
-        {/* StateChip */}
-        <Section title="StateChip">
-          <div style={{ display: "flex", gap: 8 }}>
-            <StateChip state="ticketed" />
-            <StateChip state="watching" />
-          </div>
-        </Section>
-
-        {/* SegmentedControl */}
-        <Section title="SegmentedControl">
+      <DateTile date="2026-01-24" kind="comedy" />
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 700 }}>Jeff Arcuri</div>
+        <div style={{ color: "var(--muted)", fontSize: "var(--fs-body)" }}>
+          Beacon Theatre
+        </div>
+      </div>
+      <Tag tone="positive">Ticketed</Tag>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      <Section title="Button">
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <Button variant="ink">Ink</Button>
+          <Button variant="accent" icon={<Plus size={20} aria-hidden="true" />}>
+            Add a show
+          </Button>
+          <Button variant="soft">Soft</Button>
+          <Button variant="danger">Delete</Button>
+          <Button variant="soft" size="sm">
+            Small
+          </Button>
+          <Button href="/shows" variant="soft">
+            Link
+          </Button>
+        </div>
+      </Section>
+      <Section title="Chip, SegmentedControl, Toggle">
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <Chip selected={chip} count={12} onClick={() => setChip((c) => !c)}>
+            Concerts
+          </Chip>
+          <Chip selected={false} onClick={() => {}}>
+            Theatre
+          </Chip>
           <SegmentedControl
             options={["Upcoming", "Past", "Watching"]}
             selected={segment}
             onChange={setSegment}
           />
-        </Section>
-
-        {/* ShowRow */}
-        <Section title="ShowRow">
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-              background: "var(--surface)",
-              borderRadius: 12,
-              padding: 8,
-              border: "1px solid var(--border)",
-            }}
-          >
-            <ShowRow
-              show={{
-                kind: "concert",
-                state: "past",
-                headliner: "Radiohead",
-                support: ["Caribou"],
-                venue: "Madison Square Garden",
-                neighborhood: "Midtown",
-                date: { month: "NOV", day: "15", year: "2025", dow: "Sat" },
-                paid: 185,
-              }}
-            />
-            <ShowRow
-              show={{
-                kind: "theatre",
-                state: "ticketed",
-                headliner: "Hamilton",
-                venue: "Richard Rodgers Theatre",
-                neighborhood: "Times Square",
-                date: futureDate(12),
-                seat: "Orch C-114",
-                paid: 250,
-              }}
-            />
-            <ShowRow
-              show={{
-                kind: "comedy",
-                state: "watching",
-                headliner: "John Mulaney",
-                venue: "Beacon Theatre",
-                neighborhood: "Upper West Side",
-                date: futureDate(30),
-              }}
-            />
+          <Toggle checked={sw} onChange={setSw} />
+        </div>
+      </Section>
+      <Section title="Tag, KindBadge, StateChip">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <Tag>Neutral</Tag>
+          <Tag tone="positive">Positive</Tag>
+          <Tag tone="concert">Concert</Tag>
+          <Tag tone="theatre">Theatre</Tag>
+          <Tag tone="comedy">Comedy</Tag>
+          <Tag tone="festival">Festival</Tag>
+          <KindBadge kind="concert" />
+          <KindBadge kind="comedy" />
+          <StateChip state="ticketed" />
+          <StateChip state="watching" />
+        </div>
+      </Section>
+      <Section title="DateTile, KindTile">
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <DateTile date="2026-01-24" kind="comedy" />
+          <DateTile date="2026-02-07" kind="concert" size="sm" />
+          <DateTile date={null} kind="theatre" tbd />
+          <KindTile kind="festival" />
+          <KindTile kind="concert" size="sm" />
+        </div>
+      </Section>
+      <Section title="Card, Field">
+        <Card>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 360 }}>
+            <Field label="Seat" hint="Row and number">
+              <FieldInput placeholder="Orch C-114" />
+            </Field>
+            <Field label="Price" error="Enter a number">
+              <FieldInput defaultValue="abc" />
+            </Field>
           </div>
-        </Section>
-
-        {/* HeroCard */}
-        <Section title="HeroCard">
-          <HeroCard
+        </Card>
+      </Section>
+      <Section title="Ticket">
+        <Ticket
+          stub={
+            <div>
+              <div style={{ fontWeight: 800, fontSize: "var(--fs-section)" }}>Jan 24</div>
+              <div>Doors 7:00 pm</div>
+            </div>
+          }
+        >
+          <div style={{ fontSize: "var(--fs-page)", fontWeight: 800, letterSpacing: "-0.03em" }}>
+            Jeff Arcuri
+          </div>
+          <div>Beacon Theatre</div>
+        </Ticket>
+      </Section>
+      <Section title="RowMenu (hover, focus or right-click with a mouse; More button on touch)">
+        <RowMenu label="Jeff Arcuri" items={menuItems}>
+          {row}
+        </RowMenu>
+      </Section>
+      <Section title="Modal">
+        <div style={{ display: "flex", gap: 10 }}>
+          <Button variant="soft" onClick={() => setModal("md")}>
+            Open modal
+          </Button>
+          <Button variant="soft" onClick={() => setModal("lg")}>
+            Open large modal
+          </Button>
+        </div>
+        {modal && (
+          <Modal title="Edit seat" size={modal} onClose={() => setModal(null)}>
+            <Field label="Seat">
+              <FieldInput />
+            </Field>
+            <Button variant="accent" onClick={() => setModal(null)}>
+              Save
+            </Button>
+          </Modal>
+        )}
+      </Section>
+      <Section title="ShowRow">
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <ShowRow
+            lean
+            hideChevron
             show={{
-              headliner: "Hamilton",
-              support: ["Leslie Odom Jr.", "Daveed Diggs"],
-              venue: "Richard Rodgers Theatre",
-              city: "New York, NY",
-              seat: "ORCH C-114",
-              paid: 250,
-              kind: "theatre",
-              date: futureDate(12),
-              countdown: "in 12 days",
-              hasTix: true,
+              kind: "concert",
+              state: "past",
+              headliner: "Radiohead",
+              support: ["Caribou"],
+              venue: "Madison Square Garden",
+              neighborhood: "Midtown",
+              date: { month: "NOV", day: "15", year: "2025", dow: "Sat" },
+              paid: 185,
             }}
           />
-        </Section>
+          <ShowRow
+            lean
+            hideChevron
+            menu={menuItems}
+            show={{
+              kind: "theatre",
+              state: "ticketed",
+              headliner: "Hamilton",
+              venue: "Richard Rodgers Theatre",
+              neighborhood: "Times Square",
+              date: futureDate(12),
+              seat: "Orch C-114",
+              paid: 250,
+            }}
+          />
+        </div>
+      </Section>
+      <Section title="HeroCard">
+        <HeroCard
+          show={{
+            headliner: "Hamilton",
+            support: ["Leslie Odom Jr.", "Daveed Diggs"],
+            venue: "Richard Rodgers Theatre",
+            city: "New York, NY",
+            seat: "ORCH C-114",
+            paid: 250,
+            kind: "theatre",
+            date: futureDate(12),
+            countdown: "in 12 days",
+            hasTix: true,
+          }}
+        />
+      </Section>
+    </div>
+  );
+}
+
+function DevContent() {
+  const { theme, setTheme, resolved } = useTheme();
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: "100vh",
+        background: "var(--bg)",
+        color: "var(--ink)",
+      }}
+    >
+      <TopBar active="home" userName="Sample User" userInitials="SU" />
+      <main style={{ flex: 1, padding: 40, maxWidth: 1400 }}>
+        <h1 style={{ fontSize: "var(--fs-page)", fontWeight: 800, marginBottom: 8 }}>
+          Design System Preview
+        </h1>
+        <p style={{ fontSize: "var(--fs-body)", color: "var(--muted)", marginBottom: 16 }}>
+          Theme: {theme} (resolved: {resolved}). Both themes are shown below.
+        </p>
+        <div style={{ display: "flex", gap: 8, marginBottom: 32 }}>
+          {(["dark", "light", "system"] as const).map((t) => (
+            <Chip key={t} selected={theme === t} onClick={() => setTheme(t)}>
+              {t}
+            </Chip>
+          ))}
+        </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))",
+            gap: 24,
+          }}
+        >
+          {(["light", "dark"] as const).map((t) => (
+            <div
+              key={t}
+              data-theme={t}
+              data-testid={`gallery-${t}`}
+              style={{
+                background: "var(--bg)",
+                color: "var(--ink)",
+                borderRadius: "var(--r-xl)",
+                padding: 24,
+                boxShadow: "0 0 0 1px var(--rule)",
+              }}
+            >
+              <div style={{ fontWeight: 800, marginBottom: 16 }}>{t}</div>
+              <Gallery />
+            </div>
+          ))}
+        </div>
       </main>
     </div>
   );
@@ -208,10 +303,9 @@ function Section({
     <section style={{ marginBottom: 32 }}>
       <h2
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: "0.7rem",
-          fontWeight: 600,
-          color: "var(--text-secondary)",
+          fontSize: "var(--fs-meta)",
+          fontWeight: 700,
+          color: "var(--muted)",
           marginBottom: 12,
         }}
       >

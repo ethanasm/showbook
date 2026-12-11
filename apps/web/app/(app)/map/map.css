@@ -837,9 +837,9 @@
   display: none !important;
 }
 
-/* ── Half-width responsive (720–960px) ──────────────────────────────────── */
+/* ── Half-width responsive (600–899px) ──────────────────────────────────── */
 
-@media (min-width: 720px) and (max-width: 960px) {
+@media (min-width: 600px) and (max-width: 899px) {
   .map-topbar {
     padding: 10px 16px;
     flex-wrap: wrap;
@@ -872,7 +872,7 @@
 
 /* ── Mobile — bottom sheet ──────────────────────────────────────────────── */
 
-@media (max-width: 768px) {
+@media (max-width: 899px) {
   .map-page {
     overflow: hidden;
   }

@@ -6,7 +6,7 @@ import { loginAsWorker, seedForWorker } from './helpers/auth';
 //   - Fix #2: Digest time picker only allows whole hours and saves HH:00
 //   - Fix #5: AddRegionForm has a manual coords fallback + error surface
 //   - Fix #7: VenueFollowModal surfaces Places search errors
-//   - Fix #8: Account section shows name + sign-out; sidebar shows real user
+//   - Fix #8: Account section shows name + sign-out; avatar menu shows real user
 //   - compactMode actually changes list-page row density
 
 async function login(page: Page, email?: string) {
@@ -33,12 +33,13 @@ test.describe('Preferences fixes', () => {
     await expect(main.getByRole('button', { name: /Sign out/i })).toBeVisible();
   });
 
-  test('sidebar shows the session user, not a placeholder', async ({ page }, testInfo) => {
+  test('avatar menu shows the session user, not a placeholder', async ({ page }, testInfo) => {
     await login(page);
     await gotoPrefs(page);
-    const sidebarContent = await page.locator('.sidebar__user').innerText();
-    expect(sidebarContent).toContain(`Worker ${testInfo.parallelIndex}`);
-    expect(sidebarContent).not.toContain('Ethan Smith');
+    await page.getByRole('button', { name: /account menu/i }).click();
+    const menuContent = await page.getByRole('menu').innerText();
+    expect(menuContent).toContain(`Worker ${testInfo.parallelIndex}`);
+    expect(menuContent).not.toContain('Ethan Smith');
   });
 
   // The configurable digest time was removed when the daily digest was

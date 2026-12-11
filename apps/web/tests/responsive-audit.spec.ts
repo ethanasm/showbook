@@ -1,96 +1,102 @@
-import { test } from "@playwright/test";
-import path from "node:path";
-import { mkdirSync } from "node:fs";
-import { loginAndSeedAsWorker } from "./helpers/auth";
+import { test, expect } from '@playwright/test';
+import path from 'node:path';
+import { mkdirSync } from 'node:fs';
+import {
+  AUDIT_PROJECT,
+  AUDIT_ROUTES,
+  AUDIT_WIDTHS,
+  auditChecks,
+  hideDevIndicator,
+  openRoute,
+  prepareAudit,
+  useVariantSeed,
+} from './helpers/audit';
+import { settle } from './helpers/audit-fixme';
 
-const WIDTHS = [
-  // iPhone Pro Max portrait — should always render mobile layout.
-  { name: "mobile", width: 390, height: 844 },
-  // iPad-ish / half-width browser — under the 900 cutoff so still
-  // mobile, but tests the upper bound of the mobile breakpoint.
-  { name: "half", width: 720, height: 900 },
-  // Just below the 900 threshold — last viewport where the mobile
-  // CSS rules should still apply.
-  { name: "edge", width: 899, height: 900 },
-  // Just above the cutoff — first viewport where desktop layout
-  // should kick in. Used to confirm the breakpoint isn't off by one.
-  { name: "desk-min", width: 900, height: 900 },
-  { name: "full", width: 1280, height: 900 },
-];
+export { AUDIT_ROUTES, AUDIT_WIDTHS };
 
-const ROUTES = [
-  "/home",
-  // Variant: same home page but with all venue follows dropped, so the
-  // GetStartedHub card variant renders (the surface the user reported as
-  // broken). Special-cased in the loop below.
-  "/home?noFollows=1",
-  "/shows?view=upcoming",
-  "/shows?view=past",
-  "/discover",
-  "/venues",
-  "/artists",
-  "/map",
-  "/preferences",
-];
+// Loads every route at every width class edge. Per (route, width):
+//   - no horizontal overflow: page, <main>, or any element past the
+//     viewport outside an intentional horizontal scroller
+//   - <main> has an <h1>
+//   - no [data-testid] element with content is clipped to zero width
+// and keeps a full-page screenshot under test-results/responsive-audit/.
+// A second pass renders the touch layout (hasTouch: no hover, so rows get
+// More buttons and their padding) at every width under 900.
+// Checks that fail until their Phase 2 screen lands are listed in
+// helpers/audit-fixme.ts. A row excuses only the check it names; the other
+// checks still run, and an excused check that passes fails the test until
+// its row is deleted.
 
-const HIDE_DEV_INDICATOR = `
-  [data-nextjs-toast],
-  [data-nextjs-dev-tools-button],
-  [data-nextjs-dev-tools-menu],
-  nextjs-portal { display: none !important; }
-`;
+const HEIGHT = 900;
 
-function slugify(route: string) {
-  const t = route.replace(/^\//, "").replace(/\/$/, "");
-  return t.length === 0 ? "home" : t.replace(/[^a-zA-Z0-9]+/g, "-");
-}
-
-// Capture full-page screenshots of every route at three widths so the
-// PR body can compare layout at mobile / half-page / full-page.
-test("responsive audit - all widths", async ({ page }, testInfo) => {
-  test.setTimeout(600_000);
-  const tag = process.env.SCREENSHOT_TAG ?? "audit";
-  const outDir = path.join(
-    __dirname,
-    "..",
-    "test-results",
-    "responsive-audit",
-    tag,
-  );
-  mkdirSync(outDir, { recursive: true });
-
-  await loginAndSeedAsWorker(page);
-  const workerIdx = testInfo.parallelIndex;
-
-  for (const w of WIDTHS) {
-    await page.setViewportSize({ width: w.width, height: w.height });
-    for (const route of ROUTES) {
-      // Re-seed with ?noFollows=1 just before /home?noFollows=1 so the
-      // GetStartedHub "card" variant renders (shows present, no follow
-      // graph yet) — the actual user surface that was reported broken.
-      if (route === "/home?noFollows=1") {
-        await page.request.get(
-          `/api/test/seed?worker=${workerIdx}&noFollows=1`,
-        );
-      }
-      await page.goto(route);
-      await page.waitForLoadState("domcontentloaded");
-      await page.addStyleTag({ content: HIDE_DEV_INDICATOR });
-      // Let layout settle (hydration, lazy queries).
-      await page.waitForTimeout(700);
-      await page.screenshot({
-        path: path.join(outDir, `${tag}-${w.name}-${slugify(route)}.png`),
-        fullPage: true,
-      });
-      testInfo.annotations.push({
-        type: "captured",
-        description: `${w.name} ${route}`,
-      });
-      // Restore the normal fixture so the next route iteration sees
-      // followed venues again.
-      if (route === "/home?noFollows=1") {
-        await page.request.get(`/api/test/seed?worker=${workerIdx}`);
-      }
-    }
-  }
+// The noFollows variant reseeds the worker's user, which changes every show
+// id; setup.ids goes stale after it, so a route listed after it would run
+// on dead ids.
+test('the noFollows variant route is last', () => {
+  test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+  const variants = AUDIT_ROUTES.filter((r) => r.noFollows).map((r) => r.name);
+  expect(variants).toEqual([AUDIT_ROUTES[AUDIT_ROUTES.length - 1]!.name]);
 });
+
+const PASSES = [
+  { name: 'responsive audit', touch: false, widths: AUDIT_WIDTHS },
+  { name: 'responsive audit, touch', touch: true, widths: AUDIT_WIDTHS.filter((w) => w < 900) },
+] as const;
+
+for (const pass of PASSES) {
+  test.describe(pass.name, () => {
+    if (pass.touch) test.use({ hasTouch: true });
+    let setup: Awaited<ReturnType<typeof prepareAudit>>;
+    test.beforeAll(async ({ browser }) => {
+      test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+      setup = await prepareAudit(browser);
+    });
+
+    const tag = `${process.env.SCREENSHOT_TAG ?? 'audit'}${pass.touch ? '-touch' : ''}`;
+    const outDir = path.join(__dirname, '..', 'test-results', 'responsive-audit', tag);
+
+    for (const route of AUDIT_ROUTES) {
+      test.describe(route.name, () => {
+        useVariantSeed(route);
+        for (const width of pass.widths) {
+          test(`${width}px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: HEIGHT });
+            await openRoute(page, route, setup.ids, setup.cookies);
+            await hideDevIndicator(page);
+            await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+            if (pass.touch) {
+              const fine = await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
+              expect(fine, 'touch pass renders the no-hover layout').toBe(false);
+            }
+
+            mkdirSync(outDir, { recursive: true });
+            await page.screenshot({
+              path: path.join(outDir, `${tag}-${width}-${route.name}.png`),
+              fullPage: true,
+            });
+
+            const checks = await auditChecks(page);
+            const where = { width, touch: pass.touch };
+            const report: string[] = [];
+            for (const [check, failures] of [
+              ['overflow', checks.overflow],
+              ['h1', checks.h1],
+              ['zero-width', checks.zeroWidth],
+            ] as const) {
+              const settled = settle(check, route.name, failures, where);
+              report.push(...settled.report);
+              if (settled.excusedBy && failures.length > 0) {
+                test.info().annotations.push({
+                  type: 'fixme',
+                  description: `${check} excused: ${settled.excusedBy.task} (${settled.excusedBy.why})`,
+                });
+              }
+            }
+            expect(report).toEqual([]);
+          });
+        }
+      });
+    }
+  });
+}

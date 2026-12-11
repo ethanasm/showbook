@@ -49,9 +49,8 @@ test.describe('Global search', () => {
     await expect(page.getByTestId('global-search-panel')).toHaveCount(0);
   });
 
-  // The floating "global-search-trigger" button is mobile-only — its CSS
-  // has display:none above 767px and inline-flex below. Run this on mobile
-  // viewports only; on desktop the sidebar's search row exposes the modal.
+  // The header search button ("global-search-trigger") is the entry point
+  // at every width; this run covers it at the mobile project's viewport.
   test('floating trigger opens the modal (mobile only)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'Trigger is mobile-only');
     await page.goto('/home');

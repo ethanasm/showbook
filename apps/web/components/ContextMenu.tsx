@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import "./design-system/datebook.css";
 
 export interface ContextMenuItem {
   label: string;
@@ -57,24 +58,17 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
   return (
     <div
       ref={ref}
+      role="menu"
       data-testid="context-menu"
-      style={{
-        position: "fixed",
-        left,
-        top,
-        zIndex: 9999,
-        background: "var(--surface)",
-        border: "1px solid var(--rule-strong)",
-        boxShadow: "0 4px 20px rgba(0,0,0,0.18)",
-        minWidth: MENU_WIDTH,
-        padding: "4px 0",
-      }}
+      className="dbk-pop dbk-float dbk-pop--context"
+      style={{ left, top, zIndex: 9999, minWidth: MENU_WIDTH }}
     >
       {items.map((item, i) => {
         if (item.separator) {
           return (
             <div
               key={i}
+              role="separator"
               style={{ height: 1, background: "var(--rule)", margin: "4px 0" }}
             />
           );
@@ -82,51 +76,25 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
         return (
           <button
             key={i}
+            type="button"
+            role="menuitem"
             disabled={item.disabled}
+            className={`dbk-pop__item${item.danger ? " dbk-pop__item--danger" : ""}`}
             onClick={() => {
               if (!item.disabled) {
                 item.onClick();
                 onClose();
               }
             }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              width: "100%",
-              padding: "8px 14px",
-              border: "none",
-              background: "transparent",
-              cursor: item.disabled ? "not-allowed" : "pointer",
-              color: item.danger
-                ? "var(--kind-theatre)"
-                : item.disabled
-                  ? "var(--faint)"
-                  : "var(--ink)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 13,
-              fontWeight: 500,
-              letterSpacing: -0.1,
-              textAlign: "left",
-              opacity: item.disabled ? 0.5 : 1,
-            }}
-            onMouseEnter={(e) => {
-              if (!item.disabled) {
-                (e.currentTarget as HTMLButtonElement).style.background =
-                  "rgba(0,0,0,0.05)";
-              }
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.background =
-                "transparent";
-            }}
           >
-            {item.icon && (
-              <span style={{ display: "inline-flex", flexShrink: 0 }}>
-                {item.icon}
-              </span>
-            )}
-            {item.label}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {item.icon && (
+                <span style={{ display: "inline-flex", flexShrink: 0 }}>
+                  {item.icon}
+                </span>
+              )}
+              {item.label}
+            </span>
           </button>
         );
       })}

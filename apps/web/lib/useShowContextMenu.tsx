@@ -9,7 +9,22 @@ import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { STATE_TRANSITIONS } from "@/lib/show-state";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
-import type { ShowState } from "@/components/design-system";
+import type { ShowState, RowMenuItem } from "@/components/design-system";
+
+/**
+ * Right-click items in the RowMenu shape. RowMenu has no separators, so
+ * they are dropped; `disabled` carries over.
+ */
+export function toRowMenuItems(items: ContextMenuItem[]): RowMenuItem[] {
+  return items
+    .filter((item) => !item.separator)
+    .map((item) => ({
+      label: item.label,
+      danger: item.danger,
+      disabled: item.disabled,
+      onSelect: item.onClick,
+    }));
+}
 
 export interface ShowForContextMenu extends ShowLike {
   id: string;
@@ -153,6 +168,12 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
       return items;
     },
     [router, handleDelete, handleStateTransition],
+  );
+
+  /** The same items as the right-click menu, in the RowMenu shape. */
+  const buildMenuItems = useCallback(
+    (show: T): RowMenuItem[] => toRowMenuItems(buildItems(show)),
+    [buildItems],
   );
 
   const portal = (
@@ -340,6 +361,8 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
     portal,
     /** Exposed so callers can build their own menu items if they need to extend. */
     buildItems,
+    /** `buildItems` mapped to RowMenu items (labels, danger, onSelect). */
+    buildMenuItems,
     /** Re-exposed so out-of-menu UI (detail panels, etc.) can share the same behaviour. */
     handleDelete,
     handleStateTransition,

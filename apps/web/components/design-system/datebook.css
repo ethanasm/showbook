@@ -1,0 +1,560 @@
+/* ── Datebook primitives ───────────────────────────────────────
+   Ported from the approved mockups (.btn .chip .seg .card .fld .in .sw
+   .tag .float .pop, date tile, ticket). Colours come from the tokens in
+   app/globals.css only. Width classes: compact <600, medium 600-899,
+   expanded 900-1199, wide 1200+; only those edges appear in queries. */
+
+/* ── Button ── */
+.dbk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+.dbk-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.dbk-btn--sm {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: var(--fs-body);
+}
+.dbk-btn--ink {
+  background: var(--ink);
+  color: var(--bg);
+}
+.dbk-btn--accent {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.dbk-btn--soft {
+  background: var(--surface2);
+  color: var(--ink);
+}
+.dbk-btn--soft:hover:not(:disabled) {
+  background: var(--surface3);
+}
+.dbk-btn--danger {
+  background: var(--surface2);
+  color: var(--danger);
+}
+.dbk-btn--danger:hover:not(:disabled) {
+  background: var(--surface3);
+}
+.dbk-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* ── Chip ── */
+.dbk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dbk-chip:hover {
+  background: var(--surface3);
+}
+.dbk-chip--on,
+.dbk-chip--on:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+.dbk-chip__count {
+  font-weight: 500;
+  color: var(--muted);
+}
+.dbk-chip--on .dbk-chip__count {
+  color: var(--bg);
+  opacity: 0.75;
+}
+
+/* ── Tag ── */
+.dbk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dbk-tag--neutral {
+  background: var(--surface2);
+  color: var(--muted);
+}
+.dbk-tag--positive {
+  background: var(--surface2);
+  color: var(--positive);
+}
+.dbk-tag--concert,
+.dbk-tag--comedy,
+.dbk-tag--theatre,
+.dbk-tag--festival,
+.dbk-tag--film,
+.dbk-tag--unknown {
+  background: var(--tile-bg);
+  color: var(--tile-ink);
+}
+
+/* kind tint and ink, shared by Tag, DateTile and KindTile */
+.dbk-tone--concert { --tile-bg: var(--kind-concert-tint); --tile-ink: var(--kind-concert-ink); }
+.dbk-tone--comedy { --tile-bg: var(--kind-comedy-tint); --tile-ink: var(--kind-comedy-ink); }
+.dbk-tone--theatre { --tile-bg: var(--kind-theatre-tint); --tile-ink: var(--kind-theatre-ink); }
+.dbk-tone--festival { --tile-bg: var(--kind-festival-tint); --tile-ink: var(--kind-festival-ink); }
+.dbk-tone--film { --tile-bg: var(--kind-film-tint); --tile-ink: var(--kind-film-ink); }
+.dbk-tone--unknown { --tile-bg: var(--kind-unknown-tint); --tile-ink: var(--kind-unknown-ink); }
+
+/* ── Card ── */
+.dbk-card {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  padding: 22px;
+}
+
+/* ── Field ── */
+.dbk-fld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+.dbk-fld__hint {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--muted);
+}
+.dbk-fld__error {
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--danger);
+}
+.dbk-in {
+  min-height: 48px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+  color: var(--ink);
+  padding: 0 16px;
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 500;
+}
+.dbk-in::placeholder {
+  color: var(--faint);
+}
+.dbk-in[aria-invalid="true"] {
+  box-shadow: 0 0 0 2px var(--danger);
+}
+
+/* ── Segmented control ── */
+.dbk-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+}
+
+/* ── Switch ── */
+.dbk-sw {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface3);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.dbk-sw::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  /* Off: a muted knob, at least 3:1 on the --surface3 track. */
+  background: var(--muted);
+  transition: left 120ms ease;
+}
+.dbk-sw[aria-checked="true"] {
+  background: var(--positive);
+}
+.dbk-sw[aria-checked="true"]::after {
+  left: 23px;
+  background: var(--bg);
+}
+.dbk-sw:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Floating surface ── */
+.dbk-float {
+  background: var(--float);
+  box-shadow: var(--shadow-float), 0 0 0 1px var(--rule);
+}
+
+/* ── Date tile, kind tile ── */
+.dbk-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-md);
+  background: var(--tile-bg);
+  color: var(--tile-ink);
+  text-align: center;
+}
+.dbk-tile--sm {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+}
+.dbk-date__top {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.dbk-date__bottom {
+  font-size: var(--fs-section);
+  font-weight: 800;
+  line-height: 1.05;
+}
+.dbk-tile--sm .dbk-date__top {
+  font-size: var(--fs-meta);
+}
+.dbk-tile--sm .dbk-date__bottom {
+  font-size: var(--fs-row);
+}
+.dbk-tile__label {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.dbk-tile--sm .dbk-tile__label {
+  font-size: var(--fs-meta);
+}
+
+/* ── Ticket ──
+   Always the accent fill with the accent text colour, in both themes.
+   The stub stacks under the body below 600 of the ticket's own width. */
+.dbk-ticket-host {
+  container-type: inline-size;
+}
+.dbk-ticket {
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.dbk-ticket__body {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 28px 32px;
+}
+.dbk-ticket__stub {
+  flex: none;
+  width: var(--ticket-stub-w, 240px);
+  padding: 28px 24px;
+  border-left: 2px dashed var(--accent-text);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+@container (max-width: 599px) {
+  .dbk-ticket {
+    flex-direction: column;
+  }
+  .dbk-ticket__body {
+    padding: 22px 20px;
+  }
+  .dbk-ticket__stub {
+    width: auto;
+    padding: 18px 20px;
+    border-left: 0;
+    border-top: 2px dashed var(--accent-text);
+  }
+}
+
+/* ── Row menu ── */
+.dbk-rm {
+  position: relative;
+}
+.dbk-rm__more {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--muted);
+  cursor: pointer;
+  z-index: 2;
+}
+.dbk-rm__more:hover {
+  background: var(--surface3);
+  color: var(--ink);
+}
+.dbk-rm--more {
+  padding-right: 60px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dbk-rm__more {
+    display: none;
+  }
+  .dbk-rm--more {
+    padding-right: 0;
+  }
+}
+.dbk-pop {
+  z-index: 80;
+  box-sizing: border-box;
+  width: 220px;
+  padding: 6px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+}
+/* The hover popover is a strip inside the row's own box, at its trailing
+   edge, so it never covers the rows above or below it: a click aimed at a
+   neighbouring row reaches that row, not this row's actions. */
+.dbk-pop--hover {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  width: auto;
+  max-width: calc(100% - 16px);
+  flex-direction: row;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  animation: dbk-pop-in 120ms ease 300ms both;
+}
+.dbk-pop--hover .dbk-pop__item {
+  width: auto;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.dbk-pop--context {
+  position: fixed;
+}
+/* Hidden (and so not hit-testable) through the 300ms intent delay. */
+@keyframes dbk-pop-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+  to {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+/* Reduced motion: no fade, but the intent delay stays. */
+@media (prefers-reduced-motion: reduce) {
+  .dbk-pop--hover {
+    animation-duration: 1ms;
+  }
+}
+.dbk-pop__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  width: 100%;
+}
+.dbk-pop__item:hover {
+  background: var(--surface2);
+}
+/* A ring that clears 3:1 on the floating surface in both themes */
+.dbk-pop__item:focus-visible {
+  background: var(--surface2);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.dbk-pop__item:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+.dbk-pop__item--danger {
+  color: var(--danger);
+}
+.dbk-pop__hint {
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--muted);
+}
+.dbk-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dbk-sheet-list .dbk-pop__item {
+  min-height: 52px;
+  font-size: var(--fs-row);
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+}
+
+/* ── Modal ── */
+.dbk-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--scrim);
+}
+.dbk-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 24px;
+  border-radius: var(--r-xl);
+  background: var(--float);
+  color: var(--ink);
+  box-shadow: var(--shadow-float), 0 0 0 1px var(--rule);
+}
+/* medium (600-899): md 560 wide, lg full width less margins */
+.dbk-modal--md {
+  max-width: 560px;
+}
+.dbk-modal--lg {
+  max-width: 100%;
+}
+@media (min-width: 900px) {
+  .dbk-modal--md {
+    max-width: 620px;
+  }
+  .dbk-modal--lg {
+    max-width: 760px;
+  }
+}
+.dbk-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dbk-modal__title {
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dbk-modal__close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.dbk-modal__close:hover {
+  background: var(--surface3);
+}
+/* compact (under 600): a full-height sheet from the bottom, both sizes */
+@media (max-width: 599px) {
+  .dbk-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .dbk-modal,
+  .dbk-modal--md,
+  .dbk-modal--lg {
+    max-width: none;
+    height: calc(100dvh - env(safe-area-inset-top));
+    max-height: calc(100dvh - env(safe-area-inset-top));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    animation: dbk-sheet-up 180ms ease both;
+  }
+}
+@keyframes dbk-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dbk-modal {
+    animation: none;
+  }
+}
+
+/* 44 by 44 touch area for the 48 by 28 switch */
+.dbk-sw::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}

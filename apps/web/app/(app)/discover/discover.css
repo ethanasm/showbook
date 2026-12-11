@@ -1148,12 +1148,12 @@ a.discover-row__headliner-link:hover {
   border: 1px solid var(--rule-strong);
 }
 
-/* ── Narrower desktops (1100–1359px) ─────────────────── */
+/* ── Wide desktops (1200px and up) ─────────────────── */
 
 /* Eight columns don't fit beside the sidebar here, so pairs stack: venue
    under the headliner, on-sale date under the status. Six tracks: date,
    kind, show, why, tickets, actions. */
-@media (min-width: 1100px) and (max-width: 1359px) {
+@media (min-width: 1200px) {
   .discover-page {
     --discover-columns: 88px 84px minmax(0, 1fr) 124px 92px 190px;
   }
@@ -1220,11 +1220,11 @@ a.discover-row__headliner-link:hover {
   }
 }
 
-/* ── Card rows (below 1100px) ─────────────────────────── */
+/* ── Card rows (below 1200px) ─────────────────────────── */
 
 /* The table can't fit at all, so each row becomes a small card. Phones
    (below 900px) also drop the page's fixed height; see the Mobile block. */
-@media (max-width: 1099px) {
+@media (max-width: 1199px) {
   .discover-col-headers {
     display: none;
   }
@@ -1343,7 +1343,7 @@ a.discover-row__headliner-link:hover {
 
 /* Tablet-width cards: there's room to read left to right, so the text
    sits beside the kind instead of hanging off the right edge. */
-@media (min-width: 900px) and (max-width: 1099px) {
+@media (min-width: 900px) and (max-width: 1199px) {
   .discover-row__headliner-cell,
   .discover-row__venue-cell {
     text-align: left;
