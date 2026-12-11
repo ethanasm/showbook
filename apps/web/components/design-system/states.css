@@ -261,19 +261,6 @@
     min-height: 44px;
   }
 }
-/* With a mouse the Rename button appears on hover or keyboard focus;
-   touch always shows it. */
-@media (hover: hover) and (pointer: fine) {
-  .dbk-ename__btn {
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-  .dbk-ename:hover .dbk-ename__btn,
-  .dbk-ename:focus-within .dbk-ename__btn {
-    opacity: 1;
-  }
-}
-
 /* ── Skeletons ── */
 .dbk-skel {
   box-sizing: border-box;
@@ -597,4 +584,11 @@
   flex-basis: 100%;
   font-size: var(--fs-meta);
   color: var(--muted);
+}
+
+/* The field around these inputs draws the focus ring; drop the global
+   :focus-visible outline on the bare input so it isn't doubled. */
+.dbk-listsearch__input:focus-visible,
+.dbk-ename__input:focus-visible {
+  outline: none;
 }

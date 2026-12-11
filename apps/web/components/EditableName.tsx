@@ -7,9 +7,9 @@ import "./design-system/states.css";
 
 /**
  * A page-title name the user can rename in place (venue and artist
- * detail). Double-click the name, or use the Rename button: it shows on
- * hover and keyboard focus with a mouse and always on touch, so renaming
- * never depends on a double-click. Enter or blur saves, Escape cancels.
+ * detail). Double-click the name, or use the Rename button beside it, so
+ * renaming never depends on a double-click (touch, keyboard). Enter or
+ * blur saves, Escape cancels.
  */
 export function EditableName({
   value,

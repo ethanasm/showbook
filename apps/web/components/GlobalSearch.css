@@ -244,3 +244,8 @@
   font-weight: 600;
   text-align: center;
 }
+
+/* The field draws the focus ring; no second outline on the bare input. */
+.global-search__input:focus-visible {
+  outline: none;
+}
