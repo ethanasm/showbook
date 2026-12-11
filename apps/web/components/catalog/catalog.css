@@ -159,6 +159,9 @@
   color: var(--muted);
 }
 .cat-sort {
+  /* Contains its visually hidden sort text, so the text can't escape the
+     scrolling chip row and widen the page. */
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;

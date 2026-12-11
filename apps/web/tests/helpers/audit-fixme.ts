@@ -18,11 +18,6 @@ const NO_H1 = '<main> has no <h1> at any width';
 export const AUDIT_FIXMES: FixmeEntry[] = [
   { route: 'add', task: 'Task 2.5 (W13)', why: NO_H1 },
   { route: 'map', task: 'Task 2.6 (W14)', why: NO_H1 },
-  { route: 'venues', task: 'Task 2.7 (W15)', why: NO_H1 },
-  { route: 'venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },
-  { route: 'no-city-venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },
-  { route: 'artists', task: 'Task 2.7 (W16)', why: NO_H1 },
-  { route: 'artist-detail', task: 'Task 2.7 (W16)', why: NO_H1 },
   { route: 'admin', task: 'Task 2.8 (W18)', why: NO_H1 },
   { route: 'admin-eval', task: 'Task 2.8 (W18)', why: NO_H1 },
   { route: 'not-found', task: 'Task 2.9 (W22)', why: NO_H1 },
