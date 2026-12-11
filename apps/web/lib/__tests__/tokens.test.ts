@@ -27,6 +27,23 @@ const themes = {
   light: block('[data-theme="light"]'),
 };
 
+type Theme = keyof typeof themes;
+
+/**
+ * A token's value as the theme sees it: light inherits anything it does not
+ * redeclare from :root, and `var(--x)` references are followed.
+ */
+function token(theme: Theme, name: string): string {
+  const scope = theme === 'light' ? { ...themes.dark, ...themes.light } : themes.dark;
+  let value = scope[name];
+  assert.ok(value, `${theme} ${name} not declared`);
+  for (let m = /^var\((--[\w-]+)\)$/.exec(value); m; m = /^var\((--[\w-]+)\)$/.exec(value)) {
+    value = scope[m[1]];
+    assert.ok(value, `${theme} ${name}: ${m[1]} not declared`);
+  }
+  return value;
+}
+
 const KINDS = ['concert', 'comedy', 'theatre', 'festival', 'sports', 'film', 'unknown'];
 
 for (const [name, t] of Object.entries(themes)) {
@@ -49,6 +66,21 @@ for (const [name, t] of Object.entries(themes)) {
     });
     it('danger on bg is at least 4.5:1', () => {
       assert.ok(contrastRatio(t['--danger'], t['--bg']) >= 4.5);
+    });
+    it('focus ring clears 3:1 on bg and surface', () => {
+      const ring = token(name as Theme, '--focus-ring');
+      assert.ok(contrastRatio(ring, t['--bg']) >= 3, `focus ring on bg: ${contrastRatio(ring, t['--bg'])}`);
+      assert.ok(contrastRatio(ring, t['--surface']) >= 3, `focus ring on surface: ${contrastRatio(ring, t['--surface'])}`);
+    });
+    // Toggle (.dbk-sw): the off knob is --muted on a --surface3 track, the
+    // on knob is --bg on a --positive track. Both need 3:1 (a control part).
+    it('toggle knob clears 3:1 on its track, off and on', () => {
+      assert.ok(contrastRatio(t['--muted'], t['--surface3']) >= 3);
+      assert.ok(contrastRatio(t['--bg'], t['--positive']) >= 3);
+    });
+    it('scrim is a fixed dark wash, not derived from ink', () => {
+      const scrim = token(name as Theme, '--scrim');
+      assert.match(scrim, /^rgba\(10,\s*11,\s*14,\s*\.?\d+\)$/);
     });
     for (const k of KINDS) {
       it(`kind ${k} ink on tint is at least 4.5:1`, () => {
