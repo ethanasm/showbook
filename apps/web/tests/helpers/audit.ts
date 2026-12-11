@@ -127,8 +127,9 @@ let adminCookies: Cookies | null = null;
 
 /**
  * The admin routes call notFound() for anyone outside ADMIN_EMAILS. The
- * dev:e2e and start:e2e scripts default ADMIN_EMAILS to this address only,
- * so the worker users stay non-admin and other screens render as a normal
+ * dev:e2e and start:e2e scripts append this address to ADMIN_EMAILS (and
+ * it is the only entry unless you export ADMIN_EMAILS), so the worker users
+ * stay non-admin and other screens render as a normal
  * user sees them.
  */
 export const E2E_ADMIN_EMAIL = 'e2e-admin@showbook.dev';

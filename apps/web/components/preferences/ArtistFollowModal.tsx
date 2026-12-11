@@ -40,10 +40,15 @@ export function ArtistFollowModal({ onClose, onFollowed }: ArtistFollowModalProp
             autoFocus
           />
         </label>
-        <div className="set-results" aria-live="polite">
+        <p className="sr-only" role="status">
+          {trimmed.length >= 2 && !searchResults.isLoading
+            ? `${results.length} ${results.length === 1 ? "artist" : "artists"} found`
+            : ""}
+        </p>
+        <div className="set-results">
           {trimmed.length < 2 && <p className="set-hint">Type at least 2 characters</p>}
           {searchResults.isLoading && <p className="set-hint">Searching...</p>}
-          {followMutation.isError && <p className="set-error">Failed to follow artist</p>}
+          {followMutation.isError && <p className="set-error" role="alert">Failed to follow artist</p>}
           {results.map((a) => (
             <button
               key={a.id}

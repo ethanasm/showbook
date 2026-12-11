@@ -9,6 +9,7 @@
 
 import { test, expect } from '@playwright/test';
 import { loginAsWorker } from './helpers/auth';
+import { E2E_ADMIN_EMAIL } from './helpers/audit';
 import { takeScreenshot } from './helpers/screenshots';
 
 const HIDE_DEV_INDICATOR = `
@@ -25,20 +26,20 @@ test.skip(
 
 test('capture /admin/eval — populated', async ({ page }) => {
   test.setTimeout(180_000);
-  await loginAsWorker(page);
+  await loginAsWorker(page, { email: E2E_ADMIN_EMAIL });
   await page.goto('/admin/eval');
   await expect(page.getByRole('heading', { name: /Setlist eval harness/i })).toBeVisible();
-  await expect(page.getByText('Brier (mean)')).toBeVisible();
+  await expect(page.getByText('Brier (mean)').first()).toBeVisible();
   await page.addStyleTag({ content: HIDE_DEV_INDICATOR });
   await takeScreenshot(page, 'pr-desktop-admin-eval-populated');
 });
 
 test('capture /admin/eval — row expanded', async ({ page }) => {
   test.setTimeout(180_000);
-  await loginAsWorker(page);
+  await loginAsWorker(page, { email: E2E_ADMIN_EMAIL });
   await page.goto('/admin/eval');
   await expect(page.getByRole('heading', { name: /Setlist eval harness/i })).toBeVisible();
-  await expect(page.getByText('Most recent show evaluations')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Most recent show evaluations' })).toBeVisible();
   // Open the first row's per-show drill-down so the predicted-vs-played
   // grid is captured alongside the metrics.
   const firstRow = page

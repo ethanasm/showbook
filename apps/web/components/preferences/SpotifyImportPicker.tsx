@@ -69,7 +69,7 @@ export function SpotifyImportPicker({
   return (
     <div className={`set-picker${compact ? " set-picker--compact" : ""}`}>
       <div className="set-picker__bar">
-        <label className="set-search set-picker__search">
+        <div className="set-search set-picker__search">
           <Search size={20} aria-hidden="true" />
           <input
             className="set-search__input"
@@ -88,7 +88,7 @@ export function SpotifyImportPicker({
               Clear
             </button>
           )}
-        </label>
+        </div>
         <div className="set-picker__stats">
           <span className="set-picker__stat">
             <strong>{stats.matchable}</strong> importable

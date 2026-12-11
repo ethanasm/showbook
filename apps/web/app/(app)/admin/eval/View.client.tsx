@@ -379,7 +379,8 @@ export default function EvalView() {
                   type="button"
                   className="set-table__row"
                   aria-expanded={open}
-                  aria-controls={panelId}
+                  aria-controls={open ? panelId : undefined}
+                  aria-label={`${row.performerName}, ${row.performanceDate}: Brier ${formatScore(row.brier)}, P@10 ${formatPct(row.precisionTop10)}, R@15 ${formatPct(row.recallTop15 ?? 0)}, sample ${row.sampleSize}`}
                   onClick={() => setActiveRow(open ? null : row.id)}
                 >
                   <span className="set-table__cell set-table__cell--lead">

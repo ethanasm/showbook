@@ -47,7 +47,14 @@ export function VenueFollowModal({ onClose, onFollowed }: VenueFollowModalProps)
             autoFocus
           />
         </label>
-        <div className="set-results" aria-live="polite">
+        <p className="sr-only" role="status">
+          {query.length >= 2 && !searching
+            ? `${localVenues.length + filteredPlaces.length} ${
+                localVenues.length + filteredPlaces.length === 1 ? "venue" : "venues"
+              } found`
+            : ""}
+        </p>
+        <div className="set-results">
           {query.length < 2 && <p className="set-hint">Type at least 2 characters</p>}
           {searching && <p className="set-hint">Searching...</p>}
           {placesResults.isError && query.length >= 2 && (
@@ -56,7 +63,7 @@ export function VenueFollowModal({ onClose, onFollowed }: VenueFollowModalProps)
             </p>
           )}
           {(followMutation.isError || createAndFollow.isError) && (
-            <p className="set-error">Failed to follow venue</p>
+            <p className="set-error" role="alert">Failed to follow venue</p>
           )}
           {localVenues.map((v) => (
             <button

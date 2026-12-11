@@ -470,13 +470,15 @@
 .set-combo {
   position: relative;
 }
-textarea.dbk-in {
+.set-page textarea.dbk-in,
+.set-modal textarea.dbk-in {
   min-height: 96px;
   padding: 12px 16px;
   line-height: 1.45;
   resize: vertical;
 }
-select.dbk-in {
+.set-page select.dbk-in,
+.set-modal select.dbk-in {
   cursor: pointer;
 }
 .set-check {
@@ -509,6 +511,17 @@ select.dbk-in {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* Inside a modal the body scrolls, so an absolute list would be clipped and
+   cover the actions: keep it in the flow there. */
+.set-modal .set-suggest {
+  position: static;
+  margin-top: 6px;
+}
+/* The in-flow list makes the City column taller: keep its neighbours level
+   with the field rather than the list's bottom edge. */
+.set-modal .set-form-row:has(.set-suggest) {
+  align-items: flex-start;
 }
 .set-suggest__status {
   padding: 10px 12px;
@@ -702,7 +715,7 @@ select.dbk-in {
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   box-shadow: inset 0 0 0 2px var(--rule-strong);
   color: var(--bg);
 }
@@ -775,7 +788,7 @@ select.dbk-in {
 }
 .set-skel__block {
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--surface3);
   animation: set-pulse 1.4s ease-in-out infinite;
 }

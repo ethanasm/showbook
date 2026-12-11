@@ -105,13 +105,14 @@ export default function PreferencesView() {
   const venuesFull = !canAddEntity("venues", venues.length);
   const artistsFull = !canAddEntity("artists", followedArtists.length);
 
-  const pageVenues = venues.slice(
-    venuePage * VENUES_PER_PAGE,
-    (venuePage + 1) * VENUES_PER_PAGE,
-  );
+  // Clamp: unfollowing the last row of the last page would otherwise leave
+  // an empty page with no pager to get back.
+  const vPage = clampPage(venuePage, venues.length, VENUES_PER_PAGE);
+  const aPage = clampPage(artistPage, followedArtists.length, ARTISTS_PER_PAGE);
+  const pageVenues = venues.slice(vPage * VENUES_PER_PAGE, (vPage + 1) * VENUES_PER_PAGE);
   const pageArtists = followedArtists.slice(
-    artistPage * ARTISTS_PER_PAGE,
-    (artistPage + 1) * ARTISTS_PER_PAGE,
+    aPage * ARTISTS_PER_PAGE,
+    (aPage + 1) * ARTISTS_PER_PAGE,
   );
 
   return (
@@ -317,10 +318,10 @@ export default function PreferencesView() {
               <p className="set-empty">You&apos;re not following any artists yet</p>
             )}
             <Pager
-              page={artistPage}
+              page={aPage}
               perPage={ARTISTS_PER_PAGE}
               total={followedArtists.length}
-              onPage={setArtistPage}
+              onPage={(f) => setArtistPage(f(aPage))}
               noun="artists"
             />
             <div className="set-foot">
@@ -371,10 +372,10 @@ export default function PreferencesView() {
               <p className="set-empty">You&apos;re not following any venues yet</p>
             )}
             <Pager
-              page={venuePage}
+              page={vPage}
               perPage={VENUES_PER_PAGE}
               total={venues.length}
-              onPage={setVenuePage}
+              onPage={(f) => setVenuePage(f(vPage))}
               noun="venues"
             />
             <div className="set-foot">
@@ -404,7 +405,7 @@ export default function PreferencesView() {
             {DATA_SOURCES.map((source) => (
               <SettingRow key={source.name} label={source.name} description={source.desc}>
                 {source.connected ? (
-                  <Tag tone="festival">Connected</Tag>
+                  <Tag tone="positive">Connected</Tag>
                 ) : (
                   <Tag tone="neutral">Disconnected</Tag>
                 )}
@@ -486,6 +487,10 @@ export default function PreferencesView() {
       ) : null}
     </div>
   );
+}
+
+function clampPage(page: number, total: number, perPage: number): number {
+  return Math.min(page, Math.max(0, Math.ceil(total / perPage) - 1));
 }
 
 /** Prev / range / Next under a followed list, once it outgrows a page. */
