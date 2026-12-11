@@ -18,9 +18,10 @@ const state: {
   data: Status | undefined;
   pending: boolean;
   error: { message: string } | null;
+  resets: number;
   saved: unknown[];
   invalidated: unknown[];
-} = { data: undefined, pending: false, error: null, saved: [], invalidated: [] };
+} = { data: undefined, pending: false, error: null, resets: 0, saved: [], invalidated: [] };
 
 let saveOpts: { onSuccess?: () => void } = {};
 
@@ -39,6 +40,9 @@ mock.module('@/lib/trpc', {
               isPending: state.pending,
               error: state.error,
               mutate: (v: unknown) => state.saved.push(v),
+              reset: () => {
+                state.resets++;
+              },
             };
           },
         },
@@ -57,6 +61,7 @@ beforeEach(() => {
   state.data = { config: null, lastRun: null };
   state.pending = false;
   state.error = null;
+  state.resets = 0;
   state.saved = [];
   state.invalidated = [];
 });
@@ -109,8 +114,13 @@ describe('ScrapeConfigSection', () => {
     fireEvent.click(getByRole('button', { name: 'Edit' }));
     assert.equal(getByRole('button', { name: 'Day' }).getAttribute('aria-pressed'), 'true');
     assert.ok(getByText(/2 new events/));
+    fireEvent.change(getByRole('textbox'), { target: { value: 'https://draft.example' } });
     fireEvent.click(getByRole('button', { name: 'Cancel' }));
     assert.equal(queryByRole('button', { name: 'Save' }), null);
+    assert.equal(state.resets, 1);
+    // Editing again starts from the saved URL, not the abandoned draft.
+    fireEvent.click(getByRole('button', { name: 'Edit' }));
+    assert.equal((getByRole('textbox') as HTMLInputElement).value, 'https://bk.example/cal');
   });
 
   it('confirms before removing the config', () => {

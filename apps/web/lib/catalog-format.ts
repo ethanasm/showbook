@@ -57,7 +57,7 @@ export function kindWithSupport(
   return `${kindLabel}, with ${acts.join(", ")}`;
 }
 
-/** "$35", "$18/ea" for more than one ticket, or null when unknown. */
+/** "$35", "$36 ($18/ea)" for more than one ticket, or null when unknown. */
 export function paidPerTicket(
   pricePaid: string | number | null | undefined,
   ticketCount: number | null | undefined,
@@ -66,7 +66,8 @@ export function paidPerTicket(
   const total = typeof pricePaid === "number" ? pricePaid : parseFloat(pricePaid);
   if (!Number.isFinite(total)) return null;
   const count = ticketCount && ticketCount > 0 ? ticketCount : 1;
-  return `$${Math.round(total / count)}${count > 1 ? "/ea" : ""}`;
+  if (count === 1) return `$${Math.round(total)}`;
+  return `$${Math.round(total)} ($${Math.round(total / count)}/ea)`;
 }
 
 /** The year of an ISO date, or "" when there is none. */
@@ -95,12 +96,80 @@ export function historySubline(
   kindLabel: string,
   date: string | null | undefined,
   endDate: string | null | undefined,
+  tourName?: string | null,
 ): string {
+  const tour = tourName?.trim() ? `, ${tourName.trim()}` : "";
   const year = yearOf(date);
   if (date && endDate && endDate !== date) {
     const from = monthDay(date);
     const to = monthDay(endDate);
-    if (from && to) return `${kindLabel}, ${from} to ${to}${year ? `, ${year}` : ""}`;
+    if (from && to) return `${kindLabel}, ${from} to ${to}${year ? `, ${year}` : ""}${tour}`;
   }
-  return year ? `${kindLabel}, ${year}` : kindLabel;
+  return (year ? `${kindLabel}, ${year}` : kindLabel) + tour;
+}
+
+export interface LineupPerformer {
+  role: string;
+  sortOrder: number;
+  performer: { id: string; name: string };
+}
+
+/** How many other performers a history row names before "and N more". */
+export const LINEUP_LIMIT = 3;
+
+/**
+ * The other performers a history row links to: headliners first, then
+ * support, in billing order. Leaves out `excludeId` (the artist whose
+ * page this is) and, with `skipHeadliners`, the headliners the row's
+ * title already names.
+ */
+export function lineupLinks(
+  performers: readonly LineupPerformer[],
+  opts: { excludeId?: string; skipHeadliners?: boolean } = {},
+): { shown: { id: string; name: string }[]; more: number } {
+  const seen = new Set<string>();
+  const all = [...performers]
+    .filter((sp) => !(opts.skipHeadliners && sp.role === "headliner"))
+    .sort(
+      (a, b) =>
+        Number(b.role === "headliner") - Number(a.role === "headliner") ||
+        a.sortOrder - b.sortOrder,
+    )
+    .map((sp) => sp.performer)
+    .filter((p) => {
+      if (p.id === opts.excludeId || seen.has(p.id) || !p.name) return false;
+      seen.add(p.id);
+      return true;
+    });
+  return { shown: all.slice(0, LINEUP_LIMIT), more: Math.max(0, all.length - LINEUP_LIMIT) };
+}
+
+export interface MenuShow {
+  id: string;
+  state: string;
+  date: string | null;
+}
+
+/**
+ * Which of an artist's shows the row menu's state actions act on, given
+ * today as YYYY-MM-DD:
+ * - "Got tickets": the soonest watched show from today on, or the most
+ *   recent watched one if they are all behind us.
+ * - "Mark as attended": the most recent ticketed show dated today or
+ *   earlier. A show still ahead can't have been attended, so none is
+ *   offered for those.
+ */
+export function menuShowTargets<T extends MenuShow>(
+  shows: readonly T[],
+  today: string,
+): { watching?: T; ticketed?: T } {
+  const byDate = (a: T, b: T) => (a.date ?? "").localeCompare(b.date ?? "");
+  const watched = shows.filter((s) => s.state === "watching").sort(byDate);
+  const watching =
+    watched.find((s) => s.date != null && s.date >= today) ?? watched[watched.length - 1];
+  const ticketed = shows
+    .filter((s) => s.state === "ticketed" && s.date != null && s.date <= today)
+    .sort(byDate)
+    .pop();
+  return { watching, ticketed };
 }

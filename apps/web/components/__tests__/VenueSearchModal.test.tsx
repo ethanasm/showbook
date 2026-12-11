@@ -79,13 +79,15 @@ describe('VenueSearchModal', () => {
   });
 
   it('shows searching, then no results', () => {
-    const { getByRole, getByText, rerender } = open();
+    const { getAllByText, getByRole, getByText, rerender } = open();
     state.loading = true;
     fireEvent.change(getByRole('searchbox'), { target: { value: 'zz' } });
     assert.ok(getByText('Searching...'));
     state.loading = false;
     rerender(<Mod.VenueSearchModal onClose={() => {}} onFollowed={() => {}} />);
-    assert.ok(getByText('No venues found'));
+    // The visible hint, plus the one status line a screen reader announces.
+    assert.equal(getAllByText('No venues found').length, 2);
+    assert.equal(getByRole('status').textContent, 'No venues found');
   });
 
   it('follows a known venue, then reports it and closes', () => {
@@ -102,6 +104,7 @@ describe('VenueSearchModal', () => {
     assert.equal(getAllByRole('button', { name: /Irving Plaza/ }).length, 1);
     assert.ok(getByText('From Google Places'));
     assert.ok(getByText('New York, NY'));
+    assert.equal(getByRole('status').textContent, '2 venues found');
 
     fireEvent.click(getByRole('button', { name: /Irving Plaza/ }));
     assert.deepEqual(state.followed, [{ venueId: 'v1' }]);
@@ -115,6 +118,7 @@ describe('VenueSearchModal', () => {
     const { getByRole, queryByText } = open();
     fireEvent.change(getByRole('searchbox'), { target: { value: 'web' } });
     assert.equal(queryByText('From Google Places'), null);
+    assert.equal(getByRole('status').textContent, '1 venue found');
     fireEvent.click(getByRole('button', { name: /Webster Hall/ }));
     assert.deepEqual(state.created, [{ placeId: 'p2' }]);
     createOpts.onSuccess?.({ id: 'v9' });

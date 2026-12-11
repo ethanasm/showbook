@@ -60,6 +60,17 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
     }
   }, [statusQuery.data]);
 
+  // Cancel puts the saved values back and clears the last save error.
+  function cancelEdit() {
+    const saved = statusQuery.data?.config;
+    if (saved) {
+      setUrl(saved.url);
+      setFrequency(saved.frequencyDays);
+    }
+    saveMutation.reset();
+    setEditing(false);
+  }
+
   const saveMutation = trpc.venues.saveScrapeConfig.useMutation({
     onSuccess: () => {
       utils.venues.scrapeStatus.invalidate({ venueId });
@@ -171,7 +182,7 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
               {saveMutation.isPending ? "Saving…" : "Save"}
             </Button>
             {hasConfig && (
-              <Button variant="soft" size="sm" onClick={() => setEditing(false)}>
+              <Button variant="soft" size="sm" onClick={cancelEdit}>
                 Cancel
               </Button>
             )}

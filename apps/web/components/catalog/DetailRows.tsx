@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import Link from "next/link";
 import type { Kind } from "@showbook/shared";
 import { formatOnSaleDate } from "@showbook/shared";
@@ -40,6 +41,9 @@ export interface HistoryRowShow {
   ticketCount: number;
   /** The headliner, or the production for theatre. */
   title: string;
+  tourName?: string | null;
+  /** Other performers on the bill, linked to their artist pages. */
+  lineup?: { shown: { id: string; name: string }[]; more: number };
   venue?: { id: string; name: string; city?: string | null } | null;
 }
 
@@ -67,8 +71,22 @@ export function HistoryRow({
           {show.title}
         </Link>
         <span className="cat-drow__sub">
-          {historySubline(kindLabel(show.kind), show.date, show.endDate)}
+          {historySubline(kindLabel(show.kind), show.date, show.endDate, show.tourName)}
         </span>
+        {show.lineup && show.lineup.shown.length > 0 && (
+          <span className="cat-drow__lineup" data-testid="history-lineup">
+            With{" "}
+            {show.lineup.shown.map((p, i) => (
+              <Fragment key={p.id}>
+                {i > 0 && ", "}
+                <Link href={`/artists/${p.id}`} className="cat-drow__artist">
+                  {p.name}
+                </Link>
+              </Fragment>
+            ))}
+            {show.lineup.more > 0 && ` and ${show.lineup.more} more`}
+          </span>
+        )}
       </div>
       <div className="cat-drow__facts">
         {show.venue && venueText && (

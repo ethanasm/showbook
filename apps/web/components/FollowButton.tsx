@@ -22,7 +22,6 @@ export function FollowButton({ isFollowed, isLoading, onToggle }: FollowButtonPr
   return (
     <Button
       variant={isFollowed ? "ink" : "soft"}
-      aria-pressed={isFollowed}
       disabled={isLoading}
       onClick={onToggle}
       icon={isFollowed ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}

@@ -30,6 +30,7 @@ import { MediaSection } from "@/components/media";
 import { SpotifyMark } from "@/components/BrandIcons";
 import { formatDateMedium, InputMaxLength } from "@showbook/shared";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
+import { lineupLinks } from "@/lib/catalog-format";
 
 type ShowData = ShowLike & {
   id: string;
@@ -73,6 +74,7 @@ export default function ArtistDetailPage() {
   );
   // Songs you've heard live: bounded server-side to the top 25. Hidden
   // when there are none so artists without setlist data show no empty card.
+  // The page waits for this query before laying out (see QueryBoundary).
   const songsQuery = trpc.songs.list.useQuery(
     { performerId, limit: 25 },
     { enabled: Boolean(performerId), staleTime: 60_000 },
@@ -150,7 +152,13 @@ export default function ArtistDetailPage() {
 
   return (
     <QueryBoundary
-      query={detailQuery}
+      // Wait for the songs too: they decide between one column and two, and
+      // laying out before they land makes the page jump.
+      query={{
+        isLoading: detailQuery.isLoading || songsQuery.isLoading,
+        error: detailQuery.error,
+        data: detailQuery.data,
+      }}
       loadingLabel="Loading artist…"
       errorFallback={() => (
         <CenteredMessage tone="error">
@@ -278,6 +286,7 @@ export default function ArtistDetailPage() {
                         show={{
                           ...s,
                           title: getHeadliner(s),
+                          lineup: lineupLinks(s.showPerformers, { excludeId: performer.id }),
                           venue: { id: s.venue.id, name: s.venue.name, city: s.venue.city },
                         }}
                       />

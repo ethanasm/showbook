@@ -1,5 +1,6 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { useState } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import {
   BackLink,
@@ -131,6 +132,30 @@ describe('RowRename', () => {
     assert.deepEqual(commits, []);
     assert.equal(cancels, 3);
   });
+
+  it('hands focus to the row link after Enter or Escape', async () => {
+    function Row() {
+      const [editing, setEditing] = useState(true);
+      return (
+        <div className="cat-row">
+          {editing ? (
+            <RowRename
+              initial="MSG"
+              label="Rename"
+              onCommit={() => setEditing(false)}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <a href="#v1">MSG</a>
+          )}
+        </div>
+      );
+    }
+    const { getByRole } = render(<Row />);
+    fireEvent.keyDown(getByRole('textbox'), { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(document.activeElement, getByRole('link', { name: 'MSG' }));
+  });
 });
 
 describe('FollowPill', () => {
@@ -143,7 +168,8 @@ describe('FollowPill', () => {
       </div>,
     );
     const pill = getByTestId('pill');
-    assert.equal(pill.getAttribute('aria-pressed'), 'false');
+    // The label is the state, so there is no aria-pressed to contradict it.
+    assert.equal(pill.hasAttribute('aria-pressed'), false);
     assert.match(pill.textContent ?? '', /^Follow Radiohead$/);
     fireEvent.click(pill);
     assert.equal(toggles, 1);
@@ -154,7 +180,6 @@ describe('FollowPill', () => {
         <FollowPill name="Radiohead" isFollowed pending onToggle={() => {}} testId="pill" />
       </div>,
     );
-    assert.equal(getByTestId('pill').getAttribute('aria-pressed'), 'true');
     assert.match(getByTestId('pill').textContent ?? '', /Following/);
     assert.equal((getByTestId('pill') as HTMLButtonElement).disabled, true);
   });
@@ -241,6 +266,8 @@ describe('DetailHero', () => {
     fireEvent.click(getByRole('button', { name: 'Rename' }));
     const input = getByRole('textbox', { name: 'Name' });
     assert.equal(document.activeElement, input);
+    // The page keeps its h1 while editing.
+    assert.equal(getByRole('heading', { level: 1 }).textContent, 'Brooklyn Steel');
     fireEvent.change(input, { target: { value: ' Steel ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     assert.deepEqual(names, ['Steel']);
@@ -255,8 +282,20 @@ describe('DetailHero', () => {
     const input = getByRole('textbox', { name: 'Name' });
     fireEvent.change(input, { target: { value: 'Other' } });
     fireEvent.keyDown(input, { key: 'Escape' });
+    // The blur that follows the unmount must not save the draft.
+    fireEvent.blur(input);
     assert.equal(queryByRole('textbox'), null);
     assert.deepEqual(names, []);
+    assert.equal(document.activeElement, getByRole('button', { name: 'Rename' }));
+  });
+
+  it('leaves focus where a blur sent it', () => {
+    const { getByRole } = hero(() => {});
+    fireEvent.click(getByRole('button', { name: 'Rename' }));
+    const follow = getByRole('button', { name: 'Follow' });
+    follow.focus();
+    fireEvent.blur(getByRole('textbox', { name: 'Name' }));
+    assert.equal(document.activeElement, follow);
   });
 
   it('saves on blur but not when the name is unchanged', () => {
@@ -295,7 +334,7 @@ describe('HistoryRow', () => {
     );
     assert.ok(getByText('Festival, Aug 7 to Aug 9, 2024'));
     assert.ok(getByText('GA'));
-    assert.ok(getByText('$75/ea'));
+    assert.ok(getByText('$150 ($75/ea)'));
     assert.ok(getByText('Ticketed'));
   });
 
@@ -314,6 +353,35 @@ describe('HistoryRow', () => {
     assert.ok(getByTestId('history-row'));
     rerender(<HistoryRow show={bare} menu={[{ label: 'Edit show', onSelect: () => {} }]} />);
     assert.ok(container.querySelector('.dbk-rm'));
+  });
+
+  it('links the rest of the bill and names the tour', () => {
+    const { getByRole, getByText, getByTestId } = render(
+      <HistoryRow
+        show={{
+          ...show,
+          tourName: 'Summer Tour',
+          lineup: {
+            shown: [
+              { id: 'p2', name: 'Big Thief' },
+              { id: 'p3', name: 'Wednesday' },
+            ],
+            more: 4,
+          },
+        }}
+      />,
+    );
+    assert.equal(getByRole('link', { name: 'Big Thief' }).getAttribute('href'), '/artists/p2');
+    assert.equal(getByRole('link', { name: 'Wednesday' }).getAttribute('href'), '/artists/p3');
+    assert.equal(getByTestId('history-lineup').textContent, 'With Big Thief, Wednesday and 4 more');
+    assert.ok(getByText('Festival, Aug 7 to Aug 9, 2024, Summer Tour'));
+  });
+
+  it('shows no lineup line for an empty bill', () => {
+    const { queryByTestId } = render(
+      <HistoryRow show={{ ...show, lineup: { shown: [], more: 0 } }} />,
+    );
+    assert.equal(queryByTestId('history-lineup'), null);
   });
 
   it('tags watching shows', () => {
@@ -379,7 +447,7 @@ describe('FollowButton', () => {
       <FollowButton isFollowed={false} isLoading={false} onToggle={() => toggles++} />,
     );
     const btn = getByRole('button', { name: 'Follow' });
-    assert.equal(btn.getAttribute('aria-pressed'), 'false');
+    assert.equal(btn.hasAttribute('aria-pressed'), false);
     assert.match(btn.className, /dbk-btn--soft/);
     fireEvent.click(btn);
     assert.equal(toggles, 1);

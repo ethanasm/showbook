@@ -142,6 +142,23 @@
   }
 }
 
+/* The four artist scopes would scroll out of sight under 600; a 2x2 grid
+   keeps every one visible. */
+@media (max-width: 599px) {
+  .cat-seg--wrap {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+    border-radius: var(--r-md);
+  }
+  .cat-seg--wrap button {
+    justify-content: center;
+    padding: 0 8px;
+    border-radius: var(--r-sm);
+  }
+}
+
 /* Sort chips: the sort control below 1200, where there is no table head. */
 .cat-sortbar {
   display: flex;
@@ -837,6 +854,25 @@ a.cat-drow__name:hover {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.cat-drow__lineup {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* Above the row's stretched show link, like the venue link. */
+a.cat-drow__artist {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+  text-decoration: none;
+}
+a.cat-drow__artist:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .cat-drow__facts {
   grid-area: facts;
   display: flex;
@@ -1063,12 +1099,26 @@ a.cat-drow__venue:hover {
   }
 }
 
-/* Standalone links in detail rows and cards: a 44px touch target under 900
-   without changing the line layout (inline padding doesn't move text). */
+/* Standalone links in detail rows and cards: a 44px-tall hit area under 900.
+   An overlay rather than padding, because these links are block or flex
+   items and padding would grow every row. */
 @media (max-width: 899px) {
-  .cat-drow__venue,
-  .cat-drow a.cat-drow__name,
+  a.cat-drow__venue,
+  .cat-drow a.cat-drow__name:not(.cat-drow__link),
   .cat-card__row-text a {
-    padding-block: 12px;
+    position: relative;
+  }
+  a.cat-drow__artist::after,
+  a.cat-drow__venue::after,
+  .cat-drow a.cat-drow__name:not(.cat-drow__link)::after,
+  .cat-card__row-text a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    min-height: 44px;
+    height: 100%;
+    transform: translateY(-50%);
   }
 }

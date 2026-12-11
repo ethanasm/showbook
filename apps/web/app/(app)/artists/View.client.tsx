@@ -9,7 +9,7 @@ import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
-import { activityParts, linkedSources } from "@/lib/catalog-format";
+import { activityParts, linkedSources, menuShowTargets } from "@/lib/catalog-format";
 import {
   Button,
   CenteredMessage,
@@ -122,6 +122,18 @@ export default function ArtistsView() {
     meta: { successToast: "Unfollowed artist" },
     onSuccess: () => utils.performers.invalidate(),
   });
+  // The row only flips once the list refetches, so a second click while a
+  // follow is in flight would send it again.
+  const followBusyId = followMutation.isPending
+    ? followMutation.variables?.performerId
+    : unfollowMutation.isPending
+      ? unfollowMutation.variables?.performerId
+      : undefined;
+  function toggleFollow(performerId: string, isFollowed: boolean) {
+    if (followBusyId === performerId) return;
+    if (isFollowed) unfollowMutation.mutate({ performerId });
+    else followMutation.mutate({ performerId });
+  }
   const updateStateMutation = trpc.shows.updateState.useMutation({
     onSuccess: () => {
       utils.shows.invalidate();
@@ -196,26 +208,22 @@ export default function ArtistsView() {
     const artistShows = (showsData ?? []).filter((show) =>
       show.performerIds.includes(artistId),
     );
-    const latest = (state: string) =>
-      artistShows
-        .filter((s) => s.state === state)
-        .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
-    const watchingShow = latest("watching");
-    const ticketedShow = latest("ticketed");
+    const { watching: watchingShow, ticketed: ticketedShow } = menuShowTargets(
+      artistShows,
+      new Date().toLocaleDateString("en-CA"),
+    );
 
     const items: RowMenuItem[] = [
       { label: "Rename", onSelect: () => setEditingId(artistId) },
       {
         label: isFollowed ? "Unfollow" : "Follow",
-        onSelect: () => {
-          if (isFollowed) unfollowMutation.mutate({ performerId: artistId });
-          else followMutation.mutate({ performerId: artistId });
-        },
+        onSelect: () => toggleFollow(artistId, isFollowed),
       },
     ];
     if (watchingShow) {
       items.push({
         label: "Got tickets",
+        hint: watchingShow.date ? formatDateMedium(watchingShow.date) : undefined,
         onSelect: () =>
           updateStateMutation.mutate({ showId: watchingShow.id, newState: "ticketed" }),
       });
@@ -223,6 +231,7 @@ export default function ArtistsView() {
     if (ticketedShow) {
       items.push({
         label: "Mark as attended",
+        hint: ticketedShow.date ? formatDateMedium(ticketedShow.date) : undefined,
         onSelect: () =>
           updateStateMutation.mutate({ showId: ticketedShow.id, newState: "past" }),
       });
@@ -257,7 +266,7 @@ export default function ArtistsView() {
       <CatalogHead eyebrow="From your shows and follows" title="Artists" />
 
       <div className="cat-toolbar">
-        <div className="cat-seg" role="group" aria-label="Filter artists by scope">
+        <div className="cat-seg cat-seg--wrap" role="group" aria-label="Filter artists by scope">
           {SCOPE_BUTTONS.map(([value, label]) => (
             <button
               key={value}
@@ -380,11 +389,7 @@ export default function ArtistsView() {
                         name={artist.name}
                         isFollowed={artist.isFollowed}
                         testId={`artist-follow-toggle-${artist.id}`}
-                        onToggle={() =>
-                          artist.isFollowed
-                            ? unfollowMutation.mutate({ performerId: artist.id })
-                            : followMutation.mutate({ performerId: artist.id })
-                        }
+                        onToggle={() => toggleFollow(artist.id, artist.isFollowed)}
                       />
                     </div>
                   </RowMenu>

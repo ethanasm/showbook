@@ -38,12 +38,14 @@ export function DetailHero({
   const wasEditing = useRef(false);
   // Escape then the unmount blur must not save; one finish per edit.
   const finished = useRef(false);
+  // Only Enter and Escape hand focus back; a blur already moved it.
+  const restoreFocus = useRef(false);
 
   useEffect(() => {
     if (editing) {
       inputRef.current?.focus();
       inputRef.current?.select();
-    } else if (wasEditing.current) {
+    } else if (wasEditing.current && restoreFocus.current) {
       // Hand focus back to the Rename button the input replaced.
       rowRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     }
@@ -53,12 +55,14 @@ export function DetailHero({
   function start() {
     setDraft(name);
     finished.current = false;
+    restoreFocus.current = false;
     setEditing(true);
   }
 
-  function finish(save: boolean) {
+  function finish(save: boolean, fromKey = false) {
     if (finished.current) return;
     finished.current = true;
+    restoreFocus.current = fromKey;
     const next = draft.trim();
     setEditing(false);
     if (save && next && next !== name) onRename(next);
@@ -71,20 +75,24 @@ export function DetailHero({
         <p className="cat-hero__eyebrow">{eyebrow}</p>
         <div className="cat-hero__title-row" ref={rowRef}>
           {editing ? (
-            <input
-              ref={inputRef}
-              type="text"
-              className="cat-hero__title-input"
-              aria-label="Name"
-              value={draft}
-              maxLength={maxLength}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => finish(true)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") finish(true);
-                if (e.key === "Escape") finish(false);
-              }}
-            />
+            <>
+              {/* The page keeps its h1 while the name is being edited. */}
+              <h1 className="cat-sr">{name}</h1>
+              <input
+                ref={inputRef}
+                type="text"
+                className="cat-hero__title-input"
+                aria-label="Name"
+                value={draft}
+                maxLength={maxLength}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={() => finish(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") finish(true, true);
+                  if (e.key === "Escape") finish(false, true);
+                }}
+              />
+            </>
           ) : (
             <>
               <h1

@@ -45,6 +45,7 @@ export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps)
   const localIds = new Set(localVenues.map((v) => v.googlePlaceId).filter(Boolean));
   const filteredPlaces = placesSearch.results.filter((p) => !localIds.has(p.placeId));
   const isPending = followMutation.isPending || createAndFollow.isPending;
+  const resultCount = localVenues.length + filteredPlaces.length;
 
   return (
     <Modal title="Follow a venue" onClose={onClose}>
@@ -60,7 +61,15 @@ export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps)
         />
       </label>
 
-      <div className="vsm-results" aria-live="polite">
+      {/* One short status line is announced, not the whole result list. */}
+      <p className="cat-sr" role="status">
+        {query.length >= 2 && !searchResults.isLoading && !placesSearch.isSearching
+          ? resultCount === 0
+            ? "No venues found"
+            : `${resultCount} ${resultCount === 1 ? "venue" : "venues"} found`
+          : ""}
+      </p>
+      <div className="vsm-results">
         {query.length < 2 && (
           <p className="vsm-hint">Type at least 2 characters to search</p>
         )}

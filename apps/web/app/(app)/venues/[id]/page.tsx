@@ -9,6 +9,7 @@ import { FollowButton } from "@/components/FollowButton";
 import { ScrapeConfigSection } from "@/components/ScrapeConfigSection";
 import { STATE_TRANSITIONS } from "@/lib/show-state";
 import { getHeadliner, getHeadlinerId, type ShowLike } from "@/lib/show-accessors";
+import { lineupLinks } from "@/lib/catalog-format";
 import {
   Button,
   Card,
@@ -44,7 +45,7 @@ type ShowData = ShowLike & {
   id: string;
   kind: ShowKind;
   state: ShowState;
-  date: string;
+  date: string | null;
   endDate: string | null;
   seat: string | null;
   pricePaid: string | null;
@@ -177,8 +178,11 @@ export default function VenueDetailPage() {
   const upcoming = announcementsQuery.data ?? [];
 
   const stats = useMemo(() => {
-    const sorted = [...userShows].sort((a, b) => a.date.localeCompare(b.date));
-    return { first: sorted[0]?.date ?? null, last: sorted[sorted.length - 1]?.date ?? null };
+    const dates = userShows
+      .map((show) => show.date)
+      .filter((d): d is string => !!d)
+      .sort((a, b) => a.localeCompare(b));
+    return { first: dates[0] ?? null, last: dates[dates.length - 1] ?? null };
   }, [userShows]);
 
   const followBusy = followMutation.isPending || unfollowMutation.isPending;
@@ -340,7 +344,11 @@ export default function VenueDetailPage() {
                       return (
                         <HistoryRow
                           key={s.id}
-                          show={{ ...s, title }}
+                          show={{
+                            ...s,
+                            title,
+                            lineup: lineupLinks(s.showPerformers, { skipHeadliners: true }),
+                          }}
                           menu={showMenu(s, title)}
                         />
                       );

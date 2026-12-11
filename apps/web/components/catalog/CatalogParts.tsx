@@ -168,12 +168,19 @@ export function RowRename({
     ref.current?.select();
   }, []);
 
-  function finish(save: boolean) {
+  function finish(save: boolean, fromKey = false) {
     if (done.current) return;
     done.current = true;
+    // After Enter or Escape the input unmounts; hand focus to the row's
+    // link that replaces it rather than dropping it to <body>. A blur
+    // already moved focus somewhere, so it is left alone.
+    const row = fromKey ? ref.current?.closest<HTMLElement>(".cat-row") : null;
     const name = draft.trim();
     if (save && name && name !== initial) onCommit(name);
     else onCancel();
+    if (row) {
+      setTimeout(() => row.querySelector<HTMLElement>("a[href]")?.focus(), 0);
+    }
   }
 
   return (
@@ -186,10 +193,10 @@ export function RowRename({
       maxLength={maxLength}
       onChange={(e) => setDraft(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") finish(true);
+        if (e.key === "Enter") finish(true, true);
         if (e.key === "Escape") {
           e.stopPropagation();
-          finish(false);
+          finish(false, true);
         }
       }}
       onBlur={() => finish(true)}
@@ -216,7 +223,6 @@ export function FollowPill({
     <button
       type="button"
       className="cat-follow"
-      aria-pressed={isFollowed}
       data-testid={testId}
       disabled={pending}
       onClick={(e) => {
