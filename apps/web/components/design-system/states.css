@@ -27,11 +27,6 @@
 .dbk-pop__item--danger .dbk-ctx__icon {
   color: inherit;
 }
-@media (pointer: coarse) {
-  .dbk-ctx .dbk-pop__item {
-    min-height: 44px;
-  }
-}
 
 /* ── Tooltip ── */
 .dbk-tip-trigger {

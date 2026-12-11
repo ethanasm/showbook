@@ -117,6 +117,44 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.equal(getAllByRole('menuitem').length, 3);
   });
 
+  it('popover items stay out of the Tab order; the row announces a menu', () => {
+    const { getByRole, getAllByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+    const row = getByRole('link', { name: 'row' });
+    assert.equal(row.getAttribute('aria-haspopup'), 'menu');
+    act(() => row.focus());
+    for (const item of getAllByRole('menuitem')) assert.equal(item.getAttribute('tabindex'), '-1');
+  });
+
+  it('ArrowDown on the row opens the menu at once and focuses its first item', () => {
+    const { getByRole, getAllByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+    const row = getByRole('link', { name: 'row' });
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: 'ArrowDown' });
+    assert.match(getByRole('menu').className, /dbk-pop--now/);
+    assert.equal(document.activeElement, getAllByRole('menuitem')[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    assert.equal(document.activeElement, getAllByRole('menuitem')[1]);
+  });
+
+  it('Shift+F10 on the row opens it and focuses the first item', () => {
+    const { getByRole, getAllByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+    const row = getByRole('link', { name: 'row' });
+    fireEvent.keyDown(row, { key: 'F10', shiftKey: true });
+    assert.equal(document.activeElement, getAllByRole('menuitem')[0]);
+  });
+
   it('Escape closes and an outside mousedown closes a right-click menu', () => {
     const { queryByRole, getByRole, container } = render(
       <RowMenu label="Phoebe" items={items([])}>
@@ -282,6 +320,17 @@ describe('RowMenu on touch (no hover)', () => {
     fireEvent.keyDown(getByRole('dialog'), { key: 'Escape' });
     assert.equal(queryByRole('dialog'), null);
     assert.equal(document.activeElement, btn);
+  });
+
+  it('sheet items stay in the Tab order and the row has no menu popup', () => {
+    const { getByRole, getAllByRole } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <a href="#row">row</a>
+      </RowMenu>,
+    );
+    assert.equal(getByRole('link', { name: 'row' }).getAttribute('aria-haspopup'), null);
+    fireEvent.click(getByRole('button', { name: /More actions/ }));
+    for (const item of getAllByRole('menuitem')) assert.equal(item.getAttribute('tabindex'), null);
   });
 
   it('long-press (contextmenu) opens the sheet too', () => {

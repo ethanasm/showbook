@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { menuItems, moveMenuFocus } from "./design-system/menu-keys";
+import {
+  MENU_WIDTH,
+  menuItemHeight,
+  menuItems,
+  moveMenuFocus,
+} from "./design-system/menu-keys";
 import "./design-system/datebook.css";
 import "./design-system/states.css";
 
@@ -20,8 +25,6 @@ interface ContextMenuProps {
   onClose: () => void;
 }
 
-const MENU_WIDTH = 220;
-const ITEM_H = 44;
 const SEPARATOR_H = 9;
 const EDGE = 8;
 
@@ -46,12 +49,13 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
   });
 
   useEffect(() => {
-    menuItems(ref.current)[0]?.focus({ preventScroll: true });
+    const menu = ref.current;
+    menuItems(menu)[0]?.focus({ preventScroll: true });
     return () => {
       // Hand focus back only if it was inside the menu when it closed, so
       // an outside click keeps focus where the user put it.
       const active = document.activeElement;
-      if (!active || active === document.body || ref.current?.contains(active)) {
+      if (!active || active === document.body || menu?.contains(active)) {
         if (opener && opener !== document.body && opener.isConnected) {
           opener.focus({ preventScroll: true });
         }
@@ -94,7 +98,7 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
 
   // Clamp to the viewport so the menu never opens off an edge.
   const separators = items.filter((it) => it.separator).length;
-  const approxH = (items.length - separators) * ITEM_H + separators * SEPARATOR_H + 12;
+  const approxH = (items.length - separators) * menuItemHeight() + separators * SEPARATOR_H + 12;
   const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
   const left = Math.max(EDGE, Math.min(position.x, vw - MENU_WIDTH - EDGE));

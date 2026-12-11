@@ -1,5 +1,18 @@
 import type { KeyboardEvent } from "react";
 
+/** `.dbk-pop` width in datebook.css. Viewport clamps use it. */
+export const MENU_WIDTH = 220;
+/** `.dbk-pop__item` min-height: 40, or 44 under 900 wide or on touch. */
+export const MENU_ITEM_H = 40;
+export const MENU_ITEM_H_TOUCH = 44;
+const TOUCH_ITEMS_QUERY = "(max-width: 899px), (pointer: coarse)";
+
+/** The height a menu item renders at right now, for viewport clamps. */
+export function menuItemHeight(): number {
+  if (typeof window === "undefined" || !window.matchMedia) return MENU_ITEM_H_TOUCH;
+  return window.matchMedia(TOUCH_ITEMS_QUERY).matches ? MENU_ITEM_H_TOUCH : MENU_ITEM_H;
+}
+
 /** The enabled `role="menuitem"` elements inside a menu, in DOM order. */
 export function menuItems(root: HTMLElement | null | undefined): HTMLElement[] {
   return Array.from(

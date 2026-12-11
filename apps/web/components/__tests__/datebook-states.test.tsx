@@ -5,6 +5,8 @@
  */
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { ContextMenu } from '../ContextMenu';
 import { PaginationFooter } from '../PaginationFooter';
@@ -13,7 +15,7 @@ import { EditableName } from '../EditableName';
 import { PageSkeleton, type SkeletonVariant } from '../PageSkeleton';
 import { CenteredMessage } from '../design-system/CenteredMessage';
 import { EmptyState } from '../design-system/EmptyState';
-import { menuItems, moveMenuFocus } from '../design-system/menu-keys';
+import { menuItems, moveMenuFocus, MENU_ITEM_H_TOUCH, MENU_WIDTH } from '../design-system/menu-keys';
 
 afterEach(() => cleanup());
 
@@ -134,6 +136,23 @@ describe('ContextMenu (Datebook)', () => {
     const el = getByTestId('context-menu');
     assert.ok(parseFloat(el.style.left) < window.innerWidth);
     assert.ok(parseFloat(el.style.top) < window.innerHeight);
+  });
+
+  it('clamps by the real .dbk-pop width, so the right edge is not clipped', () => {
+    const { getByTestId } = render(
+      <ContextMenu items={items} position={{ x: 99_999, y: 4 }} onClose={() => {}} />,
+    );
+    const left = parseFloat(getByTestId('context-menu').style.left);
+    assert.equal(left + MENU_WIDTH + 8, window.innerWidth);
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    const pop = /\.dbk-pop\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    assert.match(pop, new RegExp(`width:\\s*${MENU_WIDTH}px`));
+  });
+
+  it('menu items are 44px under 900 wide and on touch (CSS)', () => {
+    const css = readFileSync(path.resolve(__dirname, '..', 'design-system', 'datebook.css'), 'utf8');
+    const block = /@media \(max-width: 899px\), \(pointer: coarse\)\s*\{\s*\.dbk-pop__item\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    assert.match(block, new RegExp(`min-height:\\s*${MENU_ITEM_H_TOUCH}px`));
   });
 });
 
