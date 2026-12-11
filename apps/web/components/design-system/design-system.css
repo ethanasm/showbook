@@ -4,7 +4,7 @@
    don't trip it. Components that need a custom focus surface can
    override with a more specific selector. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -892,6 +892,29 @@ a.show-row__support-link:hover {
        inset so content isn't tucked behind the indicator either. */
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* Short windows, under 500 tall (phone landscape; plan §3): pinned chrome
+   would take a third of the screen. The document scrolls instead of main,
+   so the top bar scrolls away, and the bottom bar sits at the end of the
+   page. overflow-x stays clipped. The doubled class beats the base rules
+   wherever shell.css lands in the bundle. */
+@media (max-height: 499px) {
+  .app-shell.app-shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .app-shell .app-shell__content {
+    flex: 1 0 auto;
+    overflow-y: visible;
+    padding-bottom: 0;
+  }
+  .app-shell .app-shell__bottom-bar {
+    position: static;
+  }
+}
+
+@media (max-width: 899px) {
 
   /* The desktop 10-col column-headers grid (inline-styled, fixed widths
      totalling ~500px) doesn't fit a 390px viewport and would misalign
