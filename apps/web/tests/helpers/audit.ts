@@ -268,21 +268,149 @@ export async function hideDevIndicator(page: Page) {
 }
 
 /**
- * Page scroll width. globals.css sets `overflow-x: hidden` on html and body,
- * so `documentElement.scrollWidth` is pinned to the viewport and can never
- * report overflow; <body> is the scroll container that holds the overflowing
- * content, so take the larger of the two.
+ * Horizontal overflow, as a list of failure messages (empty = pass). Three
+ * checks, because no single scroll width sees everything:
+ *
+ *   - the page: globals.css sets `overflow-x: hidden` on html and body, so
+ *     `documentElement.scrollWidth` is pinned to the viewport; <body> holds
+ *     the overflowing content, so take the larger of the two.
+ *   - <main>: `.app-shell__content` is `overflow-y: auto; overflow-x: clip`,
+ *     so overflow inside it never reaches body. Compare its own scrollWidth
+ *     with its clientWidth.
+ *   - elements and text: any visible element, or run of text, whose right
+ *     edge passes the viewport. This also catches content an
+ *     `overflow: hidden` box clips (the cut-off part is gone, not
+ *     scrollable). Skipped: anything inside a box that declares
+ *     `overflow-x: auto|scroll` and does not scroll vertically (an
+ *     intentional horizontal rail; a modal or list that only scrolls
+ *     vertically does not count), text and inline elements inside a
+ *     `text-overflow: ellipsis` box (truncation by design), and anything
+ *     inside a Leaflet map. Only the outermost offender is reported.
+ *
+ * Works under CSS zoom on <html>: body.scrollWidth is in unzoomed pixels, so
+ * it is scaled back by the zoom factor; bounding rects are already on screen.
  */
-export async function overflowOf(page: Page) {
-  return page.evaluate(() => ({
-    scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
-    inner: window.innerWidth,
-  }));
+export async function overflowFailures(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const inner = window.innerWidth;
+    const zoom = Number(document.documentElement.style.zoom) || 1;
+
+    const pageScroll = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth * zoom);
+    if (pageScroll > inner) out.push(`page scrollWidth ${Math.round(pageScroll)} > innerWidth ${inner}`);
+
+    for (const main of Array.from(document.querySelectorAll('main'))) {
+      if (main.scrollWidth > main.clientWidth + 1) {
+        out.push(`<main> scrollWidth ${main.scrollWidth} > clientWidth ${main.clientWidth}`);
+      }
+    }
+
+    const describe = (el: Element): string => {
+      let d = el.tagName.toLowerCase();
+      if (el.id) d += `#${el.id}`;
+      const testid = el.getAttribute('data-testid');
+      if (testid) d += `[data-testid="${testid}"]`;
+      const classes = Array.from(el.classList).slice(0, 2);
+      if (classes.length) d += `.${classes.join('.')}`;
+      if (!testid) {
+        // Name the nearest ancestor someone can grep for.
+        const owner = el.parentElement?.closest('[data-testid]');
+        if (owner) d += ` in [data-testid="${owner.getAttribute('data-testid')}"]`;
+        else if (!classes.length && el.parentElement?.closest('[class]')) {
+          d += ` in .${el.parentElement.closest('[class]')!.classList[0]}`;
+        }
+      }
+      return d;
+    };
+
+    const flagged = new Set<Element>();
+    // A real horizontal scroller. Computed overflow-x alone cannot tell:
+    // when one axis is auto the other's `visible` computes to auto, so every
+    // overflow-y: auto box (a modal, a results list) reports overflowX auto.
+    // Pin overflow-y to visible for a moment; if overflow-x was only derived
+    // from y it drops back to visible. A box that also scrolls vertically is
+    // a two-way scroller, not a rail, and is not excused either.
+    const hscroller = new Map<Element, boolean>();
+    const isHScroller = (a: Element): boolean => {
+      const known = hscroller.get(a);
+      if (known !== undefined) return known;
+      let result = false;
+      const cs = getComputedStyle(a);
+      if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
+        let declared = cs.overflowX;
+        const style = (a as HTMLElement).style;
+        if (style && cs.overflowY !== 'visible') {
+          const prev = style.getPropertyValue('overflow-y');
+          const prio = style.getPropertyPriority('overflow-y');
+          style.setProperty('overflow-y', 'visible', 'important');
+          declared = getComputedStyle(a).overflowX;
+          if (prev) style.setProperty('overflow-y', prev, prio);
+          else style.removeProperty('overflow-y');
+        }
+        result = (declared === 'auto' || declared === 'scroll') && a.scrollHeight <= a.clientHeight + 1;
+      }
+      hscroller.set(a, result);
+      return result;
+    };
+    const REPLACED = new Set(['IMG', 'SVG', 'VIDEO', 'CANVAS', 'IFRAME', 'INPUT', 'OBJECT', 'EMBED']);
+    // True when overflow of `subject` (an element, or 'text' for a text run
+    // whose host is `start`) is intended or already reported. Walks up from
+    // `start` (inclusive): a horizontal scroller, a Leaflet map (its tile
+    // pane always runs past the map's clip) or an ancestor already in the
+    // report excuses anything; a text-overflow: ellipsis box (single-line
+    // truncation by design) excuses only text and inline, non-replaced
+    // elements, so a wide block or image inside a truncated line is caught.
+    const excused = (start: Element | null, subject: Element | 'text'): boolean => {
+      const inlineSubject =
+        subject === 'text' ||
+        (getComputedStyle(subject).display === 'inline' && !REPLACED.has(subject.tagName.toUpperCase()));
+      for (let a = start; a && a !== document.body; a = a.parentElement) {
+        if (flagged.has(a)) return true;
+        if (a.classList.contains('leaflet-container')) return true;
+        if (isHScroller(a)) return true;
+        if (inlineSubject) {
+          const cs = getComputedStyle(a);
+          if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') return true;
+        }
+      }
+      return false;
+    };
+    const offenders: string[] = [];
+    for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      const r = el.getBoundingClientRect();
+      if (r.right <= inner + 1 || r.width === 0 || r.height === 0) continue;
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      if (excused(el.parentElement, el)) continue;
+      flagged.add(el);
+      offenders.push(`${describe(el)} right ${Math.round(r.right)}`);
+    }
+    // Text that spills out of its element's box (an unbroken word in a
+    // narrow heading) leaves the element's own rect inside the viewport, so
+    // measure the text itself.
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const host = n.parentElement;
+      if (!host || !(n.textContent ?? '').trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (r.right <= inner + 1 || r.width === 0) continue;
+      if (!host.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      if (excused(host, 'text')) continue;
+      flagged.add(host);
+      offenders.push(`text of ${describe(host)} right ${Math.round(r.right)}`);
+    }
+    if (offenders.length) {
+      const shown = offenders.slice(0, 6).join('; ');
+      const more = offenders.length > 6 ? ` (+${offenders.length - 6} more)` : '';
+      out.push(`past the viewport (${inner}): ${shown}${more}`);
+    }
+    return out;
+  });
 }
 
 export async function expectNoHorizontalOverflow(page: Page) {
-  const m = await overflowOf(page);
-  expect(m.scroll, `scrollWidth ${m.scroll} exceeds innerWidth ${m.inner}`).toBeLessThanOrEqual(m.inner);
+  expect(await overflowFailures(page), 'horizontal overflow').toEqual([]);
 }
 
 /** Elements with a data-testid that render with real content but zero width. */
@@ -321,30 +449,16 @@ export async function expectShellMatchesClass(page: Page, width: number) {
  * The audit spec asserts the list is empty.
  */
 export async function auditFailures(page: Page): Promise<string[]> {
-  const out: string[] = [];
-  const m = await overflowOf(page);
-  if (m.scroll > m.inner) out.push(`overflow: scrollWidth ${m.scroll} > innerWidth ${m.inner}`);
+  const out: string[] = (await overflowFailures(page)).map((f) => `overflow: ${f}`);
   const h1 = await page
     .locator('main h1')
     .first()
-    .waitFor({ state: 'attached', timeout: 1500 })
+    .waitFor({ state: 'visible', timeout: 1500 })
     .then(() => true, () => false);
   if (!h1) out.push('main has no h1');
   const clipped = await zeroWidthTestIds(page);
   if (clipped.length > 0) out.push(`zero-width data-testid: ${clipped.join(', ')}`);
   return out;
-}
-
-/**
- * Overflow under CSS zoom on <html>: scrollWidth is reported in unzoomed
- * pixels, so scale it back by the zoom factor before comparing.
- */
-export async function zoomOverflow(page: Page) {
-  return page.evaluate(() => {
-    const zoom = Number(document.documentElement.style.zoom) || 1;
-    // <html> scrollWidth is pinned to the viewport; <body> holds the content.
-    return { scroll: document.body.scrollWidth * zoom, inner: window.innerWidth };
-  });
 }
 
 /** Call inside a describe: reseed around a variant route (see seedVariant). */

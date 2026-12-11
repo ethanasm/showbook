@@ -16,7 +16,8 @@ import { AUDIT_FIXME } from './helpers/audit-fixme';
 export { AUDIT_ROUTES, AUDIT_WIDTHS };
 
 // Loads every route at every width class edge. Per (route, width):
-//   - no horizontal page scroll
+//   - no horizontal overflow: page, <main>, or any element past the
+//     viewport outside an intentional horizontal scroller
 //   - <main> has an <h1>
 //   - no [data-testid] element with content is clipped to zero width
 // and keeps a full-page screenshot under test-results/responsive-audit/.
@@ -24,6 +25,15 @@ export { AUDIT_ROUTES, AUDIT_WIDTHS };
 // helpers/audit-fixme.ts; each Phase 2 task removes its entries.
 
 const HEIGHT = 900;
+
+// The noFollows variant reseeds the worker's user, which changes every show
+// id; setup.ids goes stale after it, so a route listed after it would run
+// on dead ids.
+test('the noFollows variant route is last', () => {
+  test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
+  const variants = AUDIT_ROUTES.filter((r) => r.noFollows).map((r) => r.name);
+  expect(variants).toEqual([AUDIT_ROUTES[AUDIT_ROUTES.length - 1]!.name]);
+});
 
 test.describe('responsive audit', () => {
   let setup: Awaited<ReturnType<typeof prepareAudit>>;
