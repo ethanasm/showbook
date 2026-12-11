@@ -101,7 +101,9 @@ test.describe('Datebook search, menus, loading and error states', () => {
       await expect(main.getByTestId('pagination-next')).toBeVisible();
       await inViewport(page, 'pagination-next');
 
-      const sort = main.getByTestId('sort-header-name');
+      // Venues renders the sort chips (under 1200) and the table head (from
+      // 1200); CSS shows one of them.
+      const sort = main.locator('[data-testid="sort-header-name"]:visible');
       await expect(sort).toBeVisible();
       const before = await sort.getAttribute('data-sort-active');
       await sort.click();
