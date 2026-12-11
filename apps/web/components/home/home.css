@@ -1,0 +1,690 @@
+/* ── Datebook Home (/home) and the Get started hub ─────────────
+   Mockups: C-Home (wide), C-Home-Expanded (1024), C-Home-Medium (820),
+   C-Welcome. Width classes only: compact <600, medium 600-899,
+   expanded 900-1199, wide 1200+. Colours, radii and sizes are tokens. */
+
+.hm-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  color: var(--ink);
+}
+@media (min-width: 600px) {
+  .hm-page {
+    padding: 28px 24px 56px;
+    gap: 32px;
+  }
+}
+@media (min-width: 1200px) {
+  .hm-page {
+    padding: 36px 32px 56px;
+  }
+}
+
+/* ── Header: page title and this-year pills ── */
+.hm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.hm-title {
+  margin: 0;
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.hm-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.hm-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.hm-stat b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ── Section header ── */
+.hm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.hm-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.hm-h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.hm-h2__aside {
+  margin-left: 8px;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.hm-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+.hm-more:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hm-more--end {
+  align-self: flex-end;
+}
+
+/* Links that sit inside a card or row whose whole surface is a link. */
+.hm-inline-link {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
+}
+.hm-inline-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Next up ticket ──
+   Built on <Ticket>: the stub stacks under the body below 600 of the
+   ticket's own width. The photo shows only from 900 up (C-Home-Medium
+   drops it). */
+.hm-next {
+  position: relative;
+}
+.hm-next:has(.hm-next__link:focus-visible) .dbk-ticket {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.hm-next__body {
+  display: flex;
+  gap: 20px;
+  align-items: stretch;
+}
+.hm-next__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hm-next__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hm-next__chip {
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent-text) 10%, transparent);
+  color: var(--accent-text);
+}
+.hm-next__chip--lead {
+  background: var(--accent-text);
+  color: var(--accent);
+}
+.hm-next__title {
+  margin: 0;
+  font-size: var(--fs-display);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.hm-next__support {
+  margin-top: -6px;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.hm-next__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  font-size: var(--fs-body);
+  color: color-mix(in srgb, var(--accent-text) 82%, var(--accent));
+}
+.hm-next__meta-value {
+  font-size: var(--fs-row);
+  font-weight: 700;
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+}
+.hm-next__meta-sub {
+  margin-top: 3px;
+}
+.hm-next__photo {
+  display: none;
+  position: relative;
+  pointer-events: none;
+  flex: 0 1 220px;
+  min-height: 200px;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent-text) 8%, var(--accent));
+}
+@media (min-width: 900px) {
+  .hm-next__photo {
+    display: block;
+  }
+}
+.hm-next__stub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  text-align: center;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.hm-next__count {
+  font-size: var(--fs-display);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.hm-next__count-label {
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+@container (max-width: 599px) {
+  .hm-next__stub {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .hm-next__count {
+    font-size: var(--fs-page);
+  }
+}
+
+/* ── Also coming up ── */
+.hm-upcoming {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 600px) {
+  .hm-upcoming {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+.hm-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+}
+.hm-card:hover {
+  background: var(--surface3);
+}
+.hm-card:has(> .hm-stretch:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.hm-card__date {
+  flex: none;
+  width: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--tile-bg);
+  color: var(--tile-ink);
+  border-right: 2px dashed var(--bg);
+}
+.hm-card__month {
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.hm-card__day {
+  font-size: var(--fs-page);
+  font-weight: 800;
+  line-height: 1;
+}
+.hm-card__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 16px 16px;
+  pointer-events: none;
+}
+.hm-card__title {
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-card__sub {
+  margin-top: 4px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-card__side {
+  flex: none;
+  padding: 16px 18px 16px 4px;
+  text-align: right;
+  font-size: var(--fs-body);
+  pointer-events: none;
+}
+.hm-card__state {
+  font-weight: 700;
+  color: var(--muted);
+}
+.hm-card__state--ticketed {
+  color: var(--positive);
+}
+.hm-card__when {
+  margin-top: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (min-width: 1200px) {
+  .hm-card__date {
+    width: 96px;
+  }
+  .hm-card__main {
+    padding: 18px 20px;
+  }
+}
+
+/* The whole card or row is one link; inner links sit above it. */
+.hm-stretch {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+.hm-stretch:focus-visible {
+  outline: none;
+}
+
+/* ── Recently ── */
+.hm-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hm-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px 10px 8px;
+  border-radius: var(--r-md);
+  color: var(--ink);
+}
+.hm-row:hover {
+  background: var(--surface);
+}
+.hm-row:has(> .hm-stretch:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+[data-compact="true"] .hm-row {
+  min-height: 52px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.hm-row__month {
+  display: none;
+  flex: none;
+  width: 92px;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--muted);
+  text-align: right;
+  pointer-events: none;
+}
+.hm-row__month small {
+  display: block;
+  font-size: var(--fs-meta);
+  font-weight: 500;
+}
+.hm-row__tile {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--tile-bg);
+  color: var(--tile-ink);
+  pointer-events: none;
+}
+.hm-row__tile-month {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.hm-row__tile-day {
+  font-size: var(--fs-row);
+  font-weight: 800;
+  line-height: 1.1;
+}
+@media (min-width: 600px) {
+  .hm-row {
+    gap: 16px;
+    padding: 10px 16px 10px 10px;
+  }
+  .hm-row__month {
+    display: block;
+  }
+  .hm-row__tile-month {
+    display: none;
+  }
+  .hm-row__tile-day {
+    font-size: var(--fs-section);
+  }
+}
+.hm-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  pointer-events: none;
+}
+.hm-row__title {
+  display: block;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-row__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-row__chev {
+  flex: none;
+  color: var(--muted);
+  pointer-events: none;
+}
+.hm-empty {
+  padding: 8px 0;
+}
+
+/* ── Get started checklist card (dashboard) ── */
+.hm-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  padding: 20px 22px;
+}
+.hm-checklist__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hm-checklist__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-row);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.hm-checklist__progress {
+  margin-left: 6px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.hm-checklist__dismiss {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+.hm-checklist__dismiss:hover {
+  background: var(--surface3);
+}
+.hm-checklist__copy {
+  margin: 0 0 6px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.hm-checklist__steps {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 900px) {
+  .hm-checklist__steps {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 28px;
+  }
+}
+.hm-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: var(--fs-row);
+  color: var(--ink);
+  text-decoration: none;
+}
+.hm-step__mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 2px var(--rule-strong);
+}
+.hm-step--done .hm-step__mark {
+  background: var(--positive);
+  color: var(--bg);
+  box-shadow: none;
+}
+.hm-step__label {
+  font-weight: 700;
+}
+.hm-step--done .hm-step__label {
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+a.hm-step:hover .hm-step__label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hm-step__arrow {
+  color: var(--muted);
+}
+
+/* ── Get started hub (no shows yet) ── */
+.hm-hub__eyebrow {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--muted);
+}
+.hm-hub__lede {
+  margin: 8px 0 0;
+  font-size: var(--fs-row);
+  color: var(--muted);
+}
+.hm-hub__title {
+  margin-top: 4px;
+}
+.hm-doors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 600px) {
+  .hm-doors {
+    gap: 16px;
+  }
+  .hm-doors--secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .hm-doors--primary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.hm-door {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  padding: 24px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.hm-door:hover {
+  background: var(--surface3);
+}
+.hm-door--row {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+}
+.hm-door__icon {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-md);
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.hm-door--row .hm-door__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--ink);
+}
+.hm-door__text {
+  flex: 1;
+  min-width: 0;
+}
+.hm-door__title {
+  display: block;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.hm-door--row .hm-door__title {
+  font-size: var(--fs-row);
+}
+.hm-door__sub {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.hm-door__arrow {
+  flex: none;
+  align-self: flex-end;
+  color: var(--muted);
+}
+.hm-door--row .hm-door__arrow {
+  align-self: center;
+}
+/* One column under 900: the primary doors read as rows too, so the
+   five doors fit on a phone screen instead of three tall cards. */
+@media (max-width: 899px) {
+  .hm-door {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 20px;
+  }
+  .hm-door__icon {
+    width: 48px;
+    height: 48px;
+  }
+  .hm-door__title {
+    font-size: var(--fs-row);
+  }
+  .hm-door__arrow {
+    align-self: center;
+  }
+}
+
+/* ── Skeleton ── */
+.hm-skel {
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
