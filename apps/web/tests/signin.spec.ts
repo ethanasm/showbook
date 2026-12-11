@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsWorker } from './helpers/auth';
+import { expectNoHorizontalOverflow } from './helpers/audit';
 
 // Task 2.10 checklist: every control on these pages is reachable at one
 // width per class the Datebook plan names for screen tasks.
@@ -76,9 +77,7 @@ test.describe('Sign-in page', () => {
       await expectInViewportReachable(page, /sign in with google/i, 'button');
       await expectInViewportReachable(page, 'Privacy', 'link');
       await expectInViewportReachable(page, 'Terms', 'link');
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      ).toBe(true);
+      await expectNoHorizontalOverflow(page);
     });
   }
 
@@ -169,9 +168,7 @@ test.describe('MCP consent page', () => {
 
       const card = await page.locator('.mcp-consent').boundingBox();
       expect(card!.width).toBeLessThanOrEqual(width >= 600 ? 480 : width);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      ).toBe(true);
+      await expectNoHorizontalOverflow(page);
     }
   });
 
@@ -213,9 +210,7 @@ test.describe('Public prose pages', () => {
         expect(fontSize).toBe('16px');
         expect(colWidth).toBeLessThanOrEqual(maxCh + 0.5);
         if (width < 600) expect(colWidth).toBeLessThanOrEqual(width - 32 + 0.5);
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-        ).toBe(true);
+        await expectNoHorizontalOverflow(page);
       }
     });
   }
