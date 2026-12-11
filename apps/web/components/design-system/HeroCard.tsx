@@ -90,7 +90,7 @@ export function HeroCard({ show }: HeroCardProps) {
             src={show.headlinerImageUrl}
             alt=""
             fill
-            sizes="(max-width: 768px) 100vw, 560px"
+            sizes="(max-width: 899px) 100vw, 560px"
             // Bias the crop toward the top of the source image — band/artist
             // photos almost always have faces in the upper third, and the
             // hero's wide aspect ratio cuts off the top with the default

@@ -872,7 +872,7 @@ a.show-row__support-link:hover {
   color: var(--text-primary);
 }
 
-/* ── Sidebar (desktop >=768px) ─────────────────────────────── */
+/* ── Sidebar (desktop >=900px) ─────────────────────────────── */
 
 .sidebar {
   width: 220px;
@@ -1252,7 +1252,7 @@ a.show-row__support-link:hover {
   display: none;
 }
 
-/* ── Mobile (<768px): bottom bar visible, sidebar hidden ── */
+/* ── Mobile (<900px): bottom bar visible, sidebar hidden ── */
 
 @media (max-width: 899px) {
   .app-shell {
@@ -1408,7 +1408,7 @@ a.show-row__support-link:hover {
    `display` value its inline style / element default specifies
    (inline-flex, grid, block, etc.) so we never have to encode
    per-element display in the class. */
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   .mobile-only { display: none !important; }
 }
 @media (max-width: 899px) {

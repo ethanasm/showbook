@@ -8,6 +8,7 @@ import { MapPin, Search, Eye, Pencil, Ticket, Plus } from "lucide-react";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import { SortHeader, type SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
+import { useWidthClass } from "@/lib/useWidthClass";
 import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
 import { CenteredMessage, EmptyState, RemoteImage } from "@/components/design-system";
 import { LIST_MAX_WIDTH } from "@/lib/list-layout";
@@ -22,20 +23,6 @@ const DEFAULT_DIR: Record<SortField, "asc" | "desc"> = {
   future: "desc",
 };
 
-function useWindowWidth() {
-  const [width, setWidth] = useState(
-    typeof window !== "undefined" ? window.innerWidth : 1440,
-  );
-  useEffect(() => {
-    function onResize() {
-      setWidth(window.innerWidth);
-    }
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return width;
-}
-
 export default function VenuesView() {
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "past",
@@ -44,9 +31,9 @@ export default function VenuesView() {
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
-  const windowWidth = useWindowWidth();
-  const isMobile = windowWidth <= 767;
-  const isHalfWidth = windowWidth < 960 && !isMobile;
+  const widthClass = useWidthClass();
+  const isMobile = widthClass === "compact";
+  const isHalfWidth = widthClass === "medium";
 
   const PAGE_SIZE = compact ? 12 : 15;
 

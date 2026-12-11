@@ -1629,7 +1629,7 @@ export default function AddPage() {
         .add-chat:not(.is-expanded) .add-chat__thread { display: none; }
         .add-chat__composer { padding: 8px 16px 12px; border-top: none; }
       }
-      @media (max-width: 960px) {
+      @media (max-width: 899px) {
         .add-outer--edit { height: auto; }
         .add-layout--edit { flex: none; grid-template-columns: minmax(0, 1fr); overflow: visible; }
         .add-layout--edit .add-form-col { overflow: visible; }

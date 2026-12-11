@@ -9,6 +9,7 @@ import { Search, Eye, Pencil, Trash2, Ticket, Check, Music2, Plus, ArrowRight } 
 import { PaginationFooter } from "@/components/PaginationFooter";
 import { SortHeader, type SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
+import { useWidthClass } from "@/lib/useWidthClass";
 import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
 import { EmptyState, RemoteImage, Tooltip } from "@/components/design-system";
 import { LIST_MAX_WIDTH } from "@/lib/list-layout";
@@ -30,20 +31,6 @@ const DEFAULT_DIR: Record<SortField, "asc" | "desc"> = {
   lastSeen: "desc",
 };
 
-function useWindowWidth() {
-  const [width, setWidth] = useState(
-    typeof window !== "undefined" ? window.innerWidth : 1440,
-  );
-  useEffect(() => {
-    function onResize() {
-      setWidth(window.innerWidth);
-    }
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return width;
-}
-
 export default function ArtistsView() {
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "lastSeen",
@@ -53,9 +40,9 @@ export default function ArtistsView() {
   const [scope, setScope] = useState<Scope>("all");
   const [currentPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
-  const windowWidth = useWindowWidth();
-  const isMobile = windowWidth <= 767;
-  const isHalfWidth = windowWidth < 960 && !isMobile;
+  const widthClass = useWidthClass();
+  const isMobile = widthClass === "compact";
+  const isHalfWidth = widthClass === "medium";
 
   const PAGE_SIZE = compact ? 12 : 15;
 

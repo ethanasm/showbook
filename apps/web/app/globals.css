@@ -339,7 +339,7 @@ a {
 .site-footer__year {
   white-space: nowrap;
 }
-@media (max-width: 768px) {
+@media (max-width: 899px) {
   .app-shell .site-footer {
     display: none;
   }

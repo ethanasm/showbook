@@ -25,7 +25,7 @@ const KIND_COLOR: Record<FallbackKind, string> = {
 const SIZE_HINTS: Record<ImageSize, string> = {
   thumb: "32px",
   card: "96px",
-  hero: "(max-width: 768px) 100vw, 720px",
+  hero: "(max-width: 899px) 100vw, 720px",
 };
 
 function aspectClass(aspect: ImageAspect) {

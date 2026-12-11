@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BREAKPOINTS } from "./breakpoints";
 
 /**
  * Returns `true` when the viewport is at or below the mobile breakpoint
@@ -14,7 +15,7 @@ import { useEffect, useState } from "react";
  * on mount; on a mobile viewport the value stays true and matches
  * the CSS @media query, so SSR HTML is layout-correct on first paint.
  */
-export function useIsMobile(maxWidth: number = 899): boolean {
+export function useIsMobile(maxWidth: number = BREAKPOINTS.expanded - 1): boolean {
   // Default `true` so the SSR-rendered HTML matches the mobile layout
   // for phone-sized viewports on first paint. The post-mount effect
   // resyncs from `matchMedia`, so desktop viewports flip to false on
