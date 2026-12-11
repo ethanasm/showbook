@@ -4,7 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Check, Plus, X } from "lucide-react";
 import type { FollowSeedEntity } from "@showbook/shared";
-import { sans } from "@/app/(app)/add/constants";
 
 export interface ShowAddedToastHandlers {
   onUndo: () => Promise<void> | void;
@@ -71,76 +70,32 @@ export function ShowAddedToast({
       onClick={onClick}
       disabled={state !== "idle"}
       data-testid="show-added-follow-chip"
+      data-state={state}
       style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        padding: "6px 11px",
-        borderRadius: 999,
-        border: `1px solid ${state === "done" ? "var(--ink)" : "var(--rule-strong)"}`,
-        background: "transparent",
-        color: state === "done" ? "var(--accent-strong)" : "var(--ink)",
-        fontFamily: sans,
-        fontSize: 11.5,
+        ...CHIP_STYLE,
+        background: state === "done" ? "var(--ink)" : "var(--surface2)",
+        color: state === "done" ? "var(--bg)" : "var(--ink)",
         cursor: state === "idle" ? "pointer" : "default",
         opacity: state === "pending" ? 0.6 : 1,
-        maxWidth: 220,
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
       }}
     >
       {state === "done" ? (
-        <Check size={11} strokeWidth={2.4} />
+        <Check size={14} strokeWidth={2.4} aria-hidden="true" />
       ) : (
-        <Plus size={11} strokeWidth={2.4} />
+        <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
       )}
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {state === "done" ? `Following ${entity.name}` : `Follow ${entity.name}`}
       </span>
     </button>
   );
 
+  // Inline styles (tokens only): the toast outlives the Add page, so it
+  // can't lean on a stylesheet that page loaded.
   return (
-    <div
-      data-testid="show-added-toast"
-      style={{
-        width: 356,
-        maxWidth: "calc(100vw - 32px)",
-        background: "var(--surface)",
-        color: "var(--ink)",
-        border: "1px solid var(--rule-strong)",
-        padding: "13px 14px",
-        fontFamily: sans,
-        fontSize: 13,
-        letterSpacing: -0.1,
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-        position: "relative",
-      }}
-    >
-      <button
-        type="button"
-        aria-label="Dismiss"
-        onClick={() => toast.dismiss(toastId)}
-        style={{
-          position: "absolute",
-          top: 8,
-          right: 8,
-          background: "none",
-          border: "none",
-          color: "var(--faint)",
-          cursor: "pointer",
-          padding: 2,
-          display: "inline-flex",
-        }}
-      >
-        <X size={13} />
-      </button>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span style={{ fontWeight: 600 }}>Show added</span>
-        <span style={{ flex: 1 }} />
+    <div data-testid="show-added-toast" style={TOAST_STYLE}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ flex: 1, fontSize: "var(--fs-row)", fontWeight: 700 }}>Show added</span>
         <button
           type="button"
           onClick={async () => {
@@ -153,32 +108,24 @@ export function ShowAddedToast({
               setUndoing(false);
             }
           }}
-          style={{
-            background: "none",
-            border: "none",
-            padding: "2px 14px 2px 4px",
-            color: "var(--muted)",
-            fontFamily: sans,
-            fontSize: 11.5,
-            cursor: "pointer",
-            opacity: undoing ? 0.5 : 1,
-          }}
+          style={{ ...PILL_STYLE, opacity: undoing ? 0.5 : 1 }}
         >
           {undoing ? "Undoing…" : "Undo"}
+        </button>
+        <button
+          type="button"
+          aria-label="Dismiss"
+          onClick={() => toast.dismiss(toastId)}
+          style={ROUND_STYLE}
+        >
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
       {hasFollowChips && (
         <>
-          <div
-            style={{
-              fontFamily: sans,
-              fontSize: 11.5,
-              color: "var(--muted)",
-              lineHeight: 1.5,
-            }}
-          >
+          <p style={{ margin: 0, color: "var(--muted)", lineHeight: 1.5 }}>
             Catch the next one — announcements land in Discover.
-          </div>
+          </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {performer &&
               chip(performer, performerState, () =>
@@ -194,6 +141,60 @@ export function ShowAddedToast({
     </div>
   );
 }
+
+const TOAST_STYLE: React.CSSProperties = {
+  boxSizing: "border-box",
+  width: 356,
+  maxWidth: "calc(100vw - 32px)",
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+  padding: "12px 12px 14px 18px",
+  borderRadius: "var(--r-lg)",
+  background: "var(--float)",
+  color: "var(--ink)",
+  boxShadow: "var(--shadow-float), 0 0 0 1px var(--rule)",
+  fontFamily: "var(--font-geist-sans), sans-serif",
+  fontSize: "var(--fs-body)",
+};
+const PILL_STYLE: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  minHeight: 36,
+  padding: "0 14px",
+  border: 0,
+  borderRadius: "var(--r-pill)",
+  background: "var(--surface2)",
+  color: "var(--ink)",
+  font: "inherit",
+  fontWeight: 700,
+  cursor: "pointer",
+};
+const ROUND_STYLE: React.CSSProperties = {
+  display: "grid",
+  placeItems: "center",
+  flex: "none",
+  width: 36,
+  height: 36,
+  border: 0,
+  borderRadius: "50%",
+  background: "var(--surface2)",
+  color: "var(--ink)",
+  cursor: "pointer",
+};
+const CHIP_STYLE: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  minHeight: 36,
+  maxWidth: "100%",
+  padding: "0 14px",
+  border: 0,
+  borderRadius: "var(--r-pill)",
+  font: "inherit",
+  fontWeight: 600,
+  overflow: "hidden",
+};
 
 /**
  * Fire the save-confirmation toast. Lives next to the component so the

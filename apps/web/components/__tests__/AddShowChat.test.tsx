@@ -266,3 +266,57 @@ describe('AddShowChat — Ticketmaster matching', () => {
     cleanup();
   });
 });
+
+describe('AddShowChat — dock scroll padding', () => {
+  it('tracks the dock under 900, falls back to the scroller padding when not docked, and cleans up', () => {
+    const scroller = document.createElement('div');
+    scroller.className = 'app-shell__content';
+    scroller.style.paddingBottom = '72px';
+    const dock = document.createElement('div');
+    dock.className = 'add-assist';
+    dock.style.position = 'sticky';
+    dock.style.bottom = '10px';
+    scroller.appendChild(dock);
+    document.body.appendChild(scroller);
+
+    const observers: Array<() => void> = [];
+    const disconnected: number[] = [];
+    const original = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      constructor(cb: () => void) {
+        observers.push(cb);
+      }
+      observe() {}
+      disconnect() {
+        disconnected.push(1);
+      }
+    };
+    try {
+      const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />, {
+        container: dock,
+      });
+      // jsdom boxes are 0 tall: 0 + 10 (sticky bottom) + 72 + 12.
+      assert.equal(scroller.style.getPropertyValue('--add-dock-space'), '94px');
+
+      // A short window: the dock stops sticking. The property stays set
+      // (to the scroller padding) so the 330px CSS fallback never applies.
+      dock.style.position = 'static';
+      act(() => {
+        window.dispatchEvent(new window.Event('resize'));
+      });
+      assert.equal(scroller.style.getPropertyValue('--add-dock-space'), '84px');
+
+      dock.style.position = 'sticky';
+      act(() => observers[0]!());
+      assert.equal(scroller.style.getPropertyValue('--add-dock-space'), '94px');
+
+      view.unmount();
+      assert.equal(scroller.style.getPropertyValue('--add-dock-space'), '');
+      assert.equal(disconnected.length, 1);
+    } finally {
+      (globalThis as { ResizeObserver?: unknown }).ResizeObserver = original;
+      scroller.remove();
+      cleanup();
+    }
+  });
+});

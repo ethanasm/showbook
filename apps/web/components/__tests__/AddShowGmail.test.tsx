@@ -1,0 +1,145 @@
+/**
+ * Component tests for the Add page's "Gmail receipts" import: the
+ * results list (scanning, empty, and clickable matches) and the hook
+ * that opens the OAuth popup and scans on the token message.
+ */
+
+import { describe, it, beforeEach, before, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
+import type { GmailResult } from '@/app/(app)/add/types';
+
+mock.module('@/lib/trpc', { namedExports: { trpc: {} } });
+
+let Mod: typeof import('../add/AddShowGmail');
+before(async () => {
+  Mod = await import('../add/AddShowGmail');
+});
+beforeEach(() => cleanup());
+
+const RESULT = {
+  headliner: 'Radiohead',
+  venue_name: 'Madison Square Garden',
+  date: '2025-06-01',
+  seat: 'ORCH L 14',
+  price: '120',
+} as unknown as GmailResult;
+
+function api(over: Partial<import('../add/AddShowGmail').GmailImportApi> = {}) {
+  return { scanning: false, results: [], showResults: true, start: () => {}, hide: () => {}, ...over };
+}
+
+describe('AddShowGmail', () => {
+  it('renders nothing when results are hidden', () => {
+    const { container } = render(
+      <Mod.AddShowGmail gmail={api({ showResults: false })} headlinerName="Radiohead" onSelect={() => {}} />,
+    );
+    assert.equal(container.innerHTML, '');
+  });
+
+  it('shows the scanning status', () => {
+    const { getByRole } = render(
+      <Mod.AddShowGmail gmail={api({ scanning: true })} headlinerName="Radiohead" onSelect={() => {}} />,
+    );
+    assert.match(getByRole('status').textContent ?? '', /Scanning Gmail for .Radiohead./);
+  });
+
+  it('explains an empty scan', () => {
+    const { getByText } = render(<Mod.AddShowGmail gmail={api()} headlinerName="Radiohead" onSelect={() => {}} />);
+    assert.ok(getByText(/No ticket emails matched/));
+  });
+
+  it('selects a match and hides the list', () => {
+    let selected: GmailResult | null = null;
+    let hidden = 0;
+    const { getByRole } = render(
+      <Mod.AddShowGmail
+        gmail={api({ results: [RESULT], hide: () => { hidden += 1; } })}
+        headlinerName="Radiohead"
+        onSelect={(r) => { selected = r; }}
+      />,
+    );
+    const btn = getByRole('button', { name: /Radiohead/ });
+    assert.match(btn.textContent ?? '', /Madison Square Garden2025-06-01ORCH L 14\$120/);
+    fireEvent.click(btn);
+    assert.equal(selected, RESULT);
+    assert.equal(hidden, 1);
+  });
+});
+
+describe('useAddShowGmail', () => {
+  function setup(headliner: string, mutateAsync: (input: unknown) => Promise<GmailResult[]>) {
+    const popup = { closed: false };
+    const opened: string[] = [];
+    window.open = ((url: string) => {
+      opened.push(url);
+      return popup;
+    }) as unknown as typeof window.open;
+    const inputs: unknown[] = [];
+    const hook = renderHook(() =>
+      Mod.useAddShowGmail({
+        scanGmailForShow: {
+          mutateAsync: async (input: unknown) => {
+            inputs.push(input);
+            return mutateAsync(input);
+          },
+        } as never,
+        getHeadlinerName: () => headliner,
+        getVenueName: () => 'MSG',
+      }),
+    );
+    return { hook, opened, inputs, popup };
+  }
+
+  it('does nothing without a headliner', () => {
+    const { hook, opened } = setup('R', async () => []);
+    act(() => hook.result.current.start());
+    assert.equal(opened.length, 0);
+    assert.equal(hook.result.current.showResults, false);
+  });
+
+  it('scans after the auth popup posts a token, then hides', async () => {
+    const { hook, opened, inputs, popup } = setup('Radiohead', async () => [RESULT]);
+    act(() => hook.result.current.start());
+    assert.deepEqual(opened, ['/api/gmail']);
+    assert.equal(hook.result.current.scanning, true);
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'gmail-auth', accessToken: 'tok' } }));
+    });
+    await waitFor(() => assert.equal(hook.result.current.scanning, false));
+    assert.deepEqual(inputs, [{ accessToken: 'tok', headliner: 'Radiohead', venue: 'MSG' }]);
+    assert.deepEqual(hook.result.current.results, [RESULT]);
+    act(() => hook.result.current.hide());
+    assert.equal(hook.result.current.showResults, false);
+    popup.closed = true;
+  });
+
+  it('clears results when the scan or auth fails', async () => {
+    const failing = setup('Radiohead', async () => {
+      throw new Error('nope');
+    });
+    act(() => failing.hook.result.current.start());
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'gmail-auth', accessToken: 'tok' } }));
+    });
+    await waitFor(() => assert.equal(failing.hook.result.current.scanning, false));
+    assert.deepEqual(failing.hook.result.current.results, []);
+
+    const denied = setup('Radiohead', async () => [RESULT]);
+    act(() => denied.hook.result.current.start());
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'gmail-auth-error' } }));
+    });
+    assert.equal(denied.hook.result.current.scanning, false);
+    assert.deepEqual(denied.inputs, []);
+    failing.popup.closed = true;
+    denied.popup.closed = true;
+  });
+
+  it('stops scanning when the popup is closed', async () => {
+    const { hook, popup } = setup('Radiohead', async () => []);
+    act(() => hook.result.current.start());
+    popup.closed = true;
+    await waitFor(() => assert.equal(hook.result.current.scanning, false), { timeout: 2000 });
+  });
+});

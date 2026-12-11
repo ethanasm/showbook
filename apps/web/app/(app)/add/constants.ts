@@ -21,9 +21,8 @@ export const KIND_CONFIG: {
 }));
 
 export const IMPORT_SOURCES = [
-  { tag: "url", label: "Ticketmaster URL", sub: "paste a link" },
-  { tag: "pdf", label: "PDF ticket", sub: "drag or upload" },
-  { tag: "mail", label: "Gmail receipts", sub: "scan inbox" },
+  { tag: "url", label: "Ticketmaster URL", sub: "Paste a link" },
+  { tag: "pdf", label: "PDF ticket", sub: "Drag or upload" },
+  { tag: "mail", label: "Gmail receipts", sub: "Scan inbox" },
 ];
 
-export const sans = "var(--font-geist-sans), sans-serif";

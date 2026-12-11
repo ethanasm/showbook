@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { sans } from "@/app/(app)/add/constants";
+import "./add.css";
 import type { GmailResult } from "@/app/(app)/add/types";
 
 type ScanGmailMutation = ReturnType<typeof trpc.enrichment.scanGmailForShow.useMutation>;
@@ -95,40 +95,39 @@ interface AddShowGmailProps {
 export function AddShowGmail({ gmail, headlinerName, onSelect }: AddShowGmailProps) {
   if (!gmail.showResults) return null;
   return (
-    <div style={{ marginTop: 8, border: "1px solid var(--rule-strong)", background: "var(--surface)" }}>
+    <div className="add-gmail" data-testid="add-gmail-results">
       {gmail.scanning && (
-        <div style={{ padding: "14px 16px", fontFamily: sans, fontSize: 11.5, color: "var(--muted)" }}>
+        <div className="add-gmail__status" role="status">
           Scanning Gmail for &ldquo;{headlinerName}&rdquo;...
         </div>
       )}
       {!gmail.scanning && gmail.results.length === 0 && (
-        <div style={{ padding: "14px 16px", fontFamily: sans, fontSize: 11.5, color: "var(--faint)", lineHeight: 1.6 }}>
+        <div className="add-gmail__status">
           No ticket emails matched &ldquo;{headlinerName}&rdquo; in that inbox.
           If the receipt lives in another account, scan again and pick it —
           or just fill in the fields below.
         </div>
       )}
       {gmail.results.map((result, i) => (
-        <div
+        <button
           key={i}
+          type="button"
+          className="add-result"
           onClick={() => {
             onSelect(result);
             gmail.hide();
           }}
-          style={{ padding: "10px 16px", cursor: "pointer", borderTop: i > 0 ? "1px solid var(--rule)" : "none", display: "flex", flexDirection: "column", gap: 3 }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = "var(--hover)"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
         >
-          <div style={{ fontFamily: sans, fontSize: 13, fontWeight: 500, color: "var(--ink)", letterSpacing: -0.1 }}>
-            {result.headliner}
-          </div>
-          <div style={{ fontFamily: sans, fontSize: 11.5, color: "var(--muted)", display: "flex", gap: 12 }}>
-            {result.venue_name && <span>{result.venue_name}</span>}
-            {result.date && <span>{result.date}</span>}
-            {result.seat && <span>{result.seat}</span>}
-            {result.price && <span>${result.price}</span>}
-          </div>
-        </div>
+          <span className="add-result__text">
+            <span className="add-result__title">{result.headliner}</span>
+            <span className="add-result__sub add-gmail__meta">
+              {result.venue_name && <span>{result.venue_name}</span>}
+              {result.date && <span>{result.date}</span>}
+              {result.seat && <span>{result.seat}</span>}
+              {result.price && <span>${result.price}</span>}
+            </span>
+          </span>
+        </button>
       ))}
     </div>
   );

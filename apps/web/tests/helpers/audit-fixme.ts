@@ -18,7 +18,6 @@ export interface FixmeEntry {
 const NO_H1 = '<main> has no <h1> at any width';
 
 export const AUDIT_FIXMES: FixmeEntry[] = [
-  { route: 'add', task: 'Task 2.5 (W13)', why: NO_H1 },
   { route: 'map', task: 'Task 2.6 (W14)', why: NO_H1 },
   { route: 'venues', task: 'Task 2.7 (W15)', why: NO_H1 },
   { route: 'venue-detail', task: 'Task 2.7 (W15)', why: NO_H1 },
@@ -52,10 +51,7 @@ export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
   { route: 'long-concert-detail', task: 'Task 2.4 (W8)', why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out' },
 ];
 
-export const PINNED_FIXMES: FixmeEntry[] = [
-  // Task 2.5
-  { route: 'add', task: 'Task 2.5 (W13)', why: 'aside.add-assist is sticky, 101px of 390 (plus the 2px progress bar)', widths: [844] },
-];
+export const PINNED_FIXMES: FixmeEntry[] = [];
 
 // The touch pass of the audit (hasTouch, widths under 900): rows for
 // overflow that only the touch layout (More buttons, row padding) shows.
