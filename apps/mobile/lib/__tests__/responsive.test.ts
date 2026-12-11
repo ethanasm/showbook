@@ -8,8 +8,7 @@
  * `useBreakpoint` is a thin wrapper over `breakpointForWidth(width)` —
  * exercising the pure function across the boundary covers the hook's
  * behaviour at the three transitions called out in the spec:
- *   - phone below 900pt
- *   - tablet at/above 900pt
+ *   - phone below 600pt, medium 600-899pt, tablet at/above 900pt
  *   - 'phone' fallback when Dimensions returns 0/0
  * The hook's re-fire on dimension change is structurally guaranteed by
  * Dimensions.addEventListener('change') in the real RN runtime; we assert
@@ -21,13 +20,19 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  MEDIUM_MIN_WIDTH,
   SPLIT_SIDEBAR_MAX_WIDTH,
   SPLIT_SIDEBAR_MIN_WIDTH,
   TABLET_MIN_WIDTH,
   breakpointForWidth,
+  contentMaxWidth,
+  gridColumns,
   isLargeScreen,
+  nextSize,
+  sheetPresentation,
   splitSidebarWidth,
   useBreakpoint,
+  useLayout,
 } from '../responsive';
 
 describe('TABLET_MIN_WIDTH', () => {
@@ -58,39 +63,97 @@ describe('isLargeScreen', () => {
   });
 });
 
+describe('MEDIUM_MIN_WIDTH', () => {
+  it('is 600', () => {
+    assert.equal(MEDIUM_MIN_WIDTH, 600);
+  });
+});
+
 describe('breakpointForWidth (drives useBreakpoint)', () => {
-  it('returns "phone" below 900pt', () => {
-    assert.equal(breakpointForWidth(390), 'phone');
-    assert.equal(breakpointForWidth(768), 'phone');
-    assert.equal(breakpointForWidth(899), 'phone');
+  it('returns "phone" below 600pt', () => {
+    for (const w of [320, 375, 507, 590, 599]) {
+      assert.equal(breakpointForWidth(w), 'phone', String(w));
+    }
   });
 
-  it('returns "tablet" at 900pt', () => {
-    assert.equal(breakpointForWidth(900), 'tablet');
+  it('returns "medium" from 600pt to 899pt', () => {
+    for (const w of [600, 678, 744, 820, 834, 899]) {
+      assert.equal(breakpointForWidth(w), 'medium', String(w));
+    }
   });
 
-  it('returns "tablet" above 900pt', () => {
-    assert.equal(breakpointForWidth(1024), 'tablet');
-    assert.equal(breakpointForWidth(1366), 'tablet');
+  it('returns "tablet" at 900pt and above', () => {
+    for (const w of [900, 981, 1024, 1133, 1366]) {
+      assert.equal(breakpointForWidth(w), 'tablet', String(w));
+    }
   });
 
   it('re-fires across width transitions (orientation flip)', () => {
-    // Portrait iPad → landscape iPad: stays tablet but width changes.
-    assert.equal(breakpointForWidth(820), 'phone');
+    assert.equal(breakpointForWidth(820), 'medium');
     assert.equal(breakpointForWidth(1180), 'tablet');
-    // iPhone rotated past the threshold (e.g. Pro Max landscape).
     assert.equal(breakpointForWidth(430), 'phone');
     assert.equal(breakpointForWidth(932), 'tablet');
   });
 
-  it('falls back to "phone" when Dimensions returns 0/0', () => {
+  it('falls back to "phone" for zero, negative or non-finite widths', () => {
     assert.equal(breakpointForWidth(0), 'phone');
-  });
-
-  it('falls back to "phone" for negative or non-finite widths', () => {
     assert.equal(breakpointForWidth(-50), 'phone');
     assert.equal(breakpointForWidth(Number.NaN), 'phone');
     assert.equal(breakpointForWidth(Number.POSITIVE_INFINITY), 'phone');
+  });
+});
+
+describe('contentMaxWidth', () => {
+  it('is undefined on phone', () => {
+    assert.equal(contentMaxWidth('phone', 'list'), undefined);
+    assert.equal(contentMaxWidth('phone', 'form'), undefined);
+  });
+
+  it('caps lists at 720 and forms at 640 on medium and tablet', () => {
+    assert.equal(contentMaxWidth('medium', 'list'), 720);
+    assert.equal(contentMaxWidth('tablet', 'list'), 720);
+    assert.equal(contentMaxWidth('medium', 'form'), 640);
+    assert.equal(contentMaxWidth('tablet', 'form'), 640);
+  });
+});
+
+describe('gridColumns', () => {
+  it('fits as many tiles as the width allows', () => {
+    assert.equal(gridColumns(390, 110, 6), 3);
+    assert.equal(gridColumns(820, 110, 6), 7);
+  });
+
+  it('counts the gap between tiles, not after the last one', () => {
+    assert.equal(gridColumns(110, 110, 6), 1);
+    assert.equal(gridColumns(226, 110, 6), 2);
+    assert.equal(gridColumns(225, 110, 6), 1);
+  });
+
+  it('is at least 1', () => {
+    assert.equal(gridColumns(50, 110, 6), 1);
+    assert.equal(gridColumns(0, 110, 6), 1);
+  });
+
+  it('returns 1 for non-finite or non-positive inputs', () => {
+    assert.equal(gridColumns(Number.NaN, 110, 6), 1);
+    assert.equal(gridColumns(Number.POSITIVE_INFINITY, 110, 6), 1);
+    assert.equal(gridColumns(390, 0, 6), 1);
+    assert.equal(gridColumns(390, -10, 6), 1);
+    assert.equal(gridColumns(390, Number.NaN, 6), 1);
+    assert.equal(gridColumns(390, 110, Number.NaN), 1);
+    assert.equal(gridColumns(390, 110, -1), 1);
+  });
+
+  it('accepts a zero gap', () => {
+    assert.equal(gridColumns(400, 100, 0), 4);
+  });
+});
+
+describe('sheetPresentation', () => {
+  it('is a bottom sheet on phone and a form sheet otherwise', () => {
+    assert.equal(sheetPresentation('phone'), 'bottom');
+    assert.equal(sheetPresentation('medium'), 'form');
+    assert.equal(sheetPresentation('tablet'), 'form');
   });
 });
 
@@ -129,8 +192,22 @@ describe('splitSidebarWidth', () => {
   });
 });
 
-describe('useBreakpoint', () => {
-  it('is exported as a function', () => {
+describe('nextSize', () => {
+  it('returns the same object when width and height are unchanged', () => {
+    const prev = { width: 820, height: 1180 };
+    assert.equal(nextSize(prev, { width: 820, height: 1180 }), prev);
+  });
+
+  it('returns the new size when width or height changed', () => {
+    const prev = { width: 820, height: 1180 };
+    assert.deepEqual(nextSize(prev, { width: 1180, height: 820 }), { width: 1180, height: 820 });
+    assert.deepEqual(nextSize(prev, { width: 820, height: 1000 }), { width: 820, height: 1000 });
+  });
+});
+
+describe('hooks', () => {
+  it('useBreakpoint and useLayout are exported as functions', () => {
     assert.equal(typeof useBreakpoint, 'function');
+    assert.equal(typeof useLayout, 'function');
   });
 });

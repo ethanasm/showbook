@@ -125,6 +125,14 @@ export const SPACING = [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const;
 export const RADII = { none: 0, xs: 10, sm: 14, md: 18, lg: 24, xl: 28, pill: 999 } as const;
 
 /**
+ * Figtree has the `tnum` feature; the spec keeps tabular figures on body.
+ * Geist Mono used to supply fixed-width digits; its aliases are now
+ * proportional Figtree, so the ramp entries that carry figures opt in here.
+ * (The ~139 direct 'Geist Mono' call sites move in the Task 6.1 rename.)
+ */
+const TABULAR = ['tabular-nums'] as 'tabular-nums'[];
+
+/**
  * Type ramp: absolute lineHeight (fontSize × multiplier, rounded).
  * letterSpacing in pixels (RN); caption = 0.08em × 11.5px ≈ 0.9px.
  */
@@ -132,15 +140,16 @@ export const TYPE_RAMP = {
   heroTitle: { fontSize: 36, fontFamily: 'Figtree 800', lineHeight: 40 },
   screenTitle: { fontSize: 28, fontFamily: 'Figtree 800', lineHeight: 32 },
   sectionTitle: { fontSize: 18, fontFamily: 'Geist Sans 600', lineHeight: 23 },
-  body: { fontSize: 15, fontFamily: 'Geist Sans 400', lineHeight: 23 },
-  bodySmall: { fontSize: 13, fontFamily: 'Geist Sans 400', lineHeight: 18 },
+  body: { fontSize: 15, fontFamily: 'Geist Sans 400', lineHeight: 23, fontVariant: TABULAR },
+  bodySmall: { fontSize: 13, fontFamily: 'Geist Sans 400', lineHeight: 18, fontVariant: TABULAR },
   caption: {
     fontSize: 11.5,
     fontFamily: 'Geist Sans 500',
     lineHeight: 15,
     letterSpacing: 0.9,
     textTransform: 'uppercase' as const,
+    fontVariant: TABULAR,
   },
-  headliner: { fontSize: 22, fontWeight: '700' as const, fontFamily: 'Fraunces', lineHeight: 25 },
-  stat: { fontSize: 28, fontFamily: 'Geist Sans 700', lineHeight: 31 },
+  headliner: { fontSize: 22, fontFamily: 'Fraunces', lineHeight: 25 },
+  stat: { fontSize: 28, fontFamily: 'Geist Sans 700', lineHeight: 31, fontVariant: TABULAR },
 } as const;

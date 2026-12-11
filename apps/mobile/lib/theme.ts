@@ -80,6 +80,7 @@ export interface TypeStyle {
   fontFamily: string;
   fontWeight?: '400' | '500' | '600' | '700';
   lineHeight: number;
+  fontVariant?: 'tabular-nums'[];
   letterSpacing?: number;
   textTransform?: 'uppercase' | 'capitalize' | 'lowercase' | 'none';
 }
