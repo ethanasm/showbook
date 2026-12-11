@@ -16,12 +16,20 @@
   --danger: #FFA4AA;
 
   /* Accent. `--accent` is the brand yellow in both themes (fills only:
-     Add-a-show, focus ring). Gold text uses `--accent-strong`, which darkens
-     on the light ground where #FFD166 would fail contrast. */
+     Add-a-show, the dark-theme focus ring). Gold text uses `--accent-strong`,
+     which darkens on the light ground where #FFD166 would fail contrast. */
   --accent: #FFD166;
   --accent-faded: rgba(255,209,102,.14);
   --accent-text: #1A1408;
   --accent-strong: #FFD166;
+
+  /* Keyboard focus outline. The yellow reads on the dark ground; on white it
+     is about 1.4:1, so light uses ink. */
+  --focus-ring: var(--accent);
+
+  /* Behind modals and sheets. Dark in both themes: an ink-based scrim would
+     turn white in dark mode. */
+  --scrim: rgba(10,11,14,.55);
 
   /* Kind colors */
   --kind-concert: #3A86FF;
@@ -128,6 +136,8 @@
   --accent-faded: rgba(255,209,102,.22);
   --accent-text: #1A1408;
   --accent-strong: #8A6A00;
+  --focus-ring: var(--ink);
+  --scrim: rgba(10,11,14,.55);
 
   /* Kind colors */
   --kind-concert: #2E6FD9;
