@@ -5,8 +5,8 @@
  * and Stage Manager resizes. Medium layouts are built per screen; until a
  * screen does, medium takes its phone path.
  *
- * Single source of truth for the tablet split-view decision: the tab
- * shell renders on every breakpoint, but at "tablet" the Shows tab
+ * Single source of truth for the width class (phone / medium / tablet).
+ * The tab shell renders on every class, but at "tablet" the Shows tab
  * composes a two-pane list / detail split (components/SplitViewLayout)
  * instead of pushing detail as a stack route. The threshold matches the
  * design source's iPad-portrait floor; iPhone Pro Max landscape (~932pt)
@@ -103,16 +103,31 @@ function loadRN(): DimensionsApi | null {
   return _rn;
 }
 
+export interface WindowSize {
+  width: number;
+  height: number;
+}
+
+/** Returns `prev` when `next` has the same width and height, so setState bails out. */
+export function nextSize(prev: WindowSize, next: WindowSize): WindowSize {
+  return prev.width === next.width && prev.height === next.height
+    ? prev
+    : { width: next.width, height: next.height };
+}
+
 export function useLayout(): { breakpoint: Breakpoint; width: number; height: number } {
-  const [size, setSize] = useState<{ width: number; height: number }>(() => {
+  const [size, setSize] = useState<WindowSize>(() => {
     const rn = loadRN();
     return rn ? rn.Dimensions.get('window') : { width: 0, height: 0 };
   });
   useEffect(() => {
     const rn = loadRN();
     if (!rn) return;
+    // A resize between the first render and this effect would be missed, so
+    // re-read the window before subscribing.
+    setSize((prev) => nextSize(prev, rn.Dimensions.get('window')));
     const sub = rn.Dimensions.addEventListener('change', ({ window }) => {
-      setSize({ width: window.width, height: window.height });
+      setSize((prev) => nextSize(prev, window));
     });
     return () => sub.remove();
   }, []);

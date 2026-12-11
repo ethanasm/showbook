@@ -28,6 +28,7 @@ import {
   contentMaxWidth,
   gridColumns,
   isLargeScreen,
+  nextSize,
   sheetPresentation,
   splitSidebarWidth,
   useBreakpoint,
@@ -188,6 +189,19 @@ describe('splitSidebarWidth', () => {
     assert.equal(splitSidebarWidth(0), SPLIT_SIDEBAR_MIN_WIDTH);
     assert.equal(splitSidebarWidth(-50), SPLIT_SIDEBAR_MIN_WIDTH);
     assert.equal(splitSidebarWidth(Number.NaN), SPLIT_SIDEBAR_MIN_WIDTH);
+  });
+});
+
+describe('nextSize', () => {
+  it('returns the same object when width and height are unchanged', () => {
+    const prev = { width: 820, height: 1180 };
+    assert.equal(nextSize(prev, { width: 820, height: 1180 }), prev);
+  });
+
+  it('returns the new size when width or height changed', () => {
+    const prev = { width: 820, height: 1180 };
+    assert.deepEqual(nextSize(prev, { width: 1180, height: 820 }), { width: 1180, height: 820 });
+    assert.deepEqual(nextSize(prev, { width: 820, height: 1000 }), { width: 820, height: 1000 });
   });
 });
 
