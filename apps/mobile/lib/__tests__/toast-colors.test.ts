@@ -6,7 +6,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { feedbackVariantColors } from '../toast-colors';
+import { bannerVariantColors, feedbackVariantColors } from '../toast-colors';
 import { DARK_COLORS, LIGHT_COLORS } from '../theme-utils';
 import { contrastRatio } from '../contrast';
 
@@ -73,4 +73,28 @@ describe('feedbackVariantColors', () => {
     assert.equal(out.background, 'rgba(166,31,42,1)');
     assert.ok(out.text.length > 0);
   });
+});
+
+describe('bannerVariantColors', () => {
+  for (const [name, palette] of [
+    ['light', LIGHT_COLORS],
+    ['dark', DARK_COLORS],
+  ] as const) {
+    it(`${name}: info is a filled surfaceRaised strip, distinct from the page`, () => {
+      const out = bannerVariantColors('info', palette);
+      assert.equal(out.background, palette.surfaceRaised);
+      assert.notEqual(out.background.toLowerCase(), palette.bg.toLowerCase());
+      assert.equal(out.text, palette.ink);
+      assert.equal(out.border, palette.rule);
+      assert.ok(contrastRatio(out.text, out.background) >= 4.5);
+    });
+
+    it(`${name}: error and success match the toast variants`, () => {
+      assert.deepEqual(bannerVariantColors('error', palette), feedbackVariantColors('error', palette));
+      assert.deepEqual(
+        bannerVariantColors('success', palette),
+        feedbackVariantColors('success', palette),
+      );
+    });
+  }
 });

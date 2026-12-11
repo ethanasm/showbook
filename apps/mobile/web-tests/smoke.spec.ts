@@ -186,6 +186,21 @@ async function tabBox(page: import('@playwright/test').Page, name: string) {
 
 type Box = { x: number; y: number; width: number; height: number };
 
+const centerX = (b: Box) => b.x + b.width / 2;
+const centerY = (b: Box) => b.y + b.height / 2;
+
+/** The label text and the icon (first svg) inside a tab cell. */
+async function tabParts(page: import('@playwright/test').Page, name: string) {
+  const tab = page.getByRole('tablist').first().getByRole('tab', { name }).first();
+  const label = (await tab.getByText(name, { exact: true }).first().boundingBox())!;
+  const icon = (await tab.locator('svg').first().boundingBox())!;
+  expect(label, `tab "${name}" label box`).not.toBeNull();
+  expect(icon, `tab "${name}" icon box`).not.toBeNull();
+  return { label, icon };
+}
+
+const TICKET_URL = 'https://www.ticketmaster.com/event/sb-test';
+
 /**
  * Wait for the sheet panel to stop moving (the open animation, or a
  * re-presentation after a resize) and return its settled box.
@@ -222,7 +237,7 @@ const WATCHING_SHOW = {
   date: '2027-03-14',
   seat: null,
   pricePaid: null,
-  ticketUrl: 'https://www.ticketmaster.com/event/sb-test',
+  ticketUrl: TICKET_URL,
   showPerformers: [
     {
       ...DATEBOOK_SHOW.showPerformers[0],
@@ -251,6 +266,12 @@ test.describe('Datebook shell: phone (390)', () => {
     expect(addBox.y).toBeGreaterThan(844 - 110);
     expect(addBox.width).toBeGreaterThanOrEqual(44);
     expect(addBox.height).toBeGreaterThanOrEqual(44);
+    // Inline with the other tabs (no FAB lift), between Shows and Map.
+    const shows = await tabBox(page, 'Shows');
+    const map = await tabBox(page, 'Map');
+    expect(Math.abs(centerY(addBox) - centerY(home))).toBeLessThan(4);
+    expect(addBox.x).toBeGreaterThan(shows.x + shows.width - 1);
+    expect(addBox.x + addBox.width).toBeLessThan(map.x + 1);
   });
 
   test('a show row exposes a "More actions for …" button that opens a bottom sheet', async ({
@@ -288,9 +309,33 @@ test.describe('Datebook shell: phone (390)', () => {
     await more.click();
     const panel = page.getByTestId('sheet-panel');
     await expect(panel).toBeVisible({ timeout: 5_000 });
-    const tickets = panel.getByRole('button', { name: 'Open tickets on Ticketmaster' });
+    const tickets = panel.getByRole('button', { name: 'Get tickets on Ticketmaster' });
     await expect(tickets).toBeVisible();
     await expect(tickets).toHaveText(/Get tickets/);
+
+    // It opens the row's own ticket URL (the old row icon's target).
+    await page.context().route('https://www.ticketmaster.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<p>tickets</p>' }),
+    );
+    const popupPromise = page.waitForEvent('popup');
+    await tickets.click();
+    const popup = await popupPromise;
+    await expect.poll(() => popup.url()).toBe(TICKET_URL);
+    await popup.close();
+  });
+
+  test('Home: a show row\'s More button opens the sheet without navigating', async ({
+    page,
+  }) => {
+    await seedDatebook(page);
+    await page.goto('/');
+    const more = page.getByRole('button', { name: 'More actions for The Midnight' }).first();
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    await expect(panel.getByText('Edit show')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toContain('/show/');
   });
 
   test('a sheet open at 390 re-presents as a form sheet at 820 and back', async ({ page }) => {
@@ -315,6 +360,27 @@ test.describe('Datebook shell: phone (390)', () => {
   });
 });
 
+test.describe('Datebook shell: small phone (375x667)', () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test('the five-row sheet fits: "Delete show" is fully inside the panel', async ({ page }) => {
+    await seedDatebook(page, { 'shows.list': [DATEBOOK_SHOW, WATCHING_SHOW] });
+    await page.goto('/shows');
+    await page.getByText('Upcoming', { exact: true }).first().click({ timeout: 15_000 });
+    const more = page.getByRole('button', { name: 'More actions for Wet Leg' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    // 8 + 5 x 48 body + 48 chrome (no safe-area inset on web) = 296.
+    const box = await settledBox(panel, isBottomSheet(667, 370));
+    expect(Math.abs(box.height - 296)).toBeLessThan(2);
+    const del = (await panel.getByText('Delete show').boundingBox())!;
+    expect(del.y + del.height).toBeLessThanOrEqual(box.y + box.height);
+    expect(del.y + del.height).toBeLessThanOrEqual(667);
+  });
+});
+
 test.describe('Datebook shell: medium (820)', () => {
   test.use({ viewport: { width: 820, height: 1180 } });
 
@@ -329,7 +395,14 @@ test.describe('Datebook shell: medium (820)', () => {
     expect(home.x).toBeGreaterThanOrEqual(129);
     expect(discover.x + discover.width).toBeLessThanOrEqual(691);
     // Labels sit below the icons (one column per tab), not beside.
-    expect(home.height).toBeGreaterThan(home.width * 0.4);
+    const { label, icon } = await tabParts(page, 'Home');
+    expect(label.y).toBeGreaterThanOrEqual(icon.y + icon.height - 1);
+    expect(Math.abs(centerX(label) - centerX(icon))).toBeLessThan(2);
+    // Add sits inline in the bar, inside the capped 560 cell area.
+    const add = (await page.getByTestId('add-tab').boundingBox())!;
+    expect(Math.abs(centerY(add) - centerY(home))).toBeLessThan(4);
+    expect(add.x).toBeGreaterThanOrEqual(129);
+    expect(add.x + add.width).toBeLessThanOrEqual(691);
   });
 
   test('a sheet opens as a centred 540-wide form sheet', async ({ page }) => {
@@ -341,12 +414,9 @@ test.describe('Datebook shell: medium (820)', () => {
     const panel = page.getByTestId('sheet-panel');
     await expect(panel).toBeVisible({ timeout: 5_000 });
     const box = await settledBox(panel, isFormSheet(820, 1180));
-    // The phone-tuned snap point resolves against an 844pt phone, not the
-    // 1180pt window: ShowActionSheet asks for 44% (58% with ticket-status
-    // rows), so the card is 371–490pt, not 520–685pt.
-    expect(box.height).toBeLessThan(600);
-    expect(box.height).toBeGreaterThanOrEqual(Math.round(0.44 * 844) - 2);
-    expect(box.height).toBeLessThanOrEqual(Math.round(0.58 * 844) + 2);
+    // The sheet fits its rows: a past show has Edit show, Edit setlist and
+    // Delete, so 8 + 3 x 48 body + 40 form chrome = 192, with no blank band.
+    expect(Math.abs(box.height - 192)).toBeLessThan(2);
   });
 });
 
@@ -363,6 +433,13 @@ test.describe('Datebook shell: tablet (1366)', () => {
     expect(discover.y).toBeGreaterThan(home.y + 40);
     const add = page.getByTestId('add-tab');
     await expect(add).toBeVisible();
-    expect((await add.boundingBox())!.x).toBeLessThan(120);
+    const addBox = (await add.boundingBox())!;
+    expect(addBox.x).toBeLessThan(120);
+    // Same column as the other rail items, between Shows and Map.
+    const shows = await tabBox(page, 'Shows');
+    const map = await tabBox(page, 'Map');
+    expect(Math.abs(centerX(addBox) - centerX(home))).toBeLessThan(4);
+    expect(addBox.y).toBeGreaterThan(shows.y + shows.height - 1);
+    expect(addBox.y + addBox.height).toBeLessThan(map.y + 1);
   });
 });

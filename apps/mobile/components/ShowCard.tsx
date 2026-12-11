@@ -85,6 +85,8 @@ export interface ShowCardProps {
   testID?: string;
 }
 
+const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
+
 export function ShowCard({
   show,
   onPress,
@@ -133,6 +135,16 @@ export function ShowCard({
       onLongPress={fireLongPress}
       delayLongPress={300}
       accessibilityState={selected === undefined ? undefined : { selected }}
+      // An accessible row hides its children from VoiceOver, MoreButton
+      // included, so the sheet is also offered as a row action.
+      accessibilityActions={onLongPress ? ROW_A11Y_ACTIONS : undefined}
+      onAccessibilityAction={
+        onLongPress
+          ? (e) => {
+              if (e.nativeEvent.actionName === 'longpress') onLongPress();
+            }
+          : undefined
+      }
       style={({ pressed }) => [
         styles.container,
         compact ? styles.compact : styles.card,
@@ -267,10 +279,13 @@ export function ShowCard({
       {/* More: opens the same sheet as long-press. Rows without a sheet
           keep the chevron — push-navigation affordance, dropped for
           split-view rows (selection happens in place, nothing is pushed). */}
-      {fireLongPress ? (
+      {onLongPress ? (
+        // A tap gets MoreButton's selection haptic only; the medium impact
+        // stays with the long-press.
         <MoreButton
           label={show.headliner}
-          onPress={fireLongPress}
+          onPress={onLongPress}
+          size={compact ? 'compact' : 'md'}
           style={styles.more}
         />
       ) : selected === undefined ? (

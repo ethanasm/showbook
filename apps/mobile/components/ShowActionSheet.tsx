@@ -19,8 +19,16 @@
  */
 
 import React from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
+import { TYPE_RAMP } from '@/lib/theme-utils';
+import {
+  SHOW_ACTION_BODY_PADDING_TOP,
+  SHOW_ACTION_ROW_HEIGHT,
+  showActionBodyHeight,
+  showActionRowCount,
+  showsTicketsAction,
+} from '@/lib/show-action-sheet';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -101,8 +109,15 @@ export function ShowActionSheet({
     router.push(`/show/${showId}/setlist`);
   };
 
-  const showTickets =
-    Boolean(ticketUrl) && (state === 'watching' || state === 'ticketed');
+  const showTickets = showsTicketsAction(ticketUrl, state);
+  // Fit the sheet to its rows: an estimate first, then the measured body
+  // (larger text sizes make rows taller). Past 90% / 80% of the window the
+  // body scrolls, so "Delete show" is always reachable.
+  const estimatedBodyHeight = showActionBodyHeight(
+    showActionRowCount({ state, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
+  );
+  const [measuredBodyHeight, setMeasuredBodyHeight] = React.useState<number | null>(null);
+  const bodyHeight = measuredBodyHeight ?? estimatedBodyHeight;
   const openTickets = () => {
     onClose();
     Linking.openURL(ticketUrl as string).catch(() => {
@@ -229,12 +244,17 @@ export function ShowActionSheet({
   };
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      snapPoints={[ticketStatus !== undefined ? '58%' : '44%']}
-    >
-      <View style={styles.body}>
+    <Sheet open={open} onClose={onClose} contentHeight={bodyHeight}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        onContentSizeChange={(_w, h) => {
+          if (h > 0 && Math.abs(h - bodyHeight) >= 1) setMeasuredBodyHeight(h);
+        }}
+        testID="show-action-sheet-body"
+      >
         <ActionRow
           icon={<Pencil size={18} color={colors.ink} strokeWidth={2} />}
           label="Edit show"
@@ -249,7 +269,7 @@ export function ShowActionSheet({
           <ActionRow
             icon={<ExternalLink size={18} color={colors.ink} strokeWidth={2} />}
             label="Get tickets"
-            accessibilityLabel="Open tickets on Ticketmaster"
+            accessibilityLabel="Get tickets on Ticketmaster"
             onPress={openTickets}
             testID="action-open-tickets"
           />
@@ -298,7 +318,7 @@ export function ShowActionSheet({
           onPress={askDelete}
           danger
         />
-      </View>
+      </ScrollView>
     </Sheet>
   );
 }
@@ -349,20 +369,26 @@ function ActionRow({
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+  },
   body: {
     paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingTop: SHOW_ACTION_BODY_PADDING_TOP,
   },
+  // 12 + 23 line + 12 + hairline = 48pt: SHOW_ACTION_ROW_HEIGHT.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 14,
+    minHeight: SHOW_ACTION_ROW_HEIGHT,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   label: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 15,
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
   },
 });

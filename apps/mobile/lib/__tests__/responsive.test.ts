@@ -22,6 +22,8 @@ import assert from 'node:assert/strict';
 import {
   FORM_SHEET_MAX_HEIGHT_FRACTION,
   FORM_SHEET_REFERENCE_HEIGHT,
+  SHEET_CHROME,
+  fitSheetHeight,
   FORM_SHEET_WIDTH,
   MEDIUM_MIN_WIDTH,
   TAB_BAR_MEDIUM_MAX_WIDTH,
@@ -206,6 +208,32 @@ describe('formSheetSize', () => {
     assert.deepEqual(formSheetSize(0, 0, 300), { width: 0, height: 0 });
     assert.deepEqual(formSheetSize(Number.NaN, 800, Number.NaN), { width: 0, height: 0 });
     assert.deepEqual(formSheetSize(820, 1180, -5), { width: 540, height: 0 });
+  });
+});
+
+describe('fitSheetHeight', () => {
+  it('is body + chrome on a form sheet (no blank band under the last row)', () => {
+    assert.deepEqual(SHEET_CHROME, { bottom: 48, form: 40 });
+    // ShowActionSheet, past show: 8pt top padding + 3 rows x 48pt.
+    assert.equal(fitSheetHeight(152, 'form', 1180), 192);
+  });
+
+  it('adds the bottom safe-area inset on a bottom sheet', () => {
+    // Five rows on a watching show with a ticket URL, iPhone with a home indicator.
+    assert.equal(fitSheetHeight(248, 'bottom', 844, 34), 330);
+    assert.equal(fitSheetHeight(248, 'bottom', 667), 296);
+  });
+
+  it('caps at 90% (bottom) / 80% (form) of the window; the body scrolls past that', () => {
+    assert.equal(fitSheetHeight(2000, 'bottom', 667, 0), 600);
+    assert.equal(fitSheetHeight(2000, 'form', 1024), 819);
+  });
+
+  it('rounds up fractional (font-scaled) content and ignores junk input', () => {
+    assert.equal(fitSheetHeight(150.2, 'form', 1180), 191);
+    assert.equal(fitSheetHeight(Number.NaN, 'form', 1180), 40);
+    assert.equal(fitSheetHeight(100, 'bottom', 844, Number.NaN), 148);
+    assert.equal(fitSheetHeight(100, 'bottom', -1), 0);
   });
 });
 

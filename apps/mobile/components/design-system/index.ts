@@ -15,6 +15,7 @@ export { KindChip } from './KindChip';
 export {
   MoreButton,
   MORE_BUTTON_SIZE,
+  MORE_BUTTON_COMPACT_SIZE,
   moreButtonLabel,
   type MoreButtonProps,
 } from './MoreButton';

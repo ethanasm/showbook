@@ -33,4 +33,20 @@ describe('dateTileParts', () => {
     assert.deepEqual(dateTileParts('2027-13-01'), tbd);
     assert.deepEqual(dateTileParts('2027-00-01'), tbd);
   });
+
+  it('falls back to TBD for a day that does not exist in its month', () => {
+    const tbd = { top: 'TBD', bottom: '?', accessibilityLabel: 'Date to be announced' };
+    assert.deepEqual(dateTileParts('2027-01-00'), tbd);
+    assert.deepEqual(dateTileParts('2027-01-32'), tbd);
+    assert.deepEqual(dateTileParts('2027-02-30'), tbd);
+    assert.deepEqual(dateTileParts('2027-02-29'), tbd);
+    assert.deepEqual(dateTileParts('2027-04-31'), tbd);
+  });
+
+  it('accepts the last day of each month, leap days included', () => {
+    assert.equal(dateTileParts('2028-02-29').bottom, '29');
+    assert.equal(dateTileParts('2027-01-31').bottom, '31');
+    assert.equal(dateTileParts('2027-04-30').accessibilityLabel, 'Apr 30');
+    assert.equal(dateTileParts('2027-12-31').top, 'Dec');
+  });
 });

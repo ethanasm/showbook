@@ -26,8 +26,14 @@ export function dateTileParts(date: string | null | undefined, tbd = false): Dat
   if (tbd) return TBD;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? '');
   if (!m) return TBD;
-  const month = MONTHS[Number(m[2]) - 1];
+  const monthIndex = Number(m[2]) - 1;
+  const month = MONTHS[monthIndex];
   if (!month) return TBD;
-  const day = String(Number(m[3]));
+  // The day must exist in that month (and year): 2027-01-00 and 2027-02-30
+  // are unreadable, not "Jan 0" / "Feb 30".
+  const dayNumber = Number(m[3]);
+  const daysInMonth = new Date(Date.UTC(Number(m[1]), monthIndex + 1, 0)).getUTCDate();
+  if (dayNumber < 1 || dayNumber > daysInMonth) return TBD;
+  const day = String(dayNumber);
   return { top: month, bottom: day, accessibilityLabel: `${month} ${day}` };
 }

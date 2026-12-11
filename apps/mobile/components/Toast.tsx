@@ -75,7 +75,8 @@ export function ToastHost(): React.JSX.Element | null {
                   t.action?.onPress();
                   dismissToast(t.id);
                 }}
-                hitSlop={12}
+                // 18pt line + 13pt slop above and below = 44pt.
+                hitSlop={ACTION_HIT_SLOP}
                 accessibilityRole="button"
               >
                 <Text
@@ -83,6 +84,7 @@ export function ToastHost(): React.JSX.Element | null {
                     color: actionColor,
                     fontFamily: 'Geist Sans 700',
                     fontSize: TYPE_RAMP.bodySmall.fontSize,
+                    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
                     marginLeft: 12,
                   }}
                 >
@@ -96,6 +98,8 @@ export function ToastHost(): React.JSX.Element | null {
     </View>
   );
 }
+
+const ACTION_HIT_SLOP = { top: 13, bottom: 13, left: 12, right: 12 } as const;
 
 const styles = StyleSheet.create({
   host: {

@@ -37,6 +37,7 @@ export function DateTile({
   return (
     <View
       testID={testID}
+      accessible
       accessibilityRole="image"
       accessibilityLabel={parts.accessibilityLabel}
       style={[

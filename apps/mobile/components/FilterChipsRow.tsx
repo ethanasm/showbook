@@ -843,8 +843,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     minHeight: 36,
+    // The icon-only "+" chip is 43pt wide on padding alone.
+    minWidth: 44,
     borderRadius: RADII.pill,
     maxWidth: 220,
   },

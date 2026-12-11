@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
 import { useFeedback } from '@/lib/feedback';
-import { feedbackVariantColors } from '@/lib/toast-colors';
+import { bannerVariantColors } from '@/lib/toast-colors';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 
 export function BannerHost(): React.JSX.Element | null {
@@ -37,7 +37,7 @@ export function BannerHost(): React.JSX.Element | null {
       style={[styles.host, { top: insets.top }]}
     >
       {banners.map((b) => {
-        const variant = feedbackVariantColors(b.kind, colors);
+        const variant = bannerVariantColors(b.kind, colors);
         // The dismiss "X" needs to sit on the same solid background as
         // the body text; use the variant foreground so it stays
         // readable on every kind.
@@ -66,12 +66,18 @@ export function BannerHost(): React.JSX.Element | null {
               {b.text}
             </Text>
             {b.action ? (
-              <Pressable onPress={b.action.onPress} hitSlop={12} accessibilityRole="button">
+              <Pressable
+                onPress={b.action.onPress}
+                // 18pt line + 13pt slop above and below = 44pt.
+                hitSlop={ACTION_HIT_SLOP}
+                accessibilityRole="button"
+              >
                 <Text
                   style={{
                     color: actionColor,
                     fontFamily: 'Geist Sans 700',
                     fontSize: TYPE_RAMP.bodySmall.fontSize,
+                    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
                     marginLeft: 12,
                   }}
                 >
@@ -94,6 +100,8 @@ export function BannerHost(): React.JSX.Element | null {
     </View>
   );
 }
+
+const ACTION_HIT_SLOP = { top: 13, bottom: 13, left: 12, right: 12 } as const;
 
 const styles = StyleSheet.create({
   host: {

@@ -113,6 +113,42 @@ export function formSheetSize(
   };
 }
 
+/**
+ * Vertical chrome a Sheet adds around its body, in pt, including the
+ * hairline border(s). Bottom: 10 top padding + 5 handle + 14 handle gap +
+ * 18 bottom padding + 1 top hairline. Form: 20 + 18 padding + 2 hairlines.
+ * Keep in step with the paddings in `components/Sheet.tsx`.
+ */
+export const SHEET_CHROME = { bottom: 48, form: 40 } as const;
+/** A content-fitted bottom sheet stops at 90% of the window, then its body scrolls. */
+export const FIT_BOTTOM_SHEET_MAX_HEIGHT_FRACTION = 0.9;
+
+/**
+ * Height of a Sheet sized to its body (`Sheet`'s `contentHeight`), rather
+ * than to a snap point: body + chrome, plus the bottom safe-area inset on
+ * a bottom sheet so the last row clears the home indicator. Capped at 90%
+ * of the window (bottom) or 80% (form); past the cap the body scrolls.
+ */
+export function fitSheetHeight(
+  contentHeight: number,
+  presentation: 'bottom' | 'form',
+  windowHeight: number,
+  bottomInset = 0,
+): number {
+  const content = finiteOrZero(contentHeight);
+  const h = finiteOrZero(windowHeight);
+  if (presentation === 'form') {
+    return Math.min(
+      Math.ceil(content + SHEET_CHROME.form),
+      Math.floor(h * FORM_SHEET_MAX_HEIGHT_FRACTION),
+    );
+  }
+  return Math.min(
+    Math.ceil(content + SHEET_CHROME.bottom + finiteOrZero(bottomInset)),
+    Math.floor(h * FIT_BOTTOM_SHEET_MAX_HEIGHT_FRACTION),
+  );
+}
+
 /** The bottom tab bar's cells are capped at this width on `medium`. */
 export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
 

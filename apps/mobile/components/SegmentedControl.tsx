@@ -51,6 +51,8 @@ export function SegmentedControl<V extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             accessibilityLabel={opt.label}
+            // 36pt segment + 4pt slop each side (into the track padding) = 44pt.
+            hitSlop={SEGMENT_HIT_SLOP}
             style={[
               styles.segment,
               active && {
@@ -73,6 +75,8 @@ export function SegmentedControl<V extends string>({
     </View>
   );
 }
+
+const SEGMENT_HIT_SLOP = { top: 4, bottom: 4 } as const;
 
 const styles = StyleSheet.create({
   track: {

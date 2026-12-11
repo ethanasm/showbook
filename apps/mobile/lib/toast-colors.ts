@@ -86,3 +86,17 @@ export function feedbackVariantColors(
       };
   }
 }
+
+/**
+ * Banner colours. Same as `feedbackVariantColors` except `info`: the Toast
+ * floats (shadow, `float` surface), but the Banner is a flat strip across
+ * the top of the page, and `float` equals `bg` in light theme, so it would
+ * vanish. The info banner sits on the filled `surfaceRaised` instead.
+ */
+export function bannerVariantColors(
+  kind: FeedbackVariant,
+  colors: FeedbackVariantInputColors,
+): FeedbackVariantColors {
+  if (kind === 'error' || kind === 'success') return feedbackVariantColors(kind, colors);
+  return { background: colors.surfaceRaised, text: colors.ink, border: colors.rule };
+}

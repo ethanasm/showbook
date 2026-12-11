@@ -30,7 +30,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  fitSheetHeight,
   formSheetSize,
   resolveSnapPoint,
   sheetPresentation,
@@ -55,13 +57,31 @@ export interface SheetProps {
   open: boolean;
   onClose: () => void;
   snapPoints?: (string | number)[];
+  /**
+   * Height of the body in pt. When set, the sheet fits it (plus its own
+   * chrome, and the bottom safe-area inset on a bottom sheet) instead of
+   * using `snapPoints`, up to 90% / 80% of the window; the caller's body
+   * should scroll past that. Use it for short, list-like sheets so a form
+   * sheet has no blank band under the last row.
+   */
+  contentHeight?: number;
   children: React.ReactNode;
 }
+
+// iOS presents a Modal in portrait only unless told otherwise; the sheet
+// re-presents on rotation, so it must be allowed to rotate.
+const SUPPORTED_ORIENTATIONS = [
+  'portrait',
+  'portrait-upside-down',
+  'landscape-left',
+  'landscape-right',
+] as const;
 
 export function Sheet({
   open,
   onClose,
   snapPoints = ['50%'],
+  contentHeight,
   children,
 }: SheetProps): React.JSX.Element | null {
   const { tokens } = useTheme();
@@ -69,6 +89,7 @@ export function Sheet({
   const { breakpoint, width, height } = useLayout();
   const presentation = sheetPresentation(breakpoint);
   const isForm = presentation === 'form';
+  const insets = useSafeAreaInsets();
 
   // Track the on-screen keyboard so we can shrink the sheet to fit the
   // visible area above it. Without this, a tall sheet (e.g. the
@@ -97,7 +118,12 @@ export function Sheet({
   // the window — see `formSheetSize`.
   const snapPoint = snapPoints[0] ?? '50%';
   const form = formSheetSize(width, height, snapPoint);
-  const snapHeight = isForm ? form.height : resolveSnapPoint(snapPoint, height);
+  const snapHeight =
+    contentHeight !== undefined
+      ? fitSheetHeight(contentHeight, presentation, height, insets.bottom)
+      : isForm
+        ? form.height
+        : resolveSnapPoint(snapPoint, height);
   const sheetHeight =
     keyboardHeight > 0
       ? Math.max(
@@ -152,6 +178,7 @@ export function Sheet({
       animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent
+      supportedOrientations={[...SUPPORTED_ORIENTATIONS]}
     >
       <KeyboardAvoidingView
         style={[styles.root, isForm && styles.rootForm]}
@@ -227,6 +254,8 @@ const styles = StyleSheet.create({
   cornersForm: {
     borderRadius: RADII.xl,
   },
+  // The paddings, handle and hairlines below add up to SHEET_CHROME in
+  // lib/responsive.ts (content-fitted sheets); change them together.
   sheet: {
     flex: 1,
     paddingBottom: 18,
