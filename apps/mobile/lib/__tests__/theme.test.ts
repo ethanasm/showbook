@@ -16,7 +16,10 @@ import {
   SPACING,
   RADII,
   TYPE_RAMP,
+  kindTint,
+  kindInk,
 } from '../theme-utils.js';
+import { contrastRatio } from '../contrast.js';
 
 // ---------------------------------------------------------------------------
 // 1. Kind color values — design spec validation (dark mode)
@@ -110,40 +113,132 @@ describe('getKindColor fallback for unmapped kinds', () => {
 // 4. Color token spot-checks — bg and accent per spec
 // ---------------------------------------------------------------------------
 
-describe('dark color tokens', () => {
-  it('bg = #0C0C0C', () => {
-    assert.equal(DARK_COLORS.bg, '#0C0C0C');
-  });
-
-  it('accent = #FFD166', () => {
-    assert.equal(DARK_COLORS.accent, '#FFD166');
-  });
-
-  it('accentText = #0C0C0C (dark bg)', () => {
-    assert.equal(DARK_COLORS.accentText, '#0C0C0C');
-  });
-
-  it('danger = #E63946 (destructive red, dark mode)', () => {
-    assert.equal(DARK_COLORS.danger, '#E63946');
+describe('accentStrong (gold text)', () => {
+  it('exact hex per mode', () => {
+    assert.equal(LIGHT_COLORS.accentStrong, '#8A6A00');
+    assert.equal(DARK_COLORS.accentStrong, '#FFD166');
   });
 });
 
-describe('light color tokens', () => {
-  it('bg = #FAFAF8', () => {
-    assert.equal(LIGHT_COLORS.bg, '#FAFAF8');
+describe('dark color tokens (Datebook section 2.1)', () => {
+  it('bg, surface, ink, accent', () => {
+    assert.equal(DARK_COLORS.bg, '#121318');
+    assert.equal(DARK_COLORS.surface, '#1B1D24');
+    assert.equal(DARK_COLORS.ink, '#F3F4F7');
+    assert.equal(DARK_COLORS.accent, '#FFD166');
   });
 
-  it('accent = #E5A800', () => {
-    assert.equal(LIGHT_COLORS.accent, '#E5A800');
+  it('new tokens and remaining table rows', () => {
+    assert.equal(DARK_COLORS.surfaceRaised, '#23252D');
+    assert.equal(DARK_COLORS.surfaceHover, '#2B2E37');
+    assert.equal(DARK_COLORS.float, '#262830');
+    assert.equal(DARK_COLORS.positive, '#7DDBA3');
+    assert.equal(DARK_COLORS.danger, '#FFA4AA');
+    assert.equal(DARK_COLORS.accentText, '#1A1408');
+    assert.equal(DARK_COLORS.muted, '#A3A8B5');
+    assert.equal(DARK_COLORS.faint, '#6B7180');
+    assert.equal(DARK_COLORS.rule, '#2B2E37');
+    assert.equal(DARK_COLORS.ruleStrong, '#343741');
+  });
+});
+
+describe('light color tokens (Datebook section 2.1)', () => {
+  it('bg, surface, ink, accent', () => {
+    assert.equal(LIGHT_COLORS.bg, '#FFFFFF');
+    assert.equal(LIGHT_COLORS.surface, '#F6F7F9');
+    assert.equal(LIGHT_COLORS.ink, '#14151A');
+    assert.equal(LIGHT_COLORS.accent, '#FFD166');
   });
 
-  it('accentText = #FFFFFF (white on amber)', () => {
-    assert.equal(LIGHT_COLORS.accentText, '#FFFFFF');
+  it('new tokens and remaining table rows', () => {
+    assert.equal(LIGHT_COLORS.surfaceRaised, '#F1F2F5');
+    assert.equal(LIGHT_COLORS.surfaceHover, '#E6E8EC');
+    assert.equal(LIGHT_COLORS.float, '#FFFFFF');
+    assert.equal(LIGHT_COLORS.positive, '#17694A');
+    assert.equal(LIGHT_COLORS.danger, '#A61F2A');
+    assert.equal(LIGHT_COLORS.accentText, '#1A1408');
+    assert.equal(LIGHT_COLORS.muted, '#5E6370');
+    assert.equal(LIGHT_COLORS.faint, '#9299A6');
+    assert.equal(LIGHT_COLORS.rule, '#E6E8EC');
+    assert.equal(LIGHT_COLORS.ruleStrong, '#DDE0E6');
   });
 
-  it('danger = #D42F3A (destructive red, light mode)', () => {
-    assert.equal(LIGHT_COLORS.danger, '#D42F3A');
+  it('no longer uses #E5A800 as a fill', () => {
+    assert.notEqual(LIGHT_COLORS.accent.toUpperCase(), '#E5A800');
+    assert.ok(!LIGHT_COLORS.accentFaded.includes('229,168,0'));
   });
+});
+
+// ---------------------------------------------------------------------------
+// 4b. Kind tint / ink (section 2.1 second table)
+// ---------------------------------------------------------------------------
+
+describe('kindTint / kindInk', () => {
+  it('concert in both modes', () => {
+    assert.equal(kindTint('concert', 'light'), '#E3EEFF');
+    assert.equal(kindInk('concert', 'light'), '#1D4FA8');
+    assert.equal(kindTint('concert', 'dark'), '#1A2A47');
+    assert.equal(kindInk('concert', 'dark'), '#8FB8FF');
+  });
+
+  it('every kind row', () => {
+    assert.equal(kindTint('comedy', 'light'), '#EFE4FC');
+    assert.equal(kindInk('comedy', 'dark'), '#CFA6F7');
+    assert.equal(kindTint('theatre', 'dark'), '#45201F');
+    assert.equal(kindInk('theatre', 'light'), '#A61F2A');
+    assert.equal(kindTint('festival', 'light'), '#DDF4EF');
+    assert.equal(kindInk('festival', 'dark'), '#6FD6C6');
+    assert.equal(kindTint('sports', 'light'), '#FFEBDD');
+    assert.equal(kindInk('sports', 'dark'), '#FFB98A');
+  });
+
+  it('film and unknown share the neutral row; unmapped kinds fall back to it', () => {
+    for (const k of ['film', 'unknown', 'opera']) {
+      assert.equal(kindTint(k, 'light'), '#EEF0F3');
+      assert.equal(kindInk(k, 'light'), '#5E6370');
+      assert.equal(kindTint(k, 'dark'), '#262830');
+      assert.equal(kindInk(k, 'dark'), '#A3A8B5');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4c. Contrast thresholds (same as web Task 1.1)
+// ---------------------------------------------------------------------------
+
+describe('contrast', () => {
+  for (const [name, c, mode] of [
+    ['light', LIGHT_COLORS, 'light'],
+    ['dark', DARK_COLORS, 'dark'],
+  ] as const) {
+    describe(name, () => {
+      it('ink on bg >= 7', () => {
+        assert.ok(contrastRatio(c.ink, c.bg) >= 7);
+      });
+      it('muted on bg and surface >= 4.5', () => {
+        assert.ok(contrastRatio(c.muted, c.bg) >= 4.5);
+        assert.ok(contrastRatio(c.muted, c.surface) >= 4.5);
+      });
+      it('accentText on accent >= 4.5', () => {
+        assert.ok(contrastRatio(c.accentText, c.accent) >= 4.5);
+      });
+      it('accentStrong on bg and surface >= 4.5', () => {
+        assert.ok(contrastRatio(c.accentStrong, c.bg) >= 4.5);
+        assert.ok(contrastRatio(c.accentStrong, c.surface) >= 4.5);
+      });
+      it('positive on surface >= 4.5', () => {
+        assert.ok(contrastRatio(c.positive, c.surface) >= 4.5);
+      });
+      it('danger on bg >= 4.5', () => {
+        assert.ok(contrastRatio(c.danger, c.bg) >= 4.5);
+      });
+      for (const kind of ['concert', 'comedy', 'theatre', 'festival', 'sports', 'film', 'unknown']) {
+        it(`${kind} ink on tint >= 4.5`, () => {
+          assert.ok(contrastRatio(kindInk(kind, mode), kindTint(kind, mode)) >= 4.5);
+        });
+      }
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -151,19 +246,16 @@ describe('light color tokens', () => {
 // ---------------------------------------------------------------------------
 
 describe('type ramp', () => {
-  it('heroTitle: 32pt Fraunces 700', () => {
-    assert.equal(TYPE_RAMP.heroTitle.fontSize, 32);
-    assert.equal(TYPE_RAMP.heroTitle.fontWeight, '700');
-    assert.equal(TYPE_RAMP.heroTitle.fontFamily, 'Fraunces');
+  it('heroTitle: 36/40 Figtree 800', () => {
+    assert.equal(TYPE_RAMP.heroTitle.fontSize, 36);
+    assert.equal(TYPE_RAMP.heroTitle.lineHeight, 40);
+    assert.equal(TYPE_RAMP.heroTitle.fontFamily, 'Figtree 800');
   });
 
-  it('heroTitle lineHeight = round(32 × 1.1) = 35', () => {
-    assert.equal(TYPE_RAMP.heroTitle.lineHeight, 35);
-  });
-
-  it('screenTitle: 24pt Geist Sans 700', () => {
-    assert.equal(TYPE_RAMP.screenTitle.fontSize, 24);
-    assert.equal(TYPE_RAMP.screenTitle.fontFamily, 'Geist Sans 700');
+  it('screenTitle: 28/32 Figtree 800', () => {
+    assert.equal(TYPE_RAMP.screenTitle.fontSize, 28);
+    assert.equal(TYPE_RAMP.screenTitle.lineHeight, 32);
+    assert.equal(TYPE_RAMP.screenTitle.fontFamily, 'Figtree 800');
   });
 
   it('body: 15pt 400, lineHeight 23', () => {
@@ -208,19 +300,7 @@ describe('spacing scale', () => {
 });
 
 describe('radii', () => {
-  it('pill = 999', () => {
-    assert.equal(RADII.pill, 999);
-  });
-
-  it('none = 0', () => {
-    assert.equal(RADII.none, 0);
-  });
-
-  it('md = 8', () => {
-    assert.equal(RADII.md, 8);
-  });
-
-  it('xs = 2 for thin bars and indicators', () => {
-    assert.equal(RADII.xs, 2);
+  it('matches section 2.3', () => {
+    assert.deepEqual(RADII, { none: 0, xs: 10, sm: 14, md: 18, lg: 24, xl: 28, pill: 999 });
   });
 });

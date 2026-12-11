@@ -53,11 +53,11 @@ export default function FirstRunNotifications(): React.JSX.Element {
       eyebrow={`STEP ${pos.step} OF ${pos.total}`}
       title={
         <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Don&apos;t miss the <Text style={{ color: colors.accent }}>on-sale.</Text>
+          Don&apos;t miss the <Text style={{ color: colors.accentStrong }}>on-sale.</Text>
         </Text>
       }
       body="Showbook pings you the moment a watched artist announces tour dates or tickets drop. Nothing else — no marketing, no daily digests."
-      icon={<Bell size={42} color={colors.accent} strokeWidth={1.75} />}
+      icon={<Bell size={42} color={colors.accentStrong} strokeWidth={1.75} />}
       iconBg={colors.accentFaded}
       footer={
         <View style={styles.tagRow}>

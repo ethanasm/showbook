@@ -125,7 +125,7 @@ function ActDivider({ label }: { label: string }): React.JSX.Element {
   const { colors } = tokens;
   return (
     <View testID="act-divider" style={styles.actDivider}>
-      <Text style={[styles.actLabel, { color: colors.accent }]}>— {label}</Text>
+      <Text style={[styles.actLabel, { color: colors.accentStrong }]}>— {label}</Text>
       <View style={[styles.actRule, { backgroundColor: colors.rule }]} />
     </View>
   );
@@ -176,7 +176,7 @@ function RotatingSlotCard({
     >
       <View style={styles.slotHeader}>
         <Text style={styles.slotStar}>⭐</Text>
-        <Text style={[styles.slotName, { color: colors.accent }]}>
+        <Text style={[styles.slotName, { color: colors.accentStrong }]}>
           {slot.slotName}
         </Text>
         <Text style={[styles.slotKicker, { color: colors.muted }]}>

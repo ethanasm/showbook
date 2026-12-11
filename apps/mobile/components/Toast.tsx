@@ -39,7 +39,7 @@ export function ToastHost(): React.JSX.Element | null {
         // surface — fall back to the brand accent there so the action
         // still pops.
         const actionColor =
-          t.kind === 'info' ? tokens.colors.accent : variant.text;
+          t.kind === 'info' ? tokens.colors.accentStrong : variant.text;
         return (
           <Pressable
             key={t.id}

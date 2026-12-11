@@ -50,7 +50,7 @@ export function KindFilterControl({
       >
         <Filter
           size={20}
-          color={active ? colors.accent : colors.ink}
+          color={active ? colors.accentStrong : colors.ink}
           strokeWidth={2}
           fill={active ? colors.accent : 'transparent'}
         />

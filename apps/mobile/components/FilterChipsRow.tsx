@@ -704,7 +704,7 @@ function LeadingChipBody({
 }: {
   colors: ColorTokens;
 }): React.JSX.Element {
-  return <Plus size={15} color={colors.accent} strokeWidth={2.5} />;
+  return <Plus size={15} color={colors.accentStrong} strokeWidth={2.5} />;
 }
 
 function MoreChipBody({
@@ -767,7 +767,7 @@ function PickerRow({
       ]}
     >
       <View style={styles.pickerCheck}>
-        {active ? <Check size={16} color={colors.accent} strokeWidth={2.5} /> : null}
+        {active ? <Check size={16} color={colors.accentStrong} strokeWidth={2.5} /> : null}
       </View>
       <Text
         numberOfLines={1}

@@ -364,7 +364,7 @@ function Hero({
         >
           <Text style={[styles.heroTitle, { color: colors.ink, flexShrink: 1 }]} numberOfLines={2}>
             {head ? <Text>{head}</Text> : null}
-            <GradientEmphasis style={[styles.heroTitle, { color: colors.accent }]}>
+            <GradientEmphasis style={[styles.heroTitle, { color: colors.accentStrong }]}>
               {tail}
             </GradientEmphasis>
           </Text>
@@ -403,7 +403,7 @@ function Hero({
               pressed && { opacity: 0.6 },
             ]}
           >
-            <Text style={[styles.heroEditLocationText, { color: colors.accent }]}>
+            <Text style={[styles.heroEditLocationText, { color: colors.accentStrong }]}>
               {location
                 ? 'admin · edit location'
                 : 'admin · location missing · add city'}

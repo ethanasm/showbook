@@ -115,7 +115,7 @@ export function VenueMapCard({
             { backgroundColor: colors.surface, borderTopColor: colors.rule },
           ]}
         >
-          <MapPin size={14} color={colors.accent} strokeWidth={2} />
+          <MapPin size={14} color={colors.accentStrong} strokeWidth={2} />
           <Text
             style={[styles.footerName, { color: colors.ink }]}
             numberOfLines={1}

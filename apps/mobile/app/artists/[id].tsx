@@ -331,7 +331,7 @@ function Hero({
         <Eyebrow>{performer.isFollowed ? 'FOLLOWING · ARTIST' : 'ARTIST'}</Eyebrow>
         <Text style={[styles.heroTitle, { color: colors.ink }]} numberOfLines={2}>
           {head ? <Text>{head}</Text> : null}
-          <GradientEmphasis style={[styles.heroTitle, { color: colors.accent }]}>
+          <GradientEmphasis style={[styles.heroTitle, { color: colors.accentStrong }]}>
             {tail}
           </GradientEmphasis>
         </Text>

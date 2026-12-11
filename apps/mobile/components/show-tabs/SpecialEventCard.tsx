@@ -28,7 +28,7 @@ export function SpecialEventCard({
   const { colors } = tokens;
   return (
     <View style={[styles.card, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
-      <Text style={[styles.title, { color: colors.accent }]}>
+      <Text style={[styles.title, { color: colors.accentStrong }]}>
         TONIGHT IS A SPECIAL ONE
       </Text>
       <Text style={[styles.copy, { color: colors.ink }]}>{copy}</Text>

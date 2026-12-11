@@ -71,7 +71,7 @@ export function ShowTabBar({
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={TAB_LABELS[key]}
               testID={`show-tab-${key}`}
-              style={[styles.tab, isActive && { borderBottomColor: colors.accent }]}
+              style={[styles.tab, isActive && { borderBottomColor: colors.accentStrong }]}
             >
               <Text
                 style={[
