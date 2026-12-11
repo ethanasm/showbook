@@ -73,7 +73,7 @@ function VibeSketchCard({
       testID="vibe-sketch-card"
       style={[styles.card, { borderBottomColor: colors.rule }]}
     >
-      <Text style={[styles.cardKicker, { color: colors.accent }]}>
+      <Text style={[styles.cardKicker, { color: colors.accentStrong }]}>
         VIBE SKETCH
       </Text>
       <Text style={[styles.cardHeadline, { color: colors.ink }]}>
@@ -89,10 +89,10 @@ function VibeSketchCard({
               key={d.axis}
               style={[
                 styles.chip,
-                { borderColor: colors.accent },
+                { borderColor: colors.accentStrong },
               ]}
             >
-              <Text style={[styles.chipText, { color: colors.accent }]}>
+              <Text style={[styles.chipText, { color: colors.accentStrong }]}>
                 {d.description}
               </Text>
             </View>
@@ -125,7 +125,7 @@ function ShowModeOddsCard({
       testID="show-mode-odds-card"
       style={[styles.card, { borderBottomColor: colors.rule }]}
     >
-      <Text style={[styles.cardKicker, { color: colors.accent }]}>
+      <Text style={[styles.cardKicker, { color: colors.accentStrong }]}>
         TONIGHT&rsquo;S SHAPE
       </Text>
       {modes.map((mode) => {
@@ -171,7 +171,7 @@ function PopularPicksList({
       testID="popular-picks-list"
       style={[styles.card, { borderBottomColor: colors.rule }]}
     >
-      <Text style={[styles.cardKicker, { color: colors.accent }]}>
+      <Text style={[styles.cardKicker, { color: colors.accentStrong }]}>
         POPULAR PICKS
       </Text>
       {picks.map((p) => (

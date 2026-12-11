@@ -47,7 +47,7 @@ export function FormField({
   const { colors } = tokens;
   return (
     <View style={[styles.field, flex !== undefined && { flex }]}>
-      <Text style={[styles.label, { color: highlighted ? colors.accent : colors.faint }]}>
+      <Text style={[styles.label, { color: highlighted ? colors.accentStrong : colors.faint }]}>
         {label.toUpperCase()}
       </Text>
       {children ?? (
@@ -59,7 +59,7 @@ export function FormField({
             styles.input,
             {
               color: colors.ink,
-              borderColor: error ? colors.danger : highlighted ? colors.accent : colors.rule,
+              borderColor: error ? colors.danger : highlighted ? colors.accentStrong : colors.rule,
               backgroundColor: colors.surface,
             },
             multiline && styles.multiline,

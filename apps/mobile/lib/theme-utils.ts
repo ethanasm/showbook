@@ -41,6 +41,7 @@ export const DARK_COLORS = {
   accent: '#FFD166',
   accentFaded: 'rgba(255,209,102,0.14)',
   accentText: '#1A1408',
+  accentStrong: '#FFD166',
   positive: '#7DDBA3',
   danger: '#FFA4AA',
 } as const;
@@ -59,6 +60,7 @@ export const LIGHT_COLORS = {
   accent: '#FFD166',
   accentFaded: 'rgba(255,209,102,0.14)',
   accentText: '#1A1408',
+  accentStrong: '#8A6A00',
   positive: '#17694A',
   danger: '#A61F2A',
 } as const;

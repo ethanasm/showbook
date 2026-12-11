@@ -220,7 +220,7 @@ function BustoutRow({
           {song.totalPlays} total plays · long-overdue
         </Text>
       </View>
-      <Text style={[styles.bustoutScore, { color: colors.accent }]}>
+      <Text style={[styles.bustoutScore, { color: colors.accentStrong }]}>
         ×{song.overdueScore.toFixed(1)}
       </Text>
     </View>

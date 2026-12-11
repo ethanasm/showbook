@@ -84,7 +84,7 @@ export default function TabsLayout(): React.JSX.Element {
       }}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
+        tabBarActiveTintColor: colors.accentStrong,
         tabBarInactiveTintColor: colors.muted,
         // 'material' is the navigator's side-rail variant; it's only
         // valid with a left/right position, hence the paired switch.

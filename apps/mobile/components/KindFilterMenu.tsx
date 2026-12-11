@@ -144,7 +144,7 @@ export function KindFilterMenu({
                 </Text>
                 <View style={styles.check}>
                   {active ? (
-                    <Check size={16} color={colors.accent} strokeWidth={2.5} />
+                    <Check size={16} color={colors.accentStrong} strokeWidth={2.5} />
                   ) : null}
                 </View>
               </Pressable>

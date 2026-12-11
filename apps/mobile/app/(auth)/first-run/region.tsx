@@ -180,7 +180,7 @@ export default function FirstRunRegion(): React.JSX.Element {
             style={[
               styles.radiusChip,
               {
-                borderColor: selected ? colors.accent : colors.rule,
+                borderColor: selected ? colors.accentStrong : colors.rule,
                 backgroundColor: selected ? colors.accentFaded : colors.surface,
               },
             ]}
@@ -188,7 +188,7 @@ export default function FirstRunRegion(): React.JSX.Element {
             <Text
               style={[
                 styles.radiusChipLabel,
-                { color: selected ? colors.accent : colors.muted },
+                { color: selected ? colors.accentStrong : colors.muted },
               ]}
             >
               {mi}mi
@@ -203,14 +203,14 @@ export default function FirstRunRegion(): React.JSX.Element {
     <View style={styles.detectedBlock}>
       {mode.kind === 'idle' ? (
         <View style={[styles.detectedCard, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
-          <ActivityIndicator color={colors.accent} />
+          <ActivityIndicator color={colors.accentStrong} />
           <Text style={[styles.detectedSub, { color: colors.muted }]}>
             Finding your area…
           </Text>
         </View>
       ) : mode.kind === 'resolved' ? (
-        <View style={[styles.detectedCard, { backgroundColor: colors.surface, borderColor: colors.accent }]}>
-          <MapPin size={18} color={colors.accent} strokeWidth={2} />
+        <View style={[styles.detectedCard, { backgroundColor: colors.surface, borderColor: colors.accentStrong }]}>
+          <MapPin size={18} color={colors.accentStrong} strokeWidth={2} />
           <Text style={[styles.detectedCity, { color: colors.ink }]}>
             {mode.cityName}
           </Text>
@@ -256,7 +256,7 @@ export default function FirstRunRegion(): React.JSX.Element {
         </View>
       )}
       {(reverseError || submitError) && (
-        <Text style={[styles.errorText, { color: colors.accent }]}>
+        <Text style={[styles.errorText, { color: colors.accentStrong }]}>
           {submitError ?? reverseError}
         </Text>
       )}
@@ -279,7 +279,7 @@ export default function FirstRunRegion(): React.JSX.Element {
       eyebrow={`STEP ${pos.step} OF ${pos.total}`}
       title={
         <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Your <Text style={{ color: colors.accent }}>home base.</Text>
+          Your <Text style={{ color: colors.accentStrong }}>home base.</Text>
         </Text>
       }
       body="We'll focus your daily email and Discover feed on shows here. You can add more regions later in Preferences."

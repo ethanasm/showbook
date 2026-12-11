@@ -84,7 +84,7 @@ export function PredictedSetlistRow({
           </Text>
           {badge?.firstTime ? (
             <Text
-              style={[styles.badgeText, { color: colors.accent }]}
+              style={[styles.badgeText, { color: colors.accentStrong }]}
               testID="predicted-row-badge-first-time"
             >
               NEW

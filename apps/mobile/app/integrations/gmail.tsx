@@ -142,7 +142,7 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
     if (importFlow.phase === 'scanning') {
       return (
         <View style={styles.scanning}>
-          <ActivityIndicator color={colors.accent} />
+          <ActivityIndicator color={colors.accentStrong} />
           <Text
             style={[styles.scanningLabel, { color: colors.ink, fontFamily: 'Geist Sans' }]}
           >
@@ -252,7 +252,7 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
               { backgroundColor: colors.surface, borderColor: colors.rule },
             ]}
           >
-            <Mail size={20} color={colors.accent} />
+            <Mail size={20} color={colors.accentStrong} />
             <Text style={[styles.cardTitle, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
               {added > 0 ? 'Imported successfully' : 'Nothing imported'}
             </Text>

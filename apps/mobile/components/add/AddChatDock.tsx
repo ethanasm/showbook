@@ -256,7 +256,7 @@ export function AddChatDock({
                   </Pressable>
                 ))}
                 <Door
-                  icon={<ImageIcon size={16} color={colors.accent} strokeWidth={1.8} />}
+                  icon={<ImageIcon size={16} color={colors.accentStrong} strokeWidth={1.8} />}
                   title="Upload a festival poster"
                   sub="Reads the lineup, name and dates."
                   onPress={onOpenPoster}
@@ -264,7 +264,7 @@ export function AddChatDock({
                 />
                 {onOpenWallet ? (
                   <Door
-                    icon={<Ticket size={16} color={colors.accent} strokeWidth={1.8} />}
+                    icon={<Ticket size={16} color={colors.accentStrong} strokeWidth={1.8} />}
                     title="Import from Apple Wallet"
                     sub="Share a .pkpass to Showbook to fill the form."
                     onPress={onOpenWallet}
@@ -278,7 +278,7 @@ export function AddChatDock({
             ))}
             {busy ? (
               <View style={styles.pending}>
-                <ActivityIndicator size="small" color={colors.accent} />
+                <ActivityIndicator size="small" color={colors.accentStrong} />
                 <Text style={[styles.pendingText, { color: colors.muted }]}>
                   {tmSearching ? 'Checking Ticketmaster…' : 'Reading that…'}
                 </Text>
@@ -300,7 +300,7 @@ export function AddChatDock({
                     ]}
                   >
                     <View style={[styles.doorIcon, { backgroundColor: colors.surfaceRaised }]}>
-                      <Ticket size={16} color={colors.accent} strokeWidth={1.8} />
+                      <Ticket size={16} color={colors.accentStrong} strokeWidth={1.8} />
                     </View>
                     <View style={styles.doorBody}>
                       <Text numberOfLines={1} style={[styles.doorTitle, { color: colors.ink }]}>
@@ -320,7 +320,7 @@ export function AddChatDock({
                   testID="chat-tm-reject"
                   style={({ pressed }) => [styles.reject, pressed && { opacity: 0.7 }]}
                 >
-                  <Text style={[styles.rejectText, { color: colors.accent }]}>None of these</Text>
+                  <Text style={[styles.rejectText, { color: colors.accentStrong }]}>None of these</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -341,7 +341,7 @@ export function AddChatDock({
           testID="add-chat-toggle"
           style={[styles.iconBtn, expanded && { backgroundColor: colors.accentFaded }]}
         >
-          <MessageCircle size={18} color={expanded ? colors.accent : colors.muted} strokeWidth={2} />
+          <MessageCircle size={18} color={expanded ? colors.accentStrong : colors.muted} strokeWidth={2} />
           {!expanded && messages.length > 0 ? (
             <View style={[styles.dot, { backgroundColor: colors.accent }]} />
           ) : null}

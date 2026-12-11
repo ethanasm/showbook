@@ -83,7 +83,7 @@ export default function FirstRunGmail(): React.JSX.Element {
               </Text>
             </View>
             {e.match ? (
-              <Text style={[styles.matchTag, { color: colors.accent }]}>MATCH</Text>
+              <Text style={[styles.matchTag, { color: colors.accentStrong }]}>MATCH</Text>
             ) : null}
           </View>
         );
@@ -98,7 +98,7 @@ export default function FirstRunGmail(): React.JSX.Element {
       eyebrow={`STEP ${pos.step} OF ${pos.total} · OPTIONAL`}
       title={
         <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Pull in <Text style={{ color: colors.accent }}>past tickets.</Text>
+          Pull in <Text style={{ color: colors.accentStrong }}>past tickets.</Text>
         </Text>
       }
       body="On the web, Showbook can scan your inbox for ticket confirmations from Ticketmaster, AXS, See Tickets, and Eventbrite — and pre-build your archive in seconds. Mobile Gmail import is coming."

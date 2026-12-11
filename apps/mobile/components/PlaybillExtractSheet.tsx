@@ -86,9 +86,9 @@ export function PlaybillExtractSheet({
       <View style={styles.body} testID="playbill-extract-sheet">
         <View style={styles.header}>
           <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
-            <Drama size={18} color={colors.accent} strokeWidth={1.8} />
+            <Drama size={18} color={colors.accentStrong} strokeWidth={1.8} />
           </View>
-          <Text style={[styles.eyebrow, { color: colors.accent }]}>
+          <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>
             THEATRE · CAST · PLAYBILL
           </Text>
           <Text style={[styles.title, { color: colors.ink }]}>

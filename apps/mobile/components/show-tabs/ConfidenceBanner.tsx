@@ -42,9 +42,9 @@ export function ConfidenceBanner({
       ]}
     >
       <View style={styles.lead}>
-        <Text style={[styles.number, { color: colors.accent }]}>
+        <Text style={[styles.number, { color: colors.accentStrong }]}>
           {pct}
-          <Text style={[styles.pct, { color: colors.accent }]}>%</Text>
+          <Text style={[styles.pct, { color: colors.accentStrong }]}>%</Text>
         </Text>
         <View>
           <Text style={[styles.smallLabel, { color: colors.faint }]}>
@@ -94,7 +94,7 @@ export function PlayedCountBanner({ total }: PlayedCountBannerProps): React.JSX.
           <Text style={[styles.smallLabel, { color: colors.faint }]}>
             SONGS PLAYED
           </Text>
-          <Text style={[styles.smallValue, { color: colors.accent }]}>
+          <Text style={[styles.smallValue, { color: colors.accentStrong }]}>
             CONFIRMED
           </Text>
         </View>

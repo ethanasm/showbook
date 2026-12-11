@@ -183,9 +183,9 @@ export function FollowArtistSheetBody({
                   {item.name}
                 </Text>
               </View>
-              <View style={[styles.rowAction, { borderColor: colors.accent }]}>
-                <Plus size={12} color={colors.accent} strokeWidth={2.5} />
-                <Text style={[styles.rowActionLabel, { color: colors.accent }]}>
+              <View style={[styles.rowAction, { borderColor: colors.accentStrong }]}>
+                <Plus size={12} color={colors.accentStrong} strokeWidth={2.5} />
+                <Text style={[styles.rowActionLabel, { color: colors.accentStrong }]}>
                   Follow
                 </Text>
               </View>
