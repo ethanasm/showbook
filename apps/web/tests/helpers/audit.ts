@@ -32,6 +32,10 @@ export interface AuditRoute {
   auth: boolean;
   /** True when the app shell (top bar or bottom bar) wraps the page. */
   shell: boolean;
+  /** Reseed the worker's user with no venue follows (GetStartedHub variant). */
+  noFollows?: boolean;
+  /** Runs after load: switch a client-side view or wait for a modal. */
+  after?: (page: Page) => Promise<void>;
 }
 
 const app = (name: string, path: AuditRoute['path']): AuditRoute => ({ name, path, auth: true, shell: true });
@@ -45,6 +49,33 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   app('discover', () => '/discover'),
   app('shows-upcoming', () => '/shows?view=upcoming'),
   app('shows-past', () => '/shows?view=past'),
+  // W5 and W6: calendar and stats are client-state views with no URL, so
+  // click the view toggle after load.
+  {
+    ...app('shows-calendar', () => '/shows?view=past'),
+    after: async (page) => {
+      await page.getByRole('button', { name: 'Calendar' }).click();
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    ...app('shows-stats', () => '/shows?view=past'),
+    after: async (page) => {
+      await page.getByRole('button', { name: 'Stats' }).click();
+      await page.waitForTimeout(300);
+    },
+  },
+  // W7: the import modal has its own query param.
+  {
+    ...app('shows-import', () => '/shows?view=past&import=gmail'),
+    after: async (page) => {
+      // BulkImportModal is a hand-rolled overlay with no dialog role yet
+      // (Task 2.3 moves it onto Modal), so wait on its consent-step text.
+      await page
+        .getByText("Review what we'll store before connecting")
+        .waitFor({ state: 'visible', timeout: 5000 });
+    },
+  },
   app('show-detail', (ids) => `/shows/${ids.showId}`),
   app('song-detail', (ids) => `/songs/${ids.songId}`),
   app('add', () => '/add'),
@@ -69,6 +100,18 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   pub('privacy', () => '/privacy'),
   pub('terms', () => '/terms'),
   pub('account-deletion', () => '/account-deletion'),
+  // W2 Get started hub: shows but no follows. Last, because the specs reseed
+  // around it (see seedVariant), which changes every seeded show id.
+  {
+    ...app('home-get-started', () => '/home'),
+    noFollows: true,
+    after: async (page) => {
+      await page
+        .locator('[data-testid="get-started-hub"], [data-testid="get-started-card"]')
+        .first()
+        .waitFor({ state: 'visible', timeout: 8000 });
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -159,6 +202,33 @@ export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; c
 export async function openRoute(page: Page, route: AuditRoute, ids: AuditIds, cookies: Cookies) {
   if (route.auth) await page.context().addCookies(cookies);
   await page.goto(route.path(ids), { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  if (route.after) {
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    await route.after(page);
+  }
+}
+
+/**
+ * Reseed the worker's user for a variant route. `noFollows: true` leaves
+ * shows but no venue follows; `false` restores the normal seed (and the long
+ * content fixtures). Either way every show id changes, so the cached ids are
+ * dropped and the next prepareAudit re-resolves them.
+ */
+export async function seedVariant(browser: Browser, noFollows: boolean) {
+  const baseURL = test.info().project.use.baseURL;
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    const idx = test.info().parallelIndex;
+    const res = await context.request.get(`/api/test/seed?worker=${idx}${noFollows ? '&noFollows=1' : ''}`);
+    expect(res.ok(), `seed variant: ${res.status()}`).toBeTruthy();
+    if (!noFollows) {
+      const page = await context.newPage();
+      await seedLongContent(page);
+    }
+  } finally {
+    await context.close();
+  }
+  cached = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,9 +246,15 @@ export async function hideDevIndicator(page: Page) {
   await page.addStyleTag({ content: HIDE_DEV_INDICATOR });
 }
 
+/**
+ * Page scroll width. globals.css sets `overflow-x: hidden` on html and body,
+ * so `documentElement.scrollWidth` is pinned to the viewport and can never
+ * report overflow; <body> is the scroll container that holds the overflowing
+ * content, so take the larger of the two.
+ */
 export async function overflowOf(page: Page) {
   return page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
+    scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
     inner: window.innerWidth,
   }));
 }
@@ -236,4 +312,27 @@ export async function auditFailures(page: Page): Promise<string[]> {
   const clipped = await zeroWidthTestIds(page);
   if (clipped.length > 0) out.push(`zero-width data-testid: ${clipped.join(', ')}`);
   return out;
+}
+
+/**
+ * Overflow under CSS zoom on <html>: scrollWidth is reported in unzoomed
+ * pixels, so scale it back by the zoom factor before comparing.
+ */
+export async function zoomOverflow(page: Page) {
+  return page.evaluate(() => {
+    const zoom = Number(document.documentElement.style.zoom) || 1;
+    // <html> scrollWidth is pinned to the viewport; <body> holds the content.
+    return { scroll: document.body.scrollWidth * zoom, inner: window.innerWidth };
+  });
+}
+
+/** Call inside a describe: reseed around a variant route (see seedVariant). */
+export function useVariantSeed(route: AuditRoute) {
+  if (!route.noFollows) return;
+  test.beforeAll(async ({ browser }) => {
+    await seedVariant(browser, true);
+  });
+  test.afterAll(async ({ browser }) => {
+    await seedVariant(browser, false);
+  });
 }
