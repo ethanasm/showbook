@@ -211,3 +211,93 @@ export function getDaysInMonth(year: number, month: number): number {
 export function getFirstDayOfWeek(year: number, month: number): number {
   return new Date(year, month, 1).getDay();
 }
+
+// ---------------------------------------------------------------------------
+// Datebook list helpers
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+
+/** Local-midnight Date for a calendar date (YYYY-MM-DD or a longer ISO string). */
+function localDay(dateStr: string): Date {
+  const d = new Date(dateStr.length > 10 ? dateStr : `${dateStr}T00:00:00`);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** Whole calendar days from `today` to `dateStr` (negative in the past). */
+export function daysUntil(dateStr: string, today: Date = new Date()): number {
+  const now = new Date(today);
+  now.setHours(0, 0, 0, 0);
+  // Round so DST 23h / 25h days still resolve to whole days.
+  return Math.round((localDay(dateStr).getTime() - now.getTime()) / DAY_MS);
+}
+
+/**
+ * "in 45 days", "tomorrow", "6 weeks ago", "4 months ago". Null when the
+ * show has no date yet.
+ */
+export function relativeWhen(
+  dateStr: string | null | undefined,
+  today: Date = new Date(),
+): string | null {
+  if (!dateStr) return null;
+  const d = daysUntil(dateStr, today);
+  if (d === 0) return "today";
+  if (d === 1) return "tomorrow";
+  if (d === -1) return "yesterday";
+  if (d > 0) {
+    if (d < 100) return `in ${d} days`;
+    if (d < 365) return `in ${plural(Math.round(d / 30), "month")}`;
+    return `in ${plural(Math.round(d / 365), "year")}`;
+  }
+  const n = -d;
+  if (n < 14) return `${n} days ago`;
+  if (n < 60) return `${plural(Math.round(n / 7), "week")} ago`;
+  if (n < 365) return `${plural(Math.round(n / 30), "month")} ago`;
+  return `${plural(Math.round(n / 365), "year")} ago`;
+}
+
+/** "Festival, 3 days to Aug 9" fragment for a multi-day show, else null. */
+export function spanLabel(
+  date: string | null | undefined,
+  endDate: string | null | undefined,
+): string | null {
+  if (!date || !endDate || endDate <= date) return null;
+  const days = Math.round((localDay(endDate).getTime() - localDay(date).getTime()) / DAY_MS) + 1;
+  const end = localDay(endDate);
+  const month = MONTH_NAMES[end.getMonth()]!.slice(0, 3);
+  return `${days} days to ${month} ${end.getDate()}`;
+}
+
+export interface MonthGroup<T> {
+  /** "2026-02", or "tbd" for shows with no date. */
+  key: string;
+  /** "February 2026", or "No date yet". */
+  label: string;
+  items: T[];
+}
+
+/**
+ * Splits an already-sorted list into runs that share a calendar month,
+ * keeping the order. Shows with no date form their own run.
+ */
+export function groupByMonth<T extends { date: string | null }>(items: T[]): MonthGroup<T>[] {
+  const groups: MonthGroup<T>[] = [];
+  for (const item of items) {
+    const m = item.date ? /^(\d{4})-(\d{2})/.exec(item.date) : null;
+    const key = m ? `${m[1]}-${m[2]}` : "tbd";
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) {
+      last.items.push(item);
+      continue;
+    }
+    const label = m ? `${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}` : "No date yet";
+    groups.push({ key, label, items: [item] });
+  }
+  return groups;
+}
