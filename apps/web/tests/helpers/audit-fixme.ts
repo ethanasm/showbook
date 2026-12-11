@@ -45,18 +45,11 @@ export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [
     why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out (right 1326 to 1348)',
     widths: [320, 390, 599, 600, 744, 820, 899, 900, 1024, 1180, 1199, 1200],
   },
-
-  // Task 2.10
-  { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide', widths: [320, 390] },
-  { route: 'signin', task: 'Task 2.10 (W23)', why: 'old sign-in hero italic em.gradient-emphasis overhangs 2px on Linux fonts (CI only)', widths: [1180, 1199, 1200], os: 'linux' },
 ];
 
 export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
   // Task 2.4
   { route: 'long-concert-detail', task: 'Task 2.4 (W8)', why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out' },
-
-  // Task 2.10
-  { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide at 390' },
 ];
 
 export const PINNED_FIXMES: FixmeEntry[] = [

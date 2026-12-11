@@ -1,4 +1,25 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { loginAsWorker } from './helpers/auth';
+import { expectNoHorizontalOverflow, oauthAuthorizeQuery } from './helpers/audit';
+
+// Task 2.10 checklist: every control on these pages is reachable at one
+// width per class the Datebook plan names for screen tasks.
+const CONTROL_WIDTHS = [390, 820, 1366] as const;
+
+async function expectInViewportReachable(page: Page, name: RegExp | string, role: 'link' | 'button') {
+  const el = page.getByRole(role, { name, exact: typeof name === 'string' }).first();
+  await el.scrollIntoViewIfNeeded();
+  await expect(el).toBeVisible();
+  const box = await el.boundingBox();
+  expect(box, `${role} ${String(name)} has a box`).not.toBeNull();
+  const vw = page.viewportSize()!.width;
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(vw + 0.5);
+  if (vw < 900) {
+    // Touch targets: 44px tall under 900.
+    expect(box!.height, `${role} ${String(name)} height`).toBeGreaterThanOrEqual(44);
+  }
+}
 
 test.describe('Sign-in page', () => {
   test('renders editorial layout and Google CTA', async ({ page }) => {
@@ -25,16 +46,40 @@ test.describe('Sign-in page', () => {
     });
   });
 
-  test('empty-state ticket cards are visible on desktop', async ({ page, viewport }) => {
-    test.skip((viewport?.width ?? 0) < 900, 'Stage hidden under 900px');
+  test('ticket stack on yellow: three tickets from 900, two below', async ({ page, viewport }) => {
     await page.goto('/signin');
+    const wide = (viewport?.width ?? 0) >= 900;
 
-    // Stacked sample show titles
-    await expect(page.getByText(/Phoebe Bridgers/)).toBeVisible();
-    await expect(page.getByText(/Hamlet/)).toBeVisible();
-    await expect(page.getByText(/John Mulaney/)).toBeVisible();
-    await expect(page.getByText(/Pitchfork Music Festival/)).toBeVisible();
+    await expect(page.getByText('Wolf Parade', { exact: true })).toBeVisible();
+    await expect(page.getByText('Hairspray', { exact: true })).toBeVisible();
+    if (wide) {
+      await expect(page.getByText('Jeff Arcuri', { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText('Jeff Arcuri', { exact: true })).toBeHidden();
+    }
+
+    // The stage is the brand yellow and decorative only.
+    const stage = page.locator('.signin__stage');
+    await expect(stage).toHaveAttribute('aria-hidden', 'true');
+    const [stageBg, accent] = await stage.evaluate((el) => [
+      getComputedStyle(el).backgroundColor,
+      getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+    ]);
+    expect(accent.toUpperCase()).toBe('#FFD166');
+    expect(stageBg).toBe('rgb(255, 209, 102)');
   });
+
+  for (const width of CONTROL_WIDTHS) {
+    test(`every sign-in control is reachable at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/signin?error=AccessDenied');
+      await expect(page.locator('.signin__error')).toBeVisible();
+      await expectInViewportReachable(page, /sign in with google/i, 'button');
+      await expectInViewportReachable(page, 'Privacy', 'link');
+      await expectInViewportReachable(page, 'Terms', 'link');
+      await expectNoHorizontalOverflow(page);
+    });
+  }
 
   test('Google logo SVG is served', async ({ page }) => {
     const res = await page.request.get('/google-g.svg');
@@ -75,4 +120,107 @@ test.describe('Sign-in page', () => {
     await page.goto('/signin?error=SomethingUnknown');
     await expect(page.locator('.signin__error')).toContainText(/something went wrong/i);
   });
+});
+
+test.describe('MCP consent page', () => {
+  // `/api/oauth/register` is rate limited per IP (10/h, in memory), so reuse
+  // the one client the responsive audit registers per Playwright run.
+  const CLIENT_NAME = 'Responsive audit client';
+
+  test('renders the real client name and every control at each width', async ({ page }) => {
+    const query = await oauthAuthorizeQuery(page);
+    await loginAsWorker(page);
+
+    for (const width of CONTROL_WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/oauth/authorize?${query}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        `Connect ${CLIENT_NAME} to Showbook?`,
+      );
+      await expect(page.getByText('localhost:9876', { exact: true })).toBeVisible();
+      await expectInViewportReachable(page, 'Deny', 'button');
+      await expectInViewportReachable(page, 'Approve', 'button');
+      await expectInViewportReachable(page, 'Showbook home', 'link');
+      await expectInViewportReachable(page, 'Privacy', 'link');
+      await expectInViewportReachable(page, 'Terms', 'link');
+
+      // The brand link moves into the card: the shell header is hidden and
+      // exactly one "Showbook home" link remains.
+      await expect(page.locator('.public-shell__header')).toBeHidden();
+      await expect(page.getByRole('link', { name: 'Showbook home' })).toHaveCount(1);
+
+      const card = await page.locator('.mcp-consent').boundingBox();
+      expect(card!.width).toBeLessThanOrEqual(width >= 600 ? 480 : width);
+      await expectNoHorizontalOverflow(page);
+    }
+  });
+
+  for (const [label, approve] of [['Approve', true], ['Deny', false]] as const) {
+    test(`${label} posts the same decision body as before`, async ({ page }) => {
+      const query = await oauthAuthorizeQuery(page);
+      await loginAsWorker(page);
+
+      let posted: { params: Record<string, string>; approve: boolean } | null = null;
+      await page.route('**/api/oauth/authorize', async (route) => {
+        posted = route.request().postDataJSON();
+        expect(route.request().method()).toBe('POST');
+        await route.fulfill({ json: { error: 'stubbed by test' } });
+      });
+
+      await page.goto(`/oauth/authorize?${query}`);
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await expect(page.locator('.mcp-consent__error')).toHaveText('stubbed by test');
+
+      expect(posted).not.toBeNull();
+      expect(posted!.approve).toBe(approve);
+      expect(posted!.params).toEqual(Object.fromEntries(new URLSearchParams(query)));
+    });
+  }
+
+  test('unknown client shows the error card', async ({ page }) => {
+    await loginAsWorker(page);
+    await page.goto('/oauth/authorize?client_id=not-a-real-client');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Can.t connect this app/);
+    await expect(page.getByText(/Unknown client/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Showbook home' })).toHaveCount(1);
+  });
+});
+
+test.describe('Public prose pages', () => {
+  const PAGES = [
+    { path: '/privacy', title: /Privacy policy/ },
+    { path: '/terms', title: /Terms of service/ },
+    { path: '/account-deletion', title: /Delete your Showbook account/ },
+  ];
+
+  for (const { path, title } of PAGES) {
+    test(`${path} is a 68ch column with its controls reachable`, async ({ page }) => {
+      for (const width of CONTROL_WIDTHS) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+        await expectInViewportReachable(page, 'Showbook home', 'link');
+        await expectInViewportReachable(page, 'Privacy', 'link');
+        await expectInViewportReachable(page, 'Terms', 'link');
+
+        const { colWidth, fontSize, maxCh } = await page.locator('.legal-doc').evaluate((el) => {
+          const cs = getComputedStyle(el);
+          const probe = document.createElement('span');
+          probe.style.cssText = 'position:absolute;visibility:hidden;width:68ch';
+          el.appendChild(probe);
+          const ch68 = probe.getBoundingClientRect().width;
+          probe.remove();
+          return { colWidth: el.getBoundingClientRect().width, fontSize: cs.fontSize, maxCh: ch68 };
+        });
+        expect(fontSize).toBe('16px');
+        // The header brand sits on the column's left edge, not centred.
+        const brandX = (await page.getByRole('link', { name: 'Showbook home' }).boundingBox())!.x;
+        const colX = (await page.locator('.legal-doc').boundingBox())!.x;
+        expect(Math.abs(brandX - colX)).toBeLessThanOrEqual(1);
+        expect(colWidth).toBeLessThanOrEqual(maxCh + 0.5);
+        if (width < 600) expect(colWidth).toBeLessThanOrEqual(width - 32 + 0.5);
+        await expectNoHorizontalOverflow(page);
+      }
+    });
+  }
 });

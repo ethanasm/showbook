@@ -246,78 +246,152 @@ a {
   font-feature-settings: "tnum";
 }
 
-/* Public shell — wraps the unauthenticated legal pages
-   (`/privacy`, `/terms`). */
+/* Public shell (Datebook) — wraps the signed-out pages: `/privacy`,
+   `/terms`, `/account-deletion` and the `/oauth/authorize` consent card.
+   Prose pages are one 68ch column on the type scale; compact keeps 16px
+   page padding. */
 .public-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
   display: flex;
   flex-direction: column;
 }
 .public-shell__header {
-  padding: 22px 24px;
-  border-bottom: 1px solid var(--rule);
+  /* Same 68ch measure as the prose column below it (16px ground) plus the
+     page padding, so the brand sits on the column's left edge. The shell is
+     a flex column: without the explicit width the header would shrink to
+     its content and centre. */
+  width: 100%;
+  max-width: calc(68ch + 32px);
+  margin: 0 auto;
+  padding: 16px;
+  font-size: var(--fs-row);
+}
+.public-shell__brand:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: var(--r-xs);
 }
 .public-shell__brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 17px;
+  font-weight: 800;
+  font-size: var(--fs-section);
+  letter-spacing: -0.03em;
   color: var(--ink);
   text-decoration: none;
 }
 .public-shell__main {
   flex: 1;
-  width: min(720px, 100%);
-  margin: 0 auto;
-  padding: 48px 24px 64px;
+  width: 100%;
+  padding: 16px 16px 56px;
+}
+@media (min-width: 600px) {
+  .public-shell__header {
+    max-width: calc(68ch + 48px);
+    padding: 24px;
+  }
+  .public-shell__main {
+    padding: 32px 24px 72px;
+  }
 }
 .legal-doc {
+  max-width: 68ch;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  font-size: 15px;
+  gap: 16px;
+  font-size: var(--fs-row);
   line-height: 1.6;
   color: var(--ink);
 }
 .legal-doc h1 {
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 36px;
-  line-height: 1.05;
+  font-weight: 800;
+  font-size: var(--fs-page);
+  line-height: 1.1;
   letter-spacing: -0.035em;
-  margin: 0;
+  margin: 0 0 8px;
+  text-wrap: balance;
 }
 .legal-doc h2 {
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 19px;
-  letter-spacing: -0.025em;
-  margin: 22px 0 -8px;
+  font-weight: 700;
+  font-size: var(--fs-section);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 24px 0 -4px;
   color: var(--ink);
 }
 .legal-doc p,
 .legal-doc li {
   color: var(--ink);
 }
-.legal-doc ul {
+.legal-doc ul,
+.legal-doc ol {
   padding-left: 22px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+.legal-doc li::marker {
+  color: var(--muted);
+}
+.legal-doc strong {
+  font-weight: 700;
+}
+.legal-doc code {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: var(--fs-body);
+  background: var(--surface2);
+  padding: 2px 8px;
+  border-radius: var(--r-xs);
+}
 .legal-doc__updated {
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
   color: var(--muted);
   font-feature-settings: "tnum";
 }
 .legal-doc a {
   color: var(--accent-strong);
+  font-weight: 600;
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.legal-doc a:hover,
+.legal-doc a:focus-visible {
+  color: var(--ink);
+}
+
+/* Public pages and sign-in: the shared footer's meta text reads at body
+   contrast, and its links are 44px tall under 900 (touch). */
+.public-shell .site-footer,
+.signin .site-footer {
+  color: var(--muted);
+}
+@media (max-width: 899px) {
+  .public-shell .site-footer,
+  .signin .site-footer {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 8px 16px;
+  }
+  .public-shell .site-footer__link,
+  .signin .site-footer__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 6px;
+  }
 }
 
 /* SiteFooter — shared chrome between the public legal pages, the
