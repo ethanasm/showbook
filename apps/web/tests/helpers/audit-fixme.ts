@@ -46,14 +46,6 @@ export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [
   { route: 'shows-stats', task: 'Task 2.3 (W6)', why: 'div[data-testid="logbook-year-filter"] (right 408) and the kind div.segmented-filter run past the viewport', widths: [320, 390] },
   { route: 'shows-import', task: 'Task 2.3 (W7)', why: 'div[data-testid="logbook-year-filter"] (right 408) and the kind div.segmented-filter run past the viewport', widths: [320, 390] },
 
-  // Task 2.4
-  {
-    route: 'long-concert-detail',
-    task: 'Task 2.4 (W8)',
-    why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out (right 1326 to 1348)',
-    widths: [320, 390, 599, 600, 744, 820, 899, 900, 1024, 1180, 1199, 1200],
-  },
-
   // Task 2.10
   { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide', widths: [320, 390] },
 ];
@@ -65,9 +57,6 @@ export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
   { route: 'shows-calendar', task: 'Task 2.3 (W5)', why: 'div[data-testid="logbook-year-filter"] runs past the viewport at 390 (right 408)' },
   { route: 'shows-stats', task: 'Task 2.3 (W6)', why: 'div[data-testid="logbook-year-filter"] runs past the viewport at 390 (right 408)' },
   { route: 'shows-import', task: 'Task 2.3 (W7)', why: 'div[data-testid="logbook-year-filter"] runs past the viewport at 390 (right 408)' },
-
-  // Task 2.4
-  { route: 'long-concert-detail', task: 'Task 2.4 (W8)', why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out' },
 
   // Task 2.9
   { route: 'shows-upcoming', task: 'Task 2.9 (W20)', why: 'div[data-testid="context-menu"] opened at 1440 keeps its spot and runs past the viewport at 820 (right 891)' },
