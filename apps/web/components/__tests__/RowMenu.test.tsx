@@ -171,6 +171,20 @@ describe('RowMenu with a mouse (hover: hover, pointer: fine)', () => {
     assert.equal(document.activeElement, getAllByRole('menuitem')[0]);
   });
 
+  it('a resize closes a right-click menu (its spot was clamped to the old viewport)', () => {
+    const { queryByRole, container } = render(
+      <RowMenu label="Phoebe" items={items([])}>
+        <div>row</div>
+      </RowMenu>,
+    );
+    fireEvent.contextMenu(container.firstElementChild!, { clientX: 40, clientY: 50 });
+    assert.ok(queryByRole('menu'));
+    act(() => {
+      window.dispatchEvent(new window.Event('resize'));
+    });
+    assert.ok(!queryByRole('menu'));
+  });
+
   it('Escape closes and an outside mousedown closes a right-click menu', () => {
     const { queryByRole, getByRole, container } = render(
       <RowMenu label="Phoebe" items={items([])}>

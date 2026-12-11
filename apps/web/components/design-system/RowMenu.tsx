@@ -115,7 +115,8 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     };
   }, [hoverCapable, popoverOpen]);
 
-  // A right-click menu is dismissed by an outside press or any scroll.
+  // A right-click menu is dismissed by an outside press, any scroll, or a
+  // resize (its fixed spot was clamped to the old viewport).
   useEffect(() => {
     if (!context) return;
     const onDown = (e: Event) => {
@@ -125,10 +126,12 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     document.addEventListener("mousedown", onDown);
     document.addEventListener("touchstart", onDown);
     document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("touchstart", onDown);
       document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
     };
   }, [context]);
 

@@ -129,6 +129,15 @@ describe('ContextMenu (Datebook)', () => {
     assert.equal(document.activeElement, getByTestId('opener'));
   });
 
+  it('closes on resize', () => {
+    let closed = 0;
+    render(<ContextMenu items={items} position={{ x: 4, y: 4 }} onClose={() => closed++} />);
+    act(() => {
+      window.dispatchEvent(new window.Event('resize'));
+    });
+    assert.equal(closed, 1);
+  });
+
   it('clamps to the viewport', () => {
     const { getByTestId } = render(
       <ContextMenu items={items} position={{ x: 99_999, y: 99_999 }} onClose={() => {}} />,

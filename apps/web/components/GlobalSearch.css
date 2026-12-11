@@ -10,7 +10,7 @@
   justify-content: center;
   align-items: flex-start;
   padding: 12vh 24px 24px;
-  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  background: var(--scrim);
 }
 
 .global-search__panel {

@@ -32,7 +32,7 @@ const EDGE = 8;
  * Right-click menu at the cursor, in the same `.dbk-pop` popover RowMenu
  * uses. Focus moves to the first item on open and back to whatever had it
  * on close; arrow keys, Home and End move between items; Escape, Tab, an
- * outside press and any scroll close it.
+ * outside press, any scroll and a resize close it.
  */
 export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -79,7 +79,11 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
     document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("touchstart", handleMouseDown);
     document.addEventListener("scroll", handleScroll, true);
+    // Its fixed spot was clamped to the old viewport: close rather than
+    // hang off the edge after a resize.
+    window.addEventListener("resize", handleScroll);
     return () => {
+      window.removeEventListener("resize", handleScroll);
       document.removeEventListener("keydown", handleKey);
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("touchstart", handleMouseDown);
