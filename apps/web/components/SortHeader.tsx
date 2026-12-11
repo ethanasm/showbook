@@ -1,12 +1,18 @@
 "use client";
 
 import { ArrowUp, ArrowDown } from "lucide-react";
+import "./design-system/states.css";
 
 export interface SortConfig<T extends string> {
   field: T;
   dir: "asc" | "desc";
 }
 
+/**
+ * A column heading that sorts its list. The active column reads in ink
+ * with an arrow; the others read in `--muted` (body contrast, not
+ * `--faint`). Screen readers hear the current direction.
+ */
 export function SortHeader<T extends string>({
   field,
   label,
@@ -22,35 +28,29 @@ export function SortHeader<T extends string>({
 }) {
   const active = sort.field === field;
   const Arrow = sort.dir === "asc" ? ArrowUp : ArrowDown;
+  const cls = [
+    "dbk-sorth",
+    active ? "dbk-sorth--active" : "",
+    align ? `dbk-sorth--${align}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <button
       type="button"
       onClick={() => onToggle(field)}
       data-testid={`sort-header-${field}`}
       data-sort-active={active ? sort.dir : undefined}
-      style={{
-        background: "none",
-        border: "none",
-        padding: 0,
-        cursor: "pointer",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 4,
-        justifyContent: align === "right" ? "flex-end" : align === "center" ? "center" : "flex-start",
-        width: "100%",
-        fontFamily: "inherit",
-        fontSize: "inherit",
-        letterSpacing: "inherit",
-        textTransform: "inherit",
-        color: active ? "var(--ink)" : "var(--faint)",
-        textAlign: align ?? "left",
-      }}
+      className={cls}
     >
       <span>{label}</span>
-      {active ? (
-        <Arrow size={10} />
-      ) : (
-        <span style={{ width: 10, height: 10, display: "inline-block" }} />
+      <span className="dbk-sorth__arrow" aria-hidden="true">
+        {active ? <Arrow size={12} strokeWidth={2.4} /> : null}
+      </span>
+      {active && (
+        <span className="sr-only">
+          {sort.dir === "asc" ? ", sorted ascending" : ", sorted descending"}
+        </span>
       )}
     </button>
   );

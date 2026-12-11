@@ -217,6 +217,10 @@
 /* ── Body: map + inspector row ──────────────────────────────────────────── */
 
 .map-body {
+  /* Keep the map's own z-indexes (legend, stats, toggle and the venue
+     inspector: 1000+) local, so the search palette, menus and tooltips
+     draw above them. */
+  isolation: isolate;
   flex: 1;
   display: flex;
   min-height: 0;

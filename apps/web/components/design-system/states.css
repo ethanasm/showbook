@@ -1,0 +1,589 @@
+/* ── Datebook search, menus, loading and error states (W19-W22) ──
+   Colours, radii and type sizes come from the tokens in app/globals.css.
+   Width classes: compact <600, medium 600-899, expanded 900-1199,
+   wide 1200+. Touch targets are 44 by 44 under 900 and on coarse
+   pointers. */
+
+/* ── Context menu (extends .dbk-pop) ── */
+.dbk-ctx {
+  z-index: 300;
+}
+.dbk-ctx__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--rule);
+}
+.dbk-ctx__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.dbk-ctx__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+.dbk-pop__item--danger .dbk-ctx__icon {
+  color: inherit;
+}
+
+/* ── Tooltip ── */
+.dbk-tip-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-xs);
+  cursor: help;
+}
+.dbk-tip-trigger:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+/* A 44 by 44 tap area around small badge triggers on touch. */
+@media (pointer: coarse) {
+  .dbk-tip-trigger::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+.dbk-tip {
+  position: fixed;
+  z-index: 320;
+  max-width: min(280px, calc(100vw - 12px));
+  padding: 8px 12px;
+  border-radius: var(--r-xs);
+  color: var(--ink);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* ── List search bar ── */
+.dbk-listsearch {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  padding: 10px var(--page-pad-x);
+  background: var(--bg);
+}
+.dbk-listsearch__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 6px 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--muted);
+  cursor: text;
+}
+.dbk-listsearch__field:focus-within {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.dbk-listsearch__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+}
+.dbk-listsearch__input::placeholder {
+  color: var(--faint);
+}
+.dbk-listsearch__clear {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.dbk-listsearch__clear:hover {
+  background: var(--surface3);
+  color: var(--ink);
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .dbk-listsearch__clear {
+    width: 44px;
+    height: 44px;
+    margin-right: -6px;
+  }
+}
+
+/* ── Pagination footer ── */
+.dbk-pager {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: auto var(--page-pad-x) 0;
+  padding: 12px 0;
+  background: var(--bg);
+  box-shadow: 0 -1px 0 var(--rule-faint);
+  font-size: var(--fs-body);
+}
+.dbk-pager__count {
+  min-width: 0;
+  color: var(--muted);
+}
+.dbk-pager__buttons {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 599px) {
+  .dbk-pager__prefix {
+    display: none;
+  }
+}
+
+/* Under 500 tall a sticky bar eats too much of the window. */
+@media (max-height: 499px) {
+  .dbk-listsearch,
+  .dbk-pager {
+    position: static;
+  }
+}
+
+/* ── Sort header ── */
+.dbk-sorth {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.dbk-sorth:hover,
+.dbk-sorth--active {
+  color: var(--ink);
+}
+.dbk-sorth--active {
+  font-weight: 700;
+}
+.dbk-sorth--right {
+  justify-content: flex-end;
+  text-align: right;
+}
+.dbk-sorth--center {
+  justify-content: center;
+  text-align: center;
+}
+.dbk-sorth:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+.dbk-sorth__arrow {
+  display: inline-flex;
+  width: 12px;
+  flex: none;
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .dbk-sorth {
+    min-height: 44px;
+  }
+}
+
+/* ── Editable name ── */
+.dbk-ename {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  min-width: 0;
+}
+.dbk-ename__text,
+.dbk-ename__input {
+  font-family: var(--font-display);
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.dbk-ename__text {
+  cursor: text;
+}
+.dbk-ename__input {
+  flex: 1 1 100%;
+  width: 100%;
+  min-height: 48px;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  outline: 0;
+  background: var(--surface2);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.dbk-ename__btn {
+  flex: none;
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .dbk-ename__btn {
+    min-height: 44px;
+  }
+}
+/* ── Skeletons ── */
+.dbk-skel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 36px var(--page-pad-x) 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.dbk-skel--map {
+  max-width: none;
+  padding: 0;
+  height: calc(100dvh - 72px);
+  position: relative;
+}
+.dbk-skel__b {
+  display: block;
+  flex: none;
+  background: var(--surface2);
+  border-radius: var(--r-sm);
+  animation: dbk-skel-pulse 1.4s ease-in-out infinite;
+}
+@keyframes dbk-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dbk-skel__b {
+    animation: none;
+  }
+}
+.dbk-skel__title {
+  height: 36px;
+  width: min(260px, 60%);
+  border-radius: var(--r-xs);
+}
+.dbk-skel__line {
+  height: 16px;
+  width: 60%;
+  border-radius: var(--r-xs);
+}
+.dbk-skel__line--short {
+  width: 35%;
+}
+.dbk-skel__head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dbk-skel__chips {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+}
+.dbk-skel__chip {
+  height: 44px;
+  width: 96px;
+  border-radius: var(--r-pill);
+}
+.dbk-skel__search {
+  height: 44px;
+  width: 100%;
+  border-radius: var(--r-pill);
+}
+.dbk-skel__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dbk-skel__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.dbk-skel__tile {
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-md);
+}
+.dbk-skel__row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.dbk-skel__ticket {
+  height: 220px;
+  border-radius: var(--r-xl);
+  background: var(--accent-faded);
+}
+.dbk-skel__card {
+  min-height: 180px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.dbk-skel__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+.dbk-skel__strip {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+}
+.dbk-skel__map {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+.dbk-skel__map-chips {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+}
+.dbk-skel__side {
+  display: none;
+}
+@media (min-width: 600px) {
+  .dbk-skel__grid--2,
+  .dbk-skel__grid--cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dbk-skel__line {
+    width: 40%;
+  }
+  .dbk-skel__line--short {
+    width: 25%;
+  }
+}
+@media (min-width: 900px) {
+  .dbk-skel--map {
+    height: calc(100dvh - 73px);
+  }
+  .dbk-skel__grid--cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dbk-skel__split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 24px;
+    align-items: start;
+  }
+  .dbk-skel__side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+@media (min-width: 1200px) {
+  .dbk-skel__split--wide-panel {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+@media (max-width: 899px) {
+  .dbk-skel--map {
+    height: calc(100dvh - 160px);
+  }
+}
+
+/* ── Navigation progress ── */
+.dbk-navprog {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 400;
+  height: 3px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.dbk-navprog--on {
+  opacity: 1;
+}
+.dbk-navprog__bar {
+  height: 100%;
+  width: 0;
+  border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  background: var(--accent);
+  transition: width 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dbk-navprog__bar {
+    transition: none;
+  }
+}
+
+/* ── Empty state ── */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 72px 24px;
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--r-xl);
+  text-align: center;
+  color: var(--ink);
+}
+.empty-state__icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.empty-state__eyebrow {
+  margin-top: 8px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+.empty-state__title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.empty-state__title .gradient-emphasis {
+  color: inherit;
+}
+.empty-state__body {
+  margin: 0;
+  max-width: 44ch;
+  font-size: var(--fs-row);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.empty-state__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.empty-state__action > * {
+  justify-content: center;
+}
+@media (max-width: 599px) {
+  .empty-state {
+    padding: 40px 16px;
+  }
+}
+/* Clear the fixed bottom bar (72 plus the home indicator) under 900. */
+@media (max-width: 899px) {
+  .empty-state {
+    margin-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ── Centred message ── */
+.dbk-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 300px;
+  padding: 24px var(--page-pad-x);
+  text-align: center;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--muted);
+}
+.dbk-msg--error {
+  color: var(--danger);
+}
+.dbk-msg__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+}
+
+/* ── Error and not-found pages ── */
+.dbk-errpage {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 36px var(--page-pad-x) 56px;
+}
+.dbk-errpage--standalone {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  max-width: 720px;
+}
+.dbk-errpage__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  text-decoration: none;
+  align-self: flex-start;
+  min-height: 44px;
+}
+.dbk-errpage__ref {
+  flex-basis: 100%;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+/* The field around these inputs draws the focus ring; drop the global
+   :focus-visible outline on the bare input so it isn't doubled. */
+.dbk-listsearch__input:focus-visible,
+.dbk-ename__input:focus-visible {
+  outline: none;
+}

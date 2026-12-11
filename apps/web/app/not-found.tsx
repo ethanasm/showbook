@@ -1,84 +1,40 @@
 import Link from "next/link";
+import { Button } from "@/components/design-system/Button";
 import { EmptyState } from "@/components/design-system/EmptyState";
+import { ShowbookMark } from "@/components/design-system/ShowbookMark";
+import { ThemeProvider } from "@/components/design-system/ThemeProvider";
+import "@/components/design-system/states.css";
 
 export default function AppNotFound() {
-  // Root not-found.tsx renders outside the (app) AppShell — apply a
-  // page-padded wrapper so EmptyState's 2-col grid has the breathing
-  // room it gets inside the app sidebar layout.
+  // Root not-found.tsx renders outside the (app) AppShell, so it brings
+  // its own theme, landmark and a way back to the app.
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "var(--bg)",
-        padding: "48px var(--page-pad-x)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <div style={{ width: "100%", maxWidth: 960 }}>
+    <ThemeProvider>
+      <main className="dbk-errpage dbk-errpage--standalone">
+        <Link href="/home" className="dbk-errpage__brand" aria-label="Showbook home">
+          <ShowbookMark size={28} />
+          showbook
+        </Link>
         <EmptyState
           kind="shows"
+          headingLevel={1}
           title="Couldn't find that page"
           body="The link you followed doesn't lead anywhere we know about. Try one of these instead."
           action={
-            <div
-              style={{
-                display: "flex",
-                gap: 10,
-                flexWrap: "wrap",
-                alignItems: "center",
-              }}
-            >
-          <Link
-            href="/home"
-            style={{
-              padding: "8px 16px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              background: "var(--ink)",
-              color: "var(--bg)",
-              border: "1px solid var(--ink)",
-              textDecoration: "none",
-            }}
-          >
-            Home
-          </Link>
-          <Link
-            href="/shows?view=upcoming"
-            style={{
-              padding: "8px 16px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              background: "transparent",
-              color: "var(--ink)",
-              border: "1px solid var(--rule-strong)",
-              textDecoration: "none",
-            }}
-          >
-            Upcoming shows
-          </Link>
-          <Link
-            href="/shows?view=past"
-            style={{
-              padding: "8px 16px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              background: "transparent",
-              color: "var(--ink)",
-              border: "1px solid var(--rule-strong)",
-              textDecoration: "none",
-            }}
-          >
-            Past shows
-          </Link>
-            </div>
+            <>
+              <Button variant="ink" href="/home">
+                Home
+              </Button>
+              <Button variant="soft" href="/shows?view=upcoming">
+                Upcoming shows
+              </Button>
+              <Button variant="soft" href="/shows?view=past">
+                Past shows
+              </Button>
+            </>
           }
         />
-      </div>
-    </main>
+      </main>
+    </ThemeProvider>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import "./datebook.css";
+import "./states.css";
 
 type Placement = "top" | "bottom";
 
@@ -178,7 +180,7 @@ export function Tooltip({
             onTriggerClick();
           }
         }}
-        style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+        className="dbk-tip-trigger"
       >
         {children}
       </span>
@@ -187,27 +189,8 @@ export function Tooltip({
             <div
               ref={tooltipRef}
               role="tooltip"
-              style={{
-                position: "fixed",
-                top: position.y,
-                left: position.x,
-                background: "var(--float)",
-                boxShadow: "var(--shadow-float), 0 0 0 1px var(--rule)",
-                borderRadius: "var(--r-xs)",
-                color: "var(--ink)",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: "var(--fs-meta)",
-                padding: "6px 10px",
-                // Wrap long labels (e.g. badge tooltips on narrow mobile
-                // viewports) instead of clipping off-screen. The
-                // viewport-margin clamp on `x` still keeps the box
-                // inside the visible area.
-                maxWidth: `min(280px, calc(100vw - ${VIEWPORT_MARGIN * 2}px))`,
-                whiteSpace: "normal",
-                wordBreak: "break-word",
-                pointerEvents: "none",
-                zIndex: 50,
-              }}
+              className="dbk-tip dbk-float"
+              style={{ top: position.y, left: position.x }}
             >
               {label}
             </div>,

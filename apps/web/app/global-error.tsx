@@ -1,5 +1,16 @@
 "use client";
 
+import { Button } from "@/components/design-system/Button";
+import { EmptyState } from "@/components/design-system/EmptyState";
+import { ThemeProvider } from "@/components/design-system/ThemeProvider";
+import "./globals.css";
+import "@/components/design-system/states.css";
+
+/**
+ * Replaces the root layout when it throws, so it carries its own <html>,
+ * stylesheet and theme. Uses the system font because the Figtree loader
+ * lives in the layout that just failed.
+ */
 export default function GlobalError({
   error,
   reset,
@@ -9,77 +20,28 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en">
-      <body
-        style={{
-          margin: 0,
-          background: "#0C0C0C",
-          color: "#F5F5F3",
-          fontFamily: "system-ui, -apple-system, sans-serif",
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 24,
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 480,
-            border: "1px solid rgba(245,245,243,.22)",
-            background: "#141414",
-            padding: "28px 32px",
-          }}
-        >
-          <div
-            style={{
-              fontSize: 11.5,
-              color: "rgba(245,245,243,.55)",
-              marginBottom: 14,
-            }}
-          >
-            Showbook
-          </div>
-          <h1 style={{ fontSize: 22, margin: "0 0 10px", fontWeight: 600 }}>
-            Something broke badly.
-          </h1>
-          <p
-            style={{
-              margin: "0 0 22px",
-              color: "rgba(245,245,243,.65)",
-              lineHeight: 1.5,
-              fontSize: 14,
-            }}
-          >
-            The app couldn&apos;t recover on its own. Try reloading. If the page
-            still doesn&apos;t come back, sign out and back in.
-          </p>
-          <button
-            type="button"
-            onClick={() => reset()}
-            style={{
-              padding: "9px 18px",
-              fontSize: 12.5,
-              fontWeight: 500,
-              background: "#F5F5F3",
-              color: "#0C0C0C",
-              border: "1px solid #F5F5F3",
-              cursor: "pointer",
-            }}
-          >
-            Reload
-          </button>
-          {error.digest ? (
-            <div
-              style={{
-                marginTop: 18,
-                fontSize: 11.5,
-                color: "rgba(245,245,243,.32)",
-              }}
-            >
-              ref: {error.digest}
-            </div>
-          ) : null}
-        </div>
+      <body style={{ margin: 0, background: "var(--bg)", color: "var(--ink)" }}>
+        <ThemeProvider>
+          <main className="dbk-errpage dbk-errpage--standalone">
+            <div className="dbk-errpage__brand">showbook</div>
+            <EmptyState
+              kind="error"
+              headingLevel={1}
+              title="Something broke badly."
+              body="The app couldn't recover on its own. Try reloading. If the page still doesn't come back, sign out and back in."
+              action={
+                <>
+                  <Button variant="ink" onClick={() => reset()}>
+                    Reload
+                  </Button>
+                  {error.digest ? (
+                    <span className="dbk-errpage__ref">ref: {error.digest}</span>
+                  ) : null}
+                </>
+              }
+            />
+          </main>
+        </ThemeProvider>
       </body>
     </html>
   );

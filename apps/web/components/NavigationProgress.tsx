@@ -2,6 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import "./design-system/states.css";
 
 const TRICKLE_INTERVAL_MS = 200;
 const COMPLETE_DURATION_MS = 220;
@@ -129,28 +130,11 @@ export function NavigationProgress() {
 
   return (
     <div
-      aria-hidden
-      style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 2,
-        zIndex: 9999,
-        pointerEvents: "none",
-        opacity: visible ? 1 : 0,
-        transition: "opacity 200ms ease",
-      }}
+      aria-hidden="true"
+      className={`dbk-navprog${visible ? " dbk-navprog--on" : ""}`}
+      data-testid="navigation-progress"
     >
-      <div
-        style={{
-          height: "100%",
-          width: `${progress}%`,
-          background: "var(--accent, #FFD166)",
-          boxShadow: "0 0 8px var(--accent, #FFD166), 0 0 4px var(--accent, #FFD166)",
-          transition: "width 200ms ease-out",
-        }}
-      />
+      <div className="dbk-navprog__bar" style={{ width: `${progress}%` }} />
     </div>
   );
 }

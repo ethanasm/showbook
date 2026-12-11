@@ -27,7 +27,6 @@ export const AUDIT_FIXMES: FixmeEntry[] = [
   { route: 'artist-detail', task: 'Task 2.7 (W16)', why: NO_H1 },
   { route: 'admin', task: 'Task 2.8 (W18)', why: NO_H1 },
   { route: 'admin-eval', task: 'Task 2.8 (W18)', why: NO_H1 },
-  { route: 'not-found', task: 'Task 2.9 (W22)', why: NO_H1 },
 ];
 export const SWEEP_FIXMES: FixmeEntry[] = [];
 export const STICKY_FIXMES: FixmeEntry[] = [];
@@ -71,10 +70,6 @@ export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
 
   // Task 2.4
   { route: 'long-concert-detail', task: 'Task 2.4 (W8)', why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out' },
-
-  // Task 2.9
-  { route: 'shows-upcoming', task: 'Task 2.9 (W20)', why: 'div[data-testid="context-menu"] opened at 1440 keeps its spot and runs past the viewport at 820 (right 891)' },
-  { route: 'shows-past', task: 'Task 2.9 (W20)', why: 'div[data-testid="context-menu"] opened at 1440 keeps its spot and runs past the viewport at 820 (right 891)' },
 
   // Task 2.10
   { route: 'signin', task: 'Task 2.10 (W23)', why: 'section.signin__panel is 435 wide at 390' },
