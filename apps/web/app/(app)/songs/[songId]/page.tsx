@@ -5,9 +5,15 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { CenteredMessage, QueryBoundary } from "@/components/design-system";
+import {
+  Button,
+  CenteredMessage,
+  QueryBoundary,
+} from "@/components/design-system";
 import { SpotifyMark } from "@/components/BrandIcons";
 import { formatDateLong, formatDateMedium } from "@showbook/shared";
+import "@/components/show-tabs/show-tabs.css";
+import "./song-detail.css";
 
 export default function SongDetailPage() {
   const params = useParams<{ songId: string }>();
@@ -42,20 +48,9 @@ export default function SongDetailPage() {
       errorFallback={() => (
         <CenteredMessage tone="error">
           Couldn&apos;t load this song.{" "}
-          <button
-            type="button"
-            onClick={() => router.back()}
-            style={{
-              background: "none",
-              border: "none",
-              color: "var(--accent-strong)",
-              cursor: "pointer",
-              fontFamily: "inherit",
-              fontSize: "inherit",
-            }}
-          >
-            go back →
-          </button>
+          <Button variant="soft" onClick={() => router.back()}>
+            Go back
+          </Button>
         </CenteredMessage>
       )}
     >
@@ -63,213 +58,117 @@ export default function SongDetailPage() {
         const { song, timesHeard, firstHeard, lastHeard, timeline, rarity } = data;
         const sparklinePoints = computeSparklinePoints(timeline);
         return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      {/* Breadcrumb */}
-      <div
-        style={{
-          padding: "14px var(--page-pad-x)",
-          borderBottom: "1px solid var(--rule)",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--muted)",
-        }}
-      >
-        <Link
-          href={`/artists/${song.performerId}`}
-          style={{ color: "var(--muted)", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}
-        >
-          <ChevronLeft size={12} /> {song.performerName}
-        </Link>
-      </div>
+          <div className="sd-page song-page">
+            <Link href={`/artists/${song.performerId}`} className="sd-back">
+              <ChevronLeft size={18} aria-hidden="true" />
+              {song.performerName}
+            </Link>
 
-      {/* Hero */}
-      <div style={{ padding: "26px var(--page-pad-x) 22px", borderBottom: "1px solid var(--rule)" }}>
-        <div className="eyebrow">Song you&apos;ve heard live</div>
-        <h1
-          className="display-title"
-          style={{
-            margin: 0,
-            marginTop: 6,
-            fontSize: 38,
-            fontWeight: 600,
-            letterSpacing: "-0.02em",
-            lineHeight: 1.05,
-            color: "var(--ink)",
-          }}
-        >
-          &ldquo;{song.title}&rdquo;
-        </h1>
-        <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <Link
-            href={`/artists/${song.performerId}`}
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 16,
-              fontWeight: 500,
-              color: "var(--muted)",
-              textDecoration: "none",
-            }}
-          >
-            {song.performerName}
-          </Link>
-          {song.spotifyTrackId && song.spotifyTrackId !== "__none__" && (
-            <a
-              href={`https://open.spotify.com/track/${song.spotifyTrackId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="song-spotify-link"
-              style={{
-                padding: "5px 10px",
-                border: "1px solid var(--rule-strong)",
-                color: "var(--ink)",
-                textDecoration: "none",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <SpotifyMark size={12} /> Open in Spotify
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* Stats strip */}
-      <div
-        style={{
-          padding: "16px var(--page-pad-x)",
-          background: "var(--surface)",
-          borderBottom: "1px solid var(--rule)",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-          columnGap: 28,
-          rowGap: 12,
-        }}
-      >
-        <Stat label="Heard live" value={`${timesHeard} time${timesHeard === 1 ? "" : "s"}`} />
-        {firstHeard && (
-          <Stat
-            label="First"
-            value={formatDateLong(firstHeard.date)}
-            sub={firstHeard.venueName}
-            href={firstHeard.showId ? `/shows/${firstHeard.showId}` : undefined}
-          />
-        )}
-        {lastHeard && lastHeard.date !== firstHeard?.date && (
-          <Stat
-            label="Most recent"
-            value={formatDateLong(lastHeard.date)}
-            sub={lastHeard.venueName}
-            href={lastHeard.showId ? `/shows/${lastHeard.showId}` : undefined}
-          />
-        )}
-        {rarity && (
-          <Stat
-            label="In recent setlists"
-            value={`${rarity.fractionPct}%`}
-            sub={`${rarity.corpusHits} of ${rarity.corpusTotal} on this tour`}
-          />
-        )}
-      </div>
-
-      {/* Body */}
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: "auto",
-          background: "var(--bg)",
-          padding: "26px var(--page-pad-x) 48px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 32,
-        }}
-      >
-        {timeline.length >= 2 && sparklinePoints && (
-          <section>
-            <SectionLabel>Where it tends to land in the set</SectionLabel>
-            <Sparkline points={sparklinePoints} />
-          </section>
-        )}
-
-        <section>
-          <SectionLabel>
-            Your shows where it played &middot; {timeline.length}
-          </SectionLabel>
-          <div
-            style={{ background: "var(--surface)" }}
-            data-testid="song-show-list"
-          >
-            {timeline.map((row, idx) => (
-              <Link
-                key={`${row.showId ?? idx}-${row.date}`}
-                href={row.showId ? `/shows/${row.showId}` : "#"}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "112px 1fr 80px",
-                  columnGap: 18,
-                  padding: "14px 20px",
-                  borderBottom: "1px solid var(--rule)",
-                  alignItems: "baseline",
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
-                    color: "var(--muted)",
-                  }}
+            <header className="song-hero">
+              <div className="song-hero__kicker">Song you&apos;ve heard live</div>
+              <h1 className="display-title song-hero__title">
+                &ldquo;{song.title}&rdquo;
+              </h1>
+              <div className="song-hero__meta">
+                <Link
+                  href={`/artists/${song.performerId}`}
+                  className="song-hero__artist"
                 >
-                  {formatDateMedium(row.date)}
-                </div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 14,
-                    fontWeight: 500,
-                    color: "var(--ink)",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {row.venueName}
-                  {row.venueCity && (
-                    <span
-                      style={{
-                        fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: 11.5,
-                        color: "var(--muted)",
-                        marginLeft: 8,
-                      }}
+                  {song.performerName}
+                </Link>
+                {song.spotifyTrackId && song.spotifyTrackId !== "__none__" && (
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    href={`https://open.spotify.com/track/${song.spotifyTrackId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="song-spotify-link"
+                    icon={<SpotifyMark size={16} />}
+                  >
+                    Open in Spotify
+                  </Button>
+                )}
+              </div>
+            </header>
+
+            <div className="show-stat-row" data-testid="song-stat-row">
+              <Stat
+                label="Heard live"
+                value={`${timesHeard} time${timesHeard === 1 ? "" : "s"}`}
+              />
+              {firstHeard && (
+                <Stat
+                  label="First"
+                  value={formatDateLong(firstHeard.date)}
+                  sub={firstHeard.venueName}
+                  href={firstHeard.showId ? `/shows/${firstHeard.showId}` : undefined}
+                />
+              )}
+              {lastHeard && lastHeard.date !== firstHeard?.date && (
+                <Stat
+                  label="Most recent"
+                  value={formatDateLong(lastHeard.date)}
+                  sub={lastHeard.venueName}
+                  href={lastHeard.showId ? `/shows/${lastHeard.showId}` : undefined}
+                />
+              )}
+              {rarity && (
+                <Stat
+                  label="In recent setlists"
+                  value={`${rarity.fractionPct}%`}
+                  sub={`${rarity.corpusHits} of ${rarity.corpusTotal} on this tour`}
+                />
+              )}
+            </div>
+
+            <div className={sparklinePoints ? "sd-cols song-cols" : "sd-stack"}>
+              <section className="show-section">
+                <header className="show-section__header">
+                  <h2 className="show-section__title">
+                    Your shows where it played
+                    <span className="sr-only">, </span>
+                    <span className="show-section__count">{timeline.length}</span>
+                  </h2>
+                </header>
+                <div className="song-list" data-testid="song-show-list">
+                  {timeline.map((row, idx) => (
+                    <Link
+                      key={`${row.showId ?? idx}-${row.date}`}
+                      href={row.showId ? `/shows/${row.showId}` : "#"}
+                      className="song-list__row"
                     >
-                      &middot; {row.venueCity}
-                    </span>
-                  )}
+                      <span className="song-list__date">
+                        {formatDateMedium(row.date)}
+                      </span>
+                      <span className="song-list__venue">
+                        {row.venueName}
+                        {row.venueCity && (
+                          <span className="song-list__city">{row.venueCity}</span>
+                        )}
+                      </span>
+                      <span
+                        className={`song-list__pos${row.isEncore ? " song-list__pos--encore" : ""}`}
+                      >
+                        {row.isEncore ? "Encore" : `Pos ${row.songIndex + 1}`}
+                      </span>
+                    </Link>
+                  ))}
                 </div>
-                <div
-                  style={{
-                    textAlign: "right",
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
-                    color: row.isEncore ? "var(--accent-strong)" : "var(--faint)",
-                  }}
-                >
-                  {row.isEncore ? "Encore" : `Pos ${row.songIndex + 1}`}
-                </div>
-              </Link>
-            ))}
+              </section>
+
+              {timeline.length >= 2 && sparklinePoints && (
+                <section className="show-section">
+                  <header className="show-section__header">
+                    <h2 className="show-section__title">
+                      Where it tends to land in the set
+                    </h2>
+                  </header>
+                  <Sparkline points={sparklinePoints} />
+                </section>
+              )}
+            </div>
           </div>
-        </section>
-      </div>
-    </div>
         );
       }}
     </QueryBoundary>
@@ -287,67 +186,13 @@ function Stat({
   sub?: string | null;
   href?: string;
 }) {
-  const body = (
-    <>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--faint)",
-          marginBottom: 6,
-        }}
-      >
-        {label}
-      </div>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 14,
-          fontWeight: 500,
-          color: "var(--ink)",
-          letterSpacing: -0.2,
-        }}
-      >
-        {value}
-      </div>
-      {sub && (
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--muted)",
-            marginTop: 4,
-          }}
-        >
-          {sub}
-        </div>
-      )}
-    </>
-  );
-  if (href) {
-    return (
-      <Link
-        href={href}
-        style={{ textDecoration: "none", color: "inherit", display: "block" }}
-      >
-        {body}
-      </Link>
-    );
-  }
-  return <div>{body}</div>;
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 11.5,
-        color: "var(--muted)",
-        marginBottom: 10,
-      }}
-    >
-      {children}
+    <div className="show-stat-cell">
+      <div className="show-stat-cell__label">{label}</div>
+      <div className="show-stat-cell__value">
+        {href ? <Link href={href}>{value}</Link> : value}
+      </div>
+      {sub && <div className="show-stat-cell__sub">{sub}</div>}
     </div>
   );
 }
@@ -400,14 +245,7 @@ function Sparkline({
     })
     .join(" ");
   return (
-    <div
-      data-testid="song-position-sparkline"
-      style={{
-        background: "var(--surface)",
-        padding: "14px 20px",
-        border: "1px solid var(--rule)",
-      }}
-    >
+    <div data-testid="song-position-sparkline" className="song-spark">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         width="100%"
@@ -431,16 +269,7 @@ function Sparkline({
           );
         })}
       </svg>
-      <div
-        style={{
-          marginTop: 6,
-          display: "flex",
-          justifyContent: "space-between",
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--faint)",
-        }}
-      >
+      <div className="song-spark__axis">
         <span>Earliest play</span>
         <span>Most recent</span>
       </div>

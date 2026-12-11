@@ -1,15 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import {
-  Ticket,
-  CalendarPlus,
-  Trash2,
-  MoreHorizontal,
-  XOctagon,
-  Ban,
-} from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
+import { Button, Modal } from "@/components/design-system";
+import { useWidthClass } from "@/lib/useWidthClass";
 import { SectionFrame } from "./SectionFrame";
 import { StatRow, type StatCell } from "./StatRow";
 import "./show-tabs.css";
@@ -22,10 +17,14 @@ export interface OverviewLineupEntry {
   sortOrder: number;
 }
 
+type ToneKind = "concert" | "theatre" | "comedy" | "festival" | "film" | "unknown";
+
 interface OverviewTabProps {
   showId: string;
   isPast: boolean;
   state: "past" | "ticketed" | "watching";
+  /** Show kind; tints the lineup avatars. */
+  kind?: ToneKind;
   cells: StatCell[];
   lineup: OverviewLineupEntry[];
   onMarkAttended?: () => void;
@@ -42,23 +41,36 @@ interface OverviewTabProps {
    */
   lineupLabel?: string;
   /**
-   * Placeholders to drop in the music-layer slot (pre-show: vibe
-   * radar + fan loyalty empty states). Pass nothing to hide the
-   * music-layer block entirely.
+   * Content for the music-layer card (the fan-loyalty ring on past
+   * shows). Pass nothing to hide the card.
    */
-  musicLayerPlaceholder?: React.ReactNode;
+  musicLayerPlaceholder?: ReactNode;
+}
+
+function initials(name: string): string {
+  const words = name
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const first = words[0]?.[0] ?? "";
+  const second = words.length > 1 ? (words[1]?.[0] ?? "") : (words[0]?.[1] ?? "");
+  return `${first}${second}`.toUpperCase() || "?";
+}
+
+function roleLabel(role: string): string {
+  return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
 /**
- * Overview tab — the canonical "what is this show" landing surface.
- * Shows the stat row, music-layer placeholder block (when supplied),
- * lineup, and actions. Past shows get the "went" badge in the title
- * block (handled by the parent's `ShowTitleBlock`); this component
- * only handles the tab body.
+ * Overview tab: stat cards, the music-layer card (when supplied), the
+ * lineup and the show actions. Actions sit in a side card from 900 up and
+ * in a full-width card from 600 to 899; under 600 they move to a bottom
+ * bar, with the secondary ones behind a "Show actions" sheet.
  */
 export function OverviewTab({
   isPast,
   state,
+  kind = "unknown",
   cells,
   lineup,
   onMarkAttended,
@@ -70,183 +82,172 @@ export function OverviewTab({
   lineupLabel = "Lineup",
   musicLayerPlaceholder,
 }: OverviewTabProps) {
-  const showActions: { label: string; icon: React.ReactNode; onClick?: () => void; href?: string; danger?: boolean; primary?: boolean; active?: boolean; testId?: string }[] = [];
-  if (state === "ticketed" && onMarkAttended) {
-    showActions.push({
-      label: "Mark as attended",
-      icon: <Ticket size={13} />,
-      onClick: onMarkAttended,
-      primary: true,
-    });
+  const compact = useWidthClass() === "compact";
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const canMarkAttended = state === "ticketed" && Boolean(onMarkAttended);
+  const soldOut = ticketStatus === "sold_out";
+  const cancelled = ticketStatus === "cancelled";
+
+  /** Sold out, cancelled and Delete: the text actions under the buttons. */
+  function secondaryActions(after?: () => void) {
+    const run = (fn: () => void) => () => {
+      after?.();
+      fn();
+    };
+    return (
+      <>
+        {onToggleTicketStatus && (
+          <>
+            <button
+              type="button"
+              className="sd-textaction"
+              onClick={run(() => onToggleTicketStatus("sold_out"))}
+              data-testid="action-mark-sold-out"
+            >
+              {soldOut ? "Clear sold out" : "Mark sold out"}
+            </button>
+            <button
+              type="button"
+              className="sd-textaction"
+              onClick={run(() => onToggleTicketStatus("cancelled"))}
+              data-testid="action-mark-cancelled"
+            >
+              {cancelled ? "Clear cancelled" : "Mark cancelled"}
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="sd-textaction sd-textaction--danger"
+          onClick={run(onDelete)}
+          data-testid="action-delete-show"
+        >
+          Delete
+        </button>
+      </>
+    );
   }
-  showActions.push({
-    label: "Edit show",
-    icon: <MoreHorizontal size={13} />,
-    onClick: onEdit,
-    // Legacy test contract — the e2e `show-detail.spec.ts` clicks this
-    // testid; keep the name stable across the layout swap.
-    testId: "action-edit-show",
-  });
-  if (onToggleTicketStatus) {
-    const soldOut = ticketStatus === "sold_out";
-    const cancelled = ticketStatus === "cancelled";
-    showActions.push({
-      label: soldOut ? "Clear sold out" : "Mark sold out",
-      icon: <XOctagon size={13} />,
-      onClick: () => onToggleTicketStatus("sold_out"),
-      active: soldOut,
-      testId: "action-mark-sold-out",
-    });
-    showActions.push({
-      label: cancelled ? "Clear cancelled" : "Mark cancelled",
-      icon: <Ban size={13} />,
-      onClick: () => onToggleTicketStatus("cancelled"),
-      active: cancelled,
-      testId: "action-mark-cancelled",
-    });
-  }
-  showActions.push({
-    label: "Add to calendar",
-    icon: <CalendarPlus size={13} />,
-    href: onAddToCalendarHref,
-    testId: "add-to-calendar",
-  });
-  showActions.push({
-    label: "Delete",
-    icon: <Trash2 size={13} />,
-    onClick: onDelete,
-    danger: true,
-  });
 
   return (
-    <div>
+    <div className="sd-stack">
       <StatRow cells={cells} />
 
-      {musicLayerPlaceholder && (
-        <SectionFrame title={isPast ? "Show shape" : "Music layer"}>
-          {musicLayerPlaceholder}
-        </SectionFrame>
+      <div className="sd-cols">
+        <div className="sd-stack">
+          {musicLayerPlaceholder && (
+            <SectionFrame title={isPast ? "Show shape" : "Music layer"}>
+              {musicLayerPlaceholder}
+            </SectionFrame>
+          )}
+
+          <SectionFrame title={lineupLabel} count={lineup.length}>
+            {lineup.length === 0 ? (
+              <p className="sd-empty-line">No performers listed yet.</p>
+            ) : (
+              <div className="sd-lineup">
+                {lineup.map((entry) => (
+                  <Link
+                    key={entry.performerId}
+                    href={`/artists/${entry.performerId}`}
+                    className="sd-lineup__row"
+                  >
+                    <span
+                      className={`sd-avatar dbk-tone--${kind}`}
+                      aria-hidden="true"
+                    >
+                      {initials(entry.name)}
+                    </span>
+                    <span className="sd-lineup__text">
+                      <span className="sd-lineup__name">{entry.name}</span>
+                      <span className="sd-lineup__role">
+                        {roleLabel(entry.role)}
+                        {entry.characterName
+                          ? `, as ${entry.characterName}`
+                          : ""}
+                      </span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </SectionFrame>
+        </div>
+
+        {!compact && (
+          <SectionFrame title="Actions">
+            <div className="sd-actions">
+              {canMarkAttended && (
+                <Button variant="ink" onClick={onMarkAttended}>
+                  Mark as attended
+                </Button>
+              )}
+              <Button
+                variant="soft"
+                onClick={onEdit}
+                // Legacy test contract (show-detail.spec.ts).
+                data-testid="action-edit-show"
+              >
+                Edit show
+              </Button>
+              <a
+                href={onAddToCalendarHref}
+                className="dbk-btn dbk-btn--soft dbk-btn--md"
+                data-testid="add-to-calendar"
+              >
+                Add to calendar
+              </a>
+              <div className="sd-actions__more">{secondaryActions()}</div>
+            </div>
+          </SectionFrame>
+        )}
+      </div>
+
+      {compact && (
+        <div
+          className="sd-actionbar"
+          role="group"
+          aria-label="Show actions"
+          data-testid="show-action-bar"
+        >
+          {canMarkAttended && (
+            <Button variant="ink" onClick={onMarkAttended}>
+              Mark attended
+            </Button>
+          )}
+          <Button
+            variant="soft"
+            onClick={onEdit}
+            data-testid="action-edit-show"
+          >
+            Edit show
+          </Button>
+          <Button
+            variant="soft"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+            icon={<MoreHorizontal aria-hidden="true" />}
+            data-testid="show-actions-more"
+          >
+            More
+          </Button>
+        </div>
       )}
 
-      <SectionFrame title={lineupLabel} count={lineup.length}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {lineup.map((entry) => (
-            <Link
-              key={entry.performerId}
-              href={`/artists/${entry.performerId}`}
-              style={{
-                display: "block",
-                padding: "16px 18px",
-                background: "var(--surface)",
-                borderLeft: "2px solid var(--ink)",
-                color: "inherit",
-                textDecoration: "none",
-              }}
+      {sheetOpen && (
+        <Modal title="Show actions" onClose={() => setSheetOpen(false)}>
+          <div className="sd-actions-sheet">
+            <a
+              href={onAddToCalendarHref}
+              className="sd-textaction"
+              onClick={() => setSheetOpen(false)}
+              data-testid="add-to-calendar"
             >
-              <div
-                style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
-                  color: "var(--muted)",
-                }}
-              >
-                {entry.role.charAt(0).toUpperCase() + entry.role.slice(1)}
-              </div>
-              <div
-                style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 17,
-                  fontWeight: 600,
-                  color: "var(--ink)",
-                  letterSpacing: -0.4,
-                }}
-              >
-                {entry.name}
-              </div>
-              {entry.characterName && (
-                <div
-                  style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
-                    color: "var(--muted)",
-                    marginTop: 4,
-                  }}
-                >
-                  as {entry.characterName}
-                </div>
-              )}
-            </Link>
-          ))}
-          {lineup.length === 0 && (
-            <div
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: "var(--muted)",
-              }}
-            >
-              No performers listed yet.
-            </div>
-          )}
-        </div>
-      </SectionFrame>
-
-      <SectionFrame title="Actions">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {showActions.map((action) => {
-            const style: React.CSSProperties = {
-              padding: "10px 14px",
-              background: action.primary
-                ? "var(--ink)"
-                : action.active
-                  ? "var(--surface)"
-                  : "transparent",
-              border: action.primary
-                ? "none"
-                : `1px solid ${action.danger ? "rgba(230,57,70,0.25)" : action.active ? "var(--ink)" : "var(--rule-strong)"}`,
-              color: action.primary
-                ? "var(--bg)"
-                : action.danger
-                  ? "#E63946"
-                  : "var(--ink)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 13,
-              fontWeight: action.primary ? 600 : 500,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 7,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-              textDecoration: "none",
-            };
-            if (action.href) {
-              return (
-                <a
-                  key={action.label}
-                  href={action.href}
-                  style={style}
-                  data-testid={action.testId}
-                >
-                  {action.icon} {action.label}
-                </a>
-              );
-            }
-            return (
-              <button
-                key={action.label}
-                type="button"
-                style={style}
-                onClick={action.onClick}
-                data-testid={action.testId}
-              >
-                {action.icon} {action.label}
-              </button>
-            );
-          })}
-        </div>
-      </SectionFrame>
+              Add to calendar
+            </a>
+            {secondaryActions(() => setSheetOpen(false))}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
-
-OverviewTab.useRouter = useRouter;

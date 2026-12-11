@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Tag, Trash2, Upload, Video, X, ImagePlus } from "lucide-react";
+import { Tag, Upload, Video, X, ImagePlus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { uploadPhotoForShow, uploadVideoForShow } from "./uploadHelpers";
 import "./media.css";
@@ -9,10 +9,9 @@ import "./media.css";
 // Inline structural styles. media.css used to be the only source of these
 // rules; when its chunk failed to apply (FOUC, bad cache, partial CSS
 // load, etc.) the section dropped to unstyled HTML — file inputs visible,
-// no card backgrounds, no typographic hierarchy. The page renders the
-// rest of the show detail with inline styles, so this aligns the media
-// section with the same pattern. media.css is still imported for hover
-// states and the narrow-viewport (<=760px) responsive breakpoint.
+// no card backgrounds, no typographic hierarchy. So the structure stays
+// inline, in Datebook tokens; media.css adds hover, focus and the
+// width-class rules.
 const S: Record<string, CSSProperties> = {
   section: {
     display: "flex",
@@ -21,44 +20,46 @@ const S: Record<string, CSSProperties> = {
   },
   sectionHeader: {
     display: "flex",
-    alignItems: "flex-end",
+    flexWrap: "wrap",
+    alignItems: "baseline",
     justifyContent: "space-between",
-    gap: 18,
+    gap: "4px 18px",
   },
   eyebrow: {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
+    margin: 0,
+    fontSize: "var(--fs-section)",
+    fontWeight: 800,
+    letterSpacing: "-0.02em",
     color: "var(--ink)",
+  },
+  count: {
+    marginLeft: 8,
     fontWeight: 500,
+    color: "var(--muted)",
   },
   note: {
-    marginTop: 4,
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
-    color: "var(--faint)",
+    fontSize: "var(--fs-body)",
+    color: "var(--muted)",
   },
   uploader: {
     display: "grid",
     gridTemplateColumns: "minmax(0, 1fr) auto",
     gap: 18,
     alignItems: "center",
-    padding: 16,
+    padding: 22,
     background: "var(--surface)",
-    border: "1px solid var(--rule)",
+    borderRadius: "var(--r-lg)",
   },
   uploaderTitle: {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 15,
-    fontWeight: 600,
+    fontSize: "var(--fs-row)",
+    fontWeight: 800,
     color: "var(--ink)",
-    letterSpacing: "-0.2px",
   },
   uploaderMeta: {
     marginTop: 4,
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
+    fontSize: "var(--fs-body)",
     color: "var(--muted)",
-    lineHeight: 1.45,
+    lineHeight: 1.5,
   },
   uploaderActions: {
     display: "flex",
@@ -70,21 +71,21 @@ const S: Record<string, CSSProperties> = {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
-    minHeight: 34,
-    padding: "8px 12px",
-    border: "1px solid var(--rule-strong)",
-    background: "transparent",
+    gap: 8,
+    minHeight: 44,
+    padding: "0 20px",
+    border: 0,
+    borderRadius: "var(--r-pill)",
+    background: "var(--bg)",
     color: "var(--ink)",
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 12.5,
-    fontWeight: 500,
+    font: "inherit",
+    fontSize: "var(--fs-body)",
+    fontWeight: 700,
     cursor: "pointer",
   },
   buttonPrimary: {
     background: "var(--ink)",
     color: "var(--bg)",
-    borderColor: "var(--ink)",
   },
   buttonDisabled: {
     cursor: "default",
@@ -95,36 +96,37 @@ const S: Record<string, CSSProperties> = {
     gridTemplateColumns: "minmax(0, 1fr) auto",
     gap: 12,
     alignItems: "center",
-    padding: "10px 12px",
-    background: "color-mix(in srgb, var(--surface) 82%, var(--bg))",
-    border: "1px solid var(--rule)",
+    padding: "12px 16px",
+    background: "var(--surface)",
+    borderRadius: "var(--r-md)",
   },
   quotaTrack: {
-    height: 4,
-    background: "var(--rule)",
+    height: 8,
+    borderRadius: "var(--r-pill)",
+    background: "var(--surface3)",
     overflow: "hidden",
   },
   quotaBar: {
     height: "100%",
+    borderRadius: "var(--r-pill)",
     background: "var(--ink)",
   },
   quotaCopy: {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
+    fontSize: "var(--fs-meta)",
     color: "var(--muted)",
     whiteSpace: "nowrap",
+    fontFeatureSettings: '"tnum"',
   },
   status: {
-    padding: "10px 12px",
+    padding: "12px 16px",
+    borderRadius: "var(--r-md)",
     background: "var(--surface)",
-    borderLeft: "3px solid var(--ink)",
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
+    fontSize: "var(--fs-body)",
     color: "var(--muted)",
   },
   statusError: {
-    borderLeftColor: "#E63946",
-    color: "#E63946",
+    fontWeight: 600,
+    color: "var(--danger)",
   },
   empty: {
     display: "grid",
@@ -132,39 +134,37 @@ const S: Record<string, CSSProperties> = {
     minHeight: 150,
     padding: "24px 16px",
     background: "var(--surface)",
-    border: "1px dashed var(--rule-strong)",
+    borderRadius: "var(--r-lg)",
     textAlign: "center",
   },
   emptyTitle: {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 15,
+    fontSize: "var(--fs-row)",
     color: "var(--ink)",
-    fontWeight: 600,
+    fontWeight: 800,
   },
   emptyBody: {
-    marginTop: 5,
+    marginTop: 4,
     maxWidth: 420,
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
-    lineHeight: 1.55,
+    fontSize: "var(--fs-body)",
+    lineHeight: 1.5,
     color: "var(--muted)",
   },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(188px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
     gap: 12,
   },
   card: {
     position: "relative",
-    overflow: "hidden",
     minWidth: 0,
     background: "var(--surface)",
-    border: "1px solid var(--rule)",
-    borderRadius: 6,
+    borderRadius: "var(--r-md)",
   },
   cardFrame: {
     aspectRatio: "4 / 3",
-    background: "var(--surface2, var(--surface))",
+    overflow: "hidden",
+    borderRadius: "var(--r-md) var(--r-md) 0 0",
+    background: "var(--surface2)",
   },
   cardMedia: {
     width: "100%",
@@ -177,13 +177,12 @@ const S: Record<string, CSSProperties> = {
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    minHeight: 40,
-    padding: "8px 10px",
+    minHeight: 44,
+    padding: "6px 8px 6px 14px",
   },
   cardLabel: {
     minWidth: 0,
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
+    fontSize: "var(--fs-meta)",
     color: "var(--muted)",
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -191,14 +190,18 @@ const S: Record<string, CSSProperties> = {
   },
   cardDelete: {
     flex: "0 0 auto",
-    width: 26,
-    height: 26,
+    minHeight: 36,
+    padding: "0 12px",
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    border: "1px solid var(--rule)",
+    border: 0,
+    borderRadius: "var(--r-pill)",
     background: "transparent",
-    color: "var(--muted)",
+    color: "var(--danger)",
+    font: "inherit",
+    fontSize: "var(--fs-body)",
+    fontWeight: 600,
     cursor: "pointer",
   },
 };
@@ -465,13 +468,13 @@ export function MediaSection({
   return (
     <section className="media-section" style={S.section} data-testid="media-section">
       <div className="media-section__header" style={S.sectionHeader}>
-        <div>
-          <div className="media-section__eyebrow" style={S.eyebrow}>
-            {scope === "show" ? `Media · ${assets.length}` : `Media from your shows · ${assets.length}`}
-          </div>
-          <div className="media-section__note" style={S.note}>
-            photos and short mp4 memories stored in Showbook
-          </div>
+        <h2 className="media-section__eyebrow" style={S.eyebrow}>
+          {scope === "show" ? "Photos and videos" : "Media from your shows"}
+          <span className="sr-only">, </span>
+          <span style={S.count}>{assets.length}</span>
+        </h2>
+        <div className="media-section__note" style={S.note}>
+          Photos and short MP4 clips, stored in Showbook
         </div>
       </div>
 
@@ -497,7 +500,7 @@ export function MediaSection({
                 disabled={photoDisabled}
                 onClick={() => photoInputRef.current?.click()}
               >
-                <ImagePlus size={14} /> Photo
+                <ImagePlus size={18} aria-hidden="true" /> Photo
               </button>
               <button
                 type="button"
@@ -509,7 +512,7 @@ export function MediaSection({
                 disabled={videoDisabled}
                 onClick={() => videoInputRef.current?.click()}
               >
-                <Video size={14} /> Video
+                <Video size={18} aria-hidden="true" /> Video
               </button>
               <input
                 ref={photoInputRef}
@@ -556,7 +559,7 @@ export function MediaSection({
 
       {status && (
         <div className="media-status" style={S.status} data-testid="media-upload-status">
-          <Upload size={12} style={{ verticalAlign: -2, marginRight: 6 }} />
+          <Upload size={14} aria-hidden="true" style={{ verticalAlign: -2, marginRight: 6 }} />
           {status}…
         </div>
       )}
@@ -625,7 +628,7 @@ export function MediaSection({
                       src={asset.urls.source}
                       controls
                       preload="metadata"
-                      style={{ ...S.cardMedia, background: "#050505" }}
+                      style={{ ...S.cardMedia, background: "var(--accent-text)" }}
                     />
                   )}
                 </div>
@@ -641,7 +644,7 @@ export function MediaSection({
                       aria-label="Delete media"
                       onClick={() => deleteMedia.mutate({ assetId: asset.id })}
                     >
-                      <Trash2 size={13} />
+                      Delete
                     </button>
                   )}
                 </div>
@@ -742,7 +745,7 @@ function TagEditor({
             disabled={isPending}
             onClick={() => removePerformer(p.id)}
           >
-            <X size={10} />
+            <X size={14} aria-hidden="true" />
           </button>
         </span>
       ))}
@@ -753,7 +756,7 @@ function TagEditor({
         aria-expanded={isOpen}
         data-testid="media-tag-edit"
       >
-        <Tag size={11} />
+        <Tag size={14} aria-hidden="true" />
         {tagged.length === 0 ? "Tag performers" : "Add"}
       </button>
       {isOpen && (

@@ -104,7 +104,7 @@ export function FestivalSetlistTab(
     sortedEntries[0];
 
   return (
-    <div data-testid="festival-setlist-tab">
+    <div data-testid="festival-setlist-tab" className="sd-stack">
       <div
         className="festival-setlist-chips"
         data-testid="festival-setlist-chips"

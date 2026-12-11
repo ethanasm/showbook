@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Ticket, MoreHorizontal, Trash2 } from "lucide-react";
 import {
   daysUntil,
 } from "@showbook/shared";
@@ -13,11 +12,13 @@ import {
   getSupportPerformers,
   type ShowLike,
 } from "@/lib/show-accessors";
-import type {
-  ShowKind,
-  ShowState,
+import {
+  Button,
+  type ShowKind,
+  type ShowState,
 } from "@/components/design-system";
 import { STATE_TRANSITIONS } from "@/lib/show-state";
+import "./show-tabs/show-tabs.css";
 
 export interface ShowDetailPanelShow extends ShowLike {
   id: string;
@@ -57,305 +58,85 @@ export function ShowDetailPanel({
       : null;
   const transition = STATE_TRANSITIONS[show.state];
 
+  const headlinerId = getHeadlinerId(show);
+  const headlinerName = getHeadliner(show);
+  const supportRich = getSupportPerformers(show);
+
   return (
-    <div
-      style={{
-        background: "var(--surface2)",
-        borderBottom: "1px solid var(--rule)",
-        padding: "20px 24px 20px 34px",
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr 1fr 1fr",
-        gap: 24,
-      }}
-    >
-      {/* Column 1: Details */}
-      <div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginBottom: 6,
-          }}
-        >
-          Details
-        </div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 20,
-            fontWeight: 600,
-            color: "var(--ink)",
-            letterSpacing: -0.5,
-            lineHeight: 1.1,
-          }}
-        >
-          {(() => {
-            const hlId = getHeadlinerId(show);
-            const name = getHeadliner(show);
-            return hlId ? (
-              <Link
-                href={`/artists/${hlId}`}
-                style={{ color: "inherit", textDecoration: "none" }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.textDecoration = "underline")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.textDecoration = "none")
-                }
-              >
-                {name}
-              </Link>
-            ) : (
-              name
-            );
-          })()}
+    <div className="sd-panel" data-testid="show-detail-panel">
+      <div className="sd-panel__col">
+        <div className="sd-panel__label">Details</div>
+        <div className="sd-panel__title">
+          {headlinerId ? (
+            <Link href={`/artists/${headlinerId}`} className="sd-panel__link">
+              {headlinerName}
+            </Link>
+          ) : (
+            headlinerName
+          )}
         </div>
         {support.length > 0 && (
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              color: "var(--muted)",
-              marginTop: 5,
-            }}
-          >
+          <div className="sd-panel__sub">
             with{" "}
-            {(() => {
-              const supportRich = getSupportPerformers(show);
-              return support.map((name, i) => {
-                const id = supportRich.find((p) => p.name === name)?.id;
-                return (
-                  <span key={`${name}-${i}`}>
-                    {id ? (
-                      <Link
-                        href={`/artists/${id}`}
-                        style={{
-                          color: "inherit",
-                          textDecoration: "none",
-                        }}
-                        onMouseEnter={(e) =>
-                          (e.currentTarget.style.textDecoration =
-                            "underline")
-                        }
-                        onMouseLeave={(e) =>
-                          (e.currentTarget.style.textDecoration = "none")
-                        }
-                      >
-                        {name}
-                      </Link>
-                    ) : (
-                      name
-                    )}
-                    {i < support.length - 1 ? ", " : ""}
-                  </span>
-                );
-              });
-            })()}
+            {support.map((name, i) => {
+              const id = supportRich.find((p) => p.name === name)?.id;
+              return (
+                <span key={`${name}-${i}`}>
+                  {id ? (
+                    <Link href={`/artists/${id}`} className="sd-panel__link">
+                      {name}
+                    </Link>
+                  ) : (
+                    name
+                  )}
+                  {i < support.length - 1 ? ", " : ""}
+                </span>
+              );
+            })}
           </div>
         )}
-        {show.tourName && (
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              color: "var(--muted)",
-              marginTop: 8,
-            }}
-          >
-            {show.tourName}
-          </div>
-        )}
+        {show.tourName && <div className="sd-panel__sub">{show.tourName}</div>}
       </div>
 
-      {/* Column 2: Venue */}
-      <div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginBottom: 6,
-          }}
-        >
-          Venue
-        </div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 14,
-            fontWeight: 500,
-            color: "var(--ink)",
-          }}
-        >
-          {venueName}
-        </div>
-        {show.seat && (
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              color: "var(--muted)",
-              marginTop: 6,
-            }}
-          >
-            <span style={{ color: "var(--faint)" }}>seat</span> {show.seat}
-          </div>
-        )}
+      <div className="sd-panel__col">
+        <div className="sd-panel__label">Venue</div>
+        <div className="sd-panel__value">{venueName}</div>
+        {show.seat && <div className="sd-panel__sub">Seat {show.seat}</div>}
       </div>
 
-      {/* Column 3: Date */}
-      <div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginBottom: 6,
-          }}
-        >
-          Date
-        </div>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 14,
-            fontWeight: 500,
-            color: "var(--ink)",
-            fontFeatureSettings: '"tnum"',
-          }}
-        >
+      <div className="sd-panel__col">
+        <div className="sd-panel__label">Date</div>
+        <div className="sd-panel__value sd-panel__tnum">
           {dateParts.dow}, {dateParts.month} {dateParts.day}, {dateParts.year}
         </div>
-        {countdown && (
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              color: "var(--accent-strong)",
-              marginTop: 4,
-            }}
-          >
-            {countdown}
-          </div>
-        )}
+        {countdown && <div className="sd-panel__sub">{countdown}</div>}
         {show.pricePaid && (
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              color: "var(--muted)",
-              marginTop: 6,
-            }}
-          >
-            <span style={{ color: "var(--faint)" }}>paid</span> $
-            {parseFloat(show.pricePaid).toFixed(0)}
-            {show.ticketCount > 1 && (
-              <span style={{ color: "var(--faint)" }}>
-                {" "}
-                · ${(parseFloat(show.pricePaid) / show.ticketCount).toFixed(0)}/ea ×{" "}
-                {show.ticketCount}
-              </span>
-            )}
+          <div className="sd-panel__sub sd-panel__tnum">
+            Paid ${parseFloat(show.pricePaid).toFixed(0)}
+            {show.ticketCount > 1 &&
+              `, $${(parseFloat(show.pricePaid) / show.ticketCount).toFixed(0)} each for ${show.ticketCount}`}
           </div>
         )}
       </div>
 
-      {/* Column 4: Actions */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          alignItems: "flex-start",
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginBottom: 2,
-          }}
-        >
-          Actions
-        </div>
+      <div className="sd-panel__col sd-panel__actions">
+        <div className="sd-panel__label">Actions</div>
         {show.state === "watching" && (
-          <button
-            onClick={onStateTransition}
-            style={{
-              padding: "8px 14px",
-              background: "var(--ink)",
-              color: "var(--bg)",
-              border: "none",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              cursor: "pointer",
-            }}
-          >
-            <Ticket size={13} /> Buy tickets
-          </button>
+          <Button variant="ink" size="sm" onClick={onStateTransition}>
+            Buy tickets
+          </Button>
         )}
         {transition && show.state === "ticketed" && (
-          <button
-            onClick={onStateTransition}
-            style={{
-              padding: "8px 14px",
-              background: "var(--ink)",
-              color: "var(--bg)",
-              border: "none",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              cursor: "pointer",
-            }}
-          >
+          <Button variant="ink" size="sm" onClick={onStateTransition}>
             {transition.label}
-          </button>
+          </Button>
         )}
-        <button
-          onClick={onEdit}
-          style={{
-            padding: "8px 14px",
-            background: "transparent",
-            border: "1px solid var(--rule-strong)",
-            color: "var(--ink)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 12.5,
-            fontWeight: 500,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            cursor: "pointer",
-          }}
-        >
-          <MoreHorizontal size={13} /> Edit
-        </button>
-        <button
-          onClick={onDelete}
-          style={{
-            padding: "8px 14px",
-            background: "transparent",
-            border: "1px solid var(--rule-strong)",
-            color: "#E63946",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 12.5,
-            fontWeight: 500,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            cursor: "pointer",
-          }}
-        >
-          <Trash2 size={13} /> Delete
-        </button>
+        <Button variant="soft" size="sm" onClick={onEdit}>
+          Edit
+        </Button>
+        <Button variant="danger" size="sm" onClick={onDelete}>
+          Delete
+        </Button>
       </div>
     </div>
   );

@@ -21,8 +21,8 @@ interface StatRowProps {
 }
 
 /**
- * 4-column stat row used at the top of the Overview tab. Collapses to
- * a 2×2 grid below 480px (handled by the CSS class `.show-stat-row`).
+ * Stat cards at the top of the Overview tab: a wrapping row of cards,
+ * two up under 600 (handled by `.show-stat-row` in show-tabs.css).
  */
 export function StatRow({ cells }: StatRowProps) {
   return (
@@ -32,7 +32,7 @@ export function StatRow({ cells }: StatRowProps) {
           <div className="show-stat-cell__label">{cell.label}</div>
           <div className="show-stat-cell__value">
             {cell.href ? (
-              <Link href={cell.href} style={{ color: "inherit", textDecoration: "none" }}>
+              <Link href={cell.href}>
                 {cell.value}
               </Link>
             ) : (

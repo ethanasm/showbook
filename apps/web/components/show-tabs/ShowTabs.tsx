@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ShowTabBar } from "./ShowTabBar";
+import "./show-tabs.css";
 import { ShowTabPanel } from "./ShowTabPanel";
 import { parseShowTab, type ShowTabBadges, type ShowTabKey } from "./types";
 
@@ -76,11 +77,8 @@ export function ShowTabs({
   }, []);
 
   return (
-    <div
-      data-testid={`show-tabs-${showId}`}
-      style={{ display: "flex", minHeight: 0, gap: 0 }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
+    <div data-testid={`show-tabs-${showId}`} className="sd-tabs-shell">
+      <div className="sd-stack sd-tabs-shell__inner">
         <ShowTabBar
           active={active}
           badges={badges}

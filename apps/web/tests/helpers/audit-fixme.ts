@@ -35,20 +35,9 @@ export const STICKY_FIXMES: FixmeEntry[] = [];
 // contiguous block each, with the reason inlined: a task deletes its own
 // block and nothing else (a shared constant would go unused and fail
 // noUnusedLocals once its last row is gone).
-export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [
-  // Task 2.4
-  {
-    route: 'long-concert-detail',
-    task: 'Task 2.4 (W8)',
-    why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out (right 1326 to 1348)',
-    widths: [320, 390, 599, 600, 744, 820, 899, 900, 1024, 1180, 1199, 1200],
-  },
-];
+export const OVERFLOW_AUDIT_FIXMES: FixmeEntry[] = [];
 
-export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [
-  // Task 2.4
-  { route: 'long-concert-detail', task: 'Task 2.4 (W8)', why: 'text of h1.display-title in [data-testid="show-tabs-header"]: the unbroken headliner token spills out' },
-];
+export const OVERFLOW_SWEEP_FIXMES: FixmeEntry[] = [];
 
 export const PINNED_FIXMES: FixmeEntry[] = [];
 

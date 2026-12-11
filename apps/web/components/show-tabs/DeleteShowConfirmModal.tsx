@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/design-system";
+import "../design-system/datebook.css";
+import "./show-tabs.css";
 
 interface DeleteShowConfirmModalProps {
   /** Headliner / title shown in the prompt so the user knows what they're deleting. */
@@ -16,10 +19,10 @@ interface DeleteShowConfirmModalProps {
  *
  * Replaces the native `window.confirm()` with an in-app dialog so the
  * destructive action gets a styled, dismissable prompt with explicit
- * Delete / Cancel options (mirrors the `DeleteAccountModal` pattern in
- * `apps/web/app/(app)/preferences/View.client.tsx`): hand-rolled
- * fixed-position overlay, `role="dialog"`, click-outside + Escape to
- * dismiss. Mobile already has the equivalent via `Alert.alert` in
+ * Delete / Cancel options, on the Datebook modal surface (a bottom
+ * sheet under 600, centred above): click-outside + Escape dismiss it,
+ * except while the delete is in flight. Focus starts on Cancel. Mobile
+ * already has the equivalent via `Alert.alert` in
  * `apps/mobile/components/ShowActionSheet.tsx`.
  */
 export function DeleteShowConfirmModal({
@@ -28,6 +31,19 @@ export function DeleteShowConfirmModal({
   onConfirm,
   onCancel,
 }: DeleteShowConfirmModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Focus Cancel in a passive mount effect rather than with `autoFocus`.
+  // Under 600 the dialog opens from the "Show actions" sheet, whose Modal
+  // hands focus back to its opener in a passive cleanup when it closes in
+  // the same commit; `autoFocus` (applied in the layout phase) would lose
+  // to that and leave focus on the More button behind this dialog.
+  useEffect(() => {
+    dialogRef.current
+      ?.querySelector<HTMLButtonElement>('[data-testid="delete-show-cancel"]')
+      ?.focus();
+  }, []);
+
   // Escape closes the dialog (unless a delete is already in flight).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -39,109 +55,43 @@ export function DeleteShowConfirmModal({
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-show-title"
+      className="dbk-modal-backdrop"
       data-testid="delete-show-modal"
       onClick={(e) => {
         if (e.target === e.currentTarget && !deleting) onCancel();
       }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 100,
-        display: "grid",
-        placeItems: "center",
-        background: "rgba(0, 0, 0, 0.6)",
-        padding: 16,
-      }}
     >
       <div
-        style={{
-          width: "100%",
-          maxWidth: 440,
-          background: "var(--surface)",
-          border: "1px solid var(--rule-strong)",
-          borderRadius: 12,
-          padding: 24,
-          display: "grid",
-          gap: 16,
-        }}
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-show-title"
+        aria-describedby="delete-show-body"
+        className="dbk-modal dbk-modal--md sd-confirm"
       >
-        <div style={{ display: "grid", gap: 6 }}>
-          <h2
-            id="delete-show-title"
-            style={{
-              margin: 0,
-              fontFamily: "var(--font-display)",
-              fontSize: 20,
-              fontWeight: 600,
-              color: "var(--ink)",
-            }}
-          >
-            Delete this show?
-          </h2>
-          <p
-            style={{
-              margin: 0,
-              fontSize: 13,
-              lineHeight: 1.5,
-              color: "var(--muted)",
-            }}
-          >
-            This removes{" "}
-            {showName ? (
-              <strong style={{ color: "var(--ink)" }}>{showName}</strong>
-            ) : (
-              "this show"
-            )}
-            , its setlists, and any tagged media. This cannot be undone.
-          </p>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            gap: 10,
-            justifyContent: "flex-end",
-            marginTop: 4,
-          }}
-        >
-          <button
-            type="button"
+        <h2 id="delete-show-title" className="dbk-modal__title">
+          Delete this show?
+        </h2>
+        <p id="delete-show-body" className="sd-confirm__body">
+          This removes{" "}
+          {showName ? <strong>{showName}</strong> : "this show"}, its
+          setlists, and any tagged media. This cannot be undone.
+        </p>
+        <div className="sd-confirm__actions">
+          <Button
+            variant="soft"
             onClick={onCancel}
             disabled={deleting}
             data-testid="delete-show-cancel"
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: 11.5,
-              fontWeight: 500,
-              color: "var(--ink)",
-              background: "transparent",
-              border: "1px solid var(--rule-strong)",
-              borderRadius: 0,
-              padding: "6px 12px",
-              cursor: deleting ? "not-allowed" : "pointer",
-            }}
           >
             Cancel
-          </button>
+          </Button>
           <button
             type="button"
             onClick={onConfirm}
             disabled={deleting}
             data-testid="delete-show-confirm"
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: 11.5,
-              fontWeight: 600,
-              color: "#fff",
-              background: "#E63946",
-              border: "1px solid #E63946",
-              borderRadius: 0,
-              padding: "6px 12px",
-              cursor: deleting ? "not-allowed" : "pointer",
-              opacity: deleting ? 0.6 : 1,
-            }}
+            className="dbk-btn dbk-btn--md sd-confirm__delete"
           >
             {deleting ? "Deleting…" : "Delete"}
           </button>

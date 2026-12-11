@@ -31,10 +31,10 @@ export function TheatricalSetlistView({ prediction }: TheatricalSetlistViewProps
   // (deterministic rows come ordered already; slots carry positionInAct).
   const grouped = groupByAct(prediction);
   return (
-    <div data-testid="theatrical-setlist-view">
+    <div data-testid="theatrical-setlist-view" className="sd-stack">
       <ConfidenceBanner prediction={prediction} />
       <CopyBlock copy={prediction.copy} />
-      <div data-testid="theatrical-program">
+      <div data-testid="theatrical-program" className="show-section">
         {grouped.map((group) => (
           <div key={group.actLabel}>
             <ActDivider label={group.actLabel} />
@@ -136,11 +136,12 @@ function CopyBlock({ copy }: { copy: string }) {
     <div
       data-testid="theatrical-copy"
       style={{
-        padding: "14px var(--page-pad-x) 6px",
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 11.5,
+        padding: "16px 22px",
+        fontSize: "var(--fs-body)",
         color: "var(--muted)",
-        lineHeight: 1.6,
+        lineHeight: 1.5,
+        background: "var(--surface)",
+        borderRadius: "var(--r-lg)",
       }}
     >
       {copy}
@@ -159,7 +160,7 @@ export function ActDivider({ label }: { label: string }) {
       data-testid="act-divider"
       data-act={label}
       style={{
-        padding: "16px var(--page-pad-x) 6px",
+        padding: "16px 0 6px",
         display: "flex",
         alignItems: "center",
         gap: 10,
@@ -167,13 +168,12 @@ export function ActDivider({ label }: { label: string }) {
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--muted)",
-          fontWeight: 500,
+          fontSize: "var(--fs-meta)",
+          color: "var(--ink)",
+          fontWeight: 700,
         }}
       >
-        — {label}
+        {label}
       </div>
       <div
         style={{
@@ -205,33 +205,34 @@ function TheatricalRow({
         display: "grid",
         gridTemplateColumns: "24px 1fr auto",
         columnGap: 12,
-        padding: "10px var(--page-pad-x)",
-        borderBottom: "1px solid var(--rule)",
+        minHeight: 44,
+        padding: "6px 0",
+        borderTop: "1px solid var(--rule)",
         alignItems: "center",
       }}
     >
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--faint)",
+          fontSize: "var(--fs-meta)",
+          color: "var(--muted)",
         }}
       >
         {String(position).padStart(2, "0")}
       </span>
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 14,
+          fontSize: "var(--fs-row)",
+          fontWeight: 700,
           color: "var(--ink)",
+          minWidth: 0,
+          overflowWrap: "anywhere",
         }}
       >
         {title}
       </span>
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--muted)",
         }}
       >
@@ -256,9 +257,10 @@ export function RotatingSlotCard({
       data-testid="rotating-slot-card"
       data-slot-name={slot.slotName}
       style={{
-        padding: "14px var(--page-pad-x)",
-        borderBottom: "1px solid var(--rule)",
-        background: "var(--surface)",
+        margin: "8px 0",
+        padding: "14px 16px",
+        borderRadius: "var(--r-md)",
+        background: "var(--bg)",
       }}
     >
       <div
@@ -271,14 +273,13 @@ export function RotatingSlotCard({
       >
         <span
           aria-hidden="true"
-          style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 12.5 }}
+          style={{ fontSize: "var(--fs-meta)" }}
         >
           ⭐
         </span>
         <span
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             color: "var(--accent-strong)",
           }}
         >
@@ -286,8 +287,7 @@ export function RotatingSlotCard({
         </span>
         <span
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
+            fontSize: "var(--fs-meta)",
             color: "var(--muted)",
           }}
         >
@@ -328,8 +328,7 @@ function CandidateRow({
     >
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 13,
+          fontSize: "var(--fs-body)",
           color: "var(--ink)",
         }}
       >
@@ -338,23 +337,20 @@ function CandidateRow({
       <div
         aria-hidden="true"
         style={{
-          background: "var(--rule)",
+          background: "var(--surface3)",
           height: 4,
-          position: "relative",
-        }}
+          position: "relative", borderRadius: "var(--r-pill)" }}
       >
         <div
           style={{
             background: "var(--ink)",
             height: 4,
-            width: `${pct}%`,
-          }}
+            width: `${pct}%`, borderRadius: "var(--r-pill)" }}
         />
       </div>
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--muted)",
         }}
       >

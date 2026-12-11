@@ -1,89 +1,59 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { MapPin, Music, Ticket } from "lucide-react";
 import { SectionFrame } from "./SectionFrame";
 import "./show-tabs.css";
 
 interface MediaTabProps {
   isPast: boolean;
-  /** Mounted children — the existing `<MediaSection>` from the legacy page. */
+  /** Mounted children: the upload-aware `<MediaSection>`. */
   mediaSection: ReactNode;
-  mediaCount: number;
+  /**
+   * Kept for the caller's contract. The count shows in the media
+   * section's own heading, which owns the photos query.
+   */
+  mediaCount?: number;
 }
 
+const ICONS = {
+  ticket: <Ticket size={20} aria-hidden="true" />,
+  music: <Music size={20} aria-hidden="true" />,
+  map: <MapPin size={20} aria-hidden="true" />,
+};
+
 const AUTO_STUBS = [
-  { emoji: "🎫", title: "Ticket stub", sub: "from Apple Wallet" },
-  { emoji: "🎵", title: "Live playlist", sub: "after setlist syncs" },
-  { emoji: "📍", title: "Map of venue", sub: "Google Places" },
+  { icon: ICONS.ticket, title: "Ticket stub", sub: "From Apple Wallet" },
+  { icon: ICONS.music, title: "Live playlist", sub: "After the setlist syncs" },
+  { icon: ICONS.map, title: "Map of the venue", sub: "Google Places" },
 ];
 
 const PAST_STUBS = [
-  { emoji: "🎫", title: "Ticket stub", sub: "Apple Wallet" },
-  { emoji: "🎵", title: "I-heard playlist", sub: "after setlist syncs" },
-  { emoji: "📍", title: "Venue map", sub: "tap for walk-out gif" },
+  { icon: ICONS.ticket, title: "Ticket stub", sub: "Apple Wallet" },
+  { icon: ICONS.music, title: "I-heard playlist", sub: "After the setlist syncs" },
+  { icon: ICONS.map, title: "Venue map", sub: "Tap for the walk-out" },
 ];
 
 /**
- * Media tab body. The actual photo grid is whatever upload-aware
- * component the show-detail page passes in (Phase 1 reuses the
- * legacy `<MediaSection>` from `apps/web/components/media/`). Below
- * the grid we render the "what we'll add automatically" stubs from
- * the handoff so the empty state explains the future shape.
+ * Media tab body: the uploader and gallery the page passes in, then the
+ * "what we'll add automatically" cards that explain the future shape.
  */
-export function MediaTab({ isPast, mediaSection, mediaCount }: MediaTabProps) {
+export function MediaTab({ isPast, mediaSection }: MediaTabProps) {
   const stubs = isPast ? PAST_STUBS : AUTO_STUBS;
   const stubTitle = isPast ? "From the night" : "What we'll add automatically";
 
   return (
-    <div data-testid="show-tab-media">
-      <SectionFrame title="Photos" count={mediaCount}>
-        {mediaSection}
-      </SectionFrame>
-      <SectionFrame title={stubTitle}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: 8,
-          }}
-        >
+    <div data-testid="show-tab-media" className="sd-stack">
+      {mediaSection}
+      <SectionFrame title={stubTitle} bare>
+        <div className="sd-stubs">
           {stubs.map((stub) => (
-            <div
-              key={stub.title}
-              style={{
-                padding: "14px 16px",
-                background: "var(--surface)",
-                border: "1px solid var(--rule)",
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-              }}
-            >
-              <span style={{ fontSize: 16 }} aria-hidden="true">
-                {stub.emoji}
+            <div key={stub.title} className="sd-stub">
+              <span className="sd-stub__icon">{stub.icon}</span>
+              <span className="sd-stub__text">
+                <b>{stub.title}</b>
+                <span>{stub.sub}</span>
               </span>
-              <div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 13.5,
-                    color: "var(--ink)",
-                    fontWeight: 500,
-                  }}
-                >
-                  {stub.title}
-                </div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
-                    color: "var(--muted)",
-                    marginTop: 2,
-                  }}
-                >
-                  {stub.sub}
-                </div>
-              </div>
             </div>
           ))}
         </div>
