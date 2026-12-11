@@ -1,8 +1,12 @@
 /**
- * Responsive helpers — phone vs tablet breakpoint at 900pt window width.
+ * Responsive helpers — three width classes from the window width:
+ * phone (< 600pt), medium (600-899pt) and tablet (>= 900pt). The class
+ * follows the window, not the device, and updates on rotation, Split View
+ * and Stage Manager resizes. Medium layouts are built per screen; until a
+ * screen does, medium takes its phone path.
  *
- * Single source of truth for the tablet split-view decision: the tab
- * shell renders on every breakpoint, but at "tablet" the Shows tab
+ * Single source of truth for the width class (phone / medium / tablet).
+ * The tab shell renders on every class, but at "tablet" the Shows tab
  * composes a two-pane list / detail split (components/SplitViewLayout)
  * instead of pushing detail as a stack route. The threshold matches the
  * design source's iPad-portrait floor; iPhone Pro Max landscape (~932pt)
@@ -19,8 +23,9 @@
 
 import { useEffect, useState } from 'react';
 
-export type Breakpoint = 'phone' | 'tablet';
+export type Breakpoint = 'phone' | 'medium' | 'tablet';
 
+export const MEDIUM_MIN_WIDTH = 600;
 export const TABLET_MIN_WIDTH = 900;
 
 export function isLargeScreen(width: number): boolean {
@@ -29,7 +34,29 @@ export function isLargeScreen(width: number): boolean {
 
 export function breakpointForWidth(width: number): Breakpoint {
   if (!Number.isFinite(width) || width <= 0) return 'phone';
-  return isLargeScreen(width) ? 'tablet' : 'phone';
+  if (isLargeScreen(width)) return 'tablet';
+  return width >= MEDIUM_MIN_WIDTH ? 'medium' : 'phone';
+}
+
+/** Readable column cap: undefined on phone (full width), else 640 forms / 720 lists. */
+export function contentMaxWidth(bp: Breakpoint, kind: 'form' | 'list'): number | undefined {
+  if (bp === 'phone') return undefined;
+  return kind === 'form' ? 640 : 720;
+}
+
+/**
+ * Columns for a grid of tiles at least `minTile` wide separated by `gap`:
+ * the largest n >= 1 with n*minTile + (n-1)*gap <= width, i.e.
+ * floor((width + gap) / (minTile + gap)).
+ */
+export function gridColumns(width: number, minTile: number, gap: number): number {
+  if (!Number.isFinite(width) || !Number.isFinite(minTile) || !Number.isFinite(gap)) return 1;
+  if (width <= 0 || minTile <= 0 || gap < 0) return 1;
+  return Math.max(1, Math.floor((width + gap) / (minTile + gap)));
+}
+
+export function sheetPresentation(bp: Breakpoint): 'bottom' | 'form' {
+  return bp === 'phone' ? 'bottom' : 'form';
 }
 
 export const SPLIT_SIDEBAR_MIN_WIDTH = 320;
@@ -76,18 +103,37 @@ function loadRN(): DimensionsApi | null {
   return _rn;
 }
 
-export function useBreakpoint(): Breakpoint {
-  const [width, setWidth] = useState<number>(() => {
+export interface WindowSize {
+  width: number;
+  height: number;
+}
+
+/** Returns `prev` when `next` has the same width and height, so setState bails out. */
+export function nextSize(prev: WindowSize, next: WindowSize): WindowSize {
+  return prev.width === next.width && prev.height === next.height
+    ? prev
+    : { width: next.width, height: next.height };
+}
+
+export function useLayout(): { breakpoint: Breakpoint; width: number; height: number } {
+  const [size, setSize] = useState<WindowSize>(() => {
     const rn = loadRN();
-    return rn ? rn.Dimensions.get('window').width : 0;
+    return rn ? rn.Dimensions.get('window') : { width: 0, height: 0 };
   });
   useEffect(() => {
     const rn = loadRN();
     if (!rn) return;
+    // A resize between the first render and this effect would be missed, so
+    // re-read the window before subscribing.
+    setSize((prev) => nextSize(prev, rn.Dimensions.get('window')));
     const sub = rn.Dimensions.addEventListener('change', ({ window }) => {
-      setWidth(window.width);
+      setSize((prev) => nextSize(prev, window));
     });
     return () => sub.remove();
   }, []);
-  return breakpointForWidth(width);
+  return { breakpoint: breakpointForWidth(size.width), width: size.width, height: size.height };
+}
+
+export function useBreakpoint(): Breakpoint {
+  return useLayout().breakpoint;
 }
