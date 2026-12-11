@@ -510,20 +510,19 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           </section>
         )}
 
-        {totalPages > 1 ? (
-          <div className="sl-pager">
-            <PaginationFooter
-              currentPage={currentPage}
-              totalPages={totalPages}
-              pageSize={PAGE_SIZE}
-              totalItems={filteredShows.length}
-              itemLabel="shows"
-              onPageChange={setCurrentPage}
-            />
-          </div>
-        ) : (
-          <p className="sl-count">{plural(filteredShows.length, "show")}</p>
-        )}
+        {/* Always rendered, even on a single page: it carries the
+            "1–N of N shows" count and stays pinned to the bottom of the
+            scroll area, as the pre-Datebook footer did. */}
+        <div className="sl-pager">
+          <PaginationFooter
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredShows.length}
+            itemLabel="shows"
+            onPageChange={setCurrentPage}
+          />
+        </div>
       </>
     );
   }

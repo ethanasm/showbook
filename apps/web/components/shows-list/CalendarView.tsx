@@ -511,7 +511,7 @@ function YearView({
               return (
                 <span
                   key={ci}
-                  className={`sl-mini__cell${today_ ? " sl-mini__cell--today" : ""}`}
+                  className={`sl-mini__cell${d !== null ? " sl-mini__cell--day" : ""}${today_ ? " sl-mini__cell--today" : ""}`}
                 >
                   {d !== null && dotDays.has(dayKey(calYear, month, d)) && (
                     <span className="sl-mini__dot" />
