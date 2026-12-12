@@ -59,17 +59,8 @@ export const MEDIUM_AND_TABLET: readonly string[] = SIZE_CLASS_VIEWPORTS.filter(
   (v) => sizeClassFor(v.width) !== 'phone',
 ).map(viewportKey);
 
-export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
-  // Task 4.9
-  { route: 'signin', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-welcome', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-location', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-notifications', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-region', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-gmail', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'offline', task: 'Task 4.9 (M19)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'over-quota', task: 'Task 4.9 (M19)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-];
+// Empty: every Phase 4 screen (Tasks 4.1 to 4.9) has landed and passes.
+export const SIZE_CLASS_FIXMES: FixmeEntry[] = [];
 
 /**
  * Whole cases (not a route's column check) that fail until their Phase 4

@@ -8,10 +8,10 @@
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AlertTriangle } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { SystemState } from './SystemState';
+import { Button } from './design-system/Button';
 
 export interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -60,6 +60,9 @@ export class ErrorBoundary extends React.Component<
 /**
  * Default fallback. Themed via useTheme hook (allowed inside a function
  * component — class component delegates rendering to this).
+ *
+ * Datebook: the shared `SystemState` in the danger tone with a yellow
+ * Try again pill, centred in a 480pt column on medium and tablet.
  */
 function DefaultErrorFallback({
   error,
@@ -71,63 +74,13 @@ function DefaultErrorFallback({
   const { tokens } = useTheme();
   const { colors } = tokens;
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <AlertTriangle size={32} color={colors.danger} />
-      <Text
-        style={{
-          color: colors.ink,
-          fontFamily: 'Geist Sans 600',
-          fontSize: 17,
-          marginTop: 16,
-          textAlign: 'center',
-        }}
-      >
-        Something went wrong
-      </Text>
-      <Text
-        style={{
-          color: colors.muted,
-          fontFamily: 'Geist Sans',
-          fontSize: 13,
-          marginTop: 8,
-          maxWidth: 280,
-          textAlign: 'center',
-        }}
-      >
-        {error.message || 'The screen hit an unexpected error.'}
-      </Text>
-      <Pressable
-        onPress={reset}
-        style={[
-          styles.button,
-          { backgroundColor: colors.accent },
-        ]}
-      >
-        <Text
-          style={{
-            color: colors.accentText,
-            fontFamily: 'Geist Sans 600',
-            fontSize: 14,
-          }}
-        >
-          Try again
-        </Text>
-      </Pressable>
-    </View>
+    <SystemState
+      tone="danger"
+      icon={<AlertTriangle size={30} color={colors.danger} strokeWidth={1.8} />}
+      title="Something went wrong"
+      body={error.message || 'The screen hit an unexpected error.'}
+    >
+      <Button label="Try again" onPress={reset} size="lg" fullWidth />
+    </SystemState>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 32,
-  },
-  button: {
-    marginTop: 24,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
-    borderRadius: RADII.pill,
-  },
-});
