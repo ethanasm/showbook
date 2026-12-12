@@ -296,10 +296,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Both roads stay inside the card's width once rotated: the size-class
+  // audit measures clipped children too, so nothing may poke past the edge.
   roadH: {
     position: 'absolute',
-    left: '-10%',
-    width: '120%',
+    left: 0,
+    right: 0,
     top: '58%',
     height: 10,
     transform: [{ rotate: '-8deg' }],

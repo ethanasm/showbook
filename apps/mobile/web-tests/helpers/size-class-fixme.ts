@@ -82,16 +82,6 @@ export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
 
   // Task 4.8
   { route: 'search', task: 'Task 4.8 (M17)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-
-  // Task 4.9
-  { route: 'signin', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-welcome', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-location', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-notifications', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-region', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'first-run-gmail', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'offline', task: 'Task 4.9 (M19)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'over-quota', task: 'Task 4.9 (M19)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
 ];
 
 /** The fixme reason for a (route, viewport) pair, or null when it must pass. */

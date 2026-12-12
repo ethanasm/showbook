@@ -9,7 +9,8 @@ import { WIDTHS, goOffline, horizontalOverflow, seedSession, stubTrpc } from './
 const COLUMN_CAP = 480;
 
 async function expectColumn(page: Page, testId: string, viewportWidth: number): Promise<void> {
-  const box = await page.getByTestId(testId).first().boundingBox();
+  // A stack keeps earlier screens mounted but hidden; measure the visible one.
+  const box = await page.getByTestId(testId).filter({ visible: true }).first().boundingBox();
   expect(box, `${testId} not found`).not.toBeNull();
   if (!box) return;
   if (viewportWidth < 600) {

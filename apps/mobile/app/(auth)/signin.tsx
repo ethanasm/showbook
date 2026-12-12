@@ -204,13 +204,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: TICKET_WIDTH,
   },
+  // Anchored to opposite edges so both tickets stay inside a 320pt hero
+  // (the size-class audit counts clipped children as overflow).
   ticketBack: {
-    left: 30,
+    left: 16,
     zIndex: 1,
     transform: [{ rotate: '-6deg' }],
   },
   ticketFront: {
-    left: 110,
+    right: 16,
     zIndex: 2,
     transform: [{ rotate: '4deg' }],
   },
