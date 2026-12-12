@@ -545,11 +545,14 @@ const styles = StyleSheet.create({
   },
   // Overflows the dock's bottom edge to fill the space behind the glass
   // tab bar; taller than any bar so it always reaches the screen edge.
+  // Pinned by `bottom`, not `top: '100%'`: Yoga resolves that against the
+  // padded height and would start it over the composer. The -1 sides
+  // cover the dock's side borders.
   underBar: {
     position: 'absolute',
-    top: '100%',
-    left: 0,
-    right: 0,
+    bottom: -160,
+    left: -1,
+    right: -1,
     height: 160,
   },
   threadHeader: {
