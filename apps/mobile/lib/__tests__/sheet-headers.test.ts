@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   announcementSheetHeader,
+  announcementStatusText,
   rowAccessibilityLabel,
+  showRowStatusText,
   showSheetHeader,
 } from '../sheet-headers';
 
@@ -87,26 +89,86 @@ describe('announcementSheetHeader', () => {
 });
 
 describe('rowAccessibilityLabel', () => {
-  it('reads title, date and place', () => {
+  it('reads title, kind, date, place and status, in that order', () => {
     assert.equal(
       rowAccessibilityLabel({
         title: 'The Midnight',
+        kind: 'concert',
         date: '2026-05-09',
         venueName: 'Fox Theater',
         city: 'Oakland',
+        status: 'Ticketed in 45 days',
       }),
-      'The Midnight, May 9, Fox Theater, Oakland',
+      'The Midnight, Concert, May 9, Fox Theater, Oakland, Ticketed in 45 days',
     );
   });
 
-  it('says a missing date is to be announced and drops a missing place', () => {
+  it('names an unknown kind "Show"', () => {
     assert.equal(
-      rowAccessibilityLabel({ title: 'Hamilton', date: null, venueName: '  ', city: null }),
+      rowAccessibilityLabel({ title: 'Mystery', kind: 'unknown', date: '2026-05-09' }),
+      'Mystery, Show, May 9',
+    );
+  });
+
+  it('says a missing date is to be announced and drops missing parts', () => {
+    assert.equal(
+      rowAccessibilityLabel({
+        title: 'Hamilton',
+        kind: null,
+        date: null,
+        venueName: '  ',
+        city: null,
+        status: ' ',
+      }),
       'Hamilton, Date to be announced',
     );
     assert.equal(
       rowAccessibilityLabel({ title: 'Hamilton', date: '2026-05-09' }),
       'Hamilton, May 9',
     );
+  });
+});
+
+describe('showRowStatusText', () => {
+  it('reads the status line when the row has one', () => {
+    assert.equal(
+      showRowStatusText('ticketed', { label: 'Ticketed', detail: 'in 45 days' }),
+      'Ticketed in 45 days',
+    );
+    assert.equal(showRowStatusText('past', { label: 'Went', detail: '' }), 'Went');
+  });
+
+  it('falls back to the state chip word, nothing for a past show', () => {
+    assert.equal(showRowStatusText('watching'), 'Watching');
+    assert.equal(showRowStatusText('ticketed', null), 'Ticketed');
+    assert.equal(showRowStatusText('wishlist'), 'Wishlist');
+    assert.equal(showRowStatusText('past'), '');
+  });
+});
+
+describe('announcementStatusText', () => {
+  const base = { kind: 'concert', showDate: '2026-12-11' };
+
+  it('reads Discover\'s status line', () => {
+    assert.equal(
+      announcementStatusText({ ...base, onSaleStatus: 'on_sale', support: ['Eliana Glass'] }),
+      'On sale with Eliana Glass',
+    );
+    assert.equal(
+      announcementStatusText({ ...base, onSaleStatus: 'sold_out' }),
+      'Sold out',
+    );
+  });
+
+  it('adds On sale soon for digest rows', () => {
+    assert.equal(
+      announcementStatusText({ ...base, onSaleStatus: 'on_sale', onSaleSoon: true }),
+      'On sale, On sale soon',
+    );
+  });
+
+  it('treats a missing or unknown status as announced', () => {
+    assert.equal(announcementStatusText({ ...base }), 'Announced');
+    assert.equal(announcementStatusText({ ...base, onSaleStatus: 'bogus' }), 'Announced');
   });
 });

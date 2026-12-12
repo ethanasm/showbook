@@ -36,7 +36,11 @@ import {
   type OnSaleStatus,
   type StatusTone,
 } from '@/lib/discover/day-sections';
-import { announcementSheetHeader, rowAccessibilityLabel } from '@/lib/sheet-headers';
+import {
+  announcementSheetHeader,
+  announcementStatusText,
+  rowAccessibilityLabel,
+} from '@/lib/sheet-headers';
 import { DateTile } from '../design-system/DateTile';
 import { MoreButton } from '../design-system/MoreButton';
 import { WatchButton, watchAccessibilityAction } from './WatchButton';
@@ -238,9 +242,11 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         accessibilityRole="button"
         accessibilityLabel={rowAccessibilityLabel({
           title,
+          kind: item.kind,
           date: item.showDate,
           venueName: item.venue.name,
           city: item.venue.city,
+          status: announcementStatusText(item),
         })}
         accessibilityHint="Opens actions"
         // The row hides Watch and More from VoiceOver; offer both as actions.

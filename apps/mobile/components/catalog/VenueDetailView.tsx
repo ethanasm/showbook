@@ -33,6 +33,7 @@ import { QueryBoundary } from '../QueryBoundary';
 import { RenameVenueSheet } from '../RenameVenueSheet';
 import { EditVenueLocationSheet } from '../EditVenueLocationSheet';
 import { useUpcomingSheet } from './useUpcomingSheet';
+import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
@@ -163,13 +164,21 @@ export function VenueDetailView({
   });
 
   // The server dedup in `venues.upcomingAnnouncements` already drops
-  // announcements the user owns; this only primes the watched-id cache so
-  // Discover doesn't pay the round-trip on first paint.
-  useCachedQuery<readonly string[]>({
+  // announcements the user owns. This primes the watched-id cache for
+  // Discover, and the rows read it for queued offline watches.
+  const watchedQuery = useCachedQuery<readonly string[]>({
     queryKey: [...WATCHED_IDS_CACHE_KEY],
     queryFn: () => utils.client.discover.watchedAnnouncementIds.query(),
     enabled: Boolean(token),
   });
+  // Online, a watched announcement drops out of the list on refetch. Offline
+  // the watch is queued and only this optimistic set knows about it, so the
+  // row's Watch button and sheet read it to show "watching" and toggle back
+  // instead of queueing a second watch.
+  const watchedIds = React.useMemo(
+    () => new Set(watchedQuery.data ?? []),
+    [watchedQuery.data],
+  );
 
   const queryClient = useQueryClient();
   const onToggleWatch = useToggleWatch({
@@ -202,6 +211,7 @@ export function VenueDetailView({
   const showSheets = useShowSheets(showsKey);
   const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
     onToggleWatch,
+    isWatching: (a) => watchedIds.has(a.id),
     canWatch: (a) => !isNonWatchableKind(a.kind),
     venueOf: () => ({ name: detailQuery.data?.name, city: detailQuery.data?.city }),
   });
@@ -269,6 +279,7 @@ export function VenueDetailView({
                 loading={upcomingQuery.isLoading}
                 onOpenSheet={upcomingSheet.openSheet}
                 onToggleWatch={onToggleWatch}
+                watchedIds={watchedIds}
                 venue={{ name: venue.name, city: venue.city }}
               />
             ),
@@ -690,6 +701,7 @@ function Upcoming({
   loading,
   onOpenSheet,
   onToggleWatch,
+  watchedIds,
   venue,
 }: {
   items: UpcomingAnnouncement[];
@@ -697,6 +709,8 @@ function Upcoming({
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
   onToggleWatch: WatchToggle;
+  /** Announcement ids the user watches (optimistic, so offline taps show). */
+  watchedIds: ReadonlySet<string>;
   /** This page's venue, for the rows' screen-reader labels. */
   venue: { name: string; city: string | null };
 }): React.JSX.Element {
@@ -744,15 +758,14 @@ function Upcoming({
                   void hapticSelection();
                   onOpenSheet(a);
                 }}
+                status={announcementStatusText(a)}
                 place={venue}
                 watch={
                   isNonWatchableKind(a.kind)
                     ? undefined
                     : {
-                        // The server drops announcements the user already
-                        // watches, so a row here is never watched.
-                        isWatching: false,
-                        onToggle: () => void onToggleWatch(a.id, false),
+                        isWatching: watchedIds.has(a.id),
+                        onToggle: () => void onToggleWatch(a.id, watchedIds.has(a.id)),
                       }
                 }
               />

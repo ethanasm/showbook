@@ -261,9 +261,14 @@ const KIND_NOUN: Record<string, string> = {
   film: 'Film',
 };
 
+/** The kind as a word: "Concert", "Theatre"; "Show" for anything else. */
+export function kindNoun(kind: string): string {
+  return KIND_NOUN[kind] ?? 'Show';
+}
+
 /** Sheet subtitle: "Concert at The Echo, Los Angeles". */
 export function sheetSubtitle(kind: string, venueName: string, city: string | null | undefined): string {
-  const noun = KIND_NOUN[kind] ?? 'Show';
+  const noun = kindNoun(kind);
   const place = [venueName, city].filter((s) => s && s.trim() !== '').join(', ');
   return place ? `${noun} at ${place}` : noun;
 }

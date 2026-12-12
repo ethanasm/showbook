@@ -10,7 +10,8 @@
  *
  * Watch sits inline before More, as on Discover's DiscoverRow, and the row
  * reads to VoiceOver the way DiscoverRow does: a button labelled with the
- * title, date and place, with More actions and Watch as row actions.
+ * title, kind, date, place and status line, with More actions and Watch
+ * as row actions.
  */
 
 import React from 'react';
@@ -44,6 +45,7 @@ export function UpcomingRow({
   testIDPrefix,
   onOpenSheet,
   place,
+  status,
   watch,
   first,
 }: {
@@ -61,6 +63,11 @@ export function UpcomingRow({
   onOpenSheet: () => void;
   /** Where the show is, for the row's screen-reader label. */
   place: { name: string | null | undefined; city?: string | null };
+  /**
+   * The announcement's status line ("On sale with Cindy", from
+   * `announcementStatusText`), spoken after the place, as on DiscoverRow.
+   */
+  status?: string;
   /** The inline Watch button; omitted for kinds that can't be watched. */
   watch?: { isWatching: boolean; onToggle: () => void };
   /** First row in the list: no rule above it. */
@@ -90,9 +97,11 @@ export function UpcomingRow({
       accessibilityRole="button"
       accessibilityLabel={rowAccessibilityLabel({
         title,
+        kind,
         date,
         venueName: place.name,
         city: place.city,
+        status,
       })}
       accessibilityHint="Opens actions"
       accessibilityActions={

@@ -28,10 +28,13 @@ export interface UpcomingSheetItem {
 
 export function useUpcomingSheet<T extends UpcomingSheetItem>({
   onToggleWatch,
+  isWatching,
   canWatch,
   venueOf,
 }: {
   onToggleWatch: (announcementId: string, isWatching: boolean) => unknown;
+  /** Whether the user watches it; offline, a queued watch only shows here. */
+  isWatching: (item: T) => boolean;
   canWatch: (item: T) => boolean;
   /** The row's venue: names it in the sheet header and prefills the add form. */
   venueOf: (item: T) => { name: string | null | undefined; city?: string | null };
@@ -53,9 +56,7 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
       open={open}
       onClose={closeSheet}
       canWatch={sheetItem ? canWatch(sheetItem) : false}
-      // The server already filters out announcements the user is
-      // watching, so a row here is never in a "currently watching" state.
-      isWatching={false}
+      isWatching={sheetItem ? isWatching(sheetItem) : false}
       ticketUrl={sheetItem?.ticketUrl ?? null}
       header={
         sheetItem
@@ -70,7 +71,7 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
       }
       onToggleWatch={() => {
         if (!sheetItem) return;
-        void onToggleWatch(sheetItem.id, false);
+        void onToggleWatch(sheetItem.id, isWatching(sheetItem));
       }}
       onMarkTicketed={() => {
         if (!sheetItem) return;
