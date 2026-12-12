@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   eyebrow: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 19,
   },
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
   },
   expandedSubtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 20,
   },
@@ -315,12 +315,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   doorTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
   },
   doorSubtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     lineHeight: 18,
   },
@@ -346,12 +346,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   cardTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
   },
   cardProgress: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     lineHeight: 19,
     fontVariant: ['tabular-nums'],
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dismissText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 18,
   },
@@ -386,11 +386,11 @@ const styles = StyleSheet.create({
   },
   cardStepLabel: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
   },
   todo: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
   },
 });

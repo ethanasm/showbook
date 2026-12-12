@@ -200,7 +200,7 @@ function JsTabsLayout(): React.JSX.Element {
         // No Dynamic Type cap: a function label (the only way to set
         // maxFontSizeMultiplier) drops the navigator's iOS accessibilityLabel.
         tabBarLabelStyle: {
-          fontFamily: 'Geist Sans 600',
+          fontFamily: 'Figtree 600',
           fontSize: TYPE_RAMP.caption.fontSize,
           lineHeight: TYPE_RAMP.caption.lineHeight - 1,
           marginTop: 2,

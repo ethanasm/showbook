@@ -136,16 +136,16 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   pct: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
   smallLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
   },
   smallValue: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 18,
   },
@@ -154,18 +154,18 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sourceLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
   },
   sourceLine: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 18,
     marginTop: 1,
   },
   sourceSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     lineHeight: 16,
     marginTop: 4,

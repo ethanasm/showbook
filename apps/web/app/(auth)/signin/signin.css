@@ -137,7 +137,7 @@
   flex-shrink: 0;
 }
 .signin__brand-text {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-section);
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -152,7 +152,7 @@
 }
 
 .signin__title {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-display);
   font-weight: 800;
   letter-spacing: -0.045em;

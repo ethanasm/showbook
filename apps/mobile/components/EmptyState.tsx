@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
     textAlign: 'center',

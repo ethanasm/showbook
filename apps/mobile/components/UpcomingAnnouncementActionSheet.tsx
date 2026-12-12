@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   },
   label: {
     flex: 1,
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
 });

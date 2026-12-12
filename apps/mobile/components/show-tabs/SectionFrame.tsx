@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   count: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 20,
     lineHeight: 24,
     fontVariant: ['tabular-nums'],

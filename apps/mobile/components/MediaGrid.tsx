@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   addRowText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   addRowDisabled: {

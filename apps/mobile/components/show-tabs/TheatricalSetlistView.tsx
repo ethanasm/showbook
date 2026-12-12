@@ -214,7 +214,7 @@ function RotatingSlotCard({
 
 const styles = StyleSheet.create({
   copy: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 17,
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   actLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 1.8,
   },
@@ -247,17 +247,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   position: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     width: 24,
   },
   title: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
   },
   share: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
   },
@@ -276,12 +276,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   slotName: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 1.4,
   },
   slotKicker: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
   },
   candidate: {
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   },
   candidateTitle: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
   },
   candidateBarTrack: {
@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
   candidatePct: {
     width: 36,
     textAlign: 'right',
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
   },
@@ -317,12 +317,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   gateBlockedTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
     textAlign: 'center',
   },
   gateBlockedBody: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',

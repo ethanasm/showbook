@@ -314,12 +314,12 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   title: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 20,
   },
   sub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 18,
   },

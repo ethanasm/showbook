@@ -152,11 +152,11 @@ const styles = StyleSheet.create({
   footerName: {
     flex: 1,
     minWidth: 0,
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   footerCta: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
   },
 });

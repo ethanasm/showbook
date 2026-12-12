@@ -122,16 +122,16 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   emailFrom: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   emailSubj: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     marginTop: 1,
   },
   matchTag: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
   },
   disclaimerFooter: {

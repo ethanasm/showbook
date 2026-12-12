@@ -530,7 +530,7 @@ const sheetStyles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   description: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
@@ -538,11 +538,11 @@ const sheetStyles = StyleSheet.create({
     gap: 6,
   },
   fieldLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   input: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
     borderRadius: RADII.sm,
     minHeight: 48,
@@ -557,12 +557,12 @@ const sheetStyles = StyleSheet.create({
   },
   noteText: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   status: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },

@@ -634,7 +634,7 @@ const styles = StyleSheet.create({
   },
   filterInput: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     paddingVertical: 0,
   },
@@ -654,11 +654,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statsHint: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   selectAll: {
-    fontFamily: 'Geist Mono 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     textTransform: 'uppercase',
   },
@@ -673,11 +673,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   statValue: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   statLabel: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   list: {
@@ -687,7 +687,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   empty: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     textAlign: 'center',
     paddingHorizontal: 16,
@@ -725,12 +725,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   name: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     letterSpacing: -0.1,
   },
   sub: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     textTransform: 'uppercase',
     marginTop: 2,
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   editLabel: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   tierToggle: {
@@ -762,7 +762,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   tierLabel: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     textTransform: 'uppercase',
   },
@@ -782,7 +782,7 @@ const styles = StyleSheet.create({
   },
   searchPanelInput: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     paddingVertical: 0,
   },
@@ -793,7 +793,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   useTypedLabel: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   cancelBtn: {
@@ -803,7 +803,7 @@ const styles = StyleSheet.create({
     maxHeight: 240,
   },
   searchHint: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -835,11 +835,11 @@ const styles = StyleSheet.create({
   },
   searchResultName: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
   },
   searchResultSource: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
 });

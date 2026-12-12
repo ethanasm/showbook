@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   subtitle: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     lineHeight: 18,
     marginTop: 1,
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pillText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
 });

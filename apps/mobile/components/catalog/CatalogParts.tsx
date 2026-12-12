@@ -100,7 +100,7 @@ export function CatalogSection({
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.ink }]}>
         {title}
         {count !== undefined && count > 0 ? (
-          <Text style={{ color: colors.muted, fontFamily: 'Geist Sans 500' }}> {count}</Text>
+          <Text style={{ color: colors.muted, fontFamily: 'Figtree 500' }}> {count}</Text>
         ) : null}
       </Text>
       {children}
@@ -123,7 +123,7 @@ export function SubtitleLine({
     <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={numberOfLines}>
       {subtitle.text}
       {subtitle.following ? (
-        <Text style={{ color: colors.positive, fontFamily: 'Geist Sans 700' }}>
+        <Text style={{ color: colors.positive, fontFamily: 'Figtree 700' }}>
           {subtitle.text ? ', Following' : 'Following'}
         </Text>
       ) : null}
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     flexBasis: 0,
   },
   pillLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   titlePill: {
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   titlePillLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
 });

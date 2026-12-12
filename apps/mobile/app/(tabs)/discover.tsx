@@ -1618,7 +1618,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   loadMoreLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   loadMoreMeta: {

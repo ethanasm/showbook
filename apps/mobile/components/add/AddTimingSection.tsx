@@ -81,7 +81,7 @@ export function AddTimingSection({
 
 const styles = StyleSheet.create({
   wrap: { gap: 12, marginTop: -6 },
-  status: { fontFamily: 'Geist Sans 500', fontSize: TYPE_RAMP.bodySmall.fontSize },
+  status: { fontFamily: 'Figtree 500', fontSize: TYPE_RAMP.bodySmall.fontSize },
   options: { flexDirection: 'row', gap: 8 },
   option: {
     flex: 1,
@@ -93,6 +93,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
     borderWidth: 2,
   },
-  optionLabel: { fontFamily: 'Geist Sans 700', fontSize: TYPE_RAMP.body.fontSize },
-  optionSub: { fontFamily: 'Geist Sans 400', fontSize: 12 },
+  optionLabel: { fontFamily: 'Figtree 700', fontSize: TYPE_RAMP.body.fontSize },
+  optionSub: { fontFamily: 'Figtree 400', fontSize: 12 },
 });

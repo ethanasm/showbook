@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   monogram: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     letterSpacing: 0,
     textTransform: 'uppercase',
   },

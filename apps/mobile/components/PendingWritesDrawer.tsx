@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   subtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
   },
@@ -251,16 +251,16 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rowLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   rowMeta: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
   },
   rowError: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 4,
   },

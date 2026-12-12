@@ -225,7 +225,7 @@
 }
 .dbk-ename__text,
 .dbk-ename__input {
-  font-family: var(--font-display);
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-page);
   font-weight: 800;
   letter-spacing: -0.035em;
@@ -537,14 +537,6 @@
 }
 .dbk-msg--error {
   color: var(--danger);
-}
-.dbk-msg__icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-sm);
-  background: var(--surface2);
 }
 
 /* ── Error and not-found pages ── */

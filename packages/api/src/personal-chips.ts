@@ -18,9 +18,8 @@
  * process restart; for a single-user app this is acceptable since the
  * first call after a deploy adds ~150ms to one tab load.
  *
- * The "songs you'd want to hear" rail filters predicted songs to
- * those carrying ≥1 chip — see `apps/web/components/show-tabs/
- * SongsYoudWantToHearRail.tsx`.
+ * The "songs you'd want to hear" view filters predicted songs to those
+ * carrying ≥1 chip.
  */
 
 import { and, eq, inArray } from 'drizzle-orm';

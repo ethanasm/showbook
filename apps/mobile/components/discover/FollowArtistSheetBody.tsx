@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   title: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 18,
   },
   searchRow: {
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     padding: 0,
   },
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rowName: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   rowAction: {
@@ -301,20 +301,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   rowActionLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 11,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   hint: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     fontStyle: 'italic',
     paddingVertical: 8,
     paddingHorizontal: 4,
   },
   capMessage: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     paddingVertical: 8,
     paddingHorizontal: 4,
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cancelLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 13,
     letterSpacing: 0.4,
     textTransform: 'uppercase',

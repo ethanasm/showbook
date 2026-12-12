@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   top: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     lineHeight: 15,
   },

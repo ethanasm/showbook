@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     marginTop: -4,
   },
   label: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 11,
     letterSpacing: 0.3,
     paddingHorizontal: 10,

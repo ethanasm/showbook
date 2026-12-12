@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   lastOnline: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     marginTop: -16,

@@ -4,10 +4,9 @@
  * Persists user preference via expo-secure-store (overkill for a theme pref,
  * but it's the only persistent K/V installed in M1 — documented choice).
  *
- * Font loading: fontFamily values ('Geist Sans 600', 'Figtree 800', ...) are
+ * Font loading: fontFamily values ('Figtree 600', 'Figtree 800', ...) are
  * declared here as logical names. Actual font loading via expo-font happens in
- * `lib/fonts.ts` and is awaited by the root layout's splash-screen gate. Every
- * legacy family name is an alias for a Figtree weight (see fonts.ts).
+ * `lib/fonts.ts` and is awaited by the root layout's splash-screen gate.
  *
  * KIND_COLORS is imported from @showbook/shared to avoid duplication.
  * The shared type is `Kind = 'concert' | 'theatre' | 'comedy' | 'festival'`

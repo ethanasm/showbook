@@ -300,11 +300,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   multiNightTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   multiNightSub: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 16,
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   gapTitle: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
   },
   gapMeter: {
@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   gapEvidence: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     marginTop: 4,
@@ -339,13 +339,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   hotTitle: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     flex: 1,
     minWidth: 0,
   },
   hotEvidence: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     marginLeft: 12,
@@ -362,17 +362,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   bustoutTitle: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
   },
   bustoutSub: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     marginTop: 2,
     letterSpacing: 0.3,
   },
   bustoutScore: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
   },
@@ -388,16 +388,16 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   poolRole: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 1.4,
   },
   poolEntropy: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
   },
   poolEmpty: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
   },
   poolCandidate: {
@@ -408,11 +408,11 @@ const styles = StyleSheet.create({
   },
   poolCandidateTitle: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
   },
   poolCandidatePct: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     width: 40,
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   dueBadgeText: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.8,
   },
@@ -435,12 +435,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   gateBlockedTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
     textAlign: 'center',
   },
   gateBlockedBody: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',

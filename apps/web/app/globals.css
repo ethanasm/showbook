@@ -76,13 +76,10 @@
   /* Web content width; Map uses 1376. */
   --content-max: 1120px;
 
-  /* One family, weights 400 to 800. `--font-geist-sans` is Figtree (loaded in
-     `layout.tsx`); `--font-display` and `--font-geist-mono` are aliases kept
-     so the inline-style call sites that still name them resolve to the same
-     stack. Display sizes are Figtree 600 (see `.display-title`); figures use
-     `font-feature-settings: "tnum"` instead of a monospace face. */
-  --font-display: var(--font-geist-sans), sans-serif;
-  --font-geist-mono: var(--font-geist-sans);
+  /* One family, weights 400 to 800: `--font-sans` is Figtree, set on <html>
+     by `next/font` in `layout.tsx`. Display sizes are Figtree 600 (see
+     `.display-title`); figures use `font-feature-settings: "tnum"` instead of
+     a monospace face. */
 
   /* Type scale (2026-12 declutter): five sizes. Inline styles use the
      `fs` map in `lib/type-scale.ts`; CSS uses these directly. */
@@ -99,15 +96,6 @@
      narrow viewports in one place. Mobile override lives at the bottom
      of this file. */
   --page-pad-x: 36px;
-
-  /* Backward-compatible aliases */
-  --background: var(--bg);
-  --foreground: var(--ink);
-  --text-primary: var(--ink);
-  --text-secondary: var(--muted);
-  --surface-raised: var(--surface2);
-  --border: var(--rule);
-  --marquee-gold: var(--accent);
 }
 
 @media (max-width: 899px) {
@@ -195,25 +183,6 @@ a {
   text-decoration: none;
 }
 
-/* Inline-link treatment. Components that wrap text content in <a> can
-   opt into a persistent underline by adding `.inline-link` — the
-   default `a` reset keeps navigation chrome and card links
-   undecorated, which would be visually noisy if underlined. The
-   underline color is the same rule we use for table separators so
-   the link reads as part of the prose, not as a button. */
-.inline-link {
-  text-decoration: underline;
-  text-decoration-color: var(--rule-strong);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  transition: text-decoration-color 120ms ease, color 120ms ease;
-}
-.inline-link:hover,
-.inline-link:focus-visible {
-  text-decoration-color: var(--ink);
-  color: var(--ink);
-}
-
 /* Screen-reader-only utility. Renders content for assistive tech
    without taking up visual space. Used by page-level <h1>s on screens
    where the visual title is conveyed by another element (e.g. /home
@@ -234,7 +203,7 @@ a {
    page H1s, headliner/show names, venue/artist hero, empty-state + modal
    headings. Weights run 400 to 800. */
 .display-title {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.035em;
@@ -279,7 +248,7 @@ a {
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  font-family: var(--font-display);
+  font-family: var(--font-sans), sans-serif;
   font-weight: 800;
   font-size: var(--fs-section);
   letter-spacing: -0.03em;
@@ -311,7 +280,7 @@ a {
   color: var(--ink);
 }
 .legal-doc h1 {
-  font-family: var(--font-display);
+  font-family: var(--font-sans), sans-serif;
   font-weight: 800;
   font-size: var(--fs-page);
   line-height: 1.1;
@@ -320,7 +289,7 @@ a {
   text-wrap: balance;
 }
 .legal-doc h2 {
-  font-family: var(--font-display);
+  font-family: var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: var(--fs-section);
   line-height: 1.25;

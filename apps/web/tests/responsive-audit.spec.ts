@@ -32,10 +32,10 @@ export { AUDIT_ROUTES, AUDIT_WIDTHS };
 // and keeps a full-page screenshot under test-results/responsive-audit/.
 // A second pass renders the touch layout (hasTouch: no hover, so rows get
 // More buttons and their padding) at every width under 900.
-// Checks that fail until their Phase 2 screen lands are listed in
-// helpers/audit-fixme.ts. A row excuses only the check it names; the other
-// checks still run, and an excused check that passes fails the test until
-// its row is deleted.
+// Known failures go in helpers/audit-fixme.ts, whose tables have been empty
+// since Phase 2. A row excuses only the check it names; the other checks
+// still run, and an excused check that passes fails the test until its row
+// is deleted.
 
 const HEIGHT = 900;
 

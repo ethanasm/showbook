@@ -311,7 +311,7 @@ use `clip` with the bounding box of the container plus a small
 margin:
 
 ```js
-const box = await page.locator('.shows-list-table').first().boundingBox();
+const box = await page.locator('.sl').first().boundingBox();
 await page.screenshot({
   path: 'shows-table-top.png',
   clip: { x: box.x - 2, y: box.y - 2, width: box.width + 4, height: 360 },

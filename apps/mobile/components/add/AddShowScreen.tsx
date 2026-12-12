@@ -598,7 +598,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   scroll: {
@@ -643,7 +643,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   previewEyebrow: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
     opacity: 0.75,
   },
@@ -655,16 +655,16 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   previewDate: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   previewMeta: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     opacity: 0.8,
   },
   previewStub: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   previewStubStrong: {

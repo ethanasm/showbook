@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   label: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 10.5,
     letterSpacing: 10.5 * 0.06, // 0.06em
     textTransform: 'uppercase',

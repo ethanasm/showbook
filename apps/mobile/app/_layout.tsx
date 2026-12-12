@@ -17,8 +17,8 @@
  *
  * Font loading: loadAppFonts() is called during mount with the splash
  * screen kept visible until fonts are ready. Figtree 400-800 is loaded via
- * `@expo-google-fonts/figtree` and registered under the legacy 'Geist Sans',
- * 'Geist Mono' and 'Fraunces' family names (see lib/fonts.ts).
+ * `@expo-google-fonts/figtree` and registered under 'Figtree 400'..'Figtree 800'
+ * family names (see lib/fonts.ts).
  */
 
 // MUST be the first import in this file. `crash-reporter` has a side

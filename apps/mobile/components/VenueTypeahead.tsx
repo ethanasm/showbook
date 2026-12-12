@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minHeight: 46,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
     padding: 0,
   },
@@ -259,11 +259,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xs,
   },
   rowName: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   rowMeta: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     marginTop: 2,
   },

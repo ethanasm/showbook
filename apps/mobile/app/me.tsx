@@ -476,12 +476,12 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   profileSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   footer: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     textAlign: 'center',
     paddingTop: 20,

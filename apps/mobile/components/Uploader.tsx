@@ -296,16 +296,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metaLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 9.5,
     letterSpacing: 1,
   },
   metaSize: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 11,
   },
   captionInput: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     paddingVertical: 6,
     paddingHorizontal: 8,
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
   },
   status: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 11,
   },
   retryBtn: {
@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   retryText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   closeBtn: {

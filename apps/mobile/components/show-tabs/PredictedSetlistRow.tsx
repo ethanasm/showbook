@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   position: {
     width: 22,
     textAlign: 'right',
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     fontVariant: ['tabular-nums'],
   },
@@ -140,19 +140,19 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   title: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
     lineHeight: 20,
     flexShrink: 1,
   },
   evidence: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
     marginTop: 2,
   },
   badgeText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     letterSpacing: 0.6,
   },

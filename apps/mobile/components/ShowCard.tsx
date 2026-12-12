@@ -267,7 +267,7 @@ export function ShowCard({
               {show.state !== 'past' && <StateChip state={show.state} />}
             </View>
 
-            {/* Headliner — Geist Sans (sans), NOT Fraunces */}
+            {/* Headliner — Figtree (sans) */}
             <Text
               style={[
                 styles.headliner,
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   dateMonth: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 11 * 0.05,
@@ -414,12 +414,12 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
   dateDayCompact: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 17,
     lineHeight: 19,
   },
   dateDow: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 10,
     textTransform: 'uppercase',
   },
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
     flexWrap: 'nowrap',
   },
   headliner: {
-    fontFamily: 'Geist Sans 700', // sans-serif per design source — NOT Fraunces
+    fontFamily: 'Figtree 700', // sans-serif per design source
     fontSize: 16,
     lineHeight: 21,
   },
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   headlinerCompact: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 15,
     lineHeight: 19,
     flex: 1,
@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   venue: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     lineHeight: 18,
   },
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   venueCompact: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     lineHeight: 15,
   },
@@ -485,13 +485,13 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   status: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     fontVariant: ['tabular-nums'],
   },
   statusLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
   },
   chevronContainer: {
     justifyContent: 'center',

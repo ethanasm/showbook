@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
   },
   month: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
     lineHeight: 15,
   },
@@ -232,12 +232,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   headliner: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
   },
   headlinerCompact: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 18,
   },
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   venueCompact: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     lineHeight: 15,
   },
@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   state: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },

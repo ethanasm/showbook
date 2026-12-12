@@ -216,7 +216,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
           >
             <div
               style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
+                fontFamily: "var(--font-sans), sans-serif",
                 fontWeight: 600,
                 fontSize: "1.1rem",
                 color: "var(--ink)",
@@ -227,7 +227,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label
                 style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.7rem",
                   fontWeight: 600,
                   color: "var(--muted)",
@@ -245,7 +245,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                   border: "1px solid var(--rule)",
                   background: "var(--bg)",
                   color: "var(--ink)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.9rem",
                   outline: "none",
                 }}
@@ -254,7 +254,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label
                 style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.7rem",
                   fontWeight: 600,
                   color: "var(--muted)",
@@ -274,7 +274,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                   border: "1px solid var(--rule)",
                   background: "var(--bg)",
                   color: "var(--ink)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.9rem",
                   outline: "none",
                 }}
@@ -283,7 +283,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label
                 style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.7rem",
                   fontWeight: 600,
                   color: "var(--muted)",
@@ -304,7 +304,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                   border: "1px solid var(--rule)",
                   background: "var(--bg)",
                   color: "var(--ink)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.9rem",
                   outline: "none",
                 }}
@@ -319,7 +319,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                 style={{
                   padding: "8px 16px",
                   borderRadius: 6,
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.75rem",
                   fontWeight: 600,
                   cursor: "pointer",
@@ -336,7 +336,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                 style={{
                   padding: "8px 16px",
                   borderRadius: 6,
-                  fontFamily: "var(--font-geist-sans), sans-serif",
+                  fontFamily: "var(--font-sans), sans-serif",
                   fontSize: "0.75rem",
                   fontWeight: 600,
                   cursor: "pointer",

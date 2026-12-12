@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   top: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },

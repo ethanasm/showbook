@@ -32,7 +32,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   label: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 10.5,
     letterSpacing: 1.26,
     textTransform: 'uppercase',

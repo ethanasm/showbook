@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
   },
   // Caption: a float pill in the bottom-left corner (Datebook media tile).
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   captionText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
   },
 });

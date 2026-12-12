@@ -332,12 +332,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   metaText: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
   },
   radiusHeading: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     marginTop: 4,
   },
@@ -353,11 +353,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   radiusLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   pickerInput: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 16,
     minHeight: 48,
     paddingHorizontal: 16,
@@ -376,11 +376,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   pickerOptionName: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
   },
   errorText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 19,
   },

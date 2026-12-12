@@ -152,11 +152,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   eyebrow: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   title: {
-    fontFamily: 'Fraunces',
+    fontFamily: 'Figtree 800',
     fontSize: 22,
     fontWeight: '700',
     lineHeight: 26,
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   subtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
@@ -187,11 +187,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   ctaLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   hint: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     textAlign: 'center',
     paddingHorizontal: 8,

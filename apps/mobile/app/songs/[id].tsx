@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   eyebrow: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   performerName: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
   },
@@ -388,7 +388,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   statLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   timelineVenue: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
   },
@@ -446,7 +446,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   encoreChipLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.caption.fontSize,
     lineHeight: TYPE_RAMP.caption.lineHeight,
   },

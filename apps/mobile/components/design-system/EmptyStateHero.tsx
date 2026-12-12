@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   title: {
-    fontFamily: 'Fraunces',
+    fontFamily: 'Figtree 800',
     fontSize: 30,
     fontWeight: '700',
     lineHeight: 34,
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   body: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14.5,
     lineHeight: 21,
     maxWidth: 340,
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   primaryBtnLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   secondaryBtn: {
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   secondaryBtnLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
   },
   visual: {

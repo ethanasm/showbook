@@ -68,11 +68,11 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   title: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
   },
   body: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     marginTop: 2,
     lineHeight: 16,

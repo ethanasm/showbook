@@ -113,11 +113,6 @@
 .add-row > * {
   flex: 1 1 220px;
 }
-.add-note {
-  margin: 0;
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
 .add-error {
   margin: 0;
   font-size: var(--fs-body);
@@ -524,11 +519,6 @@ textarea.add-in__control {
 .add-upload__text b {
   font-size: var(--fs-row);
   color: var(--ink);
-}
-.add-upload__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 .add-extracted {
   display: flex;

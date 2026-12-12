@@ -15,10 +15,9 @@ function tracks(selector: string): number {
 describe('ShowRow layout (CSS)', () => {
   // The lean row renders six cells: bar, thumb, date, show, venue, state.
   // On the nine-track base grid its venue and state fell into collapsed fr
-  // tracks and overlapped wherever it rendered outside the Shows table.
-  it('gives the lean row its own six-track grid outside the Shows table', () => {
+  // tracks and overlapped.
+  it('gives the lean row its own six-track grid', () => {
     assert.equal(tracks('.show-row'), 9);
     assert.equal(tracks('.show-row--lean'), 6);
-    assert.equal(tracks('.shows-list-table .show-row--lean'), 6);
   });
 });

@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dowText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   dayNum: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 20,
     fontVariant: ['tabular-nums'],
@@ -492,7 +492,7 @@ const miniStyles = StyleSheet.create({
     gap: 6,
   },
   monthLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
     letterSpacing: 0.2,
   },
@@ -506,7 +506,7 @@ const miniStyles = StyleSheet.create({
     paddingVertical: 1,
   },
   dayNum: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 8.5,
     lineHeight: 10,
   },

@@ -613,7 +613,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
   chooserRow: {
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chooserLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
   addMoreRow: {
@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   addMoreLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   blockedBanner: {
@@ -671,13 +671,13 @@ const styles = StyleSheet.create({
     paddingTop: 1,
   },
   blockedBannerHeadline: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 18,
   },
   blockedBannerDetail: {
     marginTop: 2,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     lineHeight: 16,
   },

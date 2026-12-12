@@ -118,18 +118,18 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     ...TYPE_RAMP.caption,
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     marginBottom: 2,
   },
   titleRegular: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.sectionTitle.fontSize,
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
     letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
   },
   subtitle: {
     ...TYPE_RAMP.bodySmall,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     marginTop: 2,
   },
   titleLarge: {

@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     opacity: 0.1,
   },
   tagText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     letterSpacing: TYPE_RAMP.heroTitle.fontSize * -0.04,
   },
   line: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
     marginTop: 2,
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   strong: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
   },
   photo: {
     width: PHOTO,
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   },
   countdown: {
     flex: 1,
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 32,
     fontVariant: ['tabular-nums'],

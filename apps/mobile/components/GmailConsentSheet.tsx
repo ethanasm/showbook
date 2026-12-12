@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   },
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   eyebrow: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   title: {
@@ -98,14 +98,14 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   body: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
-  strong: { fontFamily: 'Geist Sans 700' },
+  strong: { fontFamily: 'Figtree 700' },
   linkHit: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   actions: { flexDirection: 'row', gap: 10, marginTop: 4 },

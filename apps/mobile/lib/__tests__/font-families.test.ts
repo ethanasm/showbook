@@ -37,9 +37,8 @@ describe('font families', () => {
 
   it('lib/fonts.ts registers the expected names', () => {
     assert.ok(registered.has('Figtree 800'));
-    assert.ok(registered.has('Fraunces'));
-    assert.ok(registered.has('Geist Sans 600'));
-    assert.ok(registered.has('Geist Mono'));
+    assert.ok(registered.has('Figtree 600'));
+    assert.ok(registered.has('Figtree 400'));
   });
 
   it('every fontFamily literal in app/ and components/ is registered', () => {

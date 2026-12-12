@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     opacity: 0.75,
   },
   label: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 18,
   },

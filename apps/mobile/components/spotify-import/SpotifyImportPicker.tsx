@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   centerLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   filterRow: {
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   },
   filterInput: {
     flex: 1,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
     paddingVertical: 10,
   },
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   selectAll: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     paddingVertical: 8,
   },
@@ -305,18 +305,18 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   statValue: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   statLabel: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   list: {
     flex: 1,
   },
   empty: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     textAlign: 'center',
     paddingHorizontal: 16,
@@ -347,11 +347,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   name: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   sub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
   },

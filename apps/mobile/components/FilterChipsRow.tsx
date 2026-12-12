@@ -780,7 +780,7 @@ function PickerRow({
         numberOfLines={1}
         style={[
           styles.pickerLabel,
-          { color: colors.ink, fontFamily: active ? 'Geist Sans 600' : 'Geist Sans 500' },
+          { color: colors.ink, fontFamily: active ? 'Figtree 600' : 'Figtree 500' },
         ]}
       >
         {label}
@@ -852,15 +852,15 @@ const styles = StyleSheet.create({
     maxWidth: 220,
   },
   chipLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   chipSublabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   chipCount: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   sheet: {
@@ -868,7 +868,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   sheetTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
@@ -891,12 +891,12 @@ const styles = StyleSheet.create({
   },
   pickerSearchInput: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     padding: 0,
   },
   pickerEmpty: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     fontStyle: 'italic',
     paddingVertical: 12,
@@ -920,11 +920,11 @@ const styles = StyleSheet.create({
     fontSize: TYPE_RAMP.body.fontSize,
   },
   pickerSublabel: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
   },
   pickerCount: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   pickerRemove: {

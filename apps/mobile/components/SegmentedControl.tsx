@@ -63,7 +63,7 @@ export function SegmentedControl<V extends string>({
             <Text
               style={{
                 color: active ? colors.bg : colors.muted,
-                fontFamily: 'Geist Sans 600',
+                fontFamily: 'Figtree 600',
                 fontSize: TYPE_RAMP.bodySmall.fontSize,
               }}
             >

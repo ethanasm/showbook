@@ -371,12 +371,12 @@ describe('type ramp', () => {
     assert.equal(TYPE_RAMP.caption.letterSpacing, 0.9);
   });
 
-  it('headliner: 22pt Fraunces', () => {
+  it('headliner: 22pt Figtree 800', () => {
     assert.equal(TYPE_RAMP.headliner.fontSize, 22);
-    assert.equal(TYPE_RAMP.headliner.fontFamily, 'Fraunces');
+    assert.equal(TYPE_RAMP.headliner.fontFamily, 'Figtree 800');
   });
 
-  it('stat: 28pt Geist Sans, lineHeight 31', () => {
+  it('stat: 28pt Figtree 700, lineHeight 31', () => {
     assert.equal(TYPE_RAMP.stat.fontSize, 28);
     assert.equal(TYPE_RAMP.stat.lineHeight, 31);
   });

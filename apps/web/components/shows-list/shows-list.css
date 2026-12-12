@@ -37,10 +37,6 @@
   margin: 0;
 }
 
-.sl-muted {
-  color: var(--muted);
-}
-
 /* ── Header ── */
 .sl-head {
   display: flex;
@@ -799,10 +795,6 @@
   border-radius: var(--r-md);
   background: var(--surface);
 }
-.sl-skel--head {
-  height: 72px;
-  background: transparent;
-}
 .sl-skel--chips {
   height: 44px;
   border-radius: var(--r-pill);
@@ -1063,9 +1055,6 @@ button.sl-cal__dayc {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
-}
-.sl-cal__compact .sl-cal__span-dots {
-  display: none;
 }
 
 /* Side list (This month and next / the chosen day) */

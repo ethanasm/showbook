@@ -145,7 +145,7 @@ export default function RotatingPreviewPage() {
         style={{
           padding: "16px var(--page-pad-x, 24px)",
           borderBottom: "1px solid var(--rule)",
-          fontFamily: "var(--font-geist-sans), sans-serif",
+          fontFamily: "var(--font-sans), sans-serif",
           fontSize: 11.5,
           color: "var(--muted)",
         }}

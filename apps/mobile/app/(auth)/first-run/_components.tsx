@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skipText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   scroll: {
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   eyebrow: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 18,
   },
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     letterSpacing: TYPE_RAMP.heroTitle.fontSize * -0.04,
   },
   body: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 16,
     lineHeight: 23,
   },
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
   pressed: {

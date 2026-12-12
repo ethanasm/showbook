@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   lockNote: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 16,
@@ -454,12 +454,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   coldTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 20,
     textAlign: 'center',
   },
   coldBody: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',

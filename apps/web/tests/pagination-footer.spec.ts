@@ -63,11 +63,11 @@ test.describe('Pagination footer pinning', () => {
     const footer = page.getByRole('main').getByTestId('pagination-footer');
     await expect(footer).toBeVisible({ timeout: 10000 });
 
-    // Scroll the inner scroll container (.app-shell__content's child) by a
+    // Scroll the inner scroll container (main.app-shell__content) by a
     // bit. Whether or not seed data overflows a page, the footer should not
     // move off the bottom of the scroll container.
     await page.evaluate(() => {
-      const scroller = document.querySelector('.shows-list-table')?.parentElement;
+      const scroller = document.querySelector('main.app-shell__content');
       scroller?.scrollBy({ top: 200 });
     });
     await page.waitForTimeout(50);
