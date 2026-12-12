@@ -110,12 +110,12 @@ export interface SheetProps {
   /** `fit` only: testID of the ScrollView. */
   bodyTestID?: string;
   /**
-   * `fit` only: the ScrollView's `keyboardShouldPersistTaps`. A sheet with
-   * text fields passes 'handled' so a tap on a button while the keyboard is
-   * up presses it instead of only dismissing the keyboard. Default: the
-   * ScrollView's own ('never').
+   * `fit` only: the ScrollView's `keyboardShouldPersistTaps`. Form sheets
+   * with a focused TextInput pass `'handled'` so the first tap on a button
+   * presses it instead of only dismissing the keyboard. Unset keeps the
+   * React Native default.
    */
-  keyboardShouldPersistTaps?: 'always' | 'handled' | 'never';
+  bodyKeyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
   children: React.ReactNode;
 }
 
@@ -137,7 +137,7 @@ export function Sheet({
   estimatedContentHeight,
   bodyStyle,
   bodyTestID,
-  keyboardShouldPersistTaps,
+  bodyKeyboardShouldPersistTaps,
   children,
 }: SheetProps): React.JSX.Element | null {
   const { tokens } = useTheme();
@@ -290,7 +290,7 @@ export function Sheet({
                   setMeasuredHeight((prev) => nextMeasuredHeight(prev, h))
                 }
                 testID={bodyTestID}
-                keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+                keyboardShouldPersistTaps={bodyKeyboardShouldPersistTaps}
               >
                 {children}
               </ScrollView>

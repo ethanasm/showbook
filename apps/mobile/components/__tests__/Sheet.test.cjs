@@ -149,13 +149,13 @@ describe('Sheet', () => {
       assert.equal(scroll[0].findAllByType('rn-text').length, 1);
     });
 
-    it('passes keyboardShouldPersistTaps to its ScrollView, unset by default', () => {
+    it('passes bodyKeyboardShouldPersistTaps to its ScrollView, unset by default', () => {
       assert.equal(
         renderFit({}).root.findByType('rn-scrollview').props.keyboardShouldPersistTaps,
         undefined,
       );
       assert.equal(
-        renderFit({ keyboardShouldPersistTaps: 'handled' }).root.findByType('rn-scrollview').props
+        renderFit({ bodyKeyboardShouldPersistTaps: 'handled' }).root.findByType('rn-scrollview').props
           .keyboardShouldPersistTaps,
         'handled',
       );

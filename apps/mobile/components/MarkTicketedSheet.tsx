@@ -132,7 +132,7 @@ export function MarkTicketedSheet({
       estimatedContentHeight={MARK_TICKETED_BODY_ESTIMATE}
       bodyStyle={styles.body}
       bodyTestID="mark-ticketed-body"
-      keyboardShouldPersistTaps="handled"
+      bodyKeyboardShouldPersistTaps="handled"
     >
       <Text style={[styles.title, { color: colors.ink }]}>I have tickets</Text>
       <Text style={[styles.hint, { color: colors.muted }]}>

@@ -46,6 +46,12 @@ export interface RenameVenueSheetProps {
 
 const MAX_LEN = InputMaxLength.venueName;
 
+// First-frame guess for Sheet `fit` (it measures after): padding 4 + 16,
+// title 24, hint 23, field 69 (label + gap + 48 input), actions 50, and
+// 12pt gaps between them. Each optional text button adds 12 + 44.
+const BASE_BODY_HEIGHT = 4 + 24 + 23 + 69 + 50 + 3 * 12 + 16;
+const OPTIONAL_ROW_HEIGHT = 12 + 44;
+
 export function RenameVenueSheet({
   open,
   onClose,
@@ -199,108 +205,115 @@ export function RenameVenueSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['42%']}>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: colors.ink }]}>Rename venue</Text>
-        <Text style={[styles.hint, { color: colors.muted }]}>
-          Only you will see this name.
-        </Text>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={
+        BASE_BODY_HEIGHT +
+        OPTIONAL_ROW_HEIGHT * ((hasCustomName ? 1 : 0) + (isAdmin ? 1 : 0))
+      }
+      bodyStyle={styles.body}
+      bodyTestID="rename-venue-sheet-body"
+      bodyKeyboardShouldPersistTaps="handled"
+    >
+      <Text style={[styles.title, { color: colors.ink }]}>Rename venue</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>
+        Only you will see this name.
+      </Text>
 
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>NAME</Text>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            autoFocus
-            maxLength={MAX_LEN}
-            placeholder="Venue name"
-            placeholderTextColor={colors.faint}
-            returnKeyType="done"
-            onSubmitEditing={() => void submit()}
-            testID="rename-venue-input"
-            style={[
-              styles.input,
-              {
-                color: colors.ink,
-                borderColor: colors.rule,
-                backgroundColor: colors.surface,
-              },
-            ]}
-          />
-        </View>
-
-        <View style={styles.actionsRow}>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            style={({ pressed }) => [
-              styles.cancelBtn,
-              { borderColor: colors.ruleStrong },
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void submit()}
-            disabled={!canSubmit}
-            accessibilityRole="button"
-            accessibilityLabel="Save venue name"
-            testID="rename-venue-save"
-            style={({ pressed }) => [
-              styles.confirmBtn,
-              {
-                backgroundColor: colors.accent,
-                opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.confirmLabel, { color: colors.accentText }]}>
-              {submitting ? 'Saving…' : 'Save'}
-            </Text>
-          </Pressable>
-        </View>
-
-        {hasCustomName && (
-          <Pressable
-            onPress={() => void resetName()}
-            disabled={submitting}
-            accessibilityRole="button"
-            accessibilityLabel="Reset to original venue name"
-            testID="rename-venue-reset"
-            style={({ pressed }) => [
-              styles.resetBtn,
-              { opacity: submitting ? 0.5 : pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text style={[styles.resetLabel, { color: colors.muted }]}>
-              Reset to original ({canonicalName})
-            </Text>
-          </Pressable>
-        )}
-
-        {isAdmin && (
-          <Pressable
-            onPress={() => void submitAdminRename()}
-            disabled={trimmed.length === 0 || submitting}
-            accessibilityRole="button"
-            accessibilityLabel="Rename for everyone (admin)"
-            testID="rename-venue-admin"
-            style={({ pressed }) => [
-              styles.resetBtn,
-              {
-                opacity:
-                  trimmed.length === 0 || submitting ? 0.5 : pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.resetLabel, { color: colors.faint }]}>
-              Admin · rename for everyone
-            </Text>
-          </Pressable>
-        )}
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.muted }]}>NAME</Text>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          autoFocus
+          maxLength={MAX_LEN}
+          placeholder="Venue name"
+          placeholderTextColor={colors.faint}
+          returnKeyType="done"
+          onSubmitEditing={() => void submit()}
+          testID="rename-venue-input"
+          style={[
+            styles.input,
+            {
+              color: colors.ink,
+              backgroundColor: colors.surfaceRaised,
+            },
+          ]}
+        />
       </View>
+
+      <View style={styles.actionsRow}>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+          style={({ pressed }) => [
+            styles.cancelBtn,
+            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+          ]}
+        >
+          <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void submit()}
+          disabled={!canSubmit}
+          accessibilityRole="button"
+          accessibilityLabel="Save venue name"
+          testID="rename-venue-save"
+          style={({ pressed }) => [
+            styles.confirmBtn,
+            {
+              backgroundColor: colors.accent,
+              opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.confirmLabel, { color: colors.accentText }]}>
+            {submitting ? 'Saving…' : 'Save'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {hasCustomName && (
+        <Pressable
+          onPress={() => void resetName()}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Reset to original venue name"
+          testID="rename-venue-reset"
+          style={({ pressed }) => [
+            styles.resetBtn,
+            { opacity: submitting ? 0.5 : pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[styles.resetLabel, { color: colors.muted }]}>
+            Reset to original ({canonicalName})
+          </Text>
+        </Pressable>
+      )}
+
+      {isAdmin && (
+        <Pressable
+          onPress={() => void submitAdminRename()}
+          disabled={trimmed.length === 0 || submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Rename for everyone (admin)"
+          testID="rename-venue-admin"
+          style={({ pressed }) => [
+            styles.resetBtn,
+            {
+              opacity:
+                trimmed.length === 0 || submitting ? 0.5 : pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.resetLabel, { color: colors.muted }]}>
+            Admin · rename for everyone
+          </Text>
+        </Pressable>
+      )}
     </Sheet>
   );
 }
@@ -309,17 +322,19 @@ const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
     paddingTop: 4,
+    paddingBottom: 16,
     gap: 12,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-    letterSpacing: -0.2,
+    fontFamily: 'Figtree 800',
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: 20 * -0.02,
   },
   hint: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 19,
     marginBottom: 4,
   },
   field: {
@@ -327,16 +342,17 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontSize: 12,
+    letterSpacing: 0.6,
   },
+  // Datebook inputs are filled, not outlined.
   input: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 16,
+    minHeight: 48,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -345,32 +361,33 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   cancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     borderRadius: RADII.pill,
   },
   cancelLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   confirmBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     borderRadius: RADII.pill,
   },
   confirmLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   resetBtn: {
     alignSelf: 'center',
-    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 12,
   },
   resetLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11.5,
-    letterSpacing: 0.2,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
   },
 });
