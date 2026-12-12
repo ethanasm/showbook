@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   trackNumber: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     width: 22,
     textAlign: 'right',
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 15,
     padding: 0,
   },

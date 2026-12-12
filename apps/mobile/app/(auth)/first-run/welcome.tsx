@@ -156,13 +156,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   googleBadgeLetter: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 13,
     // Google brand blue (#4285F4), hardcoded for brand recognition.
     color: '#4285F4',
   },
   signedIn: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     marginTop: 8,
   },
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     letterSpacing: TYPE_RAMP.heroTitle.fontSize * -0.045,
   },
   body: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 16,
     lineHeight: 23,
   },
@@ -197,12 +197,12 @@ const styles = StyleSheet.create({
   },
   agendaLabel: {
     flex: 1,
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
   },
   agendaSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     fontVariant: ['tabular-nums'],
   },

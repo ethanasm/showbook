@@ -244,12 +244,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dateDay: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 18,
     lineHeight: 22,
   },
   dateMonth: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 10,
     letterSpacing: 0.6,
     marginTop: 1,
@@ -259,12 +259,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 18,
   },
   venue: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 11.5,
     lineHeight: 15,
     marginTop: 2,
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   chipLabel: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 9,
     letterSpacing: 1.08,
     textTransform: 'uppercase',

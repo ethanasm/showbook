@@ -115,12 +115,12 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   label: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 18,
   },
   badgeText: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     lineHeight: 18,
     fontVariant: ['tabular-nums'],

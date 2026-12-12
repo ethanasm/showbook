@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
     maxWidth: 360,
   },
   meta: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     fontVariant: TYPE_RAMP.bodySmall.fontVariant,

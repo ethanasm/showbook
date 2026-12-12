@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   label: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   body: {

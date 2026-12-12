@@ -40,7 +40,7 @@ export default function AdminScreen(): React.JSX.Element {
 
 const styles = StyleSheet.create({
   note: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     paddingHorizontal: 4,
     paddingTop: 16,

@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: { flex: 1, minWidth: 0, gap: 10 },
-  text: { fontFamily: 'Geist Sans 500', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
+  text: { fontFamily: 'Figtree 500', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     paddingRight: 10,
     borderRadius: RADII.pill,
   },
-  actionText: { fontFamily: 'Geist Sans 700', fontSize: 14 },
+  actionText: { fontFamily: 'Figtree 700', fontSize: 14 },
   dismiss: {
     width: 44,
     height: 44,
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   followSeed: { gap: 8 },
-  followHint: { fontFamily: 'Geist Sans 400', fontSize: 13, lineHeight: 18 },
+  followHint: { fontFamily: 'Figtree 400', fontSize: 13, lineHeight: 18 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
@@ -166,5 +166,5 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     maxWidth: 260,
   },
-  chipLabel: { fontFamily: 'Geist Sans 600', fontSize: 13, flexShrink: 1 },
+  chipLabel: { fontFamily: 'Figtree 600', fontSize: 13, flexShrink: 1 },
 });

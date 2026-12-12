@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   message: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 13,
     textAlign: 'center',
   },

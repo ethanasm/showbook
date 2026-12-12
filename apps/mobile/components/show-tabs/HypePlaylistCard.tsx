@@ -319,18 +319,18 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   headline: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 20,
   },
   sub: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
     marginTop: 1,
   },
   status: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
     marginTop: 8,

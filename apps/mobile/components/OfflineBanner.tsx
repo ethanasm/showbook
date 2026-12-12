@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   label: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },

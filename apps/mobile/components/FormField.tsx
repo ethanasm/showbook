@@ -87,12 +87,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   label: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 10.5,
     letterSpacing: 1.05,
   },
   input: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
     borderWidth: 1,
     borderRadius: RADII.sm,
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   error: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   row: {

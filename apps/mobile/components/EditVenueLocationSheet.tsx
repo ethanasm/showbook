@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     letterSpacing: 20 * -0.02,
   },
   hint: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
     marginBottom: 4,
@@ -224,13 +224,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   label: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     letterSpacing: 0.6,
   },
   // Datebook inputs are filled, not outlined.
   input: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 16,
     minHeight: 48,
     borderRadius: RADII.sm,
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   cancelLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   confirmBtn: {
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   confirmLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
 });

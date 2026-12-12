@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   label: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 11,
     letterSpacing: 1.98,
     textTransform: 'uppercase',

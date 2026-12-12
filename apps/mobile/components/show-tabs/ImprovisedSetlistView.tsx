@@ -192,7 +192,7 @@ function PopularPicksList({
 
 const styles = StyleSheet.create({
   copy: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 17,
@@ -206,12 +206,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   cardKicker: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 1.4,
   },
   cardHeadline: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
   },
   chipRow: {
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   chipText: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.4,
   },
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   listItem: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   modeLabel: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     width: 110,
   },
@@ -258,13 +258,13 @@ const styles = StyleSheet.create({
     height: 6,
   },
   modePct: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     width: 40,
     textAlign: 'right',
   },
   modeCount: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     width: 36,
     textAlign: 'right',
@@ -275,12 +275,12 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   pickTitle: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     flex: 1,
   },
   pickSub: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
   },
@@ -292,12 +292,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   gateBlockedTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
     textAlign: 'center',
   },
   gateBlockedBody: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',

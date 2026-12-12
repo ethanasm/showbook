@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   },
   label: {
     flex: 1,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
   },
   check: {

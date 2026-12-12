@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   cardText: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
@@ -296,12 +296,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   pickerTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   footer: { gap: 8 },
   error: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
 });

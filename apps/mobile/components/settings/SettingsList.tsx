@@ -404,21 +404,21 @@ const styles = StyleSheet.create({
     letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
   },
   subtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     marginTop: 2,
   },
   section: { marginTop: 16 },
   sectionTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     paddingHorizontal: 4,
     paddingBottom: 6,
   },
   sectionCaption: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     paddingHorizontal: 4,
@@ -454,18 +454,18 @@ const styles = StyleSheet.create({
   rowLeadWrap: { minWidth: 88 },
   rowText: { flex: 1, minWidth: 0 },
   rowLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 20,
   },
   rowDetail: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     marginTop: 1,
   },
   rowValue: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     flexShrink: 1,
     maxWidth: '50%',
@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   tagLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   textButton: {
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   textButtonLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   footerBar: {

@@ -59,7 +59,7 @@ export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.E
           placeholderTextColor={colors.faint}
           autoCorrect={false}
           autoCapitalize="none"
-          style={[styles.filterInput, { color: colors.ink, fontFamily: 'Geist Sans 400' }]}
+          style={[styles.filterInput, { color: colors.ink, fontFamily: 'Figtree 400' }]}
         />
         {query ? (
           <Pressable
@@ -101,7 +101,7 @@ export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.E
                 : 'Select all'
             }
           >
-            <Text style={[styles.selectAll, { color: colors.muted, fontFamily: 'Geist Mono' }]}>
+            <Text style={[styles.selectAll, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
               {flow.counts.selected === flow.counts.selectable
                 ? 'Deselect all'
                 : 'Select all'}
@@ -112,12 +112,12 @@ export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.E
 
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
         {flow.truncated ? (
-          <Text style={[styles.truncated, { color: colors.muted, fontFamily: 'Geist Mono' }]}>
+          <Text style={[styles.truncated, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
             Showing first 300 emails — narrow your inbox if you don&apos;t see a ticket.
           </Text>
         ) : null}
         {filtered.length === 0 ? (
-          <Text style={[styles.empty, { color: colors.muted, fontFamily: 'Geist Mono' }]}>
+          <Text style={[styles.empty, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
             {trimmed
               ? 'No tickets match your filter.'
               : 'No tickets found in your inbox.'}
@@ -184,7 +184,7 @@ function ImportRow({
       <View style={styles.rowBody}>
         <View style={styles.titleRow}>
           <Text
-            style={[styles.title, { color: colors.ink, fontFamily: 'Geist Sans 400' }]}
+            style={[styles.title, { color: colors.ink, fontFamily: 'Figtree 400' }]}
             numberOfLines={1}
           >
             {ticket.production_name ?? ticket.headliner}
@@ -196,7 +196,7 @@ function ImportRow({
                 {
                   color: colors.muted,
                   backgroundColor: colors.surfaceRaised,
-                  fontFamily: 'Geist Mono',
+                  fontFamily: 'Figtree 400',
                 },
               ]}
             >
@@ -206,14 +206,14 @@ function ImportRow({
         </View>
         {subFragments.length > 0 ? (
           <Text
-            style={[styles.sub, { color: colors.muted, fontFamily: 'Geist Mono' }]}
+            style={[styles.sub, { color: colors.muted, fontFamily: 'Figtree 400' }]}
             numberOfLines={1}
           >
             {subFragments.join(' · ')}
           </Text>
         ) : null}
         {ticket.kind_hint ? (
-          <Text style={[styles.kind, { color: colors.faint, fontFamily: 'Geist Mono' }]}>
+          <Text style={[styles.kind, { color: colors.faint, fontFamily: 'Figtree 400' }]}>
             {ticket.kind_hint.toUpperCase()}
             {ticket.confidence ? ` · ${ticket.confidence.toUpperCase()} CONFIDENCE` : ''}
           </Text>
@@ -259,10 +259,10 @@ function Stat({
   const valueColor = emphasize ? colors.accentStrong : faint ? colors.faint : colors.ink;
   return (
     <View style={styles.stat}>
-      <Text style={[styles.statValue, { color: valueColor, fontFamily: 'Geist Mono' }]}>
+      <Text style={[styles.statValue, { color: valueColor, fontFamily: 'Figtree 400' }]}>
         {value}
       </Text>
-      <Text style={[styles.statLabel, { color: colors.faint, fontFamily: 'Geist Mono' }]}>
+      <Text style={[styles.statLabel, { color: colors.faint, fontFamily: 'Figtree 400' }]}>
         {label}
       </Text>
     </View>

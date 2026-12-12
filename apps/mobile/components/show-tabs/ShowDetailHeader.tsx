@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   tagText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -407,12 +407,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   dateLine: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 20,
   },
   venueLine: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     lineHeight: 20,
   },
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   tour: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 20,
     opacity: 0.78,
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   stubLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     lineHeight: 20,
   },
@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   collapsedSub: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   pillText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 20,
   },

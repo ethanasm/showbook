@@ -61,7 +61,7 @@ export function ToastHost(): React.JSX.Element | null {
               ellipsizeMode="tail"
               style={{
                 color: variant.text,
-                fontFamily: 'Geist Sans 500',
+                fontFamily: 'Figtree 500',
                 fontSize: TYPE_RAMP.bodySmall.fontSize,
                 lineHeight: TYPE_RAMP.bodySmall.lineHeight,
                 flex: 1,
@@ -82,7 +82,7 @@ export function ToastHost(): React.JSX.Element | null {
                 <Text
                   style={{
                     color: actionColor,
-                    fontFamily: 'Geist Sans 700',
+                    fontFamily: 'Figtree 700',
                     fontSize: TYPE_RAMP.bodySmall.fontSize,
                     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
                     marginLeft: 12,

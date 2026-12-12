@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   seeAllText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 19,
   },

@@ -194,7 +194,7 @@ export default function FestivalPosterScreen(): React.JSX.Element {
                 <Text style={[styles.footerCount, { color: colors.muted }]}>
                   {flow.selected.size > 0 ? (
                     <>
-                      <Text style={{ color: colors.accentStrong, fontFamily: 'Geist Mono 600' }}>
+                      <Text style={{ color: colors.accentStrong, fontFamily: 'Figtree 600' }}>
                         {flow.selected.size}
                       </Text>{' '}
                       selected
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   splashTitle: {
-    fontFamily: 'Fraunces',
+    fontFamily: 'Figtree 800',
     fontSize: 30,
     fontWeight: '700',
     lineHeight: 34,
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   splashBody: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 21,
     maxWidth: 340,
@@ -380,11 +380,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   splashBtnLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   splashHint: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     marginTop: 4,
   },
@@ -402,11 +402,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   extractingTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 17,
   },
   extractingBody: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
@@ -420,11 +420,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   errorTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 17,
   },
   errorBody: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   errorBtnLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 13,
   },
   footer: {
@@ -456,15 +456,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   footerCount: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   footerDate: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   footerError: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   saveBtn: {
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
 });

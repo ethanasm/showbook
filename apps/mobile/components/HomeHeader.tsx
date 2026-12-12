@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   stat: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 19,
     fontVariant: ['tabular-nums'],

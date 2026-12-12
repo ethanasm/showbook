@@ -229,12 +229,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   cellLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     lineHeight: 16,
   },
   cellValue: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 20,
   },
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   cellSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   initials: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   lineupText: {
@@ -274,17 +274,17 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   lineupName: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 20,
   },
   lineupRole: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 18,
   },
   lineupEmpty: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
   },
   actionRow: {

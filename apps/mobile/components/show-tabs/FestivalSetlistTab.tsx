@@ -165,12 +165,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   emptyTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
     textAlign: 'center',
   },
   emptyBody: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 18,

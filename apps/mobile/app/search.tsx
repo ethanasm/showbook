@@ -610,7 +610,7 @@ function HighlightedText({
   return (
     <Text style={style} numberOfLines={1} ellipsizeMode="tail">
       {match.before}
-      <Text style={{ color: tokens.colors.accentStrong, fontFamily: 'Geist Sans 700' }}>
+      <Text style={{ color: tokens.colors.accentStrong, fontFamily: 'Figtree 700' }}>
         {match.match}
       </Text>
       {match.after}
@@ -697,7 +697,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   followPillLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
@@ -707,7 +707,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
   },

@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   eyebrow: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },

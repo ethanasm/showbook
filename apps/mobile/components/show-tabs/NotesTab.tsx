@@ -159,14 +159,14 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 180,
     padding: 14,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 16,
     lineHeight: 24,
     borderRadius: RADII.md,
     textAlignVertical: 'top',
   },
   savedLine: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 2,
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   promptLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
 });

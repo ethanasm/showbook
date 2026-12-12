@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   ticketLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 11,
   },
   ticketTitle: {
@@ -238,7 +238,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   ticketVenue: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   ticketStub: {
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   ticketDate: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
     lineHeight: 16,
   },
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     letterSpacing: 34 * -0.04,
   },
   subtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
   },
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   errorText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
     lineHeight: 20,
   },
@@ -320,11 +320,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   signInLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
   },
   footer: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     textAlign: 'center',

@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   usageLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   usageValue: {

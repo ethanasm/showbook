@@ -306,13 +306,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   formLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 10.5,
     letterSpacing: 0.9,
     textTransform: 'uppercase',
   },
   formInput: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -330,16 +330,16 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
   },
   suggestionName: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 13,
   },
   suggestionMeta: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 10.5,
     marginTop: 1,
   },
   formHint: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 11,
     fontStyle: 'italic',
     textAlign: 'center',
@@ -358,12 +358,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   radiusChipLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 11,
     letterSpacing: 0.4,
   },
   formError: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Figtree 400',
     fontSize: 11,
     marginTop: 4,
   },
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryButtonLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 13,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryButtonLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 13,
     letterSpacing: 0.4,
     textTransform: 'uppercase',

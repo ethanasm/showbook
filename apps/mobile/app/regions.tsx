@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   counter: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   firstSection: { marginTop: 4 },
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
   rowControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   switchHit: { minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   helper: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     paddingHorizontal: 4,
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   addTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   sheet: { paddingHorizontal: 20, gap: 10 },
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   sheetSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginBottom: 6,
   },

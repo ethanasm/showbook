@@ -45,7 +45,7 @@ export function NativeTabsLayout(): React.JSX.Element {
   }, [preference]);
   const { colors } = tokens;
   const label = {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.caption.fontSize,
   };
 

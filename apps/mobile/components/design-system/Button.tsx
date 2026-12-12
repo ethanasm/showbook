@@ -135,7 +135,7 @@ export function Button({
             numberOfLines={1}
             style={{
               color: fg,
-              fontFamily: 'Geist Sans 700',
+              fontFamily: 'Figtree 700',
               fontSize: sizeStyle.font,
             }}
           >

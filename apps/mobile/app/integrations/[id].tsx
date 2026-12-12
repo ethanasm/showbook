@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   first: { marginTop: 8 },
   blurbWrap: { paddingHorizontal: 16, paddingVertical: 14 },
   blurb: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
@@ -169,12 +169,12 @@ const styles = StyleSheet.create({
   },
   powerText: {
     flex: 1,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
   footer: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     textAlign: 'center',

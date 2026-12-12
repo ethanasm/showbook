@@ -1694,7 +1694,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pillLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
@@ -1769,7 +1769,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navTodayLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   yearGrid: {
@@ -1793,7 +1793,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   statLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
@@ -1830,7 +1830,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   chartCount: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.caption.fontSize,
     lineHeight: TYPE_RAMP.caption.lineHeight,
     fontVariant: ['tabular-nums'],
@@ -1843,7 +1843,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 3,
   },
   chartLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.caption.fontSize,
     lineHeight: TYPE_RAMP.caption.lineHeight,
   },
@@ -1855,13 +1855,13 @@ const styles = StyleSheet.create({
   },
   kindLabel: {
     width: 72,
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   kindCount: {
     minWidth: 56,
     textAlign: 'right',
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     fontVariant: ['tabular-nums'],
   },
@@ -1880,22 +1880,22 @@ const styles = StyleSheet.create({
   },
   rankNum: {
     width: 16,
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     fontVariant: ['tabular-nums'],
   },
   rankName: {
     flex: 1,
     minWidth: 0,
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   rankSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   rankCount: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
     fontVariant: ['tabular-nums'],
   },

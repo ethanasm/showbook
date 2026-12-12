@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   thin: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 17,

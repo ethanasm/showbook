@@ -570,11 +570,11 @@ const styles = StyleSheet.create({
   },
   chipName: {
     flex: 1,
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 15,
   },
   chipMeta: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   roleTrack: {
@@ -591,7 +591,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   roleText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   characterRow: {
@@ -603,13 +603,13 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   characterLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   characterInput: {
     flex: 1,
     minHeight: 40,
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     borderRadius: RADII.xs,
     paddingHorizontal: 12,
@@ -630,7 +630,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   softBtnText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     flexShrink: 1,
   },
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   sheetTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
     minHeight: SHEET_TITLE_HEIGHT,
     paddingHorizontal: 12,
@@ -651,7 +651,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   sheetRowText: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
   },
 });

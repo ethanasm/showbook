@@ -156,12 +156,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 17,
     letterSpacing: -0.2,
   },
   hint: {
-    fontFamily: 'Geist Mono',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
     marginBottom: 2,
   },
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   empty: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     paddingVertical: 24,
     textAlign: 'center',
@@ -184,12 +184,12 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
   },
   rowDow: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
     width: 32,
   },
   rowLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     flex: 1,
   },
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cancelLabel: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 13,
   },
 });

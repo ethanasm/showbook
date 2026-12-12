@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   kindLabel: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 12,
   },
   clearBtn: {
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   venueMatch: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
   },
 });

@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   count: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
   },
   add: {
     flexDirection: 'row',
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   addLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   search: {
@@ -288,12 +288,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rowName: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 20,
   },
   rowNameSelected: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
   },
   rowSub: {
     fontFamily: TYPE_RAMP.bodySmall.fontFamily,

@@ -358,12 +358,12 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   title: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 16,
     lineHeight: 21,
   },
   titleCompact: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 19,
   },
@@ -382,6 +382,6 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   statusWord: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
   },
 });

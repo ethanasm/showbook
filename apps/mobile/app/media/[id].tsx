@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fallback: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
   },
   topBar: {
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   caption: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
     color: '#fff',
   },
@@ -374,12 +374,12 @@ const styles = StyleSheet.create({
   },
   tagBtnText: {
     color: '#fff',
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   counter: {
     color: 'rgba(255,255,255,0.7)',
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },

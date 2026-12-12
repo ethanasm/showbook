@@ -19,7 +19,7 @@ export function Eyebrow({ children, style, color }: EyebrowProps): React.JSX.Ele
     <Text
       style={[
         {
-          fontFamily: 'Geist Mono 500',
+          fontFamily: 'Figtree 500',
           fontSize: 11,
           letterSpacing: 2.4,
           textTransform: 'uppercase',

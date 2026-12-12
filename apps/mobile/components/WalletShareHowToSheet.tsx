@@ -135,14 +135,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontFamily: 'Fraunces',
+    fontFamily: 'Figtree 800',
     fontSize: 20,
     fontWeight: '600',
     lineHeight: 24,
     textAlign: 'center',
   },
   subtitle: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   stepBadgeText: {
-    fontFamily: 'Geist Mono 600',
+    fontFamily: 'Figtree 600',
     fontSize: 12,
   },
   stepBody: {
@@ -174,11 +174,11 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   stepTitle: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   stepText: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
     lineHeight: 18,
   },
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   ctaLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
 });

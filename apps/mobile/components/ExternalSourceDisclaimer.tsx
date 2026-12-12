@@ -59,7 +59,7 @@ export function ExternalSourceDisclaimer({
       <Text
         style={[
           styles.eyebrow,
-          { color: colors.muted, fontFamily: 'Geist Mono' },
+          { color: colors.muted, fontFamily: 'Figtree 400' },
         ]}
       >
         WHAT WE STORE
@@ -95,7 +95,7 @@ function Row({
   return (
     <View style={styles.row}>
       <View style={styles.iconCell}>{icon}</View>
-      <Text style={[styles.text, { color: inkColor, fontFamily: 'Geist Sans' }]}>
+      <Text style={[styles.text, { color: inkColor, fontFamily: 'Figtree 400' }]}>
         {text}
       </Text>
     </View>

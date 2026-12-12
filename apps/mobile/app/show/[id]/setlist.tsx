@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   performerChipLabel: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 14,
   },
   borrowBanner: {
@@ -477,12 +477,12 @@ const styles = StyleSheet.create({
   },
   borrowText: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 18,
   },
   borrowAction: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
     paddingVertical: 12,
   },
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   addBtnText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 16,
   },
 });

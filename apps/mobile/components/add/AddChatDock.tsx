@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   threadTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: TYPE_RAMP.body.fontSize,
   },
   thread: {
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   bubbleText: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 20,
   },
@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   suggestionText: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Figtree 500',
     fontSize: 14,
   },
   shortcuts: {
@@ -579,7 +579,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   shortcutText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 13,
   },
   pending: {
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pendingText: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 13,
   },
   matches: {
@@ -616,11 +616,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   matchTitle: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   matchSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 12,
   },
   reject: {
@@ -631,7 +631,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   rejectText: {
-    fontFamily: 'Geist Sans 600',
+    fontFamily: 'Figtree 600',
     fontSize: 13,
   },
   // Composer: one pill holding the chat toggle, input, attach and Send.
@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 40,
     maxHeight: 110,
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 15,
     lineHeight: 20,
     paddingHorizontal: 6,
@@ -682,7 +682,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendText: {
-    fontFamily: 'Geist Sans 700',
+    fontFamily: 'Figtree 700',
     fontSize: 14,
   },
   // Tablet side column card.
@@ -698,7 +698,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   panelSub: {
-    fontFamily: 'Geist Sans 400',
+    fontFamily: 'Figtree 400',
     fontSize: 14,
     lineHeight: 20,
   },
