@@ -287,16 +287,15 @@ export default function UploadScreen(): React.JSX.Element {
       }
     }
 
+    // Refresh the show's media list so ShowDetail picks up new tiles. This
+    // runs even when the user left mid-batch (`utils` outlives the screen):
+    // the files that finished before the abort are on the show.
+    void utils.media.listForShow.invalidate({ showId });
+    // Screen state and the over-quota redirect only while still mounted.
     if (!mountedRef.current) return;
     setUploading(false);
     abortRef.current = null;
-
-    if (overQuotaHit) {
-      router.replace('/over-quota');
-      return;
-    }
-    // Refresh the show's media list so ShowDetail picks up new tiles.
-    void utils.media.listForShow.invalidate({ showId });
+    if (overQuotaHit) router.replace('/over-quota');
   }, [rows, uploading, utils, showId, router]);
 
   const onRetry = useCallback(
