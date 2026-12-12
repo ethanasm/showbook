@@ -10,6 +10,7 @@ import React from 'react';
 import { useRouter } from 'expo-router';
 import type { Kind } from '@/lib/theme';
 import { announcementSheetHeader } from '@/lib/sheet-headers';
+import { canWatchAnnouncement } from '@/lib/discover/watch-eligibility';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
 
 export interface UpcomingSheetItem {
@@ -24,21 +25,26 @@ export interface UpcomingSheetItem {
   performanceDates?: string[] | null;
   onSaleStatus?: string | null;
   onSaleDate?: string | Date | null;
+  /** A live artist-page row that was never stored, so it can't be watched. */
+  ephemeral?: boolean | null;
 }
 
 export function useUpcomingSheet<T extends UpcomingSheetItem>({
   onToggleWatch,
   isWatching,
-  canWatch,
   venueOf,
 }: {
   onToggleWatch: (announcementId: string, isWatching: boolean) => unknown;
   /** Whether the user watches it; offline, a queued watch only shows here. */
   isWatching: (item: T) => boolean;
-  canWatch: (item: T) => boolean;
   /** The row's venue: names it in the sheet header and prefills the add form. */
   venueOf: (item: T) => { name: string | null | undefined; city?: string | null };
-}): { openSheet: (item: T) => void; sheet: React.ReactNode } {
+}): {
+  openSheet: (item: T) => void;
+  sheet: React.ReactNode;
+  /** The Watch rule for this page's rows: the inline button uses it too. */
+  canWatch: (item: T) => boolean;
+} {
   const router = useRouter();
   // The item outlives `open`, so the sheet keeps its header and rows while
   // it animates out instead of collapsing to an empty menu.
@@ -55,7 +61,7 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
     <UpcomingAnnouncementActionSheet
       open={open}
       onClose={closeSheet}
-      canWatch={sheetItem ? canWatch(sheetItem) : false}
+      canWatch={sheetItem ? canWatchAnnouncement(sheetItem) : false}
       isWatching={sheetItem ? isWatching(sheetItem) : false}
       ticketUrl={sheetItem?.ticketUrl ?? null}
       header={
@@ -88,5 +94,5 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
     />
   );
 
-  return { openSheet, sheet };
+  return { openSheet, sheet, canWatch: canWatchAnnouncement };
 }

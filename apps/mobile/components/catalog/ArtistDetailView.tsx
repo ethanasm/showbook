@@ -197,9 +197,6 @@ export function ArtistDetailView({
   const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
     onToggleWatch,
     isWatching: (a) => watchedIds.has(a.id),
-    // Watch needs a persisted announcement; live (ephemeral) rows have
-    // no row to link a show to.
-    canWatch: (a) => !a.ephemeral && !isNonWatchableKind(a.kind),
     venueOf: (a) => ({ name: a.venue.name, city: a.venue.city }),
   });
   const shows = showsQuery.data ?? [];
@@ -262,6 +259,7 @@ export function ArtistDetailView({
               items={upcoming}
               loading={upcomingQuery.isLoading}
               onOpenSheet={upcomingSheet.openSheet}
+              canWatch={upcomingSheet.canWatch}
               onToggleWatch={onToggleWatch}
               watchedIds={watchedIds}
             />
@@ -570,6 +568,7 @@ function Upcoming({
   items,
   loading,
   onOpenSheet,
+  canWatch,
   onToggleWatch,
   watchedIds,
 }: {
@@ -577,6 +576,8 @@ function Upcoming({
   loading: boolean;
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
+  /** The sheet's Watch rule (from `useUpcomingSheet`), so both agree. */
+  canWatch: (item: UpcomingAnnouncement) => boolean;
   onToggleWatch: WatchToggle;
   /** Announcement ids the user watches (optimistic, so offline taps show). */
   watchedIds: ReadonlySet<string>;
@@ -631,8 +632,7 @@ function Upcoming({
                 status={announcementStatusText(a)}
                 place={{ name: a.venue.name, city: a.venue.city }}
                 watch={
-                  // Same rule as the sheet's Watch row (useUpcomingSheet's canWatch).
-                  a.ephemeral || isNonWatchableKind(a.kind)
+                  !canWatch(a)
                     ? undefined
                     : {
                         isWatching: watchedIds.has(a.id),

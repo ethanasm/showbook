@@ -212,7 +212,6 @@ export function VenueDetailView({
   const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
     onToggleWatch,
     isWatching: (a) => watchedIds.has(a.id),
-    canWatch: (a) => !isNonWatchableKind(a.kind),
     venueOf: () => ({ name: detailQuery.data?.name, city: detailQuery.data?.city }),
   });
 
@@ -278,6 +277,7 @@ export function VenueDetailView({
                 items={upcoming}
                 loading={upcomingQuery.isLoading}
                 onOpenSheet={upcomingSheet.openSheet}
+                canWatch={upcomingSheet.canWatch}
                 onToggleWatch={onToggleWatch}
                 watchedIds={watchedIds}
                 venue={{ name: venue.name, city: venue.city }}
@@ -700,6 +700,7 @@ function Upcoming({
   items,
   loading,
   onOpenSheet,
+  canWatch,
   onToggleWatch,
   watchedIds,
   venue,
@@ -708,6 +709,8 @@ function Upcoming({
   loading: boolean;
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
+  /** The sheet's Watch rule (from `useUpcomingSheet`), so both agree. */
+  canWatch: (item: UpcomingAnnouncement) => boolean;
   onToggleWatch: WatchToggle;
   /** Announcement ids the user watches (optimistic, so offline taps show). */
   watchedIds: ReadonlySet<string>;
@@ -761,7 +764,7 @@ function Upcoming({
                 status={announcementStatusText(a)}
                 place={venue}
                 watch={
-                  isNonWatchableKind(a.kind)
+                  !canWatch(a)
                     ? undefined
                     : {
                         isWatching: watchedIds.has(a.id),
