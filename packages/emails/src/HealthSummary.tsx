@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
   Body,
+  Button,
   Container,
   Head,
   Heading,
@@ -89,6 +90,13 @@ const PRIORITY = [
 
 const AXIOM_CHECKS = new Set(['failed_jobs', 'error_volume']);
 
+const API_NAMES: Record<string, string> = {
+  ticketmaster: 'Ticketmaster',
+  setlistfm: 'setlist.fm',
+  groq: 'Groq',
+  resend: 'Resend',
+};
+
 interface CheckCopy {
   /** Sentence-case name shown on the tile. */
   label: string;
@@ -104,7 +112,7 @@ const COPY: Record<string, CheckCopy> = {
   database: {
     label: 'Database',
     down: 'Postgres is down',
-    fix: 'Check that the prod Postgres container is running. pnpm prod:up starts it.',
+    fix: 'Check that the showbook-prod-db container is running: docker start showbook-prod-db.',
   },
   pgboss_queue: {
     label: 'Job queue',
@@ -114,7 +122,7 @@ const COPY: Record<string, CheckCopy> = {
   missed_schedules: {
     label: 'Scheduled jobs',
     down: "scheduled jobs didn't run",
-    fix: 'pg-boss runs inside the web container, so check that it is up.',
+    fix: "The schedule didn't fire. Check the job's row in pgboss.schedule, and Axiom for pgboss.stopped around its window.",
   },
   failed_jobs: {
     label: 'Job runs',
@@ -183,7 +191,7 @@ function humanise(err: string): string {
   if (refused) return `${refused[1]} refused the connection`;
   const notFound = /(?:getaddrinfo )?ENOTFOUND (\S+)/.exec(err);
   if (notFound) return `${notFound[1]} could not be found`;
-  if (/ETIMEDOUT|timed? ?out/i.test(err)) return 'The connection timed out';
+  if (/ETIMEDOUT/.test(err)) return 'The connection timed out';
   if (/ECONNRESET/.test(err)) return 'The connection was reset';
   return err;
 }
@@ -259,10 +267,25 @@ function describeProblem(row: HealthCheckSummaryRow): Problem {
   // The check could not run its own query, so the per-check advice does
   // not apply: say what broke instead.
   if (/^Axiom query failed/.test(row.summary)) {
-    return { what, evidence: rest, fix: 'Check that AXIOM_QUERY_TOKEN is still valid.' };
+    return {
+      what: "Couldn't query Axiom, so this check didn't run",
+      evidence: rest,
+      fix: 'Check that Axiom is reachable and AXIOM_QUERY_TOKEN is still valid.',
+    };
   }
   if (/^GitHub API query failed/.test(row.summary)) {
-    return { what, evidence: rest, fix: 'Check that GITHUB_HEALTH_TOKEN is still valid.' };
+    return {
+      what: "Couldn't query GitHub, so this check didn't run",
+      evidence: rest,
+      fix: 'Check that GitHub is reachable, the token (GITHUB_HEALTH_TOKEN or GITHUB_TOKEN) is valid, and GITHUB_HEALTH_REPO is right.',
+    };
+  }
+  if (row.name === 'ci_health' && /^No CI runs found/.test(row.summary)) {
+    return {
+      what,
+      evidence: null,
+      fix: 'Check that GITHUB_HEALTH_BRANCH names a branch whose workflows still run.',
+    };
   }
   if (/^Could not (query|inspect)/.test(row.summary)) {
     return { what, evidence: rest, fix: null };
@@ -271,42 +294,61 @@ function describeProblem(row: HealthCheckSummaryRow): Problem {
   let claim = what;
   let evidence = rest ? humanise(rest) : null;
   if (row.name === 'pgboss_queue' && typeof d.failed === 'number') {
-    const stuck = typeof d.active_stuck === 'number' ? d.active_stuck : 0;
-    claim =
-      stuck > 0
-        ? `${plural(stuck, 'active job is', 'active jobs are')} stuck and ${d.failed} failed in the last 24 hours`
-        : `${plural(d.failed, 'job', 'jobs')} failed in the last 24 hours`;
+    const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const failed = d.failed;
+    const stuck = n(d.active_stuck);
+    const retry = n(d.retry);
+    const bits = [
+      stuck > 0 ? `${plural(stuck, 'active job is', 'active jobs are')} stuck` : null,
+      failed > 0 ? `${plural(failed, 'job', 'jobs')} failed in the last 24 hours` : null,
+      failed === 0 && stuck === 0 && retry > 0
+        ? `${plural(retry, 'job is', 'jobs are')} waiting to retry`
+        : null,
+    ].filter((b): b is string => b !== null);
+    if (bits.length > 0) claim = joinAnd(bits);
     const top = asRecords(d.topQueues).map(
       (q): [string, number] => [asString(q.name) ?? 'unknown', Number(q.failed) || 0],
     );
     evidence = top.length > 0 ? `Most failures: ${topCounts(top)}` : null;
   } else if (row.name === 'failed_jobs') {
-    const tally = new Map<string, number>();
+    // Count per job and keep the latest message (rows arrive newest first).
+    const byJob = new Map<string, { n: number; msg: string | null }>();
     for (const f of asRecords(d.failures)) {
       const job = asString(f.job) ?? 'unknown job';
-      tally.set(job, (tally.get(job) ?? 0) + 1);
+      const prev = byJob.get(job);
+      byJob.set(job, { n: (prev?.n ?? 0) + 1, msg: prev?.msg ?? asString(f.msg) });
     }
-    if (tally.size > 0) evidence = `Most failures: ${topCounts([...tally])}`;
+    if (byJob.size > 0) {
+      evidence = [...byJob]
+        .sort((a, b) => b[1].n - a[1].n)
+        .slice(0, 3)
+        .map(([job, v]) => `${job} (${v.n})${v.msg ? `: ${clip(v.msg, 80)}` : ''}`)
+        .join('; ');
+    }
   } else if (row.name === 'error_volume' && typeof d.total === 'number') {
     claim = `${plural(d.total, 'error log', 'error logs')} in the last 24 hours`;
-    const top = asRecords(d.top).map(
-      (r): [string, number] => [asString(r.event) ?? '(no event)', Number(r.cnt) || 0],
-    );
-    evidence = top.length > 0 ? `Most common: ${topCounts(top)}` : null;
+    // The Axiom query groups by event and component, so one event can
+    // arrive as several rows: sum them.
+    const byEvent = new Map<string, number>();
+    for (const r of asRecords(d.top)) {
+      const event = asString(r.event) ?? '(no event)';
+      byEvent.set(event, (byEvent.get(event) ?? 0) + (Number(r.cnt) || 0));
+    }
+    evidence = byEvent.size > 0 ? `Most common: ${topCounts([...byEvent])}` : null;
   } else if (row.name === 'missed_schedules' && Array.isArray(d.missing)) {
     const missing = d.missing.filter((m): m is string => typeof m === 'string');
     if (missing.length > 0) evidence = `Didn't run: ${missing.join(', ')}`;
   } else if (row.name === 'external_apis' && d.perApi && typeof d.perApi === 'object') {
     const failing = Object.entries(d.perApi as Record<string, { ok?: boolean; error?: string }>)
       .filter(([, v]) => v && v.ok === false)
-      .map(([name, v]) => `${capitalise(name)}: ${v.error ?? 'no response'}`);
+      .map(([name, v]) => `${API_NAMES[name] ?? name}: ${clip(v.error ?? 'no response', 60)}`);
     if (failing.length > 0) evidence = failing.join('; ');
   }
 
   const fix = copyFor(row.name).fix;
   return {
     what: capitalise(claim),
-    evidence: evidence ? clip(evidence) : null,
+    evidence: evidence ? clip(evidence, 320) : null,
     fix: fix || null,
   };
 }
@@ -537,7 +579,11 @@ function Tile({ row }: { row: HealthCheckSummaryRow }) {
             ) : (
               <>
                 {ci ? <CiBody ci={ci} /> : null}
-                {row.status === 'fail' ? <Text style={styles.fix}>{copy.fix}</Text> : null}
+                <Text style={styles.fix}>
+                  {row.status === 'fail'
+                    ? copy.fix
+                    : "Re-run any workflow that shouldn't have stopped."}
+                </Text>
               </>
             )}
           </td>
@@ -573,6 +619,9 @@ function verdictFor(
         const branch = extractCiData(r.detail)?.branch;
         return branch ? `CI is failing on ${branch}` : 'CI is failing';
       }
+      if (r.name === 'pgboss_queue' && Number(r.detail?.active_stuck) > 0) {
+        return 'jobs are stuck in the queue';
+      }
       return copyFor(r.name).down;
     });
     const shown =
@@ -583,7 +632,8 @@ function verdictFor(
   }
   if (warning.length > 0) {
     const labels = warning.map((r) => inSentence(copyFor(r.name).label));
-    return `Nothing is down, but ${joinAnd(labels)} ${warning.length === 1 ? 'needs' : 'need'} a look.`;
+    const lead = warning.length === 1 ? '1 check needs' : `${warning.length} checks need`;
+    return `Nothing is down, but ${lead} a look: ${joinAnd(labels)}.`;
   }
   if (unknown.length > 0) {
     return `Nothing is failing, but ${plural(unknown.length, 'check', 'checks')} couldn't run.`;
@@ -703,9 +753,9 @@ export function HealthSummary({
           ) : null}
 
           <Section style={styles.footer}>
-            <Link href={`${appUrl}/admin`} style={styles.cta}>
+            <Button href={`${appUrl}/admin`} style={styles.cta}>
               Open admin
-            </Link>
+            </Button>
             <Text style={styles.footnote}>
               You get this because your address is in ADMIN_EMAILS.
             </Text>
@@ -817,6 +867,7 @@ const styles = {
     lineHeight: '20px',
     color: C.muted,
     margin: '4px 0 0',
+    overflowWrap: 'anywhere' as const,
     wordBreak: 'break-word' as const,
   },
   note: {
@@ -856,7 +907,6 @@ const styles = {
     padding: '16px 28px 32px',
   },
   cta: {
-    display: 'inline-block',
     padding: '12px 22px',
     fontSize: '14px',
     fontWeight: 600,

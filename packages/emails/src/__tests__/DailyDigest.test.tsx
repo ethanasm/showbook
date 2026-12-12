@@ -203,4 +203,22 @@ describe('renderDailyDigest', () => {
     assert.match(html, /Change this in preferences/);
     assert.match(html, /One, Two/);
   });
+
+  it('puts the on-sale chip and a run of dates in the date column', async () => {
+    const html = await renderDailyDigest({
+      ...fullProps,
+      newAnnouncements: [
+        {
+          headliner: 'Residency Artist',
+          venueName: 'Kings Theatre',
+          whenLabel: 'Sep 12 – Sep 19 (8 dates)',
+          reason: 'venue',
+          onSaleSoon: true,
+        },
+      ],
+    });
+    assert.match(html, /On sale soon/);
+    assert.match(html, />Sep 12 – Sep 19</);
+    assert.match(html, />8 dates</);
+  });
 });

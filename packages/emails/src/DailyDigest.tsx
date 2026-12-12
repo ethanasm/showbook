@@ -9,6 +9,7 @@ import * as React from 'react';
 export type _JsxAnchor = React.CSSProperties;
 import {
   Body,
+  Button,
   Container,
   Head,
   Heading,
@@ -292,13 +293,19 @@ export function DailyDigest({
     prefix: string,
     chipAll = false,
   ): RowSpec[] =>
-    list.map((a, i) => ({
-      key: `${prefix}-${i}`,
-      headliner: a.headliner,
-      venueName: a.venueName,
-      chip: chipAll || a.onSaleSoon ? 'On sale soon' : undefined,
-      when: a.whenLabel,
-    }));
+    list.map((a, i) => {
+      // "Sep 12 – Sep 14 (3 dates)": the count moves to the quieter line so
+      // the narrow date column stays two lines at most.
+      const run = /^(.*\S)\s*\((\d+ dates)\)$/.exec(a.whenLabel);
+      return {
+        key: `${prefix}-${i}`,
+        headliner: a.headliner,
+        venueName: a.venueName,
+        chip: chipAll || a.onSaleSoon ? 'On sale soon' : undefined,
+        when: run ? run[1] : a.whenLabel,
+        whenNote: run ? run[2] : undefined,
+      };
+    });
 
   return (
     <Html>
@@ -390,9 +397,9 @@ export function DailyDigest({
           ) : null}
 
           <Section style={styles.ctaWrap}>
-            <Link href={`${appUrl}/discover?tab=digest`} style={styles.cta}>
+            <Button href={`${appUrl}/discover?tab=digest`} style={styles.cta}>
               Open Showbook
-            </Link>
+            </Button>
           </Section>
 
           <Section style={styles.footer}>
@@ -588,7 +595,6 @@ const styles = {
     padding: '28px 28px 8px',
   },
   cta: {
-    display: 'inline-block',
     padding: '12px 22px',
     fontSize: '14px',
     fontWeight: 600,
