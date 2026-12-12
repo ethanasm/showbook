@@ -15,7 +15,7 @@ test.describe('Shows header', () => {
     await expect(page.locator('.show-row').first()).toBeVisible({ timeout: 15_000 });
 
     await expect(page.getByRole('button', { name: /Delete all/i })).toHaveCount(0);
-    await expect(page.locator('.shows-list-table__col-headers')).toHaveCount(0);
+    await expect(page.getByRole('columnheader')).toHaveCount(0);
 
     // Desktop dropdown and the phone bottom sheet share the menu semantics.
     const trigger = page.locator('[data-testid="import-trigger"], [data-testid="mobile-import-trigger"]');

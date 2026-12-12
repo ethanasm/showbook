@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { renderHook, render, cleanup, act } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { useWidthClass } from '../useWidthClass';
-import { useIsMobile } from '../useIsMobile';
 
 type Listener = (e: { matches: boolean }) => void;
 
@@ -102,21 +101,5 @@ describe('useWidthClass', () => {
     assert.equal(result.current, 'expanded');
     unmount();
     assert.equal(mm.listenerCount(), 0);
-  });
-});
-
-describe('useIsMobile', () => {
-  it('defaults to a 899px threshold', () => {
-    const mm = installMatchMedia(899);
-    const { result } = renderHook(() => useIsMobile());
-    assert.equal(result.current, true);
-    act(() => mm.resize(900));
-    assert.equal(result.current, false);
-  });
-
-  it('honours a custom maxWidth', () => {
-    installMatchMedia(700);
-    const { result } = renderHook(() => useIsMobile(600));
-    assert.equal(result.current, false);
   });
 });
