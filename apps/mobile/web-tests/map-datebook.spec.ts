@@ -329,10 +329,13 @@ test('rotating an iPad with the inspector open re-presents it', async ({ page })
   await openVenue(page, 'The Castro Theatre');
   await page.setViewportSize({ width: 1180, height: 820 });
   const inspector = page.getByTestId('map-inspector');
-  await expect(inspector).toBeVisible();
+  // The sheet re-presents as the side panel, keeping the venue it was on.
+  await expect
+    .poll(async () => (await inspector.boundingBox())?.width ?? Infinity)
+    .toBeLessThanOrEqual(380);
   const box = (await inspector.boundingBox())!;
-  expect(box.width).toBeLessThanOrEqual(380);
   expect(box.x + box.width).toBeGreaterThan(1180 - 40);
+  await expect(page.getByTestId('map-inspector-title')).toHaveText('The Castro Theatre');
   await expectNoHorizontalOverflow(page);
 });
 

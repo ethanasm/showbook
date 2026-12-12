@@ -430,6 +430,15 @@ export default function MapScreen(): React.JSX.Element {
   // sheet keeps rendering its contents even if a pan/zoom re-buckets the
   // grid and changes a multi-venue cluster's synthetic `c:<key>` id.
   const [selectedCluster, setSelectedCluster] = React.useState<Cluster | null>(null);
+  // Venue filter inside an aggregate's inspector. Held here, not in the
+  // inspector, so it survives the inspector re-presenting (a rotation from
+  // medium to tablet swaps the sheet for the side panel). Reset whenever a
+  // cluster is opened.
+  const [venueFilter, setVenueFilter] = React.useState<'all' | string>('all');
+  const openCluster = React.useCallback((cluster: Cluster) => {
+    setVenueFilter('all');
+    setSelectedCluster(cluster);
+  }, []);
   // Discoverable-layer announcement actions. Rows on that layer are
   // announcements, not saved shows — routing them to `/show/<id>` 404s
   // ("Show not found"), so a tap opens the same action sheet Discover
@@ -627,7 +636,7 @@ export default function MapScreen(): React.JSX.Element {
     setRegion(next);
     mapRef.current?.animateToRegion(next, 400);
     setDidFitOnce(true);
-    setSelectedCluster({
+    openCluster({
       id: `v:${target.venueId}`,
       lat: target.lat,
       lng: target.lng,
@@ -636,7 +645,7 @@ export default function MapScreen(): React.JSX.Element {
       venues: [target],
     });
     router.setParams({ focusVenueId: '' });
-  }, [focusVenueId, showsQuery.isSuccess, allShows, router]);
+  }, [focusVenueId, showsQuery.isSuccess, allShows, router, openCluster]);
 
   const onLayerChange = React.useCallback((next: MapMode) => {
     setLayer(next);
@@ -667,9 +676,7 @@ export default function MapScreen(): React.JSX.Element {
   // floor (those were the "circles I can't click"). The sheet now exposes
   // every show in the aggregate, filterable by venue, and offers an
   // explicit "Zoom in" affordance to spread the pins apart on the map.
-  const onMarkerPress = React.useCallback((cluster: Cluster) => {
-    setSelectedCluster(cluster);
-  }, []);
+  const onMarkerPress = openCluster;
 
   // Animate the camera one zoom step into a cluster's center — used by the
   // sheet's "Zoom in" action so the user can still drill the map down to
@@ -935,6 +942,8 @@ export default function MapScreen(): React.JSX.Element {
               cluster={selectedCluster}
               onClose={closeInspector}
               layer={layer}
+              venueFilter={venueFilter}
+              onVenueFilterChange={setVenueFilter}
               fitContent={breakpoint === 'tablet'}
               onAnnouncementPress={onAnnouncementPress}
               onZoomIn={() => {
@@ -1179,6 +1188,8 @@ function ClusterSheetContents({
   cluster,
   onClose,
   layer,
+  venueFilter,
+  onVenueFilterChange,
   fitContent,
   onAnnouncementPress,
   onZoomIn,
@@ -1186,6 +1197,9 @@ function ClusterSheetContents({
   cluster: Cluster;
   onClose: () => void;
   layer: MapMode;
+  /** `all`, or the venue id an aggregate is narrowed to. Owned by the screen. */
+  venueFilter: 'all' | string;
+  onVenueFilterChange: (next: 'all' | string) => void;
   /** Tablet panel: size to the content and scroll the list past the panel's max height. */
   fitContent: boolean;
   onAnnouncementPress: (show: MapShow) => void;
@@ -1201,12 +1215,8 @@ function ClusterSheetContents({
 
   const isAggregate = cluster.venues.length > 1;
 
-  // Venue filter for an aggregate. `all` shows every venue in the cluster;
-  // selecting a venue narrows the list to that one. The inspector is keyed
-  // by cluster id at the call site, so this remounts (and resets to `all`)
-  // whenever a different cluster is opened — no reset-in-effect needed.
-  const [venueFilter, setVenueFilter] = React.useState<'all' | string>('all');
-
+  // Venue filter for an aggregate: `all` shows every venue in the cluster;
+  // a venue id narrows the list to that one.
   const activeVenue =
     venueFilter === 'all'
       ? null
@@ -1337,7 +1347,7 @@ function ClusterSheetContents({
               label={chip.name}
               count={chip.count}
               active={chip.id === venueFilter}
-              onPress={() => setVenueFilter(chip.id)}
+              onPress={() => onVenueFilterChange(chip.id)}
               maxWidth={220}
               idleColor={soft}
             />
