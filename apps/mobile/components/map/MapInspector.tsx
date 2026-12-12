@@ -36,6 +36,7 @@ import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
 import { useLayout } from '@/lib/responsive';
 import {
   clampSheetHeight,
+  closeOnHardwareBack,
   detentHeight,
   handleLabel,
   inspectorShape,
@@ -68,19 +69,10 @@ export function MapInspector({
   const { breakpoint } = useLayout();
   const shape = inspectorShape(breakpoint, mapSize.width);
 
-  // Registered only while the Map screen is focused. Map keeps the
-  // inspector mounted under a pushed screen or behind another tab, and a
-  // listener added after React Navigation's runs first, so an unscoped
-  // handler would swallow back presses meant for whatever is on top.
+  // Registered only while the Map screen is focused (closeOnHardwareBack
+  // says why).
   useFocusEffect(
-    React.useCallback(() => {
-      if (Platform.OS !== 'android') return undefined;
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        onClose();
-        return true;
-      });
-      return () => sub.remove();
-    }, [onClose]),
+    React.useCallback(() => closeOnHardwareBack(Platform.OS, BackHandler, onClose), [onClose]),
   );
 
   const chrome = {

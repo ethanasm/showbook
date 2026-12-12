@@ -148,3 +148,33 @@ export function handleLabel(detent: InspectorDetent): string {
 export function visitsOrderLabel(layer: 'all' | 'past' | 'upcoming' | 'discoverable'): string {
   return layer === 'past' ? 'Newest first' : 'Earliest first';
 }
+
+/** The slice of React Native's `BackHandler` the inspector uses. */
+export interface HardwareBackSource {
+  addEventListener(
+    event: 'hardwareBackPress',
+    handler: () => boolean | null | undefined,
+  ): { remove(): void };
+}
+
+/**
+ * Android's back button closes the inspector instead of leaving the Map.
+ * Returns the unsubscribe for a focus effect, or undefined off Android,
+ * where there is no hardware back. The caller runs it from
+ * `useFocusEffect`, so it only listens while the Map screen is focused:
+ * the inspector stays mounted under a pushed screen or behind another tab,
+ * and a listener added after React Navigation's runs first, so an unscoped
+ * one would swallow back presses meant for whatever is on top.
+ */
+export function closeOnHardwareBack(
+  os: string,
+  backHandler: HardwareBackSource,
+  onClose: () => void,
+): (() => void) | undefined {
+  if (os !== 'android') return undefined;
+  const sub = backHandler.addEventListener('hardwareBackPress', () => {
+    onClose();
+    return true;
+  });
+  return () => sub.remove();
+}
