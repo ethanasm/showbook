@@ -372,9 +372,10 @@ test.describe('Datebook shell: small phone (375x667)', () => {
     await more.click();
     const panel = page.getByTestId('sheet-panel');
     await expect(panel).toBeVisible({ timeout: 5_000 });
-    // 8 + 5 x 48 body + 48 chrome (no safe-area inset on web) = 296.
+    // 8 + 60 header + 5 x 48 body + 48 chrome (no safe-area inset on web)
+    // = 356. The Shows sheet carries the show header (title, date tile, Close).
     const box = await settledBox(panel, isBottomSheet(667, 370));
-    expect(Math.abs(box.height - 296)).toBeLessThan(2);
+    expect(Math.abs(box.height - 356)).toBeLessThan(2);
     const del = (await panel.getByText('Delete show').boundingBox())!;
     expect(del.y + del.height).toBeLessThanOrEqual(box.y + box.height);
     expect(del.y + del.height).toBeLessThanOrEqual(667);
@@ -415,8 +416,9 @@ test.describe('Datebook shell: medium (820)', () => {
     await expect(panel).toBeVisible({ timeout: 5_000 });
     const box = await settledBox(panel, isFormSheet(820, 1180));
     // The sheet fits its rows: a past show has Edit show, Edit setlist and
-    // Delete, so 8 + 3 x 48 body + 40 form chrome = 192, with no blank band.
-    expect(Math.abs(box.height - 192)).toBeLessThan(2);
+    // Delete, so 8 + 60 header + 3 x 48 body + 40 form chrome = 252, with no
+    // blank band.
+    expect(Math.abs(box.height - 252)).toBeLessThan(2);
   });
 });
 

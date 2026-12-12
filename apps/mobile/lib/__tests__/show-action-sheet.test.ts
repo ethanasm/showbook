@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  SHOW_ACTION_HEADER_HEIGHT,
   SHOW_ACTION_ROW_HEIGHT,
   showActionBodyHeight,
   showActionRowCount,
@@ -44,5 +45,11 @@ describe('showActionBodyHeight', () => {
     assert.equal(showActionBodyHeight(3), 152);
     assert.equal(showActionBodyHeight(5), 248);
     assert.equal(showActionBodyHeight(-1), 8);
+  });
+
+  it('adds the header when the sheet has one', () => {
+    assert.equal(SHOW_ACTION_HEADER_HEIGHT, 60);
+    assert.equal(showActionBodyHeight(5, { header: true }), 308);
+    assert.equal(showActionBodyHeight(5, { header: false }), 248);
   });
 });

@@ -65,8 +65,22 @@ export interface ShowCardShow {
   ticketUrl?: string | null;
 }
 
+/**
+ * Datebook status line ("Ticketed · in 45 days", "Went · 6 weeks ago"),
+ * from `rowStatus` in lib/shows-timeline.ts. When a row passes one, the
+ * comfortable layout drops its kind / state badge row: the kind is the date
+ * tile's tint and the state is this line.
+ */
+export interface ShowCardStatus {
+  label: string;
+  tone: 'positive' | 'muted';
+  detail: string;
+}
+
 export interface ShowCardProps {
   show: ShowCardShow;
+  /** Optional status line under the venue; see `ShowCardStatus`. */
+  status?: ShowCardStatus;
   onPress?: () => void;
   onLongPress?: () => void;
   compact?: boolean;
@@ -85,10 +99,20 @@ export interface ShowCardProps {
   testID?: string;
 }
 
+const KIND_LABEL: Record<string, string> = {
+  concert: 'Concert',
+  theatre: 'Theatre',
+  comedy: 'Comedy',
+  festival: 'Festival',
+  film: 'Film',
+  unknown: 'Show',
+};
+
 const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
 
 export function ShowCard({
   show,
+  status,
   onPress,
   onLongPress,
   compact = false,
@@ -167,7 +191,17 @@ export function ShowCard({
           <Text style={[styles.dateDayCompact, { color: colors.ink }]}>{show.day}</Text>
         </View>
       ) : (
-        <View style={[styles.dateTile, { backgroundColor: tint }]}>
+        <View
+          style={[styles.dateTile, { backgroundColor: tint }]}
+          // With a status line the kind is only the tile's tint, so name it
+          // for screen readers.
+          accessible={status ? true : undefined}
+          accessibilityLabel={
+            status
+              ? `${KIND_LABEL[show.kind] ?? show.kind}, ${show.dow} ${show.month} ${show.day}`.trim()
+              : undefined
+          }
+        >
           <Text style={[styles.dateMonth, { color: tintInk }]}>{show.month}</Text>
           <Text style={[styles.dateDay, { color: tintInk }]}>{show.day}</Text>
           <Text style={[styles.dateDow, { color: tintInk }]}>{show.dow}</Text>
@@ -213,6 +247,18 @@ export function ShowCard({
               {show.headliner}
             </Text>
           </View>
+        ) : status ? (
+          <Text
+            style={[
+              styles.headliner,
+              sidebarRow && styles.headlinerSidebar,
+              { color: colors.ink },
+            ]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {show.headliner}
+          </Text>
         ) : (
           <>
             {/* Badges row */}
@@ -249,6 +295,20 @@ export function ShowCard({
           {show.venue}
           {show.city ? ` · ${show.city}` : ''}
         </Text>
+
+        {status && !compact ? (
+          <Text style={[styles.status, { color: colors.muted }]} numberOfLines={1}>
+            <Text
+              style={[
+                styles.statusLabel,
+                { color: status.tone === 'positive' ? colors.positive : colors.muted },
+              ]}
+            >
+              {status.label}
+            </Text>
+            {status.detail ? ` ${status.detail}` : ''}
+          </Text>
+        ) : null}
       </View>
 
       {/* Ticketmaster jump — watching/ticketed shows with a ticket URL, on
@@ -423,6 +483,15 @@ const styles = StyleSheet.create({
   venueCompactSidebar: {
     fontSize: 13,
     lineHeight: 16,
+  },
+  status: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+    fontVariant: ['tabular-nums'],
+  },
+  statusLabel: {
+    fontFamily: 'Geist Sans 700',
   },
   chevronContainer: {
     justifyContent: 'center',

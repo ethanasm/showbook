@@ -17,10 +17,18 @@
  *     by-kind mix bar, and top-5 lists for performers and venues. Derived
  *     from the same list — no separate `shows.stats` procedure exists yet.
  *
- * At the tablet breakpoint the screen composes a two-pane split view:
- * the list above becomes a fixed-width sidebar and the selected show's
- * detail renders in place in the right pane (SplitViewLayout). On phone
- * the list fills the screen and rows push /show/[id] as a stack route.
+ * Datebook layout per width class (lib/responsive.ts):
+ *   - phone: one column, as drawn.
+ *   - medium: the whole screen sits in a 720pt column; the calendar grid
+ *     is capped at 640 and stats tiles go four up.
+ *   - tablet: Timeline is a two-pane split (SplitViewLayout) — the list
+ *     becomes a sidebar and the selected show's detail renders in place.
+ *     Calendar and Stats use the full width instead: the grid and the day
+ *     list side by side, stats cards in two columns; their rows push
+ *     /show/[id] like phone rows do.
+ *
+ * Screen state (bucket, mode, kind filter, search) lives in ShowsScreen so
+ * switching between the split and the full-width layout keeps it.
  */
 
 import React from 'react';
@@ -45,7 +53,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as SecureStore from 'expo-secure-store';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { TopBar } from '../../components/TopBar';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
@@ -54,7 +62,7 @@ import { KindFilterControl } from '../../components/KindFilterControl';
 import { kindFilterNoun, type KindFilterValue } from '../../components/KindFilterMenu';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { FilterChipsRow, type FilterGroup } from '../../components/FilterChipsRow';
-import { ShowCard, type ShowCardShow } from '../../components/ShowCard';
+import { ShowCard, type ShowCardShow, type ShowCardStatus } from '../../components/ShowCard';
 import { EmptyState } from '../../components/EmptyState';
 import { EmptyStateHero } from '../../components/design-system';
 import { ShowCardListSkeleton } from '../../components/skeletons';
@@ -65,18 +73,28 @@ import {
   type CalendarSpan,
 } from '../../components/CalendarGrid';
 import { CalendarSwipeHint } from '../../components/CalendarSwipeHint';
-import { ShowActionSheet } from '../../components/ShowActionSheet';
+import { ShowActionSheet, type ShowActionSheetHeader } from '../../components/ShowActionSheet';
 import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { SplitViewLayout, useSelectedShow } from '../../components/SplitViewLayout';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
-import { useBreakpoint } from '@/lib/responsive';
+import { contentMaxWidth, useLayout, type Breakpoint } from '@/lib/responsive';
+import {
+  buildTimelineSections,
+  dayHeading,
+  rowStatus,
+  runDays,
+  shortDayLabel,
+  showsByMonth,
+  showsSummary,
+  type TimelineSection,
+} from '@/lib/shows-timeline';
 import ShowDetailScreen from '../show/[id]';
 import { trpc } from '@/lib/trpc';
+import { hapticSelection } from '@/lib/haptics';
 import { useCachedQuery } from '@/lib/cache';
 import { useAuth } from '@/lib/auth';
 import { headlinerDisplayName } from '@/lib/show-display';
-import { showCoverImageSource } from '@/lib/images';
 import {
   atMaxCursor,
   atMinCursor,
@@ -95,6 +113,17 @@ const MONTH_LONG = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 const DOW_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+/** Full-width Calendar / Stats on tablet stop growing past this. */
+const WIDE_CONTENT_MAX = 1120;
+/** The calendar grid's cap on medium. */
+const CALENDAR_MAX = 640;
+/** The day list beside the grid on tablet. */
+const DAY_LIST_WIDTH = 380;
+const PAD = 20;
+
+/** phone / medium / tablet-split (Timeline sidebar) / tablet-wide (Calendar, Stats). */
+type PaneLayout = 'phone' | 'medium' | 'split' | 'wide';
 
 interface ShowRow {
   id: string;
@@ -151,36 +180,12 @@ function parseLocalDate(iso: string): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
-function headlinerAvatarOf(row: ShowRow): string | null {
-  // Festivals shouldn't borrow a lineup member's face — let the
-  // ShowCard avatar fall through to the kind-coloured monogram.
-  if (row.kind === 'festival') {
-    return null;
-  }
-  const headlinerSp = [...row.performers]
-    .filter((p) => p.role === 'headliner')
-    .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  const firstSp = [...row.performers].sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  return headlinerSp?.imageUrl ?? firstSp?.imageUrl ?? null;
-}
-
-function toShowCard(row: ShowRow, token: string | null): ShowCardShow {
+/**
+ * Datebook rows carry no headliner avatar (web Task 2.3 dropped it too):
+ * the kind tints the date tile and the status line names the state.
+ */
+function toShowCard(row: ShowRow): ShowCardShow {
   const headliner = headlinerOf(row);
-  // Production shows (theatre + festival w/ productionName) prefer the
-  // TM-sourced cover image when the daily backfill or first-view
-  // lazy-resolve has populated it. When the row's `coverImageUrl` is
-  // still null the helper returns null and the avatar falls through to
-  // the legacy performer photo / monogram — same UX as before.
-  // Inline the production-label predicate to avoid hauling in a
-  // `ShowLike`-shaped object (this row uses `performers`, not `showPerformers`).
-  const isProductionLabeled =
-    (row.kind === 'theatre' || row.kind === 'festival') &&
-    Boolean(row.productionName);
-  const coverSource = isProductionLabeled
-    ? showCoverImageSource({ id: row.id, coverImageUrl: row.coverImageUrl }, token)
-    : null;
-  const avatarUrl = coverSource?.uri ?? headlinerAvatarOf(row);
-  const avatarHeaders = coverSource?.headers;
   if (row.date) {
     const d = parseLocalDate(row.date);
     return {
@@ -199,8 +204,6 @@ function toShowCard(row: ShowRow, token: string | null): ShowCardShow {
       year: '',
       seat: row.seat,
       price: row.pricePaid ? `$${row.pricePaid}` : null,
-      avatarUrl,
-      avatarHeaders,
       ticketUrl: row.ticketUrl,
     };
   }
@@ -212,12 +215,11 @@ function toShowCard(row: ShowRow, token: string | null): ShowCardShow {
     venue: row.venue.name,
     city: row.venue.city,
     month: 'TBD',
-    day: '—',
+    day: '?',
     dow: '',
     year: '',
     seat: row.seat,
     price: row.pricePaid ? `$${row.pricePaid}` : null,
-    avatarUrl,
     ticketUrl: row.ticketUrl,
   };
 }
@@ -230,17 +232,76 @@ type ShowsListData = Awaited<
 >;
 type ShowsListItem = ShowsListData[number];
 
+interface ShowsScreenState {
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  stateBucket: 'upcoming' | 'past';
+  setStateBucket: (b: 'upcoming' | 'past') => void;
+  kindFilter: KindFilterValue;
+  setKindFilter: (k: KindFilterValue) => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+}
+
+function useShowsScreenState(): ShowsScreenState {
+  const [mode, setMode] = React.useState<Mode>('timeline');
+  // Top-level state cut: Upcoming (watching/ticketed) vs Past, mirroring
+  // the web /upcoming + /logbook split. Mobile keeps the single tab so
+  // the 5-tab budget stays intact (per the IA cleanup plan); the
+  // segmented control is the in-screen substitute.
+  //
+  // `?bucket=upcoming|past` lets other screens (home page section
+  // arrows) deep-link straight to the right segment. Past stays the
+  // default: the Maestro flows tap `show-card-row-0` in it.
+  const params = useLocalSearchParams<{ bucket?: string }>();
+  const initialBucket: 'upcoming' | 'past' =
+    params.bucket === 'upcoming' ? 'upcoming' : 'past';
+  const [stateBucket, setStateBucket] = React.useState<'upcoming' | 'past'>(initialBucket);
+  React.useEffect(() => {
+    if (params.bucket === 'upcoming' || params.bucket === 'past') {
+      setStateBucket(params.bucket);
+    }
+  }, [params.bucket]);
+  // Header kind filter, applied on top of the Upcoming/Past bucket. Feeds
+  // every mode (timeline / calendar / stats) since they all derive from `rows`.
+  const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
+  const [searchQuery, setSearchQuery] = React.useState('');
+
+  // Stats only makes sense for Past; landing on Upcoming with stats
+  // selected forces back to timeline.
+  React.useEffect(() => {
+    if (stateBucket === 'upcoming' && mode === 'stats') setMode('timeline');
+  }, [stateBucket, mode]);
+
+  return {
+    mode,
+    setMode,
+    stateBucket,
+    setStateBucket,
+    kindFilter,
+    setKindFilter,
+    searchQuery,
+    setSearchQuery,
+  };
+}
+
 export default function ShowsScreen(): React.JSX.Element {
-  const breakpoint = useBreakpoint();
-  // Tablet: classic two-pane split — the list becomes a sidebar and the
-  // selected show renders in place on the right. Phone: the list owns
-  // the screen and rows push /show/[id].
-  if (breakpoint === 'tablet') {
+  const { breakpoint } = useLayout();
+  const state = useShowsScreenState();
+  if (breakpoint === 'tablet' && state.mode === 'timeline') {
     return (
-      <SplitViewLayout list={<ShowsListPane />} detail={<ShowsDetailPane />} />
+      <SplitViewLayout
+        list={<ShowsListPane state={state} layout="split" />}
+        detail={<ShowsDetailPane />}
+      />
     );
   }
-  return <ShowsListPane />;
+  return <ShowsListPane state={state} layout={paneLayoutFor(breakpoint)} />;
+}
+
+function paneLayoutFor(bp: Breakpoint): PaneLayout {
+  if (bp === 'tablet') return 'wide';
+  return bp === 'medium' ? 'medium' : 'phone';
 }
 
 function ShowsDetailPane(): React.JSX.Element {
@@ -259,40 +320,36 @@ function ShowsDetailPane(): React.JSX.Element {
   return <ShowDetailScreen showIdProp={showId} embeddedInSplitView />;
 }
 
-function ShowsListPane(): React.JSX.Element {
+function ShowsListPane({
+  state,
+  layout,
+}: {
+  state: ShowsScreenState;
+  layout: PaneLayout;
+}): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
   const utils = trpc.useUtils();
   const router = useRouter();
-  const [mode, setMode] = React.useState<Mode>('timeline');
-  // Top-level state cut: Upcoming (watching/ticketed) vs Past, mirroring
-  // the web /upcoming + /logbook split. Mobile keeps the single tab so
-  // the 5-tab budget stays intact (per the IA cleanup plan); the
-  // segmented control is the in-screen substitute.
-  //
-  // `?bucket=upcoming|past` lets other screens (home page section
-  // arrows) deep-link straight to the right segment.
-  const params = useLocalSearchParams<{ bucket?: string }>();
-  const initialBucket: 'upcoming' | 'past' =
-    params.bucket === 'upcoming' ? 'upcoming' : 'past';
-  const [stateBucket, setStateBucket] = React.useState<'upcoming' | 'past'>(initialBucket);
-  React.useEffect(() => {
-    if (params.bucket === 'upcoming' || params.bucket === 'past') {
-      setStateBucket(params.bucket);
-    }
-  }, [params.bucket]);
+  const {
+    mode,
+    setMode,
+    stateBucket,
+    setStateBucket,
+    kindFilter,
+    setKindFilter,
+    searchQuery,
+    setSearchQuery,
+  } = state;
   const [actionSheetFor, setActionSheetFor] = React.useState<{
     id: string;
     state: ShowState;
     ticketUrl: string | null;
+    header: ShowActionSheetHeader;
   } | null>(null);
   const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
-  // Header kind filter, applied on top of the Upcoming/Past bucket. Feeds
-  // every mode (timeline / calendar / stats) since they all derive from `rows`.
-  const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
-  const [searchQuery, setSearchQuery] = React.useState('');
 
   const showsQuery = useCachedQuery<ShowsListItem[]>({
     queryKey: ['mobile', 'shows.list'],
@@ -363,19 +420,9 @@ function ShowsListPane(): React.JSX.Element {
     );
   }, [kindRows, searchQuery, mode]);
 
-  React.useEffect(() => {
-    if (stateBucket === 'upcoming' && mode === 'stats') {
-      setMode('timeline');
-    }
-  }, [stateBucket, mode]);
-
-  const bucketLabel = stateBucket === 'upcoming' ? 'UPCOMING' : 'PAST';
-  const eyebrow =
-    mode === 'timeline'
-      ? `${bucketLabel} · TIMELINE`
-      : mode === 'calendar'
-        ? `${bucketLabel} · CALENDAR`
-        : `${bucketLabel} · STATS`;
+  // The muted line under the title counts the whole bucket, whatever the
+  // kind filter or search.
+  const summary = React.useMemo(() => showsSummary(allRows, stateBucket), [allRows, stateBucket]);
 
   const refreshControl = useThemedRefreshControl(
     showsQuery.isFetching && !showsQuery.isLoading,
@@ -383,7 +430,12 @@ function ShowsListPane(): React.JSX.Element {
   );
 
   const onLongPressShow = React.useCallback((row: ShowRow) => {
-    setActionSheetFor({ id: row.id, state: row.state, ticketUrl: row.ticketUrl });
+    setActionSheetFor({
+      id: row.id,
+      state: row.state,
+      ticketUrl: row.ticketUrl,
+      header: sheetHeaderFor(row),
+    });
   }, []);
 
   // In the tablet split view a tap selects the row into the detail pane
@@ -392,11 +444,19 @@ function ShowsListPane(): React.JSX.Element {
   // the same TimelineView / CalendarView code works in both layouts.
   const { showId: selectedShowId, setShowId, isSplitView } = useSelectedShow();
 
+  const columnMax =
+    layout === 'medium'
+      ? contentMaxWidth('medium', 'list')
+      : layout === 'wide'
+        ? WIDE_CONTENT_MAX
+        : undefined;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
+     <View style={[styles.column, { maxWidth: columnMax }]} testID="shows-column">
       <TopBar
         title="Shows"
-        eyebrow={eyebrow}
+        subtitle={summary}
         rightAction={
           <View style={styles.headerActions}>
             <KindFilterControl
@@ -411,7 +471,7 @@ function ShowsListPane(): React.JSX.Element {
         large
       />
 
-      <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+      <View style={styles.controls}>
         <SegmentedControl<'upcoming' | 'past'>
           value={stateBucket}
           onChange={setStateBucket}
@@ -420,9 +480,7 @@ function ShowsListPane(): React.JSX.Element {
             { value: 'past', label: 'Past' },
           ]}
         />
-      </View>
-      <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
-        <SegmentedControl<Mode>
+        <ModePills
           value={mode}
           onChange={setMode}
           options={
@@ -535,10 +593,12 @@ function ShowsListPane(): React.JSX.Element {
           isSplitView={isSplitView}
           selectedShowId={selectedShowId}
           onSelect={setShowId}
+          layout={layout}
         />
       ) : (
-        <StatsView rows={rows} refreshControl={refreshControl} />
+        <StatsView rows={rows} refreshControl={refreshControl} layout={layout} />
       )}
+     </View>
 
       {actionSheetFor ? (
         <ShowActionSheet
@@ -547,6 +607,7 @@ function ShowsListPane(): React.JSX.Element {
           showId={actionSheetFor.id}
           state={actionSheetFor.state}
           ticketUrl={actionSheetFor.ticketUrl}
+          header={actionSheetFor.header}
           onMarkTicketed={() => setMarkTicketedForId(actionSheetFor.id)}
           // In the split view, deleting the show that's open in the
           // detail pane must clear the selection so the pane doesn't
@@ -573,40 +634,22 @@ function ShowsListPane(): React.JSX.Element {
 // Timeline
 // ---------------------------------------------------------------------------
 
-interface TimelineSection {
-  key: string;
-  label: string;
-  rows: ShowRow[];
+/** Header for the row's action sheet: date tile, title, "venue, Sun Feb 7". */
+function sheetHeaderFor(row: ShowRow): ShowActionSheetHeader {
+  return {
+    title: headlinerOf(row),
+    subtitle: row.date ? `${row.venue.name}, ${shortDayLabel(row.date)}` : row.venue.name,
+    date: row.date,
+    kind: row.kind,
+  };
 }
 
-function buildTimelineSections(rows: ShowRow[]): TimelineSection[] {
-  const today = todayISO();
-
-  // Future first (soonest first), then past (most-recent first).
-  const future = rows.filter((r) => r.date && r.date >= today);
-  const past = rows.filter((r) => !r.date || r.date < today);
-  future.sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : 0));
-  past.sort((a, b) => {
-    if (!a.date) return 1;
-    if (!b.date) return -1;
-    return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
-  });
-
-  const sections: TimelineSection[] = [];
-  if (future.length > 0) sections.push({ key: 'upcoming', label: 'Upcoming', rows: future });
-
-  // Group past by year.
-  const byYear = new Map<string, ShowRow[]>();
-  for (const r of past) {
-    const year = r.date ? r.date.slice(0, 4) : 'No date';
-    const arr = byYear.get(year);
-    if (arr) arr.push(r);
-    else byYear.set(year, [r]);
-  }
-  for (const [year, list] of byYear) {
-    sections.push({ key: `past-${year}`, label: year, rows: list });
-  }
-  return sections;
+/** "Ticketed in 45 days"; a multi-day run adds its length ("· 3 days"). */
+function statusFor(row: ShowRow): ShowCardStatus {
+  const status = rowStatus(row.state, row.date);
+  const days = runDays(row.date, row.endDate);
+  if (!days) return status;
+  return { ...status, detail: [status.detail, `${days} days`].filter(Boolean).join(' · ') };
 }
 
 function TimelineView({
@@ -627,7 +670,7 @@ function TimelineView({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const { token } = useAuth();
-  const sections = React.useMemo(() => buildTimelineSections(rows), [rows]);
+  const sections = React.useMemo(() => buildTimelineSections(rows, todayISO()), [rows]);
 
   // Flat, section-order index per row id so Maestro flows can target the
   // first row deterministically as `show-card-row-0` (the SectionList's
@@ -669,35 +712,29 @@ function TimelineView({
   // segmented-control switches in this screen. The window/batch tuning
   // above is enough virtualisation for the typical log size.
   return (
-    <SectionList<ShowRow, TimelineSection>
+    <SectionList<ShowRow, TimelineSection<ShowRow>>
       sections={sections.map((s) => ({ ...s, data: s.rows }))}
       keyExtractor={(item) => item.id}
       stickySectionHeadersEnabled
       contentContainerStyle={{ paddingBottom: 32 }}
+      testID="shows-timeline"
       refreshControl={refreshControl}
       initialNumToRender={12}
       maxToRenderPerBatch={8}
       windowSize={11}
       renderSectionHeader={({ section }) => (
         <View
-          style={[
-            styles.sectionHeader,
-            {
-              borderBottomColor: colors.rule,
-              backgroundColor: colors.bg,
-            },
-          ]}
+          style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
+          accessibilityRole="header"
         >
-          <Text style={[styles.sectionLabel, { color: colors.muted }]}>
-            {section.label.toUpperCase()}
-          </Text>
-          <Text style={[styles.sectionCount, { color: colors.faint }]}>
-            {section.rows.length}
+          <Text style={[styles.sectionLabel, { color: colors.ink }]}>{section.label}</Text>
+          <Text style={[styles.sectionCount, { color: colors.muted }]}>
+            {section.rows.length === 1 ? '1 show' : `${section.rows.length} shows`}
           </Text>
         </View>
       )}
       renderItem={({ item }) => (
-        <View style={{ paddingHorizontal: 20 }}>
+        <View style={{ paddingHorizontal: PAD, paddingBottom: compact ? 0 : 8 }}>
           <RowCard
             row={item}
             isSplitView={isSplitView}
@@ -736,12 +773,13 @@ function RowCard({
   compact?: boolean;
   testID?: string;
 }): React.JSX.Element {
-  const { token } = useAuth();
-  const card = toShowCard(row, token);
+  const card = toShowCard(row);
+  const status = statusFor(row);
   if (isSplitView) {
     return (
       <ShowCard
         show={card}
+        status={status}
         compact={compact}
         selected={selected}
         onPress={() => onSelect(row.id)}
@@ -756,6 +794,7 @@ function RowCard({
     <Link href={`/show/${row.id}`} asChild>
       <ShowCard
         show={card}
+        status={status}
         compact={compact}
         onLongPress={onLongPress}
         testID={testID}
@@ -776,6 +815,7 @@ function CalendarView({
   isSplitView,
   selectedShowId,
   onSelect,
+  layout,
 }: {
   rows: ShowRow[];
   stateBucket: 'upcoming' | 'past';
@@ -784,6 +824,7 @@ function CalendarView({
   isSplitView: boolean;
   selectedShowId: string | null;
   onSelect: (id: string) => void;
+  layout: PaneLayout;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -1012,11 +1053,33 @@ function CalendarView({
     return true;
   };
 
-  return (
-    <ScrollView
-      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 14 }}
-      refreshControl={refreshControl}
+  const wide = layout === 'wide';
+  const yearColumns = layout === 'phone' || layout === 'split' ? 3 : 4;
+
+  const navButton = (
+    label: string,
+    onPress: () => void,
+    disabled: boolean,
+    icon: React.ReactNode,
+  ) => (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [
+        styles.navRound,
+        { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+        disabled && styles.navDisabled,
+      ]}
     >
+      {icon}
+    </Pressable>
+  );
+
+  const gridBlock = (
+    <View style={[styles.calendarMain, { maxWidth: wide ? undefined : CALENDAR_MAX }]}>
       <SegmentedControl<CalendarMode>
         value={calendarMode}
         onChange={(v) => {
@@ -1030,48 +1093,37 @@ function CalendarView({
       />
 
       <View style={styles.monthBar}>
-        <View style={{ flex: 1 }}>
-          {calendarMode === 'year' ? (
-            <Text style={[styles.monthTitle, { color: colors.ink }]}>
-              {cursor.year}
-            </Text>
-          ) : (
-            <Text style={[styles.monthTitle, { color: colors.ink }]}>
-              {MONTH_LONG[cursor.month]}{' '}
-              <Text style={{ color: colors.faint, fontWeight: '400' }}>{cursor.year}</Text>
-            </Text>
-          )}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.monthTitle, { color: colors.ink }]} accessibilityRole="header">
+            {calendarMode === 'year' ? String(cursor.year) : `${MONTH_LONG[cursor.month]} ${cursor.year}`}
+          </Text>
           <Text style={[styles.monthCount, { color: colors.muted }]}>
             {counts.past} past · {counts.ticketed} ticketed · {counts.watching} watching
           </Text>
         </View>
-        <View style={[styles.monthNav, { borderColor: colors.ruleStrong }]}>
-          <Pressable
-            onPress={() => step(-1)}
-            disabled={atMin}
-            accessibilityLabel={calendarMode === 'year' ? 'Previous year' : 'Previous month'}
-            accessibilityState={{ disabled: atMin }}
-            style={[styles.monthNavBtn, { borderRightColor: colors.ruleStrong, borderRightWidth: StyleSheet.hairlineWidth, opacity: atMin ? 0.4 : 1 }]}
-          >
-            <ChevronLeft size={16} color={colors.ink} />
-          </Pressable>
-          <Pressable
-            onPress={goToday}
-            accessibilityLabel="Today"
-            style={[styles.monthNavBtn, { borderRightColor: colors.ruleStrong, borderRightWidth: StyleSheet.hairlineWidth }]}
-          >
-            <Text style={[styles.monthNavLabel, { color: colors.ink }]}>Today</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => step(1)}
-            disabled={atMax}
-            accessibilityLabel={calendarMode === 'year' ? 'Next year' : 'Next month'}
-            accessibilityState={{ disabled: atMax }}
-            style={[styles.monthNavBtn, { opacity: atMax ? 0.4 : 1 }]}
-          >
-            <ChevronRight size={16} color={colors.ink} />
-          </Pressable>
-        </View>
+        {navButton(
+          calendarMode === 'year' ? 'Previous year' : 'Previous month',
+          () => step(-1),
+          atMin,
+          <ChevronLeft size={20} color={colors.ink} strokeWidth={2} />,
+        )}
+        <Pressable
+          onPress={goToday}
+          accessibilityRole="button"
+          accessibilityLabel="Today"
+          style={({ pressed }) => [
+            styles.navToday,
+            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+          ]}
+        >
+          <Text style={[styles.navTodayLabel, { color: colors.ink }]}>Today</Text>
+        </Pressable>
+        {navButton(
+          calendarMode === 'year' ? 'Next year' : 'Next month',
+          () => step(1),
+          atMax,
+          <ChevronRight size={20} color={colors.ink} strokeWidth={2} />,
+        )}
       </View>
 
       <CalendarSwipeHint
@@ -1085,7 +1137,7 @@ function CalendarView({
           {calendarMode === 'year' ? (
             <View style={styles.yearGrid}>
               {Array.from({ length: 12 }, (_, m) => (
-                <View key={m} style={styles.yearTileWrap}>
+                <View key={m} style={[styles.yearTileWrap, { width: `${100 / yearColumns}%` }]}>
                   <MiniMonth
                     year={cursor.year}
                     month={m}
@@ -1111,43 +1163,61 @@ function CalendarView({
           )}
         </Animated.View>
       </GestureDetector>
+    </View>
+  );
 
-      {calendarMode === 'month' ? (
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.sectionLabelInline, { color: colors.muted }]}>
-            {selected
-              ? formatSelectedHeading(selected)
-              : `THIS MONTH · ${rowsInMonth.length}`}
-          </Text>
-          {visibleRows.length === 0 ? (
-            <Text style={{ color: colors.faint, fontFamily: 'Geist Sans', fontSize: 13 }}>
-              {selected ? 'No shows on this day.' : 'No shows this month.'}
-            </Text>
-          ) : (
-            visibleRows.map((row) => (
-              <RowCard
-                key={row.id}
-                row={row}
-                isSplitView={isSplitView}
-                selected={selectedShowId === row.id}
-                onSelect={onSelect}
-                onLongPress={() => onLongPressShow(row)}
-              />
-            ))
-          )}
-        </View>
-      ) : rowsInYear.length === 0 ? (
-        <Text style={{ color: colors.faint, fontFamily: 'Geist Sans', fontSize: 13 }}>
-          No shows this year.
+  const listBlock =
+    calendarMode === 'month' ? (
+      <View
+        style={[styles.dayList, wide && { width: DAY_LIST_WIDTH }]}
+        testID="calendar-day-list"
+      >
+        <Text
+          style={[styles.dayHeading, { color: colors.ink }]}
+          accessibilityRole="header"
+          testID="calendar-day-heading"
+        >
+          {selected ? dayHeading(selected) : `This month · ${rowsInMonth.length}`}
         </Text>
-      ) : null}
+        {visibleRows.length === 0 ? (
+          <Text style={[styles.emptyLine, { color: colors.muted }]}>
+            {selected ? 'No shows on this day.' : 'No shows this month.'}
+          </Text>
+        ) : (
+          visibleRows.map((row) => (
+            <RowCard
+              key={row.id}
+              row={row}
+              isSplitView={isSplitView}
+              selected={selectedShowId === row.id}
+              onSelect={onSelect}
+              onLongPress={() => onLongPressShow(row)}
+            />
+          ))
+        )}
+      </View>
+    ) : rowsInYear.length === 0 ? (
+      <Text style={[styles.emptyLine, { color: colors.muted }]}>No shows this year.</Text>
+    ) : null;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{ paddingHorizontal: PAD, paddingBottom: 32 }}
+      refreshControl={refreshControl}
+    >
+      {wide ? (
+        <View style={styles.calendarWide}>
+          {gridBlock}
+          {listBlock}
+        </View>
+      ) : (
+        <View style={styles.calendarStack}>
+          {gridBlock}
+          {listBlock}
+        </View>
+      )}
     </ScrollView>
   );
-}
-
-function formatSelectedHeading(iso: string): string {
-  const d = parseLocalDate(iso);
-  return `${DOW_SHORT[d.getDay()]} · ${MONTH_SHORT[d.getMonth()]} ${d.getDate()}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1208,9 +1278,11 @@ function formatMoney(dollars: number): string {
 function StatsView({
   rows,
   refreshControl,
+  layout,
 }: {
   rows: ShowRow[];
   refreshControl: React.ReactElement<import('react-native').RefreshControlProps>;
+  layout: PaneLayout;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -1247,8 +1319,150 @@ function StatsView({
   }, [rows, selectedYear]);
 
   const stats = React.useMemo(() => buildStats(filteredRows), [filteredRows]);
-  const maxPerformer = stats.topPerformers[0]?.count ?? 1;
-  const maxVenue = stats.topVenues[0]?.count ?? 1;
+  const months = React.useMemo(
+    () => showsByMonth(filteredRows, selectedYear),
+    [filteredRows, selectedYear],
+  );
+  const maxMonth = Math.max(1, ...months.map((m) => m.count));
+  const maxKind = stats.byKind[0]?.count ?? 1;
+  const repeatVenues = React.useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const r of filteredRows) seen.set(r.venue.id, (seen.get(r.venue.id) ?? 0) + 1);
+    return [...seen.values()].filter((n) => n > 1).length;
+  }, [filteredRows]);
+  const scope = selectedYear === null ? 'all time' : `in ${selectedYear}`;
+  const avg = stats.total > 0 ? Math.round(stats.spent / stats.total) : 0;
+  const tilesFourUp = layout === 'medium' || layout === 'wide';
+  const twoColumns = layout === 'wide';
+
+  const rankRow = (
+    key: string,
+    rank: number,
+    name: string,
+    sub: string | null,
+    count: number,
+    onPress: () => void,
+  ) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel={`Open ${name}`}
+      style={({ pressed }) => [styles.rankRow, pressed && { backgroundColor: colors.surfaceHover }]}
+    >
+      <Text style={[styles.rankNum, { color: colors.muted }]}>{rank}</Text>
+      <Text style={[styles.rankName, { color: colors.ink }]} numberOfLines={1}>
+        {name}
+        {sub ? <Text style={[styles.rankSub, { color: colors.muted }]}>{`  ${sub}`}</Text> : null}
+      </Text>
+      <Text style={[styles.rankCount, { color: colors.ink }]}>{count}</Text>
+    </Pressable>
+  );
+
+  const byMonthCard = (
+    <View style={[styles.card, { backgroundColor: colors.surface }]} testID="stats-card-by-month">
+      <Text style={[styles.cardTitle, { color: colors.ink }]} accessibilityRole="header">
+        Shows by month
+      </Text>
+      <View style={styles.chart}>
+        {months.map((m) => (
+          <View
+            key={m.month}
+            style={styles.chartCol}
+            accessible
+            accessibilityLabel={`${MONTH_LONG[m.month]}: ${m.count} ${m.count === 1 ? 'show' : 'shows'}`}
+          >
+            <Text style={[styles.chartCount, { color: colors.ink }]}>{m.count > 0 ? m.count : ''}</Text>
+            <View
+              style={[
+                styles.chartBar,
+                m.count > 0
+                  ? { height: Math.max(6, (m.count / maxMonth) * CHART_HEIGHT), backgroundColor: colors.ink }
+                  : { height: 3, backgroundColor: colors.ruleStrong },
+              ]}
+            />
+            <Text style={[styles.chartLabel, { color: colors.muted }]}>{m.initial}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  const byKindCard = (
+    <View style={[styles.card, { backgroundColor: colors.surface }]} testID="stats-card-by-kind">
+      <Text style={[styles.cardTitle, { color: colors.ink }]} accessibilityRole="header">
+        By kind
+      </Text>
+      {stats.byKind.length === 0 ? (
+        <Text style={[styles.emptyLine, { color: colors.muted }]}>No shows yet.</Text>
+      ) : (
+        stats.byKind.map((row) => {
+          const pct = stats.total > 0 ? Math.round((row.count / stats.total) * 100) : 0;
+          return (
+            <View
+              key={row.kind}
+              style={styles.kindRow}
+              accessible
+              accessibilityLabel={`${kindName(row.kind)}: ${row.count}, ${pct}%`}
+            >
+              <Text style={[styles.kindLabel, { color: colors.ink }]} numberOfLines={1}>
+                {kindName(row.kind)}
+              </Text>
+              <View style={[styles.barTrack, { backgroundColor: colors.surfaceRaised }]}>
+                <View
+                  style={{
+                    width: `${(row.count / maxKind) * 100}%`,
+                    height: '100%',
+                    borderRadius: RADII.pill,
+                    backgroundColor: tokens.kindInk(row.kind),
+                  }}
+                />
+              </View>
+              <Text style={[styles.kindCount, { color: colors.ink }]}>
+                {row.count}
+                <Text style={{ color: colors.muted }}>{`  ${pct}%`}</Text>
+              </Text>
+            </View>
+          );
+        })
+      )}
+    </View>
+  );
+
+  const seenCard = (
+    <View style={[styles.card, { backgroundColor: colors.surface }]} testID="stats-card-most-seen">
+      <Text style={[styles.cardTitle, { color: colors.ink }]} accessibilityRole="header">
+        Most seen
+      </Text>
+      {stats.topPerformers.length === 0 ? (
+        <Text style={[styles.emptyLine, { color: colors.muted }]}>No headliners recorded yet.</Text>
+      ) : (
+        stats.topPerformers.map((p, i) =>
+          rankRow(p.id, i + 1, p.name, kindName(p.kind), p.count, () =>
+            router.push(`/artists/${p.id}`),
+          ),
+        )
+      )}
+    </View>
+  );
+
+  const venuesCard = (
+    <View
+      style={[styles.card, { backgroundColor: colors.surface }]}
+      testID="stats-card-most-frequented"
+    >
+      <Text style={[styles.cardTitle, { color: colors.ink }]} accessibilityRole="header">
+        Most frequented
+      </Text>
+      {stats.topVenues.length === 0 ? (
+        <Text style={[styles.emptyLine, { color: colors.muted }]}>No venues recorded yet.</Text>
+      ) : (
+        stats.topVenues.map((v, i) =>
+          rankRow(v.id, i + 1, v.name, v.city || null, v.count, () => router.push(`/venues/${v.id}`)),
+        )
+      )}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -1264,219 +1478,262 @@ function StatsView({
         />
       ) : null}
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 16 }}
+        contentContainerStyle={{ paddingHorizontal: PAD, paddingBottom: 32, gap: 12 }}
         refreshControl={refreshControl}
       >
-      <View style={[styles.statGrid, { backgroundColor: colors.rule }]}>
-        <StatTile value={String(stats.total)} label="shows" />
-        <StatTile value={formatMoney(stats.spent)} label="spent" />
-        <StatTile value={String(stats.venueCount)} label="venues" />
-        <StatTile value={String(stats.artistCount)} label="artists" />
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <Text style={[styles.cardTitle, { color: colors.ink }]}>BY KIND</Text>
-        {stats.byKind.length === 0 ? (
-          <Text style={{ color: colors.faint, fontFamily: 'Geist Sans', fontSize: 13 }}>
-            No shows yet.
-          </Text>
-        ) : (
-          stats.byKind.map((row) => {
-            const pct = stats.total > 0 ? row.count / stats.total : 0;
-            return (
-              <View key={row.kind} style={{ paddingVertical: 8 }}>
-                <View style={styles.kindRowHeader}>
-                  <Text style={[styles.kindLabel, { color: tokens.kindColor(row.kind) }]}>
-                    {row.kind.toUpperCase()}
-                  </Text>
-                  <Text style={[styles.kindCount, { color: colors.ink }]}>
-                    {row.count} · {Math.round(pct * 100)}%
-                  </Text>
-                </View>
-                <View style={[styles.barTrack, { backgroundColor: colors.surfaceRaised }]}>
-                  <View
-                    style={{
-                      width: `${pct * 100}%`,
-                      height: '100%',
-                      backgroundColor: tokens.kindColor(row.kind),
-                    }}
-                  />
-                </View>
-              </View>
-            );
-          })
-        )}
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={[styles.cardTitle, { color: colors.ink }]}>MOST SEEN</Text>
-          <Text style={[styles.cardSub, { color: colors.faint }]}>top headliners</Text>
+        <View style={styles.statGrid}>
+          <StatTile label="Shows" value={String(stats.total)} sub={scope} fourUp={tilesFourUp} />
+          <StatTile
+            label="Spent"
+            value={formatMoney(stats.spent)}
+            sub={stats.total > 0 ? `avg ${formatMoney(avg)} a show` : scope}
+            fourUp={tilesFourUp}
+          />
+          <StatTile
+            label="Venues"
+            value={String(stats.venueCount)}
+            sub={`${repeatVenues} more than once`}
+            fourUp={tilesFourUp}
+          />
+          <StatTile label="Artists" value={String(stats.artistCount)} sub="headliners" fourUp={tilesFourUp} />
         </View>
-        {stats.topPerformers.length === 0 ? (
-          <Text style={{ color: colors.faint, fontFamily: 'Geist Sans', fontSize: 13 }}>
-            No headliners recorded yet.
-          </Text>
+        {twoColumns ? (
+          <>
+            <View style={styles.cardPair}>
+              <View style={styles.cardCell}>{byMonthCard}</View>
+              <View style={styles.cardCell}>{byKindCard}</View>
+            </View>
+            <View style={styles.cardPair}>
+              <View style={styles.cardCell}>{seenCard}</View>
+              <View style={styles.cardCell}>{venuesCard}</View>
+            </View>
+          </>
         ) : (
-          stats.topPerformers.map((p) => (
-            <Pressable
-              key={p.id}
-              onPress={() => router.push(`/artists/${p.id}`)}
-              accessibilityRole="link"
-              accessibilityLabel={`Open ${p.name}`}
-              style={({ pressed }) => [
-                styles.rankRow,
-                { borderBottomColor: colors.rule },
-                pressed && { opacity: 0.6 },
-              ]}
-            >
-              <Text
-                style={[styles.rankName, { color: colors.ink }]}
-                numberOfLines={1}
-              >
-                {p.name}
-              </Text>
-              <View style={[styles.rankBarTrack, { backgroundColor: colors.surfaceRaised }]}>
-                <View
-                  style={{
-                    width: `${(p.count / maxPerformer) * 100}%`,
-                    height: '100%',
-                    backgroundColor: tokens.kindColor(p.kind),
-                  }}
-                />
-              </View>
-              <Text style={[styles.rankCount, { color: colors.ink }]}>{p.count}×</Text>
-            </Pressable>
-          ))
+          <>
+            {byMonthCard}
+            {byKindCard}
+            {seenCard}
+            {venuesCard}
+          </>
         )}
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.surface }]}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={[styles.cardTitle, { color: colors.ink }]}>MOST FREQUENTED</Text>
-          <Text style={[styles.cardSub, { color: colors.faint }]}>venues</Text>
-        </View>
-        {stats.topVenues.length === 0 ? (
-          <Text style={{ color: colors.faint, fontFamily: 'Geist Sans', fontSize: 13 }}>
-            No venues recorded yet.
-          </Text>
-        ) : (
-          stats.topVenues.map((v) => (
-            <Pressable
-              key={v.id}
-              onPress={() => router.push(`/venues/${v.id}`)}
-              accessibilityRole="link"
-              accessibilityLabel={`Open ${v.name}`}
-              style={({ pressed }) => [
-                styles.rankRow,
-                { borderBottomColor: colors.rule },
-                pressed && { opacity: 0.6 },
-              ]}
-            >
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.rankName, { color: colors.ink }]} numberOfLines={1}>
-                  {v.name}
-                </Text>
-                {v.city && (
-                  <Text style={[styles.rankSub, { color: colors.muted }]} numberOfLines={1}>
-                    {v.city}
-                  </Text>
-                )}
-              </View>
-              <View style={[styles.rankBarTrack, { backgroundColor: colors.surfaceRaised }]}>
-                <View
-                  style={{
-                    width: `${(v.count / maxVenue) * 100}%`,
-                    height: '100%',
-                    backgroundColor: colors.ink,
-                  }}
-                />
-              </View>
-              <Text style={[styles.rankCount, { color: colors.ink }]}>{v.count}</Text>
-            </Pressable>
-          ))
-        )}
-      </View>
       </ScrollView>
     </View>
   );
 }
 
-function StatTile({ value, label }: { value: string; label: string }): React.JSX.Element {
+const CHART_HEIGHT = 96;
+
+const KIND_NAMES: Record<string, string> = {
+  concert: 'Concert',
+  theatre: 'Theatre',
+  comedy: 'Comedy',
+  festival: 'Festival',
+  film: 'Film',
+  unknown: 'Other',
+};
+
+function kindName(kind: Kind): string {
+  return KIND_NAMES[kind] ?? kind;
+}
+
+function StatTile({
+  label,
+  value,
+  sub,
+  fourUp,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  fourUp: boolean;
+}): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   return (
-    <View style={[styles.statTile, { backgroundColor: colors.surface }]}>
-      <Text style={[styles.statValue, { color: colors.ink }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: colors.muted }]}>{label.toUpperCase()}</Text>
+    <View
+      style={[
+        styles.statTile,
+        { backgroundColor: colors.surface, flexBasis: fourUp ? '22%' : '45%' },
+      ]}
+    >
+      <Text style={[styles.statLabel, { color: colors.muted }]}>{label}</Text>
+      <Text style={[styles.statValue, { color: colors.ink }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={[styles.statSub, { color: colors.muted }]} numberOfLines={1}>
+        {sub}
+      </Text>
     </View>
   );
 }
+
+/**
+ * Timeline / Calendar / Stats: Datebook `.pill` chips. 36pt tall with 4pt
+ * of hit slop above and below, so each is a 44pt target.
+ */
+function ModePills({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: Mode; label: string }[];
+  value: Mode;
+  onChange: (m: Mode) => void;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  return (
+    <View style={styles.pills}>
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <Pressable
+            key={opt.value}
+            onPress={() => {
+              if (!active) void hapticSelection();
+              onChange(opt.value);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={opt.label}
+            accessibilityState={{ selected: active }}
+            hitSlop={PILL_HIT_SLOP}
+            style={({ pressed }) => [
+              styles.pill,
+              {
+                backgroundColor: active
+                  ? colors.ink
+                  : pressed
+                    ? colors.surfaceHover
+                    : colors.surfaceRaised,
+              },
+            ]}
+          >
+            <Text style={[styles.pillLabel, { color: active ? colors.bg : colors.ink }]}>
+              {opt.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const PILL_HIT_SLOP = { top: 4, bottom: 4 } as const;
 
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
+  column: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
   },
+  controls: {
+    paddingHorizontal: PAD,
+    paddingBottom: 12,
+    gap: 12,
+  },
+  pills: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pill: {
+    minHeight: 36,
+    paddingHorizontal: 16,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillLabel: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+  },
   sectionHeader: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: PAD,
+    paddingTop: 12,
+    paddingBottom: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
   },
   sectionLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 1.1,
+    ...TYPE_RAMP.sectionTitle,
+    fontFamily: 'Figtree 800',
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
+    flexShrink: 1,
   },
   sectionCount: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
+    ...TYPE_RAMP.bodySmall,
   },
-  sectionLabelInline: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 1.1,
+  calendarStack: {
+    gap: 16,
+    alignItems: 'center',
+  },
+  calendarWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  calendarMain: {
+    flex: 1,
+    width: '100%',
+    gap: 12,
+  },
+  dayList: {
+    width: '100%',
+    gap: 8,
+  },
+  dayHeading: {
+    ...TYPE_RAMP.sectionTitle,
+    fontFamily: 'Figtree 800',
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
+  },
+  emptyLine: {
+    ...TYPE_RAMP.bodySmall,
   },
   monthBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
   },
   monthTitle: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 22,
-    letterSpacing: -0.4,
+    ...TYPE_RAMP.sectionTitle,
+    fontFamily: 'Figtree 800',
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
   },
   monthCount: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
+    ...TYPE_RAMP.bodySmall,
     marginTop: 2,
-    letterSpacing: 0.4,
   },
-  monthNav: {
-    flexDirection: 'row',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
-    overflow: 'hidden',
-  },
-  monthNavBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minWidth: 40,
+  navRound: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  monthNavLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+  navDisabled: {
+    opacity: 0.4,
+  },
+  navToday: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTodayLabel: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   yearGrid: {
     flexDirection: 'row',
@@ -1484,104 +1741,134 @@ const styles = StyleSheet.create({
     marginHorizontal: -4,
   },
   yearTileWrap: {
-    width: '33.3333%',
     padding: 4,
   },
   statGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
-    overflow: 'hidden',
+    gap: 8,
   },
   statTile: {
-    width: `${(100 - 0.5) / 2}%`,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    minWidth: 0,
     flexGrow: 1,
-  },
-  statValue: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 28,
-    letterSpacing: -0.6,
+    minWidth: 0,
+    borderRadius: RADII.md,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   statLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10,
-    letterSpacing: 1,
-    marginTop: 6,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+  },
+  statValue: {
+    ...TYPE_RAMP.stat,
+    fontFamily: 'Figtree 800',
+    letterSpacing: TYPE_RAMP.stat.fontSize * -0.03,
+  },
+  statSub: {
+    ...TYPE_RAMP.bodySmall,
+  },
+  cardPair: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'stretch',
+  },
+  cardCell: {
+    flex: 1,
+    minWidth: 0,
   },
   card: {
+    flexGrow: 1,
     borderRadius: RADII.lg,
     padding: 16,
     gap: 4,
   },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
   cardTitle: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 11,
-    letterSpacing: 1.1,
-    marginBottom: 4,
-  },
-  cardSub: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-  },
-  kindRowHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
     marginBottom: 6,
   },
+  chart: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 5,
+    minHeight: CHART_HEIGHT + 36,
+  },
+  chartCol: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  chartCount: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.caption.fontSize,
+    lineHeight: TYPE_RAMP.caption.lineHeight,
+    fontVariant: ['tabular-nums'],
+  },
+  chartBar: {
+    width: '100%',
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+  },
+  chartLabel: {
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.caption.fontSize,
+    lineHeight: TYPE_RAMP.caption.lineHeight,
+  },
+  kindRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 32,
+  },
   kindLabel: {
+    width: 72,
     fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   kindCount: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 12,
+    minWidth: 56,
+    textAlign: 'right',
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    fontVariant: ['tabular-nums'],
   },
   barTrack: {
-    height: 6,
+    flex: 1,
+    height: 12,
     borderRadius: RADII.pill,
     overflow: 'hidden',
   },
   rankRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+    minHeight: 44,
+    borderRadius: RADII.xs,
+  },
+  rankNum: {
+    width: 16,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    fontVariant: ['tabular-nums'],
   },
   rankName: {
     flex: 1,
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
     minWidth: 0,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
   rankSub: {
-    fontFamily: 'Geist Sans',
-    fontSize: 10.5,
-    marginTop: 2,
-  },
-  rankBarTrack: {
-    width: 100,
-    height: 8,
-    borderRadius: RADII.pill,
-    overflow: 'hidden',
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   rankCount: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 12,
-    minWidth: 26,
-    textAlign: 'right',
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
+    fontVariant: ['tabular-nums'],
   },
 });
-
