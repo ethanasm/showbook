@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   daysUntil,
   groupByMonth,
+  logbookYearButtons,
   relativeWhen,
   shortDate,
   spanLabel,
@@ -202,4 +203,41 @@ test("timeframeLabelFor and formatSpent", () => {
   assert.equal(formatSpent(6754.58, false), "$6,755");
   assert.equal(formatSpent(12345, true), "$12.3k");
   assert.equal(formatSpent(12345, false), "$12,345");
+});
+
+test("logbookYearButtons offers only years that have past shows", () => {
+  const shows = [
+    show({ id: "a", date: "2026-10-12" }),
+    show({ id: "b", date: "2025-03-02" }),
+    // Upcoming shows must not add a year chip to the logbook: this one
+    // put a "2027" chip on the Past list with nothing behind it.
+    show({ id: "c", date: "2027-01-30", state: "ticketed" }),
+    show({ id: "d", date: "2027-02-14", state: "watching" }),
+  ];
+  assert.deepEqual(logbookYearButtons(shows, TODAY), ["All time", "2026", "2025"]);
+});
+
+test("logbookYearButtons folds years before the last three into older", () => {
+  const shows = [
+    show({ id: "a", date: "2026-06-01" }),
+    show({ id: "b", date: "2024-06-01" }),
+    show({ id: "c", date: "2023-06-01" }),
+    show({ id: "d", date: "2019-06-01" }),
+  ];
+  assert.deepEqual(logbookYearButtons(shows, TODAY), ["All time", "2026", "2024", "older"]);
+});
+
+test("logbookYearButtons counts a ticketed show whose night has passed", () => {
+  // The nightly job hasn't flipped it to past yet, but the logbook
+  // already lists it, so its year belongs in the chips.
+  const shows = [show({ id: "a", date: "2025-11-01", state: "ticketed" })];
+  assert.deepEqual(logbookYearButtons(shows, TODAY), ["All time", "2025"]);
+});
+
+test("logbookYearButtons skips date-TBD shows", () => {
+  const shows = [
+    show({ id: "a", date: "2026-02-01" }),
+    show({ id: "b", date: null as unknown as string, state: "watching" }),
+  ];
+  assert.deepEqual(logbookYearButtons(shows, TODAY), ["All time", "2026"]);
 });
