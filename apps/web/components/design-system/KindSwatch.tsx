@@ -29,7 +29,7 @@ export function KindSwatch({ kind, fontSize = 12.5, suffix }: KindSwatchProps) {
         display: "inline-flex",
         alignItems: "center",
         gap: 7,
-        fontFamily: "var(--font-geist-sans), sans-serif",
+        fontFamily: "var(--font-sans), sans-serif",
         fontSize,
         color: "var(--muted)",
         minWidth: 0,

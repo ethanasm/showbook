@@ -7,16 +7,13 @@ import { TRPCProvider } from "@/lib/trpc";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import "./globals.css";
 
-// Type system: Figtree, weights 400 to 800 (Datebook design system). Figures
-// keep their alignment through tabular numerals (`font-feature-settings:
-// "tnum"`) rather than a monospace face. The variable keeps its
-// `--font-geist-sans` name so the inline-style call sites across the app keep
-// resolving; `--font-geist-mono` and `--font-display` are aliased to the same
-// stack in `globals.css`.
+// Type system: Figtree, weights 400 to 800 (Datebook design system), exposed
+// as `--font-sans`. Figures keep their alignment through tabular numerals
+// (`font-feature-settings: "tnum"`) rather than a monospace face.
 const sansFont = Figtree({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-geist-sans",
+  variable: "--font-sans",
   display: "swap",
 });
 
@@ -74,7 +71,7 @@ export default function RootLayout({
       lang="en"
       className={sansFont.variable}
     >
-      <body style={{ fontFamily: "var(--font-geist-sans), sans-serif" }}>
+      <body style={{ fontFamily: "var(--font-sans), sans-serif" }}>
         <Suspense fallback={null}>
           <NavigationProgress />
         </Suspense>
@@ -94,7 +91,7 @@ export default function RootLayout({
               color: "var(--ink)",
               border: "1px solid var(--rule-strong)",
               borderRadius: 0,
-              fontFamily: "var(--font-geist-sans), sans-serif",
+              fontFamily: "var(--font-sans), sans-serif",
               fontSize: 13,
               letterSpacing: -0.1,
             },

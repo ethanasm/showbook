@@ -61,9 +61,9 @@ export function ShowbookMark({
         <text
           x="32"
           y="40"
-          fontFamily="var(--font-geist-sans), -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', sans-serif"
-          // Archivo loads 400/500/600 only; 700 is the heaviest the punched
-          // -out `S` can ask for without the browser synthesising a bold.
+          fontFamily="var(--font-sans), -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', sans-serif"
+          // The punched-out `S` stays at 700, the weight the mark was drawn
+          // at; Figtree loads 400 to 800, so no synthesised bold.
           fontWeight={700}
           fontSize={23}
           fill="#0B0B0A"

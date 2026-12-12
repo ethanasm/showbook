@@ -17,7 +17,7 @@ export function SectionHeader({ label, note }: SectionHeaderProps) {
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
+          fontFamily: "var(--font-sans), sans-serif",
           fontSize: 11.5,
           color: "var(--ink)",
           fontWeight: 500,
@@ -28,7 +28,7 @@ export function SectionHeader({ label, note }: SectionHeaderProps) {
       {note && (
         <div
           style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 11.5,
             color: "var(--faint)",
           }}

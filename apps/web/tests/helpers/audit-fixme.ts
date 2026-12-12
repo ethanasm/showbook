@@ -1,11 +1,14 @@
-// Routes that fail the responsive checks until their Phase 2 screen lands.
-// Each Phase 2 task deletes its entries; the count goes to zero at the end
-// of Phase 2. Never add an entry for a route that passes.
+// Excuses for routes that fail the responsive checks. Phase 2 of the
+// Datebook redesign emptied every table here, and they are meant to stay
+// empty: a route that regresses should be fixed, not listed. The mechanism
+// stays so a known failure can be recorded with an owner while its fix is in
+// flight, and so a fixed route fails until its row is deleted. Never add an
+// entry for a route that passes.
 
 export interface FixmeEntry {
   /** AUDIT_ROUTES name. */
   route: string;
-  /** Phase 2 task and screens that remove the entry, e.g. 'Task 2.5 (W13)'. */
+  /** Task that removes the entry, e.g. 'Task 2.5 (W13)'. */
   task: string;
   /** The failing assertion, for the record. */
   why: string;
@@ -19,9 +22,7 @@ export const AUDIT_FIXMES: FixmeEntry[] = [];
 export const SWEEP_FIXMES: FixmeEntry[] = [];
 export const STICKY_FIXMES: FixmeEntry[] = [];
 
-// Found by the corrected overflow detector and the pinned-chrome check in
-// the Phase 1 final-review fix wave. Kept apart from the lists above so the
-// Phase 2 branches that delete rows there merge cleanly.
+// Overflow and pinned-chrome rows, kept apart from the lists above.
 //
 // A route can have one row per owning task. Rows are grouped by task, one
 // contiguous block each, with the reason inlined: a task deletes its own

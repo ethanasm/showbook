@@ -109,18 +109,6 @@ button:active:not(:disabled) {
   border: 1px solid var(--rule-strong);
 }
 
-/* Shared sign-in / empty-state backdrop. The gold and blue radial washes
-   and the 48px grid overlay are gone — they were the loudest part of a hero
-   or empty state and competed with the content sitting on top. What's left
-   is a plain surface-to-background fall. */
-.glow-backdrop {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
-}
-
 .eyebrow {
   font-feature-settings: "tnum";
   font-size: 11.5px;
@@ -135,31 +123,6 @@ button:active:not(:disabled) {
   font-style: normal;
   color: var(--ink);
 }
-
-.kind-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--rule);
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.kind-chip__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--ink);
-}
-
-.kind-chip--concert .kind-chip__dot { background: var(--kind-concert); }
-.kind-chip--theatre .kind-chip__dot { background: var(--kind-theatre); }
-.kind-chip--comedy .kind-chip__dot { background: var(--kind-comedy); }
-.kind-chip--festival .kind-chip__dot { background: var(--kind-festival); }
 
 @keyframes sb-pulse {
   0%, 100% { opacity: 0.4; transform: scale(0.85); }
@@ -250,7 +213,7 @@ button:active:not(:disabled) {
     radial-gradient(circle at 28% 18%, color-mix(in srgb, var(--monogram-color) 28%, transparent), transparent 52%),
     color-mix(in srgb, var(--monogram-color) 18%, var(--accent-faded));
   color: var(--ink);
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 24px;
   font-weight: 600;
   letter-spacing: 0;
@@ -407,38 +370,6 @@ button:active:not(:disabled) {
   border: 1px solid var(--rule);
 }
 
-.venue-photo-band {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  max-height: 360px;
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  border-radius: 0;
-  background: var(--surface);
-}
-
-.venue-photo-band .remote-image {
-  height: 100%;
-  border: none;
-  border-radius: 0;
-}
-
-/* Venue subjects (buildings, interiors) are usually mid-frame; override
-   the .remote-image--hero face-bias (center 30%) so we don't crop the
-   bottom of a venue photo. Later in source order than the hero rule,
-   same specificity — wins. */
-.venue-photo-band .remote-image__img {
-  object-position: center 45%;
-}
-
-.venue-photo-band__fade {
-  position: absolute;
-  inset: auto 0 0;
-  height: 45%;
-  background: linear-gradient(180deg, transparent, var(--bg));
-  pointer-events: none;
-}
-
 @media (max-width: 899px) {
   .stacked-card {
     grid-template-columns: 3px 54px 1fr;
@@ -465,36 +396,11 @@ button:active:not(:disabled) {
   margin-bottom: 8px;
 }
 
-.shows-list-table {
-  /* Pin the inner content to the table's own width so a wide inline-styled
-     descendant (e.g. the desktop 10-col column-headers grid) can't push the
-     table past the viewport on mobile. */
-  min-width: 0;
-}
-
-.shows-list-table .show-row {
-  grid-template-columns: 14px 32px 92px 104px 1.02fr 1.03fr 118px 0.15fr 64px 92px;
-}
-
-.shows-list-table .show-row__paid {
-  grid-column: 9;
-}
-
-.shows-list-table .show-row__state {
-  grid-column: 10;
-}
-
 /* Lean row: bar · thumb · date · show · venue · state. Six cells, so it
    needs its own six-track grid wherever it renders; on the nine-track base
    grid the venue and state land in collapsed fr tracks and overlap. */
 .show-row--lean {
   grid-template-columns: 14px 32px 92px 1.4fr 1fr 92px;
-}
-.shows-list-table .show-row--lean {
-  grid-template-columns: 14px 32px 92px 1.4fr 1fr 92px;
-}
-.shows-list-table .show-row--lean .show-row__state {
-  grid-column: auto;
 }
 .show-row--lean .show-row__bar--ticketed,
 .show-row--lean .show-row__bar--past {
@@ -565,7 +471,7 @@ button:active:not(:disabled) {
 }
 
 .show-row__date-top {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-row);
   font-weight: 600;
   color: var(--ink);
@@ -613,7 +519,7 @@ button:active:not(:disabled) {
 }
 
 .show-row__headliner {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-row);
   font-weight: 600;
   color: var(--ink);
@@ -625,7 +531,7 @@ button:active:not(:disabled) {
 }
 
 .show-row__support {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-meta);
   color: var(--muted);
   white-space: nowrap;
@@ -639,7 +545,7 @@ button:active:not(:disabled) {
 }
 
 .show-row__venue {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: var(--fs-body);
   color: var(--ink);
   white-space: nowrap;
@@ -783,17 +689,6 @@ a.show-row__support-link:hover {
   color: var(--ink);
 }
 
-/* Preferences: admin link also surfaces on mobile widths */
-.preferences-mobile-only {
-  display: none;
-}
-
-@media (max-width: 899px) {
-  .preferences-mobile-only {
-    display: block;
-  }
-}
-
 /* ── AppShell ─────────────────────────────────────────────── */
 /* Header (components/design-system/shell.css) above a scrolling main.
    Under 900 the fixed bottom bar needs clearance. */
@@ -848,40 +743,11 @@ a.show-row__support-link:hover {
 
 @media (max-width: 899px) {
 
-  /* The desktop 10-col column-headers grid (inline-styled, fixed widths
-     totalling ~500px) doesn't fit a 390px viewport and would misalign
-     with the collapsed mobile rows anyway. The row labels (Date / Headliner
-     / Venue / State) are clear from the content itself on mobile. */
-  .shows-list-table__col-headers {
-    display: none !important;
-  }
-
-  /* Tighten the table container's mobile inset so the row card edge has
-     proper breathing room from the screen edge. */
-  .shows-list-table {
-    overflow: hidden;
-  }
-  /* A row's hover popover hangs below the row; do not clip it on the
-     bottom rows. Only pointer devices render it. */
-  .shows-list-table:has(.dbk-pop--hover) {
-    overflow: visible;
-  }
-
   /* ShowRow: collapse to 5 essential columns at narrow widths so the row
      fits a 390px viewport without horizontal overflow clipping links. */
   .show-row {
     grid-template-columns: 8px 32px 64px 1.2fr 1fr 64px;
     column-gap: 8px;
-  }
-  .shows-list-table .show-row {
-    grid-template-columns: 8px 32px 64px 1.2fr 1fr 64px;
-  }
-  .shows-list-table .show-row--lean {
-    grid-template-columns: 8px 32px 64px 1.2fr 1fr 64px;
-  }
-  .shows-list-table .show-row__paid,
-  .shows-list-table .show-row__state {
-    grid-column: auto;
   }
   [data-compact="true"] .show-row {
     column-gap: 6px;
@@ -897,25 +763,6 @@ a.show-row__support-link:hover {
   .show-row__date-bottom {
     font-size: var(--fs-meta);
   }
-}
-
-/* ── Responsive helpers ─────────────────────────────────────
-   Visibility helpers keyed off the same 767px breakpoint used
-   elsewhere. Prefer these over JS-side useIsMobile() for layout
-   decisions — they apply server-side so there's no hydration flash
-   between the SSR-default desktop layout and the post-mount mobile
-   layout.
-
-   Strategy: the class only forces `display: none` on the *wrong*
-   breakpoint. On the right breakpoint the element keeps whatever
-   `display` value its inline style / element default specifies
-   (inline-flex, grid, block, etc.) so we never have to encode
-   per-element display in the class. */
-@media (min-width: 900px) {
-  .mobile-only { display: none !important; }
-}
-@media (max-width: 899px) {
-  .desktop-only { display: none !important; }
 }
 
 /* Page container: prevent any descendant from causing the page to
@@ -947,7 +794,7 @@ a.show-row__support-link:hover {
 .hero-card__main { min-width: 0; }
 
 .hero-card__title {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 42px;
   font-weight: 600;
   letter-spacing: -0.038em;
@@ -958,7 +805,7 @@ a.show-row__support-link:hover {
 }
 
 .hero-card__support {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 13.5px;
   color: var(--muted);
   margin-top: 8px;
@@ -974,7 +821,7 @@ a.show-row__support-link:hover {
   gap: 44px;
   row-gap: 14px;
   margin-top: 24px;
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 13.5px;
   color: var(--ink);
 }
@@ -1015,7 +862,7 @@ a.show-row__support-link:hover {
 }
 
 .hero-card__date-day {
-  font-family: var(--font-geist-sans), sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-size: 58px;
   font-weight: 600;
   letter-spacing: -0.04em;

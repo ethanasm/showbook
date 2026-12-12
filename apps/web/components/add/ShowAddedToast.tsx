@@ -154,7 +154,7 @@ const TOAST_STYLE: React.CSSProperties = {
   background: "var(--float)",
   color: "var(--ink)",
   boxShadow: "var(--shadow-float), 0 0 0 1px var(--rule)",
-  fontFamily: "var(--font-geist-sans), sans-serif",
+  fontFamily: "var(--font-sans), sans-serif",
   fontSize: "var(--fs-body)",
 };
 const PILL_STYLE: React.CSSProperties = {

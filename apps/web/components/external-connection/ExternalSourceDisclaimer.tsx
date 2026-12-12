@@ -74,7 +74,7 @@ const containerStyle: React.CSSProperties = {
 };
 
 const eyebrowStyle: React.CSSProperties = {
-  fontFamily: "var(--font-geist-sans), sans-serif",
+  fontFamily: "var(--font-sans), sans-serif",
   fontSize: 11.5,
   color: "var(--muted)",
   marginBottom: 2,
@@ -96,7 +96,7 @@ const iconCellStyle: React.CSSProperties = {
 };
 
 const textStyle: React.CSSProperties = {
-  fontFamily: "var(--font-geist-sans), sans-serif",
+  fontFamily: "var(--font-sans), sans-serif",
   fontSize: 12.5,
   lineHeight: 1.5,
   color: "var(--ink)",

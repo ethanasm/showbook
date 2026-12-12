@@ -224,7 +224,7 @@ export function HeroCard({ show }: HeroCardProps) {
           <div
             className="hero-card__date-dow"
             style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
+              fontFamily: "var(--font-sans), sans-serif",
               fontSize: 12.5,
               color: "var(--muted)",
             }}
@@ -238,7 +238,7 @@ export function HeroCard({ show }: HeroCardProps) {
           <div
             className="hero-card__date-countdown"
             style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
+              fontFamily: "var(--font-sans), sans-serif",
               fontSize: 12.5,
               color: "var(--muted)",
             }}

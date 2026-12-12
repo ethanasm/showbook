@@ -221,7 +221,7 @@ function SortableRow({
                 background: "var(--accent-bg, var(--surface2))",
                 color: "var(--accent-strong)",
                 padding: "2px 10px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
+                fontFamily: "var(--font-sans), sans-serif",
                 fontSize: 11.5,
                 fontWeight: 600,
                 borderRadius: 999,
@@ -241,7 +241,7 @@ function SortableRow({
               border: "1px solid var(--rule-strong)",
               color: "var(--muted)",
               padding: "3px 8px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
+              fontFamily: "var(--font-sans), sans-serif",
               fontSize: 11.5,
               cursor: "pointer",
             }}
@@ -290,7 +290,7 @@ function SortableRow({
       </button>
       <span
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
+          fontFamily: "var(--font-sans), sans-serif",
           fontSize: 11.5,
           color: "var(--faint)",
           fontFeatureSettings: '"tnum"',
@@ -311,7 +311,7 @@ function SortableRow({
             border: "none",
             outline: "none",
             color: "var(--ink)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 14,
             fontWeight: 500,
             letterSpacing: -0.1,
@@ -330,7 +330,7 @@ function SortableRow({
             border: "none",
             outline: "none",
             color: "var(--muted)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 12.5,
             padding: 0,
           }}
@@ -347,7 +347,7 @@ function SortableRow({
             border: "1px solid var(--rule-strong)",
             color: "var(--muted)",
             padding: "3px 8px",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 11.5,
             cursor: "pointer",
           }}
@@ -521,7 +521,7 @@ export function SetlistSectionsEditor({
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
+          fontFamily: "var(--font-sans), sans-serif",
           fontSize: 11.5,
           color: "var(--faint)",
           marginBottom: 6,
@@ -584,7 +584,7 @@ export function SetlistSectionsEditor({
             background: "transparent",
             border: "1px dashed var(--rule-strong)",
             color: "var(--muted)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 11.5,
             cursor: "pointer",
           }}
@@ -606,7 +606,7 @@ export function SetlistSectionsEditor({
               background: "transparent",
               border: "1px solid var(--rule-strong)",
               color: "var(--muted)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
+              fontFamily: "var(--font-sans), sans-serif",
               fontSize: 11.5,
               cursor: "pointer",
             }}
@@ -635,7 +635,7 @@ export function SetlistSectionsEditor({
             background: "var(--ink)",
             color: "var(--bg)",
             border: "none",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 12.5,
             fontWeight: 500,
             cursor: setSetlist.isPending || !dirty ? "default" : "pointer",
@@ -653,7 +653,7 @@ export function SetlistSectionsEditor({
             background: "transparent",
             border: "1px solid var(--rule-strong)",
             color: "var(--muted)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 12.5,
             cursor: setSetlist.isPending || !dirty ? "default" : "pointer",
             opacity: setSetlist.isPending || !dirty ? 0.5 : 1,
@@ -672,7 +672,7 @@ export function SetlistSectionsEditor({
               background: "transparent",
               border: "1px solid var(--rule-strong)",
               color: "#E63946",
-              fontFamily: "var(--font-geist-sans), sans-serif",
+              fontFamily: "var(--font-sans), sans-serif",
               fontSize: 12.5,
               cursor: setSetlist.isPending ? "default" : "pointer",
               marginLeft: "auto",
@@ -687,7 +687,7 @@ export function SetlistSectionsEditor({
         <div
           style={{
             color: "#E63946",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: "var(--font-sans), sans-serif",
             fontSize: 11.5,
             marginTop: 8,
           }}

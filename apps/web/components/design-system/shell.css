@@ -332,13 +332,6 @@
     color: var(--accent-text);
     opacity: 0.9;
   }
-  .bottom-bar__label--sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
 /* expanded and up: top bar with links, Add as an icon button */

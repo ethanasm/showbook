@@ -70,7 +70,8 @@ Figtree replaces Archivo on web and Geist, Geist Mono and Fraunces on
 mobile. This reverses the Archivo choice from the December typography pass.
 
 - Weights 400, 500, 600, 700, 800.
-- Web keeps the variable name `--font-geist-sans`. Mobile keeps the loaded
+- Web loads it as `--font-sans` (renamed from `--font-geist-sans` in the
+  cleanup pass, Task 6.1). Mobile keeps the loaded
   family names (`'Geist Sans 400'` and so on) and maps them to Figtree files
   in `lib/fonts.ts`, with `'Fraunces'` mapped to Figtree 800. No call site
   changes. The names are renamed once every screen has moved.
@@ -213,7 +214,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 
 | # | Route or surface | Main files (`apps/web/`) | Mockup |
 |:--|:--|:--|:--|
-| W1 | Shell: top bar, bottom bar, footer | `components/AppShell.tsx`, `design-system/Sidebar.tsx`, `SiteFooter.tsx` | nav in every `C-*` web file |
+| W1 | Shell: top bar, bottom bar, footer | `components/AppShell.tsx`, `design-system/TopBar.tsx`, `SiteFooter.tsx` | nav in every `C-*` web file |
 | W2 | `/home`, Get started hub | `app/(app)/home/View.client.tsx`, `components/home/GetStartedHub.tsx` | `C-Home`, `C-Welcome` (Get started hub and checklist card) |
 | W3 | `/discover`, Following panel, follow search, Spotify rail | `app/(app)/discover/*`, `components/discover/*` | `C-Discover` |
 | W4 | `/shows` list, filter bar | `components/shows-list/ShowsListView.tsx`, `FilterBar.tsx` | `C-Shows`, `C-Shows-Past`, `C-Shows-Empty` |

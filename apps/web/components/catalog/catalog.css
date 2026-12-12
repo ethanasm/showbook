@@ -1025,11 +1025,6 @@ a.cat-drow__venue:hover {
   align-items: center;
   gap: 8px;
 }
-.cat-card__error {
-  font-size: var(--fs-body);
-  font-weight: 600;
-  color: var(--danger);
-}
 .cat-card__warn {
   color: var(--accent-strong);
 }
