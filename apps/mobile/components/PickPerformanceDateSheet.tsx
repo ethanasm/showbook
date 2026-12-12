@@ -104,8 +104,7 @@ export function PickPerformanceDateSheet({
                   style={({ pressed }) => [
                     styles.row,
                     {
-                      borderColor: colors.rule,
-                      backgroundColor: colors.surface,
+                      backgroundColor: colors.surfaceRaised,
                       opacity: pressed ? 0.7 : 1,
                     },
                   ]}
@@ -128,7 +127,7 @@ export function PickPerformanceDateSheet({
           accessibilityLabel="Cancel"
           style={({ pressed }) => [
             styles.cancelBtn,
-            { borderColor: colors.ruleStrong },
+            { backgroundColor: colors.surfaceRaised },
             pressed && { opacity: 0.7 },
           ]}
         >
@@ -153,8 +152,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontSize: 12,
     marginBottom: 2,
   },
   list: {
@@ -165,7 +163,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   empty: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 13,
     paddingVertical: 24,
     textAlign: 'center',
@@ -176,24 +174,21 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.sm,
   },
   rowDow: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 10.5,
-    letterSpacing: 0.8,
+    fontSize: 12,
     width: 32,
   },
   rowLabel: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 14.5,
+    fontSize: 14,
     flex: 1,
   },
   cancelBtn: {
     paddingVertical: 10,
     paddingHorizontal: 16,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.pill,
     alignSelf: 'center',
     marginTop: 4,

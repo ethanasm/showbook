@@ -12,15 +12,15 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Image as ImageIcon, X as XIcon } from 'lucide-react-native';
+import { Drama, Music, Smile, Tent, X as XIcon, type LucideIcon } from 'lucide-react-native';
 
-import { SegmentedControl } from './SegmentedControl';
 import { FormField, FormRow } from './FormField';
 import { VenueTypeahead, type VenueSuggestion } from './VenueTypeahead';
 import { LineupEditor } from './LineupEditor';
 import { Collapsible } from './Collapsible';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
+import { hapticSelection } from '@/lib/haptics';
 import { normalizeDashes } from '@/lib/dateInput';
 import { InputMaxLength } from '@showbook/shared';
 import type {
@@ -36,11 +36,12 @@ export interface ShowFormErrors {
   endDate?: string;
 }
 
-const KIND_OPTIONS: { value: ShowFormKind; label: string }[] = [
-  { value: 'concert', label: 'Concert' },
-  { value: 'theatre', label: 'Theatre' },
-  { value: 'comedy', label: 'Comedy' },
-  { value: 'festival', label: 'Festival' },
+// Same glyphs as KindBadge, so a kind reads the same everywhere.
+const KIND_OPTIONS: { value: ShowFormKind; label: string; Icon: LucideIcon }[] = [
+  { value: 'concert', label: 'Concert', Icon: Music },
+  { value: 'theatre', label: 'Theatre', Icon: Drama },
+  { value: 'comedy', label: 'Comedy', Icon: Smile },
+  { value: 'festival', label: 'Festival', Icon: Tent },
 ];
 
 const TITLE_LABEL: Record<ShowFormKind, string> = {
@@ -136,11 +137,40 @@ export function ShowFormFields({
   return (
     <View style={styles.wrap}>
       <FormField label="Kind" highlighted={highlightedFields?.has('kind')}>
-        <SegmentedControl
-          options={KIND_OPTIONS}
-          value={values.kind}
-          onChange={(k) => set('kind', k)}
-        />
+        <View style={styles.kindRow} accessibilityRole="radiogroup" testID="kind-picker">
+          {KIND_OPTIONS.map(({ value, label, Icon }) => {
+            const on = values.kind === value;
+            return (
+              <Pressable
+                key={value}
+                onPress={() => {
+                  if (!on) void hapticSelection();
+                  set('kind', value);
+                }}
+                accessibilityRole="radio"
+                aria-checked={on}
+                accessibilityLabel={label}
+                style={({ pressed }) => [
+                  styles.kindTile,
+                  {
+                    backgroundColor: pressed ? colors.surfaceHover : colors.surface,
+                    borderColor: on ? colors.ink : 'transparent',
+                  },
+                ]}
+              >
+                <View style={[styles.kindIcon, { backgroundColor: tokens.kindTint(value) }]}>
+                  <Icon size={18} color={tokens.kindInk(value)} strokeWidth={1.8} />
+                </View>
+                <Text
+                  style={[styles.kindLabel, { color: on ? colors.ink : colors.muted }]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </FormField>
 
       <FormField
@@ -160,6 +190,23 @@ export function ShowFormFields({
 
       <FormField label="Venue" error={errors?.venue} highlighted={highlightedFields?.has('venue')}>
         <VenueTypeahead
+          highlighted={highlightedFields?.has('venue')}
+          trailing={
+            values.venue ? (
+              <Pressable
+                onPress={() => set('venue', null)}
+                accessibilityRole="button"
+                accessibilityLabel="Clear venue"
+                hitSlop={4}
+                style={({ pressed }) => [
+                  styles.clearBtn,
+                  pressed && { backgroundColor: colors.surfaceHover },
+                ]}
+              >
+                <XIcon size={18} color={colors.muted} strokeWidth={2} />
+              </Pressable>
+            ) : null
+          }
           value={values.venueQuery}
           onChange={(v) => {
             set('venueQuery', v);
@@ -197,17 +244,9 @@ export function ShowFormFields({
           testID="venue-typeahead"
         />
         {values.venue ? (
-          <Pressable
-            onPress={() => set('venue', null)}
-            style={[styles.venuePill, { backgroundColor: colors.accent }]}
-            accessibilityRole="button"
-            accessibilityLabel="Clear venue"
-          >
-            <Text style={[styles.venuePillText, { color: colors.accentText }]}>
-              {values.venue.name}
-            </Text>
-            <XIcon size={12} color={colors.accentText} strokeWidth={2.4} />
-          </Pressable>
+          <Text style={[styles.venueMatch, { color: colors.positive }]} numberOfLines={1}>
+            {['Matched', [values.venue.name, values.venue.city].filter(Boolean).join(', ')].join(': ')}
+          </Text>
         ) : null}
       </FormField>
 
@@ -262,61 +301,47 @@ export function ShowFormFields({
         />
       ) : null}
 
-      {isFestival && onExtractLineup ? (
-        <Pressable
-          onPress={onExtractLineup}
-          accessibilityRole="button"
-          accessibilityLabel="Extract lineup from poster"
-          testID="extract-lineup-from-poster"
-          style={({ pressed }) => [
-            styles.extractBtn,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <ImageIcon size={14} color={colors.accentText} strokeWidth={2} />
-          <Text style={[styles.extractBtnLabel, { color: colors.accentText }]}>
-            Extract lineup from poster
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {isTheatre && onExtractCast ? (
-        <Pressable
-          onPress={onExtractCast}
-          accessibilityRole="button"
-          accessibilityLabel="Extract cast from playbill"
-          testID="extract-cast-from-playbill"
-          style={({ pressed }) => [
-            styles.extractBtn,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <ImageIcon size={14} color={colors.accentText} strokeWidth={2} />
-          <Text style={[styles.extractBtnLabel, { color: colors.accentText }]}>
-            Extract cast from playbill
-          </Text>
-        </Pressable>
-      ) : null}
-
       <LineupEditor
         rows={values.performers}
         onChange={(rows: PerformerRow[]) => set('performers', rows)}
         kind={values.kind}
+        secondaryAction={
+          isFestival && onExtractLineup
+            ? {
+                label: 'From a poster',
+                accessibilityLabel: 'Extract lineup from poster',
+                onPress: onExtractLineup,
+                testID: 'extract-lineup-from-poster',
+              }
+            : isTheatre && onExtractCast
+              ? {
+                  label: 'From a playbill',
+                  accessibilityLabel: 'Extract cast from playbill',
+                  onPress: onExtractCast,
+                  testID: 'extract-cast-from-playbill',
+                }
+              : undefined
+        }
         testID="lineup-editor"
       />
 
-      <Collapsible label="More details" testID="more-details">
-        {!isFestival ? (
-          <FormField
-            label="Seat"
-            highlighted={highlightedFields?.has('seat')}
-            value={values.seat}
-            onChangeText={(v) => set('seat', v)}
-            placeholder="Section, row, seat"
-            maxLength={InputMaxLength.seat}
-          />
-        ) : null}
+      <Collapsible
+        label="More details"
+        testID="more-details"
+        revealWhen={highlightedFields?.has('seat') ?? false}
+      >
         <FormRow>
+          {!isFestival ? (
+            <FormField
+              label="Seat"
+              flex={2}
+              highlighted={highlightedFields?.has('seat')}
+              value={values.seat}
+              onChangeText={(v) => set('seat', v)}
+              placeholder="Section, row"
+              maxLength={InputMaxLength.seat}
+            />
+          ) : null}
           <FormField
             label="Tickets"
             flex={1}
@@ -329,7 +354,7 @@ export function ShowFormFields({
           />
           <FormField
             label="Price paid"
-            flex={1}
+            flex={1.3}
             value={values.pricePaid}
             onChangeText={(v) =>
               set('pricePaid', v.replace(/[^0-9.]/g, ''))
@@ -357,31 +382,40 @@ const styles = StyleSheet.create({
   wrap: {
     gap: 16,
   },
-  venuePill: {
+  kindRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: RADII.pill,
-    marginTop: 4,
   },
-  venuePillText: {
-    fontFamily: 'Geist Sans 600',
+  // Datebook kind tile: filled, a 2pt ink ring when picked.
+  kindTile: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    borderWidth: 2,
+  },
+  kindIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kindLabel: {
+    fontFamily: 'Geist Sans 700',
     fontSize: 12,
   },
-  extractBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+  clearBtn: {
+    width: 36,
+    height: 36,
     borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  extractBtnLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+  venueMatch: {
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
   },
 });

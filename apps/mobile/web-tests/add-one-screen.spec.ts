@@ -110,8 +110,11 @@ test.describe('mobile web — Add one screen', () => {
     await expect(saveButton(page)).toHaveText('Add to Upcoming');
     await page.screenshot({ path: join(OUT_DIR, 'add-upcoming.png') });
 
-    await page.getByRole('button', { name: 'Not yet' }).click();
-    await expect(page.getByText('Saves as watching. Mark it ticketed later.')).toBeVisible();
+    const notYet = page.getByRole('radio', { name: 'Not yet' });
+    await expect(page.getByText('Saves as watching')).toBeVisible();
+    await notYet.click();
+    await expect(notYet).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Yes', exact: true })).not.toBeChecked();
 
     await dateInput(page).fill(PAST);
     await expect(page.getByTestId('add-timing-status')).toHaveText('3 years ago → Logbook');
@@ -144,6 +147,71 @@ test.describe('mobile web — Add one screen', () => {
     await page.screenshot({ path: join(OUT_DIR, 'add-after-tm-pick.png') });
 
     expect(calls).not.toContain('shows.create');
+    expect(errors).toEqual([]);
+  });
+
+  test('lineup row actions live in the More sheet', async ({ page }) => {
+    const { errors } = await setup(page);
+
+    await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
+    await page.getByTestId('add-chat-send').click();
+    await page.getByTestId('chat-tm-match').click();
+    await page.getByTestId('add-chat-collapse').click();
+
+    // A concert's lineup holds the support acts; the headliner is the title.
+    const more = page.locator('[data-testid^="lineup-editor-more-"]');
+    await expect(more).toHaveCount(1);
+    await expect(more.first()).toHaveAccessibleName('More actions for Charlotte Cornfield');
+
+    await page.getByTestId('lineup-editor-add').click();
+    await expect(more).toHaveCount(2);
+    await expect(more.nth(1)).toHaveAccessibleName('More actions for this artist');
+
+    await more.first().click();
+    const sheet = page.getByTestId('lineup-editor-row-sheet');
+    await expect(sheet.getByRole('button', { name: 'Change artist' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Move down' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Move up' })).toHaveCount(0);
+    await page.screenshot({ path: join(OUT_DIR, 'add-lineup-sheet.png') });
+    await sheet.getByRole('button', { name: 'Move down' }).click();
+    await expect(more.first()).toHaveAccessibleName('More actions for this artist');
+    await expect(more.nth(1)).toHaveAccessibleName('More actions for Charlotte Cornfield');
+
+    await more.nth(1).click();
+    await page
+      .getByTestId('lineup-editor-row-sheet')
+      .getByRole('button', { name: 'Remove from lineup' })
+      .click();
+    await expect(more).toHaveCount(1);
+    await expect(more.first()).toHaveAccessibleName('More actions for this artist');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('medium width floats the chat dock under a 640 column', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const { errors } = await setup(page);
+    const dock = await page.getByTestId('add-chat-dock').boundingBox();
+    expect(dock).not.toBeNull();
+    expect(Math.round(dock!.width)).toBeLessThanOrEqual(640);
+    await expect(page.getByTestId('add-side-column')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('tablet width shows the live preview beside the form', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    const { errors } = await setup(page);
+    await expect(page.getByTestId('add-side-column')).toBeVisible();
+    const preview = page.getByTestId('add-preview-ticket');
+    await expect(preview).toContainText('New concert');
+    await expect(preview).toContainText('The date decides where it goes');
+
+    await page.getByTestId('title-input').fill('Wolf Parade');
+    await dateInput(page).fill(FUTURE);
+    await expect(preview).toContainText('Wolf Parade');
+    await expect(preview).toContainText('Upcoming');
+    await expect(page.getByText('Fill it in by chat')).toBeVisible();
+    await page.screenshot({ path: join(OUT_DIR, 'add-tablet.png') });
     expect(errors).toEqual([]);
   });
 

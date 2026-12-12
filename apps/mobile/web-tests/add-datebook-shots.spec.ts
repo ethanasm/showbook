@@ -118,11 +118,11 @@ for (const scheme of ['light', 'dark'] as const) {
         if (await collapse.isVisible()) await collapse.click();
         await shot(page, '03-filled-upcoming');
 
-        await page.getByRole('button', { name: 'Festival', exact: true }).first().click();
+        await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
         await shot(page, '04-festival');
-        await page.getByRole('button', { name: 'Theatre', exact: true }).first().click();
+        await page.getByRole('radio', { name: 'Theatre', exact: true }).first().click();
         await shot(page, '05-theatre');
-        await page.getByRole('button', { name: 'Comedy', exact: true }).first().click();
+        await page.getByRole('radio', { name: 'Comedy', exact: true }).first().click();
         await shot(page, '06-comedy');
 
         await page.getByTestId('save-show').click();
@@ -134,7 +134,7 @@ for (const scheme of ['light', 'dark'] as const) {
       test('sheets and poster flow', async ({ page }) => {
         const errors = await setup(page);
         await expect(page.getByTestId('save-show')).toBeVisible({ timeout: 15_000 });
-        await page.getByRole('button', { name: 'Festival', exact: true }).first().click();
+        await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
         await page.getByTestId('extract-lineup-from-poster').click();
         await page.waitForTimeout(500);
         await shot(page, '08-poster-howto-sheet');

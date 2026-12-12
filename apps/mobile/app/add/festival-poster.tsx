@@ -323,7 +323,7 @@ function ErrorState({
         accessibilityLabel="Try a different poster"
         style={({ pressed }) => [
           styles.errorBtn,
-          { borderColor: colors.ruleStrong, opacity: pressed ? 0.85 : 1 },
+          { backgroundColor: colors.surfaceRaised, opacity: pressed ? 0.85 : 1 },
         ]}
       >
         <RefreshCcw size={14} color={colors.ink} strokeWidth={2} />
@@ -357,8 +357,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   splashBody: {
-    fontFamily: 'Geist Sans',
-    fontSize: 14.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 21,
     maxWidth: 340,
   },
@@ -377,8 +377,7 @@ const styles = StyleSheet.create({
   },
   splashHint: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
     marginTop: 4,
   },
   extracting: {
@@ -399,8 +398,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   extractingBody: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 280,
@@ -417,8 +416,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   errorBody: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 280,
@@ -430,7 +429,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     marginTop: 4,
   },
   errorBtnLabel: {
@@ -451,18 +449,15 @@ const styles = StyleSheet.create({
   },
   footerCount: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontSize: 12,
   },
   footerDate: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
   },
   footerError: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.4,
+    fontSize: 12,
   },
   saveBtn: {
     paddingVertical: 12,

@@ -18,6 +18,13 @@
  * button names the destination. `hasTickets` only goes to `shows.create`
  * for an upcoming date. Edit (`show/[id]/edit`) uses `ShowFormFields`
  * directly and has none of this.
+ *
+ * Datebook layout, by the width this screen actually gets (measured, so
+ * the iPad page-sheet modal and the tablet rail are accounted for):
+ *   - phone: the form, with the chat dock flush on the tab bar.
+ *   - medium: a 640pt column, the dock floating under it at the same width.
+ *   - tablet: the form beside a 380pt column holding the live preview
+ *     ticket and the chat as an always-open card.
  */
 
 import React from 'react';
@@ -30,6 +37,8 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -49,8 +58,10 @@ import { AddChatDock } from './AddChatDock';
 import { AddTimingSection } from './AddTimingSection';
 import { SavedShowCard } from './SavedShowCard';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
+import { Ticket, useTicketInk } from '../design-system/Ticket';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { breakpointForWidth, type Breakpoint } from '@/lib/responsive';
 import { useFormState } from '@/lib/useFormState';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
@@ -62,7 +73,9 @@ import { useVenueSearch } from '@/lib/useVenueSearch';
 import { mergeCastRows } from '@/lib/playbill/castToPerformerRows';
 import { appendRecent, type SessionRecentShow } from '@/lib/conversationMemory';
 import {
+  addPreview,
   addSaveLabel,
+  chatDockWidth,
   applyChatParse,
   applyTmMatch,
   clientToday,
@@ -88,6 +101,14 @@ export interface AddShowScreenProps {
 /** The tab bar's raised Add button pokes 16pt above the bar (see (tabs)/_layout). */
 const TAB_FAB_CLEARANCE = 12;
 
+/** Readable widths per class: the form column on medium, the whole two-column page on tablet. */
+const COLUMN_MAX: Record<Breakpoint, number | undefined> = {
+  phone: undefined,
+  medium: 640,
+  tablet: 1180,
+};
+const SIDE_COLUMN_WIDTH = 380;
+
 type CreateInput = Parameters<
   ReturnType<typeof trpc.useUtils>['client']['shows']['create']['mutate']
 >[0];
@@ -101,6 +122,15 @@ export function AddShowScreen({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = React.useState(0);
+  const onRootLayout = React.useCallback((e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setMeasuredWidth((prev) => (prev === w ? prev : w));
+  }, []);
+  const width = measuredWidth || window.width;
+  const layout = breakpointForWidth(width);
+  const columnMax = COLUMN_MAX[layout];
   const router = useRouter();
   const params = useLocalSearchParams();
   const utils = trpc.useUtils();
@@ -318,7 +348,6 @@ export function AddShowScreen({
   const saveButton = (
     <Pressable
       onPress={() => void submit()}
-      hitSlop={8}
       disabled={submitting}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -338,89 +367,133 @@ export function AddShowScreen({
     </Pressable>
   );
 
+  const form = (
+    <>
+      {saved.confirmation ? (
+        <SavedShowCard
+          confirmation={saved.confirmation}
+          chips={saved.chips}
+          onOpen={() => router.push(`/show/${saved.confirmation!.showId}`)}
+          onFollow={(chip) => void saved.follow(chip)}
+          onDismiss={saved.dismiss}
+        />
+      ) : null}
+      {importSource ? <ImportSourceBanner variant={importSource} /> : null}
+      <ShowFormFields
+        values={values}
+        set={set}
+        venueSuggestions={venueSearch.suggestions}
+        venueLoading={venueSearch.loading}
+        onVenueSearch={venueSearch.runSearch}
+        onSelectPlace={onSelectPlace}
+        errors={errors}
+        clearError={clearError}
+        onExtractLineup={() => setPosterSheetOpen(true)}
+        onExtractCast={() => setPlaybillSheetOpen(true)}
+        highlightedFields={recentlyFilled}
+        belowDateSlot={
+          <AddTimingSection status={status} hasTickets={hasTickets} onChangeTickets={setHasTickets} />
+        }
+      />
+    </>
+  );
+
+  const chat = (
+    <AddChatDock
+      onParsed={onParsed}
+      onPickMatch={onPickMatch}
+      recentShows={recentShows}
+      setRecentShows={setRecentShows}
+      onOpenPoster={() => router.push('/add/festival-poster')}
+      onOpenWallet={Platform.OS === 'ios' ? () => setWalletSheetOpen(true) : undefined}
+      // The modal has no tab bar, so it clears the home indicator. On
+      // the tab, the bar handles that but its Add button rises 16pt
+      // above it, so leave room for that instead.
+      bottomInset={variant === 'modal' ? insets.bottom : TAB_FAB_CLEARANCE}
+      layout={layout === 'tablet' ? 'panel' : 'dock'}
+      dockWidth={chatDockWidth(layout, width)}
+    />
+  );
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      {variant === 'tab' ? (
-        <TopBar
-          title="Add a show"
-          rightAction={
-            <View style={styles.headerActions}>
-              <SearchTopBarAction />
-              {saveButton}
-            </View>
-          }
-        />
-      ) : (
-        <TopBar
-          title="New show"
-          leading={
-            <Pressable
-              onPress={() => router.back()}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-            >
-              <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-            </Pressable>
-          }
-          rightAction={saveButton}
-        />
-      )}
+    <View
+      style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}
+      onLayout={onRootLayout}
+      testID="add-screen"
+    >
+      <View
+        style={[
+          styles.headerWrap,
+          { maxWidth: columnMax },
+          layout === 'tablet' && styles.headerWrapTablet,
+        ]}
+      >
+        {variant === 'tab' ? (
+          <TopBar
+            title="Add a show"
+            large
+            rightAction={
+              <View style={styles.headerActions}>
+                <SearchTopBarAction />
+                {saveButton}
+              </View>
+            }
+          />
+        ) : (
+          <TopBar
+            title="New show"
+            leading={
+              <Pressable
+                onPress={() => router.back()}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel"
+              >
+                <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
+              </Pressable>
+            }
+            rightAction={saveButton}
+          />
+        )}
+      </View>
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        <NestableScrollContainer
-          ref={scrollRef as never}
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        >
-          {saved.confirmation ? (
-            <SavedShowCard
-              confirmation={saved.confirmation}
-              chips={saved.chips}
-              onOpen={() => router.push(`/show/${saved.confirmation!.showId}`)}
-              onFollow={(chip) => void saved.follow(chip)}
-              onDismiss={saved.dismiss}
-            />
-          ) : null}
-          {importSource ? <ImportSourceBanner variant={importSource} /> : null}
-          <ShowFormFields
-            values={values}
-            set={set}
-            venueSuggestions={venueSearch.suggestions}
-            venueLoading={venueSearch.loading}
-            onVenueSearch={venueSearch.runSearch}
-            onSelectPlace={onSelectPlace}
-            errors={errors}
-            clearError={clearError}
-            onExtractLineup={() => setPosterSheetOpen(true)}
-            onExtractCast={() => setPlaybillSheetOpen(true)}
-            highlightedFields={recentlyFilled}
-            belowDateSlot={
-              <AddTimingSection
-                status={status}
-                hasTickets={hasTickets}
-                onChangeTickets={setHasTickets}
-              />
-            }
-          />
-        </NestableScrollContainer>
-
-        <AddChatDock
-          onParsed={onParsed}
-          onPickMatch={onPickMatch}
-          recentShows={recentShows}
-          setRecentShows={setRecentShows}
-          onOpenPoster={() => router.push('/add/festival-poster')}
-          onOpenWallet={Platform.OS === 'ios' ? () => setWalletSheetOpen(true) : undefined}
-          // The modal has no tab bar, so it clears the home indicator. On
-          // the tab, the bar handles that but its Add button rises 16pt
-          // above it, so leave room for that instead.
-          bottomInset={variant === 'modal' ? insets.bottom : TAB_FAB_CLEARANCE}
-        />
+        {layout === 'tablet' ? (
+          <View style={[styles.tabletRow, { maxWidth: columnMax }]} testID="add-tablet-layout">
+            <NestableScrollContainer
+              ref={scrollRef as never}
+              style={styles.tabletForm}
+              contentContainerStyle={styles.tabletFormContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            >
+              {form}
+            </NestableScrollContainer>
+            <View style={styles.sideColumn} testID="add-side-column">
+              <AddPreviewTicket values={values} hasTickets={hasTickets} />
+              {chat}
+            </View>
+          </View>
+        ) : (
+          <>
+            <NestableScrollContainer
+              ref={scrollRef as never}
+              contentContainerStyle={[
+                styles.scroll,
+                { maxWidth: columnMax },
+                layout === 'medium' && styles.scrollMedium,
+              ]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            >
+              {form}
+            </NestableScrollContainer>
+            {chat}
+          </>
+        )}
       </KeyboardAvoidingView>
 
       <FestivalPosterHowToSheet open={posterSheetOpen} onClose={() => setPosterSheetOpen(false)} />
@@ -434,28 +507,145 @@ export function AddShowScreen({
   );
 }
 
+/**
+ * Tablet side column: the record as it will be saved, on the Datebook
+ * ticket (accent fill in both themes), with where it goes on the stub.
+ */
+function AddPreviewTicket({
+  values,
+  hasTickets,
+}: {
+  values: ShowFormValues;
+  hasTickets: boolean;
+}): React.JSX.Element {
+  const ink = useTicketInk();
+  const preview = addPreview(values, hasTickets);
+  return (
+    <Ticket
+      testID="add-preview-ticket"
+      body={
+        <View style={styles.previewBody}>
+          <Text style={[styles.previewEyebrow, { color: ink }]}>Live preview</Text>
+          <Text
+            style={[styles.previewTitle, { color: ink, opacity: preview.hasTitle ? 1 : 0.7 }]}
+            numberOfLines={2}
+          >
+            {preview.title}
+          </Text>
+          <Text style={[styles.previewDate, { color: ink }]}>{preview.dateLine}</Text>
+          {preview.venueLine ? (
+            <Text style={[styles.previewMeta, { color: ink }]} numberOfLines={1}>
+              {preview.venueLine}
+            </Text>
+          ) : null}
+          <Text style={[styles.previewMeta, { color: ink }]}>{preview.detailLine}</Text>
+        </View>
+      }
+      stub={
+        <Text style={[styles.previewStub, { color: ink }]}>
+          {preview.destination ? (
+            <>
+              Goes to <Text style={styles.previewStubStrong}>{preview.destination}</Text>
+            </>
+          ) : (
+            'The date decides where it goes'
+          )}
+        </Text>
+      }
+    />
+  );
+}
+
 const styles = StyleSheet.create({
+  headerWrap: {
+    width: '100%',
+    alignSelf: 'center',
+  },
+  headerWrapTablet: {
+    paddingHorizontal: 16,
+  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 8,
   },
+  // Datebook primary button: accent pill, 44pt tall.
   saveBtn: {
     minWidth: 92,
-    height: 32,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 16,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   saveLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   scroll: {
+    width: '100%',
+    alignSelf: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingTop: 4,
+    paddingBottom: 24,
+    gap: 16,
+  },
+  scrollMedium: {
+    paddingBottom: 32,
+  },
+  tabletRow: {
+    flex: 1,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 32,
+    paddingHorizontal: 36,
+  },
+  tabletForm: {
+    flex: 1,
+    minWidth: 0,
+  },
+  tabletFormContent: {
+    paddingTop: 4,
     paddingBottom: 32,
     gap: 16,
+  },
+  sideColumn: {
+    width: SIDE_COLUMN_WIDTH,
+    paddingTop: 4,
+    paddingBottom: 24,
+    gap: 16,
+  },
+  previewBody: {
+    gap: 4,
+  },
+  previewEyebrow: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 12,
+    opacity: 0.75,
+  },
+  previewTitle: {
+    fontFamily: TYPE_RAMP.screenTitle.fontFamily,
+    fontSize: TYPE_RAMP.screenTitle.fontSize,
+    lineHeight: TYPE_RAMP.screenTitle.lineHeight,
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  previewDate: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+  },
+  previewMeta: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    opacity: 0.8,
+  },
+  previewStub: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+  },
+  previewStubStrong: {
+    fontFamily: 'Figtree 800',
+    fontSize: 16,
   },
 });
