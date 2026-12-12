@@ -1,0 +1,141 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import {
+  ARTIST_ID,
+  SONG_ID,
+  VENUE_ID,
+  WIDTHS,
+  mockCatalogTrpc,
+  seedSession,
+} from './catalog-fixtures';
+
+// Datebook catalog screens (Venues, Artists, Song, Search) at phone, iPad
+// portrait and iPad landscape widths: every control is reachable and at
+// least 44pt, nothing scrolls sideways, and the tablet list is a
+// list/detail split. tRPC is mocked by catalog-fixtures.
+
+const UPCOMING_ID = '00000000-0000-4000-8000-000000000501';
+
+async function open(page: Page, path: string): Promise<void> {
+  await seedSession(page);
+  await mockCatalogTrpc(page);
+  await page.goto(path);
+}
+
+async function expectTarget(locator: Locator): Promise<void> {
+  await expect(locator).toBeVisible({ timeout: 20_000 });
+  const box = await locator.boundingBox();
+  expect(box, 'control has a box').not.toBeNull();
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+}
+
+async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+for (const size of WIDTHS) {
+  const tablet = size.width >= 900;
+
+  test.describe(`catalog controls at ${size.label}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('venues list: back, filter, rows and the tablet split', async ({ page }) => {
+      await open(page, '/venues');
+      const row = page.getByTestId(`venue-row-${VENUE_ID}`);
+      await expect(row).toBeVisible({ timeout: 20_000 });
+      await expectTarget(page.getByRole('button', { name: 'Back' }).first());
+      await expect(page.getByLabel('Filter venues')).toBeVisible();
+      await expectNoSidewaysScroll(page);
+
+      if (tablet) {
+        await expect(page.getByTestId('venues-split')).toBeVisible();
+        // The first row is selected, so its detail is already showing.
+        await expect(page.getByTestId('venue-follow-button')).toBeVisible();
+      } else {
+        await expect(page.getByTestId('venues-split')).toHaveCount(0);
+      }
+
+      await page.getByLabel('Filter venues').fill('Castro');
+      await expect(page.getByText('The Castro Theatre').first()).toBeVisible();
+      await expect(row).toHaveCount(0);
+    });
+
+    test('artists list: back, filter, rows and the tablet split', async ({ page }) => {
+      await open(page, '/artists');
+      await expect(page.getByTestId(`artist-row-${ARTIST_ID}`)).toBeVisible({ timeout: 20_000 });
+      await expectTarget(page.getByRole('button', { name: 'Back' }).first());
+      await expect(page.getByLabel('Filter artists')).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      if (tablet) {
+        await expect(page.getByTestId('artists-split')).toBeVisible();
+        await expect(page.getByTestId('artist-follow-button')).toBeVisible();
+      } else {
+        await expect(page.getByTestId('artists-split')).toHaveCount(0);
+        await page.getByTestId(`artist-row-${ARTIST_ID}`).click();
+        await expect(page).toHaveURL(new RegExp(`/artists/${ARTIST_ID}`));
+      }
+    });
+
+    test('venue detail: follow, rename, maps, admin location and row sheets', async ({ page }) => {
+      await open(page, `/venues/${VENUE_ID}`);
+      await expectTarget(page.getByTestId('venue-follow-button'));
+      await expectTarget(page.getByTestId('venue-rename-button'));
+      await expectTarget(page.getByTestId('venue-open-in-google-maps'));
+      await expectTarget(page.getByTestId('venue-edit-location-button'));
+      await expectTarget(page.getByRole('button', { name: 'Back' }).first());
+      await expectNoSidewaysScroll(page);
+
+      const upcomingMore = page.getByTestId(`venue-upcoming-more-${UPCOMING_ID}`);
+      await expectTarget(upcomingMore);
+      await upcomingMore.click();
+      await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      await page.keyboard.press('Escape');
+    });
+
+    test('venue detail: a show row More opens the show sheet', async ({ page }) => {
+      await open(page, `/venues/${VENUE_ID}`);
+      const more = page.getByLabel('More actions for Japanese Breakfast').first();
+      await expectTarget(more);
+      await more.click();
+      await expect(page.getByText('Edit show')).toBeVisible();
+    });
+
+    test('artist detail: follow, setlist.fm and row sheets', async ({ page }) => {
+      await open(page, `/artists/${ARTIST_ID}`);
+      await expectTarget(page.getByTestId('artist-follow-button'));
+      await expectTarget(page.getByTestId('artist-open-in-setlistfm'));
+      await expectNoSidewaysScroll(page);
+      const upcomingMore = page.getByTestId(`artist-upcoming-more-${UPCOMING_ID}`);
+      await expectTarget(upcomingMore);
+      await upcomingMore.click();
+      await expect(page.getByText('Mark as ticketed')).toBeVisible();
+    });
+
+    test('song detail: performer link and timeline rows', async ({ page }) => {
+      await open(page, `/songs/${SONG_ID}`);
+      await expectTarget(page.getByLabel('Open Wolf Parade'));
+      await expectTarget(page.getByLabel(/^Open show on /).first());
+      await expectTarget(page.getByRole('button', { name: 'Back' }).first());
+      await expectNoSidewaysScroll(page);
+    });
+
+    test('search: field, clear, results and follow rows', async ({ page }) => {
+      await open(page, '/search');
+      const field = page.getByLabel('Search query');
+      await expect(field).toBeVisible({ timeout: 20_000 });
+      await expectTarget(page.getByRole('button', { name: 'Close search' }));
+      await field.fill('wolf');
+      await expect(page.getByText('Bottom of the Hill').first()).toBeVisible({ timeout: 20_000 });
+      await expectTarget(page.getByRole('button', { name: 'Clear search' }));
+      await expectTarget(page.getByTestId('search-discover-artist-att-wolf-alice'));
+      await expectNoSidewaysScroll(page);
+      if (size.width >= 600) {
+        const box = await field.boundingBox();
+        expect(box!.width).toBeLessThanOrEqual(640);
+      }
+    });
+  });
+}

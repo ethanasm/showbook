@@ -1,34 +1,22 @@
 /**
  * Artists list — followed performers + performers tagged in the user's shows.
  *
- * Stack route reachable from Discover and from search results. Renders a
- * scrollable list of `ArtistCard`s sorted by most recent appearance, with
- * followed-only entries (no shows yet) appended at the top so they don't
- * fall off the bottom.
- *
- * Data: merges `performers.list` (artists with at least one user show) with
- * `performers.followed` (raw followed rows). Both flow through
- * `useCachedQuery` for instant warm-start renders.
+ * Stack route reachable from Discover, Me and search results. Followed-only
+ * entries (no shows yet) come first so they don't fall off the bottom.
+ * Merges `performers.list` (artists with at least one user show) with
+ * `performers.followed`, both through `useCachedQuery`. Layout per width
+ * class lives in `CatalogListScreen` (phone list, medium two up, tablet
+ * split).
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  FlatList,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { ScreenWrapper } from '../../components/ScreenWrapper';
 import { EmptyStateHero } from '../../components/design-system';
 import { EmptyState } from '../../components/EmptyState';
 import { ArtistCard, type ArtistCardArtist } from '../../components/ArtistCard';
-import { SearchBar } from '../../components/SearchBar';
-import { RowSkeleton } from '../../components/skeletons';
+import { CatalogListScreen } from '../../components/catalog/CatalogListScreen';
+import { ArtistDetailView } from '../../components/catalog/ArtistDetailView';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
-import { useTheme } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
 import { trpc, type RouterOutput } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
@@ -37,13 +25,9 @@ import { useDebouncedValue } from '@showbook/shared/hooks';
 
 type UtilsClient = ReturnType<typeof trpc.useUtils>['client'];
 type PerformerListRow = RouterOutput<UtilsClient['performers']['list']['query']>[number];
-type FollowedPerformerRow = RouterOutput<
-  UtilsClient['performers']['followed']['query']
->[number];
+type FollowedPerformerRow = RouterOutput<UtilsClient['performers']['followed']['query']>[number];
 
 export default function ArtistsListScreen(): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
   const router = useRouter();
   const { token } = useAuth();
   const utils = trpc.useUtils();
@@ -104,43 +88,45 @@ export default function ArtistsListScreen(): React.JSX.Element {
     Promise.all([listQuery.refetch(), followedQuery.refetch()]),
   );
 
-  const back = (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
+  const count = filtered.length;
+  const blurb =
+    merged.length === 0
+      ? 'Artists from your shows and follows.'
+      : `${count} ${count === 1 ? 'artist' : 'artists'}`;
 
   return (
-    <ScreenWrapper title="Artists" eyebrow="LINEUP" leading={back} large>
-      {isLoading ? (
-        <View style={styles.skeletonWrap}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <RowSkeleton key={i} />
-          ))}
-        </View>
-      ) : isErrored ? (
-        <View style={styles.emptyWrap}>
+    <CatalogListScreen<ArtistCardArtist>
+      title="Artists"
+      blurb={blurb}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+      total={merged.length}
+      rows={filtered}
+      keyOf={(a) => a.id}
+      renderRow={(a, opts) => (
+        <ArtistCard artist={a} selected={opts.selected} onPress={opts.onPress} testID={`artist-row-${a.id}`} />
+      )}
+      onOpen={(a) => router.push(`/artists/${a.id}`)}
+      renderDetail={(id) => <ArtistDetailView key={id} performerId={id} embedded />}
+      query={query}
+      onQueryChange={setQuery}
+      filterLabel="Filter artists"
+      noMatchText={`No artists match “${debouncedQuery.trim()}”.`}
+      loading={isLoading}
+      refreshControl={refreshControl}
+      testIDPrefix="artists"
+      replacement={
+        isErrored ? (
           <EmptyState
             title="Couldn't load artists"
             subtitle="Tap to try again."
             cta={{
               label: 'Try again',
               onPress: () => {
-                void Promise.all([
-                  listQuery.refetch(),
-                  followedQuery.refetch(),
-                ]);
+                void Promise.all([listQuery.refetch(), followedQuery.refetch()]);
               },
             }}
           />
-        </View>
-      ) : merged.length === 0 ? (
-        <View style={styles.emptyWrap}>
+        ) : merged.length === 0 ? (
           <EmptyStateHero
             kind="artists"
             title="Build your lineup"
@@ -148,88 +134,8 @@ export default function ArtistsListScreen(): React.JSX.Element {
             action={{ label: 'Open Discover', onPress: () => router.push('/discover') }}
             secondaryAction={{ label: 'Add a show', onPress: () => router.push('/add') }}
           />
-        </View>
-      ) : (
-        <>
-          <SearchBar
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Filter artists…"
-            accessibilityLabel="Filter artists"
-          />
-          <FlatList
-            data={filtered}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-            refreshControl={refreshControl}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            // Virtualisation tuning for power users with deep rosters —
-            // see comment in `app/(tabs)/shows.tsx` for the rationale.
-            initialNumToRender={14}
-            maxToRenderPerBatch={10}
-            windowSize={11}
-            removeClippedSubviews
-            renderItem={({ item }) => (
-              <ArtistCard
-                artist={item}
-                onPress={() => router.push(`/artists/${item.id}`)}
-              />
-            )}
-            ListHeaderComponent={
-              <Text style={[styles.listLabel, { color: colors.muted }]}>
-                {filtered.length} {filtered.length === 1 ? 'ARTIST' : 'ARTISTS'}
-              </Text>
-            }
-            ListEmptyComponent={
-              <View style={styles.noResults}>
-                <Text style={[styles.noResultsText, { color: colors.muted }]}>
-                  No artists match “{debouncedQuery.trim()}”.
-                </Text>
-              </View>
-            }
-          />
-        </>
-      )}
-    </ScreenWrapper>
+        ) : null
+      }
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  skeletonWrap: {
-    paddingTop: 8,
-    gap: 8,
-  },
-  emptyWrap: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 48,
-  },
-  listLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-    paddingHorizontal: 4,
-    paddingBottom: 8,
-  },
-  separator: {
-    height: 8,
-  },
-  noResults: {
-    paddingHorizontal: 4,
-    paddingTop: 12,
-  },
-  noResultsText: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-});

@@ -1,12 +1,16 @@
 /**
  * Song detail — per-song "live history" view. Mirrors the web
- * `/songs/[songId]` page: hero title + performer link, stat row
- * (times heard / first heard / last heard / rarity), then a tappable
- * timeline of each show the user heard this song at.
+ * `/songs/[songId]` page: title + performer link, stat tiles (times heard,
+ * first heard, last heard, rarity), then a tappable timeline of each show
+ * the user heard this song at.
  *
  * Reached from setlist rows on a past show (only past shows carry song
  * IDs in the `shows.songBadges` payload). Predicted setlists don't
  * link here because their songs aren't tied to corpus song rows.
+ *
+ * Datebook layout: one column capped at 720 below 840pt of width; at
+ * 840pt and up the timeline takes the main column and the stats sit in a
+ * 340pt side column.
  */
 
 import React from 'react';
@@ -20,22 +24,30 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, AlertCircle } from 'lucide-react-native';
+import { AlertCircle, ChevronRight } from 'lucide-react-native';
 
-import { TopBar } from '../../components/TopBar';
 import { EmptyState } from '../../components/EmptyState';
 import { QueryBoundary } from '../../components/QueryBoundary';
-import { Eyebrow, GradientEmphasis } from '../../components/design-system';
+import { DateTile } from '../../components/design-system';
+import { BackPill, CatalogSection } from '../../components/catalog/CatalogParts';
+import { useMeasuredWidth } from '../../components/catalog/CatalogLayout';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { trpc, type RouterOutput } from '@/lib/trpc';
+import {
+  DETAIL_SIDE_COLUMN_WIDTH,
+  DETAIL_SINGLE_COLUMN_MAX,
+  detailColumns,
+  formatShortDate,
+} from '@/lib/catalog-display';
 
 type UtilsClient = ReturnType<typeof trpc.useUtils>['client'];
 type SongDetail = RouterOutput<UtilsClient['songs']['byId']['query']>;
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
+/** Kept in the old "JAN 5, 2024" form: it is the timeline rows' accessibility label. */
 function formatLongDate(iso: string | null | undefined): string {
   if (!iso) return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -44,16 +56,7 @@ function formatLongDate(iso: string | null | undefined): string {
   return `${MONTHS[monthIdx] ?? '—'} ${Number(m[3])}, ${m[1]}`;
 }
 
-function formatDateBlock(iso: string | null | undefined): { month: string; day: string; year: string } {
-  if (!iso) return { month: '—', day: '—', year: '' };
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return { month: '—', day: '—', year: '' };
-  return {
-    month: MONTHS[Number(m[2]) - 1] ?? '—',
-    day: String(Number(m[3])),
-    year: m[1],
-  };
-}
+const STAT_GAP = 8;
 
 export default function SongDetailScreen(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -63,141 +66,172 @@ export default function SongDetailScreen(): React.JSX.Element {
   const params = useLocalSearchParams<{ id: string }>();
   const songId = typeof params.id === 'string' ? params.id : '';
   const { token } = useAuth();
+  const [width, onLayout] = useMeasuredWidth(0);
 
   const detailQuery = trpc.songs.byId.useQuery(
     { songId },
     { enabled: Boolean(token) && songId.length > 0 },
   );
 
-  const back = (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <TopBar title="Song" eyebrow="LIVE HISTORY" leading={back} />
-
+    <View style={{ flex: 1, backgroundColor: colors.bg }} onLayout={onLayout}>
       <QueryBoundary
         query={detailQuery}
         loading={
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.muted} />
+          <View style={[styles.stateWrap, { paddingTop: insets.top + 8 }]}>
+            <BackPill onPress={goBack} />
+            <View style={styles.center}>
+              <ActivityIndicator color={colors.muted} />
+            </View>
           </View>
         }
         error={(err, retry) => (
-          <View style={styles.center}>
-            <EmptyState
-              icon={<AlertCircle size={40} color={colors.faint} strokeWidth={1.5} />}
-              title="Couldn't load this song"
-              subtitle={(err as { message?: string } | null)?.message ?? 'Try again in a moment.'}
-              cta={{ label: 'Retry', onPress: retry }}
-            />
+          <View style={[styles.stateWrap, { paddingTop: insets.top + 8 }]}>
+            <BackPill onPress={goBack} />
+            <View style={styles.center}>
+              <EmptyState
+                icon={<AlertCircle size={40} color={colors.faint} strokeWidth={1.5} />}
+                title="Couldn't load this song"
+                subtitle={(err as { message?: string } | null)?.message ?? 'Try again in a moment.'}
+                cta={{ label: 'Retry', onPress: retry }}
+              />
+            </View>
           </View>
         )}
       >
-        {(data) => <SongView data={data} />}
+        {(data) => <SongView data={data} width={width} onBack={goBack} />}
       </QueryBoundary>
     </View>
   );
 }
 
-function SongView({ data }: { data: SongDetail }): React.JSX.Element {
+function SongView({
+  data,
+  width,
+  onBack,
+}: {
+  data: SongDetail;
+  width: number;
+  onBack: () => void;
+}): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
+  const insets = useSafeAreaInsets();
   const { song, timesHeard, firstHeard, lastHeard, timeline, rarity } = data;
+  const wide = detailColumns(width) === 2;
 
-  // Pull the last word of the title into the gradient emphasis. For
-  // single-word songs the whole title gets the gradient.
-  const parts = song.title.trim().split(/\s+/);
-  const head = parts.length > 1 ? parts.slice(0, -1).join(' ') + ' ' : '';
-  const tail = parts.length > 1 ? (parts[parts.length - 1] as string) : song.title;
+  const stats: StatProps[] = [
+    {
+      label: 'Heard',
+      value: String(timesHeard),
+      sub: timesHeard === 1 ? 'time' : 'times',
+    },
+    {
+      label: 'First heard',
+      value: formatShortDate(firstHeard?.date ?? null) ?? '—',
+      sub: firstHeard ? firstHeard.venueCity || firstHeard.venueName : null,
+    },
+    {
+      label: 'Last heard',
+      value: formatShortDate(lastHeard?.date ?? null) ?? '—',
+      sub: lastHeard ? lastHeard.venueCity || lastHeard.venueName : null,
+    },
+  ];
+  if (rarity) {
+    stats.push({
+      label: 'Rarity',
+      value: `${rarity.fractionPct}%`,
+      sub: `${rarity.corpusHits} of ${rarity.corpusTotal} sets, last 12 months`,
+      emphasize: true,
+    });
+  }
+
+  // Stat tiles: two up in the side column and on phones, four up on a
+  // single column of 600pt or more.
+  const columnWidth = wide
+    ? DETAIL_SIDE_COLUMN_WIDTH
+    : Math.min(width, DETAIL_SINGLE_COLUMN_MAX) - 32;
+  const perRow = !wide && columnWidth >= 560 ? 4 : 2;
+  const tileWidth = Math.max(0, Math.floor((columnWidth - STAT_GAP * (perRow - 1)) / perRow));
+
+  const hero = (
+    <View style={styles.hero}>
+      <Text style={[styles.eyebrow, { color: colors.muted }]}>Song you heard live</Text>
+      <Text
+        accessibilityRole="header"
+        style={[wide ? styles.titleWide : styles.title, { color: colors.ink }]}
+        numberOfLines={3}
+      >
+        &ldquo;{song.title}&rdquo;
+      </Text>
+      <Link href={`/artists/${song.performerId}`} asChild>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open ${song.performerName}`}
+          style={({ pressed }) => [styles.performerLink, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={[styles.performerName, { color: colors.accentStrong }]} numberOfLines={1}>
+            {song.performerName}
+          </Text>
+          <ChevronRight size={16} color={colors.accentStrong} strokeWidth={2.4} />
+        </Pressable>
+      </Link>
+    </View>
+  );
+
+  const statGrid = (
+    <View style={styles.statGrid}>
+      {stats.map((s) => (
+        <Stat key={s.label} {...s} width={tileWidth} />
+      ))}
+    </View>
+  );
+
+  const timelineSection = (
+    <CatalogSection title="Your timeline" count={timeline.length}>
+      {timeline.length === 0 ? (
+        <Text style={[styles.empty, { color: colors.muted }]}>No appearances on file yet.</Text>
+      ) : (
+        <View style={styles.timeline}>
+          {timeline.map((row, idx) =>
+            row.showId ? (
+              <TimelineRow
+                key={`${row.showId}-${idx}`}
+                showId={row.showId}
+                date={row.date}
+                venueName={row.venueName}
+                venueCity={row.venueCity}
+                isEncore={row.isEncore}
+              />
+            ) : null,
+          )}
+        </View>
+      )}
+    </CatalogSection>
+  );
 
   return (
-    <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      {/* Hero */}
-      <View style={styles.hero}>
-        <Eyebrow>SONG · YOU HEARD LIVE</Eyebrow>
-        <Text style={[styles.title, { color: colors.ink }]} numberOfLines={3}>
-          &ldquo;
-          {head ? <Text>{head}</Text> : null}
-          <GradientEmphasis style={[styles.title, { color: colors.accentStrong }]}>
-            {tail}
-          </GradientEmphasis>
-          &rdquo;
-        </Text>
-        <Link href={`/artists/${song.performerId}`} asChild>
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${song.performerName}`}
-            style={({ pressed }) => [styles.performerLink, { opacity: pressed ? 0.6 : 1 }]}
-          >
-            <Text style={[styles.performerName, { color: colors.muted }]}>
-              {song.performerName}
-            </Text>
-          </Pressable>
-        </Link>
-      </View>
-
-      {/* Stats row */}
-      <View style={[styles.statRow, { borderTopColor: colors.rule, borderBottomColor: colors.rule }]}>
-        <Stat label="HEARD" value={String(timesHeard)} sub={timesHeard === 1 ? 'time' : 'times'} />
-        <Divider />
-        <Stat
-          label="FIRST"
-          value={formatDateBlock(firstHeard?.date ?? null).day}
-          sub={formatDateBlock(firstHeard?.date ?? null).month}
-          hint={firstHeard ? firstHeard.venueCity ?? firstHeard.venueName : null}
-        />
-        <Divider />
-        <Stat
-          label="LAST"
-          value={formatDateBlock(lastHeard?.date ?? null).day}
-          sub={formatDateBlock(lastHeard?.date ?? null).month}
-          hint={lastHeard ? lastHeard.venueCity ?? lastHeard.venueName : null}
-        />
-        {rarity ? (
-          <>
-            <Divider />
-            <Stat
-              label="RARITY"
-              value={`${rarity.fractionPct}%`}
-              sub={`${rarity.corpusHits}/${rarity.corpusTotal}`}
-              hint="last 12mo"
-              emphasize
-            />
-          </>
-        ) : null}
-      </View>
-
-      {/* Timeline */}
-      <View style={styles.timelineWrap}>
-        <Eyebrow color={colors.muted}>YOUR TIMELINE · {timeline.length}</Eyebrow>
-        {timeline.length === 0 ? (
-          <Text style={[styles.empty, { color: colors.muted }]}>
-            No appearances on file yet.
-          </Text>
-        ) : (
-          <View style={styles.timeline}>
-            {timeline.map((row, idx) =>
-              row.showId ? (
-                <TimelineRow
-                  key={`${row.showId}-${idx}`}
-                  showId={row.showId}
-                  date={row.date}
-                  venueName={row.venueName}
-                  venueCity={row.venueCity}
-                  isEncore={row.isEncore}
-                />
-              ) : null,
-            )}
+    <ScrollView
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={[styles.column, wide ? styles.columnWide : null]}>
+        <BackPill onPress={onBack} />
+        {hero}
+        {wide ? (
+          <View style={styles.columns}>
+            <View style={styles.mainColumn}>{timelineSection}</View>
+            <View style={styles.sideColumn}>
+              <CatalogSection title="Stats">{statGrid}</CatalogSection>
+            </View>
           </View>
+        ) : (
+          <>
+            {statGrid}
+            {timelineSection}
+          </>
         )}
       </View>
     </ScrollView>
@@ -220,7 +254,6 @@ function TimelineRow({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
-  const block = formatDateBlock(date);
 
   // Direct onPress + router.push instead of <Link asChild> — the asChild
   // wrapper was eating the inner row layout on react-native-web, making
@@ -233,152 +266,158 @@ function TimelineRow({
       accessibilityLabel={`Open show on ${formatLongDate(date)}`}
       style={({ pressed }) => [
         styles.timelineRow,
-        {
-          backgroundColor: colors.surface,
-          borderLeftColor: isEncore ? colors.accent : colors.ruleStrong,
-          opacity: pressed ? 0.85 : 1,
-        },
+        { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
       ]}
     >
-      <View style={styles.timelineDate}>
-        <Text style={[styles.timelineDay, { color: colors.ink }]}>{block.day}</Text>
-        <Text style={[styles.timelineMonth, { color: colors.muted }]}>{block.month}</Text>
-        <Text style={[styles.timelineYear, { color: colors.faint }]}>{block.year}</Text>
-      </View>
+      <DateTile date={date} kind="concert" size="sm" />
       <View style={styles.timelineBody}>
         <Text style={[styles.timelineVenue, { color: colors.ink }]} numberOfLines={1}>
           {venueName}
         </Text>
-        <Text style={[styles.timelineCity, { color: colors.muted }]} numberOfLines={1}>
-          {venueCity}
-        </Text>
+        {venueCity ? (
+          <Text style={[styles.timelineCity, { color: colors.muted }]} numberOfLines={1}>
+            {venueCity}
+          </Text>
+        ) : null}
       </View>
       {isEncore ? (
-        <View style={[styles.encoreChip, { borderColor: colors.accentStrong }]}>
-          <Text style={[styles.encoreChipLabel, { color: colors.accentStrong }]}>ENCORE</Text>
+        <View style={[styles.encoreChip, { backgroundColor: colors.accent }]}>
+          <Text style={[styles.encoreChipLabel, { color: colors.accentText }]}>Encore</Text>
         </View>
       ) : null}
+      <ChevronRight size={18} color={colors.faint} strokeWidth={2} />
     </Pressable>
   );
+}
+
+interface StatProps {
+  label: string;
+  value: string;
+  sub?: string | null;
+  emphasize?: boolean;
 }
 
 function Stat({
   label,
   value,
   sub,
-  hint,
   emphasize,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  hint?: string | null;
-  emphasize?: boolean;
-}): React.JSX.Element {
+  width,
+}: StatProps & { width: number }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   return (
-    <View style={styles.stat}>
-      <Text style={[styles.statLabel, { color: colors.faint }]}>{label}</Text>
-      <Text style={[styles.statValue, { color: emphasize ? colors.accentStrong : colors.ink }]}>
+    <View
+      style={[styles.stat, { backgroundColor: colors.surface }, width > 0 ? { width } : null]}
+      accessible
+      accessibilityLabel={[label, value, sub].filter(Boolean).join(', ')}
+    >
+      <Text style={[styles.statLabel, { color: colors.muted }]}>{label}</Text>
+      <Text
+        style={[styles.statValue, { color: emphasize ? colors.accentStrong : colors.ink }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
         {value}
       </Text>
-      {sub ? <Text style={[styles.statSub, { color: colors.muted }]}>{sub}</Text> : null}
-      {hint ? (
-        <Text style={[styles.statHint, { color: colors.faint }]} numberOfLines={1}>
-          {hint}
+      {sub ? (
+        <Text style={[styles.statSub, { color: colors.muted }]} numberOfLines={2}>
+          {sub}
         </Text>
       ) : null}
     </View>
   );
 }
 
-function Divider(): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  return <View style={[styles.statDivider, { backgroundColor: colors.rule }]} />;
-}
-
 const styles = StyleSheet.create({
+  stateWrap: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrollContent: {
-    paddingBottom: 48,
+  column: {
+    width: '100%',
+    maxWidth: DETAIL_SINGLE_COLUMN_MAX,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    gap: 20,
+  },
+  columnWide: {
+    maxWidth: undefined,
+    paddingHorizontal: 32,
   },
   hero: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 22,
-    gap: 10,
+    gap: 8,
+  },
+  eyebrow: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   title: {
-    fontFamily: 'Fraunces',
-    fontSize: 30,
-    fontWeight: '700',
-    lineHeight: 34,
-    letterSpacing: -0.6,
+    ...TYPE_RAMP.screenTitle,
+    letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
+  },
+  titleWide: {
+    ...TYPE_RAMP.heroTitle,
+    letterSpacing: TYPE_RAMP.heroTitle.fontSize * -0.035,
   },
   performerLink: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 44,
   },
   performerName: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 15,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
   },
-  statRow: {
+  statGrid: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexWrap: 'wrap',
+    gap: STAT_GAP,
   },
   stat: {
-    flex: 1,
-    paddingHorizontal: 6,
+    borderRadius: RADII.md,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     gap: 2,
     minWidth: 0,
   },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    marginVertical: 4,
-  },
   statLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   statValue: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 22,
-    letterSpacing: -0.4,
-    lineHeight: 26,
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+    fontVariant: ['tabular-nums'],
   },
   statSub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-    marginTop: 2,
+    ...TYPE_RAMP.bodySmall,
   },
-  statHint: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-    marginTop: 2,
+  columns: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 32,
   },
-  timelineWrap: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    gap: 12,
+  mainColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sideColumn: {
+    width: DETAIL_SIDE_COLUMN_WIDTH,
   },
   empty: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    lineHeight: 18,
+    ...TYPE_RAMP.bodySmall,
   },
   timeline: {
     gap: 8,
@@ -387,57 +426,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 10,
-    paddingRight: 12,
-    borderLeftWidth: 2,
+    minHeight: 68,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderRadius: RADII.md,
-  },
-  timelineDate: {
-    width: 64,
-    paddingLeft: 12,
-    paddingRight: 4,
-    alignItems: 'center',
-    flexShrink: 0,
-  },
-  timelineDay: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 18,
-    lineHeight: 20,
-  },
-  timelineMonth: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10,
-    letterSpacing: 0.6,
-    marginTop: 1,
-  },
-  timelineYear: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9.5,
-    letterSpacing: 0.6,
-    marginTop: 1,
   },
   timelineBody: {
     flex: 1,
     minWidth: 0,
   },
   timelineVenue: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
   },
   timelineCity: {
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    marginTop: 2,
+    ...TYPE_RAMP.bodySmall,
   },
   encoreChip: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.pill,
     paddingVertical: 3,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   encoreChipLabel: {
-    fontFamily: 'Geist Mono 600',
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.caption.fontSize,
+    lineHeight: TYPE_RAMP.caption.lineHeight,
   },
 });

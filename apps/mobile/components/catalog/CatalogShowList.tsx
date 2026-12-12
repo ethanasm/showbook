@@ -1,0 +1,115 @@
+/**
+ * "Your shows" on the venue and artist pages: ShowCard rows that open the
+ * show on tap and the show's action sheet on long-press or the More
+ * button (so the Ticketmaster jump moves into the sheet's "Get tickets"
+ * row, as on the Shows tab). The page's own show query is refetched when
+ * a sheet closes, since its cache key is not one the sheet invalidates.
+ */
+
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Link } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { Music } from 'lucide-react-native';
+import { useTheme } from '@/lib/theme';
+import { RADII } from '@/lib/theme-utils';
+import { useAuth } from '@/lib/auth';
+import { trpc } from '@/lib/trpc';
+import { ShowCard, type ShowCardShow } from '../ShowCard';
+import { ShowActionSheet } from '../ShowActionSheet';
+import { MarkTicketedSheet } from '../MarkTicketedSheet';
+import { EmptyState } from '../EmptyState';
+import { RowSkeleton } from '../skeletons';
+
+export function CatalogShowList({
+  shows,
+  loading,
+  emptyTitle,
+  emptySubtitle,
+  refetchKey,
+}: {
+  shows: ShowCardShow[];
+  loading: boolean;
+  emptyTitle: string;
+  emptySubtitle: string;
+  /** The page's useCachedQuery key for these shows. */
+  refetchKey: readonly unknown[];
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  const { token } = useAuth();
+  const queryClient = useQueryClient();
+  // Row density follows the server-synced preferences.compactMode, same as
+  // the Shows timeline.
+  const compact =
+    trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) }).data?.preferences
+      ?.compactMode ?? false;
+  const [sheetFor, setSheetFor] = React.useState<ShowCardShow | null>(null);
+  const [markTicketedFor, setMarkTicketedFor] = React.useState<string | null>(null);
+  const refetch = React.useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: [...refetchKey] });
+  }, [queryClient, refetchKey]);
+
+  if (loading && shows.length === 0) {
+    return (
+      <View style={styles.list}>
+        <RowSkeleton />
+        <RowSkeleton />
+      </View>
+    );
+  }
+  if (shows.length === 0) {
+    return (
+      <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+        <EmptyState
+          icon={<Music size={32} color={colors.faint} strokeWidth={1.5} />}
+          title={emptyTitle}
+          subtitle={emptySubtitle}
+        />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.list}>
+      {shows.map((s) => (
+        <Link key={s.id} href={`/show/${s.id}`} asChild>
+          <ShowCard show={s} compact={compact} onLongPress={() => setSheetFor(s)} />
+        </Link>
+      ))}
+      {sheetFor ? (
+        <ShowActionSheet
+          open
+          onClose={() => {
+            setSheetFor(null);
+            refetch();
+          }}
+          showId={sheetFor.id}
+          state={sheetFor.state}
+          ticketUrl={sheetFor.ticketUrl}
+          onMarkTicketed={() => setMarkTicketedFor(sheetFor.id)}
+          onDeleted={refetch}
+        />
+      ) : null}
+      {markTicketedFor ? (
+        <MarkTicketedSheet
+          open
+          onClose={() => {
+            setMarkTicketedFor(null);
+            refetch();
+          }}
+          showId={markTicketedFor}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    gap: 8,
+  },
+  emptyCard: {
+    borderRadius: RADII.lg,
+    paddingVertical: 8,
+  },
+});
