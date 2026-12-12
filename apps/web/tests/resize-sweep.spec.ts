@@ -13,12 +13,22 @@ import {
 } from './helpers/audit';
 import { settle, type AuditCheck } from './helpers/audit-fixme';
 
+// Parallel mode: the tests spread across workers and CI shards instead of
+// the whole file landing in one shard (it ran past the job timeout). Each
+// route's describe opts back into default mode, so a route's tests stay
+// together in one worker and run its hooks once. That is safe here:
+// prepareAudit seeds and caches the worker's own e2e-w<N> user per spec
+// file, and the noFollows variant reseeds and restores around its own
+// route's tests.
+test.describe.configure({ mode: 'parallel' });
+
 // Live-resize sweep: open each route at 1440, open the first row menu or
 // modal if the page has one, then walk setViewportSize down through
 // AUDIT_WIDTHS and back up without reloading. After each step:
 //   - no horizontal overflow
 //   - the shell matches the width class
-//   - focus is inside the open surface, or the surface is gone
+//   - focus is inside the open surface, or the surface is gone and focus
+//     went back to the page rather than to <body>
 
 const DOWN = [...AUDIT_WIDTHS].filter((w) => w <= 1440).sort((a, b) => b - a);
 const UP = [...AUDIT_WIDTHS].sort((a, b) => a - b);
@@ -42,9 +52,25 @@ async function openFirstSurface(page: Page): Promise<boolean> {
   return false;
 }
 
-async function expectFocusInsideSurfaceOrGone(page: Page) {
-  const surface = page.getByRole('menu').or(page.getByRole('dialog')).first();
-  if ((await surface.count()) === 0 || !(await surface.isVisible())) return;
+// Surfaces that take focus when they open. A row's hover popover
+// (.dbk-pop--hover without --now) is left out: it is passive by design,
+// shown for whichever row is under the pointer and never focused. A resize
+// closes the right-click menu on purpose (its fixed spot was clamped to the
+// old viewport), and the pointer still resting on a row then raises that
+// row's hover popover once the 300ms intent delay passes. A slow runner
+// gets past the delay between steps, a fast one does not.
+const FOCUS_SURFACES = '[role="menu"]:not(.dbk-pop--hover), .dbk-pop--hover.dbk-pop--now, [role="dialog"]';
+
+async function expectFocusInsideSurfaceOrGone(page: Page, opened: boolean) {
+  const surface = page.locator(FOCUS_SURFACES).first();
+  if ((await surface.count()) === 0 || !(await surface.isVisible())) {
+    // Closed: the surface handed focus back instead of dropping it to <body>.
+    if (opened) {
+      const dropped = await page.evaluate(() => !document.activeElement || document.activeElement === document.body);
+      expect(dropped, 'focus is not dropped to <body> when the surface closes').toBe(false);
+    }
+    return;
+  }
   const inside = await surface.evaluate((el) => el.contains(document.activeElement));
   expect(inside, 'focus is inside the open surface').toBe(true);
 }
@@ -79,6 +105,8 @@ test.describe('resize sweep', () => {
 
   for (const route of AUDIT_ROUTES) {
     test.describe(route.name, () => {
+      // One shard and worker per route: small groups keep the shards even.
+      test.describe.configure({ mode: 'default' });
       useVariantSeed(route);
     test(`sweep ${route.name}`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: HEIGHT });
@@ -97,7 +125,7 @@ test.describe('resize sweep', () => {
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         overflow.push(...(await overflowFailures(page)).map((f) => `${width}: ${f}`));
         if (route.shell) await expectShellMatchesClass(page, width);
-        await expectFocusInsideSurfaceOrGone(page);
+        await expectFocusInsideSurfaceOrGone(page, opened);
       }
       expectSettled('sweep', route.name, overflow);
     });
@@ -189,6 +217,7 @@ for (const vp of SHORT_VIEWPORTS) {
 
     for (const route of AUDIT_ROUTES) {
       test.describe(route.name, () => {
+        test.describe.configure({ mode: 'default' });
         useVariantSeed(route);
         test(`pinned chrome on ${route.name}`, async ({ page }) => {
           await page.setViewportSize(vp);
@@ -242,6 +271,7 @@ const WIDE_PROBE = 'width:1500px;height:10px';
 const ZOOM_PROBE = 'width:900px;height:10px';
 
 test.describe('overflow detector', () => {
+  test.describe.configure({ mode: 'default' });
   let setup: Awaited<ReturnType<typeof prepareAudit>>;
   test.beforeAll(async ({ browser }) => {
     test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);

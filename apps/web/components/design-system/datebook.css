@@ -392,6 +392,10 @@
     visibility: visible;
   }
 }
+/* Opened from the keyboard: no intent delay, so focus can land at once. */
+.dbk-pop--hover.dbk-pop--now {
+  animation: none;
+}
 /* Reduced motion: no fade, but the intent delay stays. */
 @media (prefers-reduced-motion: reduce) {
   .dbk-pop--hover {
@@ -416,6 +420,13 @@
   text-decoration: none;
   cursor: pointer;
   width: 100%;
+}
+/* 44px touch targets under 900 wide and on touch (menu-keys MENU_ITEM_H_TOUCH). */
+@media (max-width: 899px), (pointer: coarse) {
+  .dbk-pop__item,
+  .dbk-pop--hover .dbk-pop__item {
+    min-height: 44px;
+  }
 }
 .dbk-pop__item:hover {
   background: var(--surface2);

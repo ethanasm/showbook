@@ -44,7 +44,7 @@ test.describe('Venues list page', () => {
   test('search filters by name and city', async ({ page }) => {
     await gotoVenues(page);
 
-    const search = page.getByRole('textbox', { name: /filter venues/i });
+    const search = page.getByRole('searchbox', { name: /filter venues/i });
     await search.fill('Brooklyn');
 
     await expect(page.getByText('Brooklyn Steel')).toBeVisible();
@@ -61,10 +61,9 @@ test.describe('Venues list page', () => {
     await expect(pastHeader).toHaveAttribute('data-sort-active', 'asc');
   });
 
-  test('clicking city header sorts alphabetically', async ({ page }, testInfo) => {
-    // City column is collapsed into the venue-name cell on mobile, so the
-    // sortable header isn't rendered at narrow widths.
-    test.skip(testInfo.project.name === 'mobile', 'City sort header is desktop-only');
+  test('clicking city header sorts alphabetically', async ({ page }) => {
+    // Below 1200px the sort controls are a chip row instead of table
+    // headers, but every width class still offers a City sort button.
     await gotoVenues(page);
 
     const cityHeader = page.getByRole('button', { name: 'City' });
@@ -72,32 +71,28 @@ test.describe('Venues list page', () => {
     await expect(cityHeader).toHaveAttribute('data-sort-active', 'asc');
   });
 
-  test('TM badge reflects linked vs unlinked state', async ({ page }, testInfo) => {
-    // TM/Places metadata icons are hidden on mobile to free up the row.
-    test.skip(testInfo.project.name === 'mobile', 'TM badge column is desktop-only');
+  test('linked sources reflect Ticketmaster state', async ({ page }) => {
+    // The old TM / Places icons are plain text now ("Ticketmaster, Places"
+    // or "Not linked") and show at every width class.
     await gotoVenues(page);
 
     // Madison Square Garden has a TM ID seeded; Brooklyn Steel does not.
-    const msgRow = page.locator('a[href^="/venues/"]').filter({
-      hasText: 'Madison Square Garden',
-    });
-    const bsRow = page.locator('a[href^="/venues/"]').filter({
-      hasText: 'Brooklyn Steel',
-    });
+    const msgLinked = page
+      .getByTestId('venue-row')
+      .filter({ hasText: 'Madison Square Garden' })
+      .getByTestId('venue-linked');
+    const bsLinked = page
+      .getByTestId('venue-row')
+      .filter({ hasText: 'Brooklyn Steel' })
+      .getByTestId('venue-linked');
 
-    await expect(
-      msgRow.locator('span[title="Ticketmaster ID linked"]'),
-    ).toHaveAttribute('data-linked', 'true');
-    await expect(
-      bsRow.locator('span[title="No Ticketmaster ID"]'),
-    ).toHaveAttribute('data-linked', 'false');
+    await expect(msgLinked).toHaveAttribute('data-tm-linked', 'true');
+    await expect(msgLinked).toContainText('Ticketmaster');
+    await expect(bsLinked).toHaveAttribute('data-tm-linked', 'false');
+    await expect(bsLinked).not.toContainText('Ticketmaster');
   });
 
-  test('renders venue photo via the /api/venue-photo proxy', async ({ page }, testInfo) => {
-    // The avatar column is desktop-only — on mobile the row collapses
-    // the photo to free up width.
-    test.skip(testInfo.project.name === 'mobile', 'Avatar column is desktop-only');
-
+  test('renders venue photo via the /api/venue-photo proxy', async ({ page }) => {
     // Intercept the proxy so we don't depend on Google Places being
     // reachable from the CI runner and don't burn API quota. The test
     // is specifically asserting that the client *requests* the proxy

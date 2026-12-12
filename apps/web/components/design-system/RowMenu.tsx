@@ -12,6 +12,12 @@ import {
   type ReactNode,
 } from "react";
 import { Modal } from "./Modal";
+import {
+  MENU_WIDTH,
+  menuItemHeight,
+  menuItems,
+  moveMenuFocus,
+} from "./menu-keys";
 import "./datebook.css";
 
 export interface RowMenuItem {
@@ -33,8 +39,6 @@ export interface RowMenuProps {
 }
 
 const POINTER_QUERY = "(hover: hover) and (pointer: fine)";
-const MENU_W = 220;
-const ITEM_H = 40;
 
 /** True on devices whose primary input hovers and points finely. */
 function useHoverCapable(): boolean {
@@ -64,9 +68,12 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [context, setContext] = useState<Anchor>(null);
+  // Opened from the row with ArrowDown: shown at once and focused.
+  const [keyboard, setKeyboard] = useState(false);
   const [sheet, setSheet] = useState(false);
 
-  const popoverOpen = hoverCapable && (hovered || focused || context !== null);
+  const popoverOpen =
+    hoverCapable && (hovered || focused || keyboard || context !== null);
 
   /** The row's own focus target, outside the menu and the More button. */
   function rowTarget(): HTMLElement | null {
@@ -92,10 +99,26 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     setHovered(false);
     setFocused(false);
     setContext(null);
+    setKeyboard(false);
     setSheet(false);
   }
 
-  // A right-click menu is dismissed by an outside press or any scroll.
+  // The row target announces its menu. Menu items stay out of the Tab
+  // order (tabIndex -1), so ArrowDown, the context-menu key or Shift+F10
+  // on the row is the keyboard way in.
+  useEffect(() => {
+    const target = rowTarget();
+    if (!target || !hoverCapable) return;
+    target.setAttribute("aria-haspopup", "menu");
+    target.setAttribute("aria-expanded", String(popoverOpen));
+    return () => {
+      target.removeAttribute("aria-haspopup");
+      target.removeAttribute("aria-expanded");
+    };
+  }, [hoverCapable, popoverOpen]);
+
+  // A right-click menu is dismissed by an outside press, any scroll, or a
+  // resize (its fixed spot was clamped to the old viewport).
   useEffect(() => {
     if (!context) return;
     const onDown = (e: Event) => {
@@ -105,26 +128,46 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     document.addEventListener("mousedown", onDown);
     document.addEventListener("touchstart", onDown);
     document.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("touchstart", onDown);
       document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
     };
   }, [context]);
 
   useEffect(() => {
-    if (context) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [context]);
+    if (context || keyboard) menuItems(menuRef.current)[0]?.focus();
+  }, [context, keyboard]);
 
   function openAt(x: number, y: number) {
     if (hoverCapable) setContext({ x, y });
     else setSheet(true);
   }
 
+  /** Opens at the row itself, for events that carry no pointer position. */
+  function openAtRow() {
+    const r = rootRef.current?.getBoundingClientRect();
+    openAt((r?.left ?? 0) + 24, (r?.top ?? 0) + (r?.height ?? 0) / 2);
+  }
+
   function onContextMenu(e: MouseEvent<HTMLDivElement>) {
     if (menuRef.current?.contains(e.target as Node)) return;
     e.preventDefault();
-    openAt(e.clientX, e.clientY);
+    // A synthetic `contextmenu` (a plain Event) has no clientX/clientY;
+    // NaN offsets would drop the fixed menu at its in-flow spot, which
+    // can be off-screen. A keyboard-raised one can report (0, 0), which
+    // would pin it to the viewport corner. Both open at the row instead.
+    const hasPoint =
+      Number.isFinite(e.clientX) &&
+      Number.isFinite(e.clientY) &&
+      !(e.clientX === 0 && e.clientY === 0);
+    if (hasPoint) {
+      openAt(e.clientX, e.clientY);
+    } else {
+      openAtRow();
+    }
   }
 
   function onRootKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -136,40 +179,34 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
       return;
     }
     if (menuRef.current?.contains(e.target as Node)) return;
+    if (e.key === "ArrowDown" && hoverCapable && e.target === rowTarget()) {
+      e.preventDefault();
+      setKeyboard(true);
+      // Already open from an earlier ArrowDown: the effect won't re-run.
+      menuItems(menuRef.current)[0]?.focus();
+      return;
+    }
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
-      const r = rootRef.current?.getBoundingClientRect();
-      openAt((r?.left ?? 0) + 24, (r?.top ?? 0) + (r?.height ?? 0) / 2);
+      openAtRow();
     }
   }
 
   function onBlur(e: FocusEvent<HTMLDivElement>) {
-    if (!rootRef.current?.contains(e.relatedTarget as Node | null)) setFocused(false);
+    if (!rootRef.current?.contains(e.relatedTarget as Node | null)) {
+      // Focus left the row and its menu (Tab out of a keyboard-opened
+      // right-click menu, say): close it all, the fixed menu included.
+      setFocused(false);
+      setKeyboard(false);
+      // Only when focus landed on something else: Safari blurs to nothing
+      // on a click inside the menu, and the outside-press handler covers
+      // real outside clicks.
+      if (e.relatedTarget) setContext(null);
+    }
   }
 
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const list = Array.from(
-      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
-    );
-    const idx = list.indexOf(document.activeElement as HTMLElement);
-    const go = (i: number) => {
-      e.preventDefault();
-      list[(i + list.length) % list.length]?.focus();
-    };
-    switch (e.key) {
-      case "ArrowDown":
-        go(idx + 1);
-        break;
-      case "ArrowUp":
-        go(idx - 1);
-        break;
-      case "Home":
-        go(0);
-        break;
-      case "End":
-        go(list.length - 1);
-        break;
-    }
+    moveMenuFocus(e, menuRef.current);
   }
 
   function select(item: RowMenuItem) {
@@ -178,9 +215,11 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     item.onSelect?.();
   }
 
-  function renderItems(extraClass?: string) {
+  /** `inPopover`: items leave the Tab order and are reached by arrow keys. */
+  function renderItems(inPopover: boolean) {
+    const tabIndex = inPopover ? -1 : undefined;
     return items.map((item) => {
-      const cls = `dbk-pop__item${item.danger ? " dbk-pop__item--danger" : ""}${extraClass ? ` ${extraClass}` : ""}`;
+      const cls = `dbk-pop__item${item.danger ? " dbk-pop__item--danger" : ""}`;
       const content = (
         <>
           {item.label}
@@ -192,6 +231,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
           key={item.label}
           href={item.href}
           role="menuitem"
+          tabIndex={tabIndex}
           aria-disabled={item.disabled || undefined}
           className={cls}
           onClick={() => select(item)}
@@ -203,6 +243,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
           key={item.label}
           type="button"
           role="menuitem"
+          tabIndex={tabIndex}
           disabled={item.disabled}
           className={cls}
           onClick={() => select(item)}
@@ -218,8 +259,8 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
     popoverStyle = {
-      left: Math.max(8, Math.min(context.x, vw - MENU_W - 8)),
-      top: Math.max(8, Math.min(context.y, vh - items.length * ITEM_H - 20)),
+      left: Math.max(8, Math.min(context.x, vw - MENU_WIDTH - 8)),
+      top: Math.max(8, Math.min(context.y, vh - items.length * menuItemHeight() - 20)),
     };
   }
 
@@ -245,11 +286,11 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
           role="menu"
           aria-label={`Actions for ${label}`}
           data-testid="context-menu"
-          className={`dbk-pop dbk-float ${context ? "dbk-pop--context" : "dbk-pop--hover"}`}
+          className={`dbk-pop dbk-float ${context ? "dbk-pop--context" : `dbk-pop--hover${keyboard ? " dbk-pop--now" : ""}`}`}
           style={popoverStyle}
           onKeyDown={onMenuKeyDown}
         >
-          {renderItems()}
+          {renderItems(true)}
         </div>
       )}
       {!hoverCapable && (
@@ -270,7 +311,7 @@ export function RowMenu({ label, items, children }: RowMenuProps) {
       {sheet && (
         <Modal title={label} onClose={() => setSheet(false)}>
           <div role="menu" aria-label={`Actions for ${label}`} className="dbk-sheet-list">
-            {renderItems()}
+            {renderItems(false)}
           </div>
         </Modal>
       )}

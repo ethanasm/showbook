@@ -1,111 +1,64 @@
-"use client";
-
-import { useIsMobile } from "@/lib/useIsMobile";
-
-interface SectionHeadProps {
-  label: string;
-  sub?: string;
-}
-
-export function SectionHead({ label, sub }: SectionHeadProps) {
-  return (
-    <div style={{ marginBottom: 18 }}>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans)",
-          fontSize: 11.5,
-          color: "var(--ink)",
-          fontWeight: 500,
-        }}
-      >
-        {label}
-      </div>
-      {sub && (
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans)",
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginTop: 3,
-          }}
-        >
-          {sub}
-        </div>
-      )}
-    </div>
-  );
-}
+import type { ReactNode } from "react";
+import "@/components/preferences/settings.css";
 
 interface SettingRowProps {
   label: string;
   description?: string;
-  last?: boolean;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
-export function SettingRow({
-  label,
-  description,
-  last,
-  children,
-}: SettingRowProps) {
-  // Mobile: stack the control below the label/description. The row was
-  // overflowing right when the control was wider than the remaining
-  // horizontal space (e.g. the 3-segment "STYLE DEFAULT / ALWAYS BLUR /
-  // NEVER BLUR" picker on the Setlist-spoilers row crushed the label
-  // column into a one-word-per-line stack and still spilled off-screen).
-  const isMobile = useIsMobile();
+/**
+ * One setting on a settings card: label and description on the left, the
+ * control on the right. The control wraps under the label when the card
+ * is too narrow for both (CSS only, so there is no hydration flash).
+ */
+export function SettingRow({ label, description, children }: SettingRowProps) {
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: isMobile ? "column" : "row",
-        alignItems: isMobile ? "flex-start" : "center",
-        justifyContent: "space-between",
-        gap: isMobile ? 10 : 16,
-        padding: "14px 0",
-        borderBottom: last ? "none" : "1px solid var(--rule)",
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0, width: isMobile ? "100%" : undefined }}>
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans)",
-            fontSize: 14,
-            fontWeight: 500,
-            color: "var(--ink)",
-            letterSpacing: -0.15,
-          }}
-        >
-          {label}
-        </div>
-        {description && (
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: 11.5,
-              color: "var(--muted)",
-              marginTop: 3,
-            }}
-          >
-            {description}
-          </div>
-        )}
-      </div>
-      <div
-        style={{
-          flexShrink: 0,
-          // Let wide controls (e.g. the 3-segment picker) take the full
-          // row width on mobile so the segments stay readable instead of
-          // pushing the parent past the viewport edge.
-          width: isMobile ? "100%" : undefined,
-          // Keep wide segmented controls from extending past the row.
-          maxWidth: "100%",
-          overflowX: isMobile ? "auto" : undefined,
-        }}
-      >
-        {children}
-      </div>
+    <div className="set-row">
+      <span className="set-row__label">
+        {label}
+        {description && <span className="set-row__desc">{description}</span>}
+      </span>
+      <div className="set-row__control">{children}</div>
     </div>
+  );
+}
+
+interface SettingsCardProps {
+  title: string;
+  sub?: ReactNode;
+  /** Right-aligned beside the title, e.g. a "3 / 10 regions" count. */
+  aside?: ReactNode;
+  id?: string;
+  danger?: boolean;
+  testId?: string;
+  children: ReactNode;
+}
+
+/** A Datebook card with an h2 title, for the settings screens. */
+export function SettingsCard({
+  title,
+  sub,
+  aside,
+  id,
+  danger,
+  testId,
+  children,
+}: SettingsCardProps) {
+  return (
+    <section
+      id={id}
+      data-testid={testId}
+      className={`dbk-card set-card${danger ? " set-card--danger" : ""}`}
+    >
+      <div>
+        <div className="set-card__head">
+          <h2 className="set-card__title">{title}</h2>
+          {aside}
+        </div>
+        {sub && <p className="set-card__sub">{sub}</p>}
+      </div>
+      {children}
+    </section>
   );
 }

@@ -5,6 +5,7 @@ import { ChevronDown, LogOut, MapPin, Music, Settings, ShieldCheck } from "lucid
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
+import { menuItems, moveMenuFocus } from "./menu-keys";
 
 export interface AvatarMenuProps {
   userName?: string;
@@ -57,14 +58,8 @@ export function AvatarMenu({
 
   useEffect(() => {
     if (!open) return;
-    items()[0]?.focus();
+    menuItems(menuRef.current)[0]?.focus();
   }, [open]);
-
-  function items(): HTMLElement[] {
-    return Array.from(
-      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
-    );
-  }
 
   function close(returnFocus: boolean) {
     setOpen(false);
@@ -72,32 +67,13 @@ export function AvatarMenu({
   }
 
   function onMenuKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const list = items();
-    const idx = list.indexOf(document.activeElement as HTMLElement);
-    switch (e.key) {
-      case "Escape":
-        e.preventDefault();
-        close(true);
-        break;
-      case "Tab":
-        close(false);
-        break;
-      case "ArrowDown":
-        e.preventDefault();
-        list[(idx + 1) % list.length]?.focus();
-        break;
-      case "ArrowUp":
-        e.preventDefault();
-        list[(idx - 1 + list.length) % list.length]?.focus();
-        break;
-      case "Home":
-        e.preventDefault();
-        list[0]?.focus();
-        break;
-      case "End":
-        e.preventDefault();
-        list[list.length - 1]?.focus();
-        break;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close(true);
+    } else if (e.key === "Tab") {
+      close(false);
+    } else {
+      moveMenuFocus(e, menuRef.current);
     }
   }
 

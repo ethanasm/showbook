@@ -43,7 +43,7 @@ export function ImprovisedSetlistView({
   prediction,
 }: ImprovisedSetlistViewProps) {
   return (
-    <div data-testid="improvised-setlist-view">
+    <div data-testid="improvised-setlist-view" className="sd-stack">
       <ConfidenceBanner prediction={prediction} />
       <NoSongByPredictionCopy copy={prediction.copy} />
       <VibeSketchCard sketch={prediction.vibeSketch} />
@@ -89,11 +89,12 @@ function NoSongByPredictionCopy({ copy }: { copy: string }) {
     <div
       data-testid="improvised-copy"
       style={{
-        padding: "16px var(--page-pad-x) 8px",
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 11.5,
+        padding: "16px 22px 8px",
+        fontSize: "var(--fs-meta)",
         color: "var(--muted)",
         lineHeight: 1.6,
+        background: "var(--surface)",
+        borderRadius: "var(--r-lg)",
       }}
     >
       {copy}
@@ -120,17 +121,17 @@ export function VibeSketchCard({
     <div
       data-testid="vibe-sketch-card"
       style={{
-        padding: "16px var(--page-pad-x)",
-        borderBottom: "1px solid var(--rule)",
+        padding: "16px 22px",
+        borderRadius: "var(--r-lg)",
         display: "flex",
         flexDirection: "column",
         gap: 12,
+        background: "var(--surface)",
       }}
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--accent-strong)",
         }}
       >
@@ -148,8 +149,7 @@ export function VibeSketchCard({
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div
             style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 14,
+              fontSize: "var(--fs-row)",
               color: "var(--ink)",
               fontWeight: 500,
             }}
@@ -166,8 +166,7 @@ export function VibeSketchCard({
                   key={d.axis}
                   data-axis={d.axis}
                   style={{
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    fontSize: 11.5,
+                    fontSize: "var(--fs-meta)",
                     color: "var(--accent-strong)",
                     border: "1px solid var(--ink)",
                     padding: "1px 6px",
@@ -184,8 +183,7 @@ export function VibeSketchCard({
               style={{
                 margin: "6px 0 0",
                 paddingLeft: 18,
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: "var(--fs-meta)",
                 color: "var(--muted)",
                 lineHeight: 1.55,
               }}
@@ -274,17 +272,17 @@ export function ShowModeOddsCard({
     <div
       data-testid="show-mode-odds-card"
       style={{
-        padding: "16px var(--page-pad-x)",
-        borderBottom: "1px solid var(--rule)",
+        padding: "16px 22px",
+        borderRadius: "var(--r-lg)",
         display: "flex",
         flexDirection: "column",
         gap: 12,
+        background: "var(--surface)",
       }}
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--accent-strong)",
         }}
       >
@@ -307,8 +305,7 @@ export function ShowModeOddsCard({
             >
               <span
                 style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 13,
+                  fontSize: "var(--fs-body)",
                   color: "var(--ink)",
                 }}
               >
@@ -316,20 +313,18 @@ export function ShowModeOddsCard({
               </span>
               <div
                 aria-hidden="true"
-                style={{ background: "var(--rule)", height: 6, position: "relative" }}
+                style={{ background: "var(--rule)", height: 6, position: "relative", borderRadius: "var(--r-pill)" }}
               >
                 <div
                   style={{
                     background: "var(--ink)",
                     height: 6,
-                    width: `${pct}%`,
-                  }}
+                    width: `${pct}%`, borderRadius: "var(--r-pill)" }}
                 />
               </div>
               <span
                 style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
+                  fontSize: "var(--fs-meta)",
                   color: "var(--muted)",
                   fontFeatureSettings: '"tnum"',
                 }}
@@ -338,9 +333,8 @@ export function ShowModeOddsCard({
               </span>
               <span
                 style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
-                  color: "var(--faint)",
+                  fontSize: "var(--fs-meta)",
+                  color: "var(--muted)",
                   whiteSpace: "nowrap",
                 }}
               >
@@ -364,14 +358,14 @@ function PopularPicksList({
     <div
       data-testid="popular-picks-list"
       style={{
-        padding: "16px var(--page-pad-x)",
-        borderBottom: "1px solid var(--rule)",
+        padding: "16px 22px",
+        borderRadius: "var(--r-lg)",
+        background: "var(--surface)",
       }}
     >
       <div
         style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
+          fontSize: "var(--fs-meta)",
           color: "var(--accent-strong)",
           marginBottom: 8,
         }}
@@ -392,8 +386,7 @@ function PopularPicksList({
           >
             <span
               style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
+                fontSize: "var(--fs-body)",
                 color: "var(--ink)",
               }}
             >
@@ -401,8 +394,7 @@ function PopularPicksList({
             </span>
             <span
               style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
+                fontSize: "var(--fs-meta)",
                 color: "var(--muted)",
               }}
             >

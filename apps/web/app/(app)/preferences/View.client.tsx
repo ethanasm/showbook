@@ -1,20 +1,20 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import Link from "next/link";
+import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { toast } from "sonner";
-import { MapPin, Check, Plus, Search, X, LogOut, Music, ShieldCheck } from "lucide-react";
+import { Download, LogOut, Plus, ShieldCheck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useTheme } from "@/components/design-system/ThemeProvider";
 import { SegmentedControl } from "@/components/design-system/SegmentedControl";
-import { Toggle } from "@/components/design-system";
-import { SectionHead, SettingRow } from "@/components/PreferencesPrimitives";
+import { Button, Modal, Tag, Toggle } from "@/components/design-system";
+import { SettingRow, SettingsCard } from "@/components/PreferencesPrimitives";
 import { SpotifyImport } from "@/components/preferences/SpotifyImport";
 import { AddRegionForm } from "@/components/preferences/AddRegionForm";
 import { RegionChip } from "@/components/preferences/RegionChip";
 import { VenueFollowModal } from "@/components/preferences/VenueFollowModal";
+import { ArtistFollowModal } from "@/components/preferences/ArtistFollowModal";
 import { ConnectedApps } from "@/components/preferences/ConnectedApps";
 import { setlistSpoilersConverter, themeConverter } from "@/lib/enum-converters";
 import {
@@ -22,8 +22,7 @@ import {
   canAddEntity,
   entityLimitReachedHint,
 } from "@showbook/shared";
-
-// ── Data Source Row ────────────────────────────────────────
+import "@/components/preferences/settings.css";
 
 // Built-in integrations: enrichment data sources Showbook talks to through
 // shared, app-wide keys (or no key, for Wikidata / setlist.fm). They aren't
@@ -36,67 +35,6 @@ const DATA_SOURCES = [
   { name: "Playbill", desc: "Theatre cast on the night", connected: true },
 ] as const;
 
-function ArtistFollowModal({ onClose, onFollowed }: { onClose: () => void; onFollowed: () => void }) {
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const trimmed = query.trim();
-  const searchResults = trpc.discover.searchArtists.useQuery(
-    { keyword: trimmed },
-    { enabled: trimmed.length >= 2, retry: false },
-  );
-  const followMutation = trpc.performers.followAttraction.useMutation({
-    onSuccess: () => { setQuery(""); onFollowed(); },
-  });
-
-  useEffect(() => { inputRef.current?.focus(); }, []);
-
-  const results = searchResults.data ?? [];
-  const isPending = followMutation.isPending;
-  const sans = "var(--font-geist-sans)";
-
-  return (
-    <div onClick={onClose} style={{
-      position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 1000,
-      display: "flex", alignItems: "center", justifyContent: "center",
-    }}>
-      <div onClick={(e) => e.stopPropagation()} style={{
-        background: "var(--surface)", border: "1px solid var(--rule-strong)",
-        width: 420, maxHeight: "70vh", display: "flex", flexDirection: "column",
-      }}>
-        <div style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--rule)" }}>
-          <span style={{ fontFamily: sans, fontSize: 12.5, color: "var(--ink)", fontWeight: 500 }}>Follow an artist</span>
-          <button type="button" onClick={onClose} style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer" }}><X size={14} /></button>
-        </div>
-        <div style={{ padding: "12px 20px", display: "flex", alignItems: "center", gap: 8, borderBottom: "1px solid var(--rule)" }}>
-          <Search size={13} color="var(--muted)" />
-          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search artists..."
-            style={{ flex: 1, background: "none", border: "none", outline: "none", color: "var(--ink)", fontFamily: "var(--font-geist-sans)", fontSize: 14 }} />
-        </div>
-        <div style={{ overflow: "auto", maxHeight: 300 }}>
-          {trimmed.length < 2 && <div style={{ padding: "20px", color: "var(--faint)", fontFamily: sans, fontSize: 11.5, textAlign: "center" }}>Type at least 2 characters</div>}
-          {searchResults.isLoading && <div style={{ padding: "20px", color: "var(--muted)", fontFamily: sans, fontSize: 11.5, textAlign: "center" }}>Searching...</div>}
-          {followMutation.isError && (
-            <div style={{ padding: "10px 20px", color: "#E63946", fontFamily: sans, fontSize: 11.5 }}>Failed to follow artist</div>
-          )}
-          {results.map((a) => (
-            <button key={a.id} type="button" disabled={isPending}
-              onClick={() => followMutation.mutate({ tmAttractionId: a.id, name: a.name, imageUrl: a.imageUrl ?? undefined })}
-              style={{
-                display: "block", width: "100%", padding: "12px 20px", background: "none", border: "none", borderBottom: "1px solid var(--rule)",
-                textAlign: "left", cursor: isPending ? "wait" : "pointer", opacity: isPending ? 0.5 : 1,
-              }}>
-              <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 14, color: "var(--ink)", fontWeight: 500 }}>{a.name}</div>
-            </button>
-          ))}
-          {trimmed.length >= 2 && !searchResults.isLoading && results.length === 0 && (
-            <div style={{ padding: "20px", color: "var(--faint)", fontFamily: sans, fontSize: 11.5, textAlign: "center" }}>No artists found</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const VENUES_PER_PAGE = 10;
 const ARTISTS_PER_PAGE = 10;
 
@@ -108,6 +46,8 @@ export default function PreferencesView() {
   const [artistPage, setArtistPage] = useState(0);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteShowsModalOpen, setDeleteShowsModalOpen] = useState(false);
+  const [showFollowModal, setShowFollowModal] = useState(false);
+  const [showArtistFollowModal, setShowArtistFollowModal] = useState(false);
 
   const prefsQuery = trpc.preferences.get.useQuery(undefined, {
     staleTime: 60_000,
@@ -118,9 +58,7 @@ export default function PreferencesView() {
   const followedArtistsQuery = trpc.performers.followed.useQuery(undefined, {
     staleTime: 60_000,
   });
-  // Mirrors AppShell's gating — same tRPC procedure, same staleTime. Used
-  // to surface the admin link on mobile, where the desktop sidebar (which
-  // already exposes /admin) is hidden.
+  // Same procedure and staleTime as AppShell's avatar menu gate.
   const amIAdminQuery = trpc.admin.amIAdmin.useQuery(undefined, {
     staleTime: 5 * 60_000,
   });
@@ -151,28 +89,9 @@ export default function PreferencesView() {
       utils.performers.followed.invalidate();
     },
   });
-  const [showFollowModal, setShowFollowModal] = useState(false);
-  const [showArtistFollowModal, setShowArtistFollowModal] = useState(false);
 
   if (prefsQuery.isLoading || venuesQuery.isLoading) {
-    return (
-      <div style={styles.container}>
-        {/* skeleton header */}
-        <div style={{ padding: "16px var(--page-pad-x)", borderBottom: "1px solid var(--rule)", height: 52 }} />
-        {/* skeleton sections */}
-        <div style={{ padding: "28px var(--page-pad-x)", display: "grid", gap: 28, alignContent: "start" }}>
-          {Array.from({ length: 3 }).map((_, sectionIdx) => (
-            <div key={sectionIdx} style={{ display: "grid", gap: 10 }}>
-              <div style={{ height: 14, width: 140, background: "var(--rule)" }} />
-              <div style={{ display: "grid", gap: 1, background: "var(--rule)" }}>
-                <div style={{ height: 40, background: "var(--surface)" }} />
-                <div style={{ height: 40, background: "var(--surface)" }} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
+    return <PreferencesSkeleton />;
   }
 
   const prefs = prefsQuery.data?.preferences;
@@ -182,69 +101,70 @@ export default function PreferencesView() {
   const userEmail = session?.user?.email ?? "";
   const userName = session?.user?.name ?? "";
 
+  const regionsFull = !canAddEntity("regions", regions.length);
+  const venuesFull = !canAddEntity("venues", venues.length);
+  const artistsFull = !canAddEntity("artists", followedArtists.length);
+
+  // Clamp: unfollowing the last row of the last page would otherwise leave
+  // an empty page with no pager to get back.
+  const vPage = clampPage(venuePage, venues.length, VENUES_PER_PAGE);
+  const aPage = clampPage(artistPage, followedArtists.length, ARTISTS_PER_PAGE);
+  const pageVenues = venues.slice(vPage * VENUES_PER_PAGE, (vPage + 1) * VENUES_PER_PAGE);
+  const pageArtists = followedArtists.slice(
+    aPage * ARTISTS_PER_PAGE,
+    (aPage + 1) * ARTISTS_PER_PAGE,
+  );
+
   return (
-    <div style={styles.container}>
-      {/* Header */}
-      <div style={styles.header}>
-        <div style={styles.headerLabel}>Settings</div>
-        <h1 style={styles.pageTitle}>Preferences</h1>
-      </div>
+    <div className="set-page set-page--capped">
+      <header className="set-head">
+        <h1 className="set-title">Preferences</h1>
+        <p className="set-sub">
+          Account, appearance, regions and the things you follow.
+        </p>
+      </header>
 
-      <div style={styles.content}>
-        <div style={styles.contentInner}>
-
-          {/* ── Account ─────────────────────────────── */}
-          <SectionHead label="Account" sub="your login" />
-          <div style={styles.card}>
+      <div className="set-cols">
+        <div className="set-col">
+          {/* ── Account ── */}
+          <SettingsCard title="Account">
             {userName && (
               <SettingRow label="Name" description="from your Google account">
-                <span style={styles.emailDisplay}>{userName}</span>
+                <span className="set-row__value">{userName}</span>
               </SettingRow>
             )}
             <SettingRow label="Email" description="for digests and account recovery">
-              <span style={styles.emailDisplay}>{userEmail}</span>
+              <span className="set-row__value">{userEmail}</span>
             </SettingRow>
-            <SettingRow label="Sign out" description="end this session on this device" last>
-              <button
-                type="button"
+            <div className="set-actions">
+              <Button
+                variant="soft"
+                size="sm"
+                icon={<LogOut aria-hidden="true" />}
                 onClick={() => signOut({ callbackUrl: "/signin" })}
-                style={styles.signOutButton}
                 aria-label="Sign out"
               >
-                <LogOut size={12} />
-                <span>Sign out</span>
-              </button>
-            </SettingRow>
-          </div>
-
-          {/* ── Admin (mobile-only — desktop has the sidebar entry) ───── */}
-          {isAdmin && (
-            <div className="preferences-mobile-only">
-              <SectionHead label="Admin" sub="operator tools" />
-              <div style={styles.card}>
-                <SettingRow
-                  label="Admin dashboard"
-                  description="ingest jobs, backfills, scrapers"
-                  last
+                Sign out
+              </Button>
+              {isAdmin && (
+                <Button
+                  variant="soft"
+                  size="sm"
+                  href="/admin"
+                  icon={<ShieldCheck aria-hidden="true" />}
+                  aria-label="Open admin dashboard"
                 >
-                  <Link
-                    href="/admin"
-                    style={styles.signOutButton}
-                    aria-label="Open admin dashboard"
-                  >
-                    <ShieldCheck size={12} />
-                    <span>Open admin</span>
-                  </Link>
-                </SettingRow>
-              </div>
+                  Open admin
+                </Button>
+              )}
             </div>
-          )}
+          </SettingsCard>
 
-          {/* ── Appearance ───────────────────────────── */}
-          <SectionHead label="Appearance" sub="theme and display" />
-          <div style={styles.card}>
+          {/* ── Appearance ── */}
+          <SettingsCard title="Appearance">
             <SettingRow label="Theme" description="applies to all pages">
               <SegmentedControl
+                ariaLabel="Theme"
                 options={themeConverter.options}
                 selected={themeConverter.toDisplay(currentTheme)}
                 onChange={(value) => {
@@ -254,18 +174,14 @@ export default function PreferencesView() {
                 }}
               />
             </SettingRow>
-
-            <SettingRow
-              label="Compact mode"
-              description="denser rows in list views"
-            >
+            <SettingRow label="Compact mode" description="denser rows in list views">
               <Toggle
+                ariaLabel="Compact mode"
                 checked={prefs?.compactMode ?? false}
                 onChange={(value) => updatePrefs.mutate({ compactMode: value })}
                 disabled={updatePrefs.isPending}
               />
             </SettingRow>
-
             {/* Phase 11 §15o — spoiler-blur preference. 'Style default'
                 respects the per-prediction blur (stable + theatrical
                 default ON; rotating + improvised default OFF).
@@ -274,9 +190,9 @@ export default function PreferencesView() {
             <SettingRow
               label="Setlist spoilers"
               description="blur predicted song titles until you reveal"
-              last
             >
               <SegmentedControl
+                ariaLabel="Setlist spoilers"
                 options={setlistSpoilersConverter.options}
                 selected={setlistSpoilersConverter.toDisplay(
                   prefs?.setlistSpoilers ?? "style_default",
@@ -288,481 +204,278 @@ export default function PreferencesView() {
                 }
               />
             </SettingRow>
-          </div>
+          </SettingsCard>
 
-          {/* ── Notifications ────────────────────────── */}
-          <SectionHead label="Notifications" sub="how and when we reach you" />
-          <div style={styles.card}>
+          {/* ── Notifications ── */}
+          <SettingsCard title="Notifications">
             <SettingRow
               label="Email notifications"
               description="daily digest of your shows and announcements from your followed regions, at 8 AM ET"
             >
               <Toggle
+                ariaLabel="Email notifications"
                 checked={prefs?.emailNotifications ?? false}
-                onChange={(value) =>
-                  updatePrefs.mutate({ emailNotifications: value })
-                }
+                onChange={(value) => updatePrefs.mutate({ emailNotifications: value })}
                 disabled={updatePrefs.isPending}
               />
             </SettingRow>
-
-            <SettingRow
-              label="Push notifications"
-              description="mobile app alerts"
-              last
-            >
+            <SettingRow label="Push notifications" description="mobile app alerts">
               <Toggle
+                ariaLabel="Push notifications"
                 checked={prefs?.pushNotifications ?? false}
-                onChange={(value) =>
-                  updatePrefs.mutate({ pushNotifications: value })
-                }
+                onChange={(value) => updatePrefs.mutate({ pushNotifications: value })}
                 disabled={updatePrefs.isPending}
               />
             </SettingRow>
-          </div>
+          </SettingsCard>
 
-          {/* ── Regions ──────────────────────────────── */}
-          <div id="regions" style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 18 }}>
-            <div>
-              <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--ink)", fontWeight: 500 }}>
-                Regions
-              </div>
-              <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--faint)", marginTop: 3 }}>
-                where to look for nearby shows · powers your daily digest
-              </div>
-            </div>
-            <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: !canAddEntity("regions", regions.length) ? "#E63946" : "var(--muted)", marginLeft: "auto" }}>
-              {regions.length} / {entityLimit("regions")} regions
-            </div>
-          </div>
-          <div style={{ ...styles.card, padding: "16px 20px", marginBottom: 36 }}>
+          {/* ── Regions ── */}
+          <SettingsCard
+            id="regions"
+            title="Regions"
+            sub="where to look for nearby shows · powers your daily digest"
+            aside={
+              <span className={`set-note${regionsFull ? " set-foot__over" : ""}`}>
+                {regions.length} / {entityLimit("regions")} regions
+              </span>
+            }
+          >
             {regions.length > 0 ? (
-              <>
-                <div style={styles.regionGrid}>
-                  {regions.map((region) => (
-                    <RegionChip
-                      key={region.id}
-                      name={region.cityName}
-                      radius={region.radiusMiles}
-                      active={region.active}
-                      onToggle={() =>
-                        toggleRegion.mutate({ regionId: region.id })
-                      }
-                      onRemove={() =>
-                        removeRegion.mutate({ regionId: region.id })
-                      }
-                      disabled={
-                        toggleRegion.isPending || removeRegion.isPending
-                      }
-                    />
-                  ))}
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    marginTop: 12,
-                  }}
-                >
-                  {canAddEntity("regions", regions.length) ? (
-                    <AddRegionForm onAdd={() => prefsQuery.refetch()} />
-                  ) : (
-                    <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--faint)", marginTop: 12 }}>
-                      {entityLimitReachedHint("regions")}
-                    </div>
-                  )}
-                  <div
-                    style={{
-                      fontFamily: "var(--font-geist-sans)",
-                      fontSize: 11.5,
-                      color: "var(--faint)",
-                    }}
-                  >
-                    active regions appear in Discover
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <p style={styles.emptyText}>No regions configured</p>
-                <AddRegionForm onAdd={() => prefsQuery.refetch()} />
-              </>
-            )}
-          </div>
-
-          {/* ── Followed Venues ──────────────────────── */}
-          <SectionHead
-            label="Followed venues"
-            sub="announcements from these venues appear in Discover"
-          />
-          <div style={styles.card}>
-            {venues.length > 0 ? (
-              <>
-                {venues
-                  .slice(venuePage * VENUES_PER_PAGE, (venuePage + 1) * VENUES_PER_PAGE)
-                  .map(
-                    (
-                      venue: { id: string; name: string; city?: string },
-                      i: number,
-                      pageVenues: { id: string; name: string; city?: string }[]
-                    ) => (
-                      <div
-                        key={venue.id}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: "12px 0",
-                          borderBottom:
-                            i < pageVenues.length - 1
-                              ? "1px solid var(--rule)"
-                              : "none",
-                        }}
-                      >
-                        <MapPin size={14} color="var(--faint)" />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div
-                            style={{
-                              fontFamily: "var(--font-geist-sans)",
-                              fontSize: 13.5,
-                              fontWeight: 500,
-                              color: "var(--ink)",
-                              letterSpacing: -0.15,
-                            }}
-                          >
-                            {venue.name}
-                          </div>
-                          {venue.city && (
-                            <div
-                              style={{
-                                fontFamily: "var(--font-geist-sans)",
-                                fontSize: 11.5,
-                                color: "var(--faint)",
-                                marginTop: 2,
-                              }}
-                            >
-                              {venue.city}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            unfollowVenue.mutate({ venueId: venue.id })
-                          }
-                          disabled={unfollowVenue.isPending}
-                          style={styles.unfollowButton}
-                        >
-                          {unfollowVenue.isPending ? "..." : "Unfollow"}
-                        </button>
-                      </div>
-                    )
-                  )}
-                {venues.length > VENUES_PER_PAGE && (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid var(--rule)", marginTop: 4 }}>
-                    <button
-                      type="button"
-                      onClick={() => setVenuePage((p) => Math.max(0, p - 1))}
-                      disabled={venuePage === 0}
-                      style={{ ...styles.unfollowButton, opacity: venuePage === 0 ? 0.3 : 1 }}
-                    >
-                      &larr; Prev
-                    </button>
-                    <span style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--faint)" }}>
-                      {venuePage * VENUES_PER_PAGE + 1}–{Math.min((venuePage + 1) * VENUES_PER_PAGE, venues.length)} of {venues.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setVenuePage((p) => p + 1)}
-                      disabled={(venuePage + 1) * VENUES_PER_PAGE >= venues.length}
-                      style={{ ...styles.unfollowButton, opacity: (venuePage + 1) * VENUES_PER_PAGE >= venues.length ? 0.3 : 1 }}
-                    >
-                      Next &rarr;
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p style={styles.emptyText}>
-                You&apos;re not following any venues yet
-              </p>
-            )}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              {canAddEntity("venues", venues.length) ? (
-                <div
-                  onClick={() => setShowFollowModal(true)}
-                  style={{
-                    padding: "12px 0",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontFamily: "var(--font-geist-sans)",
-                    fontSize: 11.5,
-                    color: "var(--accent-strong)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <Plus size={11} color="var(--accent-strong)" /> Follow a venue
-                </div>
-              ) : (
-                <div style={{ padding: "12px 0", fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--faint)" }}>
-                  {entityLimitReachedHint("venues")}
-                </div>
-              )}
-              <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: !canAddEntity("venues", venues.length) ? "#E63946" : "var(--faint)" }}>
-                {venues.length} / {entityLimit("venues")} venues
+              <div className="set-regions">
+                {regions.map((region) => (
+                  <RegionChip
+                    key={region.id}
+                    name={region.cityName}
+                    radius={region.radiusMiles}
+                    active={region.active}
+                    onToggle={() => toggleRegion.mutate({ regionId: region.id })}
+                    onRemove={() => removeRegion.mutate({ regionId: region.id })}
+                    disabled={toggleRegion.isPending || removeRegion.isPending}
+                  />
+                ))}
               </div>
-            </div>
-          </div>
-
-          {showFollowModal && (
-            <VenueFollowModal
-              onClose={() => setShowFollowModal(false)}
-              onFollowed={() => {
-                venuesQuery.refetch();
-                utils.discover.followedFeed.invalidate();
-                utils.discover.nearbyFeed.invalidate();
-                setShowFollowModal(false);
-              }}
-            />
-          )}
-
-          {/* ── Spotify import ───────────────────────── */}
-          <SectionHead
-            label="Followed artists"
-            sub="import from Spotify or follow individual artists"
-          />
-          <SpotifyImport />
-          <div style={styles.card}>
-            {followedArtists.length > 0 ? (
-              <>
-                {followedArtists
-                  .slice(artistPage * ARTISTS_PER_PAGE, (artistPage + 1) * ARTISTS_PER_PAGE)
-                  .map((artist, i, pageArtists) => (
-                    <div
-                      key={artist.id}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        padding: "12px 0",
-                        borderBottom:
-                          i < pageArtists.length - 1
-                            ? "1px solid var(--rule)"
-                            : "none",
-                      }}
-                    >
-                      <Music size={14} color="var(--faint)" />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontFamily: "var(--font-geist-sans)",
-                            fontSize: 13.5,
-                            fontWeight: 500,
-                            color: "var(--ink)",
-                            letterSpacing: -0.15,
-                          }}
-                        >
-                          {artist.name}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          unfollowArtist.mutate({ performerId: artist.id })
-                        }
-                        disabled={unfollowArtist.isPending}
-                        style={styles.unfollowButton}
-                      >
-                        {unfollowArtist.isPending ? "..." : "Unfollow"}
-                      </button>
-                    </div>
-                  ))}
-                {followedArtists.length > ARTISTS_PER_PAGE && (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid var(--rule)", marginTop: 4 }}>
-                    <button
-                      type="button"
-                      onClick={() => setArtistPage((p) => Math.max(0, p - 1))}
-                      disabled={artistPage === 0}
-                      style={{ ...styles.unfollowButton, opacity: artistPage === 0 ? 0.3 : 1 }}
-                    >
-                      &larr; Prev
-                    </button>
-                    <span style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--faint)" }}>
-                      {artistPage * ARTISTS_PER_PAGE + 1}–{Math.min((artistPage + 1) * ARTISTS_PER_PAGE, followedArtists.length)} of {followedArtists.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setArtistPage((p) => p + 1)}
-                      disabled={(artistPage + 1) * ARTISTS_PER_PAGE >= followedArtists.length}
-                      style={{ ...styles.unfollowButton, opacity: (artistPage + 1) * ARTISTS_PER_PAGE >= followedArtists.length ? 0.3 : 1 }}
-                    >
-                      Next &rarr;
-                    </button>
-                  </div>
-                )}
-              </>
             ) : (
-              <p style={styles.emptyText}>
-                You&apos;re not following any artists yet
-              </p>
+              <p className="set-empty">No regions configured</p>
             )}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              {canAddEntity("artists", followedArtists.length) ? (
-                <div
-                  onClick={() => setShowArtistFollowModal(true)}
-                  style={{
-                    padding: "12px 0",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontFamily: "var(--font-geist-sans)",
-                    fontSize: 11.5,
-                    color: "var(--accent-strong)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <Plus size={11} color="var(--accent-strong)" /> Follow an artist
-                </div>
-              ) : (
-                <div style={{ padding: "12px 0", fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: "var(--faint)" }}>
-                  {entityLimitReachedHint("artists")}
-                </div>
-              )}
-              <div style={{ fontFamily: "var(--font-geist-sans)", fontSize: 11.5, color: !canAddEntity("artists", followedArtists.length) ? "#E63946" : "var(--faint)" }}>
-                {followedArtists.length} / {entityLimit("artists")} artists
-              </div>
-            </div>
-          </div>
+            {regionsFull ? (
+              <p className="set-note">{entityLimitReachedHint("regions")}</p>
+            ) : (
+              <AddRegionForm onAdd={() => prefsQuery.refetch()} />
+            )}
+            {regions.length > 0 && (
+              <p className="set-note">active regions appear in Discover</p>
+            )}
+          </SettingsCard>
 
-          {showArtistFollowModal && (
-            <ArtistFollowModal
-              onClose={() => setShowArtistFollowModal(false)}
-              onFollowed={() => {
-                followedArtistsQuery.refetch();
-                utils.discover.followedArtistsFeed.invalidate();
-                utils.performers.followed.invalidate();
-                setShowArtistFollowModal(false);
-              }}
-            />
-          )}
-
-          {/* ── Built-in integrations ─────────────────── */}
-          <SectionHead
-            label="Built-in integrations"
-            sub="shared, app-wide data sources — not tied to your account"
-          />
-          <div style={styles.card}>
-            {DATA_SOURCES.map((source, i) => (
-              <SettingRow
-                key={source.name}
-                label={source.name}
-                description={source.desc}
-                last={i === DATA_SOURCES.length - 1}
-              >
-                {source.connected ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <Check size={12} color="var(--accent-strong)" />
-                    <span
-                      style={{
-                        fontFamily: "var(--font-geist-sans)",
-                        fontSize: 11.5,
-                        color: "var(--accent-strong)",
-                        fontWeight: 500,
-                      }}
-                    >
-                      Connected
-                    </span>
-                  </div>
-                ) : (
-                  <span
-                    style={{
-                      fontFamily: "var(--font-geist-sans)",
-                      fontSize: 11.5,
-                      color: "var(--faint)",
-                    }}
-                  >
-                    Disconnected
-                  </span>
-                )}
-              </SettingRow>
-            ))}
-          </div>
-
-          {/* ── Connected apps (MCP clients) ─────────────────────────── */}
-          <SectionHead
-            label="Connected apps"
-            sub="AI assistants you've let read and add to your Showbook"
-          />
-          <ConnectedApps cardStyle={styles.card} />
-
-          {/* ── Your data (export) ──────────────────────────────────── */}
-          <SectionHead label="Your data" sub="portable, in your hands" />
-          <div style={styles.card}>
+          {/* ── Your data ── */}
+          <SettingsCard title="Your data" sub="portable, in your hands">
             <SettingRow
               label="Download your data"
               description="JSON export of every show, follow, region, preference, and media tag"
-              last
             >
-              {/* Anchor + `download` attribute so the browser uses its
-                  native save flow against the REST endpoint's
-                  Content-Disposition. Open in same tab — the response
-                  triggers a download, not a navigation. */}
+              {/* A plain anchor with `download` so the browser saves the
+                  REST endpoint's Content-Disposition response in place. */}
               <a
                 href="/api/account/export"
                 download
-                style={styles.signOutButton}
+                className="dbk-btn dbk-btn--soft dbk-btn--sm"
                 aria-label="Download a JSON export of your account data"
               >
-                <span>Download…</span>
+                <Download aria-hidden="true" />
+                Download…
               </a>
             </SettingRow>
-          </div>
+          </SettingsCard>
+        </div>
 
-          {/* ── Danger zone (account deletion) ───────────────────────── */}
-          <SectionHead
-            label="Danger zone"
-            sub="permanent, irreversible actions"
-          />
-          <div style={styles.card}>
+        <div className="set-col">
+          {/* ── Followed artists, with Spotify import ── */}
+          <SettingsCard
+            title="Followed artists"
+            sub="import from Spotify or follow individual artists"
+          >
+            <SpotifyImport />
+            {followedArtists.length > 0 ? (
+              <ul className="set-list">
+                {pageArtists.map((artist) => (
+                  <li key={artist.id} className="set-item">
+                    <span className="set-item__text">
+                      <span className="set-item__name">{artist.name}</span>
+                    </span>
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      onClick={() => unfollowArtist.mutate({ performerId: artist.id })}
+                      disabled={unfollowArtist.isPending}
+                      aria-label={`Unfollow ${artist.name}`}
+                    >
+                      {unfollowArtist.isPending ? "..." : "Unfollow"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="set-empty">You&apos;re not following any artists yet</p>
+            )}
+            <Pager
+              page={aPage}
+              perPage={ARTISTS_PER_PAGE}
+              total={followedArtists.length}
+              onPage={(f) => setArtistPage(f(aPage))}
+              noun="artists"
+            />
+            <div className="set-foot">
+              {artistsFull ? (
+                <span>{entityLimitReachedHint("artists")}</span>
+              ) : (
+                <Button
+                  variant="soft"
+                  size="sm"
+                  icon={<Plus aria-hidden="true" />}
+                  onClick={() => setShowArtistFollowModal(true)}
+                >
+                  Follow an artist
+                </Button>
+              )}
+              <span className={artistsFull ? "set-foot__over" : undefined}>
+                {followedArtists.length} / {entityLimit("artists")} artists
+              </span>
+            </div>
+          </SettingsCard>
+
+          {/* ── Followed venues ── */}
+          <SettingsCard
+            title="Followed venues"
+            sub="announcements from these venues appear in Discover"
+          >
+            {venues.length > 0 ? (
+              <ul className="set-list">
+                {pageVenues.map((venue: { id: string; name: string; city?: string }) => (
+                  <li key={venue.id} className="set-item">
+                    <span className="set-item__text">
+                      <span className="set-item__name">{venue.name}</span>
+                      {venue.city && <span className="set-item__meta">{venue.city}</span>}
+                    </span>
+                    <Button
+                      variant="soft"
+                      size="sm"
+                      onClick={() => unfollowVenue.mutate({ venueId: venue.id })}
+                      disabled={unfollowVenue.isPending}
+                      aria-label={`Unfollow ${venue.name}`}
+                    >
+                      {unfollowVenue.isPending ? "..." : "Unfollow"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="set-empty">You&apos;re not following any venues yet</p>
+            )}
+            <Pager
+              page={vPage}
+              perPage={VENUES_PER_PAGE}
+              total={venues.length}
+              onPage={(f) => setVenuePage(f(vPage))}
+              noun="venues"
+            />
+            <div className="set-foot">
+              {venuesFull ? (
+                <span>{entityLimitReachedHint("venues")}</span>
+              ) : (
+                <Button
+                  variant="soft"
+                  size="sm"
+                  icon={<Plus aria-hidden="true" />}
+                  onClick={() => setShowFollowModal(true)}
+                >
+                  Follow a venue
+                </Button>
+              )}
+              <span className={venuesFull ? "set-foot__over" : undefined}>
+                {venues.length} / {entityLimit("venues")} venues
+              </span>
+            </div>
+          </SettingsCard>
+
+          {/* ── Built-in integrations ── */}
+          <SettingsCard
+            title="Built-in integrations"
+            sub="shared, app-wide data sources — not tied to your account"
+          >
+            {DATA_SOURCES.map((source) => (
+              <SettingRow key={source.name} label={source.name} description={source.desc}>
+                {source.connected ? (
+                  <Tag tone="positive">Connected</Tag>
+                ) : (
+                  <Tag tone="neutral">Disconnected</Tag>
+                )}
+              </SettingRow>
+            ))}
+          </SettingsCard>
+
+          {/* ── Connected apps (MCP clients) ── */}
+          <SettingsCard
+            title="Connected apps"
+            sub="AI assistants you've let read and add to your Showbook"
+          >
+            <ConnectedApps />
+          </SettingsCard>
+
+          {/* ── Danger zone ── */}
+          <SettingsCard title="Danger zone" sub="permanent, irreversible actions" danger>
             <SettingRow
               label="Delete all shows"
               description="erase your show history, keep your account and follows"
             >
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={() => setDeleteShowsModalOpen(true)}
-                style={styles.deleteButton}
                 aria-label="Delete all shows"
                 data-testid="delete-all-shows"
               >
-                <span>Delete all shows…</span>
-              </button>
+                Delete all shows…
+              </Button>
             </SettingRow>
             <SettingRow
               label="Delete account"
               description="erase all shows, follows, integrations, media metadata"
-              last
             >
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={() => setDeleteModalOpen(true)}
-                style={styles.deleteButton}
                 aria-label="Delete account"
               >
-                <span>Delete account…</span>
-              </button>
+                Delete account…
+              </Button>
             </SettingRow>
-          </div>
+          </SettingsCard>
         </div>
       </div>
+
+      {showFollowModal && (
+        <VenueFollowModal
+          onClose={() => setShowFollowModal(false)}
+          onFollowed={() => {
+            venuesQuery.refetch();
+            utils.discover.followedFeed.invalidate();
+            utils.discover.nearbyFeed.invalidate();
+            setShowFollowModal(false);
+          }}
+        />
+      )}
+      {showArtistFollowModal && (
+        <ArtistFollowModal
+          onClose={() => setShowArtistFollowModal(false)}
+          onFollowed={() => {
+            followedArtistsQuery.refetch();
+            utils.discover.followedArtistsFeed.invalidate();
+            utils.performers.followed.invalidate();
+            setShowArtistFollowModal(false);
+          }}
+        />
+      )}
       {deleteShowsModalOpen ? (
         <DeleteAllShowsModal onClose={() => setDeleteShowsModalOpen(false)} />
       ) : null}
@@ -772,6 +485,74 @@ export default function PreferencesView() {
           onClose={() => setDeleteModalOpen(false)}
         />
       ) : null}
+    </div>
+  );
+}
+
+function clampPage(page: number, total: number, perPage: number): number {
+  return Math.min(page, Math.max(0, Math.ceil(total / perPage) - 1));
+}
+
+/** Prev / range / Next under a followed list, once it outgrows a page. */
+function Pager({
+  page,
+  perPage,
+  total,
+  onPage,
+  noun,
+}: {
+  page: number;
+  perPage: number;
+  total: number;
+  onPage: (updater: (p: number) => number) => void;
+  noun: string;
+}) {
+  if (total <= perPage) return null;
+  const last = (page + 1) * perPage >= total;
+  return (
+    <nav className="set-pager" aria-label={`Followed ${noun} pages`}>
+      <Button
+        variant="soft"
+        size="sm"
+        onClick={() => onPage((p) => Math.max(0, p - 1))}
+        disabled={page === 0}
+      >
+        &larr; Prev
+      </Button>
+      <span>
+        {page * perPage + 1}–{Math.min((page + 1) * perPage, total)} of {total}
+      </span>
+      <Button
+        variant="soft"
+        size="sm"
+        onClick={() => onPage((p) => p + 1)}
+        disabled={last}
+      >
+        Next &rarr;
+      </Button>
+    </nav>
+  );
+}
+
+function PreferencesSkeleton() {
+  return (
+    <div className="set-page set-page--capped" aria-busy="true">
+      <header className="set-head">
+        <h1 className="set-title">Preferences</h1>
+      </header>
+      <div className="set-cols">
+        {[0, 1].map((col) => (
+          <div key={col} className="set-col">
+            {[0, 1, 2].map((card) => (
+              <div key={card} className="dbk-card set-card set-skel-card" aria-hidden="true">
+                <span className="set-skel__block" style={{ width: 140, height: 16 }} />
+                <span className="set-skel__block" style={{ width: "100%", height: 44 }} />
+                <span className="set-skel__block" style={{ width: "100%", height: 44 }} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -812,72 +593,27 @@ function TypedDeleteModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={`${id}-title`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
-      }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 100,
-        display: "grid",
-        placeItems: "center",
-        background: "rgba(0, 0, 0, 0.6)",
-        padding: 16,
+    <Modal
+      title={title}
+      onClose={() => {
+        if (!submitting) onClose();
       }}
     >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 440,
-          background: "var(--surface)",
-          border: "1px solid var(--rule-strong)",
-          borderRadius: 12,
-          padding: 24,
-          display: "grid",
-          gap: 16,
+      <form
+        className="set-modal"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleDelete();
         }}
       >
-        <div style={{ display: "grid", gap: 6 }}>
-          <h2
-            id={`${id}-title`}
-            style={{
-              margin: 0,
-              fontFamily: "var(--font-display)",
-              fontSize: 20,
-              fontWeight: 600,
-              color: "var(--ink)",
-            }}
-          >
-            {title}
-          </h2>
-          <p
-            style={{
-              margin: 0,
-              fontSize: 13,
-              lineHeight: 1.5,
-              color: "var(--muted)",
-            }}
-          >
-            {body}
-          </p>
-        </div>
-        <div style={{ display: "grid", gap: 6 }}>
-          <label
-            htmlFor={`${id}-confirm`}
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: 11.5,
-              color: "var(--faint)",
-            }}
-          >
-            Type <strong style={{ color: "var(--ink)" }}>DELETE</strong> to confirm
+        <p className="set-note">{body}</p>
+        <div className="dbk-fld">
+          <label htmlFor={`${id}-confirm`}>
+            Type <strong>DELETE</strong> to confirm
           </label>
           <input
             id={`${id}-confirm`}
+            className="dbk-in"
             type="text"
             autoComplete="off"
             autoCorrect="off"
@@ -885,52 +621,20 @@ function TypedDeleteModal({
             spellCheck={false}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            style={{
-              width: "100%",
-              padding: "10px 12px",
-              borderRadius: 6,
-              border: "1px solid var(--rule-strong)",
-              background: "var(--bg)",
-              color: "var(--ink)",
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: 14,
-            }}
           />
         </div>
-        <div
-          style={{
-            display: "flex",
-            gap: 10,
-            justifyContent: "flex-end",
-            marginTop: 4,
-          }}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            style={styles.signOutButton}
-          >
+        <div className="set-modal__actions">
+          <Button variant="soft" onClick={onClose} disabled={submitting}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={!canDelete}
-            style={{
-              ...styles.deleteButton,
-              opacity: canDelete ? 1 : 0.45,
-              cursor: canDelete ? "pointer" : "not-allowed",
-            }}
-          >
+          </Button>
+          <Button type="submit" variant="danger" disabled={!canDelete}>
             {submitting ? "Deleting…" : "Delete forever"}
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }
-
 
 /** Account deletion: server requires `z.literal('DELETE')`. */
 function DeleteAccountModal({
@@ -949,7 +653,7 @@ function DeleteAccountModal({
       body={
         <>
           This permanently erases every show, setlist, follow, media
-          tag, and integration tied to {userEmail ? <strong style={{ color: "var(--ink)" }}>{userEmail}</strong> : "this account"}. It cannot be undone.
+          tag, and integration tied to {userEmail ? <strong>{userEmail}</strong> : "this account"}. It cannot be undone.
         </>
       }
       onClose={onClose}
@@ -989,114 +693,3 @@ function DeleteAllShowsModal({ onClose }: { onClose: () => void }) {
     />
   );
 }
-
-
-// ── Styles ─────────────────────────────────────────────────
-
-const styles: Record<string, React.CSSProperties> = {
-  container: {
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
-    minWidth: 0,
-  },
-  header: {
-    padding: "16px var(--page-pad-x)",
-    borderBottom: "1px solid var(--rule)",
-  },
-  headerLabel: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  },
-  pageTitle: {
-    fontFamily: "var(--font-display)",
-    fontWeight: 600,
-    fontSize: 26,
-    color: "var(--ink)",
-    letterSpacing: "-0.01em",
-    lineHeight: 1.1,
-    marginTop: 4,
-  },
-  content: {
-    flex: 1,
-    overflow: "auto",
-    padding: "28px var(--page-pad-x) 60px",
-  },
-  contentInner: {
-    maxWidth: 720,
-  },
-  card: {
-    background: "var(--surface)",
-    padding: "4px 20px 4px",
-    marginBottom: 36,
-  },
-  loading: {
-    color: "var(--muted)",
-    fontFamily: "var(--font-geist-sans)",
-    textAlign: "center",
-    padding: "48px 0",
-  },
-  emptyText: {
-    color: "var(--faint)",
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: "0.85rem",
-    padding: "8px 0",
-  },
-  emailDisplay: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 12.5,
-    color: "var(--muted)",
-  },
-  regionGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr 1fr",
-    gap: 10,
-  },
-  unfollowButton: {
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    fontWeight: 500,
-    color: "var(--muted)",
-    background: "transparent",
-    border: "1px solid var(--rule-strong)",
-    borderRadius: 0,
-    padding: "5px 10px",
-    cursor: "pointer",
-    transition: "all 0.15s ease",
-    flexShrink: 0,
-  },
-  signOutButton: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    fontWeight: 500,
-    color: "var(--ink)",
-    background: "transparent",
-    border: "1px solid var(--rule-strong)",
-    borderRadius: 0,
-    padding: "6px 12px",
-    cursor: "pointer",
-    flexShrink: 0,
-  },
-  // Destructive variant: red outline + ink-on-danger fill on the
-  // submit, matching the existing danger-zone visual treatment in the
-  // theatre kind-color (var(--kind-theatre) is a saturated red).
-  deleteButton: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    fontFamily: "var(--font-geist-sans)",
-    fontSize: 11.5,
-    fontWeight: 600,
-    color: "var(--kind-theatre)",
-    background: "transparent",
-    border: "1px solid var(--kind-theatre)",
-    borderRadius: 0,
-    padding: "6px 12px",
-    cursor: "pointer",
-    flexShrink: 0,
-  },
-};

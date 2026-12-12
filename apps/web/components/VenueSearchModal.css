@@ -1,0 +1,79 @@
+/* Follow-a-venue dialog (W15). The dialog itself is the Modal primitive. */
+.vsm-search {
+  flex: none;
+}
+.vsm-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 120px;
+}
+.vsm-hint {
+  margin: 0;
+  padding: 12px 4px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.vsm-hint--group {
+  padding-top: 16px;
+  font-weight: 600;
+}
+.vsm-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vsm-result:hover:not(:disabled),
+.vsm-result:focus-visible {
+  background: var(--surface2);
+}
+.vsm-result:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.vsm-result:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.vsm-result__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vsm-result__name {
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.vsm-result__meta {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.vsm-result__action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.vsm-result:hover:not(:disabled) .vsm-result__action {
+  background: var(--ink);
+  color: var(--bg);
+}

@@ -1,317 +1,1023 @@
-/* ── Discover Page ─────────────────────────────────────── */
+/* ── Discover (Datebook) ──────────────────────────────────────
+   Width classes: compact <600, medium 600-899, expanded 900-1199,
+   wide 1200+. Page padding and caps follow the viewport; the row layout
+   follows the list's own width (container queries), so it also adapts
+   when the Following panel takes a column beside it. Tokens only. */
 
 .discover-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-  /* Feed table columns, shared by the header row and every data row:
-     date, kind, headliner, venue, why, on sale, status, actions. The two
-     text tracks shrink with ellipsis (0 minimum) and cap so wide viewports
-     spread spare width into the gaps (`justify-content: space-between`)
-     instead of one giant blank run. Fixed tracks are sized for their
-     content: "Aug 1 – Oct 29", "FESTIVAL", "Artist you follow +1",
-     "Sep 12, 2026", "Announced", and Watch + Calendar + the Tix icon. */
-  --discover-columns: 88px 84px minmax(0, 300px) minmax(0, 210px) 124px 92px 80px 190px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 20px 16px 40px;
 }
 
-/* ── Header ──────────────────────────────────────────── */
+@media (min-width: 600px) {
+  .discover-page {
+    /* medium: the list is capped at 720 */
+    max-width: 768px;
+    padding: 28px 24px 56px;
+  }
+}
+
+@media (min-width: 900px) {
+  .discover-page {
+    max-width: var(--content-max);
+  }
+}
+
+@media (min-width: 1200px) {
+  .discover-page {
+    padding: 36px 32px 56px;
+  }
+  /* wide: the Following panel sits beside the list, so the page grows by
+     the panel's column instead of squeezing the list. */
+  .discover-page--with-panel {
+    max-width: calc(var(--content-max) + 384px);
+  }
+}
+
+.discover-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.discover-page--with-panel .discover-layout {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+
+.discover-main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+/* ── Header ── */
 
 .discover-header {
-  padding: 16px var(--page-pad-x);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--rule);
+  gap: 16px;
+}
+
+.discover-header__text {
+  min-width: 0;
+}
+
+.discover-header__title {
+  margin: 0;
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.discover-header__subtitle {
+  margin: 4px 0 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
 }
 
 .discover-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.discover-header__icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.discover-header__chip:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+
+.discover-header__chip:disabled:hover {
+  background: var(--surface2);
+}
+
+.discover-header__chip:focus-visible,
+.discover-filter:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Ingest progress / refresh error / day-jump notes. */
+.discover-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -10px 0 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+
+@keyframes discover-ingest-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* Reusable pulsing dot — status line, refresh button, panel items. */
+.discover-ingest-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: discover-ingest-pulse 1.2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.discover-ingest-dot--inline {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discover-ingest-dot {
+    animation: none;
+  }
+}
+
+/* ── Day strip ── */
+
+.discover-days {
+  display: flex;
+  gap: 8px;
+}
+
+.discover-day {
+  position: relative;
+  flex: 1 1 84px;
+  min-width: 44px;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.discover-day:hover {
+  background: var(--surface3);
+}
+
+.discover-day__num {
+  font-size: var(--fs-section);
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.discover-day[aria-pressed="true"],
+.discover-day[aria-pressed="true"]:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.discover-day[aria-pressed="true"] .discover-day__num {
+  color: var(--accent-text);
+}
+
+.discover-day:focus-visible,
+.discover-day__pick-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.discover-day--pick {
+  flex: 0 0 132px;
+  padding: 0;
+}
+
+.discover-day__pick-btn {
+  width: 100%;
+  height: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.discover-day__pick-btn:hover {
+  background: var(--surface3);
+  color: var(--ink);
+}
+
+.discover-day__pick-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* The native date input the picker button opens: anchored to the button,
+   invisible, and out of the tab order (the button is the control). */
+.discover-day__picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
+/* No showPicker: the input itself stands in for the button. */
+.discover-day__picker--typing {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  min-height: 64px;
+  padding: 0 12px;
+  border-radius: inherit;
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+}
+
+/* ── Filters, search, sort ── */
+
+.discover-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Under 900 the filters and search pin to the top of the page scroller so
+   they stay in reach mid-scroll, bleeding to the page edges so rows don't
+   show beside them. Under 500 tall nothing sticks (plan 3.1). */
+@media (max-width: 899px) {
+  .discover-controls {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: -8px -16px;
+    padding: 8px 16px;
+    background: var(--bg);
+  }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .discover-controls {
+    margin-inline: -24px;
+    padding-inline: 24px;
+  }
+}
+@media (max-width: 899px) and (max-height: 499px) {
+  .discover-controls {
+    position: static;
+  }
+}
+
+.discover-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.discover-controls__row {
+  display: flex;
+  flex: 1 1 360px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.discover-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--muted);
+}
+
+.discover-search:focus-within {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.discover-search__icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.discover-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+}
+
+.discover-search__input::placeholder {
+  color: var(--faint);
+}
+
+/* The clear button replaces the browser's own. */
+.discover-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.discover-search__clear {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.discover-search__clear:hover {
+  background: var(--surface3);
+  color: var(--ink);
+}
+
+.discover-search__clear svg {
+  width: 20px;
+  height: 20px;
+}
+
+.discover-sort {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.discover-sort__select {
+  appearance: none;
+  min-height: 44px;
+  padding: 0 42px 0 18px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.discover-sort__select:hover {
+  background: var(--surface3);
+}
+
+.discover-sort__select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.discover-sort__chevron {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* ── Feed ── */
+
+.discover-feed {
+  min-width: 0;
+}
+
+.discover-list {
+  container: discover-list / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.discover-day-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.discover-day-section + .discover-day-section {
+  margin-top: 14px;
+}
+
+.discover-day-section__title {
+  margin: 0 0 4px;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  scroll-margin-top: 16px;
+}
+
+.discover-day-section__title:focus {
+  outline: none;
+}
+
+.discover-day-section__title:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+  border-radius: var(--r-xs);
+}
+
+.discover-day-section__rel {
+  margin-left: 8px;
+  font-size: var(--fs-row);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.discover-day-section__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The card is the RowMenu root, so the touch More button sits inside it. */
+.discover-day-section__rows > .dbk-rm {
+  border-radius: 20px;
+  background: var(--surface);
+  transition: background-color 120ms ease;
+}
+
+.discover-day-section__rows > .dbk-rm:hover,
+.discover-day-section__rows > .dbk-rm:focus-within {
+  background: var(--surface2);
+}
+
+/* Watched rows carry an accent bar on the leading edge. */
+.discover-day-section__rows > .dbk-rm:has(> .discover-row--watched) {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+/* ── Row: below 900 of list width ──
+   date tile | headliner, meta | Watch
+             | venue, city · why        */
+.discover-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "date title  actions"
+    "date venue  actions";
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 2px;
+  padding: 10px 12px;
+  color: var(--ink);
+}
+
+.discover-row__date {
+  grid-area: date;
+  display: flex;
+}
+
+.discover-row__headliner-cell {
+  grid-area: title;
+  min-width: 0;
+}
+
+.discover-row__venue-cell {
+  grid-area: venue;
+  min-width: 0;
+}
+
+.discover-row__onsale-cell {
+  grid-area: onsale;
+  display: none;
+  min-width: 0;
+}
+
+.discover-row__actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.discover-row__headliner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.discover-row__headliner-link,
+.discover-row__headliner-text {
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.discover-row__headliner-link:hover,
+.discover-row__venue-link:hover,
+.discover-rail__item-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.discover-row__headliner-link:focus-visible,
+.discover-row__venue-link:focus-visible,
+.discover-rail__item-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.discover-row__new {
+  flex: none;
+  display: inline-flex;
+}
+
+.discover-row__meta,
+.discover-row__venue-sub,
+.discover-row__onsale-detail {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  margin-top: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-row__venue-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  font-size: var(--fs-body);
+}
+
+.discover-row__venue-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.discover-row__venue-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.discover-row__venue-sub {
+  margin-top: 0;
+  flex: 1 1 0;
+}
+
+.discover-row__venue-cell .discover-row__venue-sub::before {
+  content: "· ";
+}
+
+.discover-row__reason-more {
+  color: var(--muted);
+}
+
+.discover-row__meta-status {
+  font-weight: 700;
+}
+
+.discover-row__status {
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+.discover-row__tone--positive {
+  color: var(--positive);
+}
+
+.discover-row__tone--danger {
+  color: var(--danger);
+}
+
+.discover-row__tone--neutral {
+  color: var(--ink);
+}
+
+.discover-row__onsale-soon {
+  display: inline-flex;
+  margin-top: 4px;
+}
+
+.discover-row--cancelled .discover-row__headliner-link,
+.discover-row--cancelled .discover-row__headliner-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--muted);
+}
+
+/* Whole-row target on compact and medium windows (stretchTitle). The
+   Watch and More buttons sit above it. */
+.discover-row--stretch .discover-row__headliner-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 20px;
+}
+
+.discover-row__actions {
+  position: relative;
+  z-index: 2;
+}
+
+.discover-watch-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── Row: 900 and up of list width — five columns ── */
+@container discover-list (min-width: 900px) {
+  .discover-row {
+    grid-template-columns: 60px minmax(0, 1.3fr) minmax(0, 1fr) 148px 148px;
+    grid-template-areas: "date title venue onsale actions";
+    column-gap: 18px;
+  }
+  .discover-row__venue-cell {
+    display: block;
+  }
+  .discover-row__venue-cell .discover-row__venue-sub::before {
+    content: none;
+  }
+  .discover-row__venue-sub {
+    margin-top: 2px;
+  }
+  .discover-row__onsale-cell {
+    display: block;
+  }
+  .discover-row__meta-status,
+  .discover-row__meta-sale {
+    display: none;
+  }
+}
+
+/* ── Row: under 600 of list width — compact ──
+   Smaller tile; Watch keeps its label (no bare icon buttons on rows) but
+   tightens its padding. */
+@container discover-list (max-width: 599px) {
+  .discover-row {
+    column-gap: 12px;
+    padding: 10px 8px 10px 10px;
+  }
+  .discover-row .dbk-tile {
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+  }
+  .discover-row .dbk-date__bottom {
+    font-size: var(--fs-row);
+  }
+  .discover-row__venue-name,
+  .discover-row__venue-sub {
+    display: inline;
+  }
+  .discover-row__venue-cell .discover-row__venue-sub::before {
+    content: ", ";
+  }
+  .discover-row__venue-cell {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: var(--fs-body);
+  }
+  .discover-row__venue-name {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .discover-row__venue-link {
+    color: var(--muted);
+  }
+  .discover-row__meta {
+    font-size: var(--fs-meta);
+  }
+  .discover-watch-btn {
+    padding-inline: 14px;
+    gap: 6px;
+  }
+}
+
+[data-compact="true"] .discover-row {
+  padding-block: 6px;
+}
+
+[data-compact="true"] .discover-row .dbk-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-sm);
+}
+
+/* ── Loading ── */
+
+.discover-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.discover-skeleton-row__tile {
+  width: 60px;
+  height: 60px;
+  flex: none;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+}
+
+.discover-skeleton-row__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.discover-skeleton-row__lines > span {
+  display: block;
+  height: 14px;
+  width: 45%;
+  border-radius: var(--r-xs);
+  background: var(--surface2);
+}
+
+.discover-skeleton-row__lines > span + span {
+  width: 70%;
+}
+
+/* ── Footer ── */
+
+.discover-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+/* ── Empty ── */
+
+.discover-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ── Following panel ── */
+
+.discover-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--ink);
+}
+
+/* wide: a column beside the list */
+.discover-panel--side {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+/* Short windows: nothing sticks. */
+@media (max-height: 499px) {
+  .discover-panel--side {
+    position: static;
+    max-height: none;
+  }
+}
+
+/* expanded: a floating panel over a dimmed list */
+.discover-panel--float {
+  position: fixed;
+  z-index: 160;
+  top: 12px;
+  right: 12px;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--float);
+  box-shadow: var(--shadow-float), 0 0 0 1px var(--rule);
+}
+
+.discover-panel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.discover-panel__header {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.discover-header__subtitle {
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-/* Discover has no eyebrow above its title, so it sits a step below the
-   28px used on Upcoming / Logbook / Venues. */
-.discover-header__title {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 24px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  margin-top: 4px;
-}
-
-.discover-header__location {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.discover-header__location-sep {
-  color: var(--faint);
-}
-
-.discover-header__count {
-  font-feature-settings: "tnum";
-  color: var(--faint);
-}
-
-/* Ingest progress / refresh error line under the header. */
-.discover-status {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--muted);
-  padding: 10px var(--page-pad-x) 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* ── Filter chips ────────────────────────────────────── */
-
-.discover-filters {
-  padding: 12px var(--page-pad-x) 2px;
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.discover-filters::-webkit-scrollbar {
-  display: none;
-}
-
-.discover-filter {
-  flex-shrink: 0;
-  padding: 6px 12px;
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--rule-strong);
-  border-radius: 999px;
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  white-space: nowrap;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
-}
-
-.discover-filter:hover {
-  border-color: var(--ink);
-}
-
-.discover-filter--active {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
-}
-
-/* Counts stay quiet: faint, regular weight, tabular. */
-.discover-filter__count {
-  font-feature-settings: "tnum";
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--faint);
-}
-
-.discover-filter--active .discover-filter__count {
-  color: var(--bg);
-  opacity: 0.6;
-}
-
-/* ── Main Layout ─────────────────────────────────────── */
-
-.discover-main {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  overflow: hidden;
-}
-
-/* ── Following panel ───────────────────────────────── */
-
-/* Below the venue / region search modals (200) and the Spotify import
-   modal (1000), above the mobile bottom bar (100). */
-.discover-panel-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 150;
-}
-
-.discover-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(400px, 100vw);
-  background: var(--bg);
-  border-left: 1px solid var(--rule-strong);
-  z-index: 160;
-  display: flex;
-  flex-direction: column;
-  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
-}
-
-.discover-panel__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px 20px 16px;
-  border-bottom: 1px solid var(--rule);
-}
-
 .discover-panel__title {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.03em;
+  flex: 1;
   margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
-.discover-panel__subtitle {
-  font-size: 12px;
+.discover-panel__count {
+  font-size: var(--fs-row);
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--muted);
-  margin-top: 4px;
 }
 
 .discover-panel__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  background: transparent;
-  border: 1px solid var(--rule);
-  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--ink);
   cursor: pointer;
 }
 
 .discover-panel__close:hover {
-  color: var(--ink);
-  border-color: var(--ink);
+  background: var(--surface3);
 }
 
-.discover-panel__body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 24px;
+.discover-panel__close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
-/* One section per follow kind (venues / artists / regions). */
-.discover-rail {
-  padding: 18px 0 6px;
-  border-bottom: 1px solid var(--rule);
-}
-
-.discover-rail:last-child {
-  border-bottom: none;
-}
-
-.discover-rail__header {
+.discover-panel__content {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 20px;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.discover-rail__title {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.2px;
+.discover-panel__subtitle {
   margin: 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
 }
 
-.discover-rail__follow-hint {
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--faint);
+.discover-panel__seg {
+  display: flex;
 }
 
-.discover-rail__follow {
-  padding: 10px 20px 8px;
+.discover-panel__seg-option {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
 }
 
+.discover-panel__seg-option:hover {
+  color: var(--ink);
+}
+
+.discover-panel__seg-option--on,
+.discover-panel__seg-option--on:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.discover-panel__seg-option:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.discover-panel__seg-count {
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.discover-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.discover-rail[hidden] {
+  display: none;
+}
+
+.discover-rail__follow,
 .discover-rail__follow-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 18px;
+  gap: 8px;
 }
 
-.discover-rail__follow-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-feature-settings: "tnum";
-  font-size: 12px;
+.discover-rail__follow-hint {
+  font-size: var(--fs-meta);
   color: var(--muted);
-  cursor: pointer;
-  background: none;
-  border: none;
-  padding: 0;
-}
-
-.discover-rail__follow-link:hover {
-  color: var(--ink);
-}
-
-.discover-rail__follow-link:disabled {
-  color: var(--faint);
-  cursor: not-allowed;
 }
 
 .discover-rail__empty {
-  padding: 4px 20px 12px;
-  font-size: 12px;
-  color: var(--faint);
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
 }
 
 .discover-rail__list {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .discover-rail__item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 14px 9px 18px;
-  border-left: 2px solid transparent;
-  transition: background 0.12s;
-}
-
-.discover-rail__item:hover {
-  background: var(--surface);
+  min-height: 56px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule-faint);
 }
 
 .discover-rail__item--active {
-  background: var(--surface);
-  border-left-color: var(--accent-strong);
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 .discover-rail__item-body {
@@ -320,574 +1026,90 @@
 }
 
 .discover-rail__item-name {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.discover-rail__item-link {
   color: var(--ink);
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-decoration: none;
 }
 
-.discover-rail__item-nbhd {
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--faint);
-  margin-top: 2px;
-}
-
-.discover-rail__item-count {
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
+.discover-rail__item-sub {
+  font-size: var(--fs-meta);
   color: var(--muted);
 }
 
 .discover-rail__unfollow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  background: transparent;
-  border: none;
-  color: var(--faint);
-  cursor: pointer;
+  flex: none;
 }
 
-.discover-rail__unfollow:hover {
-  color: var(--ink);
-}
-
-/* Narrow screens: a bottom sheet instead of a side drawer. */
+/* Touch targets: 44 under 900. */
 @media (max-width: 899px) {
-  .discover-panel {
-    top: auto;
-    left: 0;
-    width: 100%;
-    max-height: 88vh;
-    border-left: none;
-    border-top: 1px solid var(--rule-strong);
-    border-radius: 12px 12px 0 0;
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
-    padding-bottom: env(safe-area-inset-bottom, 0);
+  .discover-panel__seg-option,
+  .discover-rail__unfollow.dbk-btn--sm {
+    min-height: 44px;
+  }
+  /* The name links in the panel's lists: a 44px target, text centred. */
+  .discover-rail__item-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 
-/* ── Feed Area ───────────────────────────────────────── */
-
-.discover-feed {
-  flex: 1;
-  min-width: 0;
-  overflow: auto;
-  padding: 20px var(--page-pad-x) 36px;
-}
-
-/* ── Column Headers ──────────────────────────────────── */
-
-.discover-col-headers {
-  display: grid;
-  /* Columns live in `--discover-columns` on `.discover-page` (and its
-     narrower-desktop override) so the header row and data rows can't drift.
-     The actions track is fixed, not `auto`, so the header's empty last
-     cell keeps the same columns as the rows. `discover-kind-alignment.spec`
-     asserts the headliner stays >= 100px at a 1280px viewport. */
-  grid-template-columns: var(--discover-columns);
-  justify-content: space-between;
-  /* Keep in lock-step with `.discover-row`'s column-gap. */
-  column-gap: 12px;
-  padding: 0 12px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-  border-bottom: 1px solid var(--rule);
-}
-
-/* ── Announcement Row ────────────────────────────────── */
-
-.discover-row {
-  display: grid;
-  /* Keep this in lock-step with `.discover-col-headers`. See that block for
-     why the columns were re-sized and why spare width is distributed into
-     the gaps rather than the headliner track. */
-  grid-template-columns: var(--discover-columns);
-  justify-content: space-between;
-  /* 12px, not 16px. The redesign widened the date column (72 → 88, so
-     `Sep 5 sat` fits on one line) and the on-sale column (96 → 104), which
-     at a 1280px viewport starved the headliner track to 88px and tripped
-     `discover-kind-alignment.spec.ts`'s 100px floor. The minimum gap is the
-     right place to give that back: `justify-content: space-between` already
-     grows the gaps on wider viewports, so this only bites in the starved
-     case it exists to fix. */
-  column-gap: 12px;
-  padding: 12px;
-  align-items: center;
-  border-bottom: 1px solid var(--rule);
-  transition: background 0.12s;
-}
-
-.discover-row__venue-cell {
-  min-width: 0;
-}
-
-.discover-row__venue-name {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-  letter-spacing: -0.2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-@keyframes discover-ingest-pulse {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
-/* Reusable pulsing dot — header progress, refresh button, rail items. */
-.discover-ingest-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ink);
-  animation: discover-ingest-pulse 1.2s ease-in-out infinite;
-  flex-shrink: 0;
-}
-
-.discover-ingest-dot--inline {
-  margin-left: 6px;
-  vertical-align: middle;
-}
-
-[data-compact="true"] .discover-row {
-  padding: 5px 12px;
-  column-gap: 12px;
-}
-
-.discover-row:hover {
-  background: rgba(245, 245, 243, 0.04);
-}
-
-.discover-row--watched {
-  background: var(--accent-faded);
-}
-
-.discover-row--watched:hover {
-  background: var(--accent-faded);
-}
-
-/* Kind-colored left border */
-.discover-row--concert  { border-left: 2px solid var(--kind-concert); }
-.discover-row--theatre  { border-left: 2px solid var(--kind-theatre); }
-.discover-row--comedy   { border-left: 2px solid var(--kind-comedy); }
-.discover-row--festival { border-left: 2px solid var(--kind-festival); }
-.discover-row--sports   { border-left: 2px solid var(--kind-sports); }
-
-/* Date column */
-/* Date reads on one line — `Sep 5 sat` — rather than stacking the weekday
-   under the date. The row is 88px wide now, which fits both. */
-.discover-row__date {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.discover-row__date-main {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 15px;
-  color: var(--ink);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1;
-}
-
-.discover-row__date-sub {
-  font-size: 12px;
-  color: var(--faint);
-}
-
-/* Kind column */
-/* Kind marker — 5px swatch + a `--muted` word. The kind colour still
-   identifies the row through its 2px left border; it no longer tints text. */
-.discover-row__kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.discover-row__kind-swatch {
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
-}
-
-.discover-row__kind--concert  .discover-row__kind-swatch { background: var(--kind-concert); }
-.discover-row__kind--theatre  .discover-row__kind-swatch { background: var(--kind-theatre); }
-.discover-row__kind--comedy   .discover-row__kind-swatch { background: var(--kind-comedy); }
-.discover-row__kind--festival .discover-row__kind-swatch { background: var(--kind-festival); }
-.discover-row__kind--sports   .discover-row__kind-swatch { background: var(--kind-sports); }
-
-/* Headliner column */
-.discover-row__headliner-cell {
-  min-width: 0;
-}
-
-.discover-row__headliner {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.025em;
-}
-
-.discover-row__headliner > a,
-.discover-row__headliner-text {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* "New" — the row is in today's daily-digest snapshot. */
-.discover-row__new {
-  flex-shrink: 0;
-  padding: 1px 5px;
-  border: 1px solid var(--accent-strong);
-  border-radius: 3px;
-  color: var(--accent-strong);
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1.3;
-}
-
-a.discover-row__headliner-link {
-  color: inherit;
-  text-decoration: none;
-}
-
-a.discover-row__headliner-link:hover {
-  text-decoration: underline;
-}
-
-.discover-row__support {
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Why the row is in the feed: a quiet outlined chip. */
-.discover-row__reason-cell {
-  min-width: 0;
-}
-
-.discover-row__reason {
-  display: inline-block;
-  max-width: 100%;
-  padding: 2px 7px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 999px;
-  font-size: 11.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.discover-row__reason-more {
-  color: var(--faint);
-}
-
-/* On Sale column */
-.discover-row__onsale {
-  font-size: 12.5px;
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.discover-row__onsale--active {
-  color: var(--ink);
-  font-weight: 500;
-}
-
-/* "on sale soon" — digest tab only; the snapshot's onSaleSoon flag means the
-   on-sale date falls within the next week. */
-.discover-row__onsale-soon {
-  display: inline-block;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--accent-strong);
-  font-weight: 500;
-}
-
-/* Status — a word, not a badge. Every status used to be a filled or
-   bordered pill (on-sale filled with the kind colour, presale dashed, sold
-   out and announced outlined), which put a second coloured object in every
-   row after the kind chip. Weight and colour carry the distinction now; the
-   diagonal-stripe treatment on the row itself still marks cancelled and
-   sold-out rows at a glance. */
-.discover-row__status-badge {
-  display: inline-block;
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.discover-row__status-badge--announced {
-  color: var(--muted);
-}
-
-.discover-row__status-badge--on_sale {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.discover-row__status-badge--presale {
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.discover-row__status-badge--sold_out {
-  color: var(--muted);
-}
-
-/* Cancelled is a distinct outcome from sold out — the show isn't happening
-   at all. It keeps a colour of its own so it doesn't read as "no tickets
-   left". The value matches the form-error red used elsewhere. */
-.discover-row__status-badge--cancelled {
-  color: #c02734;
-}
-
-/* Sold-out and cancelled rows get diagonal stripes layered behind the cells
-   so they're recognisable at a glance without obscuring the text. Wider, 2px
-   stripes (`--rule-strong`) make the struck-through treatment more pronounced
-   than the original hairline; the colour adapts to both light and dark themes. */
-.discover-row.discover-row--sold-out,
-.discover-row.discover-row--cancelled {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent 0,
-    transparent 5px,
-    var(--rule-strong) 5px,
-    var(--rule-strong) 7px
-  );
-}
-
-.discover-row.discover-row--sold-out:hover,
-.discover-row.discover-row--cancelled:hover {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent 0,
-    transparent 5px,
-    var(--rule-strong) 5px,
-    var(--rule-strong) 7px
-  );
-  background-color: rgba(245, 245, 243, 0.04);
-}
-
-/* Watched + sold-out/cancelled: keep the accent tint, layer stripes on top. */
-.discover-row.discover-row--sold-out.discover-row--watched,
-.discover-row.discover-row--cancelled.discover-row--watched {
-  background-color: var(--accent-faded);
-}
-
-/* Actions column */
-.discover-row__actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.discover-watch-btn {
-  padding: 6px 10px;
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--rule-strong);
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 11.5px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: all 0.12s;
-  white-space: nowrap;
-}
-
-.discover-watch-btn:hover {
-  border-color: var(--ink);
-}
-
-.discover-watch-btn--watching {
-  background: var(--ink);
-  color: var(--bg);
-  border: none;
-}
-
-.discover-watch-btn--watching:hover {
-  opacity: 0.9;
-}
-
-.discover-watch-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.discover-tix-btn {
-  padding: 6px 10px;
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--rule-strong);
-  font-family: var(--font-geist-sans), sans-serif;
-  font-size: 11.5px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: all 0.12s;
-  white-space: nowrap;
-}
-
-.discover-tix-btn:hover {
-  border-color: var(--ink);
-}
-
-/* Icon-only variant for the external "Tix" link. The arrow-up-right icon
-   alone reads as "open ticket page in a new tab"; dropping the redundant
-   "Tix" label keeps Watch + Calendar + Tix inside the 200 px actions
-   column without overflowing onto the Status badge. Tighter padding gives
-   the three-button row ~3 px of breathing room against the column edge.
-   The label is preserved as `aria-label` + `title`. */
-.discover-tix-btn--icon-only {
-  padding: 5px 6px;
-}
-
-/* Invisible stand-in rendered when a row has no ticket URL. The actions
-   cell right-aligns with flex-end, so without it the Watch + Calendar
-   buttons on tix-less rows slid right into the space the Ticketmaster
-   button occupies on every other row, breaking the vertical button
-   alignment down the feed. Rendering the same markup hidden (rather than
-   a fixed-width spacer) keeps its width in lock-step with the real
-   button's padding/icon sizing. */
-.discover-tix-btn--placeholder {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* ── Footer ──────────────────────────────────────────── */
-
-.discover-footer {
-  margin-top: 22px;
-  padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  font-feature-settings: "tnum";
-  font-size: 11.5px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.discover-footer__right {
-  color: var(--faint);
-}
-
-/* ── Empty / Loading States ──────────────────────────── */
-
-.discover-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 200px;
-  flex: 1;
-}
-
-@media (max-width: 899px) {
-  /* Stop centering on mobile — the centered + flex:1 layout collapses the
-     EmptyState into the available height, and since .empty-state uses
-     overflow:hidden (to contain the glow backdrop) the action region gets
-     clipped behind the fixed bottom nav. Let the empty-state grow to its
-     natural content height so its mobile bottom padding can clear the nav. */
-  .discover-empty {
-    flex: 0 0 auto;
-    align-items: flex-start;
-    justify-content: flex-start;
-    min-height: 0;
+/* ── Compact (under 600) ── */
+@media (max-width: 599px) {
+  .discover-main {
+    gap: 18px;
   }
-}
-
-.discover-empty__actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.discover-skeleton-row {
-  height: 72px;
-  border-bottom: 1px solid var(--rule);
-  background: var(--surface);
-  padding: 16px 20px;
-  display: grid;
-  grid-template-columns: 1fr;
-  align-content: center;
-  gap: 8px;
-}
-
-.discover-empty__text {
-  font-feature-settings: "tnum";
-  font-size: 13px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.discover-loading {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.discover-loading__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-  animation: discover-pulse 1.2s ease-in-out infinite;
-}
-
-.discover-loading__dot:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.discover-loading__dot:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-@keyframes discover-pulse {
-  0%,
-  80%,
-  100% {
-    opacity: 0.3;
-    transform: scale(0.8);
+  .discover-days {
+    gap: 4px;
   }
-  40% {
-    opacity: 1;
-    transform: scale(1);
+  .discover-day {
+    flex-basis: 0;
+    min-height: 56px;
+  }
+  .discover-day--extra {
+    display: none;
+  }
+  .discover-day--pick {
+    flex: 0 0 44px;
+  }
+  .discover-day__pick-btn {
+    min-height: 56px;
+  }
+  /* Icon only here; the button's aria-label carries the name. */
+  .discover-day__pick-label {
+    display: none;
+  }
+  /* Filter chips scroll sideways. */
+  .discover-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px;
+    scrollbar-width: none;
+    width: calc(100% + 32px);
+  }
+  .discover-filters::-webkit-scrollbar {
+    display: none;
+  }
+  .discover-filter {
+    flex: none;
+  }
+  /* Search gets its own line so the placeholder isn't cut short; the
+     sort select sits under it at its natural width. */
+  .discover-controls__row {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+  .discover-search {
+    flex-basis: 100%;
+  }
+  .discover-footer__right {
+    display: none;
   }
 }
 
@@ -1148,268 +1370,3 @@ a.discover-row__headliner-link:hover {
   border: 1px solid var(--rule-strong);
 }
 
-/* ── Wide desktops (1200px and up) ─────────────────── */
-
-/* Eight columns don't fit beside the sidebar here, so pairs stack: venue
-   under the headliner, on-sale date under the status. Six tracks: date,
-   kind, show, why, tickets, actions. */
-@media (min-width: 1200px) {
-  .discover-page {
-    --discover-columns: 88px 84px minmax(0, 1fr) 124px 92px 190px;
-  }
-
-  /* Header cells: 4 = Venue, 6 = On sale — folded into 3 and 7. */
-  /* !important: SortHeader sets its display inline. */
-  .discover-col-headers > :nth-child(4),
-  .discover-col-headers > :nth-child(6) {
-    display: none !important;
-  }
-
-  .discover-row {
-    row-gap: 2px;
-  }
-
-  .discover-row > * {
-    grid-row: 1 / span 2;
-  }
-
-  .discover-row > .discover-row__headliner-cell,
-  .discover-row > .discover-row__status-cell {
-    grid-row: 1;
-  }
-
-  .discover-row > .discover-row__venue-cell,
-  .discover-row > .discover-row__onsale-cell {
-    grid-row: 2;
-  }
-
-  .discover-row__venue-cell {
-    grid-column: 3;
-  }
-
-  .discover-row__reason-cell {
-    grid-column: 4;
-  }
-
-  .discover-row__status-cell {
-    grid-column: 5;
-  }
-
-  .discover-row__onsale-cell {
-    grid-column: 5;
-  }
-
-  .discover-row__actions {
-    grid-column: 6;
-  }
-
-  .discover-row__venue-name {
-    font-size: 12.5px;
-    font-weight: 400;
-    color: var(--muted);
-  }
-
-  .discover-row__venue-cell .discover-row__support,
-  .discover-row__onsale-cell--empty,
-  .discover-row__onsale--none {
-    display: none;
-  }
-
-  .discover-row__onsale {
-    font-size: 12px;
-  }
-}
-
-/* ── Card rows (below 1200px) ─────────────────────────── */
-
-/* The table can't fit at all, so each row becomes a small card. Phones
-   (below 900px) also drop the page's fixed height; see the Mobile block. */
-@media (max-width: 1199px) {
-  .discover-col-headers {
-    display: none;
-  }
-
-  .discover-row {
-    display: grid;
-    /* Fixed kind column (col 2) keeps the chip at the same x-position on
-       every row regardless of how long the headliner / venue text is in
-       col 3. When col 2 was 1fr and col 3 was auto, a long venue name
-       squeezed col 2 narrower and dragged the centered kind chip left.
-       Reset the desktop `justify-content: space-between` — the 1fr track
-       absorbs all slack here so it'd be a no-op today, but keep the mobile
-       layout independent of the desktop distribution rule. */
-    justify-content: normal;
-    grid-template-columns: 64px 84px minmax(0, 1fr);
-    column-gap: 14px;
-    padding: 12px 18px;
-    border-bottom: none;
-    border-top: 1px solid var(--rule);
-  }
-
-  .discover-row__kind {
-    font-size: 11.5px;
-    justify-self: center;
-  }
-
-  /* Weekday under the date: side by side, "Dec 16" wrapped onto two
-     lines in the 64px column. */
-  .discover-row__date {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
-  }
-
-  .discover-row__date-main {
-    font-size: 18px;
-    letter-spacing: -0.4px;
-  }
-
-  .discover-row__date-sub {
-    font-size: 11.5px;
-  }
-
-  /* Three rows per item: headliner, venue, then the reason chip on the
-     left and the actions on the right. Date and kind span the first two. */
-  .discover-row {
-    row-gap: 2px;
-  }
-
-  .discover-row__date,
-  .discover-row__kind {
-    grid-row: 1 / span 2;
-  }
-
-  /* Right-align the headliner and venue so they hang off the row's right
-     edge, over the actions, instead of left-aligning under the kind. */
-  .discover-row__headliner-cell,
-  .discover-row__venue-cell {
-    grid-column: 3;
-    text-align: right;
-  }
-
-  .discover-row__headliner {
-    justify-content: flex-end;
-  }
-
-  .discover-row__venue-name {
-    font-size: 12.5px;
-    font-weight: 400;
-    color: var(--muted);
-  }
-
-  .discover-row__venue-cell .discover-row__support {
-    display: none;
-  }
-
-  /* Hide desktop-only columns */
-  .discover-row__onsale-cell,
-  .discover-row__status-cell {
-    display: none;
-  }
-
-  .discover-row__reason-cell {
-    grid-column: 1 / span 2;
-    grid-row: 3;
-    align-self: center;
-    margin-top: 4px;
-  }
-
-  /* Compact icon-only Watch / Calendar / Tix buttons on mobile so the
-   * action column doesn't stack three full-width labelled buttons per
-   * row. `font-size: 0` hides the trailing text node; the SVG keeps
-   * its own width/height attrs from the lucide `size={11}` prop. */
-  .discover-row__actions {
-    grid-column: 3;
-    grid-row: 3;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    justify-content: flex-end;
-    margin-top: 4px;
-  }
-
-  .discover-watch-btn,
-  .discover-tix-btn {
-    padding: 6px;
-    min-width: 28px;
-    width: 28px;
-    height: 28px;
-    justify-content: center;
-    gap: 0;
-    font-size: 0;
-  }
-
-}
-
-/* Tablet-width cards: there's room to read left to right, so the text
-   sits beside the kind instead of hanging off the right edge. */
-@media (min-width: 900px) and (max-width: 1199px) {
-  .discover-row__headliner-cell,
-  .discover-row__venue-cell {
-    text-align: left;
-  }
-
-  .discover-row__headliner {
-    justify-content: flex-start;
-  }
-}
-
-/* ── Mobile ──────────────────────────────────────────── */
-
-@media (max-width: 899px) {
-  .discover-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .discover-header__location {
-    margin-top: 4px;
-  }
-
-  /* Tighter chips so all five fit a 390px phone without scrolling. */
-  .discover-filters {
-    padding-top: 10px;
-    gap: 5px;
-  }
-
-  .discover-filter {
-    padding: 5px 10px;
-    font-size: 12.5px;
-    gap: 5px;
-  }
-
-  /* Drop .discover-page's fixed-height + overflow:hidden constraint on
-     mobile so the empty-state (which uses overflow:hidden internally to
-     contain its glow backdrop) isn't clipped behind the bottom nav. The
-     page-level scroll container (.app-shell__content) handles scrolling. */
-  .discover-page {
-    height: auto;
-    min-height: 100%;
-    overflow: visible;
-  }
-
-  .discover-main {
-    flex: 0 0 auto;
-    overflow: visible;
-    min-height: 0;
-  }
-
-  /* Feed: switch to mobile 3-col layout */
-  .discover-feed {
-    padding: 0;
-  }
-
-  .discover-footer {
-    margin: 0;
-    border: none;
-    border-top: 1px solid var(--rule);
-    padding: 14px 18px 18px;
-    justify-content: center;
-    font-size: 11.5px;
-  }
-
-  .discover-footer__right {
-    display: none;
-  }
-}

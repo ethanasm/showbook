@@ -57,6 +57,11 @@ export default defineConfig({
       name: 'mobile',
       use: { ...sharedUse, viewport: { width: 390, height: 844 } },
       dependencies: ['setup'],
+      // The responsive audit and resize sweep set their own viewports and
+      // run on desktop-dark only (AUDIT_PROJECT). Without this, their
+      // skipped mobile copies count as tests when CI splits the shards, and
+      // the shards that get them finish early while others run every audit.
+      testIgnore: /(responsive-audit|resize-sweep)\.spec\.ts$/,
     },
   ],
   webServer: {

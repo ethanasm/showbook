@@ -1,0 +1,1150 @@
+/* ── Venues and Artists (W15, W16) ─────────────────────────────
+   Lists: cards one up under 600, two up 600-899, three up 900-1199, and a
+   table with columns from 1200. Detail: one column, capped at 720 from
+   600 to 899, two columns from 900. Tokens only; the only width edges are
+   the four classes (600, 900, 1200). */
+
+.cat-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--content-max);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 36px 32px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  color: var(--ink);
+}
+.cat-page--detail {
+  padding-bottom: 56px;
+  gap: 24px;
+}
+@media (max-width: 899px) {
+  .cat-page {
+    padding: 20px 16px 0;
+    gap: 18px;
+  }
+  .cat-page--detail {
+    padding-bottom: 32px;
+  }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .cat-page--detail {
+    max-width: 720px;
+  }
+}
+
+/* The sticky pager spans the list, not the list less the page padding. */
+.cat-page > [data-testid="pagination-footer"] {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* ── Page head ── */
+.cat-head__eyebrow {
+  font-size: var(--fs-row);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cat-head__title {
+  margin: 2px 0 0;
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+/* ── Toolbar: scope, search, count ── */
+.cat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.cat-search {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--muted);
+}
+.cat-search:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.cat-search svg {
+  flex: none;
+}
+.cat-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  font-size: var(--fs-row);
+  color: var(--ink);
+}
+.cat-search input::placeholder {
+  color: var(--muted);
+}
+.cat-count {
+  font-size: var(--fs-row);
+  color: var(--muted);
+}
+
+/* Segmented scope control */
+.cat-seg {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cat-seg button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cat-seg button:hover {
+  color: var(--ink);
+}
+.cat-seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+@media (max-width: 899px) {
+  .cat-seg button {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
+
+/* The four artist scopes would scroll out of sight under 600; a 2x2 grid
+   keeps every one visible. */
+@media (max-width: 599px) {
+  .cat-seg--wrap {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+    border-radius: var(--r-md);
+  }
+  .cat-seg--wrap button {
+    justify-content: center;
+    padding: 0 8px;
+    border-radius: var(--r-sm);
+  }
+}
+
+/* Sort chips: the sort control below 1200, where there is no table head. */
+.cat-sortbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -16px;
+  padding: 0 16px;
+}
+.cat-sortbar__label {
+  flex: none;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cat-sort {
+  /* Contains its visually hidden sort text, so the text can't escape the
+     scrolling chip row and widen the page. */
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cat-sort:hover {
+  background: var(--surface3);
+}
+.cat-sort[data-sort-active] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.cat-sort svg {
+  width: 14px;
+  height: 14px;
+}
+/* In the table head the sort buttons are plain text. */
+.cat-th .cat-sort {
+  min-height: 32px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.cat-th .cat-sort[data-sort-active] {
+  color: var(--ink);
+}
+.cat-th .cat-sort:hover {
+  color: var(--ink);
+}
+@media (min-width: 1200px) {
+  .cat-sortbar {
+    display: none;
+  }
+}
+
+/* ── Section heading ── */
+.cat-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cat-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+.cat-section__title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.cat-section__count {
+  font-size: var(--fs-row);
+  font-weight: 500;
+  color: var(--muted);
+}
+.cat-section__note {
+  flex: 1;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.cat-more {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-more:hover {
+  color: var(--ink);
+}
+
+/* ── Photos ── */
+.cat-photo {
+  flex: none;
+  display: block;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+}
+.cat-photo--round {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.cat-photo--hero {
+  width: 168px;
+  height: 168px;
+  border-radius: var(--r-xl);
+}
+.cat-photo--hero.cat-photo--round {
+  border-radius: 50%;
+}
+@media (max-width: 599px) {
+  .cat-photo--hero {
+    width: 96px;
+    height: 96px;
+    border-radius: var(--r-lg);
+  }
+}
+.cat-photo .remote-image {
+  width: 100%;
+  height: 100%;
+  flex: none;
+  border: 0;
+  border-radius: inherit;
+}
+.cat-photo .monogram-fallback {
+  font-size: var(--fs-row);
+  font-weight: 800;
+}
+.cat-photo--hero .monogram-fallback {
+  font-size: var(--fs-page);
+}
+
+/* ── List: cards under 1200, table rows from 1200 ── */
+.cat-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 600px) {
+  .cat-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .cat-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .cat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
+/* The touch More button sits inside the card's corner, not beside it. */
+.cat-list .dbk-rm--more {
+  padding-right: 0;
+}
+.cat-list .dbk-rm__more {
+  top: 12px;
+  right: 12px;
+  transform: none;
+}
+.cat-list .dbk-rm--more .cat-row__main {
+  padding-right: 48px;
+}
+
+.cat-row {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: var(--fs-body);
+}
+.cat-row__main {
+  grid-area: main;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+/* The whole card is the link; controls inside it sit above the overlay. */
+.cat-row__main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.cat-row__main:focus-visible {
+  outline: none;
+}
+.cat-row__main:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.cat-row__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cat-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.cat-row__sub {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cat-row__cell {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cat-num {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cat-num b {
+  font-size: var(--fs-row);
+  font-weight: 700;
+  color: var(--ink);
+}
+.cat-num--up b {
+  color: var(--accent-strong);
+}
+.cat-num--zero b {
+  font-weight: 500;
+  color: var(--muted);
+}
+.cat-activity b {
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+.cat-activity__past {
+  font-weight: 600;
+  color: var(--ink);
+}
+.cat-rename {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  box-shadow: 0 0 0 2px var(--ink);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  outline: none;
+}
+
+/* Follow pill on artist rows: a labelled toggle, never a bare icon. */
+.cat-follow {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cat-follow:hover {
+  background: var(--surface3);
+}
+.cat-follow[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.cat-follow:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.cat-follow svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 899px) {
+  .cat-follow {
+    min-height: 44px;
+  }
+}
+.cat-row .cat-follow {
+  grid-area: follow;
+}
+.cat-row .dbk-tag {
+  position: relative;
+}
+
+/* Venue card: name across the top, then the counts and the links. */
+.cat-row--venue {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "main main main"
+    "past up linked";
+}
+.cat-row--venue .cat-row__state {
+  display: none;
+}
+.cat-row--venue .cat-row__past {
+  grid-area: past;
+}
+.cat-row--venue .cat-row__up {
+  grid-area: up;
+}
+.cat-row--venue .cat-row__linked {
+  grid-area: linked;
+  justify-self: end;
+  text-align: right;
+}
+
+/* Artist card: name, then activity and dates beside the follow toggle. */
+.cat-row--artist {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "main main"
+    "act follow"
+    "dates follow";
+  row-gap: 6px;
+}
+.cat-row--artist .cat-row__main {
+  margin-bottom: 6px;
+}
+.cat-row--artist .cat-row__act {
+  grid-area: act;
+}
+.cat-row--artist .cat-row__first {
+  display: none;
+}
+.cat-row--artist .cat-row__last {
+  grid-area: dates;
+}
+.cat-row--artist .cat-follow {
+  align-self: end;
+}
+
+/* Three-column cards (900 to 1199): First seen gets its own line, since the
+   table column that carries it only appears from 1200. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .cat-row--artist {
+    grid-template-areas:
+      "main main"
+      "act follow"
+      "first follow"
+      "dates follow";
+  }
+  .cat-row--artist .cat-row__first {
+    display: block;
+    grid-area: first;
+  }
+}
+
+/* Compact mode (Preferences): tighter cards. */
+[data-compact="true"] .cat-row {
+  padding-block: 8px;
+  row-gap: 6px;
+}
+
+/* Table head, shown from 1200 */
+.cat-th {
+  display: none;
+}
+.cat-only-wide {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .cat-th {
+    display: grid;
+    align-items: center;
+    gap: 16px;
+    padding: 0 14px 6px 8px;
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    color: var(--muted);
+  }
+  /* Name and City share the first column; the inset clears the photo. */
+  .cat-th__pair {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding-left: 70px;
+  }
+  .cat-th--artist .cat-th__pair {
+    padding-left: 62px;
+  }
+  .cat-only-wide {
+    display: inline;
+  }
+  .cat-hide-wide {
+    display: none;
+  }
+  .cat-row {
+    height: auto;
+    gap: 16px;
+    padding: 8px 14px 8px 8px;
+    border-radius: var(--r-md);
+    background: transparent;
+  }
+  .cat-row:hover,
+  .dbk-rm:focus-within > .cat-row {
+    background: var(--surface);
+  }
+  .cat-list .dbk-rm__more {
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+  }
+  .cat-list .dbk-rm--more .cat-row__main {
+    padding-right: 0;
+  }
+  .cat-th--venue,
+  .cat-row--venue {
+    grid-template-columns: minmax(0, 2fr) 70px 90px 100px minmax(0, 1fr) 44px;
+    grid-template-areas: "main state past up linked actions";
+  }
+  .cat-row--venue .cat-row__state {
+    display: block;
+    grid-area: state;
+  }
+  .cat-row--venue .cat-row__linked {
+    justify-self: start;
+    text-align: left;
+  }
+  .cat-th--artist,
+  .cat-row--artist {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 130px 130px 132px 44px;
+    grid-template-areas: "main act first last follow actions";
+  }
+  .cat-row--artist .cat-row__main {
+    margin-bottom: 0;
+  }
+  .cat-row--artist .cat-row__first {
+    display: block;
+    grid-area: first;
+  }
+  .cat-row--artist .cat-row__last {
+    grid-area: last;
+  }
+  .cat-row--artist .cat-follow {
+    align-self: center;
+  }
+  .cat-num__label {
+    display: none;
+  }
+  /* Compact mode (Preferences): tighter table rows. */
+  [data-compact="true"] .cat-row {
+    padding-block: 4px;
+  }
+}
+
+/* ── Detail: hero ── */
+.cat-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+.cat-back:hover {
+  color: var(--ink);
+}
+.cat-back svg {
+  width: 16px;
+  height: 16px;
+}
+.cat-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 28px;
+}
+.cat-hero__body {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cat-hero__eyebrow {
+  margin: 0;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cat-hero__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.cat-hero__title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-display);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+.cat-hero__title-input {
+  flex: 1 1 280px;
+  min-width: 0;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+  box-shadow: 0 0 0 2px var(--ink);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-page);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  outline: none;
+}
+.cat-hero__line {
+  margin: 0;
+  font-size: var(--fs-row);
+}
+.cat-hero__note {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.cat-linkbtn {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cat-linkbtn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.cat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cat-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-self: flex-start;
+}
+
+/* Stat cards */
+.cat-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 600px) {
+  .cat-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.cat-stat.dbk-card {
+  padding: 16px 18px;
+  min-width: 0;
+}
+.cat-stat__label {
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cat-stat__value {
+  margin-top: 2px;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.cat-stat__value--up {
+  color: var(--accent-strong);
+}
+
+/* Main column and side column */
+.cat-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .cat-detail {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+@media (min-width: 1200px) {
+  .cat-detail {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+/* No side column (an artist with no songs): the main column takes it all. */
+.cat-detail.cat-detail--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cat-detail__main,
+.cat-detail__side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.cat-detail__side {
+  gap: 16px;
+}
+
+/* Rows in the detail sections: date tile, title, then facts. */
+.cat-drow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-areas:
+    "date title"
+    "date facts";
+  gap: 4px 14px;
+  align-items: center;
+  padding: 8px;
+  border-radius: var(--r-md);
+  color: inherit;
+  text-decoration: none;
+}
+.cat-drow:hover,
+.dbk-rm:focus-within > .cat-drow {
+  background: var(--surface);
+}
+.cat-drow > .dbk-tile {
+  grid-area: date;
+}
+.cat-drow__title {
+  grid-area: title;
+  min-width: 0;
+}
+.cat-drow__name {
+  display: block;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.cat-drow__name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cat-drow__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cat-drow__lineup {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* Above the row's stretched show link, like the venue link. */
+a.cat-drow__artist {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+  text-decoration: none;
+}
+a.cat-drow__artist:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cat-drow__facts {
+  grid-area: facts;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.cat-drow__venue {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+a.cat-drow__venue {
+  position: relative;
+  z-index: 1;
+}
+a.cat-drow__venue:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cat-drow__strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+/* A history row is one link; the overlay makes the whole row the target. */
+.cat-drow__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.cat-drow__link {
+  color: inherit;
+  text-decoration: none;
+}
+.cat-drow__link:focus-visible {
+  outline: none;
+}
+.cat-drow__link:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.cat-detail .dbk-rm--more .cat-drow {
+  padding-right: 8px;
+}
+/* From 600 the facts move into columns beside the title. */
+@media (min-width: 600px) {
+  .cat-drow {
+    grid-template-columns: 60px minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-areas: "date title facts";
+    gap: 16px;
+    padding: 8px 14px 8px 8px;
+  }
+}
+
+.cat-empty {
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+
+/* Side cards */
+.cat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cat-card__title {
+  margin: 0;
+  font-size: var(--fs-row);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.cat-card__title span {
+  font-weight: 500;
+  color: var(--muted);
+}
+.cat-card__text {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cat-card .dbk-in,
+.cat-card .cat-seg {
+  background: var(--bg);
+}
+.cat-card .dbk-btn--soft {
+  background: var(--bg);
+}
+.cat-card .dbk-btn--soft:hover:not(:disabled) {
+  background: var(--surface3);
+}
+.cat-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.cat-card__row-text {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: var(--fs-row);
+  overflow-wrap: anywhere;
+}
+.cat-card__row-label {
+  display: block;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--muted);
+}
+.cat-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cat-card__error {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--danger);
+}
+.cat-card__warn {
+  color: var(--accent-strong);
+}
+
+/* Songs list in the side card */
+.cat-songs {
+  display: flex;
+  flex-direction: column;
+}
+.cat-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 6px;
+  border-top: 1px solid var(--rule);
+  color: inherit;
+  text-decoration: none;
+}
+.cat-song:hover .cat-song__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cat-song__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cat-song__title {
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+.cat-song__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.cat-song__count {
+  font-size: var(--fs-row);
+  font-weight: 800;
+}
+.cat-song__count--once {
+  font-weight: 600;
+  color: var(--muted);
+}
+.cat-song__date {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+/* Visually hidden, still read */
+.cat-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Loading skeleton */
+.cat-skel {
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  min-height: 112px;
+}
+@media (min-width: 1200px) {
+  .cat-skel {
+    min-height: 64px;
+    border-radius: var(--r-md);
+  }
+}
+
+/* Under 500 of height nothing sticks. */
+@media (max-height: 499px) {
+  .cat-page > [data-testid="pagination-footer"] {
+    position: static !important;
+  }
+}
+
+/* Small buttons still meet the 44 touch target under 900. */
+@media (max-width: 899px) {
+  .cat-page .dbk-btn--sm,
+  .dbk-modal .cat-card__actions .dbk-btn {
+    min-height: 44px;
+  }
+}
+
+/* Standalone links in detail rows and cards: a 44px-tall hit area under 900.
+   An overlay rather than padding, because these links are block or flex
+   items and padding would grow every row. */
+@media (max-width: 899px) {
+  a.cat-drow__venue,
+  .cat-drow a.cat-drow__name:not(.cat-drow__link),
+  .cat-card__row-text a {
+    position: relative;
+  }
+  a.cat-drow__artist::after,
+  a.cat-drow__venue::after,
+  .cat-drow a.cat-drow__name:not(.cat-drow__link)::after,
+  .cat-card__row-text a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    min-height: 44px;
+    height: 100%;
+    transform: translateY(-50%);
+  }
+}

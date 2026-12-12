@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SectionFrame } from "./SectionFrame";
+import "../design-system/datebook.css";
 import "./show-tabs.css";
 
 interface NotesTabProps {
@@ -24,8 +25,8 @@ const PROMPTS_POST = [
 ];
 
 /**
- * Notes tab — a single textarea bound to `shows.notes` plus quick
- * prompts beneath. Phase 1 wires the textarea to `shows.update`
+ * Notes tab: a textarea bound to `shows.notes` beside a card of quick
+ * prompts (below it under 900). Phase 1 wires the textarea to `shows.update`
  * via the parent show-detail page; the save handler is passed in.
  */
 export function NotesTab({ isPast, notes, onSave }: NotesTabProps) {
@@ -81,77 +82,45 @@ export function NotesTab({ isPast, notes, onSave }: NotesTabProps) {
     [],
   );
 
+  const status = saving
+    ? "Saving…"
+    : lastSavedAt
+      ? `Saved ${lastSavedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+      : "Only you see this. Saves as you type.";
+
   return (
-    <div data-testid="show-tab-notes">
+    <div data-testid="show-tab-notes" className="sd-cols">
       <SectionFrame title="Your notes">
+        <p className="sd-notes__status" role="status" aria-live="polite">
+          {status}
+        </p>
         <textarea
           aria-label="Show notes"
           data-testid="show-notes-textarea"
+          className="sd-notes__area"
           value={draft}
           onChange={handleChange}
           placeholder={
             isPast
-              ? "Capture a memory before it fades — what blew you away, the people, the bar, the walk home."
-              : "Capture a thought before the show — what you're hoping to hear, who you're going with, the bar plan."
+              ? "Capture a memory before it fades: what blew you away, the people, the bar, the walk home."
+              : "Capture a thought before the show: what you're hoping to hear, who you're going with, the bar plan."
           }
-          style={{
-            width: "100%",
-            minHeight: 200,
-            padding: "16px 18px",
-            background: "var(--surface)",
-            border: "1px solid var(--rule)",
-            borderLeft: "2px solid var(--faint)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 14,
-            lineHeight: 1.6,
-            color: "var(--ink)",
-            resize: "vertical",
-            boxSizing: "border-box",
-          }}
         />
-        <div
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            color: "var(--faint)",
-            marginTop: 10,
-          }}
-        >
-          {saving
-            ? "saving…"
-            : lastSavedAt
-              ? `saved ${lastSavedAt.toLocaleTimeString()}`
-              : "only you see this · auto-saves as you type"}
-        </div>
       </SectionFrame>
       <SectionFrame title="Quick prompts">
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            gap: 8,
-          }}
-        >
+        <div className="sd-actions">
           {prompts.map((prompt) => (
             <button
               key={prompt}
               type="button"
               onClick={() => appendPrompt(prompt)}
               data-testid={`notes-prompt-${prompt.toLowerCase().replace(/\s+/g, "-")}`}
-              style={{
-                padding: "12px 14px",
-                background: "transparent",
-                border: "1px solid var(--rule)",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 13,
-                color: "var(--ink)",
-                cursor: "pointer",
-                textAlign: "left",
-              }}
+              className="dbk-btn dbk-btn--soft dbk-btn--md sd-prompt"
             >
-              + {prompt}
+              {prompt}
             </button>
           ))}
+          <p className="sd-footnote">A prompt drops a heading into your notes.</p>
         </div>
       </SectionFrame>
     </div>

@@ -1,0 +1,136 @@
+/* /songs/[songId] (Datebook, Task 2.4). A sibling of the show page: the
+   page frame, stat cards and section cards come from show-tabs.css.
+   Plan §3.1 "Song detail": one column under 900 (capped at 720 from 600),
+   two columns from 900. */
+
+.song-hero {
+  padding: 28px 32px;
+  border-radius: var(--r-xl);
+  background: var(--surface);
+}
+@media (max-width: 599px) {
+  .song-hero {
+    padding: 22px 20px;
+  }
+}
+.song-hero__kicker {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--muted);
+}
+h1.song-hero__title {
+  margin: 10px 0 0;
+  font-size: var(--fs-display);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.song-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+.song-hero__artist {
+  font-size: var(--fs-row);
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 899px) {
+  .song-hero__meta .dbk-btn--sm {
+    min-height: 44px;
+  }
+}
+
+/* The sparkline card is the side column from 900. */
+@media (min-width: 900px) {
+  .song-cols {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+@media (min-width: 1200px) {
+  .song-cols {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+.song-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+.song-list__row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: baseline;
+  min-height: 48px;
+  padding: 12px 8px;
+  border-radius: var(--r-sm);
+  color: inherit;
+  text-decoration: none;
+}
+.song-list__row + .song-list__row {
+  border-top: 1px solid var(--rule);
+}
+.song-list__row:hover {
+  background: var(--surface2);
+}
+.song-list__date {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  font-feature-settings: "tnum";
+}
+.song-list__venue {
+  min-width: 0;
+  font-size: var(--fs-row);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.song-list__city {
+  margin-left: 8px;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--muted);
+}
+.song-list__pos {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  white-space: nowrap;
+  font-feature-settings: "tnum";
+}
+.song-list__pos--encore {
+  font-weight: 700;
+  color: var(--ink);
+}
+@media (max-width: 599px) {
+  .song-list__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .song-list__date {
+    grid-column: 1 / -1;
+  }
+  .song-list__city {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+.song-spark {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+.song-spark__axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}

@@ -2,12 +2,18 @@
 
 import { Music } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/design-system/Button";
+import { SettingRow } from "@/components/PreferencesPrimitives";
 import { ExternalSourceDisclaimer } from "../external-connection/ExternalSourceDisclaimer";
 import { SpotifyImportPicker } from "./SpotifyImportPicker";
 import { useSpotifyImport } from "./useSpotifyImport";
+import "./settings.css";
 
-const sans = "var(--font-geist-sans)";
-
+/**
+ * The Spotify row of the Followed artists card: connect, refresh the
+ * followed-artist list, or disconnect. While picking, the picker renders
+ * in place of the row. Renders no card of its own.
+ */
 export function SpotifyImport() {
   const flow = useSpotifyImport();
   const utils = trpc.useUtils();
@@ -20,170 +26,64 @@ export function SpotifyImport() {
     },
   });
 
-  // ────── Picking / importing — render the picker inline ──────
   if (flow.phase === "picking" || flow.phase === "importing" || flow.phase === "loading") {
-    return (
-      <div style={pickerCardStyle}>
-        <SpotifyImportPicker flow={flow} />
-      </div>
-    );
+    return <SpotifyImportPicker flow={flow} />;
   }
 
   const isConnected = connection.data?.connected === true;
   const displayName = isConnected ? connection.data?.displayName ?? null : null;
 
-  // ────── Empty / connect / done state ──────
   return (
-    <div style={cardStyle}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-          padding: "14px 0",
-        }}
+    <>
+      <SettingRow
+        label="Spotify"
+        description={
+          isConnected
+            ? displayName
+              ? `connected as ${displayName}`
+              : "connected"
+            : "import the artists you follow on Spotify"
+        }
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: 14,
-              fontWeight: 500,
-              color: "var(--ink)",
-              letterSpacing: -0.15,
-            }}
+        {isConnected ? (
+          <>
+            <Button
+              variant="soft"
+              size="sm"
+              icon={<Music aria-hidden="true" />}
+              onClick={flow.loadArtists}
+            >
+              Refresh from Spotify
+            </Button>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() => disconnect.mutate({ reason: "user_disconnect" })}
+              disabled={disconnect.isPending}
+            >
+              {disconnect.isPending ? "..." : "Disconnect"}
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="soft"
+            size="sm"
+            icon={<Music aria-hidden="true" />}
+            onClick={flow.startConnect}
           >
-            Spotify
-          </div>
-          <div
-            style={{
-              fontFamily: sans,
-              fontSize: 11.5,
-              color: isConnected ? "var(--accent-strong)" : "var(--muted)",
-              marginTop: 3,
-            }}
-          >
-            {isConnected
-              ? displayName
-                ? `connected as ${displayName}`
-                : "connected"
-              : "import the artists you follow on Spotify"}
-          </div>
-          {flow.importedCount !== null && (
-            <div
-              style={{
-                fontFamily: sans,
-                fontSize: 11.5,
-                color: "var(--accent-strong)",
-                marginTop: 6,
-              }}
-            >
-              Imported {flow.importedCount} artist{flow.importedCount === 1 ? "" : "s"}.
-            </div>
-          )}
-          {(flow.error || disconnect.error) && (
-            <div
-              style={{
-                fontFamily: sans,
-                fontSize: 11.5,
-                color: "#E63946",
-                marginTop: 6,
-              }}
-            >
-              {flow.error ?? disconnect.error?.message}
-            </div>
-          )}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          {isConnected ? (
-            <>
-              <button
-                type="button"
-                onClick={flow.loadArtists}
-                style={connectButtonStyle}
-              >
-                <Music size={12} />
-                <span>Refresh from Spotify</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => disconnect.mutate({ reason: "user_disconnect" })}
-                disabled={disconnect.isPending}
-                style={disconnectButtonStyle}
-              >
-                {disconnect.isPending ? "..." : "Disconnect"}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={flow.startConnect}
-              style={connectButtonStyle}
-            >
-              <Music size={12} />
-              <span>Connect Spotify</span>
-            </button>
-          )}
-        </div>
-      </div>
-      {!isConnected && (
-        <div style={{ paddingBottom: 14 }}>
-          <ExternalSourceDisclaimer source="spotify" />
-        </div>
+            Connect Spotify
+          </Button>
+        )}
+      </SettingRow>
+      {flow.importedCount !== null && (
+        <p className="set-success">
+          Imported {flow.importedCount} artist{flow.importedCount === 1 ? "" : "s"}.
+        </p>
       )}
-    </div>
+      {(flow.error || disconnect.error) && (
+        <p className="set-error">{flow.error ?? disconnect.error?.message}</p>
+      )}
+      {!isConnected && <ExternalSourceDisclaimer source="spotify" />}
+    </>
   );
 }
-
-const cardStyle: React.CSSProperties = {
-  background: "var(--surface)",
-  padding: "4px 20px 4px",
-  marginBottom: 36,
-};
-
-const pickerCardStyle: React.CSSProperties = {
-  background: "var(--surface)",
-  border: "1px solid var(--rule)",
-  borderRadius: 8,
-  marginBottom: 36,
-  display: "flex",
-  flexDirection: "column",
-  overflow: "hidden",
-};
-
-const connectButtonStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 6,
-  fontFamily: sans,
-  fontSize: 11.5,
-  fontWeight: 500,
-  color: "var(--ink)",
-  background: "transparent",
-  border: "1px solid var(--rule-strong)",
-  borderRadius: 0,
-  padding: "6px 12px",
-  cursor: "pointer",
-  flexShrink: 0,
-};
-
-const disconnectButtonStyle: React.CSSProperties = {
-  fontFamily: sans,
-  fontSize: 11.5,
-  fontWeight: 500,
-  color: "var(--muted)",
-  background: "transparent",
-  border: "1px solid var(--rule-strong)",
-  borderRadius: 0,
-  padding: "5px 10px",
-  cursor: "pointer",
-  flexShrink: 0,
-};

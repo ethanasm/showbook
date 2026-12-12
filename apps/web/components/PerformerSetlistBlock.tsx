@@ -6,6 +6,8 @@ import {
   singleMainSet,
   type PerformerSetlist,
 } from "@showbook/shared";
+import { Button } from "@/components/design-system/Button";
+import "@/components/add/add.css";
 
 interface PerformerSetlistBlockProps {
   performerName: string;
@@ -35,121 +37,55 @@ export function PerformerSetlistBlock({
   const hasSongs = songCount > 0;
   const flatTitles = setlist ? flattenSetlistTitles(setlist) : [];
 
+  const slug = performerName.replace(/\s+/g, "-").toLowerCase();
+
   return (
-    <div
-      data-testid={`setlist-block-${performerName.replace(/\s+/g, "-").toLowerCase()}`}
-      style={{
-        marginBottom: 12,
-        border: "1px solid var(--rule-strong)",
-        background: "var(--surface)",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "10px 14px",
-          borderBottom: hasSongs ? "1px solid var(--rule)" : "none",
-        }}
-      >
-        <span
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--ink)",
-            letterSpacing: -0.1,
-          }}
-        >
-          {performerName}
-        </span>
-        <button
-          type="button"
-          data-testid={`search-setlist-${performerName.replace(/\s+/g, "-").toLowerCase()}`}
+    <div data-testid={`setlist-block-${slug}`} className="add-setlist">
+      <div className="add-setlist__head">
+        <span className="add-setlist__name">{performerName}</span>
+        <Button
+          variant="soft"
+          size="sm"
+          data-testid={`search-setlist-${slug}`}
           onClick={onFetch}
           disabled={isFetching}
-          style={{
-            padding: "5px 10px",
-            background: "transparent",
-            border: "1px solid var(--rule-strong)",
-            color: isFetching ? "var(--faint)" : "var(--muted)",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            cursor: isFetching ? "default" : "pointer",
-          }}
         >
           {isFetching ? "fetching..." : "Search setlist.fm"}
-        </button>
+        </Button>
       </div>
       {hasSongs && setlist && (
-        <div
-          style={{
-            padding: "8px 14px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 6,
-          }}
-        >
+        <>
           {setlist.sections.map((section, sIdx) => {
             const isEncore = section.kind === "encore";
             return (
-              <div
-                key={`${section.kind}-${sIdx}`}
-                style={{ display: "flex", flexDirection: "column", gap: 4 }}
-              >
+              <div key={`${section.kind}-${sIdx}`} className="add-setlist__section">
                 {isEncore && (
-                  <span
-                    data-testid="setlist-block-encore-marker"
-                    style={{
-                      alignSelf: "flex-start",
-                      background: "var(--surface2)",
-                      color: "var(--accent-strong)",
-                      padding: "2px 8px",
-                      fontFamily: "var(--font-geist-sans), sans-serif",
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      borderRadius: 999,
-                      border: "1px solid var(--ink)",
-                    }}
-                  >
+                  <span data-testid="setlist-block-encore-marker" className="add-setlist__encore">
                     Encore
                   </span>
                 )}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <div className="add-setlist__songs">
                   {section.songs.map((song, i) => (
                     <span
                       key={`${sIdx}-${i}`}
                       title={song.note}
-                      style={{
-                        display: "inline-block",
-                        padding: "3px 8px",
-                        background: isEncore ? "var(--surface2)" : "var(--surface2)",
-                        color: "var(--ink)",
-                        fontFamily: "var(--font-geist-sans), sans-serif",
-                        fontSize: 11.5,
-                        borderLeft: isEncore
-                          ? "2px solid var(--ink)"
-                          : undefined,
-                      }}
+                      className={`add-setlist__song${isEncore ? " add-setlist__song--encore" : ""}`}
                     >
                       {song.title}
-                      {song.note && (
-                        <span style={{ color: "var(--muted)", marginLeft: 6 }}>
-                          · {song.note}
-                        </span>
-                      )}
+                      {song.note && <span> · {song.note}</span>}
                     </span>
                   ))}
                 </div>
               </div>
             );
           })}
-        </div>
+        </>
       )}
       {!hasSongs && !isFetching && (
-        <div style={{ padding: "8px 14px" }}>
+        <div className="add-in add-in--area add-in--on-surface">
           <textarea
+            aria-label={`Setlist for ${performerName}`}
+            className="add-in__control"
             placeholder="Enter songs one per line..."
             value={flatTitles.join("\n")}
             onChange={(e) => {
@@ -160,17 +96,6 @@ export function PerformerSetlistBlock({
               onChange(singleMainSet(lines));
             }}
             rows={3}
-            style={{
-              width: "100%",
-              background: "transparent",
-              border: "none",
-              outline: "none",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              color: "var(--ink)",
-              resize: "vertical",
-              boxSizing: "border-box",
-            }}
           />
         </div>
       )}

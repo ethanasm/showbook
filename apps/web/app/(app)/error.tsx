@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { Button } from "@/components/design-system/Button";
 import { EmptyState } from "@/components/design-system/EmptyState";
+import "@/components/design-system/states.css";
 
 export default function AppError({
   error,
@@ -11,63 +12,26 @@ export default function AppError({
   reset: () => void;
 }) {
   return (
-    <EmptyState
-      kind="shows"
-      title="Something went wrong"
-      body="The page hit an unexpected error. Try again — if it keeps happening, refresh or head home."
-      action={
-        <div
-          style={{
-            display: "flex",
-            gap: 10,
-            flexWrap: "wrap",
-            alignItems: "center",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => reset()}
-            style={{
-              padding: "8px 16px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              background: "var(--ink)",
-              color: "var(--bg)",
-              border: "1px solid var(--ink)",
-              cursor: "pointer",
-            }}
-          >
-            Try again
-          </button>
-          <Link
-            href="/home"
-            style={{
-              padding: "8px 16px",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 12.5,
-              fontWeight: 500,
-              background: "transparent",
-              color: "var(--ink)",
-              border: "1px solid var(--rule-strong)",
-              textDecoration: "none",
-            }}
-          >
-            Back to home
-          </Link>
-          {error.digest ? (
-            <span
-              style={{
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: "var(--faint)",
-              }}
-            >
-              ref: {error.digest}
-            </span>
-          ) : null}
-        </div>
-      }
-    />
+    <div className="dbk-errpage" data-testid="app-error">
+      <EmptyState
+        kind="error"
+        headingLevel={1}
+        title="Something went wrong"
+        body="The page hit an unexpected error. Try again — if it keeps happening, refresh or head home."
+        action={
+          <>
+            <Button variant="ink" onClick={() => reset()}>
+              Try again
+            </Button>
+            <Button variant="soft" href="/home">
+              Back to home
+            </Button>
+            {error.digest ? (
+              <span className="dbk-errpage__ref">ref: {error.digest}</span>
+            ) : null}
+          </>
+        }
+      />
+    </div>
   );
 }

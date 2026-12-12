@@ -1,13 +1,14 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "./design-system/Button";
+import "./design-system/states.css";
 
 interface PaginationFooterProps {
   currentPage: number;
   totalPages: number;
   pageSize: number;
   totalItems: number;
-  /** Used for the "X–Y of N <itemLabel>" string. Pluralized as-is. */
+  /** Used for the "Showing X to Y of N <itemLabel>" string. Pluralized as-is. */
   itemLabel: string;
   onPageChange: (next: number) => void;
   /**
@@ -17,6 +18,12 @@ interface PaginationFooterProps {
   maxWidth?: number;
 }
 
+/**
+ * The Datebook pager (C-Shows-Past): the range on the left, Previous and
+ * Next on the right. Pinned to the bottom of the scroll container with
+ * `position: sticky` (`margin-top: auto` keeps it at the bottom when the
+ * list is short); under 500 tall it scrolls with the page instead.
+ */
 export function PaginationFooter({
   currentPage,
   totalPages,
@@ -32,77 +39,40 @@ export function PaginationFooter({
   const end = Math.min((currentPage + 1) * pageSize, totalItems);
 
   return (
-    <div
+    <nav
+      aria-label="Pagination"
       data-testid="pagination-footer"
-      style={{
-        // Pinned to the bottom of the viewport (= bottom of the nearest
-        // flex-column scroll container). `margin-top: auto` keeps the footer
-        // at the bottom even when the row list is short; `position: sticky`
-        // keeps it visible once the list is long enough to scroll.
-        position: "sticky",
-        bottom: 0,
-        zIndex: 5,
-        margin: "auto var(--page-pad-x) 0",
-        maxWidth,
-        background: "var(--surface)",
-        borderTop: "1px solid var(--rule)",
-        padding: "12px 20px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-      }}
+      className="dbk-pager"
+      style={maxWidth !== undefined ? { maxWidth } : undefined}
     >
-      <button
-        onClick={() => onPageChange(Math.max(0, currentPage - 1))}
-        disabled={atStart}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 4,
-          border: "1px solid var(--rule-strong)",
-          background: "transparent",
-          color: atStart ? "var(--faint)" : "var(--ink)",
-          padding: "5px 11px",
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 12.5,
-          cursor: atStart ? "not-allowed" : "pointer",
-          opacity: atStart ? 0.4 : 1,
-        }}
-        data-testid="pagination-prev"
-      >
-        <ChevronLeft size={12} /> Prev
-      </button>
-      <span
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 12.5,
-          color: "var(--muted)",
-        }}
-      >
-        {totalItems === 0
-          ? `0 ${itemLabel}`
-          : `${start}–${end} of ${totalItems}`}
+      <span className="dbk-pager__count" aria-live="polite">
+        {totalItems === 0 ? (
+          `0 ${itemLabel}`
+        ) : (
+          <>
+            <span className="dbk-pager__prefix">Showing </span>
+            {start} to {end} of {totalItems} {itemLabel}
+          </>
+        )}
       </span>
-      <button
-        onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
-        disabled={atEnd}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 4,
-          border: "1px solid var(--rule-strong)",
-          background: "transparent",
-          color: atEnd ? "var(--faint)" : "var(--ink)",
-          padding: "5px 11px",
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 12.5,
-          cursor: atEnd ? "not-allowed" : "pointer",
-          opacity: atEnd ? 0.4 : 1,
-        }}
-        data-testid="pagination-next"
-      >
-        Next <ChevronRight size={12} />
-      </button>
-    </div>
+      <span className="dbk-pager__buttons">
+        <Button
+          variant="soft"
+          onClick={() => onPageChange(Math.max(0, currentPage - 1))}
+          disabled={atStart}
+          data-testid="pagination-prev"
+        >
+          Previous
+        </Button>
+        <Button
+          variant="soft"
+          onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
+          disabled={atEnd}
+          data-testid="pagination-next"
+        >
+          Next
+        </Button>
+      </span>
+    </nav>
   );
 }

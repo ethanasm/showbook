@@ -2,94 +2,61 @@
 
 import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
+import { Map as MapIcon } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
-import { useIsMobile } from "@/lib/useIsMobile";
-import { EditableName } from "@/components/EditableName";
-import { Music, ArrowUpRight } from "lucide-react";
 import { FollowButton } from "@/components/FollowButton";
-import { ShowDetailPanel } from "@/components/ShowDetailPanel";
 import { ScrapeConfigSection } from "@/components/ScrapeConfigSection";
 import { STATE_TRANSITIONS } from "@/lib/show-state";
-import { KIND_ICONS, KIND_LABELS } from "@/lib/kind-icons";
+import { getHeadliner, getHeadlinerId, type ShowLike } from "@/lib/show-accessors";
+import { lineupLinks } from "@/lib/catalog-format";
 import {
-  getHeadliner,
-  getHeadlinerId,
-  getHeadlinerImageUrl,
-  getSupport,
-  getSupportPerformers,
-} from "@/lib/show-accessors";
-import {
+  Button,
+  Card,
   CenteredMessage,
+  Field,
+  FieldInput,
+  Modal,
   QueryBoundary,
-  RemoteImage,
-  SectionHeader,
-  ShowRow as ShowRowComponent,
+  Tag,
+  type RowMenuItem,
   type ShowKind,
   type ShowState,
 } from "@/components/design-system";
+import {
+  BackLink,
+  CatalogPhoto,
+  DetailSection,
+  EmptyNote,
+  StatCards,
+  Truncated,
+} from "@/components/catalog/CatalogParts";
+import { DetailHero } from "@/components/catalog/DetailHero";
+import { AnnouncementRow, HistoryRow } from "@/components/catalog/DetailRows";
 import { MediaSection } from "@/components/media";
 import {
-  formatDateMedium as formatDateLong,
-  formatOnSaleDate,
+  formatDateMedium,
   formatVenueLocation,
   isVenuePlaceholder,
   InputMaxLength,
 } from "@showbook/shared";
-import { formatDateParts } from "@/lib/date-parts";
 
-type Performer = {
-  id: string;
-  name: string;
-  imageUrl: string | null;
-};
-
-type ShowPerformer = {
-  role: string;
-  characterName: string | null;
-  sortOrder: number;
-  performer: Performer;
-};
-
-type ShowData = {
+type ShowData = ShowLike & {
   id: string;
   kind: ShowKind;
   state: ShowState;
-  date: string;
+  date: string | null;
   endDate: string | null;
   seat: string | null;
   pricePaid: string | null;
   ticketCount: number;
   tourName: string | null;
   productionName: string | null;
-  showPerformers: ShowPerformer[];
 };
-
-const ON_SALE_STATUS_LABELS: Record<string, string> = {
-  announced: "announced",
-  presale: "presale",
-  on_sale: "on sale",
-  sold_out: "sold out",
-  cancelled: "cancelled",
-};
-
-
-function gradientLastWord(name: string) {
-  const words = name.trim().split(/\s+/);
-  if (words.length <= 1) return <span className="gradient-emphasis">{name}</span>;
-  const last = words.pop();
-  return (
-    <>
-      {words.join(" ")} <span className="gradient-emphasis">{last}</span>
-    </>
-  );
-}
 
 export default function VenueDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const isMobile = useIsMobile();
   const venueId = params?.id ?? "";
 
   const utils = trpc.useUtils();
@@ -123,6 +90,7 @@ export default function VenueDetailPage() {
     onSettled: () => {
       utils.venues.detail.invalidate({ venueId });
       utils.venues.followed.invalidate();
+      utils.venues.list.invalidate();
       utils.discover.followedFeed.invalidate();
       utils.discover.nearbyFeed.invalidate();
     },
@@ -142,29 +110,22 @@ export default function VenueDetailPage() {
       if (ctx?.prev) utils.venues.detail.setData({ venueId: id }, ctx.prev);
     },
     onSuccess: (data) => {
-      if (data.deleted) {
-        router.push("/venues");
-        return;
-      }
+      if (data.deleted) router.push("/venues");
     },
     onSettled: () => {
       utils.venues.detail.invalidate({ venueId });
       utils.venues.followed.invalidate();
+      utils.venues.list.invalidate();
       utils.discover.followedFeed.invalidate();
       utils.discover.nearbyFeed.invalidate();
     },
   });
 
   const renameMutation = trpc.venues.rename.useMutation({
-    onSuccess: () => {
-      utils.venues.detail.invalidate();
-    },
+    onSuccess: () => utils.venues.detail.invalidate(),
   });
-
   const resetNameMutation = trpc.venues.resetName.useMutation({
-    onSuccess: () => {
-      utils.venues.detail.invalidate();
-    },
+    onSuccess: () => utils.venues.detail.invalidate(),
   });
 
   const amIAdmin = trpc.admin.amIAdmin.useQuery().data?.isAdmin ?? false;
@@ -196,18 +157,17 @@ export default function VenueDetailPage() {
     },
   });
 
+  const [deletingShow, setDeletingShow] = useState<{ id: string; title: string } | null>(null);
   const deleteShow = trpc.shows.delete.useMutation({
     meta: { successToast: "Show deleted" },
     onSuccess: () => {
-      setExpandedShowId(null);
+      setDeletingShow(null);
       utils.venues.userShows.invalidate();
       utils.venues.detail.invalidate();
       utils.shows.invalidate();
       invalidateSidebarCounts();
     },
   });
-
-  const [expandedShowId, setExpandedShowId] = useState<string | null>(null);
 
   const userShows = useMemo(
     () => (userShowsQuery.data ?? []) as ShowData[],
@@ -216,41 +176,43 @@ export default function VenueDetailPage() {
   const upcoming = announcementsQuery.data ?? [];
 
   const stats = useMemo(() => {
-    const sorted = [...userShows].sort((a, b) => a.date.localeCompare(b.date));
-    const first = sorted[0]?.date ?? null;
-    const last = sorted[sorted.length - 1]?.date ?? null;
-    return { first, last };
+    const dates = userShows
+      .map((show) => show.date)
+      .filter((d): d is string => !!d)
+      .sort((a, b) => a.localeCompare(b));
+    return { first: dates[0] ?? null, last: dates[dates.length - 1] ?? null };
   }, [userShows]);
 
-  const followBusy =
-    followMutation.isPending || unfollowMutation.isPending;
+  const followBusy = followMutation.isPending || unfollowMutation.isPending;
 
   function toggleFollow() {
     const venue = detailQuery.data;
     if (!venue || followBusy) return;
-    if (venue.isFollowed) {
-      unfollowMutation.mutate({ venueId: venue.id });
-    } else {
-      followMutation.mutate({ venueId: venue.id });
-    }
+    if (venue.isFollowed) unfollowMutation.mutate({ venueId: venue.id });
+    else followMutation.mutate({ venueId: venue.id });
   }
 
-  function handleRowClick(showId: string) {
-    setExpandedShowId((prev) => (prev === showId ? null : showId));
-  }
-
-  async function handleDelete(showId: string) {
-    if (!confirm("Delete this show? This cannot be undone.")) return;
-    await deleteShow.mutateAsync({ showId });
-  }
-
-  async function handleStateTransition(show: ShowData) {
+  function showMenu(show: ShowData, title: string): RowMenuItem[] {
+    const items: RowMenuItem[] = [
+      { label: "Edit show", onSelect: () => router.push(`/add?editId=${show.id}`) },
+    ];
     const transition = STATE_TRANSITIONS[show.state];
-    if (!transition) return;
-    await updateState.mutateAsync({
-      showId: show.id,
-      newState: transition.target,
+    if (transition) {
+      items.push({
+        label: transition.label,
+        onSelect: () => updateState.mutate({ showId: show.id, newState: transition.target }),
+      });
+    }
+    const headlinerId = getHeadlinerId(show);
+    if (headlinerId) {
+      items.push({ label: "Open artist page", href: `/artists/${headlinerId}` });
+    }
+    items.push({
+      label: "Delete show",
+      danger: true,
+      onSelect: () => setDeletingShow({ id: show.id, title }),
     });
+    return items;
   }
 
   return (
@@ -260,22 +222,9 @@ export default function VenueDetailPage() {
       errorFallback={() => (
         <CenteredMessage tone="error">
           Couldn&apos;t load venue.{" "}
-          <button
-            type="button"
-            onClick={() => router.push("/discover")}
-            style={{
-              background: "none",
-              border: "none",
-              color: "var(--accent-strong)",
-              cursor: "pointer",
-              fontFamily: "inherit",
-              fontSize: "inherit",
-              padding: 0,
-              marginLeft: 8,
-            }}
-          >
-            back to discover →
-          </button>
+          <Button variant="soft" size="sm" onClick={() => router.push("/discover")}>
+            Back to Discover
+          </Button>
         </CenteredMessage>
       )}
     >
@@ -285,783 +234,348 @@ export default function VenueDetailPage() {
           stateRegion: venue.stateRegion,
           country: venue.country,
         });
+        const canScrape =
+          !venue.ticketmasterVenueId && (venue.isFollowed || venue.userShowCount > 0);
         return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      {/* Breadcrumb */}
-      <div
-        style={{
-          padding: "14px var(--page-pad-x)",
-          borderBottom: "1px solid var(--rule)",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--muted)",
-        }}
-      >
-        <Link href="/venues" style={{ color: "var(--muted)", textDecoration: "none" }}>← venues</Link>
-        <span style={{ color: "var(--faint)" }}>/</span>
-        <span style={{ color: "var(--ink)" }}>{venue.name}</span>
-      </div>
+          <div className="cat-page cat-page--detail">
+            <BackLink href="/venues">Venues</BackLink>
 
-      {/* Hero — small image + title + eyebrow, Follow on right */}
-      <div
-        style={{
-          padding: isMobile
-            ? "20px var(--page-pad-x) 18px"
-            : "28px var(--page-pad-x) 24px",
-          borderBottom: "1px solid var(--rule)",
-          display: isMobile ? "flex" : "grid",
-          flexDirection: isMobile ? "column" : undefined,
-          gridTemplateColumns: isMobile ? undefined : "1fr auto",
-          columnGap: 32,
-          rowGap: isMobile ? 14 : undefined,
-          alignItems: isMobile ? "stretch" : "end",
-        }}
-      >
-        <div
-          style={{
-            minWidth: 0,
-            display: "flex",
-            alignItems: "center",
-            gap: isMobile ? 14 : 20,
-          }}
-        >
-          <RemoteImage
-            src={
-              venue.photoUrl || venue.googlePlaceId
-                ? `/api/venue-photo/${venue.id}`
-                : null
-            }
-            alt={`${venue.name} venue photo`}
-            kind="venue"
-            name={venue.name}
-            aspect="square"
-            size="card"
-          />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="eyebrow">Venue</div>
-            <EditableName
-              value={venue.name}
-              displayValue={gradientLastWord(venue.name)}
-              onSave={(name) => renameMutation.mutate({ venueId: venue.id, name })}
-              compact={isMobile}
+            <DetailHero
+              photo={
+                <CatalogPhoto
+                  hero
+                  src={venue.photoUrl || venue.googlePlaceId ? `/api/venue-photo/${venue.id}` : null}
+                  alt={`${venue.name} venue photo`}
+                  name={venue.name}
+                  kind="venue"
+                />
+              }
+              eyebrow="Venue"
+              name={venue.name}
               maxLength={InputMaxLength.venueName}
-            />
-            {locationLine && (
-              <div
-                style={{
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
-                  color: "var(--muted)",
-                  marginTop: 6,
-                }}
-              >
-                {locationLine}
-              </div>
-            )}
-            {venue.hasCustomName && (
-              <button
-                type="button"
-                onClick={() => resetNameMutation.mutate({ venueId: venue.id })}
-                disabled={resetNameMutation.isPending}
-                style={{
-                  marginTop: 6,
-                  padding: 0,
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
-                  color: "var(--muted)",
-                  textAlign: "left",
-                }}
-                title={`Reset to “${venue.canonicalName}”`}
-              >
-                Renamed by you · reset to original
-              </button>
-            )}
-            {amIAdmin && (
-              <AdminCanonicalName
-                canonicalName={venue.canonicalName}
-                onSave={(name) =>
-                  adminRenameMutation.mutate({ venueId: venue.id, name })
-                }
-                pending={adminRenameMutation.isPending}
-              />
-            )}
-            {amIAdmin && (
-              <AdminVenueLocation
-                city={venue.city}
-                stateRegion={venue.stateRegion}
-                country={venue.country}
-                onSave={(loc) =>
-                  adminUpdateLocationMutation.mutate({
-                    venueId: venue.id,
-                    ...loc,
-                  })
-                }
-                pending={adminUpdateLocationMutation.isPending}
-              />
-            )}
-          </div>
-        </div>
-
-        <div style={{ alignSelf: isMobile ? "flex-start" : "auto" }}>
-          <FollowButton
-            isFollowed={venue.isFollowed}
-            isLoading={followBusy}
-            onToggle={toggleFollow}
-            variant="compact"
-          />
-        </div>
-      </div>
-
-      {/* Stat strip — visits, first/last seen, upcoming */}
-      <div
-        style={{
-          padding: "16px var(--page-pad-x)",
-          background: "var(--surface)",
-          borderBottom: "1px solid var(--rule)",
-          display: "grid",
-          gridTemplateColumns: isMobile
-            ? "repeat(2, 1fr)"
-            : "repeat(4, 1fr)",
-          columnGap: isMobile ? 12 : 28,
-          rowGap: isMobile ? 12 : 0,
-        }}
-      >
-        <Stat label="Your visits" value={String(venue.userShowCount)} />
-        <Stat
-          label="First seen"
-          value={stats.first ? formatDateLong(stats.first) : "—"}
-        />
-        <Stat
-          label="Last seen"
-          value={stats.last ? formatDateLong(stats.last) : "—"}
-        />
-        <Stat
-          label="Upcoming"
-          value={
-            <span
-              style={{
-                color:
-                  venue.upcomingCount > 0 ? "var(--accent-strong)" : "var(--ink)",
-              }}
-            >
-              {venue.upcomingCount}
-            </span>
-          }
-        />
-      </div>
-
-      {/* Source-link chips */}
-      <div
-        style={{
-          padding: "12px var(--page-pad-x)",
-          borderBottom: "1px solid var(--rule)",
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 8,
-          alignItems: "center",
-        }}
-      >
-        <span
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            padding: "3px 8px",
-            border: `1px solid ${venue.ticketmasterVenueId ? "var(--ink)" : "var(--faint)"}`,
-            color: venue.ticketmasterVenueId ? "var(--ink)" : "var(--faint)",
-          }}
-        >
-          {venue.ticketmasterVenueId ? "TM linked" : "No TM ID"}
-        </span>
-        <span
-          style={{
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            padding: "3px 8px",
-            border: `1px solid ${venue.googlePlaceId ? "var(--kind-concert)" : "var(--faint)"}`,
-            color: venue.googlePlaceId ? "var(--kind-concert)" : "var(--faint)",
-          }}
-        >
-          {venue.googlePlaceId ? "Places linked" : "No Place ID"}
-        </span>
-        {venue.latitude != null && venue.longitude != null && (
-          <Link
-            href={`/map?venue=${venue.id}`}
-            data-testid="view-on-map"
-            style={{
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              fontSize: 11.5,
-              padding: "3px 8px",
-              border: "1px solid var(--rule-strong)",
-              color: "var(--muted)",
-              textDecoration: "none",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-            }}
-          >
-            View on map <ArrowUpRight size={10} />
-          </Link>
-        )}
-      </div>
-
-      {/* Body */}
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: "auto",
-          background: "var(--bg)",
-          padding: "20px var(--page-pad-x) 40px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 28,
-        }}
-      >
-        {/* Scrape config — only for venues not covered by Ticketmaster, and
-            only for users with access to it (the read/write tRPC procedures
-            require a follow or a show at this venue). */}
-        {!venue.ticketmasterVenueId &&
-          (venue.isFollowed || venue.userShowCount > 0) && (
-            <ScrapeConfigSection venueId={venueId} venueName={venue.name} />
-          )}
-
-        {/* Your shows — show this FIRST. The user's own history is the
-            primary content of this page; upcoming announcements are
-            secondary discovery. */}
-        <section>
-          <SectionHeader
-            label={`Your shows · ${userShows.length}`}
-            note={userShows.length > 0 ? "newest first" : undefined}
-          />
-          {userShowsQuery.isLoading ? (
-            <CardMessage>Loading your history…</CardMessage>
-          ) : userShows.length === 0 ? (
-            <CardMessage>
-              No visits logged here yet. Shows you log at this venue will
-              appear with seats, spend, and status.
-            </CardMessage>
-          ) : (
-            <div style={{ background: "var(--surface)" }}>
-              {/* Column headers — desktop only; ShowRow collapses on mobile. */}
-              {!isMobile && (
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "14px 32px 80px 110px 1.2fr 1fr 110px 64px 88px",
-                columnGap: 16,
-                padding: "10px 20px 10px 10px",
-                borderBottom: "1px solid var(--rule)",
-                fontFamily: "var(--font-geist-sans), sans-serif",
-                fontSize: 11.5,
-                color: "var(--faint)",
-              }}>
-                <div />
-                <div />
-                <div>Date</div>
-                <div>Kind</div>
-                <div>Headline</div>
-                <div>Venue</div>
-                <div>Seat</div>
-                <div style={{ textAlign: "right" }}>Paid</div>
-                <div style={{ textAlign: "right" }}>State</div>
-              </div>
-              )}
-              {userShows.map((s) => (
-                <div key={s.id}>
-                  <ShowRowComponent
-                    show={{
-                      kind: s.kind,
-                      state: s.state,
-                      headliner: getHeadliner(s),
-                      headlinerId: getHeadlinerId(s),
-                      imageUrl: getHeadlinerImageUrl(s),
-                      support: getSupport(s),
-                      supportPerformers: getSupportPerformers(s),
-                      venue: venue.name,
-                      venueId: venue.id,
-                      showId: s.id,
-                      date: formatDateParts(s.date),
-                      seat: s.seat ?? undefined,
-                      paid: s.pricePaid ? parseFloat(s.pricePaid) : undefined,
-                      ticketCount: s.ticketCount,
-                    }}
-                    selected={expandedShowId === s.id}
-                    onExpandToggle={() => handleRowClick(s.id)}
+              onRename={(name) => renameMutation.mutate({ venueId: venue.id, name })}
+              actions={
+                <>
+                  <FollowButton
+                    isFollowed={venue.isFollowed}
+                    isLoading={followBusy}
+                    onToggle={toggleFollow}
                   />
-                  {expandedShowId === s.id && (
-                    <ShowDetailPanel
-                      show={s}
-                      venueName={venue.name}
-                      venueId={venue.id}
-                      onEdit={() => router.push(`/add?editId=${s.id}`)}
-                      onDelete={() => handleDelete(s.id)}
-                      onStateTransition={() => handleStateTransition(s)}
+                  {venue.latitude != null && venue.longitude != null && (
+                    <Button
+                      variant="soft"
+                      href={`/map?venue=${venue.id}`}
+                      data-testid="view-on-map"
+                      icon={<MapIcon aria-hidden="true" />}
+                    >
+                      View on map
+                    </Button>
+                  )}
+                </>
+              }
+            >
+              {locationLine && <p className="cat-hero__line">{locationLine}</p>}
+              {venue.hasCustomName && (
+                <p className="cat-hero__note">
+                  Renamed by you.{" "}
+                  <button
+                    type="button"
+                    className="cat-linkbtn"
+                    onClick={() => resetNameMutation.mutate({ venueId: venue.id })}
+                    disabled={resetNameMutation.isPending}
+                  >
+                    Reset to “{venue.canonicalName}”
+                  </button>
+                </p>
+              )}
+            </DetailHero>
+
+            <StatCards
+              stats={[
+                { label: "Your visits", value: String(venue.userShowCount) },
+                { label: "First seen", value: stats.first ? formatDateMedium(stats.first) : "Not yet" },
+                { label: "Last seen", value: stats.last ? formatDateMedium(stats.last) : "Not yet" },
+                {
+                  label: "Upcoming",
+                  value: String(venue.upcomingCount),
+                  upcoming: venue.upcomingCount > 0,
+                },
+              ]}
+            />
+
+            <div className="cat-detail">
+              <div className="cat-detail__main">
+                <DetailSection title="Upcoming" count={upcoming.length} note="Soonest first">
+                  {announcementsQuery.isLoading ? (
+                    <EmptyNote>Loading announcements…</EmptyNote>
+                  ) : upcoming.length === 0 ? (
+                    <EmptyNote>
+                      No upcoming announcements yet. New shows from this venue will appear
+                      here as they go on sale.
+                    </EmptyNote>
+                  ) : (
+                    <Truncated
+                      items={upcoming}
+                      limit={5}
+                      moreLabel={(n) => `Show all ${n}`}
+                      render={(a) => <AnnouncementRow key={a.id} a={a} />}
                     />
                   )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+                </DetailSection>
 
-        <MediaSection scope="venue" venueId={venue.id} />
+                <DetailSection
+                  title="Your shows"
+                  count={userShows.length}
+                  note={userShows.length > 0 ? "Newest first" : undefined}
+                  testId="venue-your-shows"
+                >
+                  {userShowsQuery.isLoading ? (
+                    <EmptyNote>Loading your history…</EmptyNote>
+                  ) : userShows.length === 0 ? (
+                    <EmptyNote>
+                      No visits logged here yet. Shows you log at this venue will appear
+                      with seats, spend and status.
+                    </EmptyNote>
+                  ) : (
+                    userShows.map((s) => {
+                      const title = getHeadliner(s);
+                      return (
+                        <HistoryRow
+                          key={s.id}
+                          show={{
+                            ...s,
+                            title,
+                            lineup: lineupLinks(s.showPerformers, { skipHeadliners: true }),
+                          }}
+                          menu={showMenu(s, title)}
+                        />
+                      );
+                    })
+                  )}
+                </DetailSection>
 
-        {/* Upcoming announcements — secondary; render as discovery feed */}
-        <section>
-          <SectionHeader
-            label={`Upcoming · ${upcoming.length}`}
-            note={upcoming.length > 0 ? "ascending · soonest first" : undefined}
-          />
-          {announcementsQuery.isLoading ? (
-            <CardMessage>Loading announcements…</CardMessage>
-          ) : upcoming.length === 0 ? (
-            <CardMessage>
-              No upcoming announcements yet. New shows from this venue will
-              appear here as they go on sale.
-            </CardMessage>
-          ) : (
-            <div style={{ background: "var(--surface)" }}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: isMobile
-                    ? "60px minmax(0, 1fr) 90px"
-                    : "100px 110px 1fr 110px 120px",
-                  columnGap: 16,
-                  padding: "10px 16px",
-                  borderBottom: "1px solid var(--rule)",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
-                  color: "var(--faint)",
-                }}
-              >
-                <div>Show date</div>
-                {!isMobile && <div>Kind</div>}
-                <div>Headliner</div>
-                {!isMobile && <div>On sale</div>}
-                <div>Status</div>
+                <MediaSection scope="venue" venueId={venue.id} />
               </div>
-              {upcoming.map((a) => {
-                const date = formatDateParts(a.showDate);
-                const KindIcon = KIND_ICONS[a.kind as ShowKind] ?? Music;
-                const isOnSale = a.onSaleStatus === "on_sale";
-                return (
-                  <div
-                    key={a.id}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: isMobile
-                    ? "60px minmax(0, 1fr) 90px"
-                    : "100px 110px 1fr 110px 120px",
-                      columnGap: 16,
-                      padding: "12px 16px",
-                      borderBottom: "1px solid var(--rule)",
-                      alignItems: "center",
-                    }}
-                  >
-                    <div>
-                      <div
-                        style={{
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 12.5,
-                          color: "var(--ink)",
-                          fontFeatureSettings: '"tnum"',
-                        }}
-                      >
-                        {date.month} {date.day}
-                      </div>
-                      <div
-                        style={{
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
-                          color: "var(--muted)",
-                          marginTop: 2,
-                          textTransform: "lowercase",
-                        }}
-                      >
-                        {date.year} &middot; {date.dow}
-                      </div>
-                    </div>
-                    {!isMobile && (
-                      <div
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
-                          color: `var(--kind-${a.kind})`,
-                        }}
-                      >
-                        <KindIcon size={12} />
-                        {KIND_LABELS[a.kind as ShowKind] ?? a.kind}
-                      </div>
-                    )}
-                    <div style={{ minWidth: 0 }}>
-                      {a.headlinerPerformerId ? (
-                        <Link
-                          href={`/artists/${a.headlinerPerformerId}`}
-                          style={{
-                            fontFamily: "var(--font-geist-sans), sans-serif",
-                            fontSize: 14,
-                            fontWeight: 500,
-                            color: "var(--ink)",
-                            letterSpacing: -0.2,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            textDecoration: "none",
-                            display: "block",
-                          }}
-                        >
-                          {a.productionName ?? a.headliner}
-                        </Link>
-                      ) : (
-                        <div
-                          style={{
-                            fontFamily: "var(--font-geist-sans), sans-serif",
-                            fontSize: 14,
-                            fontWeight: 500,
-                            color: "var(--ink)",
-                            letterSpacing: -0.2,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {a.productionName ?? a.headliner}
-                        </div>
-                      )}
-                      {a.support && a.support.length > 0 && (
-                        <div
-                          style={{
-                            fontFamily: "var(--font-geist-sans), sans-serif",
-                            fontSize: 11.5,
-                            color: "var(--muted)",
-                            marginTop: 2,
-                          }}
-                        >
-                          + {a.support.join(", ")}
-                        </div>
-                      )}
-                    </div>
-                    {!isMobile && (
-                      <div
-                        style={{
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
-                          color: isOnSale ? "var(--accent-strong)" : "var(--muted)",
-                          fontWeight: isOnSale ? 500 : 400,
-                        }}
-                      >
-                        {formatOnSaleDate(a.onSaleDate)}
-                      </div>
-                    )}
-                    <div>
-                      <span
-                        style={{
-                          fontFamily: "var(--font-geist-sans), sans-serif",
-                          fontSize: 11.5,
-                          color: "var(--ink)",
-                          padding: "3px 8px",
-                          border: `1px solid var(--kind-${a.kind})`,
-                        }}
-                      >
-                        {ON_SALE_STATUS_LABELS[a.onSaleStatus] ?? a.onSaleStatus}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
 
-      </div>
-    </div>
+              <aside className="cat-detail__side" aria-label="About this venue">
+                <Card className="cat-card">
+                  <h2 className="cat-card__title">Links</h2>
+                  <div className="cat-tags" data-testid="venue-links">
+                    <Tag tone={venue.googlePlaceId ? "positive" : "neutral"}>
+                      {venue.googlePlaceId ? "Google Places linked" : "No Place ID"}
+                    </Tag>
+                    <Tag tone={venue.ticketmasterVenueId ? "positive" : "neutral"}>
+                      {venue.ticketmasterVenueId ? "Ticketmaster linked" : "No Ticketmaster ID"}
+                    </Tag>
+                  </div>
+                </Card>
+
+                {/* Only venues Ticketmaster does not cover, and only for users
+                    the scrape procedures allow (a follow or a show here). */}
+                {canScrape && <ScrapeConfigSection venueId={venueId} venueName={venue.name} />}
+
+                {amIAdmin && (
+                  <AdminCard
+                    canonicalName={venue.canonicalName}
+                    city={venue.city}
+                    stateRegion={venue.stateRegion}
+                    country={venue.country}
+                    namePending={adminRenameMutation.isPending}
+                    locationPending={adminUpdateLocationMutation.isPending}
+                    onSaveName={(name) => adminRenameMutation.mutate({ venueId: venue.id, name })}
+                    onSaveLocation={(loc) =>
+                      adminUpdateLocationMutation.mutate({ venueId: venue.id, ...loc })
+                    }
+                  />
+                )}
+              </aside>
+            </div>
+
+            {deletingShow && (
+              <Modal title={`Delete ${deletingShow.title}?`} onClose={() => setDeletingShow(null)}>
+                <p className="cat-card__text">This deletes the show. It cannot be undone.</p>
+                <div className="cat-card__actions">
+                  <Button
+                    variant="danger"
+                    disabled={deleteShow.isPending}
+                    onClick={() => deleteShow.mutate({ showId: deletingShow.id })}
+                  >
+                    Delete show
+                  </Button>
+                  <Button variant="soft" onClick={() => setDeletingShow(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </Modal>
+            )}
+          </div>
         );
       }}
     </QueryBoundary>
   );
 }
 
+type Location = { city: string; stateRegion: string | null; country: string };
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--faint)",
-          marginBottom: 6,
-        }}
-      >
-        {label}
-      </div>
-      <div
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 14,
-          fontWeight: 500,
-          color: "var(--ink)",
-          letterSpacing: -0.2,
-        }}
-      >
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function CardMessage({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: "24px 16px",
-        background: "var(--surface)",
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: 11.5,
-        color: "var(--muted)",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-
-// ── Admin: edit the canonical (shared) venue name ─────────────────────────
-function AdminCanonicalName({
+/**
+ * Admin-only edits to the shared venue record everyone sees: the
+ * canonical name and the city, region and country.
+ */
+function AdminCard({
   canonicalName,
-  onSave,
-  pending,
-}: {
-  canonicalName: string;
-  onSave: (name: string) => void;
-  pending: boolean;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(canonicalName);
-
-  const sharedStyle: React.CSSProperties = {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  };
-
-  if (editing) {
-    return (
-      <input
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          const trimmed = draft.trim();
-          setEditing(false);
-          if (trimmed && trimmed !== canonicalName) onSave(trimmed);
-          else setDraft(canonicalName);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setDraft(canonicalName);
-            setEditing(false);
-          }
-        }}
-        style={{
-          ...sharedStyle,
-          marginTop: 6,
-          width: "100%",
-          background: "transparent",
-          border: "none",
-          borderBottom: "1px solid var(--ink)",
-          outline: "none",
-          padding: 0,
-        }}
-      />
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        setDraft(canonicalName);
-        setEditing(true);
-      }}
-      disabled={pending}
-      style={{
-        ...sharedStyle,
-        marginTop: 6,
-        padding: 0,
-        background: "none",
-        border: "none",
-        cursor: "pointer",
-        textAlign: "left",
-      }}
-      title="Edit the canonical name everyone sees"
-    >
-      admin · canonical “{canonicalName}” · edit for everyone
-    </button>
-  );
-}
-
-
-// ── Admin: edit the canonical (shared) venue location ─────────────────────
-function AdminVenueLocation({
   city,
   stateRegion,
   country,
-  onSave,
-  pending,
-}: {
-  city: string;
-  stateRegion: string | null;
-  country: string;
-  onSave: (loc: {
-    city: string;
-    stateRegion: string | null;
-    country: string;
-  }) => void;
-  pending: boolean;
+  namePending,
+  locationPending,
+  onSaveName,
+  onSaveLocation,
+}: Location & {
+  canonicalName: string;
+  namePending: boolean;
+  locationPending: boolean;
+  onSaveName: (name: string) => void;
+  onSaveLocation: (loc: Location) => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"name" | "location" | null>(null);
+  const [nameDraft, setNameDraft] = useState(canonicalName);
   const [cityDraft, setCityDraft] = useState(city);
   const [regionDraft, setRegionDraft] = useState(stateRegion ?? "");
   const [countryDraft, setCountryDraft] = useState(country);
+  const needsCity = isVenuePlaceholder(city);
+  const location = formatVenueLocation({ city, stateRegion, country });
 
-  const labelStyle: React.CSSProperties = {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 11.5,
-    color: "var(--muted)",
-  };
-
-  function startEditing() {
-    setCityDraft(city);
-    setRegionDraft(stateRegion ?? "");
-    setCountryDraft(country);
-    setEditing(true);
+  function saveName() {
+    const next = nameDraft.trim();
+    setEditing(null);
+    if (next && next !== canonicalName) onSaveName(next);
   }
 
-  function commit() {
-    const trimmedCity = cityDraft.trim();
-    const trimmedCountry = countryDraft.trim();
-    const trimmedRegion = regionDraft.trim();
-    setEditing(false);
-    if (!trimmedCity || !trimmedCountry) return;
+  function saveLocation() {
     const next = {
-      city: trimmedCity,
-      stateRegion: trimmedRegion || null,
-      country: trimmedCountry,
+      city: cityDraft.trim(),
+      stateRegion: regionDraft.trim() || null,
+      country: countryDraft.trim(),
     };
+    setEditing(null);
+    if (!next.city || !next.country) return;
     const unchanged =
       next.city === city &&
       next.stateRegion === (stateRegion ?? null) &&
       next.country === country;
-    if (!unchanged) onSave(next);
+    if (!unchanged) onSaveLocation(next);
   }
 
-  const inputStyle: React.CSSProperties = {
-    ...labelStyle,
-    background: "transparent",
-    border: "none",
-    borderBottom: "1px solid var(--ink)",
-    outline: "none",
-    padding: "2px 0",
-    minWidth: 0,
-  };
+  return (
+    <Card className="cat-card" data-testid="venue-admin">
+      <h2 className="cat-card__title">
+        Admin <span>for everyone</span>
+      </h2>
 
-  if (editing) {
-    return (
-      <div
-        style={{
-          marginTop: 6,
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: 8,
-        }}
-      >
-        <input
-          autoFocus
-          value={cityDraft}
-          onChange={(e) => setCityDraft(e.target.value)}
-          placeholder="City"
-          style={{ ...inputStyle, flex: "1 1 90px" }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") setEditing(false);
-          }}
-        />
-        <input
-          value={regionDraft}
-          onChange={(e) => setRegionDraft(e.target.value)}
-          placeholder="State / region"
-          style={{ ...inputStyle, flex: "1 1 90px" }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") setEditing(false);
-          }}
-        />
-        <input
-          value={countryDraft}
-          onChange={(e) => setCountryDraft(e.target.value)}
-          placeholder="Country"
-          style={{ ...inputStyle, flex: "1 1 90px" }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") setEditing(false);
-          }}
-        />
-        <button
-          type="button"
-          onClick={commit}
-          style={{
-            ...labelStyle,
-            color: "var(--accent-strong)",
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            padding: 0,
+      {editing === "name" ? (
+        <form
+          className="cat-card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveName();
           }}
         >
-          save
-        </button>
-      </div>
-    );
-  }
+          <Field label="Canonical name">
+            <FieldInput
+              autoFocus
+              value={nameDraft}
+              maxLength={InputMaxLength.venueName}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setEditing(null);
+                }
+              }}
+            />
+          </Field>
+          <div className="cat-card__actions">
+            <Button type="submit" size="sm">
+              Save
+            </Button>
+            <Button variant="soft" size="sm" onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="cat-card__row">
+          <span className="cat-card__row-text">
+            <span className="cat-card__row-label">Canonical name</span>
+            {canonicalName}
+          </span>
+          <Button
+            variant="soft"
+            size="sm"
+            disabled={namePending}
+            aria-label="Edit canonical name"
+            onClick={() => {
+              setNameDraft(canonicalName);
+              setEditing("name");
+            }}
+          >
+            Edit
+          </Button>
+        </div>
+      )}
 
-  const needsCity = isVenuePlaceholder(city);
-  return (
-    <button
-      type="button"
-      onClick={startEditing}
-      disabled={pending}
-      style={{
-        ...labelStyle,
-        marginTop: 6,
-        padding: 0,
-        background: "none",
-        border: "none",
-        cursor: "pointer",
-        textAlign: "left",
-        color: needsCity ? "var(--accent-strong)" : "var(--muted)",
-      }}
-      title="Edit the city / region / country everyone sees"
-    >
-      {needsCity
-        ? "admin · location missing · add city for everyone"
-        : "admin · edit location for everyone"}
-    </button>
+      {editing === "location" ? (
+        <form
+          className="cat-card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveLocation();
+          }}
+        >
+          <Field label="City">
+            <FieldInput autoFocus value={cityDraft} onChange={(e) => setCityDraft(e.target.value)} />
+          </Field>
+          <Field label="State or region">
+            <FieldInput value={regionDraft} onChange={(e) => setRegionDraft(e.target.value)} />
+          </Field>
+          <Field label="Country">
+            <FieldInput value={countryDraft} onChange={(e) => setCountryDraft(e.target.value)} />
+          </Field>
+          <div className="cat-card__actions">
+            <Button type="submit" size="sm">
+              Save
+            </Button>
+            <Button variant="soft" size="sm" onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="cat-card__row">
+          <span className="cat-card__row-text">
+            <span className="cat-card__row-label">Location</span>
+            {needsCity ? (
+              <span className="cat-card__warn">Location missing, add a city</span>
+            ) : (
+              location
+            )}
+          </span>
+          <Button
+            variant="soft"
+            size="sm"
+            disabled={locationPending}
+            aria-label="Edit location"
+            onClick={() => {
+              setCityDraft(city);
+              setRegionDraft(stateRegion ?? "");
+              setCountryDraft(country);
+              setEditing("location");
+            }}
+          >
+            Edit
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
-
-
-// ── Scrape config section ─────────────────────────────────────────────────
-

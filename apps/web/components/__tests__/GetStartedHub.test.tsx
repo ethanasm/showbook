@@ -44,7 +44,7 @@ describe('GetStartedHub', () => {
     );
   });
 
-  it('card variant fires onDismiss when X is clicked', () => {
+  it('card variant fires onDismiss from the Dismiss button', () => {
     let dismissCount = 0;
     const { getByLabelText } = render(
       <GetStartedHub variant="card" steps={STEPS} onDismiss={() => dismissCount++} />,

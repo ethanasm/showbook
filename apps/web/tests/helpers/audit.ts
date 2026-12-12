@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { widthClassFor } from '../../lib/breakpoints';
-import { loginAndSeedAsWorker, workerShowId } from './auth';
+import { loginAndSeedAsWorker, loginAsWorker, workerShowId } from './auth';
 import { seedLongContent } from './seed';
 
 // Shared by responsive-audit.spec.ts and resize-sweep.spec.ts.
@@ -28,8 +28,11 @@ export interface AuditRoute {
   /** Stable key: used in test titles, screenshot names and the fixme table. */
   name: string;
   path: (ids: AuditIds) => string;
-  /** False: load with no session cookie. */
-  auth: boolean;
+  /**
+   * False: load with no session cookie. 'admin': load as E2E_ADMIN_EMAIL,
+   * the one e2e user the e2e server scripts put in ADMIN_EMAILS.
+   */
+  auth: boolean | 'admin';
   /** True when the app shell (top bar or bottom bar) wraps the page. */
   shell: boolean;
   /** Reseed the worker's user with no venue follows (GetStartedHub variant). */
@@ -85,9 +88,10 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   app('artists', () => '/artists'),
   app('artist-detail', (ids) => `/artists/${ids.artistId}`),
   app('preferences', () => '/preferences'),
-  app('admin', () => '/admin'),
-  app('admin-eval', () => '/admin/eval'),
-  // The root not-found page renders outside the app shell today.
+  { name: 'admin', path: () => '/admin', auth: 'admin', shell: true },
+  { name: 'admin-eval', path: () => '/admin/eval', auth: 'admin', shell: true },
+  // The root not-found page renders outside the app shell, with its own
+  // <main>, brand link and <h1> (Task 2.9).
   { name: 'not-found', path: () => '/this-route-does-not-exist', auth: true, shell: false },
   // Long-content fixtures: 60-character headliner, 45-artist festival,
   // venue with no city.
@@ -120,6 +124,21 @@ export const AUDIT_ROUTES: AuditRoute[] = [
 
 type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
 let cached: { ids: AuditIds; cookies: Cookies } | null = null;
+// The spec file the cache was filled for. Both audit specs run in parallel
+// mode, so a worker can run other spec files (which reseed its user and
+// change every show id) between two audit tests: the cache only holds
+// within one file.
+let cachedFile: string | null = null;
+let adminCookies: Cookies | null = null;
+
+/**
+ * The admin routes call notFound() for anyone outside ADMIN_EMAILS. The
+ * dev:e2e and start:e2e scripts append this address to ADMIN_EMAILS (and
+ * it is the only entry unless you export ADMIN_EMAILS), so the worker users
+ * stay non-admin and other screens render as a normal
+ * user sees them.
+ */
+export const E2E_ADMIN_EMAIL = 'e2e-admin@showbook.dev';
 
 const PKCE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const REDIRECT_URI = 'http://localhost:9876/callback';
@@ -127,7 +146,7 @@ const REDIRECT_URI = 'http://localhost:9876/callback';
 // The registration endpoint is rate limited and a failing test restarts the
 // worker (which re-runs prepareAudit), so register one client per Playwright
 // run and share it through a file keyed on the runner's pid.
-async function oauthAuthorizeQuery(page: Page): Promise<string> {
+export async function oauthAuthorizeQuery(page: Page): Promise<string> {
   const file = path.join(__dirname, '..', '..', 'test-results', `audit-oauth-${process.ppid}.json`);
   if (existsSync(file)) return readFileSync(file, 'utf8');
   const reg = await page.request.post('/api/oauth/register', {
@@ -144,7 +163,11 @@ async function oauthAuthorizeQuery(page: Page): Promise<string> {
     state: 'audit',
   }).toString();
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, query);
+  // Workers race here in parallel mode: write then rename, so a reader never
+  // sees a half-written file.
+  const tmp = `${file}.${process.pid}`;
+  writeFileSync(tmp, query);
+  renameSync(tmp, file);
   return query;
 }
 
@@ -156,7 +179,7 @@ async function firstHref(page: Page, path: string, prefix: string): Promise<stri
 }
 
 export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; cookies: Cookies }> {
-  if (cached) return cached;
+  if (cached && cachedFile === test.info().file) return cached;
   const baseURL = test.info().project.use.baseURL;
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   const page = await context.newPage();
@@ -182,6 +205,14 @@ export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; c
 
   const cookies = await context.cookies();
   await context.close();
+
+  const adminContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
+  const adminPage = await adminContext.newPage();
+  await loginAsWorker(adminPage, { email: E2E_ADMIN_EMAIL });
+  adminCookies = await adminContext.cookies();
+  await adminContext.close();
+
+  cachedFile = test.info().file;
   cached = {
     cookies,
     ids: {
@@ -200,7 +231,8 @@ export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; c
 
 /** Give a fresh page the worker's session (authenticated routes only). */
 export async function openRoute(page: Page, route: AuditRoute, ids: AuditIds, cookies: Cookies) {
-  if (route.auth) await page.context().addCookies(cookies);
+  if (route.auth === 'admin') await page.context().addCookies(adminCookies!);
+  else if (route.auth) await page.context().addCookies(cookies);
   await page.goto(route.path(ids), { waitUntil: 'domcontentloaded', timeout: 30_000 });
   if (route.after) {
     await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});

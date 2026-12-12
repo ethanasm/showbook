@@ -9,7 +9,8 @@ import {
   uploadVideoForShow,
 } from "@/components/media";
 import type { CreateIntentFn, CompleteUploadFn } from "@/components/media/uploadHelpers";
-import { sans } from "@/app/(app)/add/constants";
+import { Button } from "@/components/design-system/Button";
+import "./add.css";
 
 interface MediaStagingApi {
   stagedMedia: StagedMediaItem[];
@@ -133,40 +134,21 @@ export function MediaUploadSection({ media, lineupNames, disabled }: MediaUpload
         lineupNames={lineupNames}
       />
       {mediaUploadStatus && (
-        <div
-          data-testid="add-show-media-status"
-          style={{ marginTop: 8, fontFamily: sans, fontSize: 12.5, color: "var(--muted)" }}
-        >
+        <div data-testid="add-show-media-status" className="add-media__status" role="status">
           {mediaUploadStatus}…
         </div>
       )}
       {mediaUploadErrors.length > 0 && (
-        <div
-          data-testid="add-show-media-errors"
-          style={{ marginTop: 8, fontFamily: sans, fontSize: 12.5, color: "#E63946" }}
-        >
+        <div data-testid="add-show-media-errors" className="add-media__errors" role="alert">
           <div>Some uploads failed; the show was saved.</div>
-          <ul style={{ margin: "4px 0 0 16px" }}>
+          <ul>
             {mediaUploadErrors.map((err, idx) => (
               <li key={idx}>{err}</li>
             ))}
           </ul>
-          <button
-            type="button"
-            onClick={() => router.push(`/home`)}
-            style={{
-              marginTop: 6,
-              background: "transparent",
-              border: "1px solid var(--rule-strong)",
-              padding: "4px 8px",
-              fontFamily: sans,
-              fontSize: 11.5,
-              cursor: "pointer",
-              color: "var(--ink)",
-            }}
-          >
+          <Button variant="soft" size="sm" onClick={() => router.push(`/home`)}>
             Go home
-          </button>
+          </Button>
         </div>
       )}
     </>

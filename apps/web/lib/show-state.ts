@@ -2,7 +2,7 @@ import type { ShowState } from "@/components/design-system";
 
 // Single source of truth for the per-state action label and target state.
 // Used by every page that renders a "Got tickets" / "Mark as attended"
-// affordance: shows list, show detail, venue detail, and ShowDetailPanel.
+// affordance: shows list, show detail and venue detail.
 export const STATE_TRANSITIONS: Record<
   string,
   { label: string; target: ShowState }

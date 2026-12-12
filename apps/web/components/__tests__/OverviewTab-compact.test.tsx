@@ -1,0 +1,108 @@
+/**
+ * OverviewTab under 600 wide: the action bar, the "Show actions" sheet,
+ * and focus handing over from the sheet to the delete confirm.
+ */
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { useState } from 'react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { OverviewTab } from '../show-tabs/OverviewTab';
+import { DeleteShowConfirmModal } from '../show-tabs/DeleteShowConfirmModal';
+
+const originalMatchMedia = window.matchMedia;
+
+/** Every (min-width: …) query fails: the compact width class. */
+function stubCompact() {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
+beforeEach(stubCompact);
+afterEach(() => {
+  cleanup();
+  window.matchMedia = originalMatchMedia;
+});
+
+function Harness({ toggles }: { toggles: string[] }) {
+  const [confirming, setConfirming] = useState(false);
+  const [status, setStatus] = useState<'sold_out' | 'cancelled' | null>(null);
+  return (
+    <>
+      <OverviewTab
+        showId="s1"
+        isPast={false}
+        state="ticketed"
+        cells={[]}
+        lineup={[]}
+        onMarkAttended={() => {}}
+        onEdit={() => {}}
+        onAddToCalendarHref="/api/calendar/s1.ics"
+        onDelete={() => setConfirming(true)}
+        ticketStatus={status}
+        onToggleTicketStatus={(s) => {
+          toggles.push(s);
+          setStatus((cur) => (cur === s ? null : s));
+        }}
+      />
+      {confirming && (
+        <DeleteShowConfirmModal
+          showName="Taylor Swift"
+          deleting={false}
+          onConfirm={() => {}}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
+    </>
+  );
+}
+
+describe('OverviewTab, compact', () => {
+  it('shows the action bar instead of the Actions card', () => {
+    const { getByTestId, queryByTestId } = render(<Harness toggles={[]} />);
+    assert.ok(getByTestId('show-action-bar'));
+    assert.equal(queryByTestId('show-section-actions'), null);
+    // Secondary actions wait behind More.
+    assert.equal(queryByTestId('action-delete-show'), null);
+  });
+
+  it('Delete from the sheet leaves focus on Cancel in the confirm', async () => {
+    const { getByTestId } = render(<Harness toggles={[]} />);
+    // A tap or Enter leaves focus on More; the sheet's Modal records it as
+    // the opener and hands focus back to it when the sheet closes.
+    getByTestId('show-actions-more').focus();
+    fireEvent.click(getByTestId('show-actions-more'));
+    await act(async () => {
+      fireEvent.click(getByTestId('action-delete-show'));
+    });
+    assert.equal(document.activeElement, getByTestId('delete-show-cancel'));
+  });
+
+  it('Add to calendar closes the sheet', () => {
+    const { getByTestId, queryByTestId } = render(<Harness toggles={[]} />);
+    fireEvent.click(getByTestId('show-actions-more'));
+    const link = getByTestId('add-to-calendar');
+    link.addEventListener('click', (e) => e.preventDefault());
+    fireEvent.click(link);
+    assert.equal(queryByTestId('add-to-calendar'), null);
+  });
+
+  it('sold out toggles through the sheet and flips its label', () => {
+    const toggles: string[] = [];
+    const { getByTestId } = render(<Harness toggles={toggles} />);
+    fireEvent.click(getByTestId('show-actions-more'));
+    assert.equal(getByTestId('action-mark-sold-out').textContent, 'Mark sold out');
+    fireEvent.click(getByTestId('action-mark-sold-out'));
+    fireEvent.click(getByTestId('show-actions-more'));
+    assert.equal(getByTestId('action-mark-sold-out').textContent, 'Clear sold out');
+    assert.equal(getByTestId('action-mark-sold-out').hasAttribute('aria-pressed'), false);
+    assert.deepEqual(toggles, ['sold_out']);
+  });
+});

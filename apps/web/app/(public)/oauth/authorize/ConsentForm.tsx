@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@/components/design-system';
 
 // Posts the decision to /api/oauth/authorize and follows the returned
 // redirect. A plain form POST can't be used: the CSP's `form-action 'self'`
@@ -44,22 +45,17 @@ export function ConsentForm({
         </p>
       ) : null}
       {errorOnly ? (
-        <button type="button" className="mcp-consent__btn" disabled={busy} onClick={() => decide(false)}>
+        <Button variant="ink" className="mcp-consent__btn" disabled={busy} onClick={() => decide(false)}>
           Return to the app
-        </button>
+        </Button>
       ) : (
         <>
-          <button
-            type="button"
-            className="mcp-consent__btn mcp-consent__btn--primary"
-            disabled={busy}
-            onClick={() => decide(true)}
-          >
-            Approve
-          </button>
-          <button type="button" className="mcp-consent__btn" disabled={busy} onClick={() => decide(false)}>
+          <Button variant="soft" className="mcp-consent__btn" disabled={busy} onClick={() => decide(false)}>
             Deny
-          </button>
+          </Button>
+          <Button variant="ink" className="mcp-consent__btn" disabled={busy} onClick={() => decide(true)}>
+            Approve
+          </Button>
         </>
       )}
     </div>

@@ -41,7 +41,7 @@ const FILLED_HIGHLIGHT_MS = 2000;
 /**
  * Owns every piece of state the Add page renders — kind / tickets /
  * headliner / venue / lineup / setlists / media staging — plus the
- * derived flags (`canSave`, `canStageMedia`, `provenanceStatuses`,
+ * derived flags (`canSave`, `canStageMedia`,
  * `autoFilledCount`) and the form-side handlers (`handleFormSave`,
  * `handleSelectTmResult`, `handleSelectPlace`, et al.) that the page
  * wires into its inputs.
@@ -1017,43 +1017,6 @@ export function useAddShowForm() {
   const hasIdentity = (kind === "theatre" || kind === "festival") ? productionName.length > 0 : headliner.name.length > 0;
   const canSave = kind !== null && hasIdentity && hasValidVenue && date.length > 0;
 
-  // Provenance statuses derived from state
-  const provenanceStatuses = useMemo(() => {
-    return [
-      {
-        source: "setlist.fm",
-        what: (() => {
-          const total = Object.values(setlistsByPerformer).reduce(
-            (sum, sl) => sum + setlistTotalSongs(sl),
-            0,
-          );
-          return total > 0 ? `${total} songs${tourName ? ` · ${tourName}` : ""}` : "tour, setlist";
-        })(),
-        status: setlistQuery.isLoading ? "pending" : Object.keys(setlistsByPerformer).length > 0 ? "ok" : setlistQuery.isFetched ? "skipped" : isPastConcert ? "pending" : "skipped",
-      },
-      {
-        source: "ticketmaster",
-        what: "venue, date, seat, price",
-        status: tmEnriched ? "ok" : debouncedQuery.length >= 2 ? (tmSearch.isLoading ? "pending" : "skipped") : (venue.name && date ? "skipped" : "pending"),
-      },
-      {
-        source: "playbill",
-        what: "cast on this night",
-        status: castMembers.length > 0 ? "ok" : kind === "theatre" ? "pending" : "skipped",
-      },
-      {
-        source: "musicbrainz",
-        what: "artist disambiguation",
-        status: headliner.name ? "ok" : "pending",
-      },
-      {
-        source: "photos",
-        what: "local images",
-        status: "pending",
-      },
-    ];
-  }, [setlistsByPerformer, tourName, setlistQuery.isLoading, setlistQuery.isFetched, isPastConcert, tmEnriched, debouncedQuery, tmSearch.isLoading, castMembers, kind, headliner, venue.name, date]);
-
   return {
     // routing
     router,
@@ -1110,7 +1073,7 @@ export function useAddShowForm() {
     isPastConcert, canStageMedia,
     fetchingSetlistFor, setFetchingSetlistFor,
     hasValidVenue, hasIdentity, canSave,
-    autoFilledCount, provenanceStatuses,
+    autoFilledCount,
 
     // festival
     festivalFlow,

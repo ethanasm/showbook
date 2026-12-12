@@ -1,61 +1,32 @@
 "use client";
 
-import { Plus, Check } from "lucide-react";
-
-type Variant = "default" | "compact";
+import { Check, Plus } from "lucide-react";
+import { Button } from "@/components/design-system/Button";
 
 interface FollowButtonProps {
   isFollowed: boolean;
   isLoading: boolean;
   onToggle: () => void;
   /**
-   * Default matches the larger detail-page hero typography (artist
-   * detail); compact is the smaller treatment the venue detail page
-   * uses. The behaviour is identical either way.
+   * Kept so existing call sites compile. Both variants render the same
+   * Datebook button; the detail pages size it through the hero.
    */
-  variant?: Variant;
+  variant?: "default" | "compact";
 }
 
-export function FollowButton({
-  isFollowed,
-  isLoading,
-  onToggle,
-  variant = "default",
-}: FollowButtonProps) {
-  const isCompact = variant === "compact";
-  const iconSize = isCompact ? 12 : 13;
-
+/**
+ * Follow toggle for the venue and artist detail pages: "Following" is the
+ * filled ink button with a check, "Follow" the soft one with a plus.
+ */
+export function FollowButton({ isFollowed, isLoading, onToggle }: FollowButtonProps) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
+    <Button
+      variant={isFollowed ? "ink" : "soft"}
       disabled={isLoading}
-      style={{
-        padding: "8px 14px",
-        border: `1px solid ${
-          isFollowed ? "var(--ink)" : "var(--rule-strong)"
-        }`,
-        background: isFollowed ? "var(--ink)" : "transparent",
-        color: isFollowed ? "var(--bg)" : "var(--ink)",
-        fontFamily: "var(--font-geist-sans), sans-serif",
-        fontSize: isCompact ? 12 : 13,
-        fontWeight: 500,
-        cursor: isLoading ? "default" : "pointer",
-        opacity: isLoading ? 0.6 : 1,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-      }}
+      onClick={onToggle}
+      icon={isFollowed ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
     >
-      {isFollowed ? (
-        <>
-          <Check size={iconSize} /> Following
-        </>
-      ) : (
-        <>
-          <Plus size={iconSize} /> Follow
-        </>
-      )}
-    </button>
+      {isFollowed ? "Following" : "Follow"}
+    </Button>
   );
 }

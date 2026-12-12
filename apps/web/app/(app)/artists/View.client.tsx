@@ -3,16 +3,31 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
-import { Search, Eye, Pencil, Trash2, Ticket, Check, Music2, Plus, ArrowRight } from "lucide-react";
 import { PaginationFooter } from "@/components/PaginationFooter";
-import { SortHeader, type SortConfig } from "@/components/SortHeader";
+import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
-import { useWidthClass } from "@/lib/useWidthClass";
-import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
-import { EmptyState, RemoteImage, Tooltip } from "@/components/design-system";
-import { LIST_MAX_WIDTH } from "@/lib/list-layout";
+import { activityParts, linkedSources, menuShowTargets } from "@/lib/catalog-format";
+import {
+  Button,
+  CenteredMessage,
+  EmptyState,
+  Modal,
+  RowMenu,
+  type RowMenuItem,
+} from "@/components/design-system";
+import {
+  CatalogHead,
+  CatalogPhoto,
+  CatalogSearch,
+  FollowPill,
+  RowRename,
+  SortBar,
+  SortButton,
+} from "@/components/catalog/CatalogParts";
+import { formatDateMedium, InputMaxLength } from "@showbook/shared";
 
 type SortField = "name" | "shows" | "firstSeen" | "lastSeen";
 type Scope = "all" | "inShows" | "seenLive" | "following";
@@ -24,11 +39,44 @@ const SCOPE_LABELS: Record<Scope, string> = {
   following: "Following",
 };
 
+const SCOPE_BUTTONS: Array<[Scope, string]> = [
+  ["all", "All"],
+  ["inShows", "In my shows"],
+  ["seenLive", "Seen live"],
+  ["following", "Following"],
+];
+
 const DEFAULT_DIR: Record<SortField, "asc" | "desc"> = {
   name: "asc",
   shows: "desc",
   firstSeen: "desc",
   lastSeen: "desc",
+};
+
+const SORT_FIELDS: Array<[SortField, string]> = [
+  ["name", "Name"],
+  ["shows", "Activity"],
+  ["firstSeen", "First seen"],
+  ["lastSeen", "Last seen"],
+];
+
+const EMPTY_COPY: Record<Scope, { title: string; body: string }> = {
+  all: {
+    title: "No artists yet",
+    body: "Artists show up here from the shows you log. Followed artists from Spotify and search live in Discover.",
+  },
+  inShows: {
+    title: "No artists from your shows yet",
+    body: "Add a show to start tracking the artists you've booked or attended.",
+  },
+  seenLive: {
+    title: "You haven't seen any artists live yet",
+    body: "Once you mark a show as attended, the artists you saw will appear here.",
+  },
+  following: {
+    title: "Not following any artists yet",
+    body: "Follow artists from Discover or Spotify to see them here.",
+  },
 };
 
 export default function ArtistsView() {
@@ -40,25 +88,15 @@ export default function ArtistsView() {
   const [scope, setScope] = useState<Scope>("all");
   const [currentPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
-  const widthClass = useWidthClass();
-  const isMobile = widthClass === "compact";
-  const isHalfWidth = widthClass === "medium";
-
   const PAGE_SIZE = compact ? 12 : 15;
-
-  const [contextMenu, setContextMenu] = useState<{
-    artistId: string;
-    artistName: string;
-    isFollowed: boolean;
-    position: { x: number; y: number };
-  } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
 
   const { data: artists, isLoading, error } = trpc.performers.list.useQuery(undefined, {
     staleTime: 60_000,
   });
-  // Slim per-show projection — the artists right-click menu only needs
-  // performer IDs, state, and date to find each artist's most recent
-  // ticketed/watching show.
+  // Slim per-show projection: the row menu needs performer ids, state
+  // and date to find each artist's most recent ticketed or watching show.
   const { data: showsData } = trpc.shows.listSlim.useQuery(undefined, {
     staleTime: 60_000,
   });
@@ -70,19 +108,51 @@ export default function ArtistsView() {
   });
   const deleteMutation = trpc.performers.delete.useMutation({
     onSuccess: () => {
+      setDeleting(null);
       utils.performers.invalidate();
       utils.shows.invalidate();
       invalidateSidebarCounts();
     },
   });
+  // Follow and unfollow flip the row at once (the request can take a few
+  // seconds), roll back on error, then refetch.
+  async function setFollowedInList(performerId: string, isFollowed: boolean) {
+    await utils.performers.list.cancel();
+    const prev = utils.performers.list.getData();
+    utils.performers.list.setData(undefined, (old) =>
+      old?.map((a) => (a.id === performerId ? { ...a, isFollowed } : a)),
+    );
+    return { prev };
+  }
   const followMutation = trpc.performers.follow.useMutation({
     meta: { successToast: "Following artist" },
-    onSuccess: () => utils.performers.invalidate(),
+    onMutate: ({ performerId }) => setFollowedInList(performerId, true),
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) utils.performers.list.setData(undefined, ctx.prev);
+    },
+    onSettled: () => utils.performers.invalidate(),
   });
   const unfollowMutation = trpc.performers.unfollow.useMutation({
     meta: { successToast: "Unfollowed artist" },
-    onSuccess: () => utils.performers.invalidate(),
+    onMutate: ({ performerId }) => setFollowedInList(performerId, false),
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) utils.performers.list.setData(undefined, ctx.prev);
+    },
+    onSettled: () => utils.performers.invalidate(),
   });
+  // A second click while a follow is in flight would send the opposite
+  // request before the first lands: the pill is disabled until then, and
+  // the menu item is ignored.
+  const followBusyId = followMutation.isPending
+    ? followMutation.variables?.performerId
+    : unfollowMutation.isPending
+      ? unfollowMutation.variables?.performerId
+      : undefined;
+  function toggleFollow(performerId: string, isFollowed: boolean) {
+    if (followBusyId === performerId) return;
+    if (isFollowed) unfollowMutation.mutate({ performerId });
+    else followMutation.mutate({ performerId });
+  }
   const updateStateMutation = trpc.shows.updateState.useMutation({
     onSuccess: () => {
       utils.shows.invalidate();
@@ -153,569 +223,258 @@ export default function ArtistsView() {
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const paged = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
-  const handleContextMenu = useCallback(
-    (e: React.MouseEvent, artistId: string, artistName: string, isFollowed: boolean) => {
-      e.preventDefault();
-      setContextMenu({ artistId, artistName, isFollowed, position: { x: e.clientX, y: e.clientY } });
-    },
-    [],
-  );
-
-  function buildArtistMenuItems(
-    artistId: string,
-    artistName: string,
-    isFollowed: boolean,
-  ): ContextMenuItem[] {
-    // Find this artist's most recent ticketed/watching show
+  function menuItems(artistId: string, artistName: string, isFollowed: boolean): RowMenuItem[] {
     const artistShows = (showsData ?? []).filter((show) =>
       show.performerIds.includes(artistId),
     );
+    const { watching: watchingShow, ticketed: ticketedShow } = menuShowTargets(
+      artistShows,
+      new Date().toLocaleDateString("en-CA"),
+    );
 
-    const ticketedShow = artistShows
-      .filter((s) => s.state === "ticketed")
-      .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
-
-    const watchingShow = artistShows
-      .filter((s) => s.state === "watching")
-      .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
-
-    const items: ContextMenuItem[] = [
-      {
-        label: "Rename",
-        icon: <Pencil size={13} />,
-        onClick: () => {
-          const newName = prompt(`Rename "${artistName}":`, artistName);
-          if (newName && newName.trim()) {
-            renameMutation.mutate({ performerId: artistId, name: newName.trim() });
-          }
-        },
-      },
+    const items: RowMenuItem[] = [
+      { label: "Rename", onSelect: () => setEditingId(artistId) },
       {
         label: isFollowed ? "Unfollow" : "Follow",
-        icon: <Eye size={13} />,
-        onClick: () => {
-          if (isFollowed) {
-            unfollowMutation.mutate({ performerId: artistId });
-          } else {
-            followMutation.mutate({ performerId: artistId });
-          }
-        },
+        onSelect: () => toggleFollow(artistId, isFollowed),
       },
     ];
-
     if (watchingShow) {
       items.push({
         label: "Got tickets",
-        icon: <Ticket size={13} />,
-        onClick: () => {
-          updateStateMutation.mutate({ showId: watchingShow.id, newState: "ticketed" });
-        },
+        hint: watchingShow.date ? formatDateMedium(watchingShow.date) : undefined,
+        onSelect: () =>
+          updateStateMutation.mutate({ showId: watchingShow.id, newState: "ticketed" }),
       });
     }
-
     if (ticketedShow) {
       items.push({
         label: "Mark as attended",
-        icon: <Check size={13} />,
-        onClick: () => {
-          updateStateMutation.mutate({ showId: ticketedShow.id, newState: "past" });
-        },
+        hint: ticketedShow.date ? formatDateMedium(ticketedShow.date) : undefined,
+        onSelect: () =>
+          updateStateMutation.mutate({ showId: ticketedShow.id, newState: "past" }),
       });
     }
-
     items.push({
       label: "Delete artist",
-      icon: <Trash2 size={13} />,
-      onClick: () => {
-        if (confirm(`Remove "${artistName}" from all your shows? This cannot be undone.`)) {
-          deleteMutation.mutate({ performerId: artistId });
-        }
-      },
       danger: true,
+      onSelect: () => setDeleting({ id: artistId, name: artistName }),
     });
-
     return items;
   }
 
   if (isLoading) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-        {/* skeleton header */}
-        <div style={{ padding: "16px var(--page-pad-x)", borderBottom: "1px solid var(--rule)", flexShrink: 0, height: 52 }} />
-        {/* skeleton filter bar */}
-        <div style={{ padding: "10px var(--page-pad-x)", borderBottom: "1px solid var(--rule)", flexShrink: 0, height: 44, background: "var(--surface)" }} />
-        {/* skeleton table rows */}
-        <div style={{ flex: 1, minHeight: 0, padding: "12px var(--page-pad-x) 24px", overflow: "hidden" }}>
-          <div style={{ background: "var(--surface)" }}>
-            {Array.from({ length: 15 }).map((_, i) => (
-              <div key={i} style={{ height: 40, borderBottom: "1px solid var(--rule)", background: "var(--surface)" }} />
-            ))}
-          </div>
+      <div className="cat-page" aria-busy="true">
+        <CatalogHead eyebrow="From your shows and follows" title="Artists" />
+        <div className="cat-list">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <div key={i} className="cat-skel" />
+          ))}
         </div>
       </div>
     );
   }
 
   if (error) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 300, fontFamily: "var(--font-geist-sans), sans-serif", fontSize: "0.85rem", color: "var(--kind-theatre)" }}>
-        Failed to load artists.
-      </div>
-    );
+    return <CenteredMessage tone="error">Failed to load artists.</CenteredMessage>;
   }
 
-  // Column layout: name | activity | [first seen] | last seen | indicators
-  // - Activity merges total/past/future into one cell.
-  // - Indicators is a single cell that flexes Ticket/Music/Eye together.
-  // - Mobile collapses to name | activity (compact) | follow toggle.
-  const gridCols = isMobile
-    ? "minmax(0, 1fr) 56px 28px"
-    : isHalfWidth
-    ? "minmax(140px,2fr) minmax(130px,1fr) minmax(96px,120px) 28px"
-    : "minmax(180px,2.4fr) minmax(150px,1.2fr) minmax(106px,128px) minmax(106px,128px) 96px";
-
-  const listMaxWidth = isMobile ? undefined : LIST_MAX_WIDTH;
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      {/* Header */}
-      <div style={{ padding: "16px var(--page-pad-x)", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid var(--rule)" }}>
-        <div>
-          <div style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: "var(--muted)" }}>
-            Artists from your shows and follows
-          </div>
-          <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 600, color: "var(--ink)", letterSpacing: "-0.01em", lineHeight: 1.1, marginTop: 4 }}>
-            Artists
-          </div>
+    <div className="cat-page">
+      <CatalogHead eyebrow="From your shows and follows" title="Artists" />
+
+      <div className="cat-toolbar">
+        <div className="cat-seg cat-seg--wrap" role="group" aria-label="Filter artists by scope">
+          {SCOPE_BUTTONS.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={scope === value}
+              data-testid={
+                value === "following" ? "artists-followed-only-toggle" : `artists-scope-${value}`
+              }
+              onClick={() => setScope(value)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      </div>
-
-      {/* Filter bar */}
-      <div style={{ padding: "11px var(--page-pad-x)", display: "flex", alignItems: "center", gap: isMobile ? 8 : 18, flexWrap: "wrap", background: "var(--surface)", borderBottom: "1px solid var(--rule)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", border: "1px solid var(--rule-strong)", minWidth: isMobile ? 0 : 200, flex: isMobile ? "1 1 100%" : undefined }}>
-          <Search size={12} color="var(--muted)" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="filter artists..."
-            style={{ border: "none", background: "transparent", color: "var(--ink)", fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, outline: "none", width: "100%" }}
-          />
-        </div>
-
-        <div
-          aria-label="Filter artists by scope"
-          style={{ display: "inline-flex", alignItems: "center", border: "1px solid var(--rule-strong)" }}
-        >
-          {(["all", "inShows", "seenLive", "following"] as const).map((value, i) => {
-            const active = scope === value;
-            const label =
-              value === "all" ? "All"
-              : value === "inShows" ? "In my shows"
-              : value === "seenLive" ? "Seen live"
-              : "Following";
-            const isFollowingSegment = value === "following";
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={active}
-                data-testid={
-                  isFollowingSegment
-                    ? "artists-followed-only-toggle"
-                    : `artists-scope-${value}`
-                }
-                onClick={() => setScope(value)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "5px 10px",
-                  background: active ? "var(--ink)" : "transparent",
-                  color: active ? "var(--bg)" : "var(--ink)",
-                  border: "none",
-                  borderLeft: i === 0 ? "none" : "1px solid var(--rule-strong)",
-                  cursor: "pointer",
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  fontSize: 11.5,
-                }}
-              >
-                {isFollowingSegment && <Eye size={11} />}
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div style={{ flex: 1 }} />
-
-        <div style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: "var(--faint)" }}>
+        <CatalogSearch value={search} onChange={setSearch} label="Filter artists" />
+        <span className="cat-count">
           {filtered.length} artist{filtered.length !== 1 ? "s" : ""}
-        </div>
+        </span>
       </div>
 
-      {/* List */}
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", background: "var(--bg)", display: "flex", flexDirection: "column" }}>
-        <div style={{ padding: "18px var(--page-pad-x) 8px", display: "flex", alignItems: "baseline", gap: 14 }}>
-          <div style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: "var(--ink)", fontWeight: 500 }}>
-            {search ? "Matching" : SCOPE_LABELS[scope]} &middot; {filtered.length}
-          </div>
+      <section className="cat-section" aria-labelledby="artists-list-title">
+        <div className="cat-section__head">
+          <h2 id="artists-list-title" className="cat-section__title">
+            {search ? "Matching" : SCOPE_LABELS[scope]}
+            <span className="cat-sr"> ·</span>{" "}
+            <span className="cat-section__count">{filtered.length}</span>
+          </h2>
         </div>
 
         {filtered.length === 0 ? (
-          <div style={{ padding: "28px var(--page-pad-x)" }}>
-            <EmptyState
-              kind="artists"
-              title={
-                search
-                  ? "No artist matches"
-                  : scope === "inShows"
-                  ? "No artists from your shows yet"
-                  : scope === "seenLive"
-                  ? "You haven't seen any artists live yet"
-                  : scope === "following"
-                  ? "Not following any artists yet"
-                  : "No artists yet"
-              }
-              body={
-                search
-                  ? "Try another spelling or clear the filter."
-                  : scope === "inShows"
-                  ? "Add a show to start tracking the artists you've booked or attended."
-                  : scope === "seenLive"
-                  ? "Once you mark a show as attended, the artists you saw will appear here."
-                  : scope === "following"
-                  ? "Follow artists from Discover or Spotify to see them here."
-                  : "Artists show up here from the shows you log. Followed artists from Spotify and search live in Discover."
-              }
-              action={search ? undefined : <ArtistsEmptyActions />}
-            />
-          </div>
+          <EmptyState
+            kind="artists"
+            title={search ? "No artist matches" : EMPTY_COPY[scope].title}
+            body={search ? "Try another spelling or clear the filter." : EMPTY_COPY[scope].body}
+            action={search ? undefined : <ArtistsEmptyActions />}
+          />
         ) : (
-          <div style={{ margin: "4px var(--page-pad-x) 0", background: "var(--surface)", maxWidth: listMaxWidth }}>
-            {/* Column headers */}
-            <div style={{ display: "grid", gridTemplateColumns: gridCols, columnGap: isMobile ? 8 : 12, padding: isMobile ? "8px 12px" : "10px 20px", borderBottom: "1px solid var(--rule)", fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: "var(--faint)" }}>
-              <SortHeader<SortField> field="name" label="Name" sort={sort} onToggle={toggleSort} />
-              <SortHeader<SortField> field="shows" label={isMobile ? "Shows" : "Activity"} sort={sort} onToggle={toggleSort} align={isMobile ? "center" : undefined} />
-              {!isHalfWidth && !isMobile && <SortHeader<SortField> field="firstSeen" label="First Seen" sort={sort} onToggle={toggleSort} />}
-              {!isMobile && <SortHeader<SortField> field="lastSeen" label="Last Seen" sort={sort} onToggle={toggleSort} />}
-              {isHalfWidth && !isMobile && (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
-                  <Tooltip label="Following status"><Eye size={10} /></Tooltip>
-                </div>
-              )}
-              {!isHalfWidth && !isMobile && (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, color: "var(--faint)" }}>
-                  <Tooltip label="Ticketmaster link"><Ticket size={10} /></Tooltip>
-                  <Tooltip label="MusicBrainz link"><Music2 size={10} /></Tooltip>
-                  <Tooltip label="Following status"><Eye size={10} /></Tooltip>
-                </div>
-              )}
-              {isMobile && (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Tooltip label="Following status"><Eye size={10} /></Tooltip>
-                </div>
-              )}
+          <>
+            <SortBar fields={SORT_FIELDS} sort={sort} onToggle={toggleSort} />
+            <div className="cat-th cat-th--artist" role="group" aria-label="Sort by">
+              <span className="cat-th__pair">
+                <SortButton field="name" label="Name" sort={sort} onToggle={toggleSort} />
+              </span>
+              <SortButton field="shows" label="Activity" sort={sort} onToggle={toggleSort} />
+              <SortButton field="firstSeen" label="First seen" sort={sort} onToggle={toggleSort} />
+              <SortButton field="lastSeen" label="Last seen" sort={sort} onToggle={toggleSort} />
+              <span>Follow</span>
             </div>
 
-            {paged.map((artist) => (
-              <div
-                key={artist.id}
-                onContextMenu={(e) => handleContextMenu(e, artist.id, artist.name, artist.isFollowed)}
-              >
-                <Link
-                  href={`/artists/${artist.id}`}
-                  style={{ display: "grid", gridTemplateColumns: gridCols, columnGap: isMobile ? 8 : 12, padding: compact ? "5px 20px" : isMobile ? "10px 12px" : "12px 20px", borderBottom: "1px solid var(--rule)", alignItems: "center", cursor: "pointer", color: "inherit", textDecoration: "none" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = "var(--surface2, var(--surface))")}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                    <RemoteImage
-                      src={`/api/performer-photo/${artist.id}`}
-                      alt=""
-                      kind="artists"
-                      name={artist.name}
-                      aspect="square"
-                      size="thumb"
-                    />
-                    <span style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 14, fontWeight: 500, color: "var(--ink)", letterSpacing: -0.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {artist.name}
-                    </span>
-                  </div>
-                  <ActivityCell
-                    showCount={artist.showCount}
-                    pastShowsCount={artist.pastShowsCount}
-                    futureShowsCount={artist.futureShowsCount}
-                    compact={isMobile}
-                  />
-                  {!isHalfWidth && !isMobile && (
-                    <div style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: artist.firstSeen ? "var(--muted)" : "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {artist.firstSeen ? formatDate(artist.firstSeen) : "—"}
+            <div className="cat-list" data-testid="artists-list">
+              {paged.map((artist) => {
+                const activity = activityParts(artist.pastShowsCount, artist.futureShowsCount);
+                return (
+                  <RowMenu
+                    key={artist.id}
+                    label={artist.name}
+                    items={menuItems(artist.id, artist.name, artist.isFollowed)}
+                  >
+                    <div className="cat-row cat-row--artist" data-testid="artist-row">
+                      {editingId === artist.id ? (
+                        <div className="cat-row__main">
+                          <CatalogPhoto
+                            src={`/api/performer-photo/${artist.id}`}
+                            name={artist.name}
+                            kind="artists"
+                            round
+                          />
+                          <RowRename
+                            initial={artist.name}
+                            label={`Rename ${artist.name}`}
+                            maxLength={InputMaxLength.performerName}
+                            onCommit={(name) => {
+                              setEditingId(null);
+                              renameMutation.mutate({ performerId: artist.id, name });
+                            }}
+                            onCancel={() => setEditingId(null)}
+                          />
+                        </div>
+                      ) : (
+                        <Link href={`/artists/${artist.id}`} className="cat-row__main">
+                          <CatalogPhoto
+                            src={`/api/performer-photo/${artist.id}`}
+                            name={artist.name}
+                            kind="artists"
+                            round
+                          />
+                          <span className="cat-row__text">
+                            <span className="cat-row__name">{artist.name}</span>
+                            <span className="cat-row__sub" data-testid="artist-linked">
+                              {linkedSources([
+                                ["Ticketmaster", Boolean(artist.ticketmasterAttractionId)],
+                                ["MusicBrainz", Boolean(artist.musicbrainzId)],
+                              ])}
+                            </span>
+                          </span>
+                        </Link>
+                      )}
+                      <span className="cat-row__cell cat-row__act cat-activity">
+                        {activity.length === 0
+                          ? "No shows yet"
+                          : activity.map((part, i) => (
+                              <span key={part.text}>
+                                {i > 0 && ", "}
+                                {part.upcoming ? (
+                                  <b>{part.text}</b>
+                                ) : (
+                                  <span className="cat-activity__past">{part.text}</span>
+                                )}
+                              </span>
+                            ))}
+                      </span>
+                      <span className="cat-row__cell cat-row__first">
+                        <span className="cat-hide-wide">First seen </span>
+                        {artist.firstSeen ? formatDateMedium(artist.firstSeen) : "Not yet"}
+                      </span>
+                      <span className="cat-row__cell cat-row__last">
+                        <span className="cat-hide-wide">Last seen </span>
+                        {artist.lastSeen ? formatDateMedium(artist.lastSeen) : "Not yet"}
+                      </span>
+                      <FollowPill
+                        name={artist.name}
+                        isFollowed={artist.isFollowed}
+                        testId={`artist-follow-toggle-${artist.id}`}
+                        pending={followBusyId === artist.id}
+                        onToggle={() => toggleFollow(artist.id, artist.isFollowed)}
+                      />
                     </div>
-                  )}
-                  {!isMobile && (
-                    <div style={{ fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 11.5, color: artist.lastSeen ? "var(--muted)" : "var(--faint)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {artist.lastSeen ? formatDate(artist.lastSeen) : "—"}
-                    </div>
-                  )}
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: isMobile ? "center" : "flex-end", gap: 8 }}>
-                    {!isMobile && !isHalfWidth && (
-                      <>
-                        <MetadataIcon linked={Boolean(artist.ticketmasterAttractionId)} label="Ticketmaster" Icon={Ticket} color="var(--accent-strong)" />
-                        <MetadataIcon linked={Boolean(artist.musicbrainzId)} label="MusicBrainz" Icon={Music2} color="var(--kind-concert)" />
-                      </>
-                    )}
-                    <FollowToggle
-                      artistId={artist.id}
-                      artistName={artist.name}
-                      isFollowed={artist.isFollowed}
-                      onFollow={() => followMutation.mutate({ performerId: artist.id })}
-                      onUnfollow={() => unfollowMutation.mutate({ performerId: artist.id })}
-                    />
-                  </div>
-                </Link>
-              </div>
-            ))}
-          </div>
+                  </RowMenu>
+                );
+              })}
+            </div>
+          </>
         )}
+      </section>
 
-        {/* Pagination footer */}
-        {filtered.length > 0 && (
-          <PaginationFooter
-            currentPage={currentPage}
-            totalPages={totalPages}
-            pageSize={PAGE_SIZE}
-            totalItems={filtered.length}
-            itemLabel="artists"
-            onPageChange={setCurrentPage}
-            maxWidth={listMaxWidth}
-          />
-        )}
-      </div>
-
-      {/* Context menu */}
-      {contextMenu && (
-        <ContextMenu
-          items={buildArtistMenuItems(contextMenu.artistId, contextMenu.artistName, contextMenu.isFollowed)}
-          position={contextMenu.position}
-          onClose={() => setContextMenu(null)}
+      {filtered.length > 0 && (
+        <PaginationFooter
+          currentPage={currentPage}
+          totalPages={totalPages}
+          pageSize={PAGE_SIZE}
+          totalItems={filtered.length}
+          itemLabel="artists"
+          onPageChange={setCurrentPage}
         />
       )}
 
-    </div>
-  );
-}
-
-function MetadataIcon({
-  linked,
-  label,
-  Icon,
-  color,
-}: {
-  linked: boolean;
-  label: string;
-  Icon: typeof Ticket;
-  color: string;
-}) {
-  return (
-    <Tooltip label={linked ? `Linked to ${label}` : `Not linked to ${label}`}>
-      <span
-        data-linked={linked}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: linked ? color : "var(--faint)",
-        }}
-      >
-        <Icon size={13} strokeWidth={2} />
-      </span>
-    </Tooltip>
-  );
-}
-
-function ActivityCell({
-  showCount,
-  pastShowsCount,
-  futureShowsCount,
-  compact,
-}: {
-  showCount: number;
-  pastShowsCount: number;
-  futureShowsCount: number;
-  compact: boolean;
-}) {
-  const baseStyle: React.CSSProperties = {
-    fontFamily: "var(--font-geist-sans), sans-serif",
-    fontSize: 12.5,
-    fontWeight: 500,
-    fontFeatureSettings: '"tnum"',
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-  };
-
-  if (compact) {
-    return (
-      <div style={{ ...baseStyle, textAlign: "center", color: showCount > 0 ? "var(--ink)" : "var(--faint)" }}>
-        {showCount > 0 ? <>{showCount}&times;</> : "—"}
-      </div>
-    );
-  }
-
-  if (showCount === 0) {
-    return <div style={{ ...baseStyle, color: "var(--faint)" }}>—</div>;
-  }
-
-  const hasPast = pastShowsCount > 0;
-  const hasFuture = futureShowsCount > 0;
-
-  return (
-    <div style={baseStyle}>
-      {hasPast && (
-        <span style={{ color: "var(--ink)" }}>
-          {pastShowsCount} past
-        </span>
-      )}
-      {hasPast && hasFuture && (
-        <span style={{ color: "var(--faint)", margin: "0 6px" }}>&middot;</span>
-      )}
-      {hasFuture && (
-        <span style={{ color: "var(--accent-strong)" }}>
-          {futureShowsCount} upcoming
-        </span>
+      {deleting && (
+        <Modal title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}>
+          <p className="cat-card__text">
+            This removes {deleting.name} from all your shows. It cannot be undone.
+          </p>
+          <div className="cat-card__actions">
+            <Button
+              variant="danger"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate({ performerId: deleting.id })}
+            >
+              Delete artist
+            </Button>
+            <Button variant="soft" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+          </div>
+        </Modal>
       )}
     </div>
   );
-}
-
-function FollowToggle({
-  artistId,
-  artistName,
-  isFollowed,
-  onFollow,
-  onUnfollow,
-}: {
-  artistId: string;
-  artistName: string;
-  isFollowed: boolean;
-  onFollow: () => void;
-  onUnfollow: () => void;
-}) {
-  return (
-    <Tooltip label={isFollowed ? `Unfollow ${artistName}` : `Follow ${artistName}`}>
-      <button
-        type="button"
-        aria-pressed={isFollowed}
-        aria-label={isFollowed ? `Unfollow ${artistName}` : `Follow ${artistName}`}
-        data-testid={`artist-follow-toggle-${artistId}`}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (isFollowed) onUnfollow();
-          else onFollow();
-        }}
-        style={{
-          background: "transparent",
-          border: "none",
-          padding: 4,
-          margin: -4,
-          cursor: "pointer",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: isFollowed ? "var(--ink)" : "var(--faint)",
-        }}
-        onMouseEnter={(e) => {
-          if (!isFollowed) e.currentTarget.style.color = "var(--muted)";
-        }}
-        onMouseLeave={(e) => {
-          if (!isFollowed) e.currentTarget.style.color = "var(--faint)";
-        }}
-      >
-        <Eye size={13} strokeWidth={isFollowed ? 2.25 : 2} />
-      </button>
-    </Tooltip>
-  );
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 }
 
 function ArtistsEmptyActions() {
   return (
     <div
       data-testid="artists-empty-actions"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 12,
-      }}
+      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}
     >
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-        <Link
+        <Button
           href="/shows?view=past&gmail=1"
-          style={{
-            padding: "10px 18px",
-            background: "var(--ink)",
-            color: "var(--bg)",
-            border: "none",
-            borderRadius: 8,
-            cursor: "pointer",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            fontWeight: 500,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            textDecoration: "none",
-          }}
+          icon={<Image src="/google-g.svg" alt="" width={20} height={20} />}
         >
-          <Image src="/google-g.svg" alt="" width={14} height={14} />
           Import from Gmail
-        </Link>
-        <Link
-          href="/add"
-          style={{
-            padding: "10px 18px",
-            background: "transparent",
-            color: "var(--ink)",
-            border: "1px solid var(--rule-strong)",
-            borderRadius: 8,
-            cursor: "pointer",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            fontSize: 11.5,
-            fontWeight: 500,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            textDecoration: "none",
-          }}
-        >
-          <Plus size={13} />
+        </Button>
+        <Button href="/add" variant="soft" icon={<Plus aria-hidden="true" />}>
           Add a Show
-        </Link>
+        </Button>
       </div>
-      <Link
-        href="/discover"
-        style={{
-          fontFamily: "var(--font-geist-sans), sans-serif",
-          fontSize: 11.5,
-          color: "var(--muted)",
-          textDecoration: "none",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 4,
-        }}
-      >
+      <Link href="/discover" className="cat-back">
         Manage followed artists in Discover
-        <ArrowRight size={11} />
+        <ArrowRight aria-hidden="true" />
       </Link>
     </div>
   );

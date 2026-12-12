@@ -109,8 +109,8 @@ test.describe('Venue scrape config UI', () => {
 
     // The URL field should be present (form, no prompt field).
     await expect(page.locator('input[type="url"]').first()).toBeVisible();
-    // Frequency dropdown should be present.
-    await expect(page.locator('select').first()).toBeVisible();
+    // Frequency picker should be present (a segmented "Check every" group).
+    await expect(page.getByRole('group', { name: 'Check every' })).toBeVisible();
 
     // CRITICAL: there must NOT be a free-text prompt input (the user
     // explicitly chose backend-built prompts for safety).

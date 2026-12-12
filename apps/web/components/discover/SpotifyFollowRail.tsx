@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import "./spotify-follow-rail.css";
 
@@ -10,11 +10,11 @@ import "./spotify-follow-rail.css";
  * Discover Artists tab. Surfaces artists the user follows on
  * Spotify but not on Showbook, minus anything explicitly skipped.
  *
- * Two actions per card:
+ * Two text actions per card (no bare icon buttons):
  *   - Follow → calls performers.followAttraction or, when the
  *     Spotify artist doesn't have a TM match, falls back to
  *     spotifyImport.importSelected with the single row.
- *   - Skip × → writes to user_spotify_skipped_artists so the
+ *   - Hide → writes to user_spotify_skipped_artists so the
  *     same card never re-surfaces.
  *
  * Hides itself entirely when:
@@ -33,10 +33,20 @@ export function SpotifyFollowRail() {
   // disappear immediately without waiting for the diff to refetch.
   const [actedOn, setActedOn] = useState<Set<string>>(new Set());
 
+  const unhide = useCallback((ids: Iterable<string>) => {
+    setActedOn((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.delete(id);
+      return next;
+    });
+  }, []);
+
   const skip = trpc.setlistIntel.skipSpotifyArtist.useMutation({
     onSuccess: () => {
       void utils.setlistIntel.spotifyFollowsDiff.invalidate();
     },
+    // The card was hidden optimistically: bring it back so the user can retry.
+    onError: (_err, variables) => unhide([variables.spotifyArtistId]),
   });
 
   // Resolve a single Spotify artist to a TM attraction. Each card
@@ -106,27 +116,24 @@ export function SpotifyFollowRail() {
         });
       } catch {
         // Roll back the optimistic flip so the user can retry.
-        setActedOn((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
+        unhide([id]);
       }
     },
-    [followOne, importMutation, skip],
+    [followOne, importMutation, skip, unhide],
   );
 
   const onFollowAll = useCallback(async () => {
+    let hidden: string[] = [];
     try {
       const list = await followOne.mutateAsync({});
       const matched = list.artists.filter(
         (a) => a.tmMatch && !actedOn.has(a.spotifyId),
       );
       if (matched.length === 0) return;
-      const ids = new Set(matched.map((a) => a.spotifyId));
+      hidden = matched.map((a) => a.spotifyId);
       setActedOn((prev) => {
         const next = new Set(prev);
-        for (const id of ids) next.add(id);
+        for (const id of hidden) next.add(id);
         return next;
       });
       await importMutation.mutateAsync({
@@ -138,10 +145,10 @@ export function SpotifyFollowRail() {
         })),
       });
     } catch {
-      // Partial failures show up in the diff refetch — the user can
-      // retry per-card.
+      // Bring the cards back so the user can retry, per card or all again.
+      unhide(hidden);
     }
-  }, [actedOn, followOne, importMutation]);
+  }, [actedOn, followOne, importMutation, unhide]);
 
   if (!diffQuery.data) return null;
   if (!diffQuery.data.connected) return null;
@@ -179,15 +186,6 @@ export function SpotifyFollowRail() {
             data-testid="spotify-follow-rail-card"
             data-spotify-artist-id={artist.id}
           >
-            <button
-              type="button"
-              aria-label={`Hide ${artist.name}`}
-              className="spotify-follow-rail__skip"
-              onClick={() => onSkip(artist.id)}
-              data-testid="spotify-follow-rail-skip"
-            >
-              <X size={11} />
-            </button>
             <div className="spotify-follow-rail__avatar">
               {artist.imageUrl ? (
                 // Spotify CDN images; not routed through next/image
@@ -209,15 +207,27 @@ export function SpotifyFollowRail() {
             <div className="spotify-follow-rail__genre">
               {artist.genres[0] ?? "Spotify"}
             </div>
-            <button
-              type="button"
-              className="spotify-follow-rail__follow"
-              onClick={() => void followOneById(artist.id, artist.name)}
-              disabled={importMutation.isPending || followOne.isPending}
-              data-testid="spotify-follow-rail-follow"
-            >
-              <Check size={11} /> Follow
-            </button>
+            <div className="spotify-follow-rail__actions">
+              <button
+                type="button"
+                className="spotify-follow-rail__follow"
+                aria-label={`Follow ${artist.name}`}
+                onClick={() => void followOneById(artist.id, artist.name)}
+                disabled={importMutation.isPending || followOne.isPending}
+                data-testid="spotify-follow-rail-follow"
+              >
+                <Check aria-hidden="true" /> Follow
+              </button>
+              <button
+                type="button"
+                aria-label={`Hide ${artist.name}`}
+                className="spotify-follow-rail__skip"
+                onClick={() => onSkip(artist.id)}
+                data-testid="spotify-follow-rail-skip"
+              >
+                Hide
+              </button>
+            </div>
           </article>
         ))}
       </div>
