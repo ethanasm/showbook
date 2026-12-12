@@ -627,6 +627,10 @@
 }
 
 .venue-inspector__visit-link {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: inherit;
   text-decoration: none;
 }
@@ -707,6 +711,12 @@
 
   .map-area--inspecting .map-legend {
     max-width: calc(100% - var(--map-inspector-w) - 64px);
+  }
+
+  /* The zoom pill moves left of the panel, so the chips keep their usual
+     108px clearance from it: 16 page inset + panel + 108. */
+  .map-area--inspecting .map-presets {
+    max-width: calc(100% - var(--map-inspector-w) - 124px);
   }
 }
 
@@ -889,11 +899,18 @@
     border-radius: var(--r-sm);
   }
 
-  /* Rows: 44 tall hit area on the artist link */
-  .venue-inspector__visit-link {
-    display: inline-block;
-    padding: 12px 0;
-    margin: -12px 0;
+  /* Rows: the whole row, at least 44 tall, is the artist link's hit area.
+     The overlay's containing block is the row, so the artist cell's
+     overflow: hidden does not clip it. */
+  .venue-inspector__visit-row {
+    position: relative;
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+  .venue-inspector__visit-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
   }
 }
 

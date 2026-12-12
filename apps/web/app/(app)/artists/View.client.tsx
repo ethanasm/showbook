@@ -398,6 +398,7 @@ export default function ArtistsView() {
                             ))}
                       </span>
                       <span className="cat-row__cell cat-row__first">
+                        <span className="cat-hide-wide">First seen </span>
                         {artist.firstSeen ? formatDateMedium(artist.firstSeen) : "Not yet"}
                       </span>
                       <span className="cat-row__cell cat-row__last">

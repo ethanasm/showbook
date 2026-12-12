@@ -226,6 +226,9 @@ export function FollowPill({
       // Starts with the visible label (label-in-name), then says whom. Not a
       // visually hidden span: its text would run past the row's right edge.
       aria-label={`${isFollowed ? "Following" : "Follow"} ${name}`}
+      // Exposes it as a toggle, so "Following, pressed" reads as a state
+      // that activating turns off.
+      aria-pressed={isFollowed}
       data-testid={testId}
       disabled={pending}
       onClick={(e) => {

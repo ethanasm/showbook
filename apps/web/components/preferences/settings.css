@@ -63,6 +63,7 @@
   font-size: var(--fs-row);
   line-height: 1.45;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 /* Two columns from 900 up; one column below */
@@ -107,6 +108,7 @@
   margin: 0;
   font-size: var(--fs-body);
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .set-grid {
   display: grid;
@@ -149,6 +151,8 @@
   font-size: var(--fs-body);
   line-height: 1.45;
   color: var(--muted);
+  /* Admin descriptions carry long unbreakable job and event names. */
+  overflow-wrap: anywhere;
 }
 .set-card--danger {
   background: var(--kind-theatre-tint);

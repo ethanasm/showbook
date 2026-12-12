@@ -557,25 +557,28 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
     <div className="sl">
       {renderHeader()}
 
+      {/* Filters and search: one bar, pinned under 900 (shows-list.css). */}
       {viewMode !== "stats" && (
-        <FilterBar
-          isLogbook={isLogbook}
-          yearButtons={yearButtons}
-          selectedYear={selectedYear}
-          onSelectYear={setSelectedYear}
-          upcomingFilter={upcomingFilter}
-          onUpcomingFilterChange={setUpcomingFilter}
-          upcomingCounts={
-            isUpcoming
-              ? { all: ticketedCount + watchingCount, ticketed: ticketedCount, watching: watchingCount }
-              : undefined
-          }
-          selectedKind={selectedKind}
-          onSelectKind={setSelectedKind}
-        />
+        <div className="sl-bar">
+          <FilterBar
+            isLogbook={isLogbook}
+            yearButtons={yearButtons}
+            selectedYear={selectedYear}
+            onSelectYear={setSelectedYear}
+            upcomingFilter={upcomingFilter}
+            onUpcomingFilterChange={setUpcomingFilter}
+            upcomingCounts={
+              isUpcoming
+                ? { all: ticketedCount + watchingCount, ticketed: ticketedCount, watching: watchingCount }
+                : undefined
+            }
+            selectedKind={selectedKind}
+            onSelectKind={setSelectedKind}
+          />
+          {viewMode === "list" && renderTools()}
+        </div>
       )}
 
-      {viewMode === "list" && renderTools()}
       {viewMode === "list" && renderList()}
       {viewMode === "calendar" && (
         <CalendarView

@@ -551,6 +551,28 @@
   align-self: end;
 }
 
+/* Three-column cards (900 to 1199): First seen gets its own line, since the
+   table column that carries it only appears from 1200. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .cat-row--artist {
+    grid-template-areas:
+      "main main"
+      "act follow"
+      "first follow"
+      "dates follow";
+  }
+  .cat-row--artist .cat-row__first {
+    display: block;
+    grid-area: first;
+  }
+}
+
+/* Compact mode (Preferences): tighter cards. */
+[data-compact="true"] .cat-row {
+  padding-block: 8px;
+  row-gap: 6px;
+}
+
 /* Table head, shown from 1200 */
 .cat-th {
   display: none;
@@ -636,6 +658,10 @@
   }
   .cat-num__label {
     display: none;
+  }
+  /* Compact mode (Preferences): tighter table rows. */
+  [data-compact="true"] .cat-row {
+    padding-block: 4px;
   }
 }
 

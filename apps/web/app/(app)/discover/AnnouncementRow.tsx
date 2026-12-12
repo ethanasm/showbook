@@ -201,6 +201,14 @@ export function AnnouncementRow({
               {a.onSaleSoon ? "On sale soon" : sale.status}
               {" · "}
             </span>
+            {/* The on-sale column only shows from 900 of list width, so the
+                date rides in this line below that. */}
+            {sale.detail && (
+              <span className="discover-row__meta-sale">
+                {sale.detail}
+                {" · "}
+              </span>
+            )}
             {describe(a)}
           </div>
         </div>

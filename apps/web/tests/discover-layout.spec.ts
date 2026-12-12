@@ -81,6 +81,19 @@ test.describe('Discover layout', () => {
     ).toBeVisible();
   });
 
+  test('the on-sale date stays on the row when the Following panel narrows the list', async ({ page }) => {
+    // 1280 with the panel open leaves the list under 900, so the on-sale
+    // column folds away; its date moves into the row's meta line.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openDiscover(page);
+    await page.getByRole('button', { name: /^Following/ }).click();
+    await expect(page.getByTestId('discover-following-panel')).toBeVisible();
+    // Trevor Noah is announced with no sale date yet.
+    const row = page.locator('.discover-row', { hasText: 'Trevor Noah' });
+    await expect(row.locator('.discover-row__onsale-cell')).toBeHidden();
+    await expect(row.locator('.discover-row__meta-sale')).toHaveText(/sale date not announced/);
+  });
+
   test('Watch buttons share one right edge across rows', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openDiscover(page);
