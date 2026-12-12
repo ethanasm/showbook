@@ -6,7 +6,7 @@
  * opens the same way wherever it appears.
  */
 
-import { dateTileParts } from './date-tile';
+import { dateTileParts, isReadableTileDate } from './date-tile';
 import { shortDayLabel } from './shows-timeline';
 import {
   kindNoun,
@@ -37,7 +37,9 @@ export interface ShowSheetHeaderOut<K extends string> {
 export function showSheetHeader<K extends string>(
   input: ShowSheetHeaderInput<K>,
 ): ShowSheetHeaderOut<K> {
-  const date = input.date ?? null;
+  // An unreadable date (2027-02-30) is TBD on the tile, so it is TBD here
+  // too, not the day `shortDayLabel` would roll it over to.
+  const date = isReadableTileDate(input.date) ? (input.date as string) : null;
   return {
     title: input.title,
     subtitle: date ? `${input.venueName}, ${shortDayLabel(date)}` : input.venueName,

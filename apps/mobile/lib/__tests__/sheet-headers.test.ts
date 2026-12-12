@@ -33,6 +33,14 @@ describe('showSheetHeader', () => {
       assert.equal(header.date, null);
     }
   });
+
+  it('treats an unreadable date like the tile does, as to be announced', () => {
+    for (const date of ['2027-02-30', '2027-13-01', 'soon']) {
+      const header = showSheetHeader({ title: 'Hamilton', venueName: 'Orpheum', date, kind: 'theatre' });
+      assert.equal(header.subtitle, 'Orpheum');
+      assert.equal(header.date, null);
+    }
+  });
 });
 
 describe('announcementSheetHeader', () => {
