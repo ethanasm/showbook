@@ -193,6 +193,8 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
   { name: 'add-form', path: '/add/form', screen: 'M11', cap: 'form', shell: 'stack', ready: text(/support acts/i) },
   { name: 'festival-poster', path: '/add/festival-poster', screen: 'M12', cap: 'form', shell: 'stack', ready: text(/Read a poster, get the lineup/i) },
   { name: 'me', path: '/me', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/built-in integrations/i) },
+  // admin.amIAdmin is stubbed false, so the operator gate renders.
+  { name: 'admin', path: '/admin', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/only available to operators/i) },
   { name: 'regions', path: '/regions', screen: 'M14', cap: 'form', shell: 'stack', ready: text(/add a region/i) },
   { name: 'integration-gmail', path: '/integrations/gmail', screen: 'M15', cap: 'form', shell: 'stack', ready: text(/what we store/i) },
   {

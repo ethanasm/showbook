@@ -133,13 +133,13 @@ export function SettingsScreen({
           contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + insets.bottom }]}
           keyboardShouldPersistTaps={scrollProps?.keyboardShouldPersistTaps}
         >
-          <ContentColumn kind="form" style={styles.column} testID="content-column">
+          <ContentColumn kind="form" style={styles.column}>
             {header}
             {children}
           </ContentColumn>
         </ScrollView>
       ) : (
-        <ContentColumn kind="form" style={[styles.column, styles.fill]} testID="content-column">
+        <ContentColumn kind="form" style={[styles.column, styles.fill]}>
           {header}
           <View style={styles.fill}>{children}</View>
         </ContentColumn>
