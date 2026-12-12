@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { PERFORMER_DETAIL, setlistOf, showRow, venueDetail } from './fixtures';
+=======
+import { ANNOUNCEMENT, IDS, PAST_SHOW, PERFORMER_DETAIL, setlistOf, showRow, venueDetail } from './fixtures';
+>>>>>>> origin/datebook/mobile-foundation-fixes
 
 // Long-content records, mocked over tRPC. They mirror the three records the
 // web Task 1.5 audit seeds (apps/web/app/api/test/long-content/route.ts),
@@ -88,3 +92,34 @@ export function longArtistStubs() {
     'performers.upcomingAnnouncements': [],
   };
 }
+<<<<<<< HEAD
+=======
+
+/**
+ * Long lists for the list-scroll cases in size-classes.spec.ts: enough rows
+ * that each list route's scroller overflows even the tallest audit window
+ * (1024x1366). 40 past shows on /shows, 40 announcements per Discover feed,
+ * and the audit show (`IDS.show`, so the route's path still works) with a
+ * 40-song setlist.
+ */
+export function longListStubs() {
+  const shows = Array.from({ length: 40 }, (_, i) =>
+    showRow({
+      id: `sb-long-list-${i + 1}`,
+      date: `2025-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`,
+      performers: [{ id: `sb-long-list-artist-${i + 1}`, name: `Long List Artist ${i + 1}`, imageUrl: null }],
+    }),
+  );
+  const announcements = Array.from({ length: 40 }, (_, i) => ({
+    ...ANNOUNCEMENT,
+    id: `sb-long-announcement-${i + 1}`,
+    headliner: i === 0 ? ANNOUNCEMENT.headliner : `Long Feed Artist ${i + 1}`,
+  }));
+  return {
+    'shows.list': [PAST_SHOW, ...shows],
+    'shows.detail': { ...PAST_SHOW, setlists: setlistOf(IDS.performer, 40, (i) => (i === 1 ? 'Sunset' : `Track ${i}`)) },
+    'discover.followedFeed': { items: announcements, nextCursor: null },
+    'discover.followedArtistsFeed': { items: announcements, nextCursor: null },
+  };
+}
+>>>>>>> origin/datebook/mobile-foundation-fixes

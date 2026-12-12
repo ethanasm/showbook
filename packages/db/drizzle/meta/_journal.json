@@ -442,6 +442,13 @@
       "when": 1795968960000,
       "tag": "0062_mcp_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795969020000,
+      "tag": "0063_user_preferences_completed_onboarding",
+      "breakpoints": true
     }
   ]
 }

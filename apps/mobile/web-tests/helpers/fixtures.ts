@@ -205,7 +205,11 @@ export const PREFERENCES = {
   emailDigest: { enabled: false },
 };
 
+<<<<<<< HEAD
 const ANNOUNCEMENT = {
+=======
+export const ANNOUNCEMENT = {
+>>>>>>> origin/datebook/mobile-foundation-fixes
   id: 'sb-announcement-1',
   showDate: daysFromToday(60),
   kind: 'concert',
