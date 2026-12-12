@@ -9,6 +9,36 @@
  *
  * Datebook: the panel is the `float` surface with the floating shadow and a
  * 1px `rule` ring; sheets use the `xl` radius.
+ *
+ * Height, three ways:
+ *   - `fit`: the sheet owns a ScrollView around `children`, measures it and
+ *     sizes itself to the content (plus its chrome, and the bottom safe-area
+ *     inset on a bottom sheet), up to 90% (bottom) / 80% (form) of the
+ *     window, past which the body scrolls. Pass `estimatedContentHeight`
+ *     so the first frame is close. Use it for list-like sheets (action
+ *     sheets, pickers): a form sheet then has no blank band under the last
+ *     row, and a short phone never clips the last one.
+ *   - `contentHeight`: the same fit, to a height the caller already knows.
+ *     Overrides `fit`; the caller owns any scrolling.
+ *   - `snapPoints` (default `['50%']`): a fixed height. A percentage is of
+ *     the window on a bottom sheet and of an 844pt phone on a form sheet.
+ *
+ * Callers still on a percentage snap point, which a form sheet resolves
+ * against the 844pt reference phone: convert each to `fit` when you touch
+ * it (Phase 4 owns these screens): MarkTicketedSheet,
+ * UpcomingAnnouncementActionSheet, discover/UnfollowChipSheet,
+ * discover/AddToDiscoverSheet, AdminSection, PendingWritesDrawer, the map
+ * cluster / venue sheet in app/(tabs)/map.tsx, EditVenueLocationSheet,
+ * RenameVenueSheet, FilterChipsRow, PickPerformanceDateSheet,
+ * PlaybillExtractSheet, FestivalPosterHowToSheet, WalletShareHowToSheet,
+ * GmailConsentSheet and SpotifyConnectSheet. ShowActionSheet uses `fit`.
+ *
+ * Dismissal: the backdrop, Android back and Escape on web (react-native-web's
+ * Modal maps it to `onRequestClose`), and the VoiceOver escape scrub
+ * (`onAccessibilityEscape`, iOS's accessibility "escape" action, which
+ * Full Keyboard Access can also send from an iPad keyboard; not yet checked
+ * on a device). React Native core has no hardware-key event for iOS views,
+ * so a plain Escape key press on an iPad keyboard does not reach the sheet.
  */
 
 import React from 'react';
@@ -18,8 +48,11 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import Animated, {
   Easing,
@@ -34,6 +67,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   fitSheetHeight,
   formSheetSize,
+  nextMeasuredHeight,
   resolveSnapPoint,
   sheetPresentation,
   useLayout,
@@ -61,10 +95,20 @@ export interface SheetProps {
    * Height of the body in pt. When set, the sheet fits it (plus its own
    * chrome, and the bottom safe-area inset on a bottom sheet) instead of
    * using `snapPoints`, up to 90% / 80% of the window; the caller's body
-   * should scroll past that. Use it for short, list-like sheets so a form
-   * sheet has no blank band under the last row.
+   * should scroll past that. Overrides `fit`.
    */
   contentHeight?: number;
+  /**
+   * Fit the sheet to its content: the sheet wraps `children` in a
+   * ScrollView, measures it, and sizes itself to it (see the header).
+   */
+  fit?: boolean;
+  /** `fit` only: the body height to use until the first measurement. */
+  estimatedContentHeight?: number;
+  /** `fit` only: the ScrollView's `contentContainerStyle` (padding and the like). */
+  bodyStyle?: StyleProp<ViewStyle>;
+  /** `fit` only: testID of the ScrollView. */
+  bodyTestID?: string;
   children: React.ReactNode;
 }
 
@@ -82,6 +126,10 @@ export function Sheet({
   onClose,
   snapPoints = ['50%'],
   contentHeight,
+  fit = false,
+  estimatedContentHeight,
+  bodyStyle,
+  bodyTestID,
   children,
 }: SheetProps): React.JSX.Element | null {
   const { tokens } = useTheme();
@@ -118,9 +166,14 @@ export function Sheet({
   // the window — see `formSheetSize`.
   const snapPoint = snapPoints[0] ?? '50%';
   const form = formSheetSize(width, height, snapPoint);
+  // `fit`: the measured body once the ScrollView reports it, the estimate
+  // before that. An explicit `contentHeight` overrides both.
+  const [measuredHeight, setMeasuredHeight] = React.useState<number | null>(null);
+  const fittedHeight =
+    contentHeight ?? (fit ? (measuredHeight ?? estimatedContentHeight) : undefined);
   const snapHeight =
-    contentHeight !== undefined
-      ? fitSheetHeight(contentHeight, presentation, height, insets.bottom)
+    fittedHeight !== undefined
+      ? fitSheetHeight(fittedHeight, presentation, height, insets.bottom)
       : isForm
         ? form.height
         : resolveSnapPoint(snapPoint, height);
@@ -198,6 +251,9 @@ export function Sheet({
             drop the shadow). */}
         <Animated.View
           testID="sheet-panel"
+          // VoiceOver's two-finger escape scrub dismisses the sheet like
+          // the backdrop does.
+          onAccessibilityEscape={onClose}
           style={[
             styles.sheetShadow,
             isForm ? styles.cornersForm : styles.cornersBottom,
@@ -216,7 +272,22 @@ export function Sheet({
             {isForm ? null : (
               <View style={[styles.handle, { backgroundColor: colors.ruleStrong }]} />
             )}
-            {children}
+            {fit && contentHeight === undefined ? (
+              <ScrollView
+                style={styles.fitScroll}
+                contentContainerStyle={bodyStyle}
+                bounces={false}
+                showsVerticalScrollIndicator={false}
+                onContentSizeChange={(_w, h) =>
+                  setMeasuredHeight((prev) => nextMeasuredHeight(prev, h))
+                }
+                testID={bodyTestID}
+              >
+                {children}
+              </ScrollView>
+            ) : (
+              children
+            )}
           </View>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -271,6 +342,9 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     paddingTop: 20,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  fitScroll: {
+    flex: 1,
   },
   handle: {
     alignSelf: 'center',

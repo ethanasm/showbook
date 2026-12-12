@@ -208,6 +208,28 @@ export const preferencesRouter = router({
     return preferences;
   }),
 
+  /**
+   * Record that the user finished the mobile first-run wizard. The app
+   * reads `completedOnboardingAt` back from `get` to skip the wizard
+   * after a sign-out or reinstall. Keeps the first timestamp on repeat
+   * calls.
+   */
+  completeOnboarding: protectedProcedure.mutation(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    const now = new Date();
+    const [preferences] = await ctx.db
+      .insert(userPreferences)
+      .values({ userId, completedOnboardingAt: now })
+      .onConflictDoUpdate({
+        target: userPreferences.userId,
+        set: {
+          completedOnboardingAt: sql`coalesce(${userPreferences.completedOnboardingAt}, ${now})`,
+        },
+      })
+      .returning();
+    return preferences;
+  }),
+
   addRegion: protectedProcedure
     .input(addRegionSchema)
     .mutation(async ({ ctx, input }) => {

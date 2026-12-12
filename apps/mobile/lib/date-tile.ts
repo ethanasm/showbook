@@ -21,7 +21,14 @@ const TBD: DateTileParts = {
   accessibilityLabel: 'Date to be announced',
 };
 
-/** `date` is an ISO calendar date (YYYY-MM-DD, or a longer ISO string). */
+/**
+ * `date` is a calendar date, `YYYY-MM-DD`, as show dates are stored. A
+ * longer ISO string is read by its first ten characters as written, with
+ * no time-zone conversion (the web `DateTile` does the same), so
+ * `2027-02-07T03:00:00Z` is Feb 7 even where that instant is Feb 6. Pass a
+ * timestamp only if its written date is the one to show; otherwise convert
+ * it to a local calendar date first.
+ */
 export function dateTileParts(date: string | null | undefined, tbd = false): DateTileParts {
   if (tbd) return TBD;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? '');
@@ -36,4 +43,18 @@ export function dateTileParts(date: string | null | undefined, tbd = false): Dat
   if (dayNumber < 1 || dayNumber > daysInMonth) return TBD;
   const day = String(dayNumber);
   return { top: month, bottom: day, accessibilityLabel: `${month} ${day}` };
+}
+
+/** Tile sides in pt: `md` 60, `sm` 44. */
+export const DATE_TILE_SIZE = { md: 60, sm: 44 } as const;
+
+/**
+ * Largest Dynamic Type multiplier at which the tile's lines (their line
+ * heights in pt at 1x) still fit its fixed side, rounded down to 0.01 and
+ * never below 1. Used as the tile text's `maxFontSizeMultiplier`.
+ */
+export function dateTileMaxFontScale(side: number, lineHeights: readonly number[]): number {
+  const total = lineHeights.reduce((sum, h) => sum + (Number.isFinite(h) && h > 0 ? h : 0), 0);
+  if (!Number.isFinite(side) || side <= 0 || total <= 0) return 1;
+  return Math.max(1, Math.floor((side / total) * 100) / 100);
 }

@@ -12,19 +12,29 @@
 //
 // As of Task 3.4 every entry is the same failure: the screen has no
 // ContentColumn yet, so a capped route has no column on medium and tablet.
-// Converting a screen means wrapping its main column in
-// `<ContentColumn kind=...>` (components/design-system/ContentColumn.tsx,
-// whose default testID `content-column` the check looks for), then deleting
-// the entry. ContentColumn applies no cap on phone, and that must stay true
-// for every kind. `narrow` routes (sign-in, first run, offline, over quota)
-// need a 480 cap on medium and tablet only, so a bare
-// `style={{ maxWidth: 480 }}` is wrong: it would cap the phone column too.
-// Pass the cap through only off phone, e.g.
-// `style={breakpoint === 'phone' ? undefined : { maxWidth: 480 }}` with
-// `breakpoint` from `useLayout()`, or give ContentColumn a `narrow` kind that
-// `contentMaxWidth` resolves to 480 off phone and undefined on phone. On a
-// split layout (Shows, Discover, show detail in the tablet pane) the primary
-// column is the one to wrap. Phone pairs pass today and have no entries.
+// Converting a screen means capping its main column with ContentColumn
+// (components/design-system/ContentColumn.tsx, whose default testID
+// `content-column` the check looks for), then deleting the entry. The cap
+// goes on the content, not around the scroller: ContentColumn has no flex,
+// so wrapping a FlatList, SectionList or ScrollView in it stops the list
+// scrolling on a device, and the side margins would not scroll with it.
+// The list-scroll cases in size-classes.spec.ts fail that pattern. By
+// screen shape (the ContentColumn header has the code):
+//   - plain ScrollView (forms, settings, detail): the ScrollView stays full
+//     width and `<ContentColumn kind=...>` goes inside it, around the
+//     content;
+//   - FlatList / SectionList: `contentContainerStyle={useContentColumnStyle(kind)}`
+//     caps the rows, and `ListHeaderComponent` is wrapped in
+//     `<ContentColumn kind=...>` so the audit finds the column (an empty
+//     `<ContentColumn kind=... />` when the list has no header);
+//   - a whole screen with no scroller of its own, such as the centred
+//     sign-in, first run, offline and over-quota screens (Task 4.9):
+//     `<ContentColumn kind="narrow" fill>`, which caps at 480 on medium
+//     and tablet and leaves phone full width.
+// No kind caps the phone column, and a bare `style={{ maxWidth: ... }}` is
+// wrong for that reason: it would cap phone too. On a split layout (Shows,
+// Discover, show detail in the tablet pane) the primary column is the one
+// to wrap. Phone pairs pass today and have no entries.
 //
 // Rows are grouped by task, one contiguous block each, with the reason
 // inlined: a task deletes its own block and nothing else. To find a task's
@@ -89,7 +99,6 @@ export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
   { route: 'over-quota', task: 'Task 4.9 (M19)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
 ];
 
-/** The fixme reason for a (route, viewport) pair, or null when it must pass. */
 /**
  * Whole cases (not a route's column check) that fail until their Phase 4
  * task lands, run as expected failures (`test.fail`) like the entries above.
