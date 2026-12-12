@@ -418,7 +418,6 @@
   font-size: var(--fs-body);
   color: var(--muted);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .cat-num b {
   font-size: var(--fs-row);
@@ -631,7 +630,7 @@
      Upcoming are sized to their headers so the gaps between values match. */
   .cat-th--venue,
   .cat-row--venue {
-    grid-template-columns: minmax(0, 1.3fr) 132px 72px 80px minmax(0, 1fr) 44px;
+    grid-template-columns: minmax(0, 1.5fr) 132px 72px 80px minmax(0, 1fr) 44px;
     grid-template-areas: "main state past up linked actions";
   }
   .cat-row--venue .cat-row__state {
