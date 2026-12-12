@@ -410,27 +410,33 @@ export default function DiscoverView({ today }: { today: string }) {
   const feedRef = useRef<HTMLDivElement>(null);
 
   // The day strip and filters stay pinned to the top of the page scroller.
-  // Its scroll-padding-top follows the bar's height (which changes with the
-  // width and the jump message), so a jumped-to heading or a row reached by
-  // Tab is never left underneath the bar.
+  // How far they reach once stuck (it changes with the width, the window
+  // height and the jump message) goes into --discover-pinned-h, which the
+  // feed's headings and controls take as scroll-margin, so a jumped-to
+  // heading or a row reached by Tab is never left underneath the bar.
   const pinnedRef = useRef<HTMLDivElement>(null);
   const syncPinnedHeight = useCallback(() => {
     const bar = pinnedRef.current;
-    const scroller = bar?.closest<HTMLElement>(".app-shell__content");
-    if (!bar || !scroller) return;
-    scroller.style.setProperty("--discover-pinned-h", `${pinnedHeight(bar)}px`);
+    const host = bar?.parentElement;
+    if (!bar || !host) return;
+    const days = bar.querySelector<HTMLElement>(".discover-days");
+    // First: the compact chips' sticky top is computed from it.
+    if (days) host.style.setProperty("--discover-days-h", `${days.offsetHeight}px`);
+    host.style.setProperty("--discover-pinned-h", `${pinnedHeight(bar)}px`);
   }, []);
   useEffect(() => {
     const bar = pinnedRef.current;
-    const scroller = bar?.closest<HTMLElement>(".app-shell__content");
-    if (!bar || !scroller) return;
+    if (!bar) return;
     syncPinnedHeight();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(syncPinnedHeight);
-    for (const el of pinnedParts(bar)) observer.observe(el);
+    // Resize covers the breakpoints where parts start or stop sticking,
+    // which change no box size the observer would see.
+    window.addEventListener("resize", syncPinnedHeight);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncPinnedHeight);
+    for (const el of pinnedParts(bar)) observer?.observe(el);
     return () => {
-      observer.disconnect();
-      scroller.style.removeProperty("--discover-pinned-h");
+      window.removeEventListener("resize", syncPinnedHeight);
+      observer?.disconnect();
     };
   }, [syncPinnedHeight]);
 

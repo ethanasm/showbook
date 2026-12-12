@@ -226,6 +226,9 @@ test.describe('Discover layout', () => {
 // The day strip and chips stay pinned under the top bar, so after a jump
 // the strip is still in reach and the day heading sits just below the
 // pinned area, not underneath it. Compact pins only the strip and chips.
+// The heading can only reach the top if a viewport's worth of rows follows
+// the jumped-to day: the worker seed has about eight sections past today+6,
+// enough at these sizes.
 test.describe('Discover pinned day strip', () => {
   test.beforeEach(async ({ page }) => {
     await loginAndSeedAsWorker(page);
@@ -254,6 +257,22 @@ test.describe('Discover pinned day strip', () => {
       await expect(page.getByRole('heading', { level: 1, name: 'Discover' })).not.toBeInViewport();
     });
   }
+
+  test('tabbing through the pinned bar mid-scroll does not scroll the list', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 600 });
+    await openDiscover(page);
+    const main = page.locator('main');
+    await main.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const before = await main.evaluate((el) => el.scrollTop);
+    expect(before).toBeGreaterThan(200);
+    await page.getByTestId('discover-filter-all').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('discover-filter-venues')).toBeFocused();
+    expect(await main.evaluate((el) => el.scrollTop)).toBe(before);
+  });
 });
 
 test.describe('Discover on touch', () => {
