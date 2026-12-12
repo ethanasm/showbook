@@ -641,7 +641,7 @@ export function ShowDetailTabsView({
           {actionBar('inline')}
         </ScrollView>
         <View style={styles.splitMain}>
-          <ContentColumn kind="list" style={styles.fill}>
+          <ContentColumn kind="list" style={styles.splitFill}>
             <View style={{ paddingTop: insets.top + 4 }}>{tabBar}</View>
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -727,7 +727,11 @@ const styles = StyleSheet.create({
   splitMain: {
     flex: 1,
     minWidth: 0,
-    alignItems: 'center',
+    paddingRight: 16,
+  },
+  splitFill: {
+    flex: 1,
+    alignSelf: 'flex-start',
   },
   fill: {
     flex: 1,
