@@ -240,7 +240,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W25 | `/privacy`, `/terms`, `/account-deletion` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
 | W27 | `/` | `app/page.tsx` | redirect only, no work |
-| W28 | Daily digest and health summary emails | `packages/emails/src/*.tsx` | none; tokens only |
+| W28 | Daily digest and health summary emails | `packages/emails/src/*.tsx` | none; light tokens only, no dark theme (`color-scheme: light only`) |
 
 ### Mobile
 

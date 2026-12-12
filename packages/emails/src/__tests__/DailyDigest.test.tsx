@@ -159,4 +159,15 @@ describe('renderDailyDigest', () => {
     const html = await renderDailyDigest(fullProps);
     assert.doesNotMatch(html, /Near you/);
   });
+
+  it('declares a light-only colour scheme with no dark-palette leftovers', async () => {
+    const html = await renderDailyDigest(fullProps);
+    assert.match(html, /<meta name="color-scheme" content="light only"/);
+    assert.doesNotMatch(html, /#0C0C0C|rgba\(245,245,243/);
+  });
+
+  it('draws the CTA in the gold accent with its dark label', async () => {
+    const html = await renderDailyDigest(fullProps);
+    assert.match(html, /color:#1A1408;[^"]*background-color:#FFD166/);
+  });
 });

@@ -78,29 +78,33 @@ export interface DailyDigestProps {
 }
 
 // Datebook light tokens (docs/specs/design-system.md). Email has no dark
-// theme. `faint` is 2.9:1 on white, so it is kept for the decorative
-// separator dot only; secondary text uses `muted` (6.0:1).
+// theme. `faint` (2.9:1 on white) is under the 4.5:1 body-text floor, so
+// all secondary text uses `muted` (6.0:1 on bg, 5.6:1 on surface).
+// The roles are swapped on purpose: the canvas is `surface` and the card is
+// `bg`, so the white card reads as the page inside a grey mail client.
 const C = {
   bg: '#FFFFFF',
   surface: '#F6F7F9',
   ink: '#14151A',
   muted: '#5E6370',
-  faint: '#9299A6',
   rule: '#E6E8EC',
   ruleStrong: '#DDE0E6',
   accent: '#FFD166',
   accentText: '#1A1408',
 } as const;
 
-// Datebook radii: cards, rows and chips or buttons.
+// Datebook radii: rows and tiles (the summary strip), cards, chips and
+// buttons.
 const R = {
-  sm: '14px',
+  md: '18px',
   lg: '24px',
   pill: '999px',
 } as const;
 
-// Figtree is the app's one family. Mail clients won't fetch a web font, so
-// it heads a system sans stack. The ladder below matches the app's: no
+// Figtree is the app's one family. Most mail clients won't fetch a web
+// font and none of them ship Figtree, so it heads a system sans stack.
+// No @font-face: Apple Mail would load it but Gmail and Outlook would not,
+// so readers would see two different typefaces depending on their client. The ladder below matches the app's: no
 // uppercase, no tracking above 0, nothing heavier than 600.
 const FONT_STACK =
   "'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
@@ -183,13 +187,13 @@ const styles = {
     margin: '20px 0 0',
     padding: '10px 14px',
     backgroundColor: C.surface,
-    borderRadius: R.sm,
+    borderRadius: R.md,
     fontSize: '12px',
     color: C.muted,
     lineHeight: '16px',
   },
   summaryDot: {
-    color: C.faint,
+    color: C.muted,
     margin: '0 8px',
   },
   summaryCount: {
@@ -424,8 +428,8 @@ export function DailyDigest({
   return (
     <Html>
       <Head>
-        <meta name="color-scheme" content="light" />
-        <meta name="supported-color-schemes" content="light" />
+        <meta name="color-scheme" content="light only" />
+        <meta name="supported-color-schemes" content="light only" />
       </Head>
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>

@@ -35,6 +35,8 @@ export interface HealthSummaryProps {
 // Datebook light tokens (docs/specs/design-system.md). Email has no dark
 // theme. `faint` (2.9:1 on white) fails body-text contrast, so secondary
 // text uses `muted` (6.0:1) and gold text uses `accentStrong` (5.1:1).
+// The roles are swapped on purpose: the canvas is `surface` and the card is
+// `bg`, so the white card reads as the page inside a grey mail client.
 const C = {
   bg: '#FFFFFF',
   surface: '#F6F7F9',
@@ -540,8 +542,8 @@ export function HealthSummary({
   return (
     <Html>
       <Head>
-        <meta name="color-scheme" content="light" />
-        <meta name="supported-color-schemes" content="light" />
+        <meta name="color-scheme" content="light only" />
+        <meta name="supported-color-schemes" content="light only" />
       </Head>
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>

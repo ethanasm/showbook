@@ -162,4 +162,30 @@ describe('renderHealthSummary', () => {
     assert.match(html, /CI Health/);
     assert.match(html, /github http 500/);
   });
+
+  // Datebook light palette: each status badge pairs a fill with a label
+  // colour that clears 4.5:1. Pinned so a palette edit can't silently drop
+  // a badge under the contrast floor.
+  it('renders each status badge in its Datebook light colours', async () => {
+    const html = await renderHealthSummary({
+      ...baseProps,
+      status: 'fail',
+      checks: [
+        { name: 'database', status: 'fail', summary: 'down' },
+        { name: 'error_volume', status: 'warn', summary: 'high' },
+        { name: 'failed_jobs', status: 'unknown', summary: 'skipped' },
+        { name: 'pgboss_queue', status: 'ok', summary: 'fine' },
+      ],
+    });
+    assert.match(html, /color:#FFFFFF;background-color:#A61F2A/); // fail
+    assert.match(html, /color:#1A1408;background-color:#FFD166/); // warn
+    assert.match(html, /color:#5E6370;background-color:#E6E8EC/); // unknown
+    assert.match(html, /color:#FFFFFF;background-color:#17694A/); // ok
+  });
+
+  it('declares a light-only colour scheme with no dark-palette leftovers', async () => {
+    const html = await renderHealthSummary(baseProps);
+    assert.match(html, /<meta name="color-scheme" content="light only"/);
+    assert.doesNotMatch(html, /#0C0C0C|rgba\(245,245,243/);
+  });
 });
