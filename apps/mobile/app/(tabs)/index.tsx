@@ -410,7 +410,7 @@ export default function HomeScreen(): React.JSX.Element {
 function Frame({ layout, children }: { layout: HomeLayout; children: React.ReactNode }) {
   if (layout === 'twoUp') {
     return (
-      <ContentColumn kind="list" testID="content-column" style={[styles.frame, styles.frameMedium]}>
+      <ContentColumn kind="list" style={[styles.frame, styles.frameMedium]}>
         {children}
       </ContentColumn>
     );
