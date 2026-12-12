@@ -1,0 +1,387 @@
+/**
+ * DiscoverRow — one announcement in the Datebook Discover feed.
+ *
+ * Comfortable: a filled `surface` row (radius `md`) with a kind-tinted
+ * DateTile, the title (links to the artist when there is one), "Venue, City"
+ * (links to the venue) and a status line ("On sale with Eliana Glass",
+ * "On sale 4 dates to Dec 15"). Then Watch, the only inline button, and the
+ * More button. Compact (Density): no fill, a hairline rule, two text lines,
+ * 36pt buttons.
+ *
+ * The row's action sheet opens three ways, all the same sheet: a tap on the
+ * row (as before), a long-press, and More. Sold-out and cancelled rows keep
+ * the diagonal stripe treatment, with an opaque plate behind each text run
+ * so the text stays legible.
+ */
+
+import React from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type TextStyle,
+} from 'react-native';
+import Svg, { Line } from 'react-native-svg';
+import { useRouter } from 'expo-router';
+import { isNonWatchableKind } from '@showbook/shared';
+import { useTheme, type Kind } from '@/lib/theme';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
+import type { WatchToggle } from '@/lib/discover-watch';
+import {
+  isRunItem,
+  rowStatusLine,
+  type OnSaleStatus,
+  type StatusTone,
+} from '@/lib/discover/day-sections';
+import {
+  announcementSheetHeader,
+  announcementStatusText,
+  rowAccessibilityLabel,
+} from '@/lib/sheet-headers';
+import { DateTile } from '../design-system/DateTile';
+import { MoreButton } from '../design-system/MoreButton';
+import { WatchButton, watchAccessibilityAction } from './WatchButton';
+import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
+import { PickPerformanceDateSheet } from '../PickPerformanceDateSheet';
+
+export interface DiscoverRowItem {
+  id: string;
+  showDate: string;
+  runStartDate?: string | null;
+  runEndDate?: string | null;
+  performanceDates?: string[] | null;
+  kind: string;
+  headliner: string;
+  productionName?: string | null;
+  support?: string[] | null;
+  headlinerPerformerId?: string | null;
+  venue: { id: string | null; name: string; city: string | null };
+  onSaleDate?: string | Date | null;
+  onSaleStatus: OnSaleStatus;
+  ticketUrl?: string | null;
+  /** Digest ("For You") rows only. */
+  onSaleSoon?: boolean;
+}
+
+const MORE_ACTION = { name: 'longpress', label: 'More actions' };
+
+function SoldOutStripes({
+  color,
+  width,
+  height,
+}: {
+  color: string;
+  width: number;
+  height: number;
+}): React.JSX.Element | null {
+  if (width <= 0 || height <= 0) return null;
+  const lines: React.ReactElement[] = [];
+  for (let x = -height; x < width; x += 6) {
+    lines.push(
+      <Line
+        key={x}
+        x1={x}
+        y1={0}
+        x2={x + height}
+        y2={height}
+        stroke={color}
+        strokeWidth={1.5}
+        opacity={0.7}
+      />,
+    );
+  }
+  return (
+    <Svg width={width} height={height} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {lines}
+    </Svg>
+  );
+}
+
+// Memoized: the feed renders up to 50 of these and the screen re-renders on
+// every ingest-poll tick and watched-set change; only the toggled row's
+// `isWatching` changes.
+export const DiscoverRow = React.memo(function DiscoverRow({
+  item,
+  isWatching,
+  onToggleWatch,
+  compact = false,
+}: {
+  item: DiscoverRowItem;
+  isWatching: boolean;
+  onToggleWatch: WatchToggle;
+  compact?: boolean;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  const router = useRouter();
+  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [pickDateOpen, setPickDateOpen] = React.useState(false);
+  const [size, setSize] = React.useState({ w: 0, h: 0 });
+
+  const kind = item.kind as Kind;
+  const title = item.productionName ?? item.headliner;
+  const runMode = isRunItem(item);
+  // Festivals are one experience over a date range; other multi-night runs
+  // are separate performances and need a date pick before Mark as ticketed.
+  const isDatePickingRun = runMode && item.kind !== 'festival';
+  const performanceDates = item.performanceDates ?? [];
+  const isCancelled = item.onSaleStatus === 'cancelled';
+  const isStruck = isCancelled || item.onSaleStatus === 'sold_out';
+  const canWatch = !isNonWatchableKind(item.kind);
+  const status = rowStatusLine(item);
+  const venueLabel = [item.venue.name, item.venue.city]
+    .filter((s) => s && s.trim() !== '')
+    .join(', ');
+  // Theatre productions use productionName as the title and have no
+  // meaningful performer to open.
+  const headlinerLinkId =
+    !item.productionName && item.headlinerPerformerId ? item.headlinerPerformerId : null;
+
+  const toneColor: Record<StatusTone, string> = {
+    positive: colors.positive,
+    accent: colors.accentStrong,
+    danger: colors.danger,
+    muted: colors.muted,
+  };
+
+  const openSheet = React.useCallback(() => setSheetOpen(true), []);
+  const onRowPress = (): void => {
+    void hapticSelection();
+    openSheet();
+  };
+  const onRowLongPress = (): void => {
+    void hapticImpactMedium();
+    openSheet();
+  };
+
+  const navigateToAddForm = (dateHint: string): void => {
+    router.push({
+      pathname: '/add/form',
+      params: {
+        kindHint: item.kind,
+        headliner: title,
+        venueHint: item.venue.name,
+        dateHint,
+      },
+    });
+  };
+
+  const onLayout = React.useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setSize((prev) => (prev.w === width && prev.h === height ? prev : { w: width, h: height }));
+  }, []);
+
+  const plate: TextStyle | null = isStruck
+    ? {
+        backgroundColor: colors.surface,
+        alignSelf: 'flex-start',
+        borderRadius: RADII.xs,
+        paddingHorizontal: 5,
+        marginLeft: -5,
+        overflow: 'hidden',
+      }
+    : null;
+
+  const titleText = (
+    <Text
+      onPress={headlinerLinkId ? () => router.push(`/artists/${headlinerLinkId}`) : undefined}
+      accessibilityRole={headlinerLinkId ? 'link' : undefined}
+      accessibilityLabel={headlinerLinkId ? `Open ${title}` : undefined}
+      style={[compact ? styles.titleCompact : styles.title, { color: colors.ink }, plate]}
+      numberOfLines={1}
+      ellipsizeMode="tail"
+    >
+      {title}
+    </Text>
+  );
+
+  const venueText = venueLabel ? (
+    <Text
+      onPress={item.venue.id ? () => router.push(`/venues/${item.venue.id}`) : undefined}
+      accessibilityRole={item.venue.id ? 'link' : undefined}
+      accessibilityLabel={item.venue.id ? `Open ${item.venue.name}` : undefined}
+      style={[compact ? styles.venueCompact : styles.venue, { color: colors.muted }, plate]}
+      numberOfLines={1}
+      ellipsizeMode="tail"
+    >
+      {venueLabel}
+    </Text>
+  ) : null;
+
+  const textColumn = (
+    <View
+      style={styles.text}
+      testID={runMode ? `discover-row-run-${item.id}` : undefined}
+    >
+      {titleText}
+      {venueText}
+      {!compact ? (
+        <Text style={[styles.status, { color: colors.muted }, plate]} numberOfLines={1}>
+          <Text style={[styles.statusWord, { color: toneColor[status.tone] }]}>
+            {status.status}
+          </Text>
+          {status.detail ? ` ${status.detail}` : ''}
+          {item.onSaleSoon ? (
+            <Text style={{ color: colors.accentStrong }}>{' · On sale soon'}</Text>
+          ) : null}
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <>
+      <Pressable
+        onPress={onRowPress}
+        onLongPress={onRowLongPress}
+        delayLongPress={300}
+        onLayout={isStruck ? onLayout : undefined}
+        accessibilityRole="button"
+        accessibilityLabel={rowAccessibilityLabel({
+          title,
+          kind: item.kind,
+          date: item.showDate,
+          venueName: item.venue.name,
+          city: item.venue.city,
+          status: announcementStatusText(item),
+        })}
+        accessibilityHint="Opens actions"
+        // The row hides Watch and More from VoiceOver; offer both as actions.
+        accessibilityActions={
+          canWatch ? [MORE_ACTION, watchAccessibilityAction(isWatching)] : [MORE_ACTION]
+        }
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === 'longpress') openSheet();
+          if (e.nativeEvent.actionName === 'watch' && canWatch) {
+            void onToggleWatch(item.id, isWatching);
+          }
+        }}
+        testID={`discover-row-${item.id}`}
+        style={({ pressed }) => [
+          styles.row,
+          compact ? styles.rowCompact : styles.rowComfortable,
+          { backgroundColor: compact ? 'transparent' : colors.surface },
+          compact && { borderBottomColor: colors.rule },
+          pressed && { backgroundColor: colors.surfaceHover },
+        ]}
+      >
+        {isStruck ? (
+          <SoldOutStripes
+            color={isCancelled ? colors.danger : colors.ruleStrong}
+            width={size.w}
+            height={size.h}
+          />
+        ) : null}
+
+        <DateTile date={item.showDate} kind={kind} size="sm" />
+
+        {textColumn}
+
+        {canWatch ? (
+          <WatchButton
+            title={title}
+            isWatching={isWatching}
+            onToggle={() => void onToggleWatch(item.id, isWatching)}
+            compact={compact}
+            testID={`discover-row-watch-${item.id}`}
+          />
+        ) : null}
+
+        <MoreButton
+          label={title}
+          onPress={openSheet}
+          size={compact ? 'compact' : 'md'}
+          testID={`discover-row-more-${item.id}`}
+        />
+      </Pressable>
+      <UpcomingAnnouncementActionSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        canWatch={canWatch}
+        isWatching={isWatching}
+        ticketUrl={item.ticketUrl}
+        header={announcementSheetHeader({
+          ...item,
+          title,
+          kind,
+          venueName: item.venue.name,
+          city: item.venue.city,
+        })}
+        onToggleWatch={() => {
+          void onToggleWatch(item.id, isWatching);
+        }}
+        onMarkTicketed={() => {
+          if (isDatePickingRun && performanceDates.length > 1) {
+            setPickDateOpen(true);
+            return;
+          }
+          navigateToAddForm(item.showDate);
+        }}
+      />
+      {isDatePickingRun ? (
+        <PickPerformanceDateSheet
+          open={pickDateOpen}
+          onClose={() => setPickDateOpen(false)}
+          title={title}
+          performanceDates={performanceDates}
+          onPick={(date) => navigateToAddForm(date)}
+        />
+      ) : null}
+    </>
+  );
+});
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  rowComfortable: {
+    gap: 12,
+    borderRadius: RADII.md,
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: 2,
+  },
+  rowCompact: {
+    gap: 10,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  text: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  title: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+    lineHeight: 21,
+  },
+  titleCompact: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: 19,
+  },
+  venue: {
+    ...TYPE_RAMP.bodySmall,
+  },
+  venueCompact: {
+    fontFamily: TYPE_RAMP.bodySmall.fontFamily,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  status: {
+    fontFamily: TYPE_RAMP.bodySmall.fontFamily,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 1,
+  },
+  statusWord: {
+    fontFamily: 'Geist Sans 700',
+  },
+});

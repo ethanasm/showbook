@@ -1,43 +1,54 @@
 /**
- * Sign-in screen.
+ * Sign-in screen (Datebook, `C-Mobile-Signin`).
  *
  * Layout (top → bottom):
- *   - "Now playing · your shows" eyebrow with accent dot
- *   - StackedCards (the same crooked-rows decoration used in empty states)
- *     to give a sense of what the app does without showing real data
- *   - Brand block: gold-ticket BrandMark + `showbook` wordmark, eyebrow,
- *     hero title with accent-colored ", worth remembering.", subtitle,
- *     kind badges row, "Sign in with Google" button, and footer fine-print.
+ *   - A yellow hero with two crooked "Admit one" sample tickets. On phone it
+ *     bleeds under the status bar with rounded bottom corners; on medium and
+ *     tablet it is a rounded card at the top of the centred 480pt column.
+ *   - BrandMark + `showbook` wordmark, the hero title, the subtitle.
+ *   - The sign-in error, when there is one, as a danger alert.
+ *   - The ink "Sign in with Google" pill (spinner while signing in).
+ *   - Fine print.
  *
  * The Google logo: the design uses a CSS conic-gradient which RN doesn't
- * support. We render a simple grey square with a "G" mark instead — close
- * enough for M1; replaceable with an SVG if a designer pushes back.
+ * support, so the button carries a white disc with a "G" instead.
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  ScrollView,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect } from 'expo-router';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
-import { useBreakpoint } from '@/lib/responsive';
+import { useLayout } from '@/lib/responsive';
+import { dangerAlertColors } from '@/lib/system-states';
 import { BrandMark } from '../../components/BrandMark';
-import { KindBadge } from '../../components/KindBadge';
-import { StackedCards } from '../../components/design-system';
+import { ContentColumn } from '../../components/design-system';
+
+interface SampleTicket {
+  label: string;
+  title: string;
+  venue: string;
+  month: string;
+  day: string;
+}
+
+const SAMPLE_TICKETS: [SampleTicket, SampleTicket] = [
+  { label: 'Admit one', title: 'Wolf Parade', venue: 'The Castro Theatre', month: 'Feb', day: '7' },
+  { label: 'Admit one', title: 'Jeff Arcuri', venue: 'The Masonic', month: 'Jan', day: '24' },
+];
+
+const HERO_HEIGHT = 244;
+const TICKET_WIDTH = 250;
 
 export default function SignInScreen(): React.JSX.Element {
-  const { tokens } = useTheme();
+  const { tokens, mode } = useTheme();
   const { colors } = tokens;
   const { signIn, isSigningIn, error, user } = useAuth();
-  const isTablet = useBreakpoint() === 'tablet';
+  const { breakpoint } = useLayout();
+  const insets = useSafeAreaInsets();
+  const isPhone = breakpoint === 'phone';
 
   // The index gate decides between the first-run wizard and the tabs
   // (it checks the server-side onboarding record first).
@@ -45,92 +56,117 @@ export default function SignInScreen(): React.JSX.Element {
     return <Redirect href="/" />;
   }
 
+  const alert = dangerAlertColors(mode);
+
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.root, { backgroundColor: colors.bg }]}
+      edges={isPhone ? ['bottom'] : ['top', 'bottom']}
+    >
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, isTablet && styles.scrollContentTablet]}
+        contentContainerStyle={[styles.scrollContent, !isPhone && styles.scrollContentCentered]}
         showsVerticalScrollIndicator={false}
       >
-        {/* On a tablet the column is width-capped and centered (both axes)
-            so the sign-in copy doesn't stretch across the full iPad width.
-            On phone the inner wrapper is a no-op full-width column. */}
-        <View style={[styles.inner, isTablet && styles.innerTablet]}>
-        {/* Top eyebrow */}
-        <View style={styles.eyebrowRow}>
-          <View style={[styles.dot, { backgroundColor: colors.accent }]} />
-          <Text style={[styles.eyebrow, { color: colors.muted }]}>NOW PLAYING · YOUR SHOWS</Text>
-        </View>
+        <ContentColumn kind="narrow" style={styles.column}>
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.hero,
+              { backgroundColor: colors.accent },
+              isPhone
+                ? { height: HERO_HEIGHT + insets.top, marginHorizontal: -16, ...styles.heroPhone }
+                : styles.heroCard,
+            ]}
+          >
+            <View style={[styles.ticketWrap, styles.ticketBack, { top: (isPhone ? insets.top : 0) + 36 }]}>
+              <HeroTicket ticket={SAMPLE_TICKETS[0]} />
+            </View>
+            <View style={[styles.ticketWrap, styles.ticketFront, { top: (isPhone ? insets.top : 0) + 116 }]}>
+              <HeroTicket ticket={SAMPLE_TICKETS[1]} />
+            </View>
+          </View>
 
-        {/* Crooked stacked sample tickets (matches empty-state treatment) */}
-        <View style={styles.cardsBlock}>
-          <StackedCards />
-        </View>
-
-        {/* Brand + sign-in block */}
-        <View style={styles.brandBlock}>
           <View style={styles.brandRow}>
-            <BrandMark size={36} />
+            <BrandMark size={34} />
             <Text style={[styles.wordmark, { color: colors.ink }]}>showbook</Text>
           </View>
 
-          <Text style={[styles.eyebrow, { color: colors.muted }]}>PERSONAL LIVE-SHOW TRACKER</Text>
-
-          <Text style={[styles.heroLine, { color: colors.ink }]}>
-            Every show,
-            <Text style={{ color: colors.accentStrong }}>{'\n'}worth remembering.</Text>
+          <Text accessibilityRole="header" style={[styles.heroTitle, { color: colors.ink }]}>
+            Every show, worth remembering.
           </Text>
 
           <Text style={[styles.subtitle, { color: colors.muted }]}>
-            A private logbook for the concerts, plays, sets, and festivals you&apos;ve seen — and the ones still ahead.
+            A private logbook for the concerts, plays, sets, and festivals you&apos;ve seen, and the ones still ahead.
           </Text>
-
-          <View style={styles.badgeRow}>
-            <KindBadge kind="concert" size="sm" />
-            <KindBadge kind="theatre" size="sm" />
-            <KindBadge kind="comedy" size="sm" />
-            <KindBadge kind="festival" size="sm" />
-          </View>
 
           {error ? (
             <View
-              style={[
-                styles.errorBanner,
-                { backgroundColor: colors.surface, borderColor: colors.ruleStrong },
-              ]}
+              accessibilityRole="alert"
+              style={[styles.errorBanner, { backgroundColor: alert.background }]}
             >
-              <Text style={[styles.errorText, { color: colors.ink }]}>{error}</Text>
+              <Text style={[styles.errorText, { color: alert.text }]}>{error}</Text>
             </View>
           ) : null}
 
           <Pressable
             onPress={signIn}
             disabled={isSigningIn}
+            accessibilityRole="button"
+            accessibilityLabel="Sign in with Google"
+            accessibilityState={{ busy: isSigningIn, disabled: isSigningIn }}
             style={({ pressed }) => [
               styles.signInButton,
-              { backgroundColor: colors.surface, borderColor: colors.ruleStrong },
+              { backgroundColor: colors.ink },
               (pressed || isSigningIn) && styles.pressed,
             ]}
           >
             {isSigningIn ? (
-              <ActivityIndicator color={colors.ink} />
+              <ActivityIndicator color={colors.bg} />
             ) : (
               <>
-                <View style={[styles.googleLogo, { backgroundColor: colors.surfaceRaised, borderColor: colors.rule }]}>
+                <View style={[styles.googleLogo, { backgroundColor: colors.bg }]}>
                   <Text style={[styles.googleLetter, { color: colors.ink }]}>G</Text>
                 </View>
-                <Text style={[styles.signInLabel, { color: colors.ink }]}>Sign in with Google</Text>
+                <Text style={[styles.signInLabel, { color: colors.bg }]}>Sign in with Google</Text>
               </>
             )}
           </Pressable>
 
-          <Text style={[styles.footer, { color: colors.faint }]}>
+          <Text style={[styles.footer, { color: colors.muted }]}>
             By continuing you agree to keep things tasteful. We only read your basic Google profile.
           </Text>
-        </View>
-        </View>
+        </ContentColumn>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function HeroTicket({ ticket }: { ticket: SampleTicket }): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  return (
+    <View style={[styles.ticket, { backgroundColor: colors.float }]}>
+      <View style={styles.ticketBody}>
+        <Text style={[styles.ticketLabel, { color: colors.muted }]}>{ticket.label}</Text>
+        <Text style={[styles.ticketTitle, { color: colors.ink }]} numberOfLines={1}>
+          {ticket.title}
+        </Text>
+        <Text style={[styles.ticketVenue, { color: colors.muted }]} numberOfLines={1}>
+          {ticket.venue}
+        </Text>
+      </View>
+      <View style={styles.ticketStub}>
+        {/* Perforation. A one-sided dashed border doesn't render on iOS, so
+            clip the left edge of a fully dashed box instead. */}
+        <View style={styles.perforation} pointerEvents="none">
+          <View style={[styles.perforationLine, { borderColor: colors.ruleStrong }]} />
+        </View>
+        <Text style={[styles.ticketDate, { color: colors.ink }]}>{ticket.month}</Text>
+        <Text style={[styles.ticketDate, { color: colors.ink }]}>{ticket.day}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -142,45 +178,92 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 32,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
   },
-  scrollContentTablet: {
+  scrollContentCentered: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: 40,
+    paddingVertical: 32,
   },
-  inner: {
-    gap: 24,
+  column: {
+    gap: 14,
   },
-  innerTablet: {
-    width: '100%',
-    maxWidth: 460,
-    alignSelf: 'center',
+  hero: {
+    position: 'relative',
+    overflow: 'hidden',
+    marginBottom: 10,
   },
-  eyebrowRow: {
+  heroPhone: {
+    borderBottomLeftRadius: RADII.xl,
+    borderBottomRightRadius: RADII.xl,
+  },
+  heroCard: {
+    height: HERO_HEIGHT,
+    borderRadius: RADII.xl,
+  },
+  ticketWrap: {
+    position: 'absolute',
+    width: TICKET_WIDTH,
+  },
+  // Anchored to opposite edges so both tickets stay inside a 320pt hero
+  // (the size-class audit counts clipped children as overflow).
+  ticketBack: {
+    left: 16,
+    zIndex: 1,
+    transform: [{ rotate: '-6deg' }],
+  },
+  ticketFront: {
+    right: 16,
+    zIndex: 2,
+    transform: [{ rotate: '4deg' }],
+  },
+  ticket: {
     flexDirection: 'row',
+    borderRadius: RADII.md,
+    ...FLOAT_SHADOW,
+  },
+  ticketBody: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  ticketLabel: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 11,
+  },
+  ticketTitle: {
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: 19,
+    letterSpacing: -0.4,
+  },
+  ticketVenue: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: 12,
+  },
+  ticketStub: {
+    width: 62,
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: RADII.pill,
+  perforation: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 2,
+    overflow: 'hidden',
   },
-  eyebrow: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
+  perforationLine: {
+    width: 8,
+    height: '100%',
+    borderWidth: 2,
+    borderStyle: 'dashed',
   },
-  cardsBlock: {
-    paddingVertical: 8,
-  },
-  brandBlock: {
-    gap: 16,
-    marginTop: 8,
+  ticketDate: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 12,
+    lineHeight: 16,
   },
   brandRow: {
     flexDirection: 'row',
@@ -188,70 +271,62 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   wordmark: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 22,
-    letterSpacing: -0.5,
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: 21,
+    letterSpacing: -0.6,
   },
-  heroLine: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 32,
-    lineHeight: 34,
-    letterSpacing: -0.32,
+  heroTitle: {
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: 34,
+    lineHeight: 36,
+    letterSpacing: 34 * -0.04,
   },
   subtitle: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
   },
   errorBanner: {
-    borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: 12,
+    borderRadius: RADII.md,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   errorText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
-    lineHeight: 18,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    lineHeight: 20,
   },
   signInButton: {
-    borderWidth: 1,
     borderRadius: RADII.pill,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    minHeight: 50,
+    minHeight: 54,
   },
   pressed: {
     opacity: 0.85,
   },
   googleLogo: {
-    width: 18,
-    height: 18,
+    width: 24,
+    height: 24,
     borderRadius: RADII.pill,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   googleLetter: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 11,
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: 14,
   },
   signInLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 15,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
   footer: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+    textAlign: 'center',
   },
 });
-

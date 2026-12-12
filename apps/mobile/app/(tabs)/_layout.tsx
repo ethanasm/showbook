@@ -15,10 +15,14 @@
  *     background still spans the window.
  *   - tablet (>= 900pt): the same five sections as a compact vertical icon
  *     rail on the left edge via the navigator's `tabBarPosition: 'left'` +
- *     `tabBarVariant: 'material'`. Routing, deep links, and tab state are
- *     identical; only the chrome placement changes. Map gets the full
- *     remaining width and the Shows tab composes a two-pane list / detail
- *     split (`components/SplitViewLayout`).
+ *     `tabBarVariant: 'material'`, with the yellow Add at the top (plan
+ *     §3.2): a rail-only `tabBar` hands the navigator's own BottomTabBar a
+ *     copy of its state with Add moved first (`moveRouteFirst` in
+ *     lib/tab-rail.ts), so every tab keeps its testID, role, label and
+ *     press handling and only the order changes. Routing, deep links, and
+ *     tab state are identical. Map gets the full remaining width and the
+ *     Shows tab composes a two-pane list / detail split
+ *     (`components/SplitViewLayout`).
  *
  * Datebook look: the bar is the page `bg` with a hairline `rule`; the
  * active tab sits in a yellow pill (accent fill, `accentText` icon) with
@@ -39,6 +43,11 @@
  * Add tap target: the navigator passes `tabBarButton` our own `Pressable`
  * so the whole disc (54pt, plus an 8pt hitSlop) is the touch target on
  * both the bar and the rail.
+ *
+ * Liquid Glass: on an iPhone running iOS 26+ the whole shell is the system
+ * tab bar instead (`components/NativeTabsLayout`, chosen once at launch by
+ * `shouldUseNativeTabs` in lib/liquid-glass.ts). Everything above describes
+ * the JS bar every other device keeps, iPad included.
  */
 
 import React from 'react';
@@ -54,6 +63,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Tabs } from 'expo-router';
+import { BottomTabBar, type BottomTabBarProps } from 'expo-router/tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, List, Plus, MapPin, Compass } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
@@ -61,6 +71,9 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { tabBarSideInset, useLayout } from '@/lib/responsive';
 import { hapticSelection } from '@/lib/haptics';
 import { useOnboardingRecordSync } from '@/lib/useOnboardingRecord';
+import { ADD_ROUTE_NAME, moveRouteFirst } from '@/lib/tab-rail';
+import { usesNativeTabs } from '@/lib/liquid-glass';
+import { NativeTabsLayout } from '@/components/NativeTabsLayout';
 
 // 8pt top padding + a 58pt row: the navigator pads each cell 5pt top and
 // bottom around the 30pt pill, 2pt gap and 14pt label, and the 54pt Add
@@ -98,7 +111,20 @@ function TabIcon({
   );
 }
 
+/** Tablet rail: the navigator's tab bar, with Add moved to the top. */
+function RailTabBar(props: BottomTabBarProps): React.JSX.Element {
+  return <BottomTabBar {...props} state={moveRouteFirst(props.state, ADD_ROUTE_NAME)} />;
+}
+
+const renderRailTabBar = (props: BottomTabBarProps) => <RailTabBar {...props} />;
+
+// `usesNativeTabs` is read once at launch: swapping navigators at runtime
+// would remount every tab.
 export default function TabsLayout(): React.JSX.Element {
+  return usesNativeTabs ? <NativeTabsLayout /> : <JsTabsLayout />;
+}
+
+function JsTabsLayout(): React.JSX.Element {
   useOnboardingRecordSync();
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -109,8 +135,9 @@ export default function TabsLayout(): React.JSX.Element {
   const { breakpoint, width } = useLayout();
   // Tablet: vertical icon rail on the left edge instead of bottom tabs.
   const rail = breakpoint === 'tablet';
-  // Medium: centre the cells in a 560pt column. Phone keeps an 8pt gutter.
-  const sideInset = tabBarSideInset(breakpoint, width);
+  // Medium: centre the cells in a 560pt column, within the side safe areas.
+  // Phone keeps an 8pt gutter.
+  const sideInset = tabBarSideInset(breakpoint, width, insets.left + insets.right);
   const icon = (Icon: IconComponent) => {
     function TabBarIcon({ focused, color }: { focused: boolean; color: ColorValue }) {
       return (
@@ -128,6 +155,8 @@ export default function TabsLayout(): React.JSX.Element {
 
   return (
     <Tabs
+      // Rail only: Add first. The bottom bar keeps the navigator's default.
+      tabBar={rail ? renderRailTabBar : undefined}
       screenListeners={{
         tabPress: () => {
           // Fire-and-forget; the haptic helper short-circuits on web
@@ -168,6 +197,8 @@ export default function TabsLayout(): React.JSX.Element {
             },
         tabBarItemStyle: rail ? { minHeight: 48 } : { minHeight: 48, justifyContent: 'center' },
         tabBarIconStyle: { width: PILL_WIDTH, height: PILL_HEIGHT },
+        // No Dynamic Type cap: a function label (the only way to set
+        // maxFontSizeMultiplier) drops the navigator's iOS accessibilityLabel.
         tabBarLabelStyle: {
           fontFamily: 'Geist Sans 600',
           fontSize: TYPE_RAMP.caption.fontSize,

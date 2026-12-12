@@ -10,6 +10,7 @@ import {
   atMinCursor,
   computeMonthBounds,
   stepCursor,
+  clampCursor,
 } from '../calendarBounds';
 
 const TODAY = { year: 2026, month: 4 }; // May 2026
@@ -144,5 +145,22 @@ describe('stepCursor', () => {
   it('refuses to step before January-of-min year in past mode', () => {
     const at = { year: 2023, month: 0 };
     assert.deepEqual(stepCursor(at, -1, pastBounds), at);
+  });
+});
+
+describe('clampCursor', () => {
+  const bounds = { min: { year: 2024, month: 0 }, max: { year: 2026, month: 5 } };
+
+  it('returns the same cursor when it is inside the bounds', () => {
+    const inside = { year: 2025, month: 3 };
+    assert.equal(clampCursor(inside, bounds), inside);
+  });
+
+  it('snaps a cursor before the minimum to the minimum', () => {
+    assert.deepEqual(clampCursor({ year: 2023, month: 11 }, bounds), bounds.min);
+  });
+
+  it('snaps a cursor after the maximum to the maximum', () => {
+    assert.deepEqual(clampCursor({ year: 2026, month: 6 }, bounds), bounds.max);
   });
 });

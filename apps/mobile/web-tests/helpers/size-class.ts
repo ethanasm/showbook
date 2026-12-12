@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { contentMaxWidth, TAB_BAR_MEDIUM_MAX_WIDTH, tabBarSideInset } from '../../lib/responsive';
+import {
+  contentMaxWidth,
+  TAB_BAR_MEDIUM_MAX_WIDTH,
+  tabBarSideInset,
+  type ContentColumnKind,
+} from '../../lib/responsive';
 import { AUDIT_SESSION, AUDIT_STUBS, IDS } from './fixtures';
 import { seedSession, stubTrpc } from './session';
 import { sizeClassFor, type AuditViewport } from './viewports';
@@ -7,16 +12,17 @@ import { sizeClassFor, type AuditViewport } from './viewports';
 // Routes and per-viewport checks for size-classes.spec.ts.
 
 /**
- * Column cap from plan §3.2, medium column. `form` and `list` are
- * `contentMaxWidth` (640 / 720); `narrow` is the 480-wide centred column of
- * sign-in, first run, offline and over quota.
+ * Column cap from plan §3.2, medium column: `contentMaxWidth` for the
+ * ContentColumn kind of the same name, `form` 640, `list` 720, and
+ * `narrow` 480 (the centred column of sign-in, first run, offline and over
+ * quota).
  */
-export type Cap = 'form' | 'list' | 'narrow';
+export type Cap = ContentColumnKind;
 
 export const CAP_WIDTH: Record<Cap, number> = {
   form: contentMaxWidth('medium', 'form')!,
   list: contentMaxWidth('medium', 'list')!,
-  narrow: 480,
+  narrow: contentMaxWidth('medium', 'narrow')!,
 };
 
 export interface SizeClassRoute {
@@ -193,6 +199,8 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
   { name: 'add-form', path: '/add/form', screen: 'M11', cap: 'form', shell: 'stack', ready: text(/support acts/i) },
   { name: 'festival-poster', path: '/add/festival-poster', screen: 'M12', cap: 'form', shell: 'stack', ready: text(/Read a poster, get the lineup/i) },
   { name: 'me', path: '/me', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/built-in integrations/i) },
+  // admin.amIAdmin is stubbed false, so the operator gate renders.
+  { name: 'admin', path: '/admin', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/only available to operators/i) },
   { name: 'regions', path: '/regions', screen: 'M14', cap: 'form', shell: 'stack', ready: text(/add a region/i) },
   { name: 'integration-gmail', path: '/integrations/gmail', screen: 'M15', cap: 'form', shell: 'stack', ready: text(/what we store/i) },
   {
@@ -360,4 +368,43 @@ export async function columnFailures(
   if (widths.length === 0) return [`no content-column on a ${route.cap}-capped (${cap}) route`];
   const wide = widths.filter((w) => w > cap + 1);
   return wide.length ? [`content-column ${wide.join(', ')} wide, cap ${cap}`] : [];
+}
+
+/**
+ * The vertical scroller that holds `target` scrolls: it is at least
+ * `MIN_SCROLLER_FRACTION` of the window tall, its content is taller than it,
+ * and setting `scrollTop` moves it. With a long fixture, this fails a list
+ * wrapped in a View that has no flex (a ContentColumn around a FlatList):
+ * the scroller then grows to its content and can't scroll, or, on native,
+ * collapses. Empty = pass.
+ */
+export const MIN_SCROLLER_FRACTION = 0.3;
+
+export async function scrollFailures(target: Locator): Promise<string[]> {
+  return target.first().evaluate((el, minFraction) => {
+    let sc: HTMLElement | null = el.parentElement;
+    while (sc && sc !== document.body) {
+      const oy = getComputedStyle(sc).overflowY;
+      if (oy === 'auto' || oy === 'scroll') break;
+      sc = sc.parentElement;
+    }
+    if (!sc || sc === document.body) return ['no vertical scroller around the content'];
+    const name =
+      sc.getAttribute('data-testid') ?? `${sc.tagName.toLowerCase()} (scroller of the content)`;
+    const out: string[] = [];
+    const minHeight = Math.round(window.innerHeight * minFraction);
+    if (sc.clientHeight < minHeight) {
+      out.push(`${name} is ${sc.clientHeight}px tall, under ${minHeight}px (${minFraction} of the window)`);
+    }
+    if (sc.scrollHeight <= sc.clientHeight + 1) {
+      out.push(`${name} can't scroll: content ${sc.scrollHeight}px in ${sc.clientHeight}px`);
+      return out;
+    }
+    const before = sc.scrollTop;
+    sc.scrollTop = before + 200;
+    const moved = sc.scrollTop !== before;
+    sc.scrollTop = before;
+    if (!moved) out.push(`${name} did not move when scrolled`);
+    return out;
+  }, MIN_SCROLLER_FRACTION);
 }

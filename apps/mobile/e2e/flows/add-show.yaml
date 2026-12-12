@@ -84,8 +84,12 @@ tags:
     id: "venue-typeahead"
 - inputText: "Maestro Test Venue"
 
-# Fill the date input — placeholder is "YYYY-MM-DD"; tapping the
-# placeholder text targets the input directly.
+# Fill the date input. Since the Datebook redesign the kind tiles are
+# taller and the chat dock rides above the keyboard, so on a Pixel-6
+# AVD the date row is below the fold once the venue is typed. Close
+# the keyboard (which also drops the venue suggestion list's focus),
+# then scroll the form until the field is on screen. Target it by
+# testID rather than its placeholder text.
 #
 # Use a PAST date on purpose: the Shows tab opens on the "Past ·
 # Timeline" segment by default, and a future-dated show lands under
@@ -96,8 +100,16 @@ tags:
 # spotify-hype.yaml rely on. (Past also gives the setlist tab a
 # real "actual setlist" / cold-state to render, and the Heard-rather-
 # than-Hype playlist variant, which those flows already handle.)
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "date-input"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
 - tapOn:
-    text: "YYYY-MM-DD"
+    id: "date-input"
 - inputText: "2026-05-15"
 
 # Dismiss the IME before tapping Save. With the keyboard open the
@@ -105,11 +117,19 @@ tags:
 # save button and Maestro fails to land on the right one.
 - hideKeyboard
 
-# The save button names the destination, and a past date goes to the
-# Logbook. Tap it by its visible label: the old icon-only check button
-# needed a coordinate tap, but a text label matches reliably.
-- tapOn:
+# The save button names the destination ("Add to Logbook" for a past
+# date). It sits in the header, which can scroll away once the form
+# has scrolled to the date row, so scroll back up and tap it by testID.
+- scrollUntilVisible:
+    element:
+      id: "save-show"
+    direction: UP
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
+- assertVisible:
     text: "Add to Logbook"
+- tapOn:
+    id: "save-show"
 
 # Server-side persistence assertions. On an online success the Add
 # tab clears the form and mounts the confirmation card (testID

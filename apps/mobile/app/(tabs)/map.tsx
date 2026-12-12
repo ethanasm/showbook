@@ -1,5 +1,5 @@
 /**
- * Map tab — M2.
+ * Map tab — M10, Datebook (Task 4.5).
  *
  * Personal map of every show the signed-in user has logged. Pins are
  * positioned at venue coordinates, bucketed into a grid that re-evaluates
@@ -30,6 +30,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   Platform,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
@@ -41,18 +42,30 @@ import MapView, {
   type Region,
 } from 'react-native-maps';
 import { effectiveShowState, isNonWatchableKind, type Kind } from '@showbook/shared';
-import { TopBar } from '../../components/TopBar';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
+import { GlassSurface } from '../../components/GlassSurface';
+import { TabBarSafeArea } from '../../components/TabBarSafeArea';
 import { KindFilterControl } from '../../components/KindFilterControl';
 import { type KindFilterValue } from '../../components/KindFilterMenu';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { Sheet } from '../../components/Sheet';
+import { MapInspector } from '../../components/map/MapInspector';
 import { UpcomingAnnouncementActionSheet } from '../../components/UpcomingAnnouncementActionSheet';
 import { PickPerformanceDateSheet } from '../../components/PickPerformanceDateSheet';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { useLayout } from '@/lib/responsive';
+import { announcementSheetHeader, rowAccessibilityLabel } from '@/lib/sheet-headers';
+import { initialDetent, visitsOrderLabel } from '@/lib/map-inspector';
+import {
+  PIN_SELECTED_ACCENT_RING,
+  pinColors,
+  pinCountFontSize,
+  pinDiameter,
+  pinFootprint,
+  pinShowsCount,
+} from '@/lib/map-pin';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/auth';
 import { useCachedQuery } from '@/lib/cache';
@@ -154,10 +167,10 @@ const MAX_REGION_LNG_DELTA = 120;
 type MapMode = 'all' | 'past' | 'upcoming' | 'discoverable';
 
 const MODE_FILTERS: readonly { m: MapMode; label: string }[] = [
-  { m: 'all', label: 'my shows' },
-  { m: 'past', label: 'past' },
-  { m: 'upcoming', label: 'upcoming' },
-  { m: 'discoverable', label: 'discoverable' },
+  { m: 'all', label: 'My shows' },
+  { m: 'past', label: 'Past' },
+  { m: 'upcoming', label: 'Upcoming' },
+  { m: 'discoverable', label: 'Discoverable' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -360,10 +373,6 @@ function toDateHint(date: string | Date | null): string {
   return typeof date === 'string' ? date : date.toISOString().slice(0, 10);
 }
 
-function pinRadius(count: number): number {
-  return Math.max(8, Math.min(22, 7 + count * 1.4));
-}
-
 /**
  * Convert a saved region (lat/lng + radius in miles) into a react-native-maps
  * `Region` framed so the radius fits horizontally with a little padding.
@@ -393,6 +402,7 @@ export default function MapScreen(): React.JSX.Element {
   const { tokens, mode } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
+  const { breakpoint } = useLayout();
   const { token } = useAuth();
   const mapRef = React.useRef<MapView>(null);
   const router = useRouter();
@@ -423,6 +433,15 @@ export default function MapScreen(): React.JSX.Element {
   // sheet keeps rendering its contents even if a pan/zoom re-buckets the
   // grid and changes a multi-venue cluster's synthetic `c:<key>` id.
   const [selectedCluster, setSelectedCluster] = React.useState<Cluster | null>(null);
+  // Venue filter inside an aggregate's inspector. Held here, not in the
+  // inspector, so it survives the inspector re-presenting (a rotation from
+  // medium to tablet swaps the sheet for the side panel). Reset whenever a
+  // cluster is opened.
+  const [venueFilter, setVenueFilter] = React.useState<'all' | string>('all');
+  const openCluster = React.useCallback((cluster: Cluster) => {
+    setVenueFilter('all');
+    setSelectedCluster(cluster);
+  }, []);
   // Discoverable-layer announcement actions. Rows on that layer are
   // announcements, not saved shows — routing them to `/show/<id>` 404s
   // ("Show not found"), so a tap opens the same action sheet Discover
@@ -620,7 +639,7 @@ export default function MapScreen(): React.JSX.Element {
     setRegion(next);
     mapRef.current?.animateToRegion(next, 400);
     setDidFitOnce(true);
-    setSelectedCluster({
+    openCluster({
       id: `v:${target.venueId}`,
       lat: target.lat,
       lng: target.lng,
@@ -629,7 +648,7 @@ export default function MapScreen(): React.JSX.Element {
       venues: [target],
     });
     router.setParams({ focusVenueId: '' });
-  }, [focusVenueId, showsQuery.isSuccess, allShows, router]);
+  }, [focusVenueId, showsQuery.isSuccess, allShows, router, openCluster]);
 
   const onLayerChange = React.useCallback((next: MapMode) => {
     setLayer(next);
@@ -660,9 +679,7 @@ export default function MapScreen(): React.JSX.Element {
   // floor (those were the "circles I can't click"). The sheet now exposes
   // every show in the aggregate, filterable by venue, and offers an
   // explicit "Zoom in" affordance to spread the pins apart on the map.
-  const onMarkerPress = React.useCallback((cluster: Cluster) => {
-    setSelectedCluster(cluster);
-  }, []);
+  const onMarkerPress = openCluster;
 
   // Animate the camera one zoom step into a cluster's center — used by the
   // sheet's "Zoom in" action so the user can still drill the map down to
@@ -702,73 +719,83 @@ export default function MapScreen(): React.JSX.Element {
     layer === 'discoverable' ? mapFeedQuery.isLoading : showsQuery.isLoading;
   const hasMappableVenues = !isLoading && venues.length > 0;
 
+  // The inspector floats over the map area, so it needs that area's size:
+  // the map area, minus the system tab bar that floats over its bottom
+  // under native tabs (TabBarSafeArea). The map itself still runs under
+  // the glass bar.
+  const [inspectorArea, setInspectorArea] = React.useState({ width: 0, height: 0 });
+  const onInspectorAreaLayout = React.useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setInspectorArea((prev) =>
+      prev.width === width && prev.height === height ? prev : { width, height },
+    );
+  }, []);
+  const closeInspector = React.useCallback(() => setSelectedCluster(null), []);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <TopBar
-        title="Map"
-        eyebrow={`${venues.length} ${venues.length === 1 ? 'VENUE' : 'VENUES'}`}
-        rightAction={
-          <View style={styles.headerActions}>
-            <KindFilterControl value={kindFilter} onChange={setKindFilter} testIDPrefix="map" />
-            <SearchTopBarAction />
-            <MeTopBarAction />
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <View style={styles.headerTitles}>
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={[styles.title, { color: colors.ink }]}
+            >
+              Map
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.muted }]}>
+              {venues.length} {venues.length === 1 ? 'venue' : 'venues'}
+            </Text>
           </View>
-        }
-        large
-      />
+          <View style={styles.headerActions}>
+            <RoundAction>
+              <KindFilterControl
+                value={kindFilter}
+                onChange={setKindFilter}
+                testIDPrefix="map"
+                topOffset={60}
+              />
+            </RoundAction>
+            <RoundAction>
+              <SearchTopBarAction />
+            </RoundAction>
+            <RoundAction>
+              <MeTopBarAction />
+            </RoundAction>
+          </View>
+        </View>
+      </View>
 
-      {/* Layer toggle — my shows / past / upcoming, then discoverable
-          behind a divider: the first three slice the personal logbook,
-          while discoverable swaps in a different dataset (the Discover
-          announcements feed), so the rule keeps it from reading as a
-          fourth logbook subset. Fixed non-scrolling row: chips size to
-          their label and can shrink to fit narrow screens rather than
-          scrolling. Counts were dropped. */}
-      <View style={styles.modeStrip}>
+      {/* Layer pills: my shows / past / upcoming slice the personal logbook;
+          discoverable sits behind a rule because it plots a different
+          dataset (the Discover announcements feed). Scrolls sideways on a
+          narrow window instead of shrinking the labels. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.modeScroll}
+        contentContainerStyle={styles.modeStrip}
+      >
         {MODE_FILTERS.map(({ m, label }) => {
           const active = m === layer;
           return (
             <React.Fragment key={m}>
               {m === 'discoverable' && (
-                <View
-                  style={[styles.modeDivider, { backgroundColor: colors.ruleStrong }]}
-                />
+                <View style={[styles.modeDivider, { backgroundColor: colors.ruleStrong }]} />
               )}
-              <Pressable
+              <Pill
+                label={label}
+                count={modeCounts[m]}
+                active={active}
                 onPress={() => onLayerChange(m)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`${label} (${modeCounts[m]})`}
-                style={[
-                  styles.filterChip,
-                  styles.modeChip,
-                  {
-                    borderColor: active ? colors.ink : colors.ruleStrong,
-                    backgroundColor: active ? colors.ink : 'transparent',
-                  },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                  style={[
-                    styles.filterLabel,
-                    { color: active ? colors.bg : colors.muted },
-                  ]}
-                >
-                  {label}
-                </Text>
-              </Pressable>
+              />
             </React.Fragment>
           );
         })}
-      </View>
+      </ScrollView>
 
-      {/* Map area — the kind filter that used to live in a pill strip here
-          now lives in the header filter button, giving the map the full
-          height between the mode strip and the tab bar. */}
-      <View style={{ flex: 1, backgroundColor: colors.surfaceRaised }}>
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
         {isLoading ? (
           <View style={styles.centered}>
             <ActivityIndicator color={colors.muted} />
@@ -828,101 +855,116 @@ export default function MapScreen(): React.JSX.Element {
               onRegionChangeComplete={onRegionChangeComplete}
               // Apple Maps silently ignores customMapStyle, so only
               // pass it on Android (Google Maps) where it actually
-              // applies — avoids a known iOS instability path.
+              // applies — avoids a known iOS instability path. Apple
+              // Maps follows the app's light / dark choice instead of
+              // the system's via `userInterfaceStyle`.
               {...(Platform.OS === 'android'
                 ? { customMapStyle: mode === 'dark' ? darkStyle : lightStyle }
                 : null)}
+              userInterfaceStyle={mode}
               showsCompass={false}
               showsPointsOfInterests={false}
               toolbarEnabled={false}
             >
-              {visibleClusters.map((cluster) => (
-                <ClusterMarker
-                  key={cluster.id}
-                  cluster={cluster}
-                  color={tokens.kindColor(cluster.dominantKind)}
-                  selected={cluster.id === selectedCluster?.id}
-                  selectedBorderColor={colors.ink}
-                  countColor={colors.bg}
-                  onPress={onMarkerPress}
-                />
-              ))}
+              {visibleClusters.map((cluster) => {
+                const pin = pinColors(cluster.dominantKind, mode, colors.bg);
+                return (
+                  <ClusterMarker
+                    key={cluster.id}
+                    cluster={cluster}
+                    fill={pin.fill}
+                    label={pin.label}
+                    ring={pin.ring}
+                    selected={cluster.id === selectedCluster?.id}
+                    accentRing={colors.accent}
+                    inkRing={colors.ink}
+                    onPress={onMarkerPress}
+                  />
+                );
+              })}
             </MapView>
 
+            {/* Saved regions: one tap frames the map on that region. */}
             {focusRegions.length > 0 && (
-              <View
-                style={[
-                  styles.focusToggle,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.rule,
-                  },
-                ]}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.focusScroll}
+                contentContainerStyle={styles.focusRail}
+                pointerEvents="box-none"
               >
-                {focusRegions.map((focus, i) => {
+                {focusRegions.map((focus) => {
                   const active = focus.id === activeFocusId;
                   return (
                     <Pressable
                       key={focus.id}
                       onPress={() => onFocusPress(focus)}
-                      style={({ pressed }) => [
-                        styles.focusToggleBtn,
-                        i > 0 && {
-                          borderTopColor: colors.rule,
-                          borderTopWidth: StyleSheet.hairlineWidth,
-                        },
-                        active && { backgroundColor: colors.ink },
-                        pressed && !active && { backgroundColor: colors.surfaceRaised },
-                      ]}
+                      hitSlop={{ top: 4, bottom: 4 }}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={`Focus map on ${focus.label}`}
                     >
-                      <MapPin
-                        size={12}
-                        color={active ? colors.bg : colors.faint}
-                        strokeWidth={2}
-                      />
-                      <Text
-                        style={[
-                          styles.focusToggleLabel,
-                          { color: active ? colors.bg : colors.muted },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {focus.label}
-                      </Text>
+                      {({ pressed }) => (
+                        // Floating over the map: Liquid Glass on iOS 26+
+                        // (ink-tinted when active), the float chip otherwise.
+                        <GlassSurface
+                          interactive
+                          tintColor={active ? colors.ink : undefined}
+                          fallbackColor={
+                            active ? colors.ink : pressed ? colors.surfaceHover : colors.float
+                          }
+                          fallbackStyle={[styles.focusChipSolid, { borderColor: colors.rule }]}
+                          style={styles.focusChip}
+                        >
+                          <MapPin
+                            size={14}
+                            color={active ? colors.bg : colors.muted}
+                            strokeWidth={2}
+                          />
+                          <Text
+                            style={[styles.focusLabel, { color: active ? colors.bg : colors.ink }]}
+                            numberOfLines={1}
+                          >
+                            {focus.label}
+                          </Text>
+                        </GlassSurface>
+                      )}
                     </Pressable>
                   );
                 })}
-              </View>
+              </ScrollView>
             )}
           </ErrorBoundary>
         )}
-      </View>
 
-      <Sheet
-        open={selectedCluster !== null}
-        onClose={() => setSelectedCluster(null)}
-        snapPoints={[
-          selectedCluster && selectedCluster.venues.length > 1 ? '80%' : '55%',
-        ]}
-      >
-        {selectedCluster && (
-          <ClusterSheetContents
-            key={selectedCluster.id}
-            cluster={selectedCluster}
-            onClose={() => setSelectedCluster(null)}
-            layer={layer}
-            onAnnouncementPress={onAnnouncementPress}
-            onZoomIn={() => {
-              const target = selectedCluster;
-              setSelectedCluster(null);
-              zoomToCluster(target);
-            }}
-          />
-        )}
-      </Sheet>
+        <TabBarSafeArea style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <View style={styles.inspectorArea} pointerEvents="box-none" onLayout={onInspectorAreaLayout}>
+            {selectedCluster && inspectorArea.height > 0 && (
+              <MapInspector
+                key={selectedCluster.id}
+                mapSize={inspectorArea}
+                initialDetent={initialDetent(selectedCluster.venues.length > 1)}
+                onClose={closeInspector}
+              >
+                <ClusterSheetContents
+                  cluster={selectedCluster}
+                  onClose={closeInspector}
+                  layer={layer}
+                  venueFilter={venueFilter}
+                  onVenueFilterChange={setVenueFilter}
+                  fitContent={breakpoint === 'tablet'}
+                  onAnnouncementPress={onAnnouncementPress}
+                  onZoomIn={() => {
+                    const target = selectedCluster;
+                    setSelectedCluster(null);
+                    zoomToCluster(target);
+                  }}
+                />
+              </MapInspector>
+            )}
+          </View>
+        </TabBarSafeArea>
+      </View>
 
       <UpcomingAnnouncementActionSheet
         open={announcementSheetOpen}
@@ -934,6 +976,20 @@ export default function MapScreen(): React.JSX.Element {
           announcementTarget ? watchedSet.has(announcementTarget.id) : false
         }
         ticketUrl={announcementTarget?.ticketUrl ?? null}
+        header={
+          announcementTarget
+            ? announcementSheetHeader({
+                title: announcementTarget.headlinerName ?? 'Untitled show',
+                kind: announcementTarget.kind,
+                venueName: announcementTarget.venue.name,
+                city: announcementTarget.venue.city,
+                showDate: toDateHint(announcementTarget.date),
+                runStartDate: announcementTarget.runStartDate,
+                runEndDate: announcementTarget.runEndDate,
+                performanceDates: announcementTarget.performanceDates,
+              })
+            : null
+        }
         onToggleWatch={() => {
           if (!announcementTarget) return;
           void onToggleWatch(
@@ -964,6 +1020,76 @@ export default function MapScreen(): React.JSX.Element {
 }
 
 // ---------------------------------------------------------------------------
+// Header pieces
+// ---------------------------------------------------------------------------
+
+/**
+ * A 44pt round, filled seat for a header icon action. The shared actions
+ * (filter, search, Me) render bare icons with a 12pt hitSlop; this gives
+ * them the Datebook filled button look without changing those components.
+ */
+function RoundAction({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const { tokens } = useTheme();
+  return (
+    // Liquid Glass disc on iOS 26+, the filled disc elsewhere.
+    <GlassSurface interactive fallbackColor={tokens.colors.surfaceRaised} style={styles.roundAction}>
+      {children}
+    </GlassSurface>
+  );
+}
+
+/** Filled pill with an optional count; ink when active. 36pt tall, 44pt with its hitSlop. */
+function Pill({
+  label,
+  count,
+  active,
+  onPress,
+  maxWidth,
+  idleColor,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onPress: () => void;
+  maxWidth?: number;
+  /** Fill when not active; defaults to surfaceRaised. */
+  idleColor?: string;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4 }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={`${label} (${count})`}
+      style={({ pressed }) => [
+        styles.pill,
+        maxWidth ? { maxWidth } : null,
+        {
+          backgroundColor: active
+            ? colors.ink
+            : pressed
+              ? colors.surfaceHover
+              : (idleColor ?? colors.surfaceRaised),
+        },
+      ]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[styles.pillLabel, { color: active ? colors.bg : colors.ink }]}
+      >
+        {label}
+      </Text>
+      <Text style={[styles.pillCount, { color: active ? colors.bg : colors.muted }]}>
+        {count.toLocaleString()}
+      </Text>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Cluster marker
 // ---------------------------------------------------------------------------
 
@@ -974,39 +1100,40 @@ export default function MapScreen(): React.JSX.Element {
 const ANDROID_MARKER_TRACK_MS = 500;
 
 /**
- * One cluster pin. The view tree is identical on both platforms — a solid
- * kind-colored circle with the show count, inside a translucent halo —
- * but `tracksViewChanges` needs platform-specific handling:
+ * One cluster pin: a disc in the kind's ink, ringed in the page bg, with the
+ * show count on it (lib/map-pin.ts says why ink rather than the solid kind
+ * colour). A selected pin gains an accent ring and an outer ink ring.
  *
- * On Android, Google Maps rasterises a custom marker view into a bitmap
- * the moment `tracksViewChanges` is false. With it hardcoded false the
- * snapshot fires on mount, often before the inner circle and count text
- * have painted, so the map showed only the faint outer halo — washed-out
- * empty circles instead of the hard solid-color + count pins Apple Maps
- * renders (iOS markers are live views, so iOS never had the problem).
- * The fix: track view changes briefly on mount and again whenever the
- * rendered content changes (count, color, selection), then freeze back
- * to a bitmap so pan/zoom stays cheap.
- *
+ * `tracksViewChanges` needs platform-specific handling. On Android, Google
+ * Maps rasterises a custom marker view into a bitmap the moment
+ * `tracksViewChanges` is false; with it hardcoded false the snapshot fires
+ * on mount, often before the disc and count have painted. So Android tracks
+ * view changes briefly on mount and whenever the content changes (count,
+ * colour, selection), then freezes back to a bitmap so pan/zoom stays cheap.
  * On iOS tracking stays permanently off — live marker views churning is
  * exactly what destabilised Apple Maps on the Discoverable layer.
  */
 function ClusterMarker({
   cluster,
-  color,
+  fill,
+  label,
+  ring,
   selected,
-  selectedBorderColor,
-  countColor,
+  accentRing,
+  inkRing,
   onPress,
 }: {
   cluster: Cluster;
-  color: string;
+  fill: string;
+  label: string;
+  ring: string;
   selected: boolean;
-  selectedBorderColor: string;
-  countColor: string;
+  accentRing: string;
+  inkRing: string;
   onPress: (cluster: Cluster) => void;
 }): React.JSX.Element {
-  const r = pinRadius(cluster.count);
+  const d = pinDiameter(cluster.count);
+  const outer = pinFootprint(cluster.count, selected);
   const [tracksViewChanges, setTracksViewChanges] = React.useState(
     Platform.OS === 'android',
   );
@@ -1018,7 +1145,26 @@ function ClusterMarker({
       ANDROID_MARKER_TRACK_MS,
     );
     return () => clearTimeout(timer);
-  }, [cluster.count, color, selected]);
+  }, [cluster.count, fill, selected]);
+  const disc = (
+    <View
+      style={[
+        styles.pinDisc,
+        { width: d, height: d, borderRadius: d / 2, backgroundColor: fill },
+      ]}
+    >
+      {pinShowsCount(cluster.count) && (
+        <Text
+          style={[
+            styles.pinCount,
+            { color: label, fontSize: pinCountFontSize(cluster.count) },
+          ]}
+        >
+          {cluster.count}
+        </Text>
+      )}
+    </View>
+  );
   return (
     <Marker
       coordinate={{ latitude: cluster.lat, longitude: cluster.lng }}
@@ -1028,73 +1174,74 @@ function ClusterMarker({
     >
       <View
         style={[
-          styles.pinOuter,
+          styles.pinRing,
           {
-            width: r * 2 + 8,
-            height: r * 2 + 8,
-            borderRadius: r + 4,
-            backgroundColor: selected ? color : `${color}33`,
+            width: outer,
+            height: outer,
+            borderRadius: outer / 2,
+            backgroundColor: selected ? inkRing : ring,
           },
         ]}
       >
-        <View
-          style={[
-            styles.pinInner,
-            {
-              width: r * 2,
-              height: r * 2,
-              borderRadius: r,
-              backgroundColor: color,
-              borderColor: selected ? selectedBorderColor : 'transparent',
-              borderWidth: selected ? 1.5 : 0,
-            },
-          ]}
-        >
-          {cluster.count >= 2 && (
-            <Text
-              style={[
-                styles.pinCount,
-                { color: countColor, fontSize: r > 14 ? 11 : 10 },
-              ]}
-            >
-              {cluster.count}
-            </Text>
-          )}
-        </View>
+        {selected ? (
+          <View
+            style={[
+              styles.pinRing,
+              {
+                width: d + 2 * PIN_SELECTED_ACCENT_RING,
+                height: d + 2 * PIN_SELECTED_ACCENT_RING,
+                borderRadius: d / 2 + PIN_SELECTED_ACCENT_RING,
+                backgroundColor: accentRing,
+              },
+            ]}
+          >
+            {disc}
+          </View>
+        ) : (
+          disc
+        )}
       </View>
     </Marker>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Sheet contents
+// Inspector contents
 // ---------------------------------------------------------------------------
 
 function ClusterSheetContents({
   cluster,
   onClose,
   layer,
+  venueFilter,
+  onVenueFilterChange,
+  fitContent,
   onAnnouncementPress,
   onZoomIn,
 }: {
   cluster: Cluster;
   onClose: () => void;
   layer: MapMode;
+  /** `all`, or the venue id an aggregate is narrowed to. Owned by the screen. */
+  venueFilter: 'all' | string;
+  onVenueFilterChange: (next: 'all' | string) => void;
+  /** Tablet panel: size to the content and scroll the list past the panel's max height. */
+  fitContent: boolean;
   onAnnouncementPress: (show: MapShow) => void;
   onZoomIn: () => void;
 }): React.JSX.Element {
-  const { tokens } = useTheme();
+  const { tokens, mode } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
+  // Soft controls on the `float` panel: surfaceRaised reads on white, but in
+  // dark it is within a shade of float (#23252D on #262830), so step down to
+  // surface there.
+  const soft = mode === 'dark' ? colors.surface : colors.surfaceRaised;
 
   const isAggregate = cluster.venues.length > 1;
 
-  // Venue filter for an aggregate. `all` shows every venue in the cluster;
-  // selecting a venue narrows the list to that one. The sheet is keyed by
-  // cluster id at the call site, so this remounts (and resets to `all`)
-  // whenever a different cluster is opened — no reset-in-effect needed.
-  const [venueFilter, setVenueFilter] = React.useState<'all' | string>('all');
-
+  // Venue filter for an aggregate: `all` shows every venue in the cluster;
+  // a venue id narrows the list to that one.
   const activeVenue =
     venueFilter === 'all'
       ? null
@@ -1145,17 +1292,23 @@ function ClusterSheetContents({
   const focusLocationLine = focusVenue
     ? [focusVenue.city, focusVenue.stateRegion].filter(Boolean).join(', ')
     : '';
+  const locationLine = focusVenue ? focusLocationLine : areaLine;
+
+  const venueChips = [
+    { id: 'all' as const, name: 'All venues', count: cluster.count },
+    ...cluster.venues
+      .slice()
+      .sort((a, b) => b.shows.length - a.shows.length)
+      .map((v) => ({ id: v.venueId, name: v.name, count: v.shows.length })),
+  ];
 
   return (
-    <View style={styles.sheetContainer}>
-      <View style={styles.sheetHeader}>
+    <View style={fitContent ? styles.inspectorFit : styles.inspectorFill}>
+      <View style={styles.inspectorHeader}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={styles.sheetEyebrowRow}>
-            <MapPin size={11} color={colors.faint} />
-            <Text style={[styles.sheetEyebrow, { color: colors.faint }]}>
-              {showVenueLine ? 'This area' : 'Selected'}
-            </Text>
-          </View>
+          <Text style={[styles.inspectorEyebrow, { color: colors.muted }]}>
+            {showVenueLine ? 'This area' : 'Selected'}
+          </Text>
           {focusVenue ? (
             <Pressable
               onPress={() => {
@@ -1168,7 +1321,8 @@ function ClusterSheetContents({
               style={({ pressed }) => [pressed && { opacity: 0.6 }]}
             >
               <Text
-                style={[styles.venueTitle, { color: colors.ink }]}
+                testID="map-inspector-title"
+                style={[styles.inspectorTitle, { color: colors.ink }]}
                 numberOfLines={2}
               >
                 {focusVenue.name}
@@ -1176,30 +1330,35 @@ function ClusterSheetContents({
             </Pressable>
           ) : (
             <Text
-              style={[styles.venueTitle, { color: colors.ink }]}
+              testID="map-inspector-title"
+              style={[styles.inspectorTitle, { color: colors.ink }]}
               numberOfLines={2}
             >
               {cluster.venues.length} venues
             </Text>
           )}
-          {(focusVenue ? focusLocationLine : areaLine).length > 0 && (
-            <Text style={[styles.venueLocation, { color: colors.muted }]}>
-              {focusVenue ? focusLocationLine : areaLine}
+          {locationLine.length > 0 && (
+            <Text style={[styles.inspectorLocation, { color: colors.muted }]} numberOfLines={1}>
+              {locationLine}
             </Text>
           )}
         </View>
         <Pressable
           onPress={onClose}
-          hitSlop={8}
-          style={[styles.closeButton, { borderColor: colors.ruleStrong }]}
+          testID="map-inspector-close"
+          accessibilityRole="button"
+          accessibilityLabel="Close venue details"
+          style={({ pressed }) => [
+            styles.closeButton,
+            { backgroundColor: pressed ? colors.surfaceHover : soft },
+          ]}
         >
-          <X size={14} color={colors.ink} />
+          <X size={18} color={colors.ink} strokeWidth={2} />
         </Pressable>
       </View>
 
-      {/* Venue filter rail — only for aggregates. Lets the user scope the
-          show list to any single venue inside the cluster (the "filterable
-          by venue" view of an aggregate that has no separable pins yet). */}
+      {/* Venue filter rail — only for aggregates. Scopes the show list to
+          one venue inside the cluster. */}
       {isAggregate && (
         <ScrollView
           horizontal
@@ -1207,74 +1366,29 @@ function ClusterSheetContents({
           style={styles.venueFilterScroll}
           contentContainerStyle={styles.venueFilterRail}
         >
-          {[
-            { id: 'all' as const, name: 'All venues', count: cluster.count },
-            ...cluster.venues
-              .slice()
-              .sort((a, b) => b.shows.length - a.shows.length)
-              .map((v) => ({
-                id: v.venueId,
-                name: v.name,
-                count: v.shows.length,
-              })),
-          ].map((chip) => {
-            const active = chip.id === venueFilter;
-            return (
-              <Pressable
-                key={chip.id}
-                onPress={() => setVenueFilter(chip.id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`${chip.name} (${chip.count})`}
-                style={[
-                  styles.venueFilterChip,
-                  {
-                    borderColor: active ? colors.ink : colors.ruleStrong,
-                    backgroundColor: active ? colors.ink : 'transparent',
-                  },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.venueFilterLabel,
-                    { color: active ? colors.bg : colors.muted },
-                  ]}
-                >
-                  {chip.name}
-                </Text>
-                <Text
-                  style={[
-                    styles.venueFilterCount,
-                    { color: active ? colors.bg : colors.faint },
-                  ]}
-                >
-                  {chip.count}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {venueChips.map((chip) => (
+            <Pill
+              key={chip.id}
+              label={chip.name}
+              count={chip.count}
+              active={chip.id === venueFilter}
+              onPress={() => onVenueFilterChange(chip.id)}
+              maxWidth={220}
+              idleColor={soft}
+            />
+          ))}
         </ScrollView>
       )}
 
-      <View style={[styles.statRow, { borderColor: colors.rule }]}>
-        {showVenueLine && (
-          <>
-            <Stat label="Venues" value={String(cluster.venues.length)} />
-            <View style={[styles.statDivider, { backgroundColor: colors.rule }]} />
-          </>
-        )}
+      <View style={styles.statRow}>
+        {showVenueLine && <Stat label="Venues" value={String(cluster.venues.length)} />}
         <Stat label="Shows" value={String(sortedShows.length)} />
-        <View style={[styles.statDivider, { backgroundColor: colors.rule }]} />
         <Stat label="Artists" value={String(uniqueArtists)} />
         {!showVenueLine && (
-          <>
-            <View style={[styles.statDivider, { backgroundColor: colors.rule }]} />
-            <Stat
-              label="Spent"
-              value={totalSpent > 0 ? `$${Math.round(totalSpent)}` : '—'}
-            />
-          </>
+          <Stat
+            label="Spent"
+            value={totalSpent > 0 ? `$${Math.round(totalSpent)}` : '—'}
+          />
         )}
       </View>
 
@@ -1285,11 +1399,10 @@ function ClusterSheetContents({
           accessibilityLabel="Zoom in to separate these venues on the map"
           style={({ pressed }) => [
             styles.zoomButton,
-            { borderColor: colors.ruleStrong },
-            pressed && { opacity: 0.7 },
+            { backgroundColor: pressed ? colors.surfaceHover : soft },
           ]}
         >
-          <ZoomIn size={14} color={colors.ink} />
+          <ZoomIn size={16} color={colors.ink} strokeWidth={2} />
           <Text style={[styles.zoomButtonLabel, { color: colors.ink }]}>
             Zoom in on map
           </Text>
@@ -1299,13 +1412,17 @@ function ClusterSheetContents({
       <View style={styles.visitsHeader}>
         <Text style={[styles.visitsTitle, { color: colors.ink }]}>
           {layer === 'past' && !showVenueLine ? 'All visits' : 'Shows'}
+          <Text style={{ color: colors.muted }}> {sortedShows.length}</Text>
         </Text>
-        <Text style={[styles.visitsCount, { color: colors.faint }]}>
-          {sortedShows.length}
+        <Text style={[styles.visitsOrder, { color: colors.muted }]}>
+          {visitsOrderLabel(layer)}
         </Text>
       </View>
 
-      <ScrollView style={{ flex: 1 }}>
+      <ScrollView
+        style={fitContent ? styles.visitsFit : styles.visitsFill}
+        contentContainerStyle={styles.visitsContent}
+      >
         {sortedShows.map(({ show, venue }) => {
           const price = formatPrice(show.pricePaid);
           const date = formatDate(show.date ?? null);
@@ -1327,6 +1444,7 @@ function ClusterSheetContents({
                 router.push(`/artists/${show.headlinerId}`);
               }
             : null;
+          const secondLine = showVenueLine ? venue.name : show.seat;
           return (
             <Pressable
               key={show.id}
@@ -1334,69 +1452,48 @@ function ClusterSheetContents({
               accessibilityRole={isAnnouncement ? 'button' : 'link'}
               accessibilityLabel={
                 isAnnouncement
-                  ? `${show.headlinerName ?? 'Announcement'} — open actions`
+                  ? rowAccessibilityLabel({
+                      title: show.headlinerName ?? 'Untitled show',
+                      kind: show.kind,
+                      date: toDateHint(show.date),
+                      venueName: venue.name,
+                    })
                   : `Open show on ${date || 'unknown date'}`
               }
               style={({ pressed }) => [
                 styles.visitRow,
                 { borderTopColor: colors.rule },
-                pressed && { opacity: 0.7 },
+                pressed && { backgroundColor: colors.surfaceHover },
               ]}
             >
-              <View style={{ width: 64 }}>
-                <Text style={[styles.visitDate, { color: colors.ink }]}>
+              <View style={styles.visitDateCol}>
+                <View
+                  style={[styles.kindDot, { backgroundColor: tokens.kindInk(show.kind) }]}
+                />
+                <Text style={[styles.visitDate, { color: colors.muted }]} numberOfLines={1}>
                   {date || '—'}
                 </Text>
-                <View
-                  style={[
-                    styles.kindDot,
-                    { backgroundColor: tokens.kindColor(show.kind) },
-                  ]}
-                />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                {goToArtist ? (
-                  <Text
-                    onPress={goToArtist}
-                    accessibilityRole="link"
-                    accessibilityLabel={`Open ${show.headlinerName ?? 'artist'}`}
-                    style={[styles.visitArtist, { color: colors.ink }]}
-                    numberOfLines={1}
-                  >
-                    {show.headlinerName ?? 'Untitled show'}
+                <Text
+                  onPress={goToArtist ?? undefined}
+                  accessibilityRole={goToArtist ? 'link' : undefined}
+                  accessibilityLabel={
+                    goToArtist ? `Open ${show.headlinerName ?? 'artist'}` : undefined
+                  }
+                  style={[styles.visitArtist, { color: colors.ink }]}
+                  numberOfLines={1}
+                >
+                  {show.headlinerName ?? 'Untitled show'}
+                </Text>
+                {secondLine ? (
+                  <Text style={[styles.visitSecond, { color: colors.muted }]} numberOfLines={1}>
+                    {secondLine}
                   </Text>
-                ) : (
-                  <Text
-                    style={[styles.visitArtist, { color: colors.ink }]}
-                    numberOfLines={1}
-                  >
-                    {show.headlinerName ?? 'Untitled show'}
-                  </Text>
-                )}
-                {/* In the unfiltered aggregate view, surface which venue
-                    each show belongs to so the list stays legible. */}
-                {showVenueLine ? (
-                  <Text
-                    style={[styles.visitSeat, { color: colors.muted }]}
-                    numberOfLines={1}
-                  >
-                    {venue.name}
-                  </Text>
-                ) : (
-                  show.seat && (
-                    <Text
-                      style={[styles.visitSeat, { color: colors.muted }]}
-                      numberOfLines={1}
-                    >
-                      {show.seat}
-                    </Text>
-                  )
-                )}
+                ) : null}
               </View>
               {price && (
-                <Text style={[styles.visitPrice, { color: colors.muted }]}>
-                  {price}
-                </Text>
+                <Text style={[styles.visitPrice, { color: colors.ink }]}>{price}</Text>
               )}
             </Pressable>
           );
@@ -1409,10 +1506,12 @@ function ClusterSheetContents({
 function Stat({ label, value }: { label: string; value: string }): React.JSX.Element {
   const { tokens } = useTheme();
   return (
-    <View style={styles.statCell}>
-      <Text style={[styles.statValue, { color: tokens.colors.ink }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: tokens.colors.muted }]}>
+    <View style={[styles.statCell, { backgroundColor: tokens.colors.surface }]}>
+      <Text style={[styles.statLabel, { color: tokens.colors.muted }]} numberOfLines={1}>
         {label}
+      </Text>
+      <Text style={[styles.statValue, { color: tokens.colors.ink }]} numberOfLines={1}>
+        {value}
       </Text>
     </View>
   );
@@ -1424,242 +1523,153 @@ function Stat({ label, value }: { label: string; value: string }): React.JSX.Ele
 
 const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  modeStrip: {
-    // Tighter than the old 20/8 — "my shows" + the divider need the extra
-    // room for all four labels to fit untruncated on a 390pt screen.
-    paddingHorizontal: 12,
-    // No top padding: the large TopBar already supplies the header gap, so
-    // the lone (post-kind-strip-removal) filter row sits tight under it
-    // instead of floating in blank space. Centred so the four chips read as
-    // a balanced group rather than left-anchored.
-    paddingTop: 0,
-    paddingBottom: 10,
-    gap: 6,
-    flexDirection: 'row',
+  header: { paddingHorizontal: 16, paddingTop: 8 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerTitles: { flex: 1, minWidth: 0 },
+  title: {
+    ...TYPE_RAMP.screenTitle,
+    letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
+  },
+  subtitle: { fontFamily: 'Geist Sans 500', fontSize: 14, lineHeight: 18, marginTop: 2 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roundAction: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Mode chips size to their label (not equal-width) and may shrink to fit
-  // a narrow screen instead of overflowing the fixed, non-scrolling row.
-  modeChip: {
-    flexShrink: 1,
+  modeScroll: { flexGrow: 0, flexShrink: 0 },
+  modeStrip: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  // Vertical rule between the logbook chips (my shows / past / upcoming)
-  // and discoverable, which plots a different dataset.
-  modeDivider: {
-    width: 1,
-    height: 16,
+  modeDivider: { width: 1, height: 20 },
+  pill: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  filterStrip: {
-    paddingHorizontal: 20,
+  pillLabel: { fontFamily: 'Geist Sans 600', fontSize: 14, flexShrink: 1 },
+  pillCount: { fontFamily: 'Geist Sans 500', fontSize: 14, fontVariant: ['tabular-nums'] },
+  pinRing: { alignItems: 'center', justifyContent: 'center' },
+  pinDisc: { alignItems: 'center', justifyContent: 'center' },
+  pinCount: { fontFamily: 'Figtree 800', fontVariant: ['tabular-nums'] },
+  focusScroll: { position: 'absolute', top: 12, left: 0, right: 0, flexGrow: 0 },
+  focusRail: { paddingHorizontal: 12, gap: 6, flexDirection: 'row' },
+  focusChip: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: 220,
+  },
+  // The solid (non-glass) chip's ring and lift; glass brings its own edge.
+  focusChipSolid: {
+    borderWidth: StyleSheet.hairlineWidth,
+    ...FLOAT_SHADOW,
+  },
+  focusLabel: { fontFamily: 'Geist Sans 600', fontSize: 14, flexShrink: 1 },
+  inspectorArea: { flex: 1 },
+  inspectorFill: { flex: 1, minHeight: 0 },
+  inspectorFit: { flexShrink: 1, minHeight: 0 },
+  inspectorHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  inspectorEyebrow: { fontFamily: 'Geist Sans 600', fontSize: 12, lineHeight: 16 },
+  inspectorTitle: {
+    fontFamily: 'Figtree 800',
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: 20 * -0.02,
+  },
+  inspectorLocation: { fontFamily: 'Geist Sans 500', fontSize: 14, lineHeight: 18, marginTop: 2 },
+  closeButton: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // A horizontal ScrollView is a flex child and would otherwise stretch to
+  // fill the column's free space; pin it to its content height.
+  venueFilterScroll: { flexGrow: 0, flexShrink: 0 },
+  venueFilterRail: {
+    paddingHorizontal: 16,
     paddingBottom: 12,
     gap: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 1,
   },
-  filterChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 9,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flexShrink: 0,
+  statRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16 },
+  statCell: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: RADII.sm,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  filterLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  pinOuter: { alignItems: 'center', justifyContent: 'center' },
-  pinInner: { alignItems: 'center', justifyContent: 'center' },
-  pinCount: { fontFamily: 'Geist Sans 600' },
-  focusToggle: {
-    position: 'absolute',
-    bottom: 16,
-    right: 16,
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    minWidth: 140,
-    maxWidth: 220,
-    borderWidth: 1,
-    borderRadius: RADII.lg,
-    overflow: 'hidden',
-  },
-  focusToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  focusToggleLabel: {
-    flexShrink: 1,
-    fontFamily: 'Geist Mono 500',
-    fontSize: 10.5,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  sheetContainer: { flex: 1, paddingTop: 4 },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    gap: 12,
-  },
-  sheetEyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 6,
-  },
-  sheetEyebrow: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 10,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  venueTitle: {
-    fontFamily: 'Fraunces',
-    fontSize: 22,
-    fontWeight: '700',
-    lineHeight: 26,
-  },
-  venueLocation: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    marginTop: 4,
-  },
-  closeButton: {
-    width: 28,
-    height: 28,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  // A horizontal ScrollView is a flex child and would otherwise stretch to
-  // fill the column's free space; pin it to its content height.
-  venueFilterScroll: {
-    flexGrow: 0,
-    flexShrink: 0,
-  },
-  venueFilterRail: {
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    gap: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  venueFilterChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 11,
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    maxWidth: 200,
-  },
-  venueFilterLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 12,
-    flexShrink: 1,
-  },
-  venueFilterCount: {
-    fontFamily: 'Geist Mono 500',
-    fontSize: 10,
+  statLabel: { fontFamily: 'Geist Sans 600', fontSize: 12, lineHeight: 16 },
+  statValue: {
+    fontFamily: 'Figtree 800',
+    fontSize: 16,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
   },
   zoomButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    marginHorizontal: 20,
+    gap: 8,
+    marginHorizontal: 16,
     marginTop: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderRadius: RADII.md,
+    minHeight: 44,
+    borderRadius: RADII.pill,
   },
-  zoomButtonLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 12,
-    letterSpacing: 0.4,
-  },
-  statRow: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    borderWidth: 1,
-  },
-  statDivider: { width: 1 },
-  statCell: { flex: 1, paddingVertical: 10, paddingHorizontal: 12 },
-  statValue: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-  },
-  statLabel: {
-    fontFamily: 'Geist Sans',
-    fontSize: 9,
-    marginTop: 4,
-    letterSpacing: 0.7,
-    textTransform: 'uppercase',
-  },
+  zoomButtonLabel: { fontFamily: 'Geist Sans 700', fontSize: 14 },
   visitsHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 6,
   },
-  visitsTitle: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-  },
-  visitsCount: {
-    fontFamily: 'Geist Sans',
-    fontSize: 10,
-  },
+  visitsTitle: { fontFamily: 'Figtree 800', fontSize: 16, lineHeight: 20 },
+  visitsOrder: { fontFamily: 'Geist Sans 500', fontSize: 12 },
+  visitsFill: { flex: 1 },
+  visitsFit: { flexGrow: 0, flexShrink: 1 },
+  visitsContent: { paddingHorizontal: 16, paddingBottom: 16 },
   visitRow: {
     flexDirection: 'row',
-    paddingHorizontal: 20,
-    paddingVertical: 11,
-    borderTopWidth: 1,
+    minHeight: 48,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
+  visitDateCol: { width: 104, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  kindDot: { width: 6, height: 6, borderRadius: RADII.pill },
   visitDate: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 13.5,
+    fontSize: 14,
+    flexShrink: 1,
+    fontVariant: ['tabular-nums'],
   },
-  kindDot: {
-    width: 6,
-    height: 6,
-    borderRadius: RADII.pill,
-    marginTop: 4,
-  },
-  visitArtist: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
-  },
-  visitSeat: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  visitPrice: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
-  },
+  visitArtist: { fontFamily: 'Geist Sans 700', fontSize: 14, lineHeight: 18 },
+  visitSecond: { fontFamily: 'Geist Sans 500', fontSize: 12, lineHeight: 16, marginTop: 1 },
+  visitPrice: { fontFamily: 'Geist Sans 600', fontSize: 14, fontVariant: ['tabular-nums'] },
 });

@@ -29,6 +29,9 @@ export default defineConfig({
   testDir: './tests',
   outputDir: './test-results',
   workers,
+  // A stray test.only would otherwise shrink just the one CI shard that
+  // holds it (shards run explicit test lists, see scripts/e2e-shard-plan.mjs).
+  forbidOnly: isCI,
   // CI retries absorb timing flakes (server cold-start, network blips on
   // shared GitHub runners). Local runs keep retries off so flakes surface.
   retries: isCI ? 2 : 0,

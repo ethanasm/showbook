@@ -1,0 +1,369 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { daysFromToday } from './fixture-dates';
+
+// Datebook Discover (Task 4.4). Every control on the screen is reachable at
+// the three mobile width classes (390x844 phone, 820x1180 medium, 1366x1024
+// tablet), rows carry Watch as their only inline button plus a More button
+// that opens the same sheet as long-press, and the layout follows the class:
+// a 720pt list column on medium, the list with a Following panel beside it on
+// tablet.
+//
+// Set DISCOVER_SHOTS_DIR (and DISCOVER_SHOTS_LABEL, e.g. "before"/"after") to
+// also write screenshots of each class in light and dark.
+
+const TEST_SESSION = {
+  token: 'discover-datebook-token',
+  user: {
+    id: 'discover-datebook-user',
+    email: 'discover-datebook@showbook.dev',
+    name: 'Discover Datebook',
+    image: null,
+  },
+};
+
+const LONG_HEADLINER = 'The Extraordinarily Long Named Ensemble And Their Orchestra';
+
+function item(over: Record<string, unknown>): Record<string, unknown> {
+  return {
+    runStartDate: null,
+    runEndDate: null,
+    performanceDates: null,
+    productionName: null,
+    support: [],
+    headlinerPerformerId: null,
+    supportPerformerIds: [],
+    onSaleDate: daysFromToday(-10),
+    onSaleStatus: 'on_sale',
+    sourceUrl: null,
+    ticketUrl: null,
+    headlinerImageUrl: null,
+    ...over,
+  };
+}
+
+const VENUES = {
+  echo: { id: 'venue-echo', name: 'The Echo', city: 'Los Angeles' },
+  echoplex: { id: 'venue-echoplex', name: 'Echoplex', city: 'Los Angeles' },
+  encore: { id: 'venue-encore', name: 'Encore Theater', city: 'Las Vegas' },
+  graton: { id: 'venue-graton', name: 'The Event At Graton', city: 'Rohnert Park' },
+  nocity: { id: 'venue-nocity', name: 'Warehouse Nine', city: '' },
+  westgate: { id: 'venue-westgate', name: 'Westgate Las Vegas', city: 'Las Vegas' },
+};
+
+const FOLLOWED_ITEMS = [
+  item({
+    id: 'd-june',
+    showDate: daysFromToday(0),
+    kind: 'concert',
+    headliner: 'June McDoom',
+    support: ['Eliana Glass'],
+    headlinerPerformerId: 'p-june',
+    venue: VENUES.echo,
+    venueId: VENUES.echo.id,
+    ticketUrl: 'https://www.ticketmaster.com/event/june',
+  }),
+  item({
+    id: 'd-frights',
+    showDate: daysFromToday(0),
+    kind: 'concert',
+    headliner: 'The Frights',
+    venue: VENUES.echoplex,
+    venueId: VENUES.echoplex.id,
+  }),
+  item({
+    id: 'd-nate',
+    showDate: daysFromToday(1),
+    runStartDate: daysFromToday(1),
+    runEndDate: daysFromToday(4),
+    performanceDates: [1, 2, 3, 4].map(daysFromToday),
+    kind: 'comedy',
+    headliner: 'Nate Bargatze',
+    venue: VENUES.encore,
+    venueId: VENUES.encore.id,
+  }),
+  item({
+    id: 'd-melissa',
+    showDate: daysFromToday(2),
+    kind: 'theatre',
+    headliner: 'Melissa Joan Hart',
+    venue: VENUES.graton,
+    venueId: VENUES.graton.id,
+    onSaleStatus: 'presale',
+    onSaleDate: daysFromToday(3),
+  }),
+  item({
+    id: 'd-long',
+    showDate: daysFromToday(4),
+    kind: 'concert',
+    headliner: LONG_HEADLINER,
+    venue: VENUES.nocity,
+    venueId: VENUES.nocity.id,
+    onSaleStatus: 'sold_out',
+  }),
+  item({
+    id: 'd-barry',
+    showDate: daysFromToday(5),
+    runStartDate: daysFromToday(5),
+    runEndDate: daysFromToday(12),
+    performanceDates: [5, 6, 7, 9, 10, 11, 12].map(daysFromToday),
+    kind: 'concert',
+    headliner: 'Barry Manilow',
+    venue: VENUES.westgate,
+    venueId: VENUES.westgate.id,
+  }),
+  item({
+    id: 'd-cancelled',
+    showDate: daysFromToday(6),
+    kind: 'festival',
+    headliner: 'Desert Daze',
+    venue: VENUES.echoplex,
+    venueId: VENUES.echoplex.id,
+    onSaleStatus: 'cancelled',
+  }),
+];
+
+const FOLLOWED_VENUES = Object.values(VENUES).map((v) => ({ ...v }));
+
+type Viewport = { name: string; width: number; height: number };
+const VIEWPORTS: Viewport[] = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'medium', width: 820, height: 1180 },
+  { name: 'tablet', width: 1366, height: 1024 },
+];
+
+interface Calls {
+  mutations: string[];
+}
+
+async function setup(page: Page, opts: { watched?: string[] } = {}): Promise<Calls> {
+  const calls: Calls = { mutations: [] };
+  await page.addInitScript(
+    ({ token, userJson }) => {
+      window.localStorage.setItem('secureStore::showbook.auth.token', token);
+      window.localStorage.setItem('secureStore::showbook.auth.user', userJson);
+      window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
+    },
+    { token: TEST_SESSION.token, userJson: JSON.stringify(TEST_SESSION.user) },
+  );
+
+  await page.route('**/api/trpc/**', async (route) => {
+    const url = new URL(route.request().url());
+    const procedurePath = url.pathname.split('/api/trpc/')[1] ?? '';
+    const baseProcedure = procedurePath.split('?')[0] ?? '';
+    const isBatch = url.searchParams.get('batch') === '1';
+    const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
+    if (route.request().method() === 'POST') calls.mutations.push(...procedures);
+
+    const dataFor = (proc: string): unknown => {
+      switch (proc) {
+        case 'discover.followedFeed':
+          return { items: FOLLOWED_ITEMS, nextCursor: null };
+        case 'discover.followedArtistsFeed':
+          return { items: FOLLOWED_ITEMS.slice(0, 2), nextCursor: null };
+        case 'discover.nearbyFeed':
+          return { items: [], hasRegions: false, nextCursors: {} };
+        case 'discover.digestFeed':
+          return { items: [] };
+        case 'discover.watchedAnnouncementIds':
+          return opts.watched ?? ['d-frights'];
+        case 'discover.ingestStatus':
+          return { venueIds: [], performerIds: [], regionIds: [] };
+        case 'preferences.get':
+          return {
+            regions: [],
+            preferences: { compactMode: false },
+            notifications: { email: false, push: false },
+            emailDigest: { enabled: false },
+          };
+        case 'venues.followed':
+          return FOLLOWED_VENUES;
+        case 'performers.followed':
+          return [{ id: 'p-june', name: 'June McDoom' }];
+        case 'discover.watchlist':
+        case 'discover.unwatchlist':
+          return { ok: true };
+        default:
+          return null;
+      }
+    };
+
+    const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(isBatch ? results : results[0]),
+    });
+  });
+  return calls;
+}
+
+async function openDiscover(page: Page): Promise<void> {
+  await page.goto('/discover');
+  await expect(page.getByTestId('discover-row-d-june').first()).toBeVisible({ timeout: 10_000 });
+}
+
+async function expectNoHorizontalScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    return Math.max(root.scrollWidth, document.body.scrollWidth) - window.innerWidth;
+  });
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+async function closeSheet(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0, { timeout: 3_000 });
+}
+
+for (const vp of VIEWPORTS) {
+  test.describe(`discover datebook at ${vp.name} (${vp.width}x${vp.height})`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test('every control is reachable', async ({ page }) => {
+      await setup(page);
+      await openDiscover(page);
+
+      // Feed tabs, search, kind filter, the follow action and a follow chip.
+      for (const label of ['For You', 'Venues', 'Artists', 'Regions']) {
+        await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+      }
+      await expect(page.getByTestId('discover-search-input').first()).toBeVisible();
+      await expect(page.getByTestId('discover-search-button').first()).toBeVisible();
+      await expect(page.getByTestId('discover-add-chip-venues').first()).toBeVisible();
+      await expect(page.getByTestId('discover-group-venue-echo').first()).toBeVisible();
+
+      // Day sections head the date-sorted feed.
+      await expect(page.getByTestId('discover-day-section-0').first()).toBeVisible();
+
+      // Row: Watch inline, More opens the action sheet.
+      const row = page.getByTestId('discover-row-d-june').first();
+      await expect(row.getByLabel('Watch June McDoom')).toBeVisible();
+      await expect(
+        page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
+      ).toBeVisible();
+      await page.getByLabel('More actions for June McDoom').first().click();
+      await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
+      await expect(page.getByTestId('announcement-action-watch').first()).toBeVisible();
+      await expect(page.getByTestId('announcement-action-buy-tickets').first()).toBeVisible();
+      await closeSheet(page);
+
+      // Long content truncates instead of overflowing.
+      await expect(page.getByTestId('discover-row-d-long').first()).toBeVisible();
+      await expectNoHorizontalScroll(page);
+
+      const box = await row.boundingBox();
+      expect(box).not.toBeNull();
+      if (vp.name === 'medium') {
+        expect(box!.width).toBeLessThanOrEqual(720);
+      }
+      if (vp.name === 'tablet') {
+        await expect(page.getByTestId('discover-following-panel').first()).toBeVisible();
+      } else {
+        await expect(page.getByTestId('discover-following-panel')).toHaveCount(0);
+      }
+    });
+  });
+}
+
+test('long-press on a row opens the same sheet as More', async ({ page }) => {
+  await setup(page);
+  await openDiscover(page);
+  const row = page.getByTestId('discover-row-d-melissa').first();
+  const box = await row.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + 80, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+  await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
+});
+
+test('Watch toggles from the row', async ({ page }) => {
+  const calls = await setup(page, { watched: [] });
+  await openDiscover(page);
+  const row = page.getByTestId('discover-row-d-june').first();
+  await row.getByLabel('Watch June McDoom').click();
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+  await expect.poll(() => calls.mutations).toContain('discover.watchlist');
+  // The tap on Watch must not also open the row's sheet.
+  await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
+});
+
+test('tablet Following panel filters the list and opens the follow sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 1024 });
+  await setup(page);
+  await openDiscover(page);
+  const panel = page.getByTestId('discover-following-panel').first();
+  await panel.getByTestId('discover-group-venue-encore').click();
+  await expect(page.getByTestId('discover-row-d-nate').first()).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await panel.getByTestId('discover-group-all').click();
+  await expect(page.getByTestId('discover-row-d-june').first()).toBeVisible();
+  await panel.getByLabel('More actions for Encore Theater').click();
+  await expect(page.getByText(/Unfollow/i).first()).toBeVisible();
+});
+
+const SHOTS_DIR = process.env.DISCOVER_SHOTS_DIR;
+const SHOTS_LABEL = process.env.DISCOVER_SHOTS_LABEL ?? 'after';
+
+test.describe('discover screenshots', () => {
+  test.skip(!SHOTS_DIR, 'set DISCOVER_SHOTS_DIR to capture');
+
+  const shots: Viewport[] = [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'ipad-portrait', width: 820, height: 1180 },
+    { name: 'ipad-landscape', width: 1366, height: 1024 },
+  ];
+  for (const theme of ['light', 'dark'] as const) {
+    for (const vp of shots) {
+      test(`${theme} ${vp.name}`, async ({ page }) => {
+        mkdirSync(SHOTS_DIR!, { recursive: true });
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await setup(page);
+        await page.goto('/discover');
+        await expect(page.getByText('June McDoom').first()).toBeVisible({ timeout: 10_000 });
+        await page.waitForTimeout(600);
+        const base = `discover-${theme}-${vp.width}x${vp.height}-${SHOTS_LABEL}`;
+        await page.screenshot({ path: join(SHOTS_DIR!, `${base}.png`), animations: 'disabled' });
+        // Row action sheet: More on the new layout, a row tap on the old one.
+        const more = page.getByLabel('More actions for The Frights').first();
+        if (await more.count()) await more.click();
+        else await page.getByTestId('discover-row-d-frights').first().click();
+        await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
+        await page.waitForTimeout(500);
+        await page.screenshot({
+          path: join(SHOTS_DIR!, `${base}-sheet.png`),
+          animations: 'disabled',
+        });
+      });
+    }
+  }
+});
+
+test('rotating across 900pt keeps the open sheet and the selected filter', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await setup(page);
+  await openDiscover(page);
+  // Medium: pick a venue in the chip rail, then open a row's sheet.
+  await page.getByTestId('discover-group-venue-encore').first().click();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await page.getByLabel('More actions for Nate Bargatze').first().click();
+  await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
+
+  // Rotate to landscape (tablet): the sheet stays open and centred, the
+  // filter survives into the Following panel.
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.waitForTimeout(400);
+  const sheetAction = page.getByTestId('announcement-action-ticketed').first();
+  await expect(sheetAction).toBeVisible();
+  const box = await sheetAction.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThan(100);
+  await closeSheet(page);
+  await expect(page.getByTestId('discover-following-panel').first()).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-nate').first()).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+});

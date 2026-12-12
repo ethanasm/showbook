@@ -12,6 +12,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
+import { RADII } from '@/lib/theme-utils';
 
 export type Archetype = 'STABLE' | 'ROTATING' | 'THEATRICAL' | 'IMPROVISED';
 
@@ -38,7 +39,7 @@ export function ConfidenceBanner({
       testID={`setlist-confidence-banner-${archetype.toLowerCase()}`}
       style={[
         styles.banner,
-        { backgroundColor: colors.surface, borderBottomColor: colors.rule },
+        { backgroundColor: colors.surface },
       ]}
     >
       <View style={styles.lead}>
@@ -48,16 +49,16 @@ export function ConfidenceBanner({
         </Text>
         <View>
           <Text style={[styles.smallLabel, { color: colors.faint }]}>
-            CONFIDENCE
+            Confidence
           </Text>
           <Text style={[styles.smallValue, { color: colors.muted }]}>
-            {archetype} archetype
+            {archetype.charAt(0) + archetype.slice(1).toLowerCase()} archetype
           </Text>
         </View>
       </View>
       <View style={styles.source}>
         <Text style={[styles.sourceLabel, { color: colors.faint }]}>
-          PREDICTED FROM
+          Predicted from
         </Text>
         <Text style={[styles.sourceLine, { color: colors.ink }]}>
           {tourName ? `${tourName} · ` : ''}
@@ -85,23 +86,23 @@ export function PlayedCountBanner({ total }: PlayedCountBannerProps): React.JSX.
       testID="setlist-actual-banner"
       style={[
         styles.banner,
-        { backgroundColor: colors.surface, borderBottomColor: colors.rule },
+        { backgroundColor: colors.surface },
       ]}
     >
       <View style={styles.lead}>
         <Text style={[styles.number, { color: colors.ink }]}>{total}</Text>
         <View>
           <Text style={[styles.smallLabel, { color: colors.faint }]}>
-            SONGS PLAYED
+            Songs played
           </Text>
           <Text style={[styles.smallValue, { color: colors.accentStrong }]}>
-            CONFIRMED
+            Confirmed
           </Text>
         </View>
       </View>
       <View style={styles.source}>
         <Text style={[styles.sourceLabel, { color: colors.faint }]}>
-          SOURCE OF TRUTH
+          Source of truth
         </Text>
         <Text style={[styles.sourceLine, { color: colors.ink }]}>
           setlist.fm + your edits
@@ -112,13 +113,16 @@ export function PlayedCountBanner({ total }: PlayedCountBannerProps): React.JSX.
 }
 
 const styles = StyleSheet.create({
+  // Datebook: a filled card inside the tab's 16pt gutter, no rule.
   banner: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    marginHorizontal: 16,
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: RADII.lg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   lead: {
     flexDirection: 'row',
@@ -126,43 +130,44 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   number: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 32,
-    letterSpacing: -1,
+    fontFamily: 'Figtree 800',
+    fontSize: 28,
+    lineHeight: 32,
+    fontVariant: ['tabular-nums'],
   },
   pct: {
-    fontFamily: 'Geist Mono 500',
-    fontSize: 15,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
   smallLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
+    lineHeight: 16,
   },
   smallValue: {
-    fontFamily: 'Geist Mono 600',
-    fontSize: 11,
-    letterSpacing: 0.7,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
+    lineHeight: 18,
   },
   source: {
     flex: 1,
     minWidth: 0,
   },
   sourceLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
+    lineHeight: 16,
   },
   sourceLine: {
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    marginTop: 2,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    lineHeight: 18,
+    marginTop: 1,
   },
   sourceSub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 12,
+    lineHeight: 16,
     marginTop: 4,
-    lineHeight: 14,
   },
 });

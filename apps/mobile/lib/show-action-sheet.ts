@@ -11,6 +11,11 @@ export type ShowActionState = 'past' | 'ticketed' | 'watching';
 export const SHOW_ACTION_ROW_HEIGHT = 48;
 /** The body's top padding above the first row. */
 export const SHOW_ACTION_BODY_PADDING_TOP = 8;
+/**
+ * The optional header (date tile, title, venue and date, Close): a 48pt
+ * row plus 12pt under it, at the default text size.
+ */
+export const SHOW_ACTION_HEADER_HEIGHT = 60;
 
 /** "Get tickets" appears on a watching or ticketed show that has a ticket URL. */
 export function showsTicketsAction(
@@ -38,6 +43,13 @@ export function showActionRowCount(input: {
 }
 
 /** Estimated body height at the default text size; the sheet re-fits to the measured height. */
-export function showActionBodyHeight(rowCount: number): number {
-  return SHOW_ACTION_BODY_PADDING_TOP + Math.max(0, rowCount) * SHOW_ACTION_ROW_HEIGHT;
+export function showActionBodyHeight(
+  rowCount: number,
+  opts: { header?: boolean } = {},
+): number {
+  return (
+    SHOW_ACTION_BODY_PADDING_TOP +
+    (opts.header ? SHOW_ACTION_HEADER_HEIGHT : 0) +
+    Math.max(0, rowCount) * SHOW_ACTION_ROW_HEIGHT
+  );
 }

@@ -12,10 +12,11 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { Bell } from 'lucide-react-native';
-import { FirstRunStep, heroTitleStyle } from './_components';
+import { Bell, Check } from 'lucide-react-native';
+import { FirstRunStep, StepCard } from './_components';
+import { firstRunStepLabel } from '@/lib/system-states';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useFirstRunFlow } from '@/lib/useFirstRunFlow';
 
 const TAGS = ['On-sale alerts', 'Tour announcements', 'Doors at 7'];
@@ -50,51 +51,61 @@ export default function FirstRunNotifications(): React.JSX.Element {
     <FirstRunStep
       step={pos.step}
       total={pos.total}
-      eyebrow={`STEP ${pos.step} OF ${pos.total}`}
-      title={
-        <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Don&apos;t miss the <Text style={{ color: colors.accentStrong }}>on-sale.</Text>
-        </Text>
-      }
+      eyebrow={firstRunStepLabel(pos.step, pos.total)}
+      title="Don't miss the on-sale."
       body="Showbook pings you the moment a watched artist announces tour dates or tickets drop. Nothing else — no marketing, no daily digests."
-      icon={<Bell size={42} color={colors.accentStrong} strokeWidth={1.75} />}
-      iconBg={colors.accentFaded}
-      footer={
-        <View style={styles.tagRow}>
+      illustration={
+        <StepCard>
+          <View style={styles.cardHead}>
+            <View style={[styles.bellTile, { backgroundColor: colors.accent }]}>
+              <Bell size={20} color={colors.accentText} strokeWidth={2} />
+            </View>
+            <Text style={[styles.cardTitle, { color: colors.ink }]}>What we&apos;ll send</Text>
+          </View>
           {TAGS.map((tag) => (
-            <View
-              key={tag}
-              style={[styles.tagChip, { backgroundColor: colors.surface, borderColor: colors.rule }]}
-            >
-              <Text style={[styles.tagText, { color: colors.muted }]}>{`✓  ${tag}`}</Text>
+            <View key={tag} style={[styles.tagRow, { borderTopColor: colors.rule }]}>
+              <Check size={18} color={colors.positive} strokeWidth={2.4} />
+              <Text style={[styles.tagText, { color: colors.ink }]}>{tag}</Text>
             </View>
           ))}
-        </View>
+        </StepCard>
       }
       primaryLabel="Turn on notifications"
       onPrimary={onPrimary}
       secondaryLabel="Maybe later"
       onSecondary={advance}
+      onSkip={advance}
       pending={pending}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  tagRow: {
+  cardHead: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'center',
+    gap: 12,
+  },
+  bellTile: {
+    width: 40,
+    height: 40,
+    borderRadius: RADII.sm,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  tagChip: {
-    borderWidth: 1,
-    borderRadius: RADII.pill,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+  cardTitle: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   tagText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
 });

@@ -3,7 +3,8 @@
  *
  * Provider order (outermost → innermost):
  *   GestureHandlerRootView   (required by react-native-gesture-handler)
- *   SafeAreaProvider         (insets for notches/home indicators)
+ *   RootSafeAreaProvider     (insets for notches/home indicators, also
+ *                            published as the window's, for tab modals)
  *   ThemeProvider            (color tokens, dark/light)
  *   AuthProvider             (must wrap tRPC because tRPC needs the token)
  *   tRPC Provider            (sub-component reads useAuth() to mint client)
@@ -33,7 +34,7 @@ import '@/lib/crash-reporter';
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { RootSafeAreaProvider } from '../components/WindowInsets';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -60,6 +61,7 @@ import {
 import { ToastHost } from '../components/Toast';
 import { BannerHost } from '../components/Banner';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PendingWritesDrawer } from '../components/PendingWritesDrawer';
 import { PreviewMiniPlayer } from '../components/PreviewMiniPlayer';
@@ -110,7 +112,7 @@ export default function RootLayout(): React.JSX.Element {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
+      <RootSafeAreaProvider>
         <ThemeProvider>
           <FeedbackProvider>
             <ErrorBoundary>
@@ -134,17 +136,9 @@ export default function RootLayout(): React.JSX.Element {
                           <OfflineBanner />
                           <WalletShareBridge />
                           {/*
-                           * Root <Stack> exposes per-screen `presentation`
-                           * options (modal + native swipe-down) to leaf
-                           * route files via `<Stack.Screen options={...} />`.
-                           * Defaults: header hidden, swipe-back gesture on.
+                           * Root <Stack>: see RootStack below.
                            */}
-                          <Stack
-                            screenOptions={{
-                              headerShown: false,
-                              gestureEnabled: true,
-                            }}
-                          />
+                          <RootStack />
                           <ToastHost />
                           <ThemedStatusBar />
                           <PendingWritesDrawerHost />
@@ -165,7 +159,7 @@ export default function RootLayout(): React.JSX.Element {
             </ErrorBoundary>
           </FeedbackProvider>
         </ThemeProvider>
-      </SafeAreaProvider>
+      </RootSafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
@@ -380,6 +374,21 @@ function WalletShareBridge(): null {
   }, [router, showToast, utils]);
 
   return null;
+}
+
+/**
+ * Root <Stack>. Exposes per-screen `presentation` options (modal + native
+ * swipe-down) to leaf route files via `<Stack.Screen options={...} />`.
+ * Defaults: header hidden, swipe-back gesture on. Each screen is padded
+ * clear of the window's side safe areas (see SideSafeAreaLayout).
+ */
+function RootStack(): React.JSX.Element {
+  return (
+    <Stack
+      screenOptions={{ headerShown: false, gestureEnabled: true }}
+      screenLayout={sideSafeAreaScreenLayout}
+    />
+  );
 }
 
 /**

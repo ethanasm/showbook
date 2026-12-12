@@ -1,7 +1,9 @@
 /**
- * Integration tests for runPruneOrphanMedia: the daily cron at 02:45 ET
- * that sweeps terminal media_assets (status='failed' or pending >24h)
- * and their R2 objects.
+ * Integration tests for runPruneOrphanMedia: the orphan-media phase of
+ * the prune/nightly cron. It sweeps terminal media_assets (status='failed'
+ * or pending >24h), then drains media_blob_deletions, the queue the
+ * media_assets AFTER DELETE trigger fills whenever a row goes away
+ * (including cascades from deleting a show or a whole account).
  *
  * Tests run with MEDIA_STORAGE_MODE=local so deleteMediaObject hits the
  * filesystem instead of R2; that's the same swap the dev/Playwright
@@ -14,7 +16,7 @@
 
 import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, stat } from 'node:fs/promises';
+import { mkdir, writeFile, stat, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {
@@ -23,6 +25,7 @@ import {
   shows,
   venues,
   mediaAssets,
+  mediaBlobDeletions,
   sql,
 } from '@showbook/db';
 import { like, eq } from 'drizzle-orm';
@@ -50,6 +53,46 @@ async function cleanup(): Promise<void> {
   await db.delete(shows).where(like(sql`${shows.id}::text`, p));
   await db.delete(venues).where(like(sql`${venues.id}::text`, p));
   await db.delete(users).where(like(users.id, p));
+  // The deletes above fire the media_assets trigger; drop what it queued.
+  await db
+    .delete(mediaBlobDeletions)
+    .where(like(mediaBlobDeletions.key, `showbook/${p}`));
+}
+
+async function seedUserVenueShow(): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.insert(users).values([{ id: USER_A, name: 'A', email: 'a@test.local' }]);
+    await tx.insert(venues).values([{ id: VENUE, name: 'Hall', city: 'NYC', country: 'US' }]);
+    await tx.insert(shows).values([
+      { id: SHOW, userId: USER_A, venueId: VENUE, kind: 'concert', state: 'past', date: '2020-01-01' },
+    ]);
+  });
+}
+
+async function seedReadyAsset(assetId: string, sortOrder: number): Promise<void> {
+  await db.insert(mediaAssets).values({
+    id: assetId,
+    userId: USER_A,
+    showId: SHOW,
+    mediaType: 'photo',
+    status: 'ready',
+    storageKey: `showbook/${USER_A}/shows/${SHOW}/photos/${assetId}`,
+    mimeType: 'image/webp',
+    bytes: 24,
+    variants: {
+      display: variantFor(assetId, 'display'),
+      thumb: variantFor(assetId, 'thumb'),
+    },
+    sortOrder,
+  });
+}
+
+async function queuedKeys(): Promise<string[]> {
+  const rows = await db
+    .select({ key: mediaBlobDeletions.key })
+    .from(mediaBlobDeletions)
+    .where(like(mediaBlobDeletions.key, `showbook/${PREFIX}%`));
+  return rows.map((r) => r.key).sort();
 }
 
 async function writeFakeBlob(key: string): Promise<string> {
@@ -248,5 +291,63 @@ describe('runPruneOrphanMedia', () => {
     assert.equal(result.objectDeleteFailures, 0, 'ENOENT is swallowed by deleteLocalObject');
     const remaining = await db.select().from(mediaAssets).where(eq(mediaAssets.id, ASSET_FAILED));
     assert.equal(remaining.length, 0);
+  });
+
+  it('removes the blobs of a deleted account (cascade through users)', async () => {
+    await seedUserVenueShow();
+    await seedReadyAsset(ASSET_READY, 0);
+    const displayPath = await writeFakeBlob(variantFor(ASSET_READY, 'display').key);
+    const thumbPath = await writeFakeBlob(variantFor(ASSET_READY, 'thumb').key);
+
+    // What account.delete does: drop the user row, let FKs cascade.
+    await db.delete(users).where(eq(users.id, USER_A));
+
+    assert.deepEqual(
+      await queuedKeys(),
+      [variantFor(ASSET_READY, 'display').key, variantFor(ASSET_READY, 'thumb').key].sort(),
+      'trigger queued both variant keys',
+    );
+
+    const result = await runPruneOrphanMedia();
+
+    assert.ok(result.objectsDeleted >= 2, `deleted >=2 blobs (got ${result.objectsDeleted})`);
+    assert.equal(await exists(displayPath), false, 'display blob gone');
+    assert.equal(await exists(thumbPath), false, 'thumb blob gone');
+    assert.deepEqual(await queuedKeys(), [], 'queue drained');
+  });
+
+  it('removes the blobs of a deleted show (cascade through shows)', async () => {
+    await seedUserVenueShow();
+    await seedReadyAsset(ASSET_READY, 0);
+    const displayPath = await writeFakeBlob(variantFor(ASSET_READY, 'display').key);
+
+    await db.delete(shows).where(eq(shows.id, SHOW));
+    await runPruneOrphanMedia();
+
+    assert.equal(await exists(displayPath), false, 'display blob gone');
+    assert.deepEqual(await queuedKeys(), [], 'queue drained');
+  });
+
+  it('keeps a key queued, with attempts counted, when its delete fails', async () => {
+    await seedUserVenueShow();
+    await seedReadyAsset(ASSET_READY, 0);
+    const thumbPath = await writeFakeBlob(variantFor(ASSET_READY, 'thumb').key);
+    // A directory where the display file should be: unlink fails with
+    // EISDIR/EPERM rather than ENOENT, so the local backend throws.
+    const displayKey = variantFor(ASSET_READY, 'display').key;
+    await mkdir(path.join(LOCAL_ROOT, displayKey), { recursive: true });
+
+    await db.delete(shows).where(eq(shows.id, SHOW));
+    const result = await runPruneOrphanMedia();
+
+    assert.ok(result.objectDeleteFailures >= 1, 'failure counted');
+    assert.equal(await exists(thumbPath), false, 'the other variant still deleted');
+    assert.deepEqual(await queuedKeys(), [displayKey], 'failed key stays queued for the next run');
+    const [row] = await db
+      .select({ attempts: mediaBlobDeletions.attempts })
+      .from(mediaBlobDeletions)
+      .where(eq(mediaBlobDeletions.key, displayKey));
+    assert.equal(row?.attempts, 1);
+    await rm(path.join(LOCAL_ROOT, displayKey), { recursive: true, force: true });
   });
 });

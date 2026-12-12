@@ -148,6 +148,100 @@
   }
 }
 
+/* ── Pinned bar: day strip, jump message, filters, search, sort ──
+   Sticks to the top of the page scroller (right under the top bar) so
+   another day or filter stays in reach mid-scroll. It bleeds into the
+   page padding so rows don't show beside it. View.client.tsx measures how
+   far the pinned parts reach into --discover-pinned-h on .discover-main,
+   and the feed's headings and controls take that as scroll-margin, so a
+   jumped-to day or a row reached by Tab lands just below the bar. (Not
+   scroll-padding on the scroller: that would count the bar's own controls
+   as hidden and scroll the list each time one takes focus.) Under 500
+   tall nothing sticks (plan 3.1); under 600 wide only the strip and
+   chips do. */
+
+.discover-pinned {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: -12px -16px;
+  padding: 12px 16px;
+  background: var(--bg);
+}
+
+@media (min-width: 600px) {
+  .discover-pinned {
+    margin-inline: -24px;
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .discover-pinned {
+    margin-inline: -32px;
+    padding-inline: 32px;
+  }
+}
+
+/* With the Following panel beside the list, stop at the list's own edge so
+   the bar doesn't cover the panel. */
+.discover-page--with-panel .discover-pinned {
+  margin-right: 0;
+  padding-right: 0;
+}
+
+.discover-feed :is(a, button, input, select, [tabindex]) {
+  scroll-margin-top: calc(var(--discover-pinned-h, 0px) + 8px);
+}
+
+/* The jump note: 4px under the strip (the bar's gap replaces the main
+   column's 22). */
+.discover-pinned .discover-status {
+  margin-top: -8px;
+}
+
+/* Compact: the whole bar would take a third of the screen (search and sort
+   stack on their own lines here), so only the day strip and the chips pin,
+   each on its own, and search and sort scroll under them. The chips stick
+   8px under the strip's buttons: its pinned box (8 + buttons + 8) is
+   measured into --discover-days-h, which grows with the picker's typing
+   fallback or larger text. */
+@media (max-width: 599px) {
+  .discover-pinned,
+  .discover-pinned .discover-controls {
+    display: contents;
+  }
+  .discover-pinned .discover-days {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: -8px -16px;
+    padding: 8px 16px;
+    background: var(--bg);
+  }
+  .discover-pinned .discover-filters {
+    position: sticky;
+    top: calc(var(--discover-days-h, 72px) - 8px);
+    z-index: 5;
+    /* -18 cancels .discover-main's gap so search sits 8px under the chips. */
+    margin-top: -8px;
+    margin-bottom: -18px;
+    padding-block: 8px;
+    background: var(--bg);
+  }
+}
+
+@media (max-height: 499px) {
+  .discover-pinned,
+  .discover-pinned .discover-days,
+  .discover-pinned .discover-filters {
+    position: static;
+  }
+}
+
 /* ── Day strip ── */
 
 .discover-days {
@@ -272,31 +366,6 @@ button.discover-day:hover {
   gap: 8px;
 }
 
-/* Under 900 the filters and search pin to the top of the page scroller so
-   they stay in reach mid-scroll, bleeding to the page edges so rows don't
-   show beside them. Under 500 tall nothing sticks (plan 3.1). */
-@media (max-width: 899px) {
-  .discover-controls {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    margin: -8px -16px;
-    padding: 8px 16px;
-    background: var(--bg);
-  }
-}
-@media (min-width: 600px) and (max-width: 899px) {
-  .discover-controls {
-    margin-inline: -24px;
-    padding-inline: 24px;
-  }
-}
-@media (max-width: 899px) and (max-height: 499px) {
-  .discover-controls {
-    position: static;
-  }
-}
-
 .discover-filters {
   display: flex;
   flex-wrap: wrap;
@@ -307,15 +376,17 @@ button.discover-day:hover {
   display: flex;
   flex: 1 1 360px;
   gap: 8px;
-  min-width: 0;
+  max-width: 100%;
 }
 
+/* Never narrower than its placeholder: when the chips leave too little
+   room, the search and sort row wraps onto its own line instead. */
 .discover-search {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: 1 1 200px;
-  min-width: 0;
+  min-width: min(100%, 16rem);
   min-height: 44px;
   padding: 0 0 0 18px;
   border-radius: var(--r-pill);
@@ -445,7 +516,15 @@ button.discover-day:hover {
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink);
-  scroll-margin-top: 16px;
+  /* Lands just below the pinned bar (see "Pinned bar" above). */
+  scroll-margin-top: calc(var(--discover-pinned-h, 0px) + 8px);
+}
+
+/* A row's hover pill stays under the pinned bar (z 5) when the row scrolls
+   beneath it, instead of the global z 80 that would paint it over the
+   chips and catch their clicks. */
+.discover-list .dbk-pop--hover {
+  z-index: 3;
 }
 
 .discover-day-section__title:focus {

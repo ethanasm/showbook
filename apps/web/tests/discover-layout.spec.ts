@@ -21,6 +21,24 @@ test.describe('Discover layout', () => {
     await loginAndSeedAsWorker(page);
   });
 
+  // The search placeholder must fit at any width where the chips, search
+  // and sort share space (it used to clip to "Search announcemer").
+  for (const width of [600, 700, 820, 1024, 1366]) {
+    test(`search placeholder is not clipped at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openDiscover(page);
+      const fits = await page.getByTestId('discover-search-input').evaluate((el) => {
+        const input = el as HTMLInputElement;
+        const style = getComputedStyle(input);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const text = ctx.measureText(input.placeholder).width;
+        return { text: Math.ceil(text), box: input.clientWidth };
+      });
+      expect(fits.box).toBeGreaterThanOrEqual(fits.text);
+    });
+  }
+
   for (const width of WIDTHS) {
     test(`every control is reachable at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -220,6 +238,58 @@ test.describe('Discover layout', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Follow another artist' })).toBeFocused();
+  });
+});
+
+// The day strip and chips stay pinned under the top bar, so after a jump
+// the strip is still in reach and the day heading sits just below the
+// pinned area, not underneath it. Compact pins only the strip and chips.
+// The heading can only reach the top if a viewport's worth of rows follows
+// the jumped-to day: the worker seed has about eight sections past today+6,
+// enough at these sizes.
+test.describe('Discover pinned day strip', () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+  });
+
+  for (const width of [1366, 820, 390] as const) {
+    test(`a day jump keeps the strip in view at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await openDiscover(page);
+
+      const days = page.getByRole('group', { name: 'Jump to a day' }).locator('button.discover-day:visible');
+      await days.last().click();
+
+      const heading = page.locator('.discover-day-section__title:focus');
+      await expect(heading).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Jump to a day' })).toBeInViewport();
+
+      const pinnedBottom = await page.evaluate(() => {
+        const sel = window.innerWidth < 600 ? '.discover-filters' : '[data-testid="discover-pinned"]';
+        return document.querySelector(sel)!.getBoundingClientRect().bottom;
+      });
+      const headingTop = (await heading.boundingBox())!.y;
+      expect(headingTop).toBeGreaterThanOrEqual(pinnedBottom);
+      expect(headingTop - pinnedBottom).toBeLessThanOrEqual(24);
+      // The list really scrolled: the title row is out of view.
+      await expect(page.getByRole('heading', { level: 1, name: 'Discover' })).not.toBeInViewport();
+    });
+  }
+
+  test('tabbing through the pinned bar mid-scroll does not scroll the list', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 600 });
+    await openDiscover(page);
+    const main = page.locator('main');
+    await main.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const before = await main.evaluate((el) => el.scrollTop);
+    expect(before).toBeGreaterThan(200);
+    await page.getByTestId('discover-filter-all').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('discover-filter-venues')).toBeFocused();
+    expect(await main.evaluate((el) => el.scrollTop)).toBe(before);
   });
 });
 

@@ -29,6 +29,17 @@ been fully addressed).
   shared kit (`SegmentedControl`, `PullToRefresh`, `Skeleton`,
   `EmptyState`, `ErrorBoundary`), media (`MediaTile`, `MediaGrid`,
   `Uploader`), and the tablet `SplitViewLayout` (two-pane Shows list / detail; the tab bar itself becomes a left icon rail on tablet via `tabBarPosition` in `(tabs)/_layout.tsx`).
+- Liquid Glass (iOS 26+): `lib/liquid-glass.ts` decides at launch.
+  On an iPhone with Liquid Glass, `(tabs)/_layout.tsx` renders
+  `NativeTabsLayout` (the system tab bar, glass for free) instead of
+  the JS bar. iPad keeps the JS bar and left rail, because native tabs
+  can't draw the rail. Under native tabs the bar floats over each
+  screen: give a tab's main vertical list
+  `contentInsetAdjustmentBehavior={tabBarScrollInset}`, and wrap
+  bottom-docked UI in `TabBarSafeArea`. `GlassSurface` draws glass
+  for floating controls and `Sheet` on any iOS 26+ device, honoring
+  Reduce Transparency. Android, older iOS and the Expo web bundle
+  keep the solid look.
 - `lib/` — non-UI code:
   - `auth.ts` — Google ID token round-trip + token storage
   - `trpc.ts` — bearer-auth tRPC client targeting `@showbook/api`

@@ -16,7 +16,7 @@
  */
 
 import React from 'react';
-import { View, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, TextInput, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Search as SearchIcon, X } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
@@ -27,6 +27,9 @@ export function SearchBar({
   placeholder,
   testID,
   accessibilityLabel,
+  tone = 'outline',
+  autoFocus,
+  style,
 }: {
   value: string;
   onChangeText: (next: string) => void;
@@ -34,6 +37,14 @@ export function SearchBar({
   testID?: string;
   /** Defaults to `placeholder` when omitted. */
   accessibilityLabel?: string;
+  /**
+   * `outline` (default) is the hairline-bordered pill. `filled` is the
+   * Datebook field: a 44pt `surfaceRaised` pill with no border.
+   */
+  tone?: 'outline' | 'filled';
+  autoFocus?: boolean;
+  /** Extra style for the bar, e.g. to replace its default margins. */
+  style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -42,7 +53,10 @@ export function SearchBar({
     <View
       style={[
         styles.bar,
-        { backgroundColor: colors.surface, borderColor: colors.rule },
+        tone === 'filled'
+          ? [styles.filled, { backgroundColor: colors.surfaceRaised }]
+          : { backgroundColor: colors.surface, borderColor: colors.rule },
+        style,
       ]}
     >
       <SearchIcon size={16} color={colors.muted} strokeWidth={2} />
@@ -54,6 +68,7 @@ export function SearchBar({
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
+        autoFocus={autoFocus}
         style={[styles.input, { color: colors.ink }]}
         accessibilityLabel={accessibilityLabel ?? placeholder}
         testID={testID}
@@ -84,6 +99,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: RADII.pill,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  filled: {
+    minHeight: 44,
+    paddingVertical: 0,
+    borderWidth: 0,
   },
   input: {
     flex: 1,

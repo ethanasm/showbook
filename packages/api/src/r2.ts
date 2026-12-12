@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -76,6 +77,32 @@ export async function deleteFromR2(key: string): Promise<void> {
       Key: key,
     })
   );
+}
+
+// ---------------------------------------------------------------------------
+// List objects under a prefix (follows continuation tokens)
+// ---------------------------------------------------------------------------
+
+export async function* listR2Objects(
+  prefix: string,
+): AsyncGenerator<{ key: string; lastModified: Date | null }> {
+  const s3 = getR2Client();
+  const bucket = process.env.R2_BUCKET_NAME ?? 'showbook';
+  let token: string | undefined;
+
+  do {
+    const page = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: prefix,
+        ContinuationToken: token,
+      }),
+    );
+    for (const obj of page.Contents ?? []) {
+      if (obj.Key) yield { key: obj.Key, lastModified: obj.LastModified ?? null };
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
 }
 
 // ---------------------------------------------------------------------------

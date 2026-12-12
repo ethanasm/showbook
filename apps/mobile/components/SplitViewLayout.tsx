@@ -3,10 +3,19 @@
  * tab on large screens (iPad, plus-size phones in landscape).
  *
  * Layout: [ list sidebar | detail ] with a 1pt rule divider tinted from
- * the theme's rule token. The sidebar takes ~38% of the window clamped
- * to 340–420pt (`splitSidebarWidth`) — wide enough that ShowCard
+ * the theme's rule token. The sidebar takes ~32% of the window clamped
+ * to 320–380pt (`splitSidebarWidth`) — wide enough that ShowCard
  * headliners don't truncate, narrow enough that the detail pane keeps
  * the lion's share of the width at every tablet size.
+ *
+ * Rotation rule (also on `useLayout` in lib/responsive.ts): rendering
+ * `<SplitViewLayout list={<List/>} …/>` on tablet and a bare `<List/>`
+ * below it remounts `<List/>` whenever the window crosses 900pt, so an
+ * open sheet closes and selection, filters and scroll position reset.
+ * Keep that state above the switch (in the screen, or in this context),
+ * or keep one element tree and switch styles. A screen that adopts a split
+ * or two-column layout adds a rotation case to the size-class audit
+ * (`rotationCase` in web-tests/helpers/rotation.ts).
  *
  * This replaces the earlier iPad three-pane shell (Shows | detail | Map),
  * which squeezed three columns into the window, hid the Home / Add /

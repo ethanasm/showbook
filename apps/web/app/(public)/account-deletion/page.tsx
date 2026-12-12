@@ -16,7 +16,7 @@ const CONTACT_EMAIL =
 export default function AccountDeletionPage() {
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-05-28</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-11</p>
       <h1>Delete your Showbook account</h1>
       <p>
         Showbook is a personal tracker for live shows. You can
@@ -77,7 +77,8 @@ export default function AccountDeletionPage() {
         <li>
           <strong>Media</strong> — every photo and video you&apos;ve
           attached to a show, both the database row and the underlying
-          blob in object storage.
+          file in object storage. The files are removed by a nightly
+          cleanup, so they&apos;re gone within 24 hours.
         </li>
         <li>
           <strong>Setlists</strong> — any setlists you&apos;ve

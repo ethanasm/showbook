@@ -7,7 +7,10 @@
  * revoked admin loses the section on the next load. Non-admins (and
  * the loading / error states) render nothing.
  *
- * Each row is one admin job. Tapping a row opens a bottom sheet with
+ * Rows are grouped like the web page (Venue maintenance, Performer
+ * enrichment, Setlist corpus; `groupAdminActions` in lib/me-settings.ts).
+ * The section lives on its own `/admin` screen, reached from the Admin row
+ * on Me. Each row is one admin job. Tapping a row opens a bottom sheet with
  * the job's full description and a Confirm / Cancel pair — nothing
  * fires without that explicit second tap. This mirrors the web
  * `/admin` page (`apps/web/app/(app)/admin/View.client.tsx`); the
@@ -27,8 +30,6 @@ import React from 'react';
 import {
   View,
   Text,
-  Pressable,
-  ScrollView,
   TextInput,
   ActivityIndicator,
   StyleSheet,
@@ -45,13 +46,13 @@ import {
   Hash,
   Music,
   Drama,
-  ChevronRight,
 } from 'lucide-react-native';
 
 import { Sheet } from './Sheet';
 import { Button } from './design-system';
+import { SettingsRow, SettingsSection } from './settings/SettingsList';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { useFeedback } from '@/lib/feedback';
 import { useNetwork } from '@/lib/network';
@@ -62,6 +63,7 @@ import {
   formatSetlistRetry,
   formatCorpusFill,
 } from '@/lib/admin-actions';
+import { groupAdminActions } from '@/lib/me-settings';
 
 type IconComponent = React.ComponentType<{
   size?: number;
@@ -91,8 +93,6 @@ interface AdminAction {
 }
 
 export function AdminSection(): React.JSX.Element | null {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
   const { token } = useAuth();
   const { showToast } = useFeedback();
   const network = useNetwork();
@@ -317,22 +317,13 @@ export function AdminSection(): React.JSX.Element | null {
 
   return (
     <>
-      <Text style={[styles.sectionLabel, { color: colors.muted }]}>ADMIN</Text>
-      <View
-        testID="admin-section"
-        style={[
-          styles.card,
-          styles.cardNoPad,
-          { backgroundColor: colors.surface, borderColor: colors.rule },
-        ]}
-      >
-        {actions.map((action, i) => (
-          <AdminRow
-            key={action.id}
-            action={action}
-            isLast={i === actions.length - 1}
-            onPress={() => setActiveId(action.id)}
-          />
+      <View testID="admin-section">
+        {groupAdminActions(actions).map((group) => (
+          <SettingsSection key={group.title} title={group.title}>
+            {group.actions.map((action) => (
+              <AdminRow key={action.id} action={action} onPress={() => setActiveId(action.id)} />
+            ))}
+          </SettingsSection>
         ))}
       </View>
 
@@ -351,50 +342,24 @@ export function AdminSection(): React.JSX.Element | null {
 
 function AdminRow({
   action,
-  isLast,
   onPress,
 }: {
   action: AdminAction;
-  isLast: boolean;
   onPress: () => void;
 }): React.JSX.Element {
   const { tokens } = useTheme();
-  const { colors } = tokens;
-  const RowIcon = action.icon;
   return (
-    <Pressable
+    <SettingsRow
+      icon={action.icon}
+      label={action.title}
+      detail={action.blurb}
+      accessory={
+        action.pending ? <ActivityIndicator size="small" color={tokens.colors.muted} /> : 'chevron'
+      }
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={action.title}
       accessibilityHint="Opens a confirmation sheet for this admin job"
       testID={`admin-row-${action.id}`}
-      style={({ pressed }) => [
-        styles.row,
-        !isLast && {
-          borderBottomColor: colors.rule,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-        },
-        pressed && styles.pressed,
-      ]}
-    >
-      <RowIcon size={18} color={colors.muted} strokeWidth={2} />
-      <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, { color: colors.ink }]}>
-          {action.title}
-        </Text>
-        <Text
-          style={[styles.rowSub, { color: colors.muted }]}
-          numberOfLines={1}
-        >
-          {action.blurb}
-        </Text>
-      </View>
-      {action.pending ? (
-        <ActivityIndicator size="small" color={colors.muted} />
-      ) : (
-        <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-      )}
-    </Pressable>
+    />
   );
 }
 
@@ -426,20 +391,21 @@ function AdminActionSheet({
 
   const SheetIcon = action?.icon ?? null;
 
-  // The performer action carries an extra labelled text input, so it
-  // needs more room than the description-only sheets. Two tiers keeps
-  // each sheet close to its content height without a measure pass.
-  const snapPoint = action?.performerInput ? '46%' : '40%';
+  // The performer action carries an extra labelled text input; the
+  // estimate only shapes the first frame before the sheet measures.
+  const estimatedHeight = action?.performerInput ? 330 : 250;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={[snapPoint]}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedHeight}
+      bodyKeyboardShouldPersistTaps="handled"
+    >
       {action ? (
-        <View style={sheetStyles.root}>
-          <ScrollView
-            style={sheetStyles.scroll}
-            contentContainerStyle={sheetStyles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-          >
+        <View>
+          <View style={sheetStyles.scrollContent}>
             <View style={sheetStyles.titleRow}>
               {SheetIcon ? (
                 <View
@@ -463,9 +429,9 @@ function AdminActionSheet({
             {needsPerformer ? (
               <View style={sheetStyles.field}>
                 <Text
-                  style={[sheetStyles.fieldLabel, { color: colors.faint }]}
+                  style={[sheetStyles.fieldLabel, { color: colors.muted }]}
                 >
-                  PERFORMER
+                  Performer
                 </Text>
                 <TextInput
                   value={performerQuery}
@@ -481,8 +447,7 @@ function AdminActionSheet({
                     sheetStyles.input,
                     {
                       color: colors.ink,
-                      borderColor: colors.rule,
-                      backgroundColor: colors.surface,
+                      backgroundColor: colors.surfaceRaised,
                     },
                   ]}
                 />
@@ -491,7 +456,7 @@ function AdminActionSheet({
 
             {action.destructive ? (
               <View
-                style={[sheetStyles.note, { borderColor: colors.rule }]}
+                style={[sheetStyles.note, { backgroundColor: colors.surface }]}
               >
                 <Trash2 size={13} color={colors.danger} strokeWidth={2} />
                 <Text style={[sheetStyles.noteText, { color: colors.muted }]}>
@@ -511,7 +476,7 @@ function AdminActionSheet({
                 show the result in a toast.
               </Text>
             ) : null}
-          </ScrollView>
+          </View>
 
           <View
             style={[sheetStyles.footer, { borderTopColor: colors.rule }]}
@@ -539,57 +504,7 @@ function AdminActionSheet({
   );
 }
 
-const styles = StyleSheet.create({
-  sectionLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 8,
-  },
-  card: {
-    marginHorizontal: 16,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-  },
-  cardNoPad: {
-    padding: 0,
-    overflow: 'hidden',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  rowText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
-  },
-  rowSub: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-});
-
 const sheetStyles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
-  },
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 4,
@@ -602,57 +517,54 @@ const sheetStyles = StyleSheet.create({
     gap: 12,
   },
   iconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: RADII.md,
+    width: 40,
+    height: 40,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
     flex: 1,
-    fontFamily: 'Geist Sans 700',
-    fontSize: 17,
-    letterSpacing: -0.2,
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   description: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: 21,
   },
   field: {
     gap: 6,
   },
   fieldLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   input: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.body.fontSize,
+    borderRadius: RADII.sm,
+    minHeight: 48,
+    paddingHorizontal: 16,
   },
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    padding: 10,
+    borderRadius: RADII.md,
+    padding: 12,
   },
   noteText: {
     flex: 1,
     fontFamily: 'Geist Sans 400',
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   status: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   footer: {
     flexDirection: 'row',

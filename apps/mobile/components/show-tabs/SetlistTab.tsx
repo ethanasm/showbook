@@ -439,8 +439,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   lockNote: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 16,
     paddingHorizontal: 20,
@@ -455,12 +455,12 @@ const styles = StyleSheet.create({
   },
   coldTitle: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 18,
+    fontSize: 20,
     textAlign: 'center',
   },
   coldBody: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',
     lineHeight: 17,

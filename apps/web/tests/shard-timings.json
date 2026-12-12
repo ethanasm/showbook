@@ -1,0 +1,10 @@
+{
+  "about": "Cost estimates for scripts/e2e-shard-plan.mjs, in seconds of shard wall time per test (CI, 4 workers). Fit from the e2e jobs of PRs #824-#833 (21 runs, 65 shard jobs): each shard's reporter time regressed on its mix of tests. Median error 13%. Files not listed use defaultSecondsPerTest. splitDepth marks parallel-mode files whose describes at that depth are the real test groups, so the planner may spread them across shards. Refresh with scripts/e2e-timings-refresh.mjs.",
+  "overheadSeconds": 12.7,
+  "defaultSecondsPerTest": 0.62,
+  "alwaysIncludeProjects": ["setup"],
+  "files": {
+    "responsive-audit.spec.ts": { "secondsPerTest": 0.39, "splitDepth": 2 },
+    "resize-sweep.spec.ts": { "secondsPerTest": 1.57, "splitDepth": 2 }
+  }
+}

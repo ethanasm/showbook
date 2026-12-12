@@ -9,6 +9,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
+import { RADII } from '@/lib/theme-utils';
 import { ConfidenceBanner } from './ConfidenceBanner';
 import { SectionFrame } from './SectionFrame';
 import { PredictedSetlistRow } from './PredictedSetlistRow';
@@ -81,7 +82,14 @@ export function StableSetlistView({
         subCopy={prediction.confidenceNote ?? undefined}
       />
       <SectionFrame title="Likely setlist" count={total}>
-        <View testID="predicted-setlist-grid">
+        <View
+          testID="predicted-setlist-grid"
+          style={
+            total > 0
+              ? [styles.card, { backgroundColor: colors.surface }]
+              : undefined
+          }
+        >
           {main.map((song, idx) => {
             const preview = resolvePreview(song.title, trackPreviews);
             return (
@@ -130,9 +138,15 @@ export function StableSetlistView({
 }
 
 const styles = StyleSheet.create({
+  card: {
+    borderRadius: RADII.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
   thin: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 17,
   },

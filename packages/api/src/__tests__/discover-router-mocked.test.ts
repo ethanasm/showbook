@@ -60,6 +60,7 @@ const fakeDb = {
     return [];
   }),
   transaction: async (fn: (tx: unknown) => unknown) => fn(fakeDb),
+  execute: async () => [],
 };
 
 mock.module('@showbook/db', {
@@ -370,6 +371,63 @@ describe('discoverRouter (with mocked db)', () => {
         c.watchlist({ announcementId: '11111111-1111-4111-8111-111111111111' }),
       );
       assert.ok(result);
+    });
+
+    it('returns the existing linked show instead of inserting another', async () => {
+      const existing = { id: 's-existing', state: 'watching' };
+      reset({
+        selectResults: [
+          [
+            {
+              id: 'a1',
+              kind: 'concert',
+              headliner: 'Phoebe',
+              venueId: 'v1',
+              showDate: '2026-08-01',
+              runStartDate: null,
+              runEndDate: null,
+              headlinerPerformerId: 'p1',
+              ticketUrl: null,
+              productionName: null,
+            },
+          ],
+          [{ show: existing }],
+        ],
+      });
+      const result = await caller().call((c) =>
+        c.watchlist({ announcementId: '11111111-1111-4111-8111-111111111111' }),
+      );
+      assert.deepEqual(result, existing);
+      assert.equal(SCRIPT.insertCount, 0);
+    });
+
+    it('returns the show a concurrent watch linked inside the transaction', async () => {
+      const raced = { id: 's-raced', state: 'watching' };
+      reset({
+        selectResults: [
+          [
+            {
+              id: 'a1',
+              kind: 'concert',
+              headliner: 'Phoebe',
+              venueId: 'v1',
+              showDate: '2026-08-01',
+              runStartDate: null,
+              runEndDate: null,
+              headlinerPerformerId: 'p1',
+              ticketUrl: null,
+              productionName: null,
+            },
+          ],
+          [],
+          [{ show: raced }],
+        ],
+      });
+      const result = await caller().call((c) =>
+        c.watchlist({ announcementId: '11111111-1111-4111-8111-111111111111' }),
+      );
+      assert.deepEqual(result, raced);
+      assert.equal(SCRIPT.insertCount, 0);
     });
 
     it('uses null date for a multi-night non-festival run', async () => {

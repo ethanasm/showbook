@@ -22,6 +22,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import { useFeedback } from '@/lib/feedback';
+import { rowAccessibilityLabel, showRowStatusText } from '@/lib/sheet-headers';
 import { KindBadge } from './KindBadge';
 import { StateChip } from './StateChip';
 import { RemoteImage } from './design-system/RemoteImage';
@@ -40,6 +41,12 @@ export interface ShowCardShow {
   day: string; // e.g. '15'
   dow: string; // e.g. 'FRI'
   year: string; // e.g. '2025'
+  /**
+   * The calendar date (YYYY-MM-DD) the tile parts come from, or null for a
+   * date to be announced. Read for the row's screen-reader label and the
+   * action sheet's header.
+   */
+  date: string | null;
   seat?: string | null;
   price?: string | null;
   /**
@@ -65,8 +72,22 @@ export interface ShowCardShow {
   ticketUrl?: string | null;
 }
 
+/**
+ * Datebook status line ("Ticketed · in 45 days", "Went · 6 weeks ago"),
+ * from `rowStatus` in lib/shows-timeline.ts. When a row passes one, the
+ * comfortable layout drops its kind / state badge row: the kind is the date
+ * tile's tint and the state is this line.
+ */
+export interface ShowCardStatus {
+  label: string;
+  tone: 'positive' | 'muted';
+  detail: string;
+}
+
 export interface ShowCardProps {
   show: ShowCardShow;
+  /** Optional status line under the venue; see `ShowCardStatus`. */
+  status?: ShowCardStatus;
   onPress?: () => void;
   onLongPress?: () => void;
   compact?: boolean;
@@ -89,6 +110,7 @@ const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
 
 export function ShowCard({
   show,
+  status,
   onPress,
   onLongPress,
   compact = false,
@@ -134,6 +156,18 @@ export function ShowCard({
       onPress={onPress}
       onLongPress={fireLongPress}
       delayLongPress={300}
+      // One accessible element, labelled like HomeShowRow: title, kind, date,
+      // place and the state or status line (the children are grouped away,
+      // the kind is only the tile's tint once there is a status line).
+      accessibilityRole="button"
+      accessibilityLabel={rowAccessibilityLabel({
+        title: show.headliner,
+        kind: show.kind,
+        date: show.date,
+        venueName: show.venue,
+        city: show.city,
+        status: showRowStatusText(show.state, status),
+      })}
       accessibilityState={selected === undefined ? undefined : { selected }}
       // An accessible row hides its children from VoiceOver, MoreButton
       // included, so the sheet is also offered as a row action.
@@ -213,6 +247,18 @@ export function ShowCard({
               {show.headliner}
             </Text>
           </View>
+        ) : status ? (
+          <Text
+            style={[
+              styles.headliner,
+              sidebarRow && styles.headlinerSidebar,
+              { color: colors.ink },
+            ]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {show.headliner}
+          </Text>
         ) : (
           <>
             {/* Badges row */}
@@ -249,6 +295,20 @@ export function ShowCard({
           {show.venue}
           {show.city ? ` · ${show.city}` : ''}
         </Text>
+
+        {status && !compact ? (
+          <Text style={[styles.status, { color: colors.muted }]} numberOfLines={1}>
+            <Text
+              style={[
+                styles.statusLabel,
+                { color: status.tone === 'positive' ? colors.positive : colors.muted },
+              ]}
+            >
+              {status.label}
+            </Text>
+            {status.detail ? ` ${status.detail}` : ''}
+          </Text>
+        ) : null}
       </View>
 
       {/* Ticketmaster jump — watching/ticketed shows with a ticket URL, on
@@ -423,6 +483,15 @@ const styles = StyleSheet.create({
   venueCompactSidebar: {
     fontSize: 13,
     lineHeight: 16,
+  },
+  status: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+    fontVariant: ['tabular-nums'],
+  },
+  statusLabel: {
+    fontFamily: 'Geist Sans 700',
   },
   chevronContainer: {
     justifyContent: 'center',

@@ -125,7 +125,7 @@ const DATEBOOK_SHOW = {
 const DATEBOOK_STUBS: Record<string, unknown> = {
   'shows.list': [DATEBOOK_SHOW],
   'shows.detail': DATEBOOK_SHOW,
-  'shows.songBadges': { byPerformerId: {} },
+  'shows.songBadges': { badges: {}, titleToSongId: {} },
   'setlistIntel.trackPreviewsForShow': { previews: {} },
   'media.listForShow': [],
   'shows.listForMap': [],
@@ -295,6 +295,23 @@ test.describe('Datebook shell: phone (390)', () => {
     await settledBox(panel, isBottomSheet(844, 385));
   });
 
+  test('Escape closes an open sheet (web; the backdrop and back button still do too)', async ({
+    page,
+  }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const more = page.getByRole('button', { name: 'More actions for The Midnight' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    // react-native-web arms its Escape handler once the modal is the active
+    // one, which is when it takes role=dialog.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0, { timeout: 5_000 });
+  });
+
   test('a watching row has no Ticketmaster icon; its sheet has "Get tickets"', async ({
     page,
   }) => {
@@ -338,6 +355,19 @@ test.describe('Datebook shell: phone (390)', () => {
     expect(new URL(page.url()).pathname).not.toContain('/show/');
   });
 
+  test('Home: the sheet has the same header and "Get tickets" as on Shows', async ({ page }) => {
+    await seedDatebook(page, { 'shows.list': [DATEBOOK_SHOW, WATCHING_SHOW] });
+    await page.goto('/');
+    const more = page.getByRole('button', { name: 'More actions for Wet Leg' }).first();
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    await expect(page.getByTestId('sheet-panel')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('show-action-sheet-title')).toHaveText('Wet Leg');
+    await expect(
+      page.getByRole('button', { name: 'Get tickets on Ticketmaster', exact: true }),
+    ).toBeVisible();
+  });
+
   test('a sheet open at 390 re-presents as a form sheet at 820 and back', async ({ page }) => {
     await seedDatebook(page);
     await page.goto('/shows');
@@ -372,9 +402,10 @@ test.describe('Datebook shell: small phone (375x667)', () => {
     await more.click();
     const panel = page.getByTestId('sheet-panel');
     await expect(panel).toBeVisible({ timeout: 5_000 });
-    // 8 + 5 x 48 body + 48 chrome (no safe-area inset on web) = 296.
+    // 8 + 60 header + 5 x 48 body + 48 chrome (no safe-area inset on web)
+    // = 356. The Shows sheet carries the show header (title, date tile, Close).
     const box = await settledBox(panel, isBottomSheet(667, 370));
-    expect(Math.abs(box.height - 296)).toBeLessThan(2);
+    expect(Math.abs(box.height - 356)).toBeLessThan(2);
     const del = (await panel.getByText('Delete show').boundingBox())!;
     expect(del.y + del.height).toBeLessThanOrEqual(box.y + box.height);
     expect(del.y + del.height).toBeLessThanOrEqual(667);
@@ -415,15 +446,16 @@ test.describe('Datebook shell: medium (820)', () => {
     await expect(panel).toBeVisible({ timeout: 5_000 });
     const box = await settledBox(panel, isFormSheet(820, 1180));
     // The sheet fits its rows: a past show has Edit show, Edit setlist and
-    // Delete, so 8 + 3 x 48 body + 40 form chrome = 192, with no blank band.
-    expect(Math.abs(box.height - 192)).toBeLessThan(2);
+    // Delete, so 8 + 60 header + 3 x 48 body + 40 form chrome = 252, with no
+    // blank band.
+    expect(Math.abs(box.height - 252)).toBeLessThan(2);
   });
 });
 
 test.describe('Datebook shell: tablet (1366)', () => {
   test.use({ viewport: { width: 1366, height: 1024 } });
 
-  test('tabs render as a left rail with the yellow Add', async ({ page }) => {
+  test('tabs render as a left rail with the yellow Add at the top', async ({ page }) => {
     await seedDatebook(page);
     await page.goto('/shows');
     const home = await tabBox(page, 'Home');
@@ -435,11 +467,18 @@ test.describe('Datebook shell: tablet (1366)', () => {
     await expect(add).toBeVisible();
     const addBox = (await add.boundingBox())!;
     expect(addBox.x).toBeLessThan(120);
-    // Same column as the other rail items, between Shows and Map.
+    // Same column as the other rail items, and above Home (plan §3.2); the
+    // rest keep their order: Home, Shows, Map, Discover.
     const shows = await tabBox(page, 'Shows');
     const map = await tabBox(page, 'Map');
     expect(Math.abs(centerX(addBox) - centerX(home))).toBeLessThan(4);
-    expect(addBox.y).toBeGreaterThan(shows.y + shows.height - 1);
-    expect(addBox.y + addBox.height).toBeLessThan(map.y + 1);
+    expect(addBox.y + addBox.height).toBeLessThan(home.y + 1);
+    expect(home.y).toBeLessThan(shows.y);
+    expect(shows.y).toBeLessThan(map.y);
+    expect(map.y).toBeLessThan(discover.y);
+    // Still the yellow Add, still pressable, still routes to the Add screen.
+    await expect(add).toHaveAccessibleName('Add');
+    await add.click();
+    await expect(page).toHaveURL(/\/add$/);
   });
 });

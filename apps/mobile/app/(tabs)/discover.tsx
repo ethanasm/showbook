@@ -39,40 +39,30 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
-  Linking,
-  type LayoutChangeEvent,
-  type TextStyle,
-  type ViewStyle,
 } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
-import { useRouter, useFocusEffect } from 'expo-router';
-import {
-  Calendar,
-  ChevronRight,
-  MapPin,
-  Users,
-} from 'lucide-react-native';
+import { useFocusEffect } from 'expo-router';
 import { useFeedback } from '@/lib/feedback';
-import { formatDateParts, isNonWatchableKind, matchesSearchQuery } from '@showbook/shared';
+import { matchesSearchQuery } from '@showbook/shared';
 import { ScreenWrapper } from '../../components/ScreenWrapper';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { SearchBar } from '../../components/SearchBar';
 import { EmptyState } from '../../components/EmptyState';
 import { EmptyStateHero } from '../../components/design-system';
 import { OfflineEmptyState } from '../../components/OfflineEmptyState';
-import { KindBadge } from '../../components/KindBadge';
-import { RemoteImage } from '../../components/design-system/RemoteImage';
-import { TicketmasterMark } from '../../components/BrandIcons';
-import { UpcomingAnnouncementActionSheet } from '../../components/UpcomingAnnouncementActionSheet';
 import { FilterChipsRow, type FilterGroup } from '../../components/FilterChipsRow';
 import {
   AddToDiscoverSheet,
   type AddDiscoverTab,
 } from '../../components/discover/AddToDiscoverSheet';
 import { UnfollowChipSheet } from '../../components/discover/UnfollowChipSheet';
+import { DiscoverRow } from '../../components/discover/DiscoverRow';
+import { DayStrip } from '../../components/discover/DayStrip';
+import { FollowingPanel } from '../../components/discover/FollowingPanel';
 import { RenameVenueSheet } from '../../components/RenameVenueSheet';
-import { useTheme, type Kind } from '@/lib/theme';
-import { LIST_ROW_GAP, RADII } from '@/lib/theme-utils';
+import { ContentColumn } from '../../components/design-system/ContentColumn';
+import { useTheme } from '@/lib/theme';
+import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { useContentColumnStyle, useLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { hapticSelection } from '@/lib/haptics';
@@ -87,6 +77,13 @@ import {
   groupDigestByReason,
 } from '@/lib/discover/digest-grouping';
 import {
+  dayStripDays,
+  firstIndexOnOrAfter,
+  groupByDay,
+  localIsoDay,
+  sectionKeyOnOrAfter,
+} from '@/lib/discover/day-sections';
+import {
   WATCHED_IDS_CACHE_KEY,
   useToggleWatch,
   type WatchToggle,
@@ -94,9 +91,9 @@ import {
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
-import { PickPerformanceDateSheet } from '../../components/PickPerformanceDateSheet';
 import { KindFilterControl } from '../../components/KindFilterControl';
 import { type KindFilterValue } from '../../components/KindFilterMenu';
+import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
 type UtilsClient = ReturnType<typeof trpc.useUtils>['client'];
 type FollowedFeed = RouterOutput<UtilsClient['discover']['followedFeed']['query']>;
@@ -113,7 +110,7 @@ type DigestAnnouncementItem = DigestFeed['items'][number];
 type DiscoverTab = 'venues' | 'artists' | 'regions' | 'digest';
 
 // Cap rendered rows per feed. The chip row and "N upcoming" summary still
-// reflect the full filtered set; only the AnnouncementRow tree is sliced.
+// reflect the full filtered set; only the DiscoverRow tree is sliced.
 // With 800+ Region announcements rendered into a non-virtualized ScrollView
 // the tab swap stalled for several seconds — paginating the render keeps
 // the totals honest without paying that cost. Flat views (a selected
@@ -123,47 +120,6 @@ type DiscoverTab = 'venues' | 'artists' | 'regions' | 'digest';
 // screen without one region dominating (see `buildRegionGroupedNodes`).
 const PAGE_SIZE = 50;
 const REGION_GROUP_PAGE_SIZE = 25;
-
-/**
- * Multi-night runs (e.g. Phantom of the Opera at the Orpheum) carry a
- * `runStartDate` / `runEndDate` window and a full `performanceDates`
- * array. Single-night events have start === end. Mirrors the web
- * `isRun` predicate in `apps/web/app/(app)/discover/types.ts`.
- */
-function isRun(item: AnnouncementItem | NearbyAnnouncementItem): boolean {
-  return (
-    !!item.runStartDate &&
-    !!item.runEndDate &&
-    item.runStartDate !== item.runEndDate
-  );
-}
-
-/**
- * Compact run-end label for the narrow left date column. The start date
- * renders in the same stacked MONTH / DAY format a single-date row uses;
- * this line sits under the day to close the range — e.g. "– JUN 27".
- * The en-dash is load-bearing for the discover-runs web-test assertion.
- */
-function formatRunEnd(end: string): string {
-  const b = formatDateParts(end);
-  return `– ${b.month} ${b.day}`;
-}
-
-function formatOnSale(value: string | Date | null): string | null {
-  if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  const parts = formatDateParts(d);
-  return `${parts.month} ${parts.day}`;
-}
-
-const ON_SALE_LABEL: Record<AnnouncementItem['onSaleStatus'], string> = {
-  announced: 'Announced',
-  presale: 'Presale',
-  on_sale: 'On sale',
-  sold_out: 'Sold out',
-  cancelled: 'Cancelled',
-};
 
 /**
  * Group-key resolver, mirroring `apps/web/app/(app)/discover/grouping.ts`.
@@ -210,6 +166,12 @@ function getGroupKeys(
 export default function DiscoverScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
+  const { breakpoint } = useLayout();
+  const isTablet = breakpoint === 'tablet';
+  // The scroll body takes the same cap as the ContentColumn above it. It sits
+  // on the content container rather than a wrapper View so the section
+  // headers stay direct children (stickyHeaderIndices needs that).
+  const columnStyle = useContentColumnStyle('list');
   const { token } = useAuth();
   const network = useNetwork();
   const utils = trpc.useUtils();
@@ -683,31 +645,79 @@ export default function DiscoverScreen(): React.JSX.Element {
     !ingestPolling.isAnyPending;
   const filterCount = filteredItems.length;
 
+  // True once we're past the loading / empty / error / offline gates and
+  // actually rendering the feed. Drives the fixed summary bar (rendered
+  // outside the ScrollView so the "N upcoming" count stays pinned) and the
+  // sticky subheaders inside it.
+  const showContent = !showOfflineEmpty && !isLoading && !isErrored && !isEmpty;
+
+  // Whether the regions feed is showing its grouped (all-regions) view. A
+  // selected region / venue or a non-regions tab renders the flat feed.
+  const isRegionGrouped =
+    showContent && tab === 'regions' && !selectedGroupId && filterCount > 0;
+
+  // The flat feeds (Venues, Artists, a selected region) are grouped into day
+  // sections under a sticky heading, with the day strip above to jump
+  // between them. "For You" keeps its reason sections and the all-regions
+  // view its region sections.
+  const isDayGrouped = showContent && filterCount > 0 && !isRegionGrouped && tab !== 'digest';
+  // Today as a string: the memos below only recompute when the date rolls.
+  const today = localIsoDay(new Date());
+  const daySectionsAll = React.useMemo(
+    () => (isDayGrouped ? groupByDay(filteredItems, today) : []),
+    [isDayGrouped, filteredItems, today],
+  );
+  const orderedItems = React.useMemo(
+    () => (isDayGrouped ? daySectionsAll.flatMap((sec) => sec.items) : filteredItems),
+    [isDayGrouped, daySectionsAll, filteredItems],
+  );
+  const allDayKeys = React.useMemo(() => daySectionsAll.map((sec) => sec.key), [daySectionsAll]);
+  const stripDays = React.useMemo(() => dayStripDays(today, allDayKeys), [today, allDayKeys]);
+
   const visibleItems = React.useMemo(
-    () => filteredItems.slice(0, visibleCount),
-    [filteredItems, visibleCount],
+    () => orderedItems.slice(0, visibleCount),
+    [orderedItems, visibleCount],
   );
   const remainingCount = Math.max(0, filterCount - visibleItems.length);
   const hasMore = remainingCount > 0;
 
-  // True once we're past the loading / empty / error / offline gates and
-  // actually rendering the feed. Drives the fixed summary bar (rendered
-  // outside the ScrollView so the "N upcoming" count stays pinned) and the
-  // sticky region subheaders inside it.
-  const showContent = !showOfflineEmpty && !isLoading && !isErrored && !isEmpty;
+  // Day strip → scroll to the first section on or after the picked day.
+  // Section offsets come from each sticky header's onLayout; a jump past the
+  // render budget grows the budget first and scrolls once the header lays
+  // out.
+  const [jumpDay, setJumpDay] = React.useState<string | null>(null);
+  const sectionOffsets = React.useRef(new Map<string, number>());
+  const pendingJump = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    setJumpDay(null);
+    pendingJump.current = null;
+  }, [tab, selectedGroupId, selectedRegionVenueId, kindFilter, searchQuery]);
+  const onPickDay = (iso: string): void => {
+    setJumpDay(iso);
+    const key = sectionKeyOnOrAfter(allDayKeys, iso);
+    if (!key) return;
+    const index = firstIndexOnOrAfter(filteredItems, iso, today);
+    if (index >= visibleCount) {
+      setVisibleCount(Math.ceil((index + 1) / PAGE_SIZE) * PAGE_SIZE);
+      pendingJump.current = key;
+      return;
+    }
+    const y = sectionOffsets.current.get(key);
+    if (y !== undefined) scrollRef.current?.scrollTo({ y, animated: true });
+    else pendingJump.current = key;
+  };
+  const onSectionLayout = (key: string, y: number): void => {
+    sectionOffsets.current.set(key, y);
+    if (pendingJump.current === key) {
+      pendingJump.current = null;
+      scrollRef.current?.scrollTo({ y, animated: true });
+    }
+  };
 
-  // Whether the regions feed is showing its grouped (all-regions) view —
-  // the only place sticky subheaders apply. A selected region / venue or a
-  // non-regions tab renders the flat list with no per-group headers.
-  const isRegionGrouped =
-    showContent && tab === 'regions' && !selectedGroupId && filterCount > 0;
-
-  // Build the scrollable feed body. The regions-grouped view emits a flat
-  // sequence of [header, rows, header, rows, …] so the region subheaders can
-  // be pinned via the ScrollView's `stickyHeaderIndices`: each header stays
-  // put until the next one scrolls up to take its place (the iOS
-  // section-header behaviour the user asked for). Every other view renders a
-  // single body node with no sticky headers.
+  // Build the scrollable feed body as a flat sequence of direct ScrollView
+  // children — [header, rows, header, rows, …] — so the region and day
+  // subheaders can be pinned via `stickyHeaderIndices`: each header stays
+  // put until the next one scrolls up to take its place.
   let scrollBody: React.ReactNode = null;
   let stickyHeaderIndices: number[] | undefined;
   if (showContent) {
@@ -748,7 +758,6 @@ export default function DiscoverScreen(): React.JSX.Element {
         bg: colors.bg,
         ink: colors.ink,
         muted: colors.muted,
-        rule: colors.rule,
       });
       scrollBody = built.nodes;
       stickyHeaderIndices = built.stickyIndices;
@@ -757,40 +766,27 @@ export default function DiscoverScreen(): React.JSX.Element {
       // sections (At venues you follow / By artists you follow / Near you),
       // preserving the server's position order within each. No chips, no
       // pagination — the snapshot is already capped.
-      scrollBody = (
-        <View style={[styles.list, compact && styles.listCompact]}>
-          {groupDigestByReason(
-            filteredItems as DigestAnnouncementItem[],
-          ).map((section) => (
-            <View key={section.reason}>
-              <Text
-                style={[styles.digestSectionHeader, { color: colors.muted }]}
-              >
-                {DIGEST_REASON_HEADERS[section.reason]}
-              </Text>
-              {/* Rows get their own gap wrapper: the outer list's gap only
-                  spaces the sections, so without this they butt together. */}
-              <View style={[styles.digestRows, compact && styles.listCompact]}>
-                {section.items.map((item) => (
-                  <AnnouncementRow
-                    key={item.id}
-                    item={item}
-                    isWatching={watchedSet.has(item.id)}
-                    onToggleWatch={onToggleWatch}
-                    compact={compact}
-                  />
-                ))}
-              </View>
-            </View>
-          ))}
-        </View>
-      );
-    } else {
-      scrollBody = (
-        <>
-          <View style={[styles.list, compact && styles.listCompact]}>
-            {visibleItems.map((item) => (
-              <AnnouncementRow
+      const nodes: React.ReactNode[] = [];
+      const sticky: number[] = [];
+      for (const section of groupDigestByReason(filteredItems as DigestAnnouncementItem[])) {
+        sticky.push(nodes.length);
+        nodes.push(
+          <View
+            key={`reason-${section.reason}`}
+            style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
+          >
+            <Text style={[styles.sectionHeading, { color: colors.ink }]} numberOfLines={1}>
+              {DIGEST_REASON_HEADERS[section.reason]}
+            </Text>
+            <Text style={[styles.sectionMeta, { color: colors.muted }]}>
+              {section.items.length} upcoming
+            </Text>
+          </View>,
+        );
+        nodes.push(
+          <View key={`reason-rows-${section.reason}`} style={[styles.list, compact && styles.listCompact]}>
+            {section.items.map((item) => (
+              <DiscoverRow
                 key={item.id}
                 item={item}
                 isWatching={watchedSet.has(item.id)}
@@ -798,19 +794,64 @@ export default function DiscoverScreen(): React.JSX.Element {
                 compact={compact}
               />
             ))}
-          </View>
-          {hasMore && (
-            <LoadMoreButton
-              remaining={remainingCount}
-              pageSize={PAGE_SIZE}
-              onPress={() => {
-                hapticSelection();
-                setVisibleCount((c) => c + PAGE_SIZE);
-              }}
-            />
-          )}
-        </>
-      );
+          </View>,
+        );
+      }
+      scrollBody = nodes;
+      stickyHeaderIndices = sticky;
+    } else {
+      const nodes: React.ReactNode[] = [];
+      const sticky: number[] = [];
+      groupByDay(visibleItems, today).forEach((section, i) => {
+        sticky.push(nodes.length);
+        nodes.push(
+          <View
+            key={`day-${section.key}`}
+            testID={`discover-day-section-${i}`}
+            onLayout={(e) => onSectionLayout(section.key, e.nativeEvent.layout.y)}
+            style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
+          >
+            <Text
+              style={[styles.sectionHeading, { color: colors.ink }]}
+              numberOfLines={1}
+              accessibilityRole="header"
+            >
+              {section.heading}
+            </Text>
+            <Text style={[styles.sectionMeta, { color: colors.muted }]}>
+              {section.items.length === 1 ? '1 show' : `${section.items.length} shows`}
+            </Text>
+          </View>,
+        );
+        nodes.push(
+          <View key={`day-rows-${section.key}`} style={[styles.list, compact && styles.listCompact]}>
+            {section.items.map((item) => (
+              <DiscoverRow
+                key={item.id}
+                item={item}
+                isWatching={watchedSet.has(item.id)}
+                onToggleWatch={onToggleWatch}
+                compact={compact}
+              />
+            ))}
+          </View>,
+        );
+      });
+      if (hasMore) {
+        nodes.push(
+          <LoadMoreButton
+            key="load-more"
+            remaining={remainingCount}
+            pageSize={PAGE_SIZE}
+            onPress={() => {
+              hapticSelection();
+              setVisibleCount((c) => c + PAGE_SIZE);
+            }}
+          />,
+        );
+      }
+      scrollBody = nodes;
+      stickyHeaderIndices = sticky;
     }
   }
 
@@ -995,6 +1036,11 @@ export default function DiscoverScreen(): React.JSX.Element {
     }
   };
 
+  const showChrome = !showOfflineEmpty && !isLoading && !isEmpty;
+  // Tablet: the follow list moves out of the chip rail into the Following
+  // panel beside the feed. "For You" has nothing followed to list.
+  const showPanel = isTablet && tab !== 'digest' && showChrome && groupList.length > 0;
+
   return (
     <>
     <ScreenWrapper
@@ -1003,6 +1049,9 @@ export default function DiscoverScreen(): React.JSX.Element {
       rightAction={searchAction}
       large
     >
+      <View style={styles.body}>
+      <View style={styles.main}>
+      <ContentColumn kind="list">
       <View style={styles.segmentWrap}>
         <SegmentedControl<DiscoverTab>
           value={displayTab}
@@ -1025,7 +1074,7 @@ export default function DiscoverScreen(): React.JSX.Element {
         />
       ) : null}
 
-      {!showOfflineEmpty && !isLoading && !isEmpty && groupList.length > 0 && (
+      {showChrome && !showPanel && groupList.length > 0 && (
         <FilterChipsRow
           groups={groupList}
           selected={selectedGroupId}
@@ -1056,10 +1105,8 @@ export default function DiscoverScreen(): React.JSX.Element {
           tab. Matches web's `VenueRail` rail-under-region behaviour;
           the "All venues" chip clears the venue sub-filter. Suppressed
           when fewer than two venues exist (a single-venue chip row
-          adds clutter for no filter value). */}
-      {!showOfflineEmpty &&
-        !isLoading &&
-        !isEmpty &&
+          adds clutter for no filter value). Stays a chip row on tablet. */}
+      {showChrome &&
         tab === 'regions' &&
         regionVenueList.length > 1 && (
           <FilterChipsRow
@@ -1078,12 +1125,17 @@ export default function DiscoverScreen(): React.JSX.Element {
           />
         )}
 
+      {isDayGrouped ? (
+        <View style={styles.stripWrap}>
+          <DayStrip days={stripDays} selected={jumpDay} onPick={onPickDay} />
+        </View>
+      ) : null}
+
       {/* Fixed summary bar. Lives outside the ScrollView so the "N
           upcoming" count + refresh status stay pinned in place while the
           feed scrolls underneath. */}
       {showContent && (
         <View style={styles.summaryRow}>
-          <SummaryIcon tab={tab} color={colors.muted} />
           <Text style={[styles.summaryText, { color: colors.muted }]}>
             {filterCount} upcoming ·{' '}
             {ingestPolling.isPolling
@@ -1105,14 +1157,17 @@ export default function DiscoverScreen(): React.JSX.Element {
           )}
         </View>
       )}
+      </ContentColumn>
 
       <ScrollView
+        contentInsetAdjustmentBehavior={tabBarScrollInset}
         ref={scrollRef}
-        contentContainerStyle={
+        contentContainerStyle={[
           isLoading || isEmpty || showOfflineEmpty
             ? styles.scrollFlex
-            : styles.scrollContent
-        }
+            : styles.scrollContent,
+          columnStyle,
+        ]}
         refreshControl={refreshControl}
         stickyHeaderIndices={stickyHeaderIndices}
       >
@@ -1150,6 +1205,23 @@ export default function DiscoverScreen(): React.JSX.Element {
           scrollBody
         )}
       </ScrollView>
+      </View>
+      {showPanel ? (
+        <FollowingPanel
+          title="Following"
+          groups={groupList}
+          selected={selectedGroupId}
+          onSelect={setSelectedGroupId}
+          onActions={handleChipLongPress}
+          totalCount={items.length}
+          addLabel={addChipLabel(tab)}
+          addAccessibilityLabel={addChipAccessibilityLabel(tab)}
+          addTestID={`discover-add-chip-${tab}`}
+          onAdd={() => setAddSheetTab(tab)}
+          searchPlaceholder={groupSearchPlaceholder(tab)}
+        />
+      ) : null}
+      </View>
     </ScreenWrapper>
     <AddToDiscoverSheet
       tab={asAddTab(addSheetTab ?? tab)}
@@ -1217,8 +1289,8 @@ function LoadMoreButton({
         testID={testID}
         style={({ pressed }) => [
           styles.loadMoreButton,
-          { borderColor: colors.rule, backgroundColor: colors.surface },
-          pressed && { opacity: 0.7 },
+          { backgroundColor: colors.surfaceRaised },
+          pressed && { backgroundColor: colors.surfaceHover },
         ]}
       >
         <Text style={[styles.loadMoreLabel, { color: colors.ink }]}>
@@ -1256,7 +1328,6 @@ function buildRegionGroupedNodes({
   bg,
   ink,
   muted,
-  rule,
 }: {
   items: NearbyAnnouncementItem[];
   groups: FilterGroup[];
@@ -1269,7 +1340,6 @@ function buildRegionGroupedNodes({
   bg: string;
   ink: string;
   muted: string;
-  rule: string;
 }): { nodes: React.ReactNode[]; stickyIndices: number[] } {
   // Bucket items by region id; preserve the group order from the chip list
   // (which is count-desc) so the densest region floats to the top.
@@ -1298,14 +1368,13 @@ function buildRegionGroupedNodes({
     nodes.push(
       <View
         key={`region-header-${g.id}`}
-        style={[
-          styles.regionHeaderSticky,
-          { backgroundColor: bg, borderBottomColor: rule },
-        ]}
+        style={[styles.sectionHeader, { backgroundColor: bg }]}
         testID={`discover-region-header-${g.id}`}
       >
-        <Text style={[styles.regionHeaderName, { color: ink }]}>{g.name}</Text>
-        <Text style={[styles.regionHeaderMeta, { color: muted }]}>
+        <Text style={[styles.sectionHeading, { color: ink }]} numberOfLines={1}>
+          {g.name}
+        </Text>
+        <Text style={[styles.sectionMeta, { color: muted }]}>
           {g.sublabel ? `${g.sublabel} · ` : ''}
           {groupItems.length} upcoming
         </Text>
@@ -1314,10 +1383,10 @@ function buildRegionGroupedNodes({
     nodes.push(
       <View
         key={`region-rows-${g.id}`}
-        style={[styles.regionRows, compact && styles.regionRowsCompact]}
+        style={[styles.list, compact && styles.listCompact]}
       >
         {shownItems.map((item) => (
-          <AnnouncementRow
+          <DiscoverRow
             key={item.id}
             item={item}
             isWatching={watchedSet.has(item.id)}
@@ -1341,18 +1410,6 @@ function buildRegionGroupedNodes({
   }
 
   return { nodes, stickyIndices };
-}
-
-function SummaryIcon({
-  tab,
-  color,
-}: {
-  tab: DiscoverTab;
-  color: string;
-}): React.JSX.Element {
-  if (tab === 'venues') return <MapPin size={13} color={color} strokeWidth={2} />;
-  if (tab === 'artists') return <Users size={13} color={color} strokeWidth={2} />;
-  return <Calendar size={13} color={color} strokeWidth={2} />;
 }
 
 /**
@@ -1455,454 +1512,6 @@ function addChipAccessibilityLabel(tab: DiscoverTab): string {
   return 'Add a region';
 }
 
-/**
- * Renders -45° diagonal stripes scaled to the parent card's measured
- * dimensions. Used as a background layer on sold-out and cancelled
- * announcements so the row is recognisably struck through without obscuring
- * the text. The comment in this file's header (iOS #263) explains why SVG
- * Pattern/Mask is off the table — we draw explicit <Line> elements instead.
- *
- * The stripes are deliberately pronounced: tighter spacing, thicker strokes
- * and higher opacity than a hairline so the struck-through treatment reads at
- * a glance.
- */
-function SoldOutStripes({
-  color,
-  width,
-  height,
-}: {
-  color: string;
-  width: number;
-  height: number;
-}): React.JSX.Element | null {
-  if (width <= 0 || height <= 0) return null;
-  const spacing = 6;
-  const lines: React.ReactElement[] = [];
-  for (let x = -height; x < width; x += spacing) {
-    lines.push(
-      <Line
-        key={x}
-        x1={x}
-        y1={0}
-        x2={x + height}
-        y2={height}
-        stroke={color}
-        strokeWidth={1.5}
-        opacity={0.7}
-      />,
-    );
-  }
-  return (
-    <Svg
-      width={width}
-      height={height}
-      pointerEvents="none"
-      style={StyleSheet.absoluteFill}
-    >
-      {lines}
-    </Svg>
-  );
-}
-
-// Memoized: the feed renders up to PAGE_SIZE (50) of these, and the
-// Discover screen re-renders on every ingest-poll tick / watched-set
-// update / refetch `isFetching` toggle. Without memo all 50 rows
-// reconciled on each of those — the bulk of the scroll/tab lag. Props
-// are stable (`item` from the query cache, `onToggleWatch` a stable
-// `useCallback`); only the toggled row's `isWatching` changes.
-const AnnouncementRow = React.memo(function AnnouncementRow({
-  item,
-  isWatching,
-  onToggleWatch,
-  compact = false,
-}: {
-  // `onSaleSoon` is only present on digest-feed ("New for you") rows; the
-  // other tabs pass plain announcement items where it's absent.
-  item: AnnouncementItem & { onSaleSoon?: boolean };
-  isWatching: boolean;
-  onToggleWatch: WatchToggle;
-  compact?: boolean;
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  const router = useRouter();
-  const { showToast } = useFeedback();
-  const { month, day, year, dow } = formatDateParts(item.showDate);
-  const accent = tokens.kindColor(item.kind as Kind);
-  const onSale = formatOnSale(item.onSaleDate);
-  const onSaleLabel = ON_SALE_LABEL[item.onSaleStatus];
-  const ticketUrl = item.ticketUrl;
-  const isSoldOut = item.onSaleStatus === 'sold_out';
-  const isCancelled = item.onSaleStatus === 'cancelled';
-  // Both sold-out and cancelled rows get the struck-through stripe treatment.
-  const isStruck = isSoldOut || isCancelled;
-  const runMode = isRun(item);
-  const runEndLabel =
-    runMode && item.runEndDate ? formatRunEnd(item.runEndDate) : null;
-  // Festivals are a single experience over a date range; multi-night
-  // theatre / comedy / concert runs are N separate performances and
-  // need a date pick. Mirrors `discover.watchlist`'s `isDatePickingRun`
-  // server-side check.
-  const isDatePickingRun = runMode && item.kind !== 'festival';
-  const performanceDates = item.performanceDates ?? [];
-  const performanceCount = performanceDates.length;
-  const [pickDateOpen, setPickDateOpen] = React.useState(false);
-  const [sheetOpen, setSheetOpen] = React.useState(false);
-  const [cardSize, setCardSize] = React.useState<{ w: number; h: number }>({
-    w: 0,
-    h: 0,
-  });
-  const onCardLayout = React.useCallback((e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
-    setCardSize((prev) =>
-      prev.w === width && prev.h === height ? prev : { w: width, h: height },
-    );
-  }, []);
-  const title = item.productionName ?? item.headliner;
-
-  const navigateToAddForm = React.useCallback(
-    (dateHint: string): void => {
-      router.push({
-        pathname: '/add/form',
-        params: {
-          kindHint: item.kind,
-          headliner: item.productionName ?? item.headliner,
-          venueHint: item.venue.name,
-          dateHint,
-        },
-      });
-    },
-    [router, item.kind, item.productionName, item.headliner, item.venue.name],
-  );
-  const venueLabel = [item.venue.name, item.venue.city].filter(Boolean).join(' · ');
-  const support =
-    item.support && item.support.length > 0
-      ? `+ ${item.support.join(', ')}`
-      : null;
-  // Theatre productions use the productionName as the title and don't
-  // carry a meaningful headlinerPerformerId for navigation — match the
-  // web row which only links when a real performer id is present.
-  const headlinerLinkId =
-    !item.productionName && item.headlinerPerformerId
-      ? item.headlinerPerformerId
-      : null;
-
-  const canWatch = !isNonWatchableKind(item.kind);
-
-  const onPress = () => {
-    void hapticSelection();
-    setSheetOpen(true);
-  };
-
-  // On struck (sold-out / cancelled) rows the diagonal stripes are drawn
-  // across the whole card, so any text that sits directly over them loses
-  // contrast. Punch the stripes out behind each text run with an opaque
-  // surface field — the same "hollowed out" treatment that already keeps
-  // the Ticketmaster pill readable — so the title / venue / date stay legible
-  // at a glance. `alignSelf: 'flex-start'` keeps the field hugging the text
-  // (not the full content width); the negative margin offsets the padding so
-  // the glyphs stay left-aligned with the un-struck rows.
-  const struckTextStyle: TextStyle | null = isStruck
-    ? {
-        backgroundColor: colors.surface,
-        alignSelf: 'flex-start',
-        borderRadius: 4,
-        paddingHorizontal: 5,
-        marginLeft: -5,
-        overflow: 'hidden',
-      }
-    : null;
-  const struckDateStyle: ViewStyle | null = isStruck
-    ? {
-        backgroundColor: colors.surface,
-        borderRadius: 6,
-        paddingVertical: 4,
-      }
-    : null;
-  // The kind / status badges carry only a ~13%-alpha tint, so the stripes
-  // bleed straight through them. On struck rows wrap each badge in an opaque
-  // surface plate (same pill radius) so the tint sits on a solid base and the
-  // badge text reads — `alignSelf: 'flex-start'` keeps the plate hugging the
-  // badge instead of stretching the row.
-  const struckBadgePlate: ViewStyle | null = isStruck
-    ? {
-        backgroundColor: colors.surface,
-        borderRadius: RADII.pill,
-        alignSelf: 'flex-start',
-        overflow: 'hidden',
-      }
-    : null;
-
-  return (
-    <>
-    <Pressable
-      onPress={onPress}
-      onLayout={isStruck ? onCardLayout : undefined}
-      accessibilityRole="button"
-      accessibilityLabel={`${title} — open actions`}
-      testID={`discover-row-${item.id}`}
-      style={({ pressed }) => [
-        styles.card,
-        compact ? styles.cardCompact : null,
-        { backgroundColor: compact ? 'transparent' : colors.surface },
-        compact && { borderBottomColor: colors.rule },
-        isStruck && styles.cardSoldOut,
-        pressed && { opacity: 0.9 },
-      ]}
-    >
-      {isStruck && (
-        <SoldOutStripes
-          color={isCancelled ? colors.danger : colors.ruleStrong}
-          width={cardSize.w}
-          height={cardSize.h}
-        />
-      )}
-
-      {/* Left edge bar — kind-coloured, mirrors the Shows-tab ShowCard so
-          discover rows read as the same row family. */}
-      <View style={[styles.stateBar, { backgroundColor: accent }]} />
-
-      {/* Date column — single-date rows stack MONTH / DAY / DOW / YEAR;
-          multi-night runs reuse the same narrow column, closing the range
-          with a compact "– END" line and an "N dates" count. */}
-      {compact ? (
-        // Compact mirrors the Shows-tab ShowCard: month + a shrunk day,
-        // dropping the day-of-week / year / run-range lines so the row
-        // collapses height-wise.
-        <View style={[styles.dateBlock, struckDateStyle]}>
-          <Text style={[styles.dateMonth, { color: colors.muted }]}>{month}</Text>
-          <Text style={[styles.dateDayCompact, { color: colors.ink }]}>{day}</Text>
-        </View>
-      ) : runMode && runEndLabel ? (
-        <View
-          style={[styles.dateBlock, struckDateStyle]}
-          testID={`discover-row-run-${item.id}`}
-        >
-          <Text style={[styles.dateMonth, { color: colors.muted }]}>{month}</Text>
-          <Text style={[styles.dateDay, { color: colors.ink }]}>{day}</Text>
-          <Text style={[styles.dateRunEnd, { color: colors.ink }]}>
-            {runEndLabel}
-          </Text>
-          <Text style={[styles.dateDow, { color: colors.faint }]}>
-            {performanceCount > 0 ? `${performanceCount} dates` : year}
-          </Text>
-        </View>
-      ) : (
-        <View style={[styles.dateBlock, struckDateStyle]}>
-          <Text style={[styles.dateMonth, { color: colors.muted }]}>{month}</Text>
-          <Text style={[styles.dateDay, { color: colors.ink }]}>{day}</Text>
-          {dow ? (
-            <Text style={[styles.dateDow, { color: colors.faint }]}>{dow}</Text>
-          ) : null}
-          <Text style={[styles.dateYear, { color: colors.faint }]}>{year}</Text>
-        </View>
-      )}
-
-      {/* Headliner artwork — joined from the performer record. Falls back
-          to the kind-coloured monogram when the announcement has no matched
-          performer (most theatre / festival productions). Hidden in compact:
-          it's the tallest element in the row, so dropping it is what lets the
-          row collapse (matches the Shows-tab ShowCard). */}
-      {!compact ? (
-        <RemoteImage
-          uri={item.headlinerImageUrl ?? null}
-          name={title}
-          kind={item.kind as Kind}
-          size="thumb"
-          style={styles.avatar}
-        />
-      ) : null}
-
-      {/* Content column. Compact collapses the comfortable stack (badges →
-          title → support → venue → on-sale) to two lines: a kind badge inline
-          with the title, then the venue — matching the Shows-tab ShowCard.
-          Sold-out / cancelled rows still read via the struck stripe overlay,
-          so dropping the status badge in compact loses no signal. */}
-      <View style={[styles.content, compact && styles.contentCompact]}>
-        {compact ? (
-          <>
-            <View style={styles.compactHeadlineRow}>
-              <View style={struckBadgePlate}>
-                <KindBadge kind={item.kind as Kind} size="sm" />
-              </View>
-              <Text
-                style={[styles.cardTitleCompact, { color: colors.ink }]}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {title}
-              </Text>
-            </View>
-            <Text
-              style={[styles.cardVenueCompact, { color: colors.muted }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {venueLabel}
-            </Text>
-          </>
-        ) : (
-          <>
-            <View style={styles.badgeRow}>
-              <View style={struckBadgePlate}>
-                <KindBadge kind={item.kind as Kind} size="sm" />
-              </View>
-              <View style={struckBadgePlate}>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor:
-                        (isCancelled ? colors.danger : accent) + '22',
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusLabel,
-                      { color: isCancelled ? colors.danger : accent },
-                    ]}
-                  >
-                    {onSaleLabel}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            {headlinerLinkId ? (
-          <Text
-            onPress={() => router.push(`/artists/${headlinerLinkId}`)}
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${title}`}
-            style={[styles.cardTitle, { color: colors.ink }, struckTextStyle]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {title}
-          </Text>
-        ) : (
-          <Text
-            style={[styles.cardTitle, { color: colors.ink }, struckTextStyle]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {title}
-          </Text>
-        )}
-
-        {support && (
-          <Text
-            style={[styles.cardSupport, { color: colors.muted }, struckTextStyle]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {support}
-          </Text>
-        )}
-
-        {item.venue.id ? (
-          <Text
-            onPress={() => router.push(`/venues/${item.venue.id}`)}
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${item.venue.name}`}
-            style={[styles.cardVenue, { color: colors.muted }, struckTextStyle]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {venueLabel}
-          </Text>
-        ) : (
-          <Text
-            style={[styles.cardVenue, { color: colors.muted }, struckTextStyle]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {venueLabel}
-          </Text>
-        )}
-
-        {onSale && (
-          <Text
-            style={[styles.onSaleText, { color: colors.faint }, struckTextStyle]}
-            numberOfLines={1}
-          >
-            {item.onSaleStatus === 'on_sale' ? 'On sale since ' : 'On sale '}
-            {onSale}
-          </Text>
-        )}
-
-        {item.onSaleSoon && (
-          <Text style={[styles.onSaleSoon, { color: accent }]} numberOfLines={1}>
-            On sale soon
-          </Text>
-        )}
-          </>
-        )}
-      </View>
-
-      {/* Right column — Ticketmaster jump + chevron, mirroring ShowCard. */}
-      {ticketUrl ? (
-        <Pressable
-          onPress={(e) => {
-            e.stopPropagation();
-            void hapticSelection();
-            Linking.openURL(ticketUrl).catch(() => {
-              showToast({ kind: 'error', text: "Couldn't open Ticketmaster." });
-            });
-          }}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel="Open tickets on Ticketmaster"
-          testID={`discover-row-tix-${item.id}`}
-          style={({ pressed }) => [
-            styles.tixPill,
-            { borderColor: colors.ruleStrong, backgroundColor: colors.surface },
-            pressed && { opacity: 0.6 },
-          ]}
-        >
-          <TicketmasterMark size={16} />
-        </Pressable>
-      ) : null}
-
-      <View style={styles.chevronContainer}>
-        <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-      </View>
-    </Pressable>
-    <UpcomingAnnouncementActionSheet
-      open={sheetOpen}
-      onClose={() => setSheetOpen(false)}
-      canWatch={canWatch}
-      isWatching={isWatching}
-      ticketUrl={ticketUrl}
-      onToggleWatch={() => {
-        void onToggleWatch(item.id, isWatching);
-      }}
-      onMarkTicketed={() => {
-        // Multi-night runs (theatre / comedy / concert) need the user
-        // to pick which night they have tickets for before we open the
-        // form — otherwise we'd silently default to runStartDate.
-        // Festivals are one experience over a date range, so they skip
-        // the picker and pre-fill the start date as before.
-        if (isDatePickingRun && performanceDates.length > 1) {
-          setPickDateOpen(true);
-          return;
-        }
-        navigateToAddForm(item.showDate);
-      }}
-    />
-    {isDatePickingRun && (
-      <PickPerformanceDateSheet
-        open={pickDateOpen}
-        onClose={() => setPickDateOpen(false)}
-        title={title}
-        performanceDates={performanceDates}
-        onPick={(date) => navigateToAddForm(date)}
-      />
-    )}
-    </>
-  );
-});
-
 const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
@@ -1941,30 +1550,50 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   summaryText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
-    letterSpacing: 11 * 0.06,
-    textTransform: 'uppercase',
+    ...TYPE_RAMP.bodySmall,
   },
   // iOS renders ActivityIndicator size="small" at 20pt — scale it down
-  // to sit next to the 11pt summary text without dominating the row.
+  // to sit next to the summary text without dominating the row.
   summarySpinner: {
     transform: [{ scale: 0.7 }],
   },
+  body: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  main: {
+    flex: 1,
+    minWidth: 0,
+  },
+  stripWrap: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
   list: {
     paddingHorizontal: 16,
+    paddingBottom: 6,
     gap: LIST_ROW_GAP,
   },
-  digestRows: {
-    gap: LIST_ROW_GAP,
+  // Sticky day / region / reason subheader. Needs an opaque background (set
+  // inline from the theme) so rows scrolling under the pinned header don't
+  // bleed through.
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
-  digestSectionHeader: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    marginTop: 14,
-    marginBottom: 8,
+  sectionHeading: {
+    flex: 1,
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+  },
+  sectionMeta: {
+    ...TYPE_RAMP.bodySmall,
   },
   inlineEmpty: {
     paddingHorizontal: 20,
@@ -1972,9 +1601,7 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   inlineEmptyText: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 13,
-    lineHeight: 19,
+    ...TYPE_RAMP.bodySmall,
   },
   loadMoreWrap: {
     paddingHorizontal: 16,
@@ -1985,215 +1612,19 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     justifyContent: 'center',
     gap: 10,
+    minHeight: 44,
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   loadMoreLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 13,
-    letterSpacing: -0.1,
+    fontSize: 14,
   },
   loadMoreMeta: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    ...TYPE_RAMP.bodySmall,
   },
-  // Sticky region subheader. Needs an opaque background (set inline from
-  // the theme) so feed rows scrolling underneath the pinned header don't
-  // bleed through, plus a hairline bottom rule so the pinned bar reads as
-  // a divider against the rows below it.
-  regionHeaderSticky: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  regionRows: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 14,
-    gap: LIST_ROW_GAP,
-  },
-  regionHeaderName: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 15,
-    letterSpacing: -0.1,
-  },
-  regionHeaderMeta: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
-    textTransform: 'lowercase',
-  },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    overflow: 'hidden',
-    borderRadius: RADII.lg,
-    paddingVertical: 12,
-    paddingRight: 12,
-  },
-  cardSoldOut: {
-    overflow: 'hidden',
-  },
-  // Compact row family — mirrors the Shows-tab ShowCard's compact mode:
-  // transparent background, a bottom hairline rule, and a shorter row.
-  cardCompact: {
-    borderRadius: 0,
-    paddingVertical: 7,
-    paddingRight: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dateDayCompact: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 17,
-    lineHeight: 19,
-  },
-  contentCompact: {
-    gap: 1,
-  },
-  compactHeadlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  cardTitleCompact: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 15,
-    lineHeight: 19,
-    flex: 1,
-    minWidth: 0,
-  },
-  cardVenueCompact: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 12,
-    lineHeight: 15,
-  },
-  // Collapse the inter-row gap so compact rows read as one continuous
-  // ruled list (the per-row bottom rule supplies the separation).
   listCompact: {
     gap: 0,
-  },
-  // Compact regions feed: collapse the inter-row gap so rows read as one
-  // continuous ruled list (each compact row supplies its own bottom rule).
-  regionRowsCompact: {
-    paddingTop: 6,
-    gap: 0,
-  },
-  stateBar: {
-    width: 3,
-    alignSelf: 'stretch',
-    borderRadius: RADII.pill,
-    marginRight: 12,
-  },
-  dateBlock: {
-    minWidth: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginRight: 12,
-  },
-  dateMonth: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-  },
-  dateDay: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 22,
-    lineHeight: 26,
-  },
-  dateDow: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 10,
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-  },
-  dateYear: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 9,
-    letterSpacing: 0.3,
-    marginTop: 1,
-  },
-  dateRunEnd: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 0.2,
-    textTransform: 'uppercase',
-    marginTop: 1,
-  },
-  avatar: {
-    alignSelf: 'center',
-    marginRight: 10,
-  },
-  content: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-    justifyContent: 'center',
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'nowrap',
-  },
-  tixPill: {
-    alignSelf: 'center',
-    width: 30,
-    height: 30,
-    borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 8,
-  },
-  chevronContainer: {
-    justifyContent: 'center',
-    paddingLeft: 8,
-  },
-  cardTitle: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 16,
-    lineHeight: 21,
-  },
-  cardSupport: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  cardVenue: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  statusBadge: {
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: RADII.pill,
-  },
-  statusLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 10.5 * 0.06,
-    textTransform: 'uppercase',
-  },
-  onSaleText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11.5,
-    letterSpacing: 0.3,
-  },
-  onSaleSoon: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9.5,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    marginTop: 2,
   },
 });

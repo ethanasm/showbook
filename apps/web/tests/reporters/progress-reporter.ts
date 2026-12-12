@@ -47,12 +47,21 @@ class ProgressReporter implements Reporter {
   private skipped = 0;
   private startedAt = 0;
   private failures: FailureInfo[] = [];
+  private rootDir = '';
+  private workers = 1;
+  // Per "<project>|<file>": each test's final-attempt duration and status.
+  // Feeds scripts/e2e-timings-refresh.mjs, which turns CI runs into the
+  // shard planner's cost estimates (apps/web/tests/shard-timings.json).
+  // Final attempt only, so a flaky file's retries don't inflate its cost.
+  private fileTimings = new Map<string, Map<string, { durationMs: number; skipped: boolean }>>();
 
   printsToStdio() {
     return true;
   }
 
-  onBegin(_config: FullConfig, suite: Suite) {
+  onBegin(config: FullConfig, suite: Suite) {
+    this.rootDir = config.rootDir;
+    this.workers = config.workers;
     this.total = suite.allTests().length;
     this.startedAt = Date.now();
     process.stdout.write(`Running ${this.total} tests\n`);
@@ -61,6 +70,13 @@ class ProgressReporter implements Reporter {
   onTestEnd(test: TestCase, result: TestResult) {
     this.completed += 1;
     const status = result.status;
+    const fileKey = `${test.parent.project()?.name ?? ''}|${path.relative(this.rootDir, test.location.file)}`;
+    const ft = this.fileTimings.get(fileKey) ?? new Map();
+    ft.set(test.id, { durationMs: result.duration, skipped: status === 'skipped' });
+    this.fileTimings.set(fileKey, ft);
+    // Periodic flush: a shard killed by the job timeout never reaches
+    // onEnd, and those slow shards are the ones the estimates need most.
+    if (this.completed % 25 === 0) this.writeTimings();
     if (status === 'failed' || status === 'timedOut') {
       this.failed += 1;
       const titlePath = test.titlePath().filter(Boolean);
@@ -83,6 +99,32 @@ class ProgressReporter implements Reporter {
     process.stdout.write(
       `[${tag}] Executing ${this.completed} of ${this.total} tests (${this.failed} failed)\n`,
     );
+  }
+
+  private writeTimings() {
+    try {
+      const outDir = path.resolve(__dirname, '..', '..', 'test-results');
+      mkdirSync(outDir, { recursive: true });
+      const files = Object.fromEntries(
+        [...this.fileTimings].map(([k, tests]) => {
+          const all = [...tests.values()];
+          return [
+            k,
+            {
+              tests: all.length,
+              durationMs: Math.round(all.reduce((sum, t) => sum + t.durationMs, 0)),
+              skipped: all.filter((t) => t.skipped).length,
+            },
+          ];
+        }),
+      );
+      writeFileSync(
+        path.join(outDir, 'shard-timings.json'),
+        JSON.stringify({ workers: this.workers, wallMs: Date.now() - this.startedAt, files }, null, 2),
+      );
+    } catch {
+      // Best-effort; only feeds the shard planner's estimates.
+    }
   }
 
   onError(error: TestError) {
@@ -116,12 +158,14 @@ class ProgressReporter implements Reporter {
         `(${result.status})\n`,
     );
 
+    this.writeTimings();
+    const outDir = path.resolve(__dirname, '..', '..', 'test-results');
+
     // Dump a structured failure summary so CI can post it as a PR comment
     // (see .github/workflows/ci.yml — the webhook delivery for PR comments
     // includes the body, so this is how E2E failures reach the
     // PR-watching session without a manual paste).
     if (this.failures.length > 0) {
-      const outDir = path.resolve(__dirname, '..', '..', 'test-results');
       try {
         mkdirSync(outDir, { recursive: true });
         writeFileSync(

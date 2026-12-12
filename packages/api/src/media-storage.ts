@@ -1,6 +1,6 @@
-import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { deleteFromR2, getPresignedReadUrl, headFromR2 } from './r2';
+import { deleteFromR2, getPresignedReadUrl, headFromR2, listR2Objects } from './r2';
 import { getMediaConfig } from './media-config';
 
 // Allowed key shape: `showbook/<segment>/.../<segment>` where each segment
@@ -124,4 +124,48 @@ export async function deleteMediaObject(key: string): Promise<void> {
     return;
   }
   await deleteFromR2(key);
+}
+
+/**
+ * Every stored media object whose key starts with `prefix`, from R2 or
+ * the local upload root depending on MEDIA_STORAGE_MODE. Used by the
+ * one-time orphan reconciliation in @showbook/jobs.
+ */
+export async function* listMediaObjects(
+  prefix = 'showbook/',
+): AsyncGenerator<{ key: string; lastModified: Date | null }> {
+  const config = getMediaConfig();
+  if (config.storageMode !== 'local') {
+    yield* listR2Objects(prefix);
+    return;
+  }
+  const root = path.resolve(getLocalMediaRoot());
+  yield* walkLocal(root, root, prefix);
+}
+
+async function* walkLocal(
+  root: string,
+  dir: string,
+  prefix: string,
+): AsyncGenerator<{ key: string; lastModified: Date | null }> {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    const key = path.relative(root, full).split(path.sep).join('/');
+    if (entry.isDirectory()) {
+      // Descend only where the prefix can still match.
+      if (prefix.startsWith(`${key}/`) || key.startsWith(prefix)) {
+        yield* walkLocal(root, full, prefix);
+      }
+    } else if (entry.isFile() && key.startsWith(prefix)) {
+      const info = await stat(full);
+      yield { key, lastModified: info.mtime };
+    }
+  }
 }

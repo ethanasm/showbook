@@ -13,6 +13,9 @@
  * DOES count as "tablet" by this rule, which is the intended behaviour —
  * a sidebar + detail pair fits fine at that width.
  *
+ * Crossing a class boundary while the app runs (rotation, Split View) must
+ * not remount the screen or drop its state: see the rule on `useLayout`.
+ *
  * Why the require() dance for react-native: this module is imported by
  * the test runner (apps/mobile/lib/__tests__/responsive.test.ts) in plain
  * Node via tsx, where react-native cannot be transformed (Flow types in
@@ -32,16 +35,47 @@ export function isLargeScreen(width: number): boolean {
   return Number.isFinite(width) && width >= TABLET_MIN_WIDTH;
 }
 
+/**
+ * The class for a window width. Switch layouts on it without switching
+ * element trees, or keep the state above the switch: see `useLayout`.
+ */
 export function breakpointForWidth(width: number): Breakpoint {
   if (!Number.isFinite(width) || width <= 0) return 'phone';
   if (isLargeScreen(width)) return 'tablet';
   return width >= MEDIUM_MIN_WIDTH ? 'medium' : 'phone';
 }
 
-/** Readable column cap: undefined on phone (full width), else 640 forms / 720 lists. */
-export function contentMaxWidth(bp: Breakpoint, kind: 'form' | 'list'): number | undefined {
+/**
+ * Column kinds: `form` (640: forms, settings, single-column detail), `list`
+ * (720: timelines and feeds) and `narrow` (480: the centred sign-in, first
+ * run, offline and over-quota screens).
+ */
+export type ContentColumnKind = 'form' | 'list' | 'narrow';
+
+const CONTENT_MAX_WIDTH: Record<ContentColumnKind, number> = { form: 640, list: 720, narrow: 480 };
+
+/** Readable column cap: undefined on phone (full width), else 640 form / 720 list / 480 narrow. */
+export function contentMaxWidth(bp: Breakpoint, kind: ContentColumnKind): number | undefined {
   if (bp === 'phone') return undefined;
-  return kind === 'form' ? 640 : 720;
+  return CONTENT_MAX_WIDTH[kind];
+}
+
+/** What `contentColumnStyle` returns: plain values, so it needs no react-native types. */
+export interface ContentColumnStyle {
+  width: '100%';
+  alignSelf: 'center';
+  maxWidth: number | undefined;
+}
+
+/**
+ * The capped, centred column as a style. `ContentColumn` uses it, and so
+ * does a scroller's `contentContainerStyle` when the content can't be
+ * wrapped in a View, as with a FlatList's rows: the scroller stays full
+ * width, the cap sits on its content, and the side margins scroll with the
+ * list. See components/design-system/ContentColumn.tsx for which to use where.
+ */
+export function contentColumnStyle(kind: ContentColumnKind, bp: Breakpoint): ContentColumnStyle {
+  return { width: '100%', alignSelf: 'center', maxWidth: contentMaxWidth(bp, kind) };
 }
 
 /**
@@ -149,6 +183,18 @@ export function fitSheetHeight(
   );
 }
 
+/**
+ * The body height a content-fitted sheet should use after its ScrollView
+ * reports `measured`: the measurement when it moved by a point or more,
+ * otherwise `current` (so a sub-point jitter can't loop setState). Zero or
+ * unreadable measurements keep `current`.
+ */
+export function nextMeasuredHeight(current: number | null, measured: number): number | null {
+  if (!Number.isFinite(measured) || measured <= 0) return current;
+  if (current !== null && Math.abs(measured - current) < 1) return current;
+  return measured;
+}
+
 /** The bottom tab bar's cells are capped at this width on `medium`. */
 export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
 
@@ -156,10 +202,14 @@ export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
  * Horizontal padding that centres the bottom tab bar's cells in a
  * `TAB_BAR_MEDIUM_MAX_WIDTH` column on `medium`. The bar's background still
  * spans the window. Zero on phone (full width) and tablet (left rail).
+ * `sideInsets` is the window's left plus right safe-area inset: the tab
+ * navigator sits inside the side safe-area wrapper, so its bar is that much
+ * narrower than the window and the column centres in what's left.
  */
-export function tabBarSideInset(bp: Breakpoint, width: number): number {
+export function tabBarSideInset(bp: Breakpoint, width: number, sideInsets = 0): number {
   if (bp !== 'medium' || !Number.isFinite(width)) return 0;
-  return Math.max(0, Math.floor((width - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
+  const padding = Number.isFinite(sideInsets) && sideInsets > 0 ? sideInsets : 0;
+  return Math.max(0, Math.floor((width - padding - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
 }
 
 export const SPLIT_SIDEBAR_MIN_WIDTH = 320;
@@ -180,6 +230,24 @@ export function splitSidebarWidth(width: number): number {
     SPLIT_SIDEBAR_MAX_WIDTH,
     Math.max(SPLIT_SIDEBAR_MIN_WIDTH, Math.round(width * SPLIT_SIDEBAR_FRACTION)),
   );
+}
+
+/**
+ * Routes that draw edge to edge and inset their own controls, so the
+ * navigators' side safe-area wrapper (`components/SideSafeAreaLayout`)
+ * leaves them alone. The media lightbox pages by the full window width; side
+ * padding would make every swipe drift and clip each photo.
+ */
+export const FULL_BLEED_ROUTES: ReadonlySet<string> = new Set(['media/[id]']);
+
+/**
+ * Whether a Stack screen's content is padded clear of the window's side safe
+ * areas. iPhone Duo reports its sensor column as an 84pt right inset on both
+ * of its screens; most other devices report none in portrait, where the
+ * padding is zero.
+ */
+export function padsSideSafeArea(routeName: string): boolean {
+  return !FULL_BLEED_ROUTES.has(routeName);
 }
 
 interface DimensionsApi {
@@ -218,6 +286,24 @@ export function nextSize(prev: WindowSize, next: WindowSize): WindowSize {
     : { width: next.width, height: next.height };
 }
 
+/**
+ * The window size, its class, and a re-render when either changes.
+ *
+ * Rotation and resizes rule: crossing a class boundary (most often 900pt,
+ * when an 11 inch iPad turns from portrait to landscape) must not remount
+ * the screen. A screen that returns a different element tree per class,
+ * e.g. `breakpoint === 'tablet' ? <SplitViewLayout list={<List/>} /> :
+ * <List/>`, unmounts `<List/>` and mounts a new one when the window crosses
+ * 900, so every piece of state inside it is lost: an open sheet closes, the
+ * selection and filters reset, the scroll jumps to the top. Either
+ *   - keep that state (sheet, selection, filter, scroll position) above the
+ *     layout switch and pass it down, or
+ *   - keep one element tree and switch only styles (widths, flex direction,
+ *     whether the detail pane renders beside the list).
+ * A screen with a split or two-column layout adds a rotation case to the
+ * size-class audit (`rotationCase` in web-tests/helpers/rotation.ts), which
+ * opens a sheet at 820x1180 and checks it is still open at 1180x820.
+ */
 export function useLayout(): { breakpoint: Breakpoint; width: number; height: number } {
   const [size, setSize] = useState<WindowSize>(() => {
     const rn = loadRN();
@@ -239,4 +325,9 @@ export function useLayout(): { breakpoint: Breakpoint; width: number; height: nu
 
 export function useBreakpoint(): Breakpoint {
   return useLayout().breakpoint;
+}
+
+/** `contentColumnStyle` for the current window, for a scroller's `contentContainerStyle`. */
+export function useContentColumnStyle(kind: ContentColumnKind): ContentColumnStyle {
+  return contentColumnStyle(kind, useLayout().breakpoint);
 }

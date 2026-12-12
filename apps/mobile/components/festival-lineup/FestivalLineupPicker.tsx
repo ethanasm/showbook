@@ -408,7 +408,7 @@ function ArtistSearchInline({
   };
 
   return (
-    <View style={[styles.searchPanel, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
+    <View style={[styles.searchPanel, { backgroundColor: colors.surfaceRaised }]}>
       <View style={[styles.searchPanelInputRow, { borderBottomColor: colors.rule }]}>
         <Search size={12} color={colors.muted} strokeWidth={2} />
         <TextInput
@@ -482,13 +482,13 @@ function ArtistSearchInline({
               {s.imageUrl ? (
                 <Image
                   source={{ uri: s.imageUrl }}
-                  style={[styles.searchResultThumb, { borderColor: colors.rule }]}
+                  style={styles.searchResultThumb}
                 />
               ) : (
                 <View
                   style={[
                     styles.searchResultThumbPlaceholder,
-                    { borderColor: colors.rule, backgroundColor: colors.surfaceRaised },
+                    { backgroundColor: colors.surfaceRaised },
                   ]}
                 />
               )}
@@ -634,7 +634,7 @@ const styles = StyleSheet.create({
   },
   filterInput: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 14,
     paddingVertical: 0,
   },
@@ -655,13 +655,11 @@ const styles = StyleSheet.create({
   },
   statsHint: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.5,
+    fontSize: 12,
   },
   selectAll: {
     fontFamily: 'Geist Mono 500',
-    fontSize: 10,
-    letterSpacing: 0.8,
+    fontSize: 12,
     textTransform: 'uppercase',
   },
   bulkActions: {
@@ -680,8 +678,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
   },
   list: {
     flex: 1,
@@ -691,8 +688,7 @@ const styles = StyleSheet.create({
   },
   empty: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontSize: 12,
     textAlign: 'center',
     paddingHorizontal: 16,
     paddingVertical: 28,
@@ -735,8 +731,7 @@ const styles = StyleSheet.create({
   },
   sub: {
     fontFamily: 'Geist Mono',
-    fontSize: 10,
-    letterSpacing: 0.4,
+    fontSize: 12,
     textTransform: 'uppercase',
     marginTop: 2,
   },
@@ -751,8 +746,7 @@ const styles = StyleSheet.create({
   },
   editLabel: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontSize: 12,
   },
   tierToggle: {
     flexDirection: 'row',
@@ -769,14 +763,12 @@ const styles = StyleSheet.create({
   },
   tierLabel: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 9.5,
-    letterSpacing: 0.8,
+    fontSize: 12,
     textTransform: 'uppercase',
   },
   searchPanel: {
     marginHorizontal: 12,
     marginBottom: 10,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.md,
     overflow: 'hidden',
   },
@@ -790,7 +782,7 @@ const styles = StyleSheet.create({
   },
   searchPanelInput: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 13,
     paddingVertical: 0,
   },
@@ -802,8 +794,7 @@ const styles = StyleSheet.create({
   },
   useTypedLabel: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 9,
-    letterSpacing: 0.7,
+    fontSize: 12,
   },
   cancelBtn: {
     padding: 4,
@@ -813,8 +804,7 @@ const styles = StyleSheet.create({
   },
   searchHint: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -836,23 +826,20 @@ const styles = StyleSheet.create({
   searchResultThumb: {
     width: 26,
     height: 26,
-    borderRadius: RADII.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.xs,
   },
   searchResultThumbPlaceholder: {
     width: 26,
     height: 26,
-    borderRadius: RADII.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.xs,
   },
   searchResultName: {
     flex: 1,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 13,
   },
   searchResultSource: {
     fontFamily: 'Geist Mono',
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontSize: 12,
   },
 });

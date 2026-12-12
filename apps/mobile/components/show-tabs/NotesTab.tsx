@@ -96,6 +96,7 @@ export function NotesTab({
   return (
     <View testID="show-tab-notes">
       <SectionFrame title="Your notes">
+        <View style={[styles.card, { backgroundColor: colors.surface }]}>
         <TextInput
           multiline
           value={draft}
@@ -112,18 +113,18 @@ export function NotesTab({
             styles.input,
             {
               color: colors.ink,
-              backgroundColor: colors.surface,
-              borderColor: colors.rule,
+              backgroundColor: colors.bg,
             },
           ]}
         />
-        <Text style={[styles.savedLine, { color: colors.faint }]}>
+        <Text style={[styles.savedLine, { color: colors.muted }]}>
           {saving
             ? 'saving…'
             : lastSavedAt
               ? `saved ${lastSavedAt.toLocaleTimeString()}`
               : 'only you see this · auto-saves as you type'}
         </Text>
+        </View>
       </SectionFrame>
       <SectionFrame title="Quick prompts">
         <View style={styles.promptCol}>
@@ -135,10 +136,7 @@ export function NotesTab({
               accessibilityLabel={prompt}
               style={({ pressed }) => [
                 styles.promptButton,
-                {
-                  borderColor: colors.rule,
-                  opacity: pressed ? 0.8 : 1,
-                },
+                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
               ]}
             >
               <Text style={[styles.promptLabel, { color: colors.ink }]}>
@@ -153,33 +151,39 @@ export function NotesTab({
 }
 
 const styles = StyleSheet.create({
+  card: {
+    borderRadius: RADII.lg,
+    padding: 12,
+    gap: 8,
+  },
   input: {
     minHeight: 180,
-    padding: 16,
-    fontFamily: 'Geist Sans',
-    fontSize: 14,
-    lineHeight: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    padding: 14,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 16,
+    lineHeight: 24,
+    borderRadius: RADII.md,
     textAlignVertical: 'top',
   },
   savedLine: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10,
-    letterSpacing: 0.5,
-    marginTop: 8,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
+    lineHeight: 16,
+    paddingHorizontal: 2,
   },
   promptCol: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   promptButton: {
-    paddingVertical: 12,
+    minHeight: 40,
+    justifyContent: 'center',
     paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.pill,
   },
   promptLabel: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
   },
 });

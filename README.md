@@ -2,6 +2,21 @@
 
 Personal tracker for live shows — concerts, theatre, comedy, and festivals. Predicts setlists for upcoming concerts, scans Gmail for tickets, turns setlists you've heard into Spotify playlists, and surfaces announcements at venues you follow. Self-hosted, with a feature-complete native mobile app.
 
+<p align="center">
+  <img src="docs/screenshots/web-home-dark.webp" width="860" alt="Showbook web Home in dark mode: a ticket-style Next up card for Taylor Swift at Madison Square Garden in 14 days, three more upcoming shows, and the most recent attended shows">
+</p>
+<p align="center">
+  <img src="docs/screenshots/web-shows-light.webp" width="425" alt="Showbook web Shows stats in light mode: 32 shows, $5,734 spent, 11 venues, 23 artists, a shows-by-month chart for the year, and breakdowns by kind, venue and artist">
+  <img src="docs/screenshots/web-show-detail-dark.webp" width="425" alt="Showbook web show detail in dark mode for Radiohead at Madison Square Garden, June 15, 2024: seat, price, lineup with LCD Soundsystem, and Setlist, Media and Notes tabs">
+</p>
+<table align="center">
+  <tr>
+    <td><img src="docs/screenshots/iphone-home-dark.webp" width="170" alt="Showbook iPhone Home in dark mode: Next up ticket for Japanese Breakfast at The Fillmore, upcoming shows and kind filters"></td>
+    <td><img src="docs/screenshots/iphone-show-detail-dark.webp" width="170" alt="Showbook iPhone show detail in dark mode for Passion Pit at The Castro Theatre, 117 days ago, with venue, price, seat and lineup"></td>
+    <td><img src="docs/screenshots/ipad-shows-light.webp" width="525" alt="Showbook iPad Shows split view in light mode: the past-shows timeline beside the Phoebe Bridgers show open on its setlist tab"></td>
+  </tr>
+</table>
+
 ## Tech Stack
 
 - **Web:** Next.js 15 (App Router) — see [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md)
@@ -171,7 +186,7 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 
 | Job (queue) | Time (ET) | Cadence | What it does |
 |-------------|-----------|---------|--------------|
-| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets` + their R2 blobs. |
+| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes). |
 | `enrichment/album-metadata-fill` | 02:30 | Daily | Fills Spotify album/track metadata per performer (stalest-first), budget-bounded. |
 | `shows/nightly` | 03:00 | Daily | Show state transitions (watching → ticketed → past) and follow-on queueing. |
 | `eval/run-daily-backtest` | 03:15 | Daily | Prediction-eval back-test against stored `tour_setlists` (shadow mode). |
@@ -191,6 +206,17 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |
 | `spotify/purge-revoked-tokens` | Sun 02:00 | Weekly | Purges revoked Spotify tokens older than 30 days. |
 | `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |
+
+**Media orphaned before migration 0065.** Account and show deletes used to
+leave their photos and videos in R2. To find and queue those for the nightly
+sweep, run once on the prod host (dry run first, then `--apply`):
+
+```bash
+docker compose --env-file .env.prod -f infra/docker-compose.prod.yml exec web pnpm --filter @showbook/jobs reconcile-orphan-media
+```
+
+It skips objects modified in the last 24 hours and anything not shaped like a
+media key, and is safe to re-run.
 
 The individual `prune/orphan-catalog`, `prune/past-announcements`,
 `prune/orphan-media`, and `backfill/performer-{ticketmaster,spotify,wikidata}-ids`
