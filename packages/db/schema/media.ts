@@ -75,3 +75,19 @@ export const mediaAssetPerformers = pgTable(
     index('media_asset_performers_performer_idx').on(table.performerId),
   ],
 );
+
+/**
+ * Object-storage keys waiting to be deleted. Filled by the
+ * `enqueue_media_blob_deletions` AFTER DELETE trigger on media_assets
+ * (migration 0065), so every way a row disappears queues its blobs:
+ * media.delete, the orphan sweep, and the FK cascades from deleting a
+ * show or a whole account. The orphan-media phase of prune/nightly
+ * drains it and keeps a key here, with `attempts` bumped, until its
+ * delete succeeds. Keys embed the asset uuid, so they are never reused.
+ */
+export const mediaBlobDeletions = pgTable('media_blob_deletions', {
+  key: text('key').primaryKey(),
+  enqueuedAt: timestamp('enqueued_at').defaultNow().notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  lastAttemptAt: timestamp('last_attempt_at'),
+});

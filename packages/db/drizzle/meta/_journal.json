@@ -456,6 +456,13 @@
       "when": 1795969080000,
       "tag": "0064_onboarding_backfill_follows",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795969140000,
+      "tag": "0065_media_blob_deletions",
+      "breakpoints": true
     }
   ]
 }

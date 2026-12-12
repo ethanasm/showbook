@@ -222,8 +222,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Deletion</strong> — &quot;Danger zone → Delete
-          account&quot; permanently erases every show, follow, media
-          tag, integration, and connected app we hold.
+          account&quot; permanently erases every show, follow, photo,
+          video, integration, and connected app we hold. Uploaded
+          files are removed from storage within 24 hours.
         </li>
         <li>
           <strong>Email opt-out</strong> — the daily digest toggle
