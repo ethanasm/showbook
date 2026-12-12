@@ -7,7 +7,7 @@ import { trpc } from "@/lib/trpc";
 import {
   compareShows,
   defaultDirFor,
-  getUniqueYears,
+  logbookYearButtons,
   getYear,
   type CalView,
   type ShowData,
@@ -152,7 +152,6 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
     [allShowsUnfilteredRaw],
   );
 
-  const allYears = useMemo(() => getUniqueYears(allShowsUnfiltered), [allShowsUnfiltered]);
 
   // Filtered shows. Mode-driven state filter is the primary cut:
   //   /upcoming → state IN ('watching','ticketed')
@@ -209,17 +208,12 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   const watchingCount = shows.filter((s) => s.state === "watching").length;
   const pastCount = shows.filter((s) => s.state === "past").length;
 
-  // Year buttons
-  const yearButtons = useMemo(() => {
-    const buttons: string[] = ["All time"];
-    const currentYear = new Date().getFullYear();
-    // Add recent years (current + next year and 2 previous)
-    const recentYears = allYears.filter((y) => y >= currentYear - 2);
-    const olderYears = allYears.filter((y) => y < currentYear - 2);
-    recentYears.sort((a, b) => b - a).forEach((y) => buttons.push(String(y)));
-    if (olderYears.length > 0) buttons.push("older");
-    return buttons;
-  }, [allYears]);
+  // Logbook year chips: past shows only, so an upcoming show can't add
+  // a future year to the filter.
+  const yearButtons = useMemo(
+    () => logbookYearButtons(allShowsUnfiltered),
+    [allShowsUnfiltered],
+  );
 
   return {
     // queries
@@ -243,7 +237,7 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
     // derived
     filteredShows, pagedShows, dateTbdShows,
     totalPages,
-    allYears, yearButtons,
+    yearButtons,
     totalShows, ticketedCount, watchingCount, pastCount,
   };
 }

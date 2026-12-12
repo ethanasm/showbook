@@ -8,6 +8,7 @@
  */
 
 
+import { applyEffectiveShowState } from "@showbook/shared";
 import { toDateParts } from "@/lib/date-parts";
 import type { ShowKind, ShowState } from "@/components/design-system";
 import type { SortConfig as SortConfigBase } from "@/components/SortHeader";
@@ -202,6 +203,23 @@ export function getYear(dateStr: string): number {
 export function getUniqueYears(shows: ShowData[]): number[] {
   const years = new Set(shows.map((s) => getYear(s.date)));
   return Array.from(years).sort((a, b) => b - a);
+}
+
+/**
+ * Year chips for the logbook (Past) list: "All time", then the current
+ * year and the two before it that have past shows, newest first, then
+ * "older" when anything earlier exists. Only dated shows whose effective
+ * state is past count, so an upcoming show can't add a future year the
+ * list has nothing to show for.
+ */
+export function logbookYearButtons(shows: ShowData[], now: Date = new Date()): string[] {
+  const years = getUniqueYears(
+    shows.filter((s) => s.date && applyEffectiveShowState(s, now.getTime()).state === "past"),
+  );
+  const cutoff = now.getFullYear() - 2;
+  const buttons = ["All time", ...years.filter((y) => y >= cutoff).map(String)];
+  if (years.some((y) => y < cutoff)) buttons.push("older");
+  return buttons;
 }
 
 export function getDaysInMonth(year: number, month: number): number {
