@@ -66,6 +66,32 @@ export const LIGHT_COLORS = {
 } as const;
 
 /**
+ * Backgrounds where gold text (`accentStrong`) is below WCAG AA 4.5:1, so it
+ * must never be text, or a small icon, on them. All are light theme (dark
+ * `accentStrong` clears 7:1 on every surface). Gold on these is decoration
+ * only; for a gold label on one, put the label on `accent` fill with
+ * `accentText`, or use `ink`. theme.test.ts recomputes every
+ * accentStrong-on-background pair and fails if this list drifts: a pair
+ * under 4.5 that isn't listed, or a listed pair that now passes.
+ *
+ * Keys: a colour token (`surfaceHover`), `accentFaded/<token>` for the 14%
+ * gold wash over that surface, or `kindTint/<kind>`.
+ */
+export const ACCENT_STRONG_NOT_FOR_TEXT: Readonly<Record<string, number>> = {
+  // Measured ratios, for the record.
+  surfaceHover: 4.13,
+  'accentFaded/surfaceRaised': 4.35,
+  'accentFaded/surfaceHover': 4.03,
+  'kindTint/concert': 4.33,
+  'kindTint/comedy': 4.15,
+  'kindTint/theatre': 4.25,
+  'kindTint/festival': 4.41,
+  'kindTint/sports': 4.39,
+  'kindTint/film': 4.44,
+  'kindTint/unknown': 4.44,
+};
+
+/**
  * Per-kind tint (chip / row background) and ink (text on that tint), section
  * 2.1 second table. The solid KIND_COLORS stay for map pins and bars.
  * `sports` and `film` / `unknown` are the spec's "(call)" rows. Kept in the
