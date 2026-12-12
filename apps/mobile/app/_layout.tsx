@@ -3,7 +3,8 @@
  *
  * Provider order (outermost → innermost):
  *   GestureHandlerRootView   (required by react-native-gesture-handler)
- *   SafeAreaProvider         (insets for notches/home indicators)
+ *   RootSafeAreaProvider     (insets for notches/home indicators, also
+ *                            published as the window's, for tab modals)
  *   ThemeProvider            (color tokens, dark/light)
  *   AuthProvider             (must wrap tRPC because tRPC needs the token)
  *   tRPC Provider            (sub-component reads useAuth() to mint client)
@@ -33,7 +34,7 @@ import '@/lib/crash-reporter';
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { RootSafeAreaProvider } from '../components/WindowInsets';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -110,7 +111,7 @@ export default function RootLayout(): React.JSX.Element {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
+      <RootSafeAreaProvider>
         <ThemeProvider>
           <FeedbackProvider>
             <ErrorBoundary>
@@ -165,7 +166,7 @@ export default function RootLayout(): React.JSX.Element {
             </ErrorBoundary>
           </FeedbackProvider>
         </ThemeProvider>
-      </SafeAreaProvider>
+      </RootSafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

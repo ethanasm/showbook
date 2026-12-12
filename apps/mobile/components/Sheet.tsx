@@ -58,9 +58,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
-import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from './GlassSurface';
-import { shouldUseNativeTabs, useGlassSurfaces, withAlpha } from '@/lib/liquid-glass';
+import { useGlassSurfaces, withAlpha } from '@/lib/liquid-glass';
+import { useWindowInsets } from './WindowInsets';
 import {
   fitSheetHeight,
   formSheetSize,
@@ -85,8 +85,6 @@ const MIN_SHEET_HEIGHT = 240;
 const FORM_RISE = 24;
 // Liquid Glass sheets: how much of the float colour tints the glass.
 const GLASS_SHEET_TINT_ALPHA = 0.7;
-// Read once, like the tabs layout: native tabs never toggle at runtime.
-const NATIVE_TABS = shouldUseNativeTabs();
 
 export interface SheetProps {
   open: boolean;
@@ -146,14 +144,9 @@ export function Sheet({
   const { breakpoint, width, height } = useLayout();
   const presentation = sheetPresentation(breakpoint);
   const isForm = presentation === 'form';
-  const insets = useSafeAreaInsets();
-  // Under native tabs a tab screen's insets include the system tab bar,
-  // but this sheet is a modal over the whole window. Use the window's own
-  // inset there: native tabs only run on portrait-locked iPhones, so it
-  // doesn't change after launch.
-  const bottomInset = NATIVE_TABS
-    ? (initialWindowMetrics?.insets.bottom ?? insets.bottom)
-    : insets.bottom;
+  // The window's inset, not the screen's: under native tabs a tab screen's
+  // insets include the system tab bar, but this modal covers the window.
+  const bottomInset = useWindowInsets().bottom;
   const glass = useGlassSurfaces();
 
   // Track the on-screen keyboard so we can shrink the sheet to fit the

@@ -16,20 +16,23 @@
 import React from 'react';
 import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-screens/experimental';
-import { shouldUseNativeTabs } from '@/lib/liquid-glass';
+import { usesNativeTabs } from '@/lib/liquid-glass';
 
-const NATIVE_TABS = shouldUseNativeTabs();
+const NATIVE_TABS = usesNativeTabs;
 
 export function TabBarSafeArea({
+  enabled = true,
   style,
   pointerEvents,
   children,
 }: {
+  /** false: a plain View, for a variant shown outside the tabs (a modal). */
+  enabled?: boolean;
   style?: StyleProp<ViewStyle>;
   pointerEvents?: ViewProps['pointerEvents'];
   children: React.ReactNode;
 }): React.JSX.Element {
-  if (!NATIVE_TABS) {
+  if (!NATIVE_TABS || !enabled) {
     return (
       <View style={style} pointerEvents={pointerEvents}>
         {children}

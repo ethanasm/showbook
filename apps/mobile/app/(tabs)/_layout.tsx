@@ -72,7 +72,7 @@ import { tabBarSideInset, useLayout } from '@/lib/responsive';
 import { hapticSelection } from '@/lib/haptics';
 import { useOnboardingRecordSync } from '@/lib/useOnboardingRecord';
 import { ADD_ROUTE_NAME, moveRouteFirst } from '@/lib/tab-rail';
-import { shouldUseNativeTabs } from '@/lib/liquid-glass';
+import { usesNativeTabs } from '@/lib/liquid-glass';
 import { NativeTabsLayout } from '@/components/NativeTabsLayout';
 
 // 8pt top padding + a 58pt row: the navigator pads each cell 5pt top and
@@ -118,11 +118,10 @@ function RailTabBar(props: BottomTabBarProps): React.JSX.Element {
 
 const renderRailTabBar = (props: BottomTabBarProps) => <RailTabBar {...props} />;
 
-// Read once: swapping navigators at runtime would remount every tab.
-const NATIVE_TABS = shouldUseNativeTabs();
-
+// `usesNativeTabs` is read once at launch: swapping navigators at runtime
+// would remount every tab.
 export default function TabsLayout(): React.JSX.Element {
-  return NATIVE_TABS ? <NativeTabsLayout /> : <JsTabsLayout />;
+  return usesNativeTabs ? <NativeTabsLayout /> : <JsTabsLayout />;
 }
 
 function JsTabsLayout(): React.JSX.Element {

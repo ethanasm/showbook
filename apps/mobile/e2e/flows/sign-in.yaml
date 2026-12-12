@@ -76,7 +76,8 @@ tags:
             - tapOn: "Skip"
 
 # expo-router renders the tab bar with the title as visible text and the
-# Add tab via accessibilityLabel="Add" (no label). Match on those.
+# Add tab via accessibilityLabel="Add" (no label on the JS bar; the iOS 26+
+# iPhone system bar shows an "Add" label). Both keep the add-tab id.
 - assertVisible:
     text: "Home"
 - assertVisible:

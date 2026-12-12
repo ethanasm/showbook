@@ -20,7 +20,8 @@
  *   - `useGlassSurfaces`: whether our own `GlassView` surfaces render. Same
  *     support check, minus the iPad rule, and off while Reduce Transparency
  *     is on (the solid surface reads better than a frosted grey one). This
- *     one follows the setting live.
+ *     one follows the setting live, through one shared watch that starts
+ *     at launch.
  *
  * Android, the Expo web bundle and iOS before 26 get `false` from both.
  *
@@ -29,7 +30,7 @@
  * import this module under plain Node and inject their own deps.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 export interface GlassDeps {
   /** `Platform.OS`. */
@@ -91,6 +92,9 @@ export function getGlassDeps(): GlassDeps {
 /** Test hook: inject deps, or pass null to go back to the real ones. */
 export function __setGlassDepsForTest(deps: GlassDeps | null): void {
   depsOverride = deps;
+  reduceTransparencyWatch?.remove();
+  reduceTransparencyWatch = null;
+  reduceTransparency = null;
 }
 
 /** iOS with the Liquid Glass components present. Never throws. */
@@ -113,36 +117,63 @@ export function glassSurfacesEnabled(available: boolean, reduceTransparency: boo
   return available && !reduceTransparency;
 }
 
+// Reduce Transparency, shared by every glass surface: one native
+// subscription for the app's lifetime, started as soon as glass is known to
+// be available. A surface mounted later (a Sheet opening) then renders its
+// final state on its first frame, rather than starting as glass and
+// remounting its children as a solid View. null until the first answer;
+// glass stays on meanwhile.
+let reduceTransparency: boolean | null = null;
+let reduceTransparencyWatch: { remove: () => void } | null = null;
+const reduceTransparencyListeners = new Set<() => void>();
+
+function setReduceTransparency(enabled: boolean): void {
+  if (reduceTransparency === enabled) return;
+  reduceTransparency = enabled;
+  reduceTransparencyListeners.forEach((listener) => listener());
+}
+
+function subscribeReduceTransparency(listener: () => void): () => void {
+  reduceTransparencyListeners.add(listener);
+  return () => {
+    reduceTransparencyListeners.delete(listener);
+  };
+}
+
+function readReduceTransparency(): boolean | null {
+  return reduceTransparency;
+}
+
+/** Start the shared Reduce Transparency watch. Idempotent; a no-op without glass. */
+export function watchReduceTransparency(deps: GlassDeps = getGlassDeps()): void {
+  if (reduceTransparencyWatch || !hasLiquidGlass(deps)) return;
+  reduceTransparencyWatch = deps.onReduceTransparencyChanged(setReduceTransparency);
+  deps
+    .isReduceTransparencyEnabled()
+    .then(setReduceTransparency)
+    .catch(() => {
+      // Unknown: keep glass on, the system still softens it.
+    });
+}
+
 /**
- * Whether `GlassView` surfaces render right now. Starts from the support
- * check, then turns off (and back on) with Reduce Transparency.
+ * Whether `GlassView` surfaces render right now: the support check, then
+ * off (and back on) with Reduce Transparency.
  */
 export function useGlassSurfaces(): boolean {
   const deps = getGlassDeps();
   const available = hasLiquidGlass(deps);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
+  const reduce = useSyncExternalStore(
+    subscribeReduceTransparency,
+    readReduceTransparency,
+    readReduceTransparency,
+  );
 
   useEffect(() => {
-    if (!available) return undefined;
-    let live = true;
-    deps
-      .isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (live) setReduceTransparency(enabled);
-      })
-      .catch(() => {
-        // Unknown: keep glass on, the system still softens it.
-      });
-    const sub = deps.onReduceTransparencyChanged((enabled) => {
-      if (live) setReduceTransparency(enabled);
-    });
-    return () => {
-      live = false;
-      sub.remove();
-    };
+    if (available) watchReduceTransparency(deps);
   }, [available, deps]);
 
-  return glassSurfacesEnabled(available, reduceTransparency);
+  return glassSurfacesEnabled(available, reduce === true);
 }
 
 /**
@@ -161,3 +192,12 @@ export function withAlpha(color: string, alpha: number): string {
   const a = Math.min(1, Math.max(0, alpha));
   return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${a})`;
 }
+
+/**
+ * `shouldUseNativeTabs()` read once at launch: the tabs layout, Sheet and
+ * TabBarSafeArea all key on this one value, so they can't disagree.
+ */
+export const usesNativeTabs: boolean = shouldUseNativeTabs();
+
+// Ask for Reduce Transparency at launch, before the first sheet opens.
+watchReduceTransparency();

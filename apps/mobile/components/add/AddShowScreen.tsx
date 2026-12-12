@@ -420,7 +420,7 @@ export function AddShowScreen({
       // the tab, the bar handles that but its Add button rises 16pt
       // above it, so leave room for that instead. The system (Liquid
       // Glass) tab bar has no raised button, and TabBarSafeArea below
-      // already lifts the dock over it.
+      // already lifts the dock over it (on the tab only).
       bottomInset={
         variant === 'modal' ? insets.bottom : usesNativeTabBar ? 0 : TAB_FAB_CLEARANCE
       }
@@ -473,7 +473,8 @@ export function AddShowScreen({
         )}
       </View>
 
-      <TabBarSafeArea style={styles.fill}>
+      {/* The modal covers the bar and pads its own inset (bottomInset above). */}
+      <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={{ flex: 1 }}

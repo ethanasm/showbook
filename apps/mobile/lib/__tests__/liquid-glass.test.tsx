@@ -17,6 +17,8 @@ import {
   hasLiquidGlass,
   shouldUseNativeTabs,
   useGlassSurfaces,
+  usesNativeTabs,
+  watchReduceTransparency,
   withAlpha,
   type GlassDeps,
 } from '../liquid-glass';
@@ -135,10 +137,10 @@ describe('glassSurfacesEnabled', () => {
   });
 });
 
-function render(): { value: () => boolean; unmount: () => void } {
-  let latest = false;
+function render(): { value: () => boolean; first: () => boolean; unmount: () => void } {
+  const seen: boolean[] = [];
   function Probe(): null {
-    latest = useGlassSurfaces();
+    seen.push(useGlassSurfaces());
     return null;
   }
   let root: { unmount: () => void } | undefined;
@@ -146,7 +148,8 @@ function render(): { value: () => boolean; unmount: () => void } {
     root = TestRenderer.create(<Probe />);
   });
   return {
-    value: () => latest,
+    value: () => seen[seen.length - 1] ?? false,
+    first: () => seen[0] ?? false,
     unmount: () => TestRenderer.act(() => root?.unmount()),
   };
 }
@@ -169,9 +172,7 @@ describe('useGlassSurfaces', () => {
     assert.equal(probe.value(), false);
     TestRenderer.act(() => deps.emit(false));
     assert.equal(probe.value(), true);
-
     probe.unmount();
-    assert.equal(deps.removed(), 1);
   });
 
   it('starts off when Reduce Transparency is already on', async () => {
@@ -182,6 +183,37 @@ describe('useGlassSurfaces', () => {
     probe.unmount();
   });
 
+  it('renders a later surface in its final state on the first frame', async () => {
+    const deps = makeDeps({ isReduceTransparencyEnabled: () => Promise.resolve(true) });
+    __setGlassDepsForTest(deps);
+    watchReduceTransparency(deps);
+    await flush();
+    // A sheet opening after the answer must not start as glass and flip.
+    const probe = render();
+    assert.equal(probe.first(), false);
+    probe.unmount();
+  });
+
+  it('shares one native subscription across surfaces', async () => {
+    let subscriptions = 0;
+    const deps = makeDeps();
+    const subscribe = deps.onReduceTransparencyChanged;
+    deps.onReduceTransparencyChanged = (l) => {
+      subscriptions += 1;
+      return subscribe(l);
+    };
+    __setGlassDepsForTest(deps);
+    const a = render();
+    const b = render();
+    await flush();
+    assert.equal(subscriptions, 1);
+    a.unmount();
+    b.unmount();
+    // The watch lives for the app; resetting the deps releases it.
+    __setGlassDepsForTest(null);
+    assert.equal(deps.removed(), 1);
+  });
+
   it('keeps glass when the setting cannot be read', async () => {
     __setGlassDepsForTest(
       makeDeps({ isReduceTransparencyEnabled: () => Promise.reject(new Error('nope')) }),
@@ -190,20 +222,6 @@ describe('useGlassSurfaces', () => {
     await flush();
     assert.equal(probe.value(), true);
     probe.unmount();
-  });
-
-  it('ignores a late answer after unmount', async () => {
-    let resolve!: (v: boolean) => void;
-    const deps = makeDeps({
-      isReduceTransparencyEnabled: () => new Promise<boolean>((r) => (resolve = r)),
-    });
-    __setGlassDepsForTest(deps);
-    const probe = render();
-    probe.unmount();
-    resolve(true);
-    await flush();
-    deps.emit(true);
-    assert.equal(probe.value(), true);
   });
 
   it('is off without glass and never subscribes', async () => {
@@ -222,6 +240,12 @@ describe('useGlassSurfaces', () => {
     assert.equal(probe.value(), false);
     assert.equal(subscribed, false);
     probe.unmount();
+  });
+});
+
+describe('usesNativeTabs', () => {
+  it('is read once at import, and is false under plain Node', () => {
+    assert.equal(usesNativeTabs, false);
   });
 });
 

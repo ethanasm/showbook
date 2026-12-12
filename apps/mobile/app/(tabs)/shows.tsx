@@ -522,7 +522,6 @@ function ShowsListPane({
         </ContentColumn>
       ) : showsQuery.isError ? (
         <ScrollView
-          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
@@ -536,7 +535,6 @@ function ShowsListPane({
         // A search is active and nothing matched — a search-specific empty
         // state with a one-tap clear rather than the onboarding hero.
         <ScrollView
-          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
@@ -553,7 +551,6 @@ function ShowsListPane({
         // surface a kind-specific empty state with a one-tap clear rather
         // than the onboarding hero (which would wrongly imply an empty log).
         <ScrollView
-          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
@@ -571,7 +568,6 @@ function ShowsListPane({
         </ScrollView>
       ) : rows.length === 0 ? (
         <ScrollView
-          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, paddingHorizontal: 16, paddingVertical: 12 }]}
           refreshControl={refreshControl}
         >

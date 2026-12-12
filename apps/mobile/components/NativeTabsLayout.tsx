@@ -3,7 +3,7 @@
  * bar via expo-router's native tabs, a real `UITabBarController`, so the
  * bar is Liquid Glass with the system's own lensing, scroll-edge effect
  * and minimize-on-scroll. `app/(tabs)/_layout.tsx` picks this layout when
- * `shouldUseNativeTabs()` (lib/liquid-glass.ts) is true; iPad, Android,
+ * `usesNativeTabs` (lib/liquid-glass.ts) is true; iPad, Android,
  * the Expo web bundle and older iOS keep the JS bar and rail.
  *
  * Same five routes, order and titles as the JS bar. What differs:
@@ -17,11 +17,16 @@
  *   - The bar shrinks to a compact pill while a list scrolls down
  *     (`minimizeBehavior="onScrollDown"`) and returns on scroll up.
  *
- * Content insets: on iOS the first scroll view in each tab gets automatic
- * content inset adjustment, so the last row clears the floating bar.
+ * Content insets: the bar floats over each screen. A tab's main list opts
+ * into automatic content insets (`tabBarScrollInset`) and bottom-docked UI
+ * sits in `TabBarSafeArea` (components/TabBarSafeArea.tsx).
+ *
+ * Theme: the in-app theme preference is pushed to UIKit with
+ * `Appearance.setColorScheme`, so the system bar's glass matches it.
  */
 
 import React from 'react';
+import { Appearance } from 'react-native';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
@@ -30,7 +35,14 @@ import { useOnboardingRecordSync } from '@/lib/useOnboardingRecord';
 
 export function NativeTabsLayout(): React.JSX.Element {
   useOnboardingRecordSync();
-  const { tokens } = useTheme();
+  const { tokens, preference } = useTheme();
+  // The system bar draws its glass from UIKit's interface style, not our
+  // theme. Pin that style to the in-app choice so a Dark app on a Light
+  // phone (or the reverse) gets matching glass; 'unspecified' hands it
+  // back to the system, whose next change then reaches ThemeProvider.
+  React.useEffect(() => {
+    Appearance.setColorScheme(preference === 'system' ? 'unspecified' : preference);
+  }, [preference]);
   const { colors } = tokens;
   const label = {
     fontFamily: 'Geist Sans 600',
