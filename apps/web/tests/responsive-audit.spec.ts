@@ -13,6 +13,15 @@ import {
 } from './helpers/audit';
 import { settle } from './helpers/audit-fixme';
 
+// Parallel mode: the tests spread across workers and CI shards instead of
+// the whole file landing in one shard (it ran past the job timeout). Each
+// route's describe opts back into default mode, so a route's tests stay
+// together in one worker and run its hooks once. That is safe here:
+// prepareAudit seeds and caches the worker's own e2e-w<N> user per spec
+// file, and the noFollows variant reseeds and restores around its own
+// route's tests.
+test.describe.configure({ mode: 'parallel' });
+
 export { AUDIT_ROUTES, AUDIT_WIDTHS };
 
 // Loads every route at every width class edge. Per (route, width):
@@ -58,6 +67,8 @@ for (const pass of PASSES) {
 
     for (const route of AUDIT_ROUTES) {
       test.describe(route.name, () => {
+        // One shard and worker per route: small groups keep the shards even.
+        test.describe.configure({ mode: 'default' });
         useVariantSeed(route);
         for (const width of pass.widths) {
           test(`${width}px`, async ({ page }) => {

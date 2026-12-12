@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { widthClassFor } from '../../lib/breakpoints';
 import { loginAndSeedAsWorker, loginAsWorker, workerShowId } from './auth';
@@ -124,6 +124,11 @@ export const AUDIT_ROUTES: AuditRoute[] = [
 
 type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>;
 let cached: { ids: AuditIds; cookies: Cookies } | null = null;
+// The spec file the cache was filled for. Both audit specs run in parallel
+// mode, so a worker can run other spec files (which reseed its user and
+// change every show id) between two audit tests: the cache only holds
+// within one file.
+let cachedFile: string | null = null;
 let adminCookies: Cookies | null = null;
 
 /**
@@ -158,7 +163,11 @@ export async function oauthAuthorizeQuery(page: Page): Promise<string> {
     state: 'audit',
   }).toString();
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, query);
+  // Workers race here in parallel mode: write then rename, so a reader never
+  // sees a half-written file.
+  const tmp = `${file}.${process.pid}`;
+  writeFileSync(tmp, query);
+  renameSync(tmp, file);
   return query;
 }
 
@@ -170,7 +179,7 @@ async function firstHref(page: Page, path: string, prefix: string): Promise<stri
 }
 
 export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; cookies: Cookies }> {
-  if (cached) return cached;
+  if (cached && cachedFile === test.info().file) return cached;
   const baseURL = test.info().project.use.baseURL;
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true });
   const page = await context.newPage();
@@ -203,6 +212,7 @@ export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; c
   adminCookies = await adminContext.cookies();
   await adminContext.close();
 
+  cachedFile = test.info().file;
   cached = {
     cookies,
     ids: {

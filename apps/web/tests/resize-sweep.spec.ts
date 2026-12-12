@@ -13,6 +13,15 @@ import {
 } from './helpers/audit';
 import { settle, type AuditCheck } from './helpers/audit-fixme';
 
+// Parallel mode: the tests spread across workers and CI shards instead of
+// the whole file landing in one shard (it ran past the job timeout). Each
+// route's describe opts back into default mode, so a route's tests stay
+// together in one worker and run its hooks once. That is safe here:
+// prepareAudit seeds and caches the worker's own e2e-w<N> user per spec
+// file, and the noFollows variant reseeds and restores around its own
+// route's tests.
+test.describe.configure({ mode: 'parallel' });
+
 // Live-resize sweep: open each route at 1440, open the first row menu or
 // modal if the page has one, then walk setViewportSize down through
 // AUDIT_WIDTHS and back up without reloading. After each step:
@@ -79,6 +88,8 @@ test.describe('resize sweep', () => {
 
   for (const route of AUDIT_ROUTES) {
     test.describe(route.name, () => {
+      // One shard and worker per route: small groups keep the shards even.
+      test.describe.configure({ mode: 'default' });
       useVariantSeed(route);
     test(`sweep ${route.name}`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: HEIGHT });
@@ -189,6 +200,7 @@ for (const vp of SHORT_VIEWPORTS) {
 
     for (const route of AUDIT_ROUTES) {
       test.describe(route.name, () => {
+        test.describe.configure({ mode: 'default' });
         useVariantSeed(route);
         test(`pinned chrome on ${route.name}`, async ({ page }) => {
           await page.setViewportSize(vp);
@@ -242,6 +254,7 @@ const WIDE_PROBE = 'width:1500px;height:10px';
 const ZOOM_PROBE = 'width:900px;height:10px';
 
 test.describe('overflow detector', () => {
+  test.describe.configure({ mode: 'default' });
   let setup: Awaited<ReturnType<typeof prepareAudit>>;
   test.beforeAll(async ({ browser }) => {
     test.skip(test.info().project.name !== AUDIT_PROJECT, `${AUDIT_PROJECT} only`);
