@@ -24,7 +24,7 @@ import { useAuth } from '@/lib/auth';
 import { useLayout } from '@/lib/responsive';
 import { dangerAlertColors } from '@/lib/system-states';
 import { BrandMark } from '../../components/BrandMark';
-import { CenteredColumn } from '../../components/CenteredColumn';
+import { ContentColumn } from '../../components/design-system';
 
 interface SampleTicket {
   label: string;
@@ -45,13 +45,15 @@ const TICKET_WIDTH = 250;
 export default function SignInScreen(): React.JSX.Element {
   const { tokens, mode } = useTheme();
   const { colors } = tokens;
-  const { signIn, isSigningIn, error, user, isFirstRun } = useAuth();
+  const { signIn, isSigningIn, error, user } = useAuth();
   const { breakpoint } = useLayout();
   const insets = useSafeAreaInsets();
   const isPhone = breakpoint === 'phone';
 
+  // The index gate decides between the first-run wizard and the tabs
+  // (it checks the server-side onboarding record first).
   if (user) {
-    return <Redirect href={isFirstRun ? '/(auth)/first-run/welcome' : '/(tabs)'} />;
+    return <Redirect href="/" />;
   }
 
   const alert = dangerAlertColors(mode);
@@ -66,7 +68,7 @@ export default function SignInScreen(): React.JSX.Element {
         contentContainerStyle={[styles.scrollContent, !isPhone && styles.scrollContentCentered]}
         showsVerticalScrollIndicator={false}
       >
-        <CenteredColumn style={styles.column}>
+        <ContentColumn kind="narrow" style={styles.column}>
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -135,7 +137,7 @@ export default function SignInScreen(): React.JSX.Element {
           <Text style={[styles.footer, { color: colors.muted }]}>
             By continuing you agree to keep things tasteful. We only read your basic Google profile.
           </Text>
-        </CenteredColumn>
+        </ContentColumn>
       </ScrollView>
     </SafeAreaView>
   );

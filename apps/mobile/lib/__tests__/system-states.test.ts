@@ -2,8 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  CENTERED_COLUMN_WIDTH,
-  centeredColumnMaxWidth,
   dangerAlertColors,
   firstName,
   firstRunStepLabel,
@@ -14,15 +12,6 @@ import {
   quotaFraction,
 } from '../system-states';
 import { DARK_COLORS, LIGHT_COLORS } from '../theme-utils';
-
-describe('centeredColumnMaxWidth', () => {
-  it('is full width on phone and 480 on medium and tablet', () => {
-    assert.equal(centeredColumnMaxWidth('phone'), undefined);
-    assert.equal(centeredColumnMaxWidth('medium'), 480);
-    assert.equal(centeredColumnMaxWidth('tablet'), 480);
-    assert.equal(CENTERED_COLUMN_WIDTH, 480);
-  });
-});
 
 describe('progressSegments', () => {
   it('marks steps up to the current one done', () => {

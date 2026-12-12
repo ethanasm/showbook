@@ -20,8 +20,7 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
 import { firstName, initials } from '@/lib/system-states';
-import { Button } from '../../../components/design-system';
-import { CenteredColumn } from '../../../components/CenteredColumn';
+import { Button, ContentColumn } from '../../../components/design-system';
 
 interface AgendaRow {
   Icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
@@ -60,7 +59,7 @@ export default function FirstRunWelcome(): React.JSX.Element {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top', 'bottom']}>
-      <CenteredColumn style={styles.column}>
+      <ContentColumn kind="narrow" fill>
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
@@ -108,16 +107,13 @@ export default function FirstRunWelcome(): React.JSX.Element {
             fullWidth
           />
         </View>
-      </CenteredColumn>
+      </ContentColumn>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
-  },
-  column: {
     flex: 1,
   },
   scroll: {

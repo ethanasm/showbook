@@ -18,8 +18,7 @@ import { MapPin } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { progressSegments } from '@/lib/system-states';
-import { Button } from '../../../components/design-system';
-import { CenteredColumn } from '../../../components/CenteredColumn';
+import { Button, ContentColumn } from '../../../components/design-system';
 
 export interface FirstRunStepProps {
   step: number; // 1-based step index among `total`
@@ -68,7 +67,7 @@ export function FirstRunStep({
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top', 'bottom']}>
-      <CenteredColumn style={styles.column}>
+      <ContentColumn kind="narrow" fill>
         <View style={styles.topBar}>
           <View
             style={styles.progressRow}
@@ -136,7 +135,7 @@ export function FirstRunStep({
             </Pressable>
           ) : null}
         </View>
-      </CenteredColumn>
+      </ContentColumn>
     </SafeAreaView>
   );
 }
@@ -196,9 +195,6 @@ const PIN = 36;
 
 const styles = StyleSheet.create({
   root: {
-    flex: 1,
-  },
-  column: {
     flex: 1,
   },
   topBar: {

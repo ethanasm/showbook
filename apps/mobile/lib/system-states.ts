@@ -1,25 +1,11 @@
 /**
  * Pure helpers for the sign-in, first-run and system-state screens
- * (Datebook Task 4.9): the centred 480pt column, first-run progress and
- * step labels, the welcome screen's name and initials, the "last online"
+ * (Datebook Task 4.9): first-run progress and step labels, the welcome screen's name and initials, the "last online"
  * line, storage figures for the over-quota screen, and the danger alert
  * colours. No React Native imports, so it unit-tests under tsx.
  */
 
-import type { Breakpoint } from './responsive';
 import { kindInk, kindTint, type ThemeMode } from './theme-utils';
-
-/**
- * Sign-in, first run, offline, over quota and the error fallback are drawn
- * as a phone column; on medium and tablet they sit centred at this width
- * (design-system.md, mobile width classes).
- */
-export const CENTERED_COLUMN_WIDTH = 480;
-
-/** Undefined on phone (full width), else the 480pt cap. */
-export function centeredColumnMaxWidth(bp: Breakpoint): number | undefined {
-  return bp === 'phone' ? undefined : CENTERED_COLUMN_WIDTH;
-}
 
 export type ProgressSegment = 'done' | 'todo';
 

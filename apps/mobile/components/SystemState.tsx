@@ -13,7 +13,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { dangerAlertColors } from '@/lib/system-states';
-import { CenteredColumn } from './CenteredColumn';
+import { ContentColumn } from './design-system';
 
 export interface SystemStateProps {
   icon: React.ReactNode;
@@ -45,7 +45,7 @@ export function SystemState({
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
     >
-      <CenteredColumn testID={testID} style={styles.column}>
+      <ContentColumn kind="narrow" testID={testID} style={styles.column}>
         <View style={[styles.tile, { backgroundColor: tileBg }]}>{icon}</View>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
           {title}
@@ -53,7 +53,7 @@ export function SystemState({
         {body ? <Text style={[styles.body, { color: colors.muted }]}>{body}</Text> : null}
         {meta ? <Text style={[styles.meta, { color: colors.muted }]}>{meta}</Text> : null}
         {children ? <View style={styles.actions}>{children}</View> : null}
-      </CenteredColumn>
+      </ContentColumn>
     </ScrollView>
   );
 }
