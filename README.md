@@ -192,6 +192,17 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `spotify/purge-revoked-tokens` | Sun 02:00 | Weekly | Purges revoked Spotify tokens older than 30 days. |
 | `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |
 
+**Media orphaned before migration 0065.** Account and show deletes used to
+leave their photos and videos in R2. To find and queue those for the nightly
+sweep, run once on the prod host (dry run first, then `--apply`):
+
+```bash
+docker compose --env-file .env.prod -f infra/docker-compose.prod.yml exec web pnpm --filter @showbook/jobs reconcile-orphan-media
+```
+
+It skips objects modified in the last 24 hours and anything not shaped like a
+media key, and is safe to re-run.
+
 The individual `prune/orphan-catalog`, `prune/past-announcements`,
 `prune/orphan-media`, and `backfill/performer-{ticketmaster,spotify,wikidata}-ids`
 queues stay registered but **unscheduled** — they're fanned out by the combined

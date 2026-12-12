@@ -17,6 +17,7 @@ import {
   DeleteObjectCommand,
   HeadObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 
 const ORIGINAL_ENV = {
@@ -238,4 +239,38 @@ test('getPublicUrl: still concatenates when R2_PUBLIC_URL is unset (yields "unde
   const mod = await freshR2('public-unset');
   // Pure-string concat: documents current behaviour, not a guarantee.
   assert.equal(mod.getPublicUrl('foo'), 'undefined/foo');
+});
+
+// ── listR2Objects ───────────────────────────────────────────────────────
+
+test('listR2Objects: follows continuation tokens and yields every object', async () => {
+  const mod = await freshR2('list');
+  const t1 = new Date('2026-01-01T00:00:00Z');
+  const t2 = new Date('2026-02-01T00:00:00Z');
+  const captured = stubSend(async (cmd) => {
+    const input = (cmd as ListObjectsV2Command).input;
+    if (!input.ContinuationToken) {
+      return {
+        Contents: [{ Key: 'showbook/a', LastModified: t1 }, { Key: 'showbook/b', LastModified: t2 }],
+        IsTruncated: true,
+        NextContinuationToken: 'page-2',
+      };
+    }
+    return { Contents: [{ Key: 'showbook/c', LastModified: t2 }, { LastModified: t2 }], IsTruncated: false };
+  });
+
+  const out = [];
+  for await (const obj of mod.listR2Objects('showbook/')) out.push(obj);
+
+  assert.deepEqual(out, [
+    { key: 'showbook/a', lastModified: t1 },
+    { key: 'showbook/b', lastModified: t2 },
+    { key: 'showbook/c', lastModified: t2 },
+  ]);
+  assert.equal(captured.length, 2);
+  const first = captured[0] as ListObjectsV2Command;
+  assert.ok(first instanceof ListObjectsV2Command);
+  assert.equal(first.input.Bucket, 'showbook-test');
+  assert.equal(first.input.Prefix, 'showbook/');
+  assert.equal((captured[1] as ListObjectsV2Command).input.ContinuationToken, 'page-2');
 });

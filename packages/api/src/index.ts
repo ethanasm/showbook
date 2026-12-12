@@ -197,6 +197,7 @@ export {
   getMediaReadUrl,
   headMediaObject,
   deleteMediaObject,
+  listMediaObjects,
 } from './media-storage';
 export { getMediaConfig } from './media-config';
 export {
@@ -205,6 +206,7 @@ export {
   headFromR2,
   getR2Client,
   getPresignedUploadUrl,
+  listR2Objects,
 } from './r2';
 export { enforceRateLimit, isRateLimited } from './rate-limit';
 export { parseAdminEmails, isAdminEmail } from './admin';
