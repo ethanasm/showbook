@@ -1,5 +1,11 @@
 import type { ExpoConfig } from 'expo/config';
-import { withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
+import {
+  withAndroidManifest,
+  withAppDelegate,
+  withInfoPlist,
+  type ConfigPlugin,
+} from 'expo/config-plugins';
+import { adoptSceneLifecycleInAppDelegate, withSceneManifest } from './lib/ios-scene-lifecycle.ts';
 
 // Asset files in ./assets are the production brand assets — the gold
 // ticket BrandMark. icon.png is 1024×1024 with the #0C0C0C background
@@ -113,6 +119,30 @@ const withE2EAndroidCleartext: ConfigPlugin = (cfg) =>
 // Android 14+ run the same sampler, and upstream's own fix (#1874) also
 // patched arm64's make_fcontext (it leaves the frame-pointer slot
 // uninitialised), so phones aren't known to be safe.
+// iOS 27 stops an app built with its SDK at launch unless the app adopts the
+// UIKit scene life cycle. Expo SDK 57 ships the scene delegate but its
+// prebuild template doesn't wire it in: this declares the scene manifest and
+// hands window creation to the scene delegate. The window then follows the
+// scene's size, so an iPhone Duo moving between its outer and inner screens
+// (or an iPad resizing a window) reaches `useLayout` as a size change. See
+// lib/ios-scene-lifecycle.ts.
+const withIosSceneLifecycle: ConfigPlugin = (cfg) =>
+  withAppDelegate(
+    withInfoPlist(cfg, (plistCfg) => {
+      plistCfg.modResults = withSceneManifest(plistCfg.modResults);
+      return plistCfg;
+    }),
+    (delegateCfg) => {
+      if (delegateCfg.modResults.language !== 'swift') {
+        throw new Error('withIosSceneLifecycle expects a Swift AppDelegate');
+      }
+      delegateCfg.modResults.contents = adoptSceneLifecycleInAppDelegate(
+        delegateCfg.modResults.contents,
+      );
+      return delegateCfg;
+    },
+  );
+
 const withGwpAsanDisabled: ConfigPlugin = (cfg) =>
   withAndroidManifest(cfg, (manifestCfg) => {
     const application = manifestCfg.modResults.manifest.application?.[0];
@@ -344,9 +374,9 @@ const config: ExpoConfig = {
 // Config plugins are plain `config → config` functions, so the inline
 // mods are applied to the export directly rather than via the `plugins`
 // array (whose ExpoConfig type models app.json and only admits string /
-// tuple entries). The GWP-ASan mod applies to every build; the cleartext
-// mod only to e2e builds, so it never exists in a store build's plugin
-// graph.
-const withAndroidMods = withGwpAsanDisabled(config);
+// tuple entries). The GWP-ASan and scene life cycle mods apply to every
+// build; the cleartext mod only to e2e builds, so it never exists in a
+// store build's plugin graph.
+const withNativeMods = withIosSceneLifecycle(withGwpAsanDisabled(config));
 
-export default IS_E2E_BUILD ? withE2EAndroidCleartext(withAndroidMods) : withAndroidMods;
+export default IS_E2E_BUILD ? withE2EAndroidCleartext(withNativeMods) : withNativeMods;

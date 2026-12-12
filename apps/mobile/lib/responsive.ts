@@ -228,6 +228,26 @@ export function splitSidebarWidth(width: number): number {
   );
 }
 
+/** Padding that keeps content clear of the window's side safe areas. */
+export interface SideSafeAreaPadding {
+  paddingLeft: number;
+  paddingRight: number;
+}
+
+/**
+ * Left and right padding from the safe-area insets. Most iPhones and iPads
+ * report zero on both sides in portrait, so this is a no-op there. iPhone
+ * Duo reports its sensor column as a side inset on both of its screens (84pt
+ * on the right, at the top of the outer screen and in the corner of the
+ * inner one), and content laid under it loses the top bar's trailing
+ * buttons. The root Stack applies this to every screen's content. Unreadable
+ * or negative insets count as zero.
+ */
+export function sideSafeAreaPadding(insets: { left: number; right: number }): SideSafeAreaPadding {
+  const clean = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
+  return { paddingLeft: clean(insets.left), paddingRight: clean(insets.right) };
+}
+
 interface DimensionsApi {
   Dimensions: {
     get: (target: 'window' | 'screen') => { width: number; height: number };

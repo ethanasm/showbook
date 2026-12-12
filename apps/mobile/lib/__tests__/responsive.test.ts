@@ -24,6 +24,7 @@ import {
   FORM_SHEET_REFERENCE_HEIGHT,
   SHEET_CHROME,
   fitSheetHeight,
+  sideSafeAreaPadding,
   FORM_SHEET_WIDTH,
   MEDIUM_MIN_WIDTH,
   TAB_BAR_MEDIUM_MAX_WIDTH,
@@ -360,5 +361,39 @@ describe('hooks', () => {
   it('useBreakpoint and useLayout are exported as functions', () => {
     assert.equal(typeof useBreakpoint, 'function');
     assert.equal(typeof useLayout, 'function');
+  });
+});
+
+describe('sideSafeAreaPadding', () => {
+  it('is zero where the window has no side insets', () => {
+    assert.deepEqual(sideSafeAreaPadding({ left: 0, right: 0 }), {
+      paddingLeft: 0,
+      paddingRight: 0,
+    });
+  });
+
+  it("pads past iPhone Duo's sensor column on the right", () => {
+    assert.deepEqual(sideSafeAreaPadding({ left: 0, right: 84 }), {
+      paddingLeft: 0,
+      paddingRight: 84,
+    });
+  });
+
+  it('pads each side by its own inset', () => {
+    assert.deepEqual(sideSafeAreaPadding({ left: 47, right: 21 }), {
+      paddingLeft: 47,
+      paddingRight: 21,
+    });
+  });
+
+  it('treats negative or unreadable insets as zero', () => {
+    assert.deepEqual(sideSafeAreaPadding({ left: -4, right: Number.NaN }), {
+      paddingLeft: 0,
+      paddingRight: 0,
+    });
+    assert.deepEqual(sideSafeAreaPadding({ left: Number.POSITIVE_INFINITY, right: 12 }), {
+      paddingLeft: 0,
+      paddingRight: 12,
+    });
   });
 });

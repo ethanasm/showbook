@@ -33,13 +33,14 @@ import '@/lib/crash-reporter';
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 
 import { ThemeProvider, useTheme } from '@/lib/theme';
+import { sideSafeAreaPadding } from '@/lib/responsive';
 import { AuthProvider, signOutAndRedirect, useAuth } from '@/lib/auth';
 import { trpc, createQueryClient, createTrpcClient } from '@/lib/trpc';
 import { setMobileTelemetryLogger } from '@/lib/telemetry';
@@ -134,17 +135,9 @@ export default function RootLayout(): React.JSX.Element {
                           <OfflineBanner />
                           <WalletShareBridge />
                           {/*
-                           * Root <Stack> exposes per-screen `presentation`
-                           * options (modal + native swipe-down) to leaf
-                           * route files via `<Stack.Screen options={...} />`.
-                           * Defaults: header hidden, swipe-back gesture on.
+                           * Root <Stack>: see RootStack below.
                            */}
-                          <Stack
-                            screenOptions={{
-                              headerShown: false,
-                              gestureEnabled: true,
-                            }}
-                          />
+                          <RootStack />
                           <ToastHost />
                           <ThemedStatusBar />
                           <PendingWritesDrawerHost />
@@ -380,6 +373,30 @@ function WalletShareBridge(): null {
   }, [router, showToast, utils]);
 
   return null;
+}
+
+/**
+ * Root <Stack>. Exposes per-screen `presentation` options (modal + native
+ * swipe-down) to leaf route files via `<Stack.Screen options={...} />`.
+ * Defaults: header hidden, swipe-back gesture on.
+ *
+ * Every screen's content, modal routes included, is padded clear of the
+ * window's side safe areas (`sideSafeAreaPadding`): zero on most devices,
+ * the sensor column on iPhone Duo. The padding takes the page background so
+ * the inset strip reads as part of the page.
+ */
+function RootStack(): React.JSX.Element {
+  const insets = useSafeAreaInsets();
+  const { tokens } = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        gestureEnabled: true,
+        contentStyle: { ...sideSafeAreaPadding(insets), backgroundColor: tokens.colors.bg },
+      }}
+    />
+  );
 }
 
 /**
