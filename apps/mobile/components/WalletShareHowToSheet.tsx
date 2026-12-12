@@ -55,7 +55,7 @@ export function WalletShareHowToSheet({
   const { colors } = tokens;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['62%']}>
+    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={470}>
       <View style={styles.body} testID="wallet-share-how-to-sheet">
         <View style={styles.header}>
           <View

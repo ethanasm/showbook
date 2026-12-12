@@ -14,7 +14,6 @@
 import React from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -73,8 +72,15 @@ export function PickPerformanceDateSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['65%']}>
-      <View style={styles.body}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedBodyHeight(sorted.length)}
+      bodyStyle={styles.body}
+      bodyTestID="pick-performance-date-sheet-body"
+    >
+      <View style={styles.content}>
         <Text style={[styles.title, { color: colors.ink }]} numberOfLines={2}>
           {title}
         </Text>
@@ -82,11 +88,7 @@ export function PickPerformanceDateSheet({
           Pick the performance you have tickets for.
         </Text>
 
-        <ScrollView
-          style={styles.list}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        >
+        <View style={styles.list}>
           {sorted.length === 0 ? (
             <Text style={[styles.empty, { color: colors.muted }]}>
               No performance dates available — you can set the date on the next screen.
@@ -119,7 +121,7 @@ export function PickPerformanceDateSheet({
               );
             })
           )}
-        </ScrollView>
+        </View>
 
         <Pressable
           onPress={onClose}
@@ -138,11 +140,19 @@ export function PickPerformanceDateSheet({
   );
 }
 
+// First-frame estimate only; the sheet measures the real body (`fit`):
+// title, hint and Cancel, plus one 43pt row and an 8pt gap per date.
+function estimatedBodyHeight(dateCount: number): number {
+  return 124 + Math.max(1, dateCount) * 51;
+}
+
 const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
     paddingTop: 4,
-    flex: 1,
+    paddingBottom: 8,
+  },
+  content: {
     gap: 10,
   },
   title: {
@@ -156,9 +166,6 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   list: {
-    flex: 1,
-  },
-  listContent: {
     gap: 8,
     paddingBottom: 8,
   },

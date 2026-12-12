@@ -478,10 +478,12 @@ export function LineupEditor({
       <Sheet
         open={menuRow !== undefined}
         onClose={() => setMenuRowId(null)}
-        contentHeight={SHEET_TITLE_HEIGHT + showActionBodyHeight(menuActions.length)}
+        fit
+        estimatedContentHeight={SHEET_TITLE_HEIGHT + showActionBodyHeight(menuActions.length)}
+        bodyStyle={styles.sheetBody}
       >
         {menuRow ? (
-          <View style={styles.sheetBody} testID={testID ? `${testID}-row-sheet` : undefined}>
+          <View testID={testID ? `${testID}-row-sheet` : undefined}>
             <Text style={[styles.sheetTitle, { color: colors.ink }]} numberOfLines={1}>
               {lineupRowLabel(menuRow, kind)}
             </Text>
@@ -519,6 +521,7 @@ export function LineupEditor({
 
 // 32pt segments + 6pt slop above and below reach a 44pt target.
 const ROLE_HIT_SLOP = { top: 6, bottom: 6 } as const;
+// Estimate only: the sheet measures the real body (`fit`).
 const SHEET_TITLE_HEIGHT = 36;
 
 const styles = StyleSheet.create({
@@ -632,7 +635,7 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontFamily: 'Geist Sans 700',
     fontSize: TYPE_RAMP.body.fontSize,
-    height: SHEET_TITLE_HEIGHT,
+    minHeight: SHEET_TITLE_HEIGHT,
     paddingHorizontal: 12,
     paddingTop: 8,
   },

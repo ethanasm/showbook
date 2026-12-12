@@ -139,6 +139,17 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.waitForTimeout(500);
         await shot(page, '08-poster-howto-sheet');
         await page.keyboard.press('Escape');
+        await page.getByRole('radio', { name: 'Theatre', exact: true }).first().click();
+        await page.getByTestId('extract-cast-from-playbill').click();
+        await page.waitForTimeout(500);
+        await shot(page, '10-playbill-sheet');
+        await page.keyboard.press('Escape');
+        await page.getByRole('radio', { name: 'Concert', exact: true }).first().click();
+        await page.getByTestId('lineup-editor-add').click();
+        await page.getByRole('button', { name: 'More actions for this artist' }).click();
+        await page.waitForTimeout(500);
+        await shot(page, '11-lineup-sheet');
+        await page.keyboard.press('Escape');
         await page.goto('/add/festival-poster');
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(500);

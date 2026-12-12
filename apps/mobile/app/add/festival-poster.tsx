@@ -162,7 +162,7 @@ export default function FestivalPosterScreen(): React.JSX.Element {
           leading={back}
         />
 
-        <ContentColumn kind="form" style={styles.column}>
+        <ContentColumn kind="form" fill>
           {isIdle ? (
             <IdleSplash onPick={pickPoster} />
           ) : isExtracting ? (
@@ -185,7 +185,11 @@ export default function FestivalPosterScreen(): React.JSX.Element {
               },
             ]}
           >
-            <ContentColumn kind="form" style={styles.footerColumn}>
+            <ContentColumn
+              kind="form"
+              style={styles.footerColumn}
+              testID="festival-poster-footer-column"
+            >
               <View style={styles.footerMeta}>
                 <Text style={[styles.footerCount, { color: colors.muted }]}>
                   {flow.selected.size > 0 ? (
@@ -439,7 +443,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist Sans 500',
     fontSize: 13,
   },
-  column: { flex: 1 },
   footer: {
     paddingHorizontal: 16,
     paddingTop: 12,

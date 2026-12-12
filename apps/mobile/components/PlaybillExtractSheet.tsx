@@ -82,7 +82,7 @@ export function PlaybillExtractSheet({
   }, [busy, extractCast, onClose, onExtracted, showToast]);
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['58%']}>
+    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={420}>
       <View style={styles.body} testID="playbill-extract-sheet">
         <View style={styles.header}>
           <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>

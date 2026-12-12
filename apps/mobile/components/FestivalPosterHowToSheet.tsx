@@ -57,7 +57,7 @@ export function FestivalPosterHowToSheet({
   }, [picking, router, showToast, onClose]);
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['58%']}>
+    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={420}>
       <View style={styles.body} testID="festival-poster-how-to-sheet">
         <View style={styles.header}>
           <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
