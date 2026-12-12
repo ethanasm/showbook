@@ -18,11 +18,13 @@
 import React from 'react';
 import { Stack } from 'expo-router';
 
+import { sideSafeAreaScreenLayout } from '../../components/SideSafeAreaLayout';
+
 const EDITOR_SHEET = { presentation: 'formSheet', gestureEnabled: true } as const;
 
 export default function ShowStackLayout(): React.JSX.Element {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false }} screenLayout={sideSafeAreaScreenLayout}>
       <Stack.Screen name="[id]/upload" options={EDITOR_SHEET} />
       <Stack.Screen name="[id]/tag/[mediaId]" options={EDITOR_SHEET} />
     </Stack>

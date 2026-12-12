@@ -1,14 +1,32 @@
+/**
+ * The iOS scene life cycle helpers in app.config.ts: the Info.plist scene
+ * manifest and the AppDelegate rewrite onto Expo's scene delegate. They live
+ * in app.config.ts because the Expo config loader only transpiles that file.
+ */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+import appConfig, {
   SCENE_CONFIGURATION_NAME,
   SCENE_DELEGATE_CLASS,
   adoptSceneLifecycleInAppDelegate,
   sceneManifest,
   withSceneManifest,
-} from '../ios-scene-lifecycle';
+} from '../../app.config.js';
 
-// The AppDelegate.swift that Expo SDK 57's prebuild template generates.
+// The AppDelegate.swift inside the installed expo package's prebuild
+// template, so an Expo bump that changes the template fails here rather
+// than at prebuild on EAS.
+function installedTemplateAppDelegate(): string {
+  const tgz = createRequire(import.meta.url).resolve('expo/template.tgz');
+  return execFileSync('tar', ['-xzOf', tgz, 'package/ios/HelloWorld/AppDelegate.swift'], {
+    encoding: 'utf8',
+  });
+}
+
+// A copy of the AppDelegate.swift Expo SDK 57's prebuild template generates.
 const TEMPLATE_APP_DELEGATE = `internal import Expo
 import React
 import ReactAppDependencyProvider
@@ -108,6 +126,34 @@ describe('adoptSceneLifecycleInAppDelegate', () => {
 
   it('throws when the window is created in an unrecognised shape', () => {
     const changed = TEMPLATE_APP_DELEGATE.replace('#if os(iOS) || os(tvOS)\n', '').replace('#endif\n', '');
-    assert.throws(() => adoptSceneLifecycleInAppDelegate(changed), /still creates its own window/);
+    assert.throws(() => adoptSceneLifecycleInAppDelegate(changed), /still creates a window/);
+  });
+
+  it('throws when React Native is still started some other way', () => {
+    const changed = TEMPLATE_APP_DELEGATE.replace(
+      '    return super.application(',
+      '    reactNativeFactory?.startReactNative(withModuleName: "main", in: window, launchOptions: launchOptions)\n    return super.application(',
+    );
+    assert.throws(() => adoptSceneLifecycleInAppDelegate(changed), /starts React Native/);
+  });
+
+  it('throws when the factory is no longer stored for the scene delegate', () => {
+    const changed = TEMPLATE_APP_DELEGATE.replace('    reactNativeFactory = factory\n', '');
+    assert.throws(() => adoptSceneLifecycleInAppDelegate(changed), /reactNativeFactory/);
+  });
+
+  it("rewrites the installed expo package's template", () => {
+    const out = adoptSceneLifecycleInAppDelegate(installedTemplateAppDelegate());
+    assert.match(out, /class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider \{/);
+    assert.doesNotMatch(out, /startReactNative/);
+    assert.match(out, /reactNativeFactory = factory/);
+  });
+});
+
+describe('app config', () => {
+  it('registers the Info.plist and AppDelegate mods', () => {
+    const ios = (appConfig as { mods?: { ios?: Record<string, unknown> } }).mods?.ios ?? {};
+    assert.equal(typeof ios.infoPlist, 'function');
+    assert.equal(typeof ios.appDelegate, 'function');
   });
 });

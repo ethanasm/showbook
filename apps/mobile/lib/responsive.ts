@@ -202,10 +202,14 @@ export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
  * Horizontal padding that centres the bottom tab bar's cells in a
  * `TAB_BAR_MEDIUM_MAX_WIDTH` column on `medium`. The bar's background still
  * spans the window. Zero on phone (full width) and tablet (left rail).
+ * `sideInsets` is the window's left plus right safe-area inset: the tab
+ * navigator sits inside the side safe-area wrapper, so its bar is that much
+ * narrower than the window and the column centres in what's left.
  */
-export function tabBarSideInset(bp: Breakpoint, width: number): number {
+export function tabBarSideInset(bp: Breakpoint, width: number, sideInsets = 0): number {
   if (bp !== 'medium' || !Number.isFinite(width)) return 0;
-  return Math.max(0, Math.floor((width - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
+  const padding = Number.isFinite(sideInsets) && sideInsets > 0 ? sideInsets : 0;
+  return Math.max(0, Math.floor((width - padding - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
 }
 
 export const SPLIT_SIDEBAR_MIN_WIDTH = 320;
@@ -228,24 +232,22 @@ export function splitSidebarWidth(width: number): number {
   );
 }
 
-/** Padding that keeps content clear of the window's side safe areas. */
-export interface SideSafeAreaPadding {
-  paddingLeft: number;
-  paddingRight: number;
-}
+/**
+ * Routes that draw edge to edge and inset their own controls, so the
+ * navigators' side safe-area wrapper (`components/SideSafeAreaLayout`)
+ * leaves them alone. The media lightbox pages by the full window width; side
+ * padding would make every swipe drift and clip each photo.
+ */
+export const FULL_BLEED_ROUTES: ReadonlySet<string> = new Set(['media/[id]']);
 
 /**
- * Left and right padding from the safe-area insets. Most iPhones and iPads
- * report zero on both sides in portrait, so this is a no-op there. iPhone
- * Duo reports its sensor column as a side inset on both of its screens (84pt
- * on the right, at the top of the outer screen and in the corner of the
- * inner one), and content laid under it loses the top bar's trailing
- * buttons. The root Stack applies this to every screen's content. Unreadable
- * or negative insets count as zero.
+ * Whether a Stack screen's content is padded clear of the window's side safe
+ * areas. iPhone Duo reports its sensor column as an 84pt right inset on both
+ * of its screens; most other devices report none in portrait, where the
+ * padding is zero.
  */
-export function sideSafeAreaPadding(insets: { left: number; right: number }): SideSafeAreaPadding {
-  const clean = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
-  return { paddingLeft: clean(insets.left), paddingRight: clean(insets.right) };
+export function padsSideSafeArea(routeName: string): boolean {
+  return !FULL_BLEED_ROUTES.has(routeName);
 }
 
 interface DimensionsApi {

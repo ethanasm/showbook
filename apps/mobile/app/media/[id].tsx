@@ -156,10 +156,26 @@ export default function LightboxScreen(): React.JSX.Element {
         />
       )}
 
-      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>{close}</View>
+      <View
+        style={[
+          styles.topBar,
+          { paddingTop: insets.top + 8, paddingLeft: insets.left + 16, paddingRight: insets.right + 16 },
+        ]}
+      >
+        {close}
+      </View>
 
       {active ? (
-        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 16 }]}>
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingBottom: insets.bottom + 16,
+              paddingLeft: insets.left + 20,
+              paddingRight: insets.right + 20,
+            },
+          ]}
+        >
           {active.caption ? (
             <Text style={styles.caption} numberOfLines={3}>
               {active.caption}

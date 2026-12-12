@@ -18,13 +18,17 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   FORM_SHEET_MAX_HEIGHT_FRACTION,
   FORM_SHEET_REFERENCE_HEIGHT,
   SHEET_CHROME,
   fitSheetHeight,
-  sideSafeAreaPadding,
+  FULL_BLEED_ROUTES,
+  padsSideSafeArea,
   FORM_SHEET_WIDTH,
   MEDIUM_MIN_WIDTH,
   TAB_BAR_MEDIUM_MAX_WIDTH,
@@ -46,6 +50,8 @@ import {
   useBreakpoint,
   useLayout,
 } from '../responsive';
+
+const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../app');
 
 describe('TABLET_MIN_WIDTH', () => {
   it('is 900', () => {
@@ -364,36 +370,36 @@ describe('hooks', () => {
   });
 });
 
-describe('sideSafeAreaPadding', () => {
-  it('is zero where the window has no side insets', () => {
-    assert.deepEqual(sideSafeAreaPadding({ left: 0, right: 0 }), {
-      paddingLeft: 0,
-      paddingRight: 0,
-    });
+describe('padsSideSafeArea', () => {
+  it('pads ordinary screens', () => {
+    assert.equal(padsSideSafeArea('(tabs)'), true);
+    assert.equal(padsSideSafeArea('search'), true);
+    assert.equal(padsSideSafeArea('[id]'), true);
   });
 
-  it("pads past iPhone Duo's sensor column on the right", () => {
-    assert.deepEqual(sideSafeAreaPadding({ left: 0, right: 84 }), {
-      paddingLeft: 0,
-      paddingRight: 84,
-    });
+  it('leaves the media lightbox edge to edge', () => {
+    assert.equal(padsSideSafeArea('media/[id]'), false);
   });
 
-  it('pads each side by its own inset', () => {
-    assert.deepEqual(sideSafeAreaPadding({ left: 47, right: 21 }), {
-      paddingLeft: 47,
-      paddingRight: 21,
-    });
+  it('names only routes that exist', () => {
+    for (const route of FULL_BLEED_ROUTES) {
+      assert.ok(existsSync(join(APP_DIR, `${route}.tsx`)), `app/${route}.tsx is missing`);
+    }
+  });
+});
+
+describe('tabBarSideInset with side safe areas', () => {
+  it('centres the column in the width left after the side insets', () => {
+    // 820 wide with an 84pt right inset: (820 - 84 - 560) / 2.
+    assert.equal(tabBarSideInset('medium', 820, 84), 88);
   });
 
-  it('treats negative or unreadable insets as zero', () => {
-    assert.deepEqual(sideSafeAreaPadding({ left: -4, right: Number.NaN }), {
-      paddingLeft: 0,
-      paddingRight: 0,
-    });
-    assert.deepEqual(sideSafeAreaPadding({ left: Number.POSITIVE_INFINITY, right: 12 }), {
-      paddingLeft: 0,
-      paddingRight: 12,
-    });
+  it('ignores negative or unreadable insets', () => {
+    assert.equal(tabBarSideInset('medium', 820, -10), 130);
+    assert.equal(tabBarSideInset('medium', 820, Number.NaN), 130);
+  });
+
+  it('stays zero off medium', () => {
+    assert.equal(tabBarSideInset('tablet', 951, 84), 0);
   });
 });

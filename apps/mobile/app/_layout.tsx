@@ -33,14 +33,13 @@ import '@/lib/crash-reporter';
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 
 import { ThemeProvider, useTheme } from '@/lib/theme';
-import { sideSafeAreaPadding } from '@/lib/responsive';
 import { AuthProvider, signOutAndRedirect, useAuth } from '@/lib/auth';
 import { trpc, createQueryClient, createTrpcClient } from '@/lib/trpc';
 import { setMobileTelemetryLogger } from '@/lib/telemetry';
@@ -61,6 +60,7 @@ import {
 import { ToastHost } from '../components/Toast';
 import { BannerHost } from '../components/Banner';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PendingWritesDrawer } from '../components/PendingWritesDrawer';
 import { PreviewMiniPlayer } from '../components/PreviewMiniPlayer';
@@ -378,23 +378,14 @@ function WalletShareBridge(): null {
 /**
  * Root <Stack>. Exposes per-screen `presentation` options (modal + native
  * swipe-down) to leaf route files via `<Stack.Screen options={...} />`.
- * Defaults: header hidden, swipe-back gesture on.
- *
- * Every screen's content, modal routes included, is padded clear of the
- * window's side safe areas (`sideSafeAreaPadding`): zero on most devices,
- * the sensor column on iPhone Duo. The padding takes the page background so
- * the inset strip reads as part of the page.
+ * Defaults: header hidden, swipe-back gesture on. Each screen is padded
+ * clear of the window's side safe areas (see SideSafeAreaLayout).
  */
 function RootStack(): React.JSX.Element {
-  const insets = useSafeAreaInsets();
-  const { tokens } = useTheme();
   return (
     <Stack
-      screenOptions={{
-        headerShown: false,
-        gestureEnabled: true,
-        contentStyle: { ...sideSafeAreaPadding(insets), backgroundColor: tokens.colors.bg },
-      }}
+      screenOptions={{ headerShown: false, gestureEnabled: true }}
+      screenLayout={sideSafeAreaScreenLayout}
     />
   );
 }
