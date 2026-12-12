@@ -1,10 +1,10 @@
 import * as React from 'react';
 import {
   Body,
+  Button,
   Container,
   Head,
   Heading,
-  Hr,
   Html,
   Link,
   Preview,
@@ -32,236 +32,173 @@ export interface HealthSummaryProps {
   preamble?: string | null;
 }
 
-// Brand palette mirrors apps/web/app/globals.css (dark default).
+// Datebook light tokens (docs/specs/design-system.md). Email has no dark
+// theme. Every text colour clears 4.5:1 on both bg and surface; the worst
+// case is accentStrong on surface at 4.7:1. `faint` is only used for the
+// "not checked" dot, which always sits beside words that say the same.
+// The roles are swapped on purpose: the canvas is `surface` and the card is
+// `bg`, so the white card reads as the page inside a grey mail client.
 const C = {
-  bg: '#0C0C0C',
-  surface: '#141414',
-  ink: '#F5F5F3',
-  muted: 'rgba(245,245,243,0.62)',
-  faint: 'rgba(245,245,243,0.40)',
-  rule: 'rgba(245,245,243,0.10)',
-  ruleStrong: 'rgba(245,245,243,0.22)',
+  bg: '#FFFFFF',
+  surface: '#F6F7F9',
+  ink: '#14151A',
+  muted: '#5E6370',
+  faint: '#9299A6',
   accent: '#FFD166',
-  accentText: '#0C0C0C',
-  ok: '#7BC97B',
-  warn: '#FFD166',
-  fail: '#F47174',
-  unknown: 'rgba(245,245,243,0.40)',
+  accentText: '#1A1408',
+  accentStrong: '#8A6A00',
+  positive: '#17694A',
+  danger: '#A61F2A',
 } as const;
 
-const STATUS_COLORS: Record<HealthCheckStatus, string> = {
-  ok: C.ok,
-  warn: C.warn,
-  fail: C.fail,
-  unknown: C.unknown,
-};
+// Datebook radii: rows and tiles, cards, buttons.
+const R = {
+  md: '18px',
+  lg: '24px',
+  pill: '999px',
+} as const;
 
-const STATUS_LABEL: Record<HealthCheckStatus, string> = {
-  ok: 'OK',
-  warn: 'WARN',
-  fail: 'FAIL',
-  unknown: '???',
-};
-
+// Figtree is the app's one family; no mail client ships it, so it heads a
+// system sans stack. Monospace is for commit SHAs only.
 const FONT_STACK =
-  "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+  "'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+const MONO_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
-const styles = {
-  body: {
-    backgroundColor: C.bg,
-    fontFamily: FONT_STACK,
-    color: C.ink,
-    margin: 0,
-    padding: '32px 0',
+// One status treatment everywhere: a coloured dot and a sentence-case word.
+const STATUS: Record<HealthCheckStatus, { word: string; color: string; dot: string }> = {
+  fail: { word: 'Failing', color: C.danger, dot: C.danger },
+  warn: { word: 'Needs a look', color: C.accentStrong, dot: C.accentStrong },
+  unknown: { word: 'Not checked', color: C.muted, dot: C.faint },
+  ok: { word: 'Fine', color: C.positive, dot: C.positive },
+};
+
+const SEVERITY: Record<HealthCheckStatus, number> = { fail: 0, warn: 1, unknown: 2, ok: 3 };
+
+// Within a severity, root causes first: a database outage explains most
+// other failures, so it leads.
+const PRIORITY = [
+  'database',
+  'pgboss_queue',
+  'missed_schedules',
+  'failed_jobs',
+  'external_apis',
+  'data_freshness',
+  'ci_health',
+  'stalled_scrapes',
+  'error_volume',
+];
+
+const AXIOM_CHECKS = new Set(['failed_jobs', 'error_volume']);
+
+const API_NAMES: Record<string, string> = {
+  ticketmaster: 'Ticketmaster',
+  setlistfm: 'setlist.fm',
+  groq: 'Groq',
+  resend: 'Resend',
+};
+
+interface CheckCopy {
+  /** Sentence-case name shown on the tile. */
+  label: string;
+  /** Clause for the verdict when this check fails. */
+  down: string;
+  /** What to do next when this check fails or warns. */
+  fix: string;
+}
+
+// Copy for the checks in packages/jobs/src/health-check/checks.ts. A check
+// not listed here still renders, from its name and summary.
+const COPY: Record<string, CheckCopy> = {
+  database: {
+    label: 'Database',
+    down: 'Postgres is down',
+    fix: 'Check that the showbook-prod-db container is running: docker start showbook-prod-db.',
   },
-  container: {
-    backgroundColor: C.surface,
-    maxWidth: '600px',
-    margin: '0 auto',
-    border: `1px solid ${C.rule}`,
-    borderRadius: '4px',
-    overflow: 'hidden',
+  pgboss_queue: {
+    label: 'Job queue',
+    down: 'jobs are failing in the queue',
+    fix: "Look up the top queue's failures in Axiom.",
   },
-  header: {
-    padding: '28px 32px 0',
+  missed_schedules: {
+    label: 'Scheduled jobs',
+    down: "scheduled jobs didn't run",
+    fix: "The schedule didn't fire. Check the job's row in pgboss.schedule, and Axiom for pgboss.stopped around its window.",
   },
-  wordmark: {
-    fontSize: '12px',
-    fontWeight: 700,
-    color: C.accent,
-    letterSpacing: '0.22em',
-    textTransform: 'uppercase' as const,
-    margin: 0,
+  failed_jobs: {
+    label: 'Job runs',
+    down: 'jobs failed in the last day',
+    fix: "Look up each job's error in Axiom.",
   },
-  dateLine: {
-    fontSize: '12px',
-    color: C.faint,
-    letterSpacing: '0.04em',
-    margin: '4px 0 0',
+  external_apis: {
+    label: 'External APIs',
+    down: 'external APIs are failing',
+    fix: "Check the provider's status page and that its API key is still valid.",
   },
-  headerRule: {
-    borderTop: `1px solid ${C.ruleStrong}`,
-    borderBottom: 'none',
-    borderLeft: 'none',
-    borderRight: 'none',
-    margin: '20px 0 0',
+  data_freshness: {
+    label: 'New announcements',
+    down: 'no new announcements are arriving',
+    fix: 'Check that the discover ingest job is running and Ticketmaster is reachable.',
   },
-  hero: {
-    padding: '24px 32px 28px',
+  ci_health: {
+    label: 'CI',
+    down: 'CI is failing',
+    fix: 'Open the failing run for its logs.',
   },
-  heroEyebrow: {
-    fontSize: '11px',
-    fontWeight: 700,
-    color: C.accent,
-    letterSpacing: '0.16em',
-    textTransform: 'uppercase' as const,
-    margin: '0 0 8px',
+  stalled_scrapes: {
+    label: 'Venue scrapes',
+    down: 'venue scrapes are stuck',
+    fix: 'Check the scraper logs in Axiom for the stuck runs.',
   },
-  heroHeadline: {
-    fontSize: '28px',
-    fontWeight: 700,
-    color: C.ink,
-    letterSpacing: '-0.02em',
-    lineHeight: '32px',
-    margin: 0,
+  error_volume: {
+    label: 'Error logs',
+    down: 'error logs are over the limit',
+    fix: 'Look up the most common events in Axiom.',
   },
-  greet: {
-    fontSize: '14px',
-    color: C.muted,
-    margin: '12px 0 0',
-    lineHeight: '20px',
-  },
-  preamble: {
-    fontSize: '15px',
-    color: C.ink,
-    margin: '16px 0 0',
-    lineHeight: '24px',
-    letterSpacing: '-0.005em',
-  },
-  preambleBreak: {
-    fontSize: '15px',
-    color: C.ink,
-    margin: '10px 0 0',
-    lineHeight: '24px',
-    letterSpacing: '-0.005em',
-  },
-  section: {
-    padding: '0 32px',
-  },
-  sectionDivider: {
-    borderTop: `1px solid ${C.rule}`,
-    borderBottom: 'none',
-    borderLeft: 'none',
-    borderRight: 'none',
-    margin: '20px 32px 20px',
-  },
-  sectionTitle: {
-    fontSize: '11px',
-    fontWeight: 700,
-    color: C.muted,
-    letterSpacing: '0.14em',
-    textTransform: 'uppercase' as const,
-    margin: '0 0 14px',
-  },
-  rowWrap: {
-    margin: '0 0 14px',
-  },
-  rowHead: {
-    fontSize: '15px',
-    fontWeight: 600,
-    color: C.ink,
-    letterSpacing: '-0.005em',
-    lineHeight: '20px',
-    margin: 0,
-  },
-  rowMeta: {
-    fontSize: '13px',
-    color: C.muted,
-    lineHeight: '18px',
-    margin: '4px 0 0',
-  },
-  rowDetail: {
-    fontSize: '12px',
-    color: C.faint,
-    lineHeight: '16px',
-    margin: '6px 0 0',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-    whiteSpace: 'pre-wrap' as const,
-    wordBreak: 'break-word' as const,
-  },
-  badge: (status: HealthCheckStatus) =>
-    ({
-      display: 'inline-block',
-      padding: '2px 8px',
-      fontSize: '10px',
-      fontWeight: 700,
-      letterSpacing: '0.08em',
-      textTransform: 'uppercase' as const,
-      color: status === 'warn' ? C.accentText : C.ink,
-      backgroundColor: STATUS_COLORS[status],
-      borderRadius: '999px',
-      marginRight: '8px',
-      verticalAlign: '2px',
-    }) as React.CSSProperties,
-  ciRunWrap: {
-    margin: '0 0 18px',
-    paddingBottom: '14px',
-    borderBottom: `1px solid ${C.rule}`,
-  },
-  ciRunHead: {
-    fontSize: '15px',
-    fontWeight: 600,
-    color: C.ink,
-    letterSpacing: '-0.005em',
-    lineHeight: '20px',
-    margin: 0,
-  },
-  ciRunMeta: {
-    fontSize: '12px',
-    color: C.faint,
-    lineHeight: '16px',
-    margin: '4px 0 0',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-    wordBreak: 'break-word' as const,
-  },
-  ciJobRow: {
-    fontSize: '13px',
-    color: C.muted,
-    lineHeight: '18px',
-    margin: '8px 0 0',
-    paddingLeft: '4px',
-  },
-  ciLink: {
-    color: C.muted,
-    textDecoration: 'underline',
-  },
-  jobBadge: (status: HealthCheckStatus) =>
-    ({
-      display: 'inline-block',
-      padding: '1px 6px',
-      fontSize: '9px',
-      fontWeight: 700,
-      letterSpacing: '0.06em',
-      textTransform: 'uppercase' as const,
-      color: status === 'warn' ? C.accentText : C.ink,
-      backgroundColor: STATUS_COLORS[status],
-      borderRadius: '999px',
-      marginRight: '8px',
-      verticalAlign: '1px',
-    }) as React.CSSProperties,
-  footer: {
-    padding: '20px 32px 28px',
-    borderTop: `1px solid ${C.rule}`,
-    fontSize: '12px',
-    color: C.faint,
-    lineHeight: '18px',
-    textAlign: 'center' as const,
-  },
-  footerLink: {
-    color: C.muted,
-    textDecoration: 'underline',
-  },
-} as const;
+};
+
+function copyFor(name: string): CheckCopy {
+  const known = COPY[name];
+  if (known) return known;
+  const label = capitalise(name.replace(/_/g, ' '));
+  return { label, down: `${label.toLowerCase()} is failing`, fix: '' };
+}
+
+// ── Text helpers ───────────────────────────────────────────────────────
+
+function capitalise(s: string): string {
+  return s.length > 0 ? s[0]!.toUpperCase() + s.slice(1) : s;
+}
+
+/** "a", "a and b", "a, b and c". */
+function joinAnd(items: ReadonlyArray<string>): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Lower-case a label for mid-sentence use, keeping a leading acronym. */
+function inSentence(label: string): string {
+  return /^[A-Z]{2}/.test(label) ? label : label[0]!.toLowerCase() + label.slice(1);
+}
+
+/** Plain words for the socket errors Node puts in check summaries. Anything
+ *  else passes through as the raw message. */
+function humanise(err: string): string {
+  const refused = /(?:connect )?ECONNREFUSED (\S+)/.exec(err);
+  if (refused) return `${refused[1]} refused the connection`;
+  const notFound = /(?:getaddrinfo )?ENOTFOUND (\S+)/.exec(err);
+  if (notFound) return `${notFound[1]} could not be found`;
+  if (/ETIMEDOUT/.test(err)) return 'The connection timed out';
+  if (/ECONNRESET/.test(err)) return 'The connection was reset';
+  return err;
+}
+
+function clip(s: string, max = 160): string {
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
 
 function formatRunAt(d: Date): string {
   return d.toLocaleString('en-US', {
@@ -283,27 +220,150 @@ function splitPreamble(text: string): string[] {
     .slice(0, 2);
 }
 
-function summarizeDetail(detail: Record<string, unknown> | undefined): string | null {
-  if (!detail) return null;
-  // Compact, single-line render — keep email small even when nested
-  // arrays come back. Strings hit the wire as-is.
-  try {
-    const compact = JSON.stringify(detail);
-    if (compact.length <= 240) return compact;
-    return compact.slice(0, 237) + '…';
-  } catch {
-    return null;
-  }
+function asString(v: unknown): string | null {
+  return typeof v === 'string' && v.length > 0 ? v : null;
 }
 
-// ── CI health (GitHub Actions) rendering ───────────────────────────────
-// The `ci_health` check ships a structured per-workflow / per-job payload
-// in `detail.ci` (see packages/jobs/src/health-check/github.ts). The
-// generic CheckRow truncates detail to 240 chars, which is useless for a
-// nested job list — so we pull this check out and render it as its own
-// section. These render types are a defensive local copy of the producer
-// shape; `extractCiData` validates so a malformed payload can never throw
-// inside the email.
+function asRecords(v: unknown): Record<string, unknown>[] {
+  return Array.isArray(v)
+    ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+    : [];
+}
+
+/** "a (3), b (1)" from name/count pairs, biggest first, at most three. */
+function topCounts(pairs: ReadonlyArray<[string, number]>): string {
+  return [...pairs]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, n]) => `${name} (${n})`)
+    .join(', ');
+}
+
+// ── What, evidence, next step ──────────────────────────────────────────
+
+interface Problem {
+  what: string;
+  evidence: string | null;
+  fix: string | null;
+}
+
+/** Split "Postgres unreachable: connect ECONNREFUSED …" into the claim and
+ *  its evidence. Only splits on a colon that comes before any bracket, so
+ *  "42 error logs (top: x)" stays whole. */
+function splitSummary(summary: string): { what: string; rest: string | null } {
+  const clean = summary.replace(/ · /g, ', ');
+  const colon = clean.indexOf(': ');
+  const paren = clean.indexOf('(');
+  if (colon > 0 && (paren < 0 || colon < paren)) {
+    return { what: clean.slice(0, colon), rest: clean.slice(colon + 2) };
+  }
+  return { what: clean, rest: null };
+}
+
+function describeProblem(row: HealthCheckSummaryRow): Problem {
+  const { what, rest } = splitSummary(row.summary);
+  const d = row.detail ?? {};
+
+  // The check could not run its own query, so the per-check advice does
+  // not apply: say what broke instead.
+  if (/^Axiom query failed/.test(row.summary)) {
+    return {
+      what: "Couldn't query Axiom, so this check didn't run",
+      evidence: rest,
+      fix: 'Check that Axiom is reachable and AXIOM_QUERY_TOKEN is still valid.',
+    };
+  }
+  if (/^GitHub API query failed/.test(row.summary)) {
+    return {
+      what: "Couldn't query GitHub, so this check didn't run",
+      evidence: rest,
+      fix: 'Check that GitHub is reachable, the token (GITHUB_HEALTH_TOKEN or GITHUB_TOKEN) is valid, and GITHUB_HEALTH_REPO is right.',
+    };
+  }
+  if (row.name === 'ci_health' && /^No CI runs found/.test(row.summary)) {
+    return {
+      what,
+      evidence: null,
+      fix: 'Check that GITHUB_HEALTH_BRANCH names a branch whose workflows still run.',
+    };
+  }
+  if (/^Could not (query|inspect)/.test(row.summary)) {
+    return { what, evidence: rest, fix: null };
+  }
+
+  let claim = what;
+  let evidence = rest ? humanise(rest) : null;
+  if (row.name === 'pgboss_queue' && typeof d.failed === 'number') {
+    const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const failed = d.failed;
+    const stuck = n(d.active_stuck);
+    const retry = n(d.retry);
+    const bits = [
+      stuck > 0 ? `${plural(stuck, 'active job is', 'active jobs are')} stuck` : null,
+      failed > 0 ? `${plural(failed, 'job', 'jobs')} failed in the last 24 hours` : null,
+      failed === 0 && stuck === 0 && retry > 0
+        ? `${plural(retry, 'job is', 'jobs are')} waiting to retry`
+        : null,
+    ].filter((b): b is string => b !== null);
+    if (bits.length > 0) claim = joinAnd(bits);
+    const top = asRecords(d.topQueues).map(
+      (q): [string, number] => [asString(q.name) ?? 'unknown', Number(q.failed) || 0],
+    );
+    evidence = top.length > 0 ? `Most failures: ${topCounts(top)}` : null;
+  } else if (row.name === 'failed_jobs') {
+    // Count per job and keep the latest message (rows arrive newest first).
+    const byJob = new Map<string, { n: number; msg: string | null }>();
+    for (const f of asRecords(d.failures)) {
+      const job = asString(f.job) ?? 'unknown job';
+      const prev = byJob.get(job);
+      byJob.set(job, { n: (prev?.n ?? 0) + 1, msg: prev?.msg ?? asString(f.msg) });
+    }
+    if (byJob.size > 0) {
+      evidence = [...byJob]
+        .sort((a, b) => b[1].n - a[1].n)
+        .slice(0, 3)
+        .map(([job, v]) => `${job} (${v.n})${v.msg ? `: ${clip(v.msg, 80)}` : ''}`)
+        .join('; ');
+    }
+  } else if (row.name === 'error_volume' && typeof d.total === 'number') {
+    claim = `${plural(d.total, 'error log', 'error logs')} in the last 24 hours`;
+    // The Axiom query groups by event and component, so one event can
+    // arrive as several rows: sum them.
+    const byEvent = new Map<string, number>();
+    for (const r of asRecords(d.top)) {
+      const event = asString(r.event) ?? '(no event)';
+      byEvent.set(event, (byEvent.get(event) ?? 0) + (Number(r.cnt) || 0));
+    }
+    evidence = byEvent.size > 0 ? `Most common: ${topCounts([...byEvent])}` : null;
+  } else if (row.name === 'missed_schedules' && Array.isArray(d.missing)) {
+    const missing = d.missing.filter((m): m is string => typeof m === 'string');
+    if (missing.length > 0) evidence = `Didn't run: ${missing.join(', ')}`;
+  } else if (row.name === 'external_apis' && d.perApi && typeof d.perApi === 'object') {
+    const failing = Object.entries(d.perApi as Record<string, { ok?: boolean; error?: string }>)
+      .filter(([, v]) => v && v.ok === false)
+      .map(([name, v]) => `${API_NAMES[name] ?? name}: ${clip(v.error ?? 'no response', 60)}`);
+    if (failing.length > 0) evidence = failing.join('; ');
+  }
+
+  const fix = copyFor(row.name).fix;
+  return {
+    what: capitalise(claim),
+    evidence: evidence ? clip(evidence, 320) : null,
+    fix: fix || null,
+  };
+}
+
+function unknownReason(row: HealthCheckSummaryRow): string {
+  if (AXIOM_CHECKS.has(row.name)) return 'set AXIOM_QUERY_TOKEN to run it';
+  if (row.name === 'ci_health') return 'set GITHUB_HEALTH_TOKEN to run it';
+  return splitSummary(row.summary).what.toLowerCase();
+}
+
+// ── CI (GitHub Actions) ────────────────────────────────────────────────
+// The `ci_health` check ships a per-workflow / per-job payload in
+// `detail.ci` (see packages/jobs/src/health-check/github.ts). These types
+// are a defensive local copy of the producer shape; `extractCiData`
+// validates so a malformed payload can never throw inside the email.
 
 interface CiJobView {
   name: string;
@@ -328,10 +388,6 @@ interface CiView {
   repo: string;
   branch: string;
   runs: CiRunView[];
-}
-
-function asString(v: unknown): string | null {
-  return typeof v === 'string' && v.length > 0 ? v : null;
 }
 
 function extractCiData(detail: Record<string, unknown> | undefined): CiView | null {
@@ -369,102 +425,238 @@ function extractCiData(detail: Record<string, unknown> | undefined): CiView | nu
   };
 }
 
-/** Map a GitHub Actions status/conclusion to a badge colour + label. */
-function ciBadge(status: string, conclusion: string | null): {
-  badge: HealthCheckStatus;
-  label: string;
-} {
-  if (status !== 'completed' || conclusion === null) {
-    return { badge: 'unknown', label: status.replace(/_/g, ' ') };
-  }
-  if (['failure', 'timed_out', 'startup_failure'].includes(conclusion)) {
-    return { badge: 'fail', label: conclusion.replace(/_/g, ' ') };
-  }
-  if (['cancelled', 'action_required', 'stale'].includes(conclusion)) {
-    return { badge: 'warn', label: conclusion.replace(/_/g, ' ') };
-  }
-  if (conclusion === 'success') return { badge: 'ok', label: 'success' };
-  // skipped / neutral / anything else — informational, not a failure.
-  return { badge: 'unknown', label: conclusion.replace(/_/g, ' ') };
+type CiOutcome = 'failed' | 'cancelled' | 'running' | 'passed' | 'skipped';
+
+// Mirrors classifyRun in packages/jobs/src/health-check/checks.ts.
+function ciOutcome(status: string, conclusion: string | null): CiOutcome {
+  if (status !== 'completed' || conclusion === null) return 'running';
+  if (['failure', 'timed_out', 'startup_failure'].includes(conclusion)) return 'failed';
+  if (['cancelled', 'action_required', 'stale'].includes(conclusion)) return 'cancelled';
+  if (conclusion === 'success') return 'passed';
+  return 'skipped';
 }
 
-function CiRun({ run }: { run: CiRunView }) {
-  const { badge, label } = ciBadge(run.status, run.conclusion);
-  const metaBits = [
-    run.runNumber != null ? `#${run.runNumber}` : null,
-    run.branch,
-    run.commitSha,
-    run.title,
-  ].filter((b): b is string => Boolean(b));
-  return (
-    <Section style={styles.ciRunWrap}>
-      <Text style={styles.ciRunHead}>
-        <span style={styles.badge(badge)}>{label}</span>
-        {run.url ? (
-          <Link href={run.url} style={styles.ciLink}>
-            {run.workflowName}
-          </Link>
-        ) : (
-          run.workflowName
-        )}
-      </Text>
-      {metaBits.length > 0 ? (
-        <Text style={styles.ciRunMeta}>{metaBits.join(' · ')}</Text>
-      ) : null}
-      {run.jobs.map((job, i) => {
-        const jb = ciBadge(job.status, job.conclusion);
-        return (
-          <Text key={`${run.workflowName}-job-${i}`} style={styles.ciJobRow}>
-            <span style={styles.jobBadge(jb.badge)}>{jb.label}</span>
-            {job.url ? (
-              <Link href={job.url} style={styles.ciLink}>
-                {job.name}
-              </Link>
-            ) : (
-              job.name
-            )}
-          </Text>
-        );
-      })}
-    </Section>
+function runName(run: CiRunView): string {
+  return run.runNumber != null ? `${run.workflowName} #${run.runNumber}` : run.workflowName;
+}
+
+function MaybeLink({ href, children }: { href: string | null; children: React.ReactNode }) {
+  return href ? (
+    <Link href={href} style={styles.link}>
+      {children}
+    </Link>
+  ) : (
+    <>{children}</>
   );
 }
 
-function CiSection({ row }: { row: HealthCheckSummaryRow }) {
-  const ci = extractCiData(row.detail);
+const JOB_GROUPS: ReadonlyArray<[CiOutcome, string]> = [
+  ['failed', 'Failed'],
+  ['cancelled', 'Cancelled'],
+  ['running', 'Still running'],
+  ['passed', 'Passed'],
+  ['skipped', 'Skipped'],
+];
+
+/** "Failed: coverage. Still running: e2e. Passed: verify." Passed jobs
+ *  collapse to a count past four, since they are not the point. */
+function JobLine({ jobs }: { jobs: CiJobView[] }) {
+  const parts = JOB_GROUPS.flatMap(([outcome, word]) => {
+    const group = jobs.filter((j) => ciOutcome(j.status, j.conclusion) === outcome);
+    if (group.length === 0) return [];
+    if (outcome === 'passed' && group.length > 4) {
+      return [<span key={outcome}>{`Passed: ${group.length} jobs. `}</span>];
+    }
+    return [
+      <span key={outcome}>
+        {`${word}: `}
+        {group.map((j, i) => (
+          <React.Fragment key={`${outcome}-${i}`}>
+            {i > 0 ? ', ' : ''}
+            <MaybeLink href={j.url}>{j.name}</MaybeLink>
+          </React.Fragment>
+        ))}
+        {'. '}
+      </span>,
+    ];
+  });
+  if (parts.length === 0) return null;
+  return <Text style={styles.evidence}>{parts}</Text>;
+}
+
+const CANCEL_WORDS: Record<string, string> = {
+  cancelled: 'was cancelled',
+  action_required: 'is waiting for approval',
+  stale: 'went stale',
+};
+
+function CiBody({ ci }: { ci: CiView }) {
+  const failed = ci.runs.filter((r) => ciOutcome(r.status, r.conclusion) === 'failed');
+  const notes = ci.runs.filter((r) => {
+    const o = ciOutcome(r.status, r.conclusion);
+    return o === 'cancelled' || o === 'running';
+  });
   return (
     <>
-      <Hr style={styles.sectionDivider} />
-      <Section style={styles.section}>
-        <Text style={styles.sectionTitle}>
-          CI Health
-          {ci?.branch ? ` · ${ci.branch}` : ''}
-        </Text>
-        <Text style={styles.rowMeta}>
-          <span style={styles.badge(row.status)}>{STATUS_LABEL[row.status]}</span>
-          {row.summary}
-        </Text>
-        {ci && ci.runs.length > 0
-          ? ci.runs.map((run) => <CiRun key={run.workflowName} run={run} />)
-          : null}
-      </Section>
+      {failed.map((run, i) => (
+        <React.Fragment key={`ci-fail-${i}`}>
+          <Text style={i === 0 ? styles.what : styles.whatNext}>
+            <MaybeLink href={run.url}>{runName(run)}</MaybeLink> failed.
+          </Text>
+          <JobLine jobs={run.jobs} />
+          {run.commitSha || run.title ? (
+            <Text style={styles.evidence}>
+              {run.commitSha ? <span style={styles.sha}>{run.commitSha}</span> : null}
+              {run.commitSha && run.title ? ' ' : ''}
+              {run.title ?? ''}
+            </Text>
+          ) : null}
+        </React.Fragment>
+      ))}
+      {notes.map((run, i) => {
+        const o = ciOutcome(run.status, run.conclusion);
+        const verb =
+          o === 'running'
+            ? 'is still running'
+            : (CANCEL_WORDS[run.conclusion ?? ''] ?? 'was cancelled');
+        const lead = failed.length === 0 && i === 0;
+        return (
+          <Text key={`ci-note-${i}`} style={lead ? styles.what : styles.note}>
+            <MaybeLink href={run.url}>{runName(run)}</MaybeLink> {verb}.
+          </Text>
+        );
+      })}
     </>
   );
 }
 
-function CheckRow({ row }: { row: HealthCheckSummaryRow }) {
-  const detail = summarizeDetail(row.detail);
+// ── Layout pieces ──────────────────────────────────────────────────────
+
+function Dot({ status }: { status: HealthCheckStatus }) {
   return (
-    <Section style={styles.rowWrap}>
-      <Text style={styles.rowHead}>
-        <span style={styles.badge(row.status)}>{STATUS_LABEL[row.status]}</span>
-        {row.name}
-      </Text>
-      <Text style={styles.rowMeta}>{row.summary}</Text>
-      {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
-    </Section>
+    <span aria-hidden="true" style={{ ...styles.dot, color: STATUS[status].dot }}>
+      ●
+    </span>
   );
 }
+
+function Tile({ row }: { row: HealthCheckSummaryRow }) {
+  const copy = copyFor(row.name);
+  const ci = row.name === 'ci_health' ? extractCiData(row.detail) : null;
+  const label = ci && ci.branch ? `${copy.label} on ${ci.branch}` : copy.label;
+  const s = STATUS[row.status];
+  const p = ci && ci.runs.length > 0 ? null : describeProblem(row);
+  return (
+    <table
+      role="presentation"
+      width="100%"
+      cellPadding={0}
+      cellSpacing={0}
+      style={styles.tileTable}
+    >
+      <tbody>
+        <tr>
+          <td style={styles.tile}>
+            <table role="presentation" width="100%" cellPadding={0} cellSpacing={0}>
+              <tbody>
+                <tr>
+                  <td style={styles.tileLabel}>
+                    <Dot status={row.status} />
+                    {label}
+                  </td>
+                  <td align="right" style={{ ...styles.tileStatus, color: s.color }}>
+                    {s.word}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            {p ? (
+              <>
+                <Text style={styles.what}>{p.what}</Text>
+                {p.evidence ? <Text style={styles.evidence}>{p.evidence}</Text> : null}
+                {p.fix ? <Text style={styles.fix}>{p.fix}</Text> : null}
+              </>
+            ) : (
+              <>
+                {ci ? <CiBody ci={ci} /> : null}
+                <Text style={styles.fix}>
+                  {row.status === 'fail'
+                    ? copy.fix
+                    : "Re-run any workflow that shouldn't have stopped."}
+                </Text>
+              </>
+            )}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function sortRows(rows: ReadonlyArray<HealthCheckSummaryRow>): HealthCheckSummaryRow[] {
+  const rank = (name: string) => {
+    const i = PRIORITY.indexOf(name);
+    return i < 0 ? PRIORITY.length : i;
+  };
+  return [...rows].sort(
+    (a, b) => SEVERITY[a.status] - SEVERITY[b.status] || rank(a.name) - rank(b.name),
+  );
+}
+
+function verdictFor(
+  rows: ReadonlyArray<HealthCheckSummaryRow>,
+  fallback: HealthCheckStatus,
+): string {
+  if (rows.length === 0) {
+    return fallback === 'ok' ? 'Everything is healthy.' : 'No checks reported this run.';
+  }
+  const failing = rows.filter((r) => r.status === 'fail');
+  const warning = rows.filter((r) => r.status === 'warn');
+  const unknown = rows.filter((r) => r.status === 'unknown');
+  if (failing.length > 0) {
+    const clauses = failing.map((r) => {
+      if (r.name === 'ci_health') {
+        const branch = extractCiData(r.detail)?.branch;
+        return branch ? `CI is failing on ${branch}` : 'CI is failing';
+      }
+      if (r.name === 'pgboss_queue' && Number(r.detail?.active_stuck) > 0) {
+        return 'jobs are stuck in the queue';
+      }
+      return copyFor(r.name).down;
+    });
+    const shown =
+      clauses.length <= 3
+        ? clauses
+        : [...clauses.slice(0, 2), `${clauses.length - 2} more checks are failing`];
+    return `${capitalise(joinAnd(shown))}.`;
+  }
+  if (warning.length > 0) {
+    const labels = warning.map((r) => inSentence(copyFor(r.name).label));
+    const lead = warning.length === 1 ? '1 check needs' : `${warning.length} checks need`;
+    return `Nothing is down, but ${lead} a look: ${joinAnd(labels)}.`;
+  }
+  if (unknown.length > 0) {
+    return `Nothing is failing, but ${plural(unknown.length, 'check', 'checks')} couldn't run.`;
+  }
+  return 'Everything is healthy.';
+}
+
+const COUNT_WORDS: ReadonlyArray<[HealthCheckStatus, string, string]> = [
+  ['fail', 'failing', 'failing'],
+  ['warn', 'needs a look', 'need a look'],
+  ['unknown', 'not checked', 'not checked'],
+  ['ok', 'fine', 'fine'],
+];
+
+/** Counts that always add up to the number of checks. */
+function countParts(rows: ReadonlyArray<HealthCheckSummaryRow>) {
+  return COUNT_WORDS.map(([status, one, many]) => {
+    const n = rows.filter((r) => r.status === status).length;
+    return { status, n, text: `${n} ${n === 1 ? one : many}` };
+  }).filter((p) => p.n > 0);
+}
+
+// ── Email ──────────────────────────────────────────────────────────────
 
 export function HealthSummary({
   status,
@@ -473,146 +665,99 @@ export function HealthSummary({
   appUrl,
   preamble,
 }: HealthSummaryProps) {
-  // CI health renders as its own section with a per-job breakdown, so
-  // pull it out of the generic status buckets (it carries a large nested
-  // detail payload the compact CheckRow can't show). It still counts
-  // toward the hero's overall severity via `checks`.
-  const ciCheck = checks.find((c) => c.name === 'ci_health');
-  const generic = checks.filter((c) => c.name !== 'ci_health');
-  const failing = generic.filter((c) => c.status === 'fail');
-  const warning = generic.filter((c) => c.status === 'warn');
-  const unknown = generic.filter((c) => c.status === 'unknown');
-  const passing = generic.filter((c) => c.status === 'ok');
+  const rows = sortRows(checks);
+  const problems = rows.filter((r) => r.status === 'fail' || r.status === 'warn');
+  const unknown = rows.filter((r) => r.status === 'unknown');
+  const fine = rows.filter((r) => r.status === 'ok');
 
-  // Hero counts span every check (CI included) so the headline matches the
-  // rolled-up `status`, even when CI is the only thing failing.
-  const allFailing = checks.filter((c) => c.status === 'fail').length;
-  const allWarning = checks.filter((c) => c.status === 'warn').length;
-  const allUnknown = checks.filter((c) => c.status === 'unknown').length;
-  const allPassing = checks.filter((c) => c.status === 'ok').length;
+  // Workflows that passed inside a failing CI check still belong in the
+  // "also fine" line, so a reader sees what did pass.
+  const ciRow = rows.find((r) => r.name === 'ci_health' && r.status !== 'ok');
+  const ciPassed = ciRow
+    ? (extractCiData(ciRow.detail)?.runs ?? [])
+        .filter((r) => ciOutcome(r.status, r.conclusion) === 'passed')
+        .map((r) => r.workflowName)
+    : [];
+  const fineItems = fine.map((r) => inSentence(copyFor(r.name).label));
+  if (ciPassed.length > 0) {
+    fineItems.push(`the ${joinAnd(ciPassed)} workflow${ciPassed.length === 1 ? '' : 's'}`);
+  }
 
+  const verdict = verdictFor(rows, status);
+  const counts = countParts(rows);
   const previewText =
-    status === 'fail'
-      ? `${allFailing} failing check${allFailing === 1 ? '' : 's'}`
-      : status === 'warn'
-        ? `${allWarning} warning${allWarning === 1 ? '' : 's'}`
-        : status === 'unknown'
-          ? 'Health check could not query Axiom'
-          : 'All checks passing';
-
-  const eyebrow =
-    status === 'fail'
-      ? 'Action needed'
-      : status === 'warn'
-        ? 'Heads up'
-        : status === 'unknown'
-          ? 'Partial signal'
-          : 'All good';
-
-  const headline =
-    status === 'fail'
-      ? `${allFailing} failing · ${allWarning} warning`
-      : status === 'warn'
-        ? `${allWarning} warning${allWarning === 1 ? '' : 's'}`
-        : status === 'unknown'
-          ? 'Some checks could not be evaluated'
-          : 'Everything looks healthy';
+    counts.length > 0 ? `${verdict} ${counts.map((c) => c.text).join(', ')}.` : verdict;
 
   return (
     <Html>
       <Head>
-        <meta name="color-scheme" content="dark" />
-        <meta name="supported-color-schemes" content="dark" />
+        <meta name="color-scheme" content="light only" />
+        <meta name="supported-color-schemes" content="light only" />
       </Head>
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Section style={styles.header}>
-            <Text style={styles.wordmark}>Showbook · Health</Text>
-            <Text style={styles.dateLine}>{formatRunAt(runAt)}</Text>
-            <Hr style={styles.headerRule} />
-          </Section>
-
           <Section style={styles.hero}>
-            <Text style={styles.heroEyebrow}>{eyebrow}</Text>
-            <Heading style={styles.heroHeadline}>{headline}</Heading>
-            {preamble ? (
-              splitPreamble(preamble).map((para, i) => (
-                <Text
-                  key={`preamble-${i}`}
-                  style={i === 0 ? styles.preamble : styles.preambleBreak}
-                >
-                  {para}
-                </Text>
-              ))
-            ) : (
-              <Text style={styles.greet}>
-                {allPassing}/{checks.length} checks passing
-                {allUnknown > 0
-                  ? ` · ${allUnknown} unknown (Axiom/GitHub token unset?)`
-                  : ''}
+            <Text style={styles.masthead}>
+              <span style={styles.wordmark}>Showbook health check</span>
+              <br />
+              {formatRunAt(runAt)}
+            </Text>
+            <Heading as="h1" style={styles.verdict}>
+              {verdict}
+            </Heading>
+            {counts.length > 0 ? (
+              <Text style={styles.counts}>
+                {counts.map((c) => (
+                  <span key={c.status} style={styles.countItem}>
+                    <Dot status={c.status} />
+                    {c.text}
+                  </span>
+                ))}
               </Text>
-            )}
+            ) : null}
+            {preamble
+              ? splitPreamble(preamble).map((para, i) => (
+                  <Text key={`preamble-${i}`} style={styles.preamble}>
+                    {para}
+                  </Text>
+                ))
+              : null}
           </Section>
 
-          {ciCheck ? <CiSection row={ciCheck} /> : null}
-
-          {failing.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Failing</Text>
-                {failing.map((c) => (
-                  <CheckRow key={c.name} row={c} />
-                ))}
-              </Section>
-            </>
+          {problems.length > 0 ? (
+            <Section style={styles.problems}>
+              {problems.map((row) => (
+                <Tile key={row.name} row={row} />
+              ))}
+            </Section>
           ) : null}
 
-          {warning.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Warning</Text>
-                {warning.map((c) => (
-                  <CheckRow key={c.name} row={c} />
-                ))}
-              </Section>
-            </>
-          ) : null}
-
-          {unknown.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Unknown</Text>
-                {unknown.map((c) => (
-                  <CheckRow key={c.name} row={c} />
-                ))}
-              </Section>
-            </>
-          ) : null}
-
-          {passing.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Passing</Text>
-                {passing.map((c) => (
-                  <CheckRow key={c.name} row={c} />
-                ))}
-              </Section>
-            </>
+          {unknown.length > 0 || fineItems.length > 0 ? (
+            <Section style={styles.quietWrap}>
+              {unknown.map((row) => (
+                <Text key={row.name} style={styles.quiet}>
+                  <Dot status="unknown" />
+                  <span style={styles.quietLabel}>{copyFor(row.name).label}</span>
+                  {` wasn't checked: ${unknownReason(row)}.`}
+                </Text>
+              ))}
+              {fineItems.length > 0 ? (
+                <Text style={styles.quiet}>
+                  <Dot status="ok" />
+                  <span style={styles.quietLabel}>Also fine:</span>
+                  {` ${joinAnd(fineItems)}.`}
+                </Text>
+              ) : null}
+            </Section>
           ) : null}
 
           <Section style={styles.footer}>
-            <Text style={{ margin: 0, color: C.faint }}>
-              Run at {formatRunAt(runAt)}.
-            </Text>
-            <Text style={{ margin: '8px 0 0', color: C.faint }}>
-              <Link href={`${appUrl}/admin`} style={styles.footerLink}>
-                Open admin
-              </Link>
+            <Button href={`${appUrl}/admin`} style={styles.cta}>
+              Open admin
+            </Button>
+            <Text style={styles.footnote}>
+              You get this because your address is in ADMIN_EMAILS.
             </Text>
           </Section>
         </Container>
@@ -620,3 +765,160 @@ export function HealthSummary({
     </Html>
   );
 }
+
+const styles = {
+  body: {
+    backgroundColor: C.surface,
+    fontFamily: FONT_STACK,
+    color: C.ink,
+    margin: 0,
+    padding: '32px 12px',
+  },
+  container: {
+    backgroundColor: C.bg,
+    maxWidth: '600px',
+    margin: '0 auto',
+    borderRadius: R.lg,
+  },
+  hero: {
+    padding: '32px 28px 8px',
+  },
+  masthead: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: 0,
+  },
+  wordmark: {
+    color: C.ink,
+    fontWeight: 600,
+  },
+  verdict: {
+    fontSize: '28px',
+    lineHeight: '34px',
+    fontWeight: 700,
+    letterSpacing: '-0.01em',
+    color: C.ink,
+    margin: '24px 0 0',
+  },
+  counts: {
+    fontSize: '14px',
+    lineHeight: '22px',
+    color: C.muted,
+    margin: '12px 0 0',
+  },
+  // Each count stays on one line and wraps as a unit on narrow screens.
+  countItem: {
+    display: 'inline-block',
+    whiteSpace: 'nowrap' as const,
+    marginRight: '16px',
+  },
+  preamble: {
+    fontSize: '16px',
+    lineHeight: '24px',
+    color: C.ink,
+    margin: '16px 0 0',
+  },
+  dot: {
+    fontSize: '11px',
+    lineHeight: '1',
+    marginRight: '6px',
+    verticalAlign: '1px',
+  },
+  problems: {
+    padding: '16px 28px 0',
+  },
+  tileTable: {
+    borderCollapse: 'separate' as const,
+    marginBottom: '12px',
+  },
+  tile: {
+    backgroundColor: C.surface,
+    borderRadius: R.md,
+    padding: '16px 20px 18px',
+  },
+  tileLabel: {
+    fontSize: '16px',
+    lineHeight: '22px',
+    fontWeight: 600,
+    color: C.ink,
+  },
+  tileStatus: {
+    fontSize: '14px',
+    lineHeight: '22px',
+    fontWeight: 600,
+    whiteSpace: 'nowrap' as const,
+    paddingLeft: '12px',
+  },
+  what: {
+    fontSize: '16px',
+    lineHeight: '22px',
+    color: C.ink,
+    margin: '8px 0 0',
+  },
+  whatNext: {
+    fontSize: '16px',
+    lineHeight: '22px',
+    color: C.ink,
+    margin: '14px 0 0',
+  },
+  evidence: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '4px 0 0',
+    overflowWrap: 'anywhere' as const,
+    wordBreak: 'break-word' as const,
+  },
+  note: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '12px 0 0',
+  },
+  fix: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.ink,
+    margin: '10px 0 0',
+  },
+  sha: {
+    fontFamily: MONO_STACK,
+    fontSize: '13px',
+  },
+  link: {
+    color: C.ink,
+    textDecoration: 'underline',
+  },
+  quietWrap: {
+    padding: '8px 28px 0',
+  },
+  quiet: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '0 0 10px',
+  },
+  quietLabel: {
+    color: C.ink,
+    fontWeight: 600,
+  },
+  footer: {
+    padding: '16px 28px 32px',
+  },
+  cta: {
+    padding: '12px 22px',
+    fontSize: '14px',
+    fontWeight: 600,
+    color: C.accentText,
+    backgroundColor: C.accent,
+    borderRadius: R.pill,
+    textDecoration: 'none',
+  },
+  footnote: {
+    fontSize: '12px',
+    lineHeight: '18px',
+    color: C.muted,
+    margin: '16px 0 0',
+  },
+} as const;
