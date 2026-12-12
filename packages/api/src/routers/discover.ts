@@ -133,6 +133,29 @@ function stillUpcoming(): SQL {
 // Discover Router
 // ---------------------------------------------------------------------------
 
+/**
+ * The user's show linked to an announcement, if any (the row `watchlist`
+ * would otherwise create). Takes the db or an open transaction.
+ */
+async function findLinkedShow(
+  q: Pick<typeof db, 'select'>,
+  userId: string,
+  announcementId: string,
+): Promise<typeof shows.$inferSelect | null> {
+  const [row] = await q
+    .select({ show: shows })
+    .from(showAnnouncementLinks)
+    .innerJoin(shows, eq(showAnnouncementLinks.showId, shows.id))
+    .where(
+      and(
+        eq(showAnnouncementLinks.announcementId, announcementId),
+        eq(shows.userId, userId),
+      ),
+    )
+    .limit(1);
+  return row?.show ?? null;
+}
+
 export const discoverRouter = router({
   /**
    * Feed of announcements at venues the user follows.
@@ -765,6 +788,13 @@ export const discoverRouter = router({
    * Add an announcement to the user's watchlist by creating a show
    * with state='watching' and linking it to the announcement.
    *
+   * Idempotent per user and announcement: if the user already has a show
+   * linked to it, that show is returned and nothing is inserted. A double
+   * tap on a slow network, or an offline outbox that queued two watches,
+   * would otherwise create two watching shows (`show_announcement_links`
+   * is keyed on show and announcement, so nothing else dedupes per user).
+   * Mirrors `unwatchlist`, which removes whichever linked show it finds.
+   *
    * For a multi-night non-festival run (runEndDate > runStartDate), the show
    * is created with date=NULL — the user picks a specific performance later
    * from the Shows list. Festivals are a single experience, so they keep
@@ -802,6 +832,10 @@ export const discoverRouter = router({
         });
       }
 
+      // Fast path for a repeat: no performer lookup, no transaction.
+      const existing = await findLinkedShow(db, userId, input.announcementId);
+      if (existing) return existing;
+
       const isRun =
         announcement.runStartDate !== null &&
         announcement.runEndDate !== null &&
@@ -833,6 +867,14 @@ export const discoverRouter = router({
       // Atomic: show + headliner row + announcement link all-or-nothing.
       // Without this, a failure mid-flight leaves a show with no performer.
       const show = await db.transaction(async (tx) => {
+        // Serialise concurrent watches of the same announcement by the same
+        // user, then look again: two requests that both passed the fast path
+        // must not both insert.
+        const lockKey = `discover.watchlist:${userId}:${input.announcementId}`;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
+        const linked = await findLinkedShow(tx, userId, input.announcementId);
+        if (linked) return linked;
+
         const [created] = await tx
           .insert(shows)
           .values({

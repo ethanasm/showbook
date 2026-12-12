@@ -112,6 +112,25 @@ for (const size of WIDTHS) {
       await expect(page.getByText('Mark as ticketed')).toHaveCount(0);
     });
 
+    test('venue detail: a second inline tap unwatches instead of watching again', async ({
+      page,
+    }) => {
+      const calls: string[] = [];
+      page.on('request', (r) => {
+        const m = /discover\.(un)?watchlist/.exec(r.url());
+        if (m) calls.push(m[0]);
+      });
+      await open(page, `/venues/${VENUE_ID}`);
+      const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
+      await expect(watch).toHaveAccessibleName('Watch Pllush', { timeout: 20_000 });
+      await watch.click();
+      // The optimistic watched set flips the button before the server answers.
+      await expect(watch).toHaveAccessibleName('Stop watching Pllush');
+      await watch.click();
+      await expect(watch).toHaveAccessibleName('Watch Pllush');
+      await expect.poll(() => calls).toEqual(['discover.watchlist', 'discover.unwatchlist']);
+    });
+
     test('venue detail: a show row More opens the show sheet', async ({ page }) => {
       await open(page, `/venues/${VENUE_ID}`);
       const more = page.getByLabel('More actions for Japanese Breakfast').first();
