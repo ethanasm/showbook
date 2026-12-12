@@ -5,9 +5,8 @@ export const metadata: Metadata = {
   description: "The agreement between you and Showbook.",
 };
 
-// DRAFT: review with counsel before public launch. Copy below covers
-// the obligations the integrated third-party APIs impose (Ticketmaster,
-// setlist.fm, Spotify, Google) plus the standard service / liability /
+// Copy below covers the obligations the integrated third-party APIs
+// impose (Ticketmaster, setlist.fm, Spotify, Google, Esri) plus the standard service / liability /
 // governing-law clauses. Specifics that vary by deployment are
 // env-driven.
 const CONTACT_EMAIL = process.env.LEGAL_CONTACT_EMAIL ?? "hello@showbook.app";
@@ -17,7 +16,7 @@ const GOVERNING_LAW =
 export default function TermsPage() {
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-05-18</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-11</p>
       <h1>Terms of service</h1>
       <p>
         By using Showbook you agree to these terms. They&apos;re short.
@@ -50,13 +49,43 @@ export default function TermsPage() {
         </li>
       </ul>
 
+      <h2>Connected AI assistants</h2>
+      <ul>
+        <li>
+          You can connect Claude or another MCP-compatible assistant to
+          your account. Once you approve it, it acts on your behalf
+          with the access shown on the approval screen: reading your
+          Showbook data, adding shows, and following or unfollowing
+          artists and venues.
+        </li>
+        <li>
+          Changes an assistant makes are treated as changes you made.
+          Check what it adds; AI assistants can get details wrong.
+        </li>
+        <li>
+          The assistant itself is a separate service governed by its
+          provider&apos;s terms. Disconnect it any time from
+          Preferences → Connected apps.
+        </li>
+      </ul>
+
+      <h2>AI-assisted features</h2>
+      <p>
+        Some features use AI to read emails, tickets, photos, and what
+        you type, and to fill in show details or write short messages.
+        The results can be wrong. Check imported and extracted details
+        before relying on them, for example before heading to a venue.
+      </p>
+
       <h2>Acceptable use</h2>
       <p>
         Don&apos;t use Showbook to scrape, resell, or repackage data
         from the integrated third-party APIs (Ticketmaster, setlist.fm,
-        Spotify, Google). Don&apos;t upload illegal content, infringing
-        material, or anything you wouldn&apos;t want a moderator to
-        review.
+        Spotify, Google), whether directly or through a connected
+        assistant, and don&apos;t use automated clients to get around
+        rate limits or reach anyone else&apos;s data. Don&apos;t upload
+        illegal content, infringing material, or anything you
+        wouldn&apos;t want a moderator to review.
       </p>
 
       <h2>Third-party attribution</h2>
@@ -85,8 +114,15 @@ export default function TermsPage() {
           to agree to Spotify&apos;s own terms in the OAuth flow.
         </li>
         <li>
-          Map tiles are served by <strong>Google Maps</strong> and
-          subject to Google&apos;s terms of service.
+          Maps on the web use basemap tiles from <strong>Esri</strong>;
+          in the mobile app, maps come from <strong>Apple Maps</strong>{" "}
+          on iOS and <strong>Google Maps</strong> on Android. Each is
+          subject to its provider&apos;s terms.
+        </li>
+        <li>
+          Venue details and photos come in part from{" "}
+          <strong>Google Places</strong>, subject to Google&apos;s terms
+          of service.
         </li>
       </ul>
 
