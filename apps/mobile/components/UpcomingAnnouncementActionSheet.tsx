@@ -1,27 +1,43 @@
 /**
- * Action sheet shown when an upcoming-announcement row is tapped on the
- * venue detail and Discover screens. Replaces the previous stacked
- * "WATCH" / "GOT TICKET" icon buttons on each row — those affordances
- * read as ambiguous on a list, and the icons-with-tiny-caps treatment
- * doubled the row height. Tap-to-open keeps the row dense and gives
- * the actions room to wear longer, plain-language labels.
+ * Action sheet for an upcoming-announcement row, on Discover and the venue
+ * detail screen. On Discover it opens from the row's More button, a
+ * long-press, or a tap on the row; Watch is the only action that also sits
+ * inline on the row.
  *
- * The sheet is intentionally callback-driven: parents already own the
- * watch toggle (`useToggleWatch`) and the navigate-to-add-form path
- * (Discover may need to detour through `PickPerformanceDateSheet` for
- * multi-night runs first), so this component only renders the menu
- * and dismisses itself after firing each action.
+ * Datebook: an optional header (date tile, title, "Concert at <venue>",
+ * date line, Close), then 56pt action rows with a 40pt icon disc. The sheet
+ * fits its content (`Sheet` `fit`): on iPad the centred form sheet has no
+ * blank band under the last row, and past 90% / 80% of the window (large
+ * text on a short phone) the body scrolls.
+ *
+ * The sheet is callback-driven: parents own the watch toggle
+ * (`useToggleWatch`) and the navigate-to-add-form path (Discover may detour
+ * through `PickPerformanceDateSheet` for multi-night runs first), so this
+ * component only renders the menu and dismisses itself after each action.
  */
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BookmarkCheck, BookmarkPlus, Ticket } from 'lucide-react-native';
+import { BookmarkCheck, BookmarkPlus, Ticket, X } from 'lucide-react-native';
 
 import { Sheet } from './Sheet';
 import { TicketmasterMark } from './BrandIcons';
-import { useTheme } from '@/lib/theme';
+import { DateTile } from './design-system/DateTile';
+import { useTheme, type Kind } from '@/lib/theme';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useFeedback } from '@/lib/feedback';
 import { hapticSelection } from '@/lib/haptics';
+
+export interface UpcomingAnnouncementSheetHeader {
+  title: string;
+  /** "Concert at The Echo, Los Angeles". */
+  subtitle: string;
+  /** "Fri, Dec 11, on sale since Nov 30". */
+  detail: string;
+  kind: Kind;
+  /** ISO calendar date for the tile. */
+  date: string;
+}
 
 export interface UpcomingAnnouncementActionSheetProps {
   open: boolean;
@@ -39,7 +55,14 @@ export interface UpcomingAnnouncementActionSheetProps {
   onToggleWatch: () => void;
   /** Open the Add Show form pre-filled with this announcement. */
   onMarkTicketed: () => void;
+  /** Names the show at the top of the sheet. Omitted, the sheet is the bare menu. */
+  header?: UpcomingAnnouncementSheetHeader;
 }
+
+const ROW_HEIGHT = 56;
+const ROW_GAP = 2;
+const BODY_PADDING_TOP = 4;
+const HEADER_HEIGHT = 74;
 
 export function UpcomingAnnouncementActionSheet({
   open,
@@ -49,6 +72,7 @@ export function UpcomingAnnouncementActionSheet({
   ticketUrl,
   onToggleWatch,
   onMarkTicketed,
+  header,
 }: UpcomingAnnouncementActionSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -75,49 +99,93 @@ export function UpcomingAnnouncementActionSheet({
     });
   };
 
+  // First-frame estimate only; the sheet measures the body after that.
+  const rowCount = (canWatch ? 1 : 0) + 1 + (ticketUrl ? 1 : 0);
+  const estimatedBodyHeight =
+    BODY_PADDING_TOP +
+    (header ? HEADER_HEIGHT : 0) +
+    rowCount * ROW_HEIGHT +
+    (rowCount - 1) * ROW_GAP;
+
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['32%']}>
-      <View style={styles.body}>
-        {canWatch ? (
-          <ActionRow
-            icon={
-              isWatching ? (
-                <BookmarkCheck size={20} color={colors.ink} strokeWidth={2} />
-              ) : (
-                <BookmarkPlus size={20} color={colors.ink} strokeWidth={2} />
-              )
-            }
-            label={isWatching ? 'Remove from watchlist' : 'Save to watchlist'}
-            onPress={handleToggleWatch}
-            testID="announcement-action-watch"
-          />
-        ) : null}
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedBodyHeight}
+      bodyStyle={styles.body}
+      bodyTestID="announcement-action-sheet-body"
+    >
+      {header ? (
+        <View style={styles.header}>
+          <DateTile date={header.date} kind={header.kind} size="sm" />
+          <View style={styles.headerText}>
+            <Text style={[styles.headerTitle, { color: colors.ink }]} numberOfLines={1}>
+              {header.title}
+            </Text>
+            <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
+              {header.subtitle}
+            </Text>
+            <Text style={[styles.headerDetail, { color: colors.muted }]} numberOfLines={1}>
+              {header.detail}
+            </Text>
+          </View>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            testID="announcement-action-close"
+            style={({ pressed }) => [
+              styles.close,
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            ]}
+          >
+            <X size={20} color={colors.ink} strokeWidth={2} />
+          </Pressable>
+        </View>
+      ) : null}
+      {canWatch ? (
         <ActionRow
-          icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
-          label="Mark as ticketed"
-          onPress={handleMarkTicketed}
-          testID="announcement-action-ticketed"
+          icon={
+            isWatching ? (
+              <BookmarkCheck size={20} color={colors.accentText} strokeWidth={2} />
+            ) : (
+              <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
+            )
+          }
+          iconBackground={isWatching ? colors.accent : colors.ink}
+          label={isWatching ? 'Remove from watchlist' : 'Save to watchlist'}
+          onPress={handleToggleWatch}
+          testID="announcement-action-watch"
         />
-        {ticketUrl ? (
-          <ActionRow
-            icon={<TicketmasterMark size={20} />}
-            label="Buy tickets on Ticketmaster"
-            onPress={handleOpenTickets}
-            testID="announcement-action-buy-tickets"
-          />
-        ) : null}
-      </View>
+      ) : null}
+      <ActionRow
+        icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
+        label="Mark as ticketed"
+        onPress={handleMarkTicketed}
+        testID="announcement-action-ticketed"
+      />
+      {ticketUrl ? (
+        <ActionRow
+          icon={<TicketmasterMark size={20} />}
+          label="Buy tickets on Ticketmaster"
+          onPress={handleOpenTickets}
+          testID="announcement-action-buy-tickets"
+        />
+      ) : null}
     </Sheet>
   );
 }
 
 function ActionRow({
   icon,
+  iconBackground,
   label,
   onPress,
   testID,
 }: {
   icon: React.ReactNode;
+  iconBackground?: string;
   label: string;
   onPress: () => void;
   testID?: string;
@@ -129,15 +197,18 @@ function ActionRow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        { borderBottomColor: colors.rule },
-        pressed && { backgroundColor: colors.surface },
+        pressed && { backgroundColor: colors.surfaceHover },
       ]}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={testID}
     >
-      <View style={styles.iconSlot}>{icon}</View>
-      <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+      <View style={[styles.iconDisc, { backgroundColor: iconBackground ?? colors.surfaceRaised }]}>
+        {icon}
+      </View>
+      <Text style={[styles.label, { color: colors.ink }]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -145,23 +216,62 @@ function ActionRow({
 const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingTop: BODY_PADDING_TOP,
+    gap: ROW_GAP,
+  },
+  header: {
+    height: HEADER_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingBottom: 12,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+  },
+  headerSub: {
+    ...TYPE_RAMP.bodySmall,
+  },
+  headerDetail: {
+    fontFamily: TYPE_RAMP.bodySmall.fontFamily,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   row: {
+    minHeight: ROW_HEIGHT,
+    height: ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 4,
+    borderRadius: RADII.sm,
   },
-  iconSlot: {
-    width: 22,
+  iconDisc: {
+    width: 40,
+    height: 40,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   label: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 15,
+    flex: 1,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
 });

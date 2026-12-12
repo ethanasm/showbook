@@ -81,55 +81,61 @@ export function UnfollowChipSheet({
     onRename?.();
   };
 
-  // Size the sheet to its row count: one row (~26%), two rows (~32%).
+  // The sheet fits its rows (`fit`); this is only the first-frame estimate
+  // (8 top padding, a 27pt name line, 52pt rows).
   const rowCount = (canRename ? 1 : 0) + (showUnfollow ? 1 : 0);
-  const snap = rowCount >= 2 ? '32%' : '26%';
+  const estimatedBodyHeight = 8 + (name ? 27 : 0) + rowCount * 52;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={[snap]}>
-      <View style={styles.body}>
-        {name ? (
-          <Text style={[styles.title, { color: colors.muted }]} numberOfLines={1}>
-            {name}
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedBodyHeight}
+      bodyStyle={styles.body}
+      bodyTestID="discover-chip-sheet-body"
+    >
+      {name ? (
+        <Text style={[styles.title, { color: colors.muted }]} numberOfLines={1}>
+          {name}
+        </Text>
+      ) : null}
+      {canRename ? (
+        <Pressable
+          onPress={handleRename}
+          style={({ pressed }) => [
+            styles.row,
+            { borderBottomColor: colors.rule },
+            pressed && { backgroundColor: colors.surface },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Rename venue"
+          testID="discover-chip-rename"
+        >
+          <View style={styles.iconSlot}>
+            <Pencil size={20} color={colors.ink} strokeWidth={2} />
+          </View>
+          <Text style={[styles.label, { color: colors.ink }]}>Rename venue</Text>
+        </Pressable>
+      ) : null}
+      {showUnfollow ? (
+        <Pressable
+          onPress={handleConfirm}
+          style={({ pressed }) => [
+            styles.row,
+            { borderBottomColor: colors.rule },
+            pressed && { backgroundColor: colors.surface },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={copy.action}
+          testID="discover-chip-unfollow"
+        >
+          <View style={styles.iconSlot}>{copy.icon(colors.danger)}</View>
+          <Text style={[styles.label, { color: colors.danger }]}>
+            {copy.action}
           </Text>
-        ) : null}
-        {canRename ? (
-          <Pressable
-            onPress={handleRename}
-            style={({ pressed }) => [
-              styles.row,
-              { borderBottomColor: colors.rule },
-              pressed && { backgroundColor: colors.surface },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Rename venue"
-            testID="discover-chip-rename"
-          >
-            <View style={styles.iconSlot}>
-              <Pencil size={20} color={colors.ink} strokeWidth={2} />
-            </View>
-            <Text style={[styles.label, { color: colors.ink }]}>Rename venue</Text>
-          </Pressable>
-        ) : null}
-        {showUnfollow ? (
-          <Pressable
-            onPress={handleConfirm}
-            style={({ pressed }) => [
-              styles.row,
-              { borderBottomColor: colors.rule },
-              pressed && { backgroundColor: colors.surface },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={copy.action}
-            testID="discover-chip-unfollow"
-          >
-            <View style={styles.iconSlot}>{copy.icon(colors.danger)}</View>
-            <Text style={[styles.label, { color: colors.danger }]}>
-              {copy.action}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+        </Pressable>
+      ) : null}
     </Sheet>
   );
 }
