@@ -122,6 +122,14 @@ export function kindInk(kind: Kind | string, mode: ThemeMode): string {
 export const SPACING = [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const;
 
 /**
+ * Vertical gap between stacked show / announcement cards in every list
+ * (Home, Shows, Discover, venue + artist detail). One value so the rhythm
+ * matches screen to screen. Compact mode drops it to 0 where the rows
+ * carry their own bottom rule.
+ */
+export const LIST_ROW_GAP = 10;
+
+/**
  * The one Datebook shadow, for floating surfaces only (sheets, toasts,
  * popovers): `0 8px 24px rgba(20,21,26,.14)`, paired by callers with a 1px
  * `rule` ring. The colour is the light-theme ink in both themes so the
