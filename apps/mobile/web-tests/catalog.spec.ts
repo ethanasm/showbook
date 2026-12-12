@@ -92,6 +92,11 @@ for (const size of WIDTHS) {
       await expectTarget(upcomingMore);
       await upcomingMore.click();
       await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      // Same header as the announcement's sheet on Discover.
+      await expect(page.getByTestId('announcement-action-title')).toHaveText('Pllush');
+      await expect(
+        page.getByTestId('sheet-panel').getByText('Concert at Bottom of the Hill, San Francisco'),
+      ).toBeVisible();
       await page.keyboard.press('Escape');
     });
 
@@ -101,6 +106,11 @@ for (const size of WIDTHS) {
       await expectTarget(more);
       await more.click();
       await expect(page.getByText('Edit show')).toBeVisible();
+      // Same header and ticket row as the show's sheet on the Shows tab.
+      await expect(page.getByTestId('show-action-sheet-title')).toHaveText('Japanese Breakfast');
+      await expect(
+        page.getByRole('button', { name: 'Get tickets on Ticketmaster', exact: true }),
+      ).toBeVisible();
     });
 
     test('artist detail: follow, setlist.fm and row sheets', async ({ page }) => {
@@ -112,6 +122,7 @@ for (const size of WIDTHS) {
       await expectTarget(upcomingMore);
       await upcomingMore.click();
       await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      await expect(page.getByTestId('announcement-action-title')).toHaveText('Pllush');
     });
 
     test('song detail: performer link and timeline rows', async ({ page }) => {

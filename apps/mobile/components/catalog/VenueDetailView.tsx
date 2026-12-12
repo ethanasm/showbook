@@ -113,6 +113,7 @@ function toShowCard(s: VenueShow, venueName: string, venueCity: string | null): 
     day: date.day,
     dow: date.dow,
     year: date.year,
+    date: s.date,
     seat: s.seat,
     price: s.pricePaid,
     ticketUrl: s.ticketUrl,
@@ -202,7 +203,7 @@ export function VenueDetailView({
   const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
     onToggleWatch,
     canWatch: (a) => !isNonWatchableKind(a.kind),
-    venueHint: () => detailQuery.data?.name,
+    venueOf: () => ({ name: detailQuery.data?.name, city: detailQuery.data?.city }),
   });
 
   const upcoming = React.useMemo(() => upcomingQuery.data ?? [], [upcomingQuery.data]);

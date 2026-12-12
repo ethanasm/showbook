@@ -34,11 +34,10 @@ import type { WatchToggle } from '@/lib/discover-watch';
 import {
   isRunItem,
   rowStatusLine,
-  sheetDateLine,
-  sheetSubtitle,
   type OnSaleStatus,
   type StatusTone,
 } from '@/lib/discover/day-sections';
+import { announcementSheetHeader } from '@/lib/sheet-headers';
 import { DateTile } from '../design-system/DateTile';
 import { MoreButton } from '../design-system/MoreButton';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
@@ -308,13 +307,13 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         canWatch={canWatch}
         isWatching={isWatching}
         ticketUrl={item.ticketUrl}
-        header={{
+        header={announcementSheetHeader({
+          ...item,
           title,
-          subtitle: sheetSubtitle(item.kind, item.venue.name, item.venue.city),
-          detail: sheetDateLine(item),
           kind,
-          date: item.showDate,
-        }}
+          venueName: item.venue.name,
+          city: item.venue.city,
+        })}
         onToggleWatch={() => {
           void onToggleWatch(item.id, isWatching);
         }}

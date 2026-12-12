@@ -100,6 +100,7 @@ function toShowCard(s: UserShow): ShowCardShow {
     day,
     dow,
     year,
+    date: s.date,
     seat: s.seat,
     price: s.pricePaid,
     ticketUrl: s.ticketUrl,
@@ -189,7 +190,7 @@ export function ArtistDetailView({
     // Watch needs a persisted announcement; live (ephemeral) rows have
     // no row to link a show to.
     canWatch: (a) => !a.ephemeral && !isNonWatchableKind(a.kind),
-    venueHint: (a) => a.venue.name,
+    venueOf: (a) => ({ name: a.venue.name, city: a.venue.city }),
   });
   const shows = showsQuery.data ?? [];
   const upcoming = upcomingQuery.data ?? [];

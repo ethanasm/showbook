@@ -54,6 +54,7 @@ import { PickPerformanceDateSheet } from '../../components/PickPerformanceDateSh
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useLayout } from '@/lib/responsive';
+import { announcementSheetHeader } from '@/lib/sheet-headers';
 import { initialDetent, visitsOrderLabel } from '@/lib/map-inspector';
 import {
   PIN_SELECTED_ACCENT_RING,
@@ -966,6 +967,20 @@ export default function MapScreen(): React.JSX.Element {
           announcementTarget ? watchedSet.has(announcementTarget.id) : false
         }
         ticketUrl={announcementTarget?.ticketUrl ?? null}
+        header={
+          announcementTarget
+            ? announcementSheetHeader({
+                title: announcementTarget.headlinerName ?? 'Untitled show',
+                kind: announcementTarget.kind,
+                venueName: announcementTarget.venue.name,
+                city: announcementTarget.venue.city,
+                showDate: toDateHint(announcementTarget.date),
+                runStartDate: announcementTarget.runStartDate,
+                runEndDate: announcementTarget.runEndDate,
+                performanceDates: announcementTarget.performanceDates,
+              })
+            : null
+        }
         onToggleWatch={() => {
           if (!announcementTarget) return;
           void onToggleWatch(

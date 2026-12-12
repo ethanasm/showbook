@@ -40,6 +40,12 @@ export interface ShowCardShow {
   day: string; // e.g. '15'
   dow: string; // e.g. 'FRI'
   year: string; // e.g. '2025'
+  /**
+   * The calendar date (YYYY-MM-DD) the tile parts come from, or null for a
+   * date to be announced. Read for the row's screen-reader label and the
+   * action sheet's header.
+   */
+  date?: string | null;
   seat?: string | null;
   price?: string | null;
   /**

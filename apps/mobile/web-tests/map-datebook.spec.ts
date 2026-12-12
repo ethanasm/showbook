@@ -346,6 +346,8 @@ test('a discoverable row opens the announcement actions', async ({ page }) => {
   // Tap the row's date column: the headliner text inside it links to the artist.
   await page.getByLabel(/Caroline Polachek — open actions/).click({ position: { x: 24, y: 20 } });
   await expect(page.getByText(/Buy tickets|Save to watchlist|Mark as ticketed/).first()).toBeVisible();
+  // Same header as the announcement's sheet on Discover.
+  await expect(page.getByTestId('announcement-action-title')).toHaveText('Caroline Polachek');
 });
 
 // ---------------------------------------------------------------------------

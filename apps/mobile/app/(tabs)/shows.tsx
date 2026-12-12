@@ -88,7 +88,6 @@ import {
   dayHeading,
   rowStatus,
   runDays,
-  shortDayLabel,
   showsByMonth,
   showsSummary,
   type TimelineSection,
@@ -99,6 +98,7 @@ import { hapticSelection } from '@/lib/haptics';
 import { useCachedQuery } from '@/lib/cache';
 import { useAuth } from '@/lib/auth';
 import { headlinerDisplayName } from '@/lib/show-display';
+import { showSheetHeader } from '@/lib/sheet-headers';
 import {
   atMaxCursor,
   atMinCursor,
@@ -200,6 +200,7 @@ function toShowCard(row: ShowRow): ShowCardShow {
       // (timeline view) and the cursor-year header (month view), so we
       // skip the per-row year to avoid redundant chrome.
       year: '',
+      date: row.date,
       seat: row.seat,
       price: row.pricePaid ? `$${row.pricePaid}` : null,
       ticketUrl: row.ticketUrl,
@@ -216,6 +217,7 @@ function toShowCard(row: ShowRow): ShowCardShow {
     day: '?',
     dow: '',
     year: '',
+    date: null,
     seat: row.seat,
     price: row.pricePaid ? `$${row.pricePaid}` : null,
     ticketUrl: row.ticketUrl,
@@ -443,7 +445,12 @@ function ShowsListPane({
       id: row.id,
       state: row.state,
       ticketUrl: row.ticketUrl,
-      header: sheetHeaderFor(row),
+      header: showSheetHeader({
+        title: headlinerOf(row),
+        venueName: row.venue.name,
+        date: row.date,
+        kind: row.kind,
+      }),
     });
   }, [setActionSheetFor]);
 
@@ -644,15 +651,6 @@ function ShowsListPane({
 // ---------------------------------------------------------------------------
 
 /** Header for the row's action sheet: date tile, title, "venue, Sun Feb 7". */
-function sheetHeaderFor(row: ShowRow): ShowActionSheetHeader {
-  return {
-    title: headlinerOf(row),
-    subtitle: row.date ? `${row.venue.name}, ${shortDayLabel(row.date)}` : row.venue.name,
-    date: row.date,
-    kind: row.kind,
-  };
-}
-
 /** "Ticketed in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
   const status = rowStatus(row.state, row.date);

@@ -19,6 +19,7 @@ import { useTheme } from '@/lib/theme';
 import { LIST_ROW_GAP, RADII } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
+import { showSheetHeader } from '@/lib/sheet-headers';
 import { ShowCard, type ShowCardShow } from '../ShowCard';
 import { ShowActionSheet } from '../ShowActionSheet';
 import { MarkTicketedSheet } from '../MarkTicketedSheet';
@@ -48,6 +49,12 @@ export function useShowSheets(
           showId={sheetFor.id}
           state={sheetFor.state}
           ticketUrl={sheetFor.ticketUrl}
+          header={showSheetHeader({
+            title: sheetFor.headliner,
+            venueName: sheetFor.venue,
+            date: sheetFor.date,
+            kind: sheetFor.kind,
+          })}
           onMarkTicketed={() => setMarkTicketedFor(sheetFor.id)}
           onDeleted={refetch}
         />
