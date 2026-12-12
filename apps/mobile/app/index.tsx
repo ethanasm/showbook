@@ -26,11 +26,14 @@
  */
 
 import React from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { trpc } from '@/lib/trpc';
+import { shouldRetryQuery } from '@/lib/trpc-retry';
+import { useTheme } from '@/lib/theme';
 import { isE2EMode } from '@/lib/auth-helpers';
 import OfflineScreen from './_offline';
 
@@ -53,10 +56,32 @@ export default function Index(): React.JSX.Element | null {
   return <Redirect href="/(tabs)" />;
 }
 
+// How long to wait on the server before falling back to the wizard. The
+// tRPC fetch has no timeout of its own, so a hung request would otherwise
+// leave a blank screen.
+const GATE_TIMEOUT_MS = 4000;
+
 function FirstRunGate({ online }: { online: boolean }): React.JSX.Element | null {
   const { markFirstRunComplete } = useAuth();
-  const prefsQuery = trpc.preferences.get.useQuery(undefined, { retry: false });
-  const completed = prefsQuery.data?.preferences.completedOnboardingAt != null;
+  const { tokens } = useTheme();
+  const [mountedAt] = React.useState(() => Date.now());
+  const prefsQuery = trpc.preferences.get.useQuery(undefined, {
+    refetchOnMount: 'always',
+    // One retry, and only for transient failures (the app-wide policy).
+    retry: (n, err) => n < 1 && shouldRetryQuery(n, err),
+  });
+  const [timedOut, setTimedOut] = React.useState(false);
+  // A done record is never undone, so cached data can answer yes. Only
+  // data fetched since mount can answer no (a persisted-cache restore
+  // landing after mount carries its old `dataUpdatedAt`).
+  const completed = prefsQuery.data?.preferences?.completedOnboardingAt != null;
+  const notDone =
+    prefsQuery.isSuccess && prefsQuery.dataUpdatedAt >= mountedAt && !completed;
+
+  React.useEffect(() => {
+    const t = setTimeout(() => setTimedOut(true), GATE_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   // Restoring the local flag flips `isFirstRun`, and Index redirects to
   // the tabs on the next render.
@@ -65,10 +90,22 @@ function FirstRunGate({ online }: { online: boolean }): React.JSX.Element | null
   }, [completed, markFirstRunComplete]);
 
   if (completed) return null;
-  // Not done on the server, or we can't ask (offline / request failed):
-  // show the wizard, as before.
-  if (prefsQuery.isSuccess || prefsQuery.isError || !online) {
+  // Not done on the server, or we can't ask (offline, request failed,
+  // too slow): show the wizard, as before.
+  if (notDone || prefsQuery.isError || !online || timedOut) {
     return <Redirect href="/(auth)/first-run/welcome" />;
   }
-  return null;
+  return (
+    <View
+      testID="first-run-gate"
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: tokens.colors.bg,
+      }}
+    >
+      <ActivityIndicator color={tokens.colors.muted} />
+    </View>
+  );
 }

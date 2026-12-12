@@ -964,7 +964,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   upcomingList: {
-    gap: 8,
+    gap: LIST_ROW_GAP,
   },
   upcomingRow: {
     flexDirection: 'row',
