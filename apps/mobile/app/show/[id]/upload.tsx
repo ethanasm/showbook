@@ -94,6 +94,18 @@ export default function UploadScreen(): React.JSX.Element {
   const [picking, setPicking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  // Leaving the screen any way other than Close (swipe back, Android back,
+  // a deep link replacing it) unmounts it without calling `cancel()`. Abort
+  // the batch here too, so the loop stops and an over-quota hit can't
+  // redirect a user who has already left.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   // The capacity gate: how many photo / video slots are left on THIS
   // show. The picker can return up to MAX_SELECTION files; we slot
@@ -275,6 +287,7 @@ export default function UploadScreen(): React.JSX.Element {
       }
     }
 
+    if (!mountedRef.current) return;
     setUploading(false);
     abortRef.current = null;
 
