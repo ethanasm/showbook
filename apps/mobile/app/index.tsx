@@ -6,8 +6,15 @@
  *                           with no signal doesn't strand the user on a
  *                           blank shell or a perpetually loading sign-in
  *   no user         → redirect to (auth)/signin
- *   user, first run → redirect to (auth)/first-run/welcome
+ *   user, first run → check the server-side onboarding record, then
+ *                     redirect to (auth)/first-run/welcome or (tabs)
  *   user, returning → redirect to (tabs)
+ *
+ * "First run" here only means the local SecureStore flag is unset, and
+ * every sign-out wipes that flag (including the session-expired banner's
+ * "Sign in" path). So before showing the wizard, `FirstRunGate` asks the
+ * server whether this account already finished it, and if so restores
+ * the local flag instead.
  *
  * The offline gate is skipped in E2E mode (EXPO_PUBLIC_E2E_MODE=1).
  * The self-hosted Maestro emulator routes through the runner's host
@@ -23,6 +30,7 @@ import { Redirect } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
+import { trpc } from '@/lib/trpc';
 import { isE2EMode } from '@/lib/auth-helpers';
 import OfflineScreen from './_offline';
 
@@ -41,6 +49,26 @@ export default function Index(): React.JSX.Element | null {
   }
   if (isLoading) return null;
   if (!user) return <Redirect href="/(auth)/signin" />;
-  if (isFirstRun) return <Redirect href="/(auth)/first-run/welcome" />;
+  if (isFirstRun) return <FirstRunGate online={online} />;
   return <Redirect href="/(tabs)" />;
+}
+
+function FirstRunGate({ online }: { online: boolean }): React.JSX.Element | null {
+  const { markFirstRunComplete } = useAuth();
+  const prefsQuery = trpc.preferences.get.useQuery(undefined, { retry: false });
+  const completed = prefsQuery.data?.preferences.completedOnboardingAt != null;
+
+  // Restoring the local flag flips `isFirstRun`, and Index redirects to
+  // the tabs on the next render.
+  React.useEffect(() => {
+    if (completed) void markFirstRunComplete();
+  }, [completed, markFirstRunComplete]);
+
+  if (completed) return null;
+  // Not done on the server, or we can't ask (offline / request failed):
+  // show the wizard, as before.
+  if (prefsQuery.isSuccess || prefsQuery.isError || !online) {
+    return <Redirect href="/(auth)/first-run/welcome" />;
+  }
+  return null;
 }

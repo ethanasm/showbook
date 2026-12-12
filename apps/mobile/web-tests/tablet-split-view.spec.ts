@@ -80,7 +80,7 @@ const SHOW_LIST_ROW = {
 const TRPC_STUBS: Record<string, unknown> = {
   'shows.list': [SHOW_LIST_ROW],
   'shows.detail': SHOW_LIST_ROW,
-  'shows.songBadges': { byPerformerId: {} },
+  'shows.songBadges': { badges: {}, titleToSongId: {} },
   'setlistIntel.trackPreviewsForShow': { previews: {} },
   'media.listForShow': [],
   'shows.listForMap': [

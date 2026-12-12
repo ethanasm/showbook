@@ -61,7 +61,7 @@ import { FollowingPanel } from '../../components/discover/FollowingPanel';
 import { RenameVenueSheet } from '../../components/RenameVenueSheet';
 import { ContentColumn } from '../../components/design-system/ContentColumn';
 import { useTheme } from '@/lib/theme';
-import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { contentMaxWidth, useLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
@@ -1571,7 +1571,7 @@ const styles = StyleSheet.create({
   list: {
     paddingHorizontal: 16,
     paddingBottom: 6,
-    gap: 8,
+    gap: LIST_ROW_GAP,
   },
   // Sticky day / region / reason subheader. Needs an opaque background (set
   // inline from the theme) so rows scrolling under the pinned header don't
