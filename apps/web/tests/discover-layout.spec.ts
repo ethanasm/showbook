@@ -223,6 +223,39 @@ test.describe('Discover layout', () => {
   });
 });
 
+// The day strip and chips stay pinned under the top bar, so after a jump
+// the strip is still in reach and the day heading sits just below the
+// pinned area, not underneath it. Compact pins only the strip and chips.
+test.describe('Discover pinned day strip', () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+  });
+
+  for (const width of [1366, 820, 390] as const) {
+    test(`a day jump keeps the strip in view at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await openDiscover(page);
+
+      const days = page.getByRole('group', { name: 'Jump to a day' }).locator('button.discover-day:visible');
+      await days.last().click();
+
+      const heading = page.locator('.discover-day-section__title:focus');
+      await expect(heading).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Jump to a day' })).toBeInViewport();
+
+      const pinnedBottom = await page.evaluate(() => {
+        const sel = window.innerWidth < 600 ? '.discover-filters' : '[data-testid="discover-pinned"]';
+        return document.querySelector(sel)!.getBoundingClientRect().bottom;
+      });
+      const headingTop = (await heading.boundingBox())!.y;
+      expect(headingTop).toBeGreaterThanOrEqual(pinnedBottom);
+      expect(headingTop - pinnedBottom).toBeLessThanOrEqual(24);
+      // The list really scrolled: the title row is out of view.
+      await expect(page.getByRole('heading', { level: 1, name: 'Discover' })).not.toBeInViewport();
+    });
+  }
+});
+
 test.describe('Discover on touch', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

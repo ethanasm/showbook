@@ -66,6 +66,22 @@ function formatDayHeading(date: string, today: string): string {
   });
 }
 
+/** The bar and the parts that pin on their own when it doesn't (compact). */
+function pinnedParts(bar: HTMLElement): HTMLElement[] {
+  return [bar, ...bar.querySelectorAll<HTMLElement>(".discover-days, .discover-filters")];
+}
+
+/** How far down the page scroller the pinned parts reach once stuck; 0 when nothing sticks. */
+function pinnedHeight(bar: HTMLElement): number {
+  let height = 0;
+  for (const el of pinnedParts(bar)) {
+    const style = getComputedStyle(el);
+    if (style.position !== "sticky") continue;
+    height = Math.max(height, (parseFloat(style.top) || 0) + el.offsetHeight);
+  }
+  return height;
+}
+
 const NEXT_DIGEST_COPY = "New shows appear after the next daily digest at 08:00 ET.";
 
 /** Every sort the old column headers offered, as one menu. */
@@ -377,6 +393,7 @@ export default function DiscoverView({ today }: { today: string }) {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [pendingJump, setPendingJump] = useState<string | null>(null);
   const [jumpMessage, setJumpMessage] = useState<string | null>(null);
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
   const jumpToDay = useCallback(
     (date: string) => {
       setSelectedDay(date);
@@ -391,6 +408,32 @@ export default function DiscoverView({ today }: { today: string }) {
   // wholesale (filter chip or search query). The page-level scroll
   // container (.app-shell__content) scrolls the feed.
   const feedRef = useRef<HTMLDivElement>(null);
+
+  // The day strip and filters stay pinned to the top of the page scroller.
+  // Its scroll-padding-top follows the bar's height (which changes with the
+  // width and the jump message), so a jumped-to heading or a row reached by
+  // Tab is never left underneath the bar.
+  const pinnedRef = useRef<HTMLDivElement>(null);
+  const syncPinnedHeight = useCallback(() => {
+    const bar = pinnedRef.current;
+    const scroller = bar?.closest<HTMLElement>(".app-shell__content");
+    if (!bar || !scroller) return;
+    scroller.style.setProperty("--discover-pinned-h", `${pinnedHeight(bar)}px`);
+  }, []);
+  useEffect(() => {
+    const bar = pinnedRef.current;
+    const scroller = bar?.closest<HTMLElement>(".app-shell__content");
+    if (!bar || !scroller) return;
+    syncPinnedHeight();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncPinnedHeight);
+    for (const el of pinnedParts(bar)) observer.observe(el);
+    return () => {
+      observer.disconnect();
+      scroller.style.removeProperty("--discover-pinned-h");
+    };
+  }, [syncPinnedHeight]);
+
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
@@ -436,10 +479,21 @@ export default function DiscoverView({ today }: { today: string }) {
         ? null
         : `Nothing in this list on ${formatDayHeading(pendingJump, today)}. Showing the next day with shows.`,
     );
-    const heading = document.getElementById(`discover-day-${target.date}`);
+    setScrollTarget(target.date);
+  }, [pendingJump, isLoading, daySections, sort.dir, today]);
+
+  // Scroll a render after the jump, once the message above has committed:
+  // it sits in the pinned bar, so it changes how much of the list the bar
+  // covers. The height is measured again first so the heading lands just
+  // under the bar, not beneath it.
+  useEffect(() => {
+    if (!scrollTarget) return;
+    setScrollTarget(null);
+    syncPinnedHeight();
+    const heading = document.getElementById(`discover-day-${scrollTarget}`);
     heading?.scrollIntoView({ block: "start" });
     heading?.focus({ preventScroll: true });
-  }, [pendingJump, isLoading, daySections, sort.dir, today]);
+  }, [scrollTarget, syncPinnedHeight]);
 
   // A day choice belongs to the list it was made in: a new sort, filter or
   // search clears the pressed day and its message.
@@ -724,75 +778,79 @@ export default function DiscoverView({ today }: { today: string }) {
             </div>
           )}
 
-          <DayStrip today={today} selected={selectedDay} onJump={jumpToDay} />
-          {/* Always mounted, so screen readers announce a new message. */}
-          <p role="status" className={jumpMessage ? "discover-status" : "sr-only"}>
-            {jumpMessage}
-          </p>
+          {/* Pinned under the top bar while the list scrolls, so another
+              day or filter is always in reach. The title row scrolls away. */}
+          <div className="discover-pinned" ref={pinnedRef} data-testid="discover-pinned">
+            <DayStrip today={today} selected={selectedDay} onJump={jumpToDay} />
+            {/* Always mounted, so screen readers announce a new message. */}
+            <p role="status" className={jumpMessage ? "discover-status" : "sr-only"}>
+              {jumpMessage}
+            </p>
 
-          <div className="discover-controls">
-            <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
-              {FEED_FILTERS.map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`dbk-chip discover-filter${filter === key ? " dbk-chip--on discover-filter--active" : ""}`}
-                  aria-pressed={filter === key}
-                  data-testid={`discover-filter-${key}`}
-                  onClick={() => selectFilter(key)}
-                >
-                  {label}
-                  {!isLoading && (
-                    <span className="dbk-chip__count discover-filter__count">
-                      {filterCounts[key]}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-            <div className="discover-controls__row">
-              <label className="discover-search">
-                <Search aria-hidden="true" className="discover-search__icon" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search announcements…"
-                  aria-label="Search announcements"
-                  data-testid="discover-search-input"
-                  className="discover-search__input"
-                />
-                {searchQuery.length > 0 && (
+            <div className="discover-controls">
+              <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
+                {FEED_FILTERS.map(({ key, label }) => (
                   <button
+                    key={key}
                     type="button"
-                    className="discover-search__clear"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Clear search"
-                    data-testid="discover-search-input-clear"
+                    className={`dbk-chip discover-filter${filter === key ? " dbk-chip--on discover-filter--active" : ""}`}
+                    aria-pressed={filter === key}
+                    data-testid={`discover-filter-${key}`}
+                    onClick={() => selectFilter(key)}
                   >
-                    <X aria-hidden="true" />
+                    {label}
+                    {!isLoading && (
+                      <span className="dbk-chip__count discover-filter__count">
+                        {filterCounts[key]}
+                      </span>
+                    )}
                   </button>
-                )}
-              </label>
-              <label className="discover-sort">
-                <span className="sr-only">Sort the feed</span>
-                <select
-                  value={sortValue(sort)}
-                  onChange={(e) => {
-                    const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
-                    if (next) setSort(next.sort);
-                  }}
-                  className="discover-sort__select"
-                  data-testid="discover-sort"
-                >
-                  {SORT_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
-              </label>
+                ))}
+              </div>
+              <div className="discover-controls__row">
+                <label className="discover-search">
+                  <Search aria-hidden="true" className="discover-search__icon" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search announcements…"
+                    aria-label="Search announcements"
+                    data-testid="discover-search-input"
+                    className="discover-search__input"
+                  />
+                  {searchQuery.length > 0 && (
+                    <button
+                      type="button"
+                      className="discover-search__clear"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Clear search"
+                      data-testid="discover-search-input-clear"
+                    >
+                      <X aria-hidden="true" />
+                    </button>
+                  )}
+                </label>
+                <label className="discover-sort">
+                  <span className="sr-only">Sort the feed</span>
+                  <select
+                    value={sortValue(sort)}
+                    onChange={(e) => {
+                      const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
+                      if (next) setSort(next.sort);
+                    }}
+                    className="discover-sort__select"
+                    data-testid="discover-sort"
+                  >
+                    {SORT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
+                </label>
+              </div>
             </div>
           </div>
 
