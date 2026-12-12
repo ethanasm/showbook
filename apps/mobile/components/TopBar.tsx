@@ -22,6 +22,8 @@ import { TYPE_RAMP } from '@/lib/theme-utils';
 export interface TopBarProps {
   title: string;
   eyebrow?: string;
+  /** Optional muted line under the title (Shows: "5 upcoming: 2 ticketed, 3 watching"). */
+  subtitle?: string;
   rightAction?: React.ReactNode;
   leading?: React.ReactNode;
   large?: boolean;
@@ -30,6 +32,7 @@ export interface TopBarProps {
 export function TopBar({
   title,
   eyebrow,
+  subtitle,
   rightAction,
   leading,
   large = false,
@@ -63,6 +66,15 @@ export function TopBar({
             >
               {title}
             </Text>
+            {subtitle ? (
+              <Text
+                style={[styles.subtitle, { color: colors.muted }]}
+                numberOfLines={2}
+                testID="top-bar-subtitle"
+              >
+                {subtitle}
+              </Text>
+            ) : null}
           </View>
         </View>
 
@@ -114,6 +126,11 @@ const styles = StyleSheet.create({
     fontSize: TYPE_RAMP.sectionTitle.fontSize,
     lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
     letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
+  },
+  subtitle: {
+    ...TYPE_RAMP.bodySmall,
+    fontFamily: 'Geist Sans 500',
+    marginTop: 2,
   },
   titleLarge: {
     ...TYPE_RAMP.screenTitle,

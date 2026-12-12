@@ -19,9 +19,9 @@
  */
 
 import React from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { TYPE_RAMP } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import {
   SHOW_ACTION_BODY_PADDING_TOP,
   SHOW_ACTION_ROW_HEIGHT,
@@ -38,11 +38,13 @@ import {
   Pencil,
   Ticket,
   Trash2,
+  X,
   XOctagon,
 } from 'lucide-react-native';
+import { DateTile } from './design-system/DateTile';
 
 import { Sheet } from './Sheet';
-import { useTheme, type ShowState } from '@/lib/theme';
+import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
@@ -80,6 +82,20 @@ export interface ShowActionSheetProps {
    * row, the MoreButton that opens this sheet).
    */
   ticketUrl?: string | null;
+  /**
+   * Optional Datebook header naming the show: its date tile, title and a
+   * "venue, date" line, with a Close button. List screens pass it so the
+   * sheet says which row it is acting on; omit it to keep the rows only.
+   */
+  header?: ShowActionSheetHeader;
+}
+
+export interface ShowActionSheetHeader {
+  title: string;
+  /** "The Castro Theatre, Sun Feb 7". */
+  subtitle: string;
+  date: string | null;
+  kind: Kind;
 }
 
 export function ShowActionSheet({
@@ -92,6 +108,7 @@ export function ShowActionSheet({
   onDeleted,
   onMarkTicketed,
   ticketUrl,
+  header,
 }: ShowActionSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -115,6 +132,7 @@ export function ShowActionSheet({
   // of the window the body scrolls, so "Delete show" is always reachable.
   const estimatedBodyHeight = showActionBodyHeight(
     showActionRowCount({ state, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
+    { header: header !== undefined },
   );
   const openTickets = () => {
     onClose();
@@ -250,6 +268,36 @@ export function ShowActionSheet({
       bodyStyle={styles.body}
       bodyTestID="show-action-sheet-body"
     >
+      {header ? (
+        <View style={styles.header}>
+          <DateTile date={header.date} kind={header.kind} size="sm" tbd={!header.date} />
+          <View style={styles.headerText}>
+            <Text
+              style={[styles.headerTitle, { color: colors.ink }]}
+              numberOfLines={1}
+              testID="show-action-sheet-title"
+              accessibilityRole="header"
+            >
+              {header.title}
+            </Text>
+            <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
+              {header.subtitle}
+            </Text>
+          </View>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            testID="show-action-sheet-close"
+            style={({ pressed }) => [
+              styles.close,
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            ]}
+          >
+            <X size={20} color={colors.ink} strokeWidth={2} />
+          </Pressable>
+        </View>
+      ) : null}
       <ActionRow
         icon={<Pencil size={18} color={colors.ink} strokeWidth={2} />}
         label="Edit show"
@@ -342,14 +390,14 @@ function ActionRow({
       disabled={disabled}
       style={({ pressed }) => [
         styles.row,
-        { borderBottomColor: colors.rule, opacity: disabled ? 0.4 : 1 },
-        pressed && { backgroundColor: colors.surface },
+        { opacity: disabled ? 0.4 : 1 },
+        pressed && { backgroundColor: colors.surfaceHover },
       ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
     >
-      {icon}
+      <View style={[styles.disc, { backgroundColor: colors.surfaceRaised }]}>{icon}</View>
       <Text
         style={[
           styles.label,
@@ -367,18 +415,54 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: SHOW_ACTION_BODY_PADDING_TOP,
   },
-  // 12 + 23 line + 12 + hairline = 48pt: SHOW_ACTION_ROW_HEIGHT.
+  // 6 + 36pt disc + 6 = 48pt: SHOW_ACTION_ROW_HEIGHT. Datebook rows sit
+  // on the float surface with no rules between them.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     minHeight: SHOW_ACTION_ROW_HEIGHT,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: RADII.sm,
+  },
+  disc: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // SHOW_ACTION_HEADER_HEIGHT: a 48pt row plus 12 below.
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 48,
+    paddingHorizontal: 4,
+    marginBottom: 12,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    ...TYPE_RAMP.sectionTitle,
+    fontFamily: 'Figtree 800',
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
+  },
+  headerSub: {
+    ...TYPE_RAMP.bodySmall,
+  },
+  close: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   label: {
-    fontFamily: 'Geist Sans 500',
+    fontFamily: 'Geist Sans 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
   },

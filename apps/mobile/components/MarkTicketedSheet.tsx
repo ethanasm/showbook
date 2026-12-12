@@ -16,7 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Sheet } from './Sheet';
 import { Button } from './design-system';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
@@ -125,59 +125,72 @@ export function MarkTicketedSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['58%']}>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: colors.ink }]}>I have tickets</Text>
-        <Text style={[styles.hint, { color: colors.muted }]}>
-          We&apos;ll move this show to &quot;ticketed&quot;. All fields are optional.
-        </Text>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={MARK_TICKETED_BODY_ESTIMATE}
+      bodyStyle={styles.body}
+      bodyTestID="mark-ticketed-body"
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={[styles.title, { color: colors.ink }]}>I have tickets</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>
+        We&apos;ll move this show to &quot;ticketed&quot;. All fields are optional.
+      </Text>
 
-        <Field
-          label="Seat"
-          value={seat}
-          onChangeText={setSeat}
-          placeholder="e.g. GA, Orchestra Row G Seat 12"
-          autoFocus
-          testID="mark-ticketed-seat-input"
-        />
-        <Field
-          label="Total cost"
-          value={price}
-          onChangeText={setPrice}
-          placeholder="e.g. 85.00"
-          keyboardType="decimal-pad"
-          testID="mark-ticketed-price-input"
-        />
-        <Field
-          label="Tickets"
-          value={ticketCount}
-          onChangeText={setTicketCount}
-          placeholder="1"
-          keyboardType="number-pad"
-          testID="mark-ticketed-count-input"
-        />
+      <Field
+        label="Seat"
+        value={seat}
+        onChangeText={setSeat}
+        placeholder="e.g. GA, Orchestra Row G Seat 12"
+        autoFocus
+        testID="mark-ticketed-seat-input"
+      />
+      <Field
+        label="Total cost"
+        value={price}
+        onChangeText={setPrice}
+        placeholder="e.g. 85.00"
+        keyboardType="decimal-pad"
+        testID="mark-ticketed-price-input"
+      />
+      <Field
+        label="Tickets"
+        value={ticketCount}
+        onChangeText={setTicketCount}
+        placeholder="1"
+        keyboardType="number-pad"
+        testID="mark-ticketed-count-input"
+      />
 
-        <View style={styles.actionsRow}>
-          <Button
-            label="Cancel"
-            onPress={onClose}
-            variant="ghost"
-            size="md"
-          />
-          <Button
-            label={submitting ? 'Saving…' : 'Confirm'}
-            onPress={() => void submit()}
-            disabled={!canSubmit}
-            loading={submitting}
-            variant="primary"
-            size="md"
-            testID="mark-ticketed-confirm"
-          />
-        </View>
+      <View style={styles.actionsRow}>
+        <Button
+          label="Cancel"
+          onPress={onClose}
+          variant="ghost"
+          size="md"
+        />
+        <Button
+          label={submitting ? 'Saving…' : 'Confirm'}
+          onPress={() => void submit()}
+          disabled={!canSubmit}
+          loading={submitting}
+          variant="primary"
+          size="md"
+          testID="mark-ticketed-confirm"
+        />
       </View>
     </Sheet>
   );
 }
+
+/**
+ * First-frame body height at the default text size, before the sheet
+ * measures it: 4 top + title 28 + hint 24 + three 74pt fields + 50 of
+ * actions + five 12pt gaps + 16 bottom.
+ */
+const MARK_TICKETED_BODY_ESTIMATE = 404;
 
 function Field({
   label,
@@ -196,9 +209,7 @@ function Field({
   const { colors } = tokens;
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.faint }]}>
-        {label.toUpperCase()}
-      </Text>
+      <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
       <TextInput
         {...rest}
         testID={testID}
@@ -207,8 +218,7 @@ function Field({
           styles.input,
           {
             color: colors.ink,
-            borderColor: colors.rule,
-            backgroundColor: colors.surface,
+            backgroundColor: colors.surfaceRaised,
           },
         ]}
       />
@@ -220,17 +230,16 @@ const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
     paddingTop: 4,
+    paddingBottom: 16,
     gap: 12,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-    letterSpacing: -0.2,
+    ...TYPE_RAMP.sectionTitle,
+    fontFamily: 'Figtree 800',
+    letterSpacing: TYPE_RAMP.sectionTitle.fontSize * -0.02,
   },
   hint: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    ...TYPE_RAMP.bodySmall,
     marginBottom: 4,
   },
   field: {
@@ -238,16 +247,16 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   input: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.body.fontSize,
+    minHeight: 48,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   actionsRow: {
     flexDirection: 'row',

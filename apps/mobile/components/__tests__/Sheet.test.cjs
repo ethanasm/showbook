@@ -149,6 +149,18 @@ describe('Sheet', () => {
       assert.equal(scroll[0].findAllByType('rn-text').length, 1);
     });
 
+    it('passes keyboardShouldPersistTaps to its ScrollView, unset by default', () => {
+      assert.equal(
+        renderFit({}).root.findByType('rn-scrollview').props.keyboardShouldPersistTaps,
+        undefined,
+      );
+      assert.equal(
+        renderFit({ keyboardShouldPersistTaps: 'handled' }).root.findByType('rn-scrollview').props
+          .keyboardShouldPersistTaps,
+        'handled',
+      );
+    });
+
     it('sizes to the estimate first, then to the measured body', () => {
       const r = renderFit({ estimatedContentHeight: 152 });
       // 152 + 48 bottom chrome.

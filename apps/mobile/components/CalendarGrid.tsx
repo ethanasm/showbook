@@ -17,7 +17,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useTheme, type Kind } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
 export interface CalendarEvent {
   kind: Kind;
@@ -54,6 +54,8 @@ export interface CalendarGridProps {
   /** ISO date of the currently selected day (if any). */
   selectedISO?: string | null;
   onSelectDay?: (iso: string) => void;
+  /** Defaults to `calendar-grid`. */
+  testID?: string;
 }
 
 const DOW_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
@@ -156,6 +158,7 @@ export function CalendarGrid({
   todayISO,
   selectedISO,
   onSelectDay,
+  testID = 'calendar-grid',
 }: CalendarGridProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -167,202 +170,146 @@ export function CalendarGrid({
   for (let i = 0; i < firstDow; i += 1) cells.push(null);
   for (let d = 1; d <= daysIn; d += 1) cells.push(d);
   while (cells.length % 7 !== 0) cells.push(null);
-
   const weekCount = cells.length / 7;
-  const weekSegments = React.useMemo(
-    () => buildWeekSegments(year, month, cells, spans ?? []),
-    // cells is rebuilt every render but only depends on year/month, so its
-    // identity changes don't matter — list the inputs that actually drive it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [year, month, spans],
-  );
+
+  // Datebook: a day with a show is a tile tinted for its kind. A multi-day
+  // run tints every day it covers (the run's own days carry no single-day
+  // event), so spans fold into the same per-day lookup.
+  const spanKinds = React.useMemo(() => {
+    const map: Record<string, Kind[]> = {};
+    for (const span of spans ?? []) {
+      for (let d = 1; d <= daysIn; d += 1) {
+        const iso = isoFor(year, month, d);
+        if (iso >= span.startISO && iso <= span.endISO) {
+          (map[iso] ??= []).push(span.kind);
+        }
+      }
+    }
+    return map;
+  }, [spans, year, month, daysIn]);
 
   return (
-    <View style={[styles.container, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
-      <View style={[styles.dowRow, { borderBottomColor: colors.rule }]}>
+    <View testID={testID} style={styles.container}>
+      <View style={styles.dowRow}>
         {DOW_LABELS.map((d, i) => (
           <View key={i} style={styles.dowCell}>
-            <Text style={[styles.dowText, { color: colors.faint }]}>{d}</Text>
+            <Text style={[styles.dowText, { color: colors.muted }]}>{d}</Text>
           </View>
         ))}
       </View>
-      <View>
-        {Array.from({ length: weekCount }, (_, w) => {
-          const rowCells = cells.slice(w * 7, w * 7 + 7);
-          const isLastRow = w === weekCount - 1;
-          const segments = weekSegments[w] ?? [];
-          return (
-            <View key={w} style={styles.weekRow}>
-              {rowCells.map((day, c) => {
-                const cellIdx = w * 7 + c;
-                const iso = day ? isoFor(year, month, day) : null;
-                const dayEvents = iso ? events[iso] ?? [] : [];
-                const isToday = iso === todayISO;
-                const isSelected = iso !== null && iso === selectedISO;
-                const isLastCol = c === 6;
-
-                return (
-                  <Pressable
-                    key={cellIdx}
-                    disabled={!day}
-                    onPress={day && iso ? () => onSelectDay?.(iso) : undefined}
-                    accessibilityRole={day ? 'button' : undefined}
-                    accessibilityLabel={day ? `${iso}` : undefined}
-                    accessibilityState={{ selected: isSelected }}
+      {Array.from({ length: weekCount }, (_, w) => (
+        <View key={w} style={styles.weekRow}>
+          {cells.slice(w * 7, w * 7 + 7).map((day, c) => {
+            const cellIdx = w * 7 + c;
+            if (!day) return <View key={cellIdx} style={styles.cell} />;
+            const iso = isoFor(year, month, day);
+            const kinds = [
+              ...(events[iso] ?? []).map((e) => e.kind),
+              ...(spanKinds[iso] ?? []),
+            ];
+            const count = kinds.length;
+            const first = kinds[0];
+            const isToday = iso === todayISO;
+            const isSelected = iso === selectedISO;
+            const ink = first ? tokens.kindInk(first) : isToday ? colors.accentStrong : colors.ink;
+            return (
+              <Pressable
+                key={cellIdx}
+                onPress={() => onSelectDay?.(iso)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  count > 0 ? `${iso}, ${count} ${count === 1 ? 'show' : 'shows'}` : iso
+                }
+                accessibilityState={{ selected: isSelected }}
+                style={styles.cell}
+              >
+                {({ pressed }) => (
+                  <View
                     style={[
-                      styles.cell,
-                      {
-                        borderRightWidth: isLastCol ? 0 : StyleSheet.hairlineWidth,
-                        borderBottomWidth: isLastRow ? 0 : StyleSheet.hairlineWidth,
-                        borderColor: colors.rule,
-                        backgroundColor: isSelected
-                          ? colors.surfaceRaised
-                          : isToday
-                            ? colors.surfaceRaised
-                            : 'transparent',
-                        opacity: day ? 1 : 0.4,
-                      },
+                      styles.day,
+                      first && { backgroundColor: tokens.kindTint(first) },
+                      !first && pressed && { backgroundColor: colors.surfaceHover },
+                      isSelected && { borderWidth: 2, borderColor: colors.ink },
                     ]}
                   >
                     <Text
                       style={[
                         styles.dayNum,
-                        {
-                          color: isToday ? colors.ink : day ? colors.muted : colors.faint,
-                          fontWeight: isToday ? '700' : '400',
-                        },
+                        { color: ink },
+                        (first || isToday) && styles.dayNumStrong,
                       ]}
                     >
-                      {day ?? ''}
+                      {day}
                     </Text>
-                    {dayEvents.length > 0 && (
+                    {count > 1 ? (
                       <View style={styles.dotRow}>
-                        {dayEvents.slice(0, MAX_DOTS).map((ev, j) => (
+                        {kinds.slice(0, MAX_DOTS).map((k, j) => (
                           <View
                             key={j}
-                            style={[
-                              styles.dot,
-                              {
-                                backgroundColor:
-                                  ev.state === 'past'
-                                    ? tokens.kindColor(ev.kind)
-                                    : ev.state === 'ticketed'
-                                      ? colors.accent
-                                      : tokens.kindColor(ev.kind),
-                                opacity: ev.state === 'watching' ? 0.45 : 1,
-                              },
-                            ]}
+                            style={[styles.dot, { backgroundColor: tokens.kindInk(k) }]}
                           />
                         ))}
-                        {dayEvents.length > MAX_DOTS && (
-                          <Text style={[styles.moreText, { color: colors.faint }]}>
-                            +{dayEvents.length - MAX_DOTS}
-                          </Text>
-                        )}
                       </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-              {/* Spanning bars for multi-day events. Stacked under the day
-                  number with a small offset so a one-week festival doesn't
-                  hide single-day dots. */}
-              {segments.map((seg, idx) => {
-                const widthPct = ((seg.endCol - seg.startCol + 1) * 100) / 7;
-                const leftPct = (seg.startCol * 100) / 7;
-                const bg =
-                  seg.span.state === 'past'
-                    ? tokens.kindColor(seg.span.kind)
-                    : seg.span.state === 'ticketed'
-                      ? colors.accent
-                      : tokens.kindColor(seg.span.kind);
-                const opacity = seg.span.state === 'watching' ? 0.5 : 1;
-                return (
-                  <View
-                    key={`${seg.span.id}:${idx}`}
-                    pointerEvents="none"
-                    style={[
-                      styles.spanBar,
-                      {
-                        left: `${leftPct}%`,
-                        width: `${widthPct}%`,
-                        top: 28 + idx * 8,
-                        backgroundColor: bg,
-                        opacity,
-                        borderTopLeftRadius: seg.continuesLeft ? 0 : 3,
-                        borderBottomLeftRadius: seg.continuesLeft ? 0 : 3,
-                        borderTopRightRadius: seg.continuesRight ? 0 : 3,
-                        borderBottomRightRadius: seg.continuesRight ? 0 : 3,
-                        marginLeft: seg.continuesLeft ? 0 : 4,
-                        marginRight: seg.continuesRight ? 0 : 4,
-                      },
-                    ]}
-                  />
-                );
-              })}
-            </View>
-          );
-        })}
-      </View>
+                    ) : null}
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
-    overflow: 'hidden',
+    gap: 4,
   },
   dowRow: {
     flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   dowCell: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 4,
     alignItems: 'center',
   },
   dowText: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   weekRow: {
     flexDirection: 'row',
-    position: 'relative',
   },
   cell: {
     width: `${100 / 7}%`,
-    minHeight: 64,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    gap: 6,
+    padding: 2,
+  },
+  day: {
+    minHeight: 44,
+    borderRadius: RADII.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
   },
   dayNum: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    lineHeight: 16,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+  },
+  dayNumStrong: {
+    fontFamily: 'Figtree 800',
   },
   dotRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexWrap: 'wrap',
+    gap: 3,
   },
   dot: {
-    width: 10,
-    height: 10,
+    width: 4,
+    height: 4,
     borderRadius: RADII.pill,
-  },
-  moreText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 10,
-  },
-  spanBar: {
-    position: 'absolute',
-    height: 6,
   },
 });
 
@@ -450,8 +397,8 @@ export function MiniMonth({
         miniStyles.tile,
         {
           backgroundColor: colors.surface,
-          borderColor: isCurrentMonth ? colors.ink : colors.rule,
-          borderWidth: isCurrentMonth ? 1 : StyleSheet.hairlineWidth,
+          borderColor: colors.ink,
+          borderWidth: isCurrentMonth ? 2 : 0,
           opacity: disabled ? 0.45 : 1,
         },
       ]}
@@ -470,11 +417,7 @@ export function MiniMonth({
                 const dayEvents = iso ? events[iso] ?? [] : [];
                 const isToday = iso === todayISO;
                 const primary = dayEvents[0];
-                const dotColor = primary
-                  ? primary.state === 'ticketed'
-                    ? colors.accent
-                    : tokens.kindColor(primary.kind)
-                  : null;
+                const dotColor = primary ? tokens.kindInk(primary.kind) : null;
                 const dotOpacity = primary?.state === 'watching' ? 0.5 : 1;
 
                 return (
@@ -488,6 +431,7 @@ export function MiniMonth({
                             : day
                               ? colors.muted
                               : 'transparent',
+                          fontVariant: ['tabular-nums'],
                           fontWeight: isToday ? '700' : '400',
                         },
                       ]}
@@ -510,12 +454,7 @@ export function MiniMonth({
               {segments.map((seg, idx) => {
                 const widthPct = ((seg.endCol - seg.startCol + 1) * 100) / 7;
                 const leftPct = (seg.startCol * 100) / 7;
-                const bg =
-                  seg.span.state === 'past'
-                    ? tokens.kindColor(seg.span.kind)
-                    : seg.span.state === 'ticketed'
-                      ? colors.accent
-                      : tokens.kindColor(seg.span.kind);
+                const bg = tokens.kindInk(seg.span.kind);
                 const opacity = seg.span.state === 'watching' ? 0.5 : 1;
                 return (
                   <View

@@ -25,13 +25,13 @@
  *
  * Callers still on a percentage snap point, which a form sheet resolves
  * against the 844pt reference phone: convert each to `fit` when you touch
- * it (Phase 4 owns these screens): MarkTicketedSheet,
- * UpcomingAnnouncementActionSheet, discover/UnfollowChipSheet,
+ * it (Phase 4 owns these screens): UpcomingAnnouncementActionSheet, discover/UnfollowChipSheet,
  * discover/AddToDiscoverSheet, AdminSection, PendingWritesDrawer, the map
  * cluster / venue sheet in app/(tabs)/map.tsx, EditVenueLocationSheet,
  * RenameVenueSheet, FilterChipsRow, PickPerformanceDateSheet,
  * PlaybillExtractSheet, FestivalPosterHowToSheet, WalletShareHowToSheet,
- * GmailConsentSheet and SpotifyConnectSheet. ShowActionSheet uses `fit`.
+ * GmailConsentSheet and SpotifyConnectSheet. ShowActionSheet and
+ * MarkTicketedSheet use `fit`.
  *
  * Dismissal: the backdrop, Android back and Escape on web (react-native-web's
  * Modal maps it to `onRequestClose`), and the VoiceOver escape scrub
@@ -109,6 +109,13 @@ export interface SheetProps {
   bodyStyle?: StyleProp<ViewStyle>;
   /** `fit` only: testID of the ScrollView. */
   bodyTestID?: string;
+  /**
+   * `fit` only: the ScrollView's `keyboardShouldPersistTaps`. A sheet with
+   * text fields passes 'handled' so a tap on a button while the keyboard is
+   * up presses it instead of only dismissing the keyboard. Default: the
+   * ScrollView's own ('never').
+   */
+  keyboardShouldPersistTaps?: 'always' | 'handled' | 'never';
   children: React.ReactNode;
 }
 
@@ -130,6 +137,7 @@ export function Sheet({
   estimatedContentHeight,
   bodyStyle,
   bodyTestID,
+  keyboardShouldPersistTaps,
   children,
 }: SheetProps): React.JSX.Element | null {
   const { tokens } = useTheme();
@@ -282,6 +290,7 @@ export function Sheet({
                   setMeasuredHeight((prev) => nextMeasuredHeight(prev, h))
                 }
                 testID={bodyTestID}
+                keyboardShouldPersistTaps={keyboardShouldPersistTaps}
               >
                 {children}
               </ScrollView>
