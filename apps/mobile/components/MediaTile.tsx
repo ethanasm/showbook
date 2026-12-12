@@ -58,7 +58,6 @@ export function MediaTile(props: MediaTileProps): React.JSX.Element {
           width: vm.size,
           height: vm.size,
           backgroundColor: colors.surface,
-          borderColor: colors.rule,
         },
         pressed && styles.pressed,
       ]}
@@ -72,7 +71,7 @@ export function MediaTile(props: MediaTileProps): React.JSX.Element {
       />
       {vm.chipText !== null ? (
         <View
-          style={[styles.chip, { backgroundColor: colors.surfaceRaised, borderColor: colors.rule }]}
+          style={[styles.chip, { backgroundColor: colors.float }]}
           testID={props.testID ? `${props.testID}.chip` : undefined}
         >
           <Text style={[styles.chipText, { color: colors.ink }]} numberOfLines={1}>
@@ -81,7 +80,7 @@ export function MediaTile(props: MediaTileProps): React.JSX.Element {
         </View>
       ) : null}
       {vm.caption ? (
-        <View style={[styles.captionBar, { backgroundColor: colors.bg + 'CC' }]}>
+        <View style={[styles.captionBar, { backgroundColor: colors.float }]}>
           <Text
             style={[styles.captionText, { color: colors.ink }]}
             numberOfLines={1}
@@ -97,9 +96,8 @@ export function MediaTile(props: MediaTileProps): React.JSX.Element {
 
 const styles = StyleSheet.create({
   tile: {
-    borderRadius: RADII.lg,
+    borderRadius: RADII.md,
     overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
     position: 'relative',
   },
   pressed: {
@@ -113,29 +111,29 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     right: 6,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 7,
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 8,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
   },
   chipText: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 0.2,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 12,
   },
+  // Caption: a float pill in the bottom-left corner (Datebook media tile).
   captionBar: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
+    left: 8,
+    bottom: 8,
+    maxWidth: '84%',
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
   },
   captionText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 12,
   },
 });

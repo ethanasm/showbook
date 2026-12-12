@@ -192,8 +192,8 @@ function PopularPicksList({
 
 const styles = StyleSheet.create({
   copy: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 17,
     paddingHorizontal: 20,
@@ -206,8 +206,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   cardKicker: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 1.4,
   },
   cardHeadline: {
@@ -226,8 +226,8 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   chipText: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.4,
   },
   list: {
@@ -235,8 +235,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   listItem: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     lineHeight: 16,
   },
   modeRow: {
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   },
   modeLabel: {
     fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontSize: 14,
     width: 110,
   },
   modeBarTrack: {
@@ -258,14 +258,14 @@ const styles = StyleSheet.create({
     height: 6,
   },
   modePct: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     width: 40,
     textAlign: 'right',
   },
   modeCount: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     width: 36,
     textAlign: 'right',
   },
@@ -276,12 +276,12 @@ const styles = StyleSheet.create({
   },
   pickTitle: {
     fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontSize: 14,
     flex: 1,
   },
   pickSub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
   },
   gateBlocked: {
@@ -297,8 +297,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   gateBlockedBody: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',
     lineHeight: 17,

@@ -1,47 +1,48 @@
 /**
- * ShowDetailTabsView (mobile) — Phase 10 4-tab show-detail shell.
+ * ShowDetailTabsView (mobile) — the 4-tab show detail in the Datebook
+ * design (Task 4.3).
  *
- * Mirrors the web `apps/web/components/show-tabs/ShowDetailTabsView.tsx`:
- *  - One Header strip with kind eyebrow, headliner title, date, and
- *    state pill.
- *  - Sticky `ShowTabBar` underneath with per-tab badges (confidence,
- *    count, photo count, notes indicator).
+ *  - Overview opens on the yellow ticket (`ShowTicketHeader`); Setlist,
+ *    Media and Notes use the collapsed yellow bar. Pill tabs stick to the
+ *    top of the scroll view.
+ *  - The state action, Tickets and Edit sit in a bottom action bar on
+ *    Overview.
+ *  - Layout follows the width the view is given (`showDetailLayout`):
+ *    stacked under 600pt, a centred 720pt column to 899pt, and from 900pt
+ *    two columns with the ticket and actions on the left. Measuring the
+ *    view rather than the window makes the Shows split-view pane pick the
+ *    right layout.
  *  - One tRPC fetch per data dependency (prediction, hype gate, badges,
  *    previews) so the tabs share data and don't double-fetch.
- *  - Tablet adaptation: the Overview tab gains an inline venue mini-map
- *    (VenueMapCard) on tablet, in both the Shows tab split view and the
- *    pushed full-screen presentation.
  */
 
 import React from 'react';
 import {
   Alert,
   Linking,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Bookmark,
-  Check,
-  ChevronLeft,
-  Eye,
-  MoreHorizontal,
-  Ticket,
-} from 'lucide-react-native';
 
 import { hapticSelection } from '@/lib/haptics';
 import { useFeedback } from '@/lib/feedback';
 
-import { useAuth } from '@/lib/auth';
-import { showCoverImageSource, venueImageSource } from '@/lib/images';
-import { useTheme, type Kind, type ShowState } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { useTheme, type Kind } from '@/lib/theme';
+import {
+  SHOW_DETAIL_COLUMN_MAX,
+  SHOW_DETAIL_TICKET_COLUMN,
+  headerIsExpanded,
+  overviewCellColumns,
+  paidCell,
+  showDetailLayout,
+  stateLabel,
+  ticketCountLabel,
+} from '@/lib/show-detail-layout';
 import { trpc } from '@/lib/trpc';
 import { CACHE_DEFAULTS, invalidateAllShowsLists } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
@@ -59,9 +60,9 @@ import {
 import { MediaTab } from './MediaTab';
 import { NotesTab } from './NotesTab';
 import { VenueMapCard } from './VenueMapCard';
-import { KindBadge } from '../KindBadge';
 import { MediaGrid, type MediaGridItem } from '../MediaGrid';
-import { RemoteImage } from '../design-system';
+import { Button } from '../design-system';
+import { ShowActionBar, ShowCollapsedHeader, ShowTicketHeader } from './ShowDetailHeader';
 import {
   computeShowTabBadges,
   parseShowTab,
@@ -73,12 +74,9 @@ import {
   buildFestivalLineupEntries,
   countFestivalActualSongs,
   effectiveShowState,
-  formatDateRangeShort,
   formatVenueLocation,
   getHeadliner,
-  hasProductionLabel,
   hasShowStarted,
-  isVenuePlaceholder,
 } from '@showbook/shared';
 
 interface ShowPerformer {
@@ -153,6 +151,11 @@ export function ShowDetailTabsView({
   const { colors } = tokens;
   const router = useRouter();
   const breakpoint = useBreakpoint();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  // Until the first onLayout, assume the view spans the window.
+  const [measuredWidth, setMeasuredWidth] = React.useState<number | null>(null);
+  const layout = showDetailLayout(measuredWidth ?? windowWidth);
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();
@@ -386,28 +389,18 @@ export function ShowDetailTabsView({
 
   // ──────────────────────────── Panels ────────────────────────────
   const overviewCells = React.useMemo(() => {
-    const venueLabel = show.venue.name;
     const venueSub = formatVenueLocation(show.venue);
-    const seatLabel = show.seat ?? '—';
-    const seatSub = show.ticketCount > 1 ? `${show.ticketCount} tix` : '1 tix';
-    const priceLabel = show.pricePaid
-      ? `$${parseFloat(show.pricePaid).toFixed(0)}`
-      : '—';
-    const stateLabel = isPast
-      ? 'Attended'
-      : show.state === 'ticketed'
-        ? 'Have tickets'
-        : 'Watching';
+    const paid = paidCell(show.pricePaid, show.ticketCount);
     return [
       {
-        label: 'VENUE',
-        value: venueLabel,
+        label: 'Venue',
+        value: show.venue.name,
         sub: venueSub || undefined,
         onPress: () => router.push(`/venues/${show.venue.id}`),
       },
-      { label: 'STATE', value: stateLabel },
-      { label: 'PAID', value: priceLabel },
-      { label: 'SEAT', value: seatLabel, sub: seatSub },
+      { label: 'State', value: stateLabel(isPast, show.state) },
+      { label: 'Paid', value: paid.value, sub: paid.sub },
+      { label: 'Seat', value: show.seat ?? '—', sub: ticketCountLabel(show.ticketCount) },
     ];
   }, [isPast, router, show]);
 
@@ -443,78 +436,58 @@ export function ShowDetailTabsView({
     [mediaQuery.data],
   );
 
+  // State action for the action bar: a watched show can be marked
+  // ticketed, a ticketed one attended. Past shows have neither.
+  const primaryAction = React.useMemo(() => {
+    if (show.state === 'watching') {
+      return {
+        label: 'I have tickets',
+        testID: 'action-mark-ticketed',
+        onPress: () => setMarkTicketedOpen(true),
+      };
+    }
+    if (show.state === 'ticketed') {
+      return {
+        label: 'Mark attended',
+        testID: 'action-mark-attended',
+        onPress: () => {
+          void updateState.mutateAsync({ showId: show.id, newState: 'past' });
+        },
+      };
+    }
+    return null;
+  }, [show.id, show.state, updateState]);
+
+  const openTickets = React.useMemo(() => {
+    if (!showTicketAction || !show.ticketUrl) return null;
+    const url = show.ticketUrl;
+    return () => {
+      void hapticSelection();
+      Linking.openURL(url).catch(() => {
+        showToast({ kind: 'error', text: "Couldn't open Ticketmaster." });
+      });
+    };
+  }, [show.ticketUrl, showTicketAction, showToast]);
+
+  const openEdit = React.useCallback(() => router.push(`/show/${show.id}/edit`), [router, show.id]);
+
   const overviewPanel = (
     <OverviewTab
       cells={overviewCells}
+      columns={overviewCellColumns(layout)}
+      kind={show.kind as Kind}
       lineup={lineupEntries}
       lineupLabel={show.kind === 'theatre' ? 'Cast' : 'Lineup'}
-      actions={[
-        ...(show.state === 'watching'
-          ? [
-              {
-                label: 'I have tickets',
-                primary: true,
-                testID: 'action-mark-ticketed',
-                onPress: () => setMarkTicketedOpen(true),
-              },
-            ]
-          : []),
-        ...(show.state === 'ticketed'
-          ? [
-              {
-                label: 'Mark attended',
-                primary: true,
-                testID: 'action-mark-attended',
-                onPress: () => {
-                  void updateState.mutateAsync({
-                    showId: show.id,
-                    newState: 'past',
-                  });
-                },
-              },
-            ]
-          : []),
-        ...(showTicketAction && show.ticketUrl
-          ? [
-              {
-                label: 'Tickets',
-                testID: 'action-open-tickets',
-                icon: <Ticket size={14} color={colors.ink} strokeWidth={2} />,
-                onPress: () => {
-                  void hapticSelection();
-                  Linking.openURL(show.ticketUrl as string).catch(() => {
-                    showToast({
-                      kind: 'error',
-                      text: "Couldn't open Ticketmaster.",
-                    });
-                  });
-                },
-              },
-            ]
-          : []),
-        {
-          label: 'Edit show',
-          testID: 'action-edit-show',
-          onPress: () => router.push(`/show/${show.id}/edit`),
-        },
-        {
-          label: 'Delete',
-          danger: true,
-          testID: 'action-delete-show',
-          onPress: confirmDelete,
-        },
-      ]}
       isPast={isPast}
       onOpenPerformer={(id) => router.push(`/artists/${id}`)}
       // FanLoyaltyRing (Phase 7) plugs in here once it ports to mobile.
       // Until then the slot stays empty rather than teasing the feature
       // with a placeholder card.
       musicLayerSlot={null}
-      // Tablet: inline venue mini-map, the two-column successor to the
-      // retired three-pane shell's dedicated map column. The card
-      // no-ops when the venue has no coordinates.
+      // iPad widths: inline venue mini-map. The card no-ops when the
+      // venue has no coordinates.
       venueMapSlot={
-        breakpoint === 'tablet' ? (
+        breakpoint === 'tablet' || layout !== 'stacked' ? (
           <VenueMapCard
             venue={{
               id: show.venue.id,
@@ -525,6 +498,17 @@ export function ShowDetailTabsView({
             }}
           />
         ) : null
+      }
+      footerSlot={
+        <View style={styles.deleteRow}>
+          <Button
+            label="Delete show"
+            variant="ghost"
+            danger
+            onPress={confirmDelete}
+            testID="action-delete-show"
+          />
+        </View>
       }
     />
   );
@@ -618,26 +602,99 @@ export function ShowDetailTabsView({
   ]);
   const refreshControl = useThemedRefreshControl(refreshing, onRefresh);
 
-  return (
-    <View style={[styles.root, { backgroundColor: colors.bg }]}>
-      <View style={styles.body}>
-        <HeaderStrip show={show} onBack={onBack} onMore={onMore} />
-        <ShowTabBar
-          active={active}
-          badges={badges}
-          onSelect={setActive}
-          hiddenTabs={hiddenTabs}
+  const expanded = headerIsExpanded(layout, active);
+  const tabBar = (
+    <ShowTabBar active={active} badges={badges} onSelect={setActive} hiddenTabs={hiddenTabs} />
+  );
+  const panel = (
+    <>
+      {active === 'overview' ? overviewPanel : null}
+      {active === 'setlist' && !isTabHidden('setlist') ? setlistPanel : null}
+      {active === 'media' ? mediaPanel : null}
+      {active === 'notes' ? notesPanel : null}
+    </>
+  );
+  const actionBar = (variant: 'bar' | 'inline') => (
+    <ShowActionBar
+      variant={variant}
+      primary={primaryAction}
+      onTickets={openTickets}
+      onEdit={openEdit}
+      bottomInset={insets.bottom}
+    />
+  );
+  const onRootLayout = (e: LayoutChangeEvent) => {
+    const next = Math.round(e.nativeEvent.layout.width);
+    setMeasuredWidth((prev) => (prev === next ? prev : next));
+  };
+
+  if (layout === 'split') {
+    return (
+      <View
+        testID="show-detail-layout-split"
+        onLayout={onRootLayout}
+        style={[styles.root, styles.splitRoot, { backgroundColor: colors.bg }]}
+      >
+        <ScrollView
+          style={styles.ticketColumn}
+          contentContainerStyle={[styles.ticketColumnContent, { paddingTop: insets.top + 16 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          <ShowTicketHeader show={show} isPast={isPast} onBack={onBack} onMore={onMore} shape="card" />
+          {actionBar('inline')}
+        </ScrollView>
+        <View style={styles.splitMain}>
+          <View style={{ paddingTop: insets.top + 4 }}>{tabBar}</View>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scroll}
+            refreshControl={refreshControl}
+          >
+            {panel}
+          </ScrollView>
+        </View>
+        <MarkTicketedSheet
+          open={markTicketedOpen}
+          onClose={() => setMarkTicketedOpen(false)}
+          showId={show.id}
+          initialSeat={show.seat}
+          initialPrice={show.pricePaid}
+          initialTicketCount={show.ticketCount}
         />
+      </View>
+    );
+  }
+
+  return (
+    <View
+      testID={layout === 'column' ? 'show-detail-layout-column' : 'show-detail-layout-stacked'}
+      onLayout={onRootLayout}
+      style={[styles.root, { backgroundColor: colors.bg }]}
+    >
+      <View style={[styles.column, layout === 'column' && styles.columnCapped]}>
+        {expanded ? null : (
+          <ShowCollapsedHeader show={show} onBack={onBack} onMore={onMore} topInset={insets.top} />
+        )}
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
           refreshControl={refreshControl}
+          stickyHeaderIndices={expanded ? [1] : [0]}
         >
-          {active === 'overview' ? overviewPanel : null}
-          {active === 'setlist' && !isTabHidden('setlist') ? setlistPanel : null}
-          {active === 'media' ? mediaPanel : null}
-          {active === 'notes' ? notesPanel : null}
+          {expanded ? (
+            <ShowTicketHeader
+              show={show}
+              isPast={isPast}
+              onBack={onBack}
+              onMore={onMore}
+              topInset={insets.top}
+              shape="flush"
+            />
+          ) : null}
+          {tabBar}
+          {panel}
         </ScrollView>
+        {active === 'overview' ? actionBar('bar') : null}
       </View>
       <MarkTicketedSheet
         open={markTicketedOpen}
@@ -651,344 +708,41 @@ export function ShowDetailTabsView({
   );
 }
 
-const HERO_BODY_HEIGHT = 340;
-
-function StateChipOnDark({ state }: { state: ShowState }): React.JSX.Element | null {
-  if (state === 'past') return null;
-  const config =
-    state === 'ticketed'
-      ? { label: 'TICKETED', icon: <Check size={10} color="#1a1a1a" strokeWidth={2.5} />, bg: '#fff', fg: '#1a1a1a' }
-      : state === 'watching'
-        ? { label: 'WATCHING', icon: <Eye size={10} color="#fff" strokeWidth={2.5} />, bg: 'rgba(0,0,0,0.42)', fg: '#fff' }
-        : { label: 'WISHLIST', icon: <Bookmark size={10} color="#fff" strokeWidth={2.5} />, bg: 'rgba(0,0,0,0.42)', fg: '#fff' };
-  return (
-    <View
-      style={[
-        heroStyles.statePill,
-        { backgroundColor: config.bg, borderColor: 'rgba(255,255,255,0.32)' },
-      ]}
-    >
-      {config.icon}
-      <Text style={[heroStyles.statePillText, { color: config.fg }]}>{config.label}</Text>
-    </View>
-  );
-}
-
-function TicketStatusPillOnDark({
-  status,
-}: {
-  status: 'sold_out' | 'cancelled';
-}): React.JSX.Element {
-  const label = status === 'sold_out' ? 'SOLD OUT' : 'CANCELLED';
-  // sold-out reads as a red alert; cancelled is a neutral frosted pill.
-  const bg = status === 'sold_out' ? 'rgba(230,57,70,0.92)' : 'rgba(0,0,0,0.55)';
-  return (
-    <View
-      testID={`ticket-status-${status}`}
-      style={[
-        heroStyles.statePill,
-        { backgroundColor: bg, borderColor: 'rgba(255,255,255,0.32)' },
-      ]}
-    >
-      <Text style={[heroStyles.statePillText, { color: '#fff' }]}>{label}</Text>
-    </View>
-  );
-}
-
-function HeaderStrip({
-  show,
-  onBack,
-  onMore,
-}: {
-  show: ShowDetail;
-  onBack?: () => void;
-  onMore?: () => void;
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  const router = useRouter();
-  const { token } = useAuth();
-  const insets = useSafeAreaInsets();
-  const resolvedHeadliner = getHeadliner(show);
-  const title = resolvedHeadliner === 'Unknown Artist' ? 'Untitled' : resolvedHeadliner;
-  const date = show.date ? formatDateRangeShort(show.date, show.endDate) : null;
-  const venueLine = [show.venue.name, show.venue.city]
-    .filter((p) => !isVenuePlaceholder(p))
-    .join(' · ');
-
-  // Background photo. The venue image was chosen historically because
-  // concerts/comedy already surface the headliner photo in the LINEUP
-  // row below — repeating it here adds nothing. For production shows
-  // (theatre + festival w/ productionName) the TM-sourced cover is the
-  // show's identity, so it wins over the venue photo when populated. If
-  // `coverImageUrl` hasn't been resolved yet the helper returns null and
-  // we fall through to the venue photo, preserving the existing UX.
-  // RemoteImage falls back to a kind-coloured monogram when neither is
-  // available — same as before.
-  const coverImage = hasProductionLabel(show)
-    ? showCoverImageSource({ id: show.id, coverImageUrl: show.coverImageUrl }, token)
-    : null;
-  const venueImage = venueImageSource(show.venue, token);
-  const backgroundImage = coverImage ?? venueImage;
-
-  const eyebrow = date ? date.toUpperCase() : '';
-
-  const heroHeight = insets.top + HERO_BODY_HEIGHT;
-
-  return (
-    <View
-      testID="show-tabs-header"
-      style={[heroStyles.hero, { height: heroHeight, borderBottomColor: colors.rule }]}
-    >
-      {/* Tappable photo background — opens the venue. The Pressable lives
-          behind the chrome row (which is `pointerEvents: 'box-none'` so
-          buttons receive their own taps). */}
-      <Pressable
-        testID="show-tabs-header-venue-image"
-        onPress={() => router.push(`/venues/${show.venue.id}`)}
-        accessibilityRole="link"
-        accessibilityLabel={show.venue.name}
-        style={StyleSheet.absoluteFill}
-      >
-        <RemoteImage
-          uri={backgroundImage?.uri ?? null}
-          headers={backgroundImage?.headers}
-          name={coverImage ? title : show.venue.name}
-          kind={show.kind as Kind}
-          size="custom"
-          height={heroHeight}
-          style={StyleSheet.absoluteFill}
-        />
-      </Pressable>
-
-      {/* Scrim: dark at top for status bar + floating chrome, transparent
-          in the middle so the photo breathes, dark at bottom for the
-          title block. */}
-      <LinearGradient
-        colors={[
-          'rgba(0,0,0,0.55)',
-          'rgba(0,0,0,0.20)',
-          'rgba(0,0,0,0.00)',
-          'rgba(0,0,0,0.30)',
-          'rgba(0,0,0,0.82)',
-        ]}
-        locations={[0, 0.18, 0.42, 0.70, 1]}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
-
-      {/* Top row — floating chrome: back button + eyebrow pill on the
-          left, state pill + more menu on the right, all on one line. */}
-      <View
-        style={[heroStyles.topRow, { paddingTop: insets.top + 8 }]}
-        pointerEvents="box-none"
-      >
-        <View style={heroStyles.topLeftStack} pointerEvents="box-none">
-          {onBack ? (
-            <Pressable
-              onPress={onBack}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              hitSlop={8}
-              style={({ pressed }) => [
-                heroStyles.glassBtn,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <ChevronLeft size={22} color="#fff" strokeWidth={2.2} />
-            </Pressable>
-          ) : (
-            <View style={heroStyles.glassBtnPlaceholder} />
-          )}
-          {/* Eyebrow pill — frosted-glass so it stays legible against
-              bright skies / busy photos. Sits inline with the back
-              button so it lines up with the state pill on the right. */}
-          <View style={heroStyles.eyebrowPill}>
-            <Text style={heroStyles.eyebrow} numberOfLines={1}>
-              {eyebrow}
-            </Text>
-          </View>
-        </View>
-        <View style={heroStyles.topRightStack} pointerEvents="box-none">
-          {show.ticketStatus ? (
-            <TicketStatusPillOnDark status={show.ticketStatus} />
-          ) : null}
-          {show.state !== 'past' ? (
-            <StateChipOnDark state={show.state as ShowState} />
-          ) : (
-            <View
-              testID="went-badge"
-              style={[heroStyles.statePill, { backgroundColor: 'rgba(0,0,0,0.42)', borderColor: 'rgba(255,255,255,0.32)' }]}
-            >
-              <Text style={[heroStyles.statePillText, { color: '#fff' }]}>WENT</Text>
-            </View>
-          )}
-          {onMore ? (
-            <Pressable
-              onPress={onMore}
-              accessibilityRole="button"
-              accessibilityLabel="More actions"
-              hitSlop={8}
-              style={({ pressed }) => [
-                heroStyles.glassBtn,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <MoreHorizontal size={20} color="#fff" strokeWidth={2.2} />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
-
-      {/* Bottom block — kind chip, title, optional tour, venue link. */}
-      <View style={heroStyles.bottomBlock} pointerEvents="box-none">
-        <View style={heroStyles.kindRow}>
-          <KindBadge kind={show.kind as Kind} size="sm" tone="onPhoto" />
-        </View>
-        <Text style={heroStyles.title} numberOfLines={2}>
-          {title}
-        </Text>
-        {show.tourName ? (
-          <Text style={heroStyles.tour} numberOfLines={1}>
-            {show.tourName}
-          </Text>
-        ) : null}
-        {venueLine ? (
-          <Pressable
-            onPress={() => router.push(`/venues/${show.venue.id}`)}
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${show.venue.name}`}
-            hitSlop={6}
-            style={({ pressed }) => [pressed && { opacity: 0.6 }]}
-          >
-            <Text style={heroStyles.venue} numberOfLines={1}>
-              {venueLine}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  splitRoot: {
     flexDirection: 'row',
   },
-  body: {
+  ticketColumn: {
+    width: SHOW_DETAIL_TICKET_COLUMN,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  ticketColumnContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 32,
+    gap: 16,
+  },
+  splitMain: {
     flex: 1,
     minWidth: 0,
+  },
+  column: {
+    flex: 1,
+    width: '100%',
+  },
+  columnCapped: {
+    maxWidth: SHOW_DETAIL_COLUMN_MAX,
+    alignSelf: 'center',
   },
   scroll: {
     paddingBottom: 48,
   },
-});
-
-const heroStyles = StyleSheet.create({
-  hero: {
-    position: 'relative',
-    overflow: 'hidden',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    backgroundColor: '#1a1525',
-  },
-  topRow: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
+  deleteRow: {
     paddingHorizontal: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  topLeftStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  topRightStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 0,
-  },
-  glassBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADII.pill,
-    backgroundColor: 'rgba(0,0,0,0.38)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  glassBtnPlaceholder: {
-    width: 36,
-    height: 36,
-  },
-  statePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 26,
-    paddingHorizontal: 10,
-    borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  statePillText: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 10.5 * 0.08,
-    textTransform: 'uppercase',
-  },
-  eyebrowPill: {
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.55)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADII.pill,
-    flexShrink: 1,
-  },
-  eyebrow: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 11 * 0.14,
-    textTransform: 'uppercase',
-    color: '#1a1a1a',
-  },
-  bottomBlock: {
-    position: 'absolute',
-    left: 20,
-    right: 20,
-    bottom: 18,
-    gap: 6,
-  },
-  kindRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 2,
-  },
-  title: {
-    fontFamily: 'Fraunces',
-    fontSize: 34,
-    fontWeight: '700',
-    letterSpacing: -0.8,
-    lineHeight: 38,
-    color: '#fff',
-  },
-  tour: {
-    fontFamily: 'Geist Sans',
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.86)',
-  },
-  venue: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.92)',
+    paddingTop: 24,
+    alignItems: 'flex-start',
   },
 });

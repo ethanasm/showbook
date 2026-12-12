@@ -304,8 +304,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   multiNightSub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 16,
   },
@@ -326,8 +326,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   gapEvidence: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     marginTop: 4,
   },
@@ -340,13 +340,13 @@ const styles = StyleSheet.create({
   },
   hotTitle: {
     fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontSize: 14,
     flex: 1,
     minWidth: 0,
   },
   hotEvidence: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     marginLeft: 12,
   },
@@ -366,14 +366,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   bustoutSub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     marginTop: 2,
     letterSpacing: 0.3,
   },
   bustoutScore: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
   },
   poolCard: {
@@ -388,17 +388,17 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   poolRole: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 1.4,
   },
   poolEntropy: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
   },
   poolEmpty: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
   },
   poolCandidate: {
     flexDirection: 'row',
@@ -409,11 +409,11 @@ const styles = StyleSheet.create({
   poolCandidateTitle: {
     flex: 1,
     fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontSize: 14,
   },
   poolCandidatePct: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     width: 40,
     textAlign: 'right',
@@ -423,8 +423,8 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   dueBadgeText: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.8,
   },
   gateBlocked: {
@@ -440,8 +440,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   gateBlockedBody: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',
     lineHeight: 17,

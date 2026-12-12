@@ -214,8 +214,8 @@ function RotatingSlotCard({
 
 const styles = StyleSheet.create({
   copy: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     lineHeight: 17,
     paddingHorizontal: 20,
@@ -230,8 +230,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   actLabel: {
-    fontFamily: 'Geist Mono 500',
-    fontSize: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 1.8,
   },
   actRule: {
@@ -247,8 +247,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   position: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     width: 24,
   },
   title: {
@@ -257,8 +257,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   share: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
   },
   slotCard: {
@@ -276,13 +276,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   slotName: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 1.4,
   },
   slotKicker: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
   },
   candidate: {
     flexDirection: 'row',
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
   candidateTitle: {
     flex: 1,
     fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontSize: 14,
   },
   candidateBarTrack: {
     width: 60,
@@ -305,8 +305,8 @@ const styles = StyleSheet.create({
   candidatePct: {
     width: 36,
     textAlign: 'right',
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
   },
   gateBlocked: {
@@ -322,8 +322,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   gateBlockedBody: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     letterSpacing: 0.3,
     textAlign: 'center',
     lineHeight: 17,

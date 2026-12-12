@@ -26,9 +26,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  ChevronLeft,
   Plus,
-  Save,
   ListMusic,
   Sparkles,
 } from 'lucide-react-native';
@@ -41,7 +39,8 @@ import type {
   SetlistSection,
 } from '@showbook/shared';
 
-import { TopBar } from '../../../components/TopBar';
+import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
+import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import { SetlistRow } from '../../../components/SetlistRow';
 import { EmptyState } from '../../../components/EmptyState';
 import { useTheme } from '@/lib/theme';
@@ -238,14 +237,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
   if (!detail) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-        <TopBar
-          title="Setlist"
-          leading={
-            <Pressable onPress={() => router.back()} hitSlop={10}>
-              <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-            </Pressable>
-          }
-        />
+        <EditorHeader title="Setlist" onBack={() => router.back()} />
         <View style={styles.center}>
           <ActivityIndicator color={colors.muted} />
         </View>
@@ -256,14 +248,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
   if (performers.length === 0) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-        <TopBar
-          title="Setlist"
-          leading={
-            <Pressable onPress={() => router.back()} hitSlop={10}>
-              <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-            </Pressable>
-          }
-        />
+        <EditorHeader title="Setlist" onBack={() => router.back()} />
         <EmptyState
           icon={<ListMusic size={36} color={colors.faint} strokeWidth={1.5} />}
           title="No performers yet"
@@ -279,31 +264,14 @@ export default function SetlistComposerScreen(): React.JSX.Element {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-      <TopBar
+      <EditorHeader
         title="Setlist"
-        eyebrow={activePerformerName?.toUpperCase()}
-        leading={
-          <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-            <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-          </Pressable>
-        }
-        rightAction={
-          <Pressable
-            onPress={() => void save()}
-            hitSlop={10}
-            disabled={saving}
-            accessibilityRole="button"
-            accessibilityLabel="Save"
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color={colors.accentStrong} />
-            ) : (
-              <Save size={20} color={colors.accentStrong} strokeWidth={2.2} />
-            )}
-          </Pressable>
-        }
+        subtitle={activePerformerName}
+        onBack={() => router.back()}
+        right={<SavePill onPress={() => void save()} saving={saving} />}
       />
 
+      <ContentColumn kind="form" style={styles.column}>
       {performers.length > 1 ? (
         <View style={styles.performerStrip}>
           {performers.map((p) => {
@@ -318,8 +286,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
                 style={[
                   styles.performerChip,
                   {
-                    backgroundColor: active ? colors.accent : colors.surface,
-                    borderColor: colors.rule,
+                    backgroundColor: active ? colors.ink : colors.surfaceRaised,
                   },
                 ]}
                 accessibilityRole="button"
@@ -328,7 +295,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
                 <Text
                   style={[
                     styles.performerChipLabel,
-                    { color: active ? colors.accentText : colors.muted },
+                    { color: active ? colors.bg : colors.ink },
                   ]}
                   numberOfLines={1}
                 >
@@ -344,7 +311,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
         <View
           style={[
             styles.borrowBanner,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
+            { backgroundColor: colors.surface },
           ]}
         >
           <Text style={[styles.borrowText, { color: colors.muted }]} numberOfLines={2}>
@@ -369,7 +336,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
           contentContainerStyle={{ paddingBottom: 120 }}
           ListHeaderComponent={
             <SectionLabel
-              icon={<ListMusic size={12} color={colors.faint} strokeWidth={2} />}
+              icon={<ListMusic size={16} color={colors.muted} strokeWidth={2.2} />}
               label="Main set"
             />
           }
@@ -388,7 +355,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
               >
                 {showEncoreDivider ? (
                   <SectionLabel
-                    icon={<Sparkles size={12} color={colors.accentStrong} strokeWidth={2} />}
+                    icon={<Sparkles size={16} color={colors.accentStrong} strokeWidth={2.2} />}
                     label="Encore"
                     accent
                   />
@@ -414,22 +381,22 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             <View style={styles.footer}>
               <Pressable
                 onPress={() => addTrack(false)}
-                style={[styles.addBtn, { borderColor: colors.rule }]}
+                style={[styles.addBtn, { backgroundColor: colors.surfaceRaised }]}
                 accessibilityRole="button"
                 accessibilityLabel="Add track"
               >
-                <Plus size={14} color={colors.muted} strokeWidth={2} />
-                <Text style={[styles.addBtnText, { color: colors.muted }]}>
+                <Plus size={16} color={colors.ink} strokeWidth={2.2} />
+                <Text style={[styles.addBtnText, { color: colors.ink }]}>
                   Add track
                 </Text>
               </Pressable>
               <Pressable
                 onPress={() => addTrack(true)}
-                style={[styles.addBtn, { borderColor: colors.rule }]}
+                style={[styles.addBtn, { backgroundColor: colors.surfaceRaised }]}
                 accessibilityRole="button"
                 accessibilityLabel="Add encore track"
               >
-                <Sparkles size={14} color={colors.accentStrong} strokeWidth={2} />
+                <Sparkles size={16} color={colors.accentStrong} strokeWidth={2.2} />
                 <Text style={[styles.addBtnText, { color: colors.accentStrong }]}>
                   Add encore track
                 </Text>
@@ -437,6 +404,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             </View>
           }
         />
+      </ContentColumn>
       </KeyboardAvoidingView>
     </View>
   );
@@ -458,10 +426,10 @@ function SectionLabel({
       <Text
         style={[
           styles.sectionLabelText,
-          { color: accent ? tokens.colors.accentStrong : tokens.colors.faint },
+          { color: accent ? tokens.colors.accentStrong : tokens.colors.ink },
         ]}
       >
-        {label.toUpperCase()}
+        {label}
       </Text>
     </View>
   );
@@ -473,22 +441,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  column: {
+    flex: 1,
+  },
   performerStrip: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 4,
   },
   performerChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   performerChipLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 12,
+    fontSize: 14,
   },
   borrowBanner: {
     flexDirection: 'row',
@@ -496,32 +467,32 @@ const styles = StyleSheet.create({
     gap: 12,
     marginHorizontal: 16,
     marginTop: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: RADII.lg,
-    borderWidth: 1,
   },
   borrowText: {
     flex: 1,
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 18,
   },
   borrowAction: {
     fontFamily: 'Geist Sans 700',
-    fontSize: 12,
+    fontSize: 14,
+    paddingVertical: 12,
   },
   sectionLabel: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 8,
   },
   sectionLabelText: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontFamily: 'Figtree 800',
+    fontSize: 16,
   },
   footer: {
     paddingHorizontal: 16,
@@ -531,15 +502,14 @@ const styles = StyleSheet.create({
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 16,
     borderRadius: RADII.pill,
     justifyContent: 'center',
   },
   addBtnText: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontSize: 16,
   },
 });
