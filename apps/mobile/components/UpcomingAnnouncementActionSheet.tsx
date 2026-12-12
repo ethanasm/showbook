@@ -6,8 +6,9 @@
  *
  * Datebook: an optional header (date tile, title, "Concert at <venue>",
  * date line, Close), then 56pt action rows with a 40pt icon disc. The sheet
- * fits its content (`Sheet` `contentHeight`), so on iPad the centred form
- * sheet has no blank band under the last row.
+ * fits its content (`Sheet` `fit`): on iPad the centred form sheet has no
+ * blank band under the last row, and past 90% / 80% of the window (large
+ * text on a short phone) the body scrolls.
  *
  * The sheet is callback-driven: parents own the watch toggle
  * (`useToggleWatch`) and the navigate-to-add-form path (Discover may detour
@@ -98,74 +99,80 @@ export function UpcomingAnnouncementActionSheet({
     });
   };
 
+  // First-frame estimate only; the sheet measures the body after that.
   const rowCount = (canWatch ? 1 : 0) + 1 + (ticketUrl ? 1 : 0);
-  const contentHeight =
+  const estimatedBodyHeight =
     BODY_PADDING_TOP +
     (header ? HEADER_HEIGHT : 0) +
     rowCount * ROW_HEIGHT +
     (rowCount - 1) * ROW_GAP;
 
   return (
-    <Sheet open={open} onClose={onClose} contentHeight={contentHeight}>
-      <View style={styles.body}>
-        {header ? (
-          <View style={styles.header}>
-            <DateTile date={header.date} kind={header.kind} size="sm" />
-            <View style={styles.headerText}>
-              <Text style={[styles.headerTitle, { color: colors.ink }]} numberOfLines={1}>
-                {header.title}
-              </Text>
-              <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
-                {header.subtitle}
-              </Text>
-              <Text style={[styles.headerDetail, { color: colors.muted }]} numberOfLines={1}>
-                {header.detail}
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              testID="announcement-action-close"
-              style={({ pressed }) => [
-                styles.close,
-                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
-              ]}
-            >
-              <X size={20} color={colors.ink} strokeWidth={2} />
-            </Pressable>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedBodyHeight}
+      bodyStyle={styles.body}
+      bodyTestID="announcement-action-sheet-body"
+    >
+      {header ? (
+        <View style={styles.header}>
+          <DateTile date={header.date} kind={header.kind} size="sm" />
+          <View style={styles.headerText}>
+            <Text style={[styles.headerTitle, { color: colors.ink }]} numberOfLines={1}>
+              {header.title}
+            </Text>
+            <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
+              {header.subtitle}
+            </Text>
+            <Text style={[styles.headerDetail, { color: colors.muted }]} numberOfLines={1}>
+              {header.detail}
+            </Text>
           </View>
-        ) : null}
-        {canWatch ? (
-          <ActionRow
-            icon={
-              isWatching ? (
-                <BookmarkCheck size={20} color={colors.accentText} strokeWidth={2} />
-              ) : (
-                <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
-              )
-            }
-            iconBackground={isWatching ? colors.accent : colors.ink}
-            label={isWatching ? 'Remove from watchlist' : 'Save to watchlist'}
-            onPress={handleToggleWatch}
-            testID="announcement-action-watch"
-          />
-        ) : null}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            testID="announcement-action-close"
+            style={({ pressed }) => [
+              styles.close,
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            ]}
+          >
+            <X size={20} color={colors.ink} strokeWidth={2} />
+          </Pressable>
+        </View>
+      ) : null}
+      {canWatch ? (
         <ActionRow
-          icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
-          label="Mark as ticketed"
-          onPress={handleMarkTicketed}
-          testID="announcement-action-ticketed"
+          icon={
+            isWatching ? (
+              <BookmarkCheck size={20} color={colors.accentText} strokeWidth={2} />
+            ) : (
+              <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
+            )
+          }
+          iconBackground={isWatching ? colors.accent : colors.ink}
+          label={isWatching ? 'Remove from watchlist' : 'Save to watchlist'}
+          onPress={handleToggleWatch}
+          testID="announcement-action-watch"
         />
-        {ticketUrl ? (
-          <ActionRow
-            icon={<TicketmasterMark size={20} />}
-            label="Buy tickets on Ticketmaster"
-            onPress={handleOpenTickets}
-            testID="announcement-action-buy-tickets"
-          />
-        ) : null}
-      </View>
+      ) : null}
+      <ActionRow
+        icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
+        label="Mark as ticketed"
+        onPress={handleMarkTicketed}
+        testID="announcement-action-ticketed"
+      />
+      {ticketUrl ? (
+        <ActionRow
+          icon={<TicketmasterMark size={20} />}
+          label="Buy tickets on Ticketmaster"
+          onPress={handleOpenTickets}
+          testID="announcement-action-buy-tickets"
+        />
+      ) : null}
     </Sheet>
   );
 }

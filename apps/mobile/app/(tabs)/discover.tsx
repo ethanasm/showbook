@@ -62,7 +62,7 @@ import { RenameVenueSheet } from '../../components/RenameVenueSheet';
 import { ContentColumn } from '../../components/design-system/ContentColumn';
 import { useTheme } from '@/lib/theme';
 import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
-import { contentMaxWidth, useLayout } from '@/lib/responsive';
+import { useContentColumnStyle, useLayout } from '@/lib/responsive';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { hapticSelection } from '@/lib/haptics';
@@ -167,7 +167,10 @@ export default function DiscoverScreen(): React.JSX.Element {
   const { colors } = tokens;
   const { breakpoint } = useLayout();
   const isTablet = breakpoint === 'tablet';
-  const columnMax = contentMaxWidth(breakpoint, 'list');
+  // The scroll body takes the same cap as the ContentColumn above it. It sits
+  // on the content container rather than a wrapper View so the section
+  // headers stay direct children (stickyHeaderIndices needs that).
+  const columnStyle = useContentColumnStyle('list');
   const { token } = useAuth();
   const network = useNetwork();
   const utils = trpc.useUtils();
@@ -1036,10 +1039,6 @@ export default function DiscoverScreen(): React.JSX.Element {
   // Tablet: the follow list moves out of the chip rail into the Following
   // panel beside the feed. "For You" has nothing followed to list.
   const showPanel = isTablet && tab !== 'digest' && showChrome && groupList.length > 0;
-  // The scroll body takes the same cap as the ContentColumn above it. It sits
-  // on the content container rather than a wrapper View so the section
-  // headers stay direct children (stickyHeaderIndices needs that).
-  const columnStyle = { width: '100%' as const, maxWidth: columnMax, alignSelf: 'center' as const };
 
   return (
     <>
