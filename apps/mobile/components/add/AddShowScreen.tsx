@@ -55,6 +55,7 @@ import { FestivalPosterHowToSheet } from '../FestivalPosterHowToSheet';
 import { PlaybillExtractSheet } from '../PlaybillExtractSheet';
 import { WalletShareHowToSheet } from '../WalletShareHowToSheet';
 import { AddChatDock } from './AddChatDock';
+import { TabBarSafeArea, usesNativeTabBar } from '../TabBarSafeArea';
 import { AddTimingSection } from './AddTimingSection';
 import { SavedShowCard } from './SavedShowCard';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
@@ -417,8 +418,12 @@ export function AddShowScreen({
       onOpenWallet={Platform.OS === 'ios' ? () => setWalletSheetOpen(true) : undefined}
       // The modal has no tab bar, so it clears the home indicator. On
       // the tab, the bar handles that but its Add button rises 16pt
-      // above it, so leave room for that instead.
-      bottomInset={variant === 'modal' ? insets.bottom : TAB_FAB_CLEARANCE}
+      // above it, so leave room for that instead. The system (Liquid
+      // Glass) tab bar has no raised button, and TabBarSafeArea below
+      // already lifts the dock over it.
+      bottomInset={
+        variant === 'modal' ? insets.bottom : usesNativeTabBar ? 0 : TAB_FAB_CLEARANCE
+      }
       layout={layout === 'tablet' ? 'panel' : 'dock'}
       dockWidth={chatDockWidth(layout, width)}
     />
@@ -468,43 +473,45 @@ export function AddShowScreen({
         )}
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        {/*
-          One tree at every width: crossing 900pt only restyles these
-          views, so the chat thread, an open lineup sheet and the scroll
-          position survive an iPad rotation.
-        */}
-        <View
-          style={isTablet ? [styles.tabletRow, { maxWidth: columnMax }] : styles.stackBody}
-          testID={isTablet ? 'add-tablet-layout' : undefined}
+      <TabBarSafeArea style={styles.fill}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
         >
-          <NestableScrollContainer
-            ref={scrollRef as never}
-            style={styles.formScroll}
-            contentContainerStyle={
-              isTablet
-                ? styles.tabletFormContent
-                : [styles.scroll, layout === 'medium' && styles.scrollMedium]
-            }
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-          >
-            <ContentColumn kind="form" style={styles.formColumn}>
-              {form}
-            </ContentColumn>
-          </NestableScrollContainer>
+          {/*
+            One tree at every width: crossing 900pt only restyles these
+            views, so the chat thread, an open lineup sheet and the scroll
+            position survive an iPad rotation.
+          */}
           <View
-            style={isTablet ? styles.sideColumn : undefined}
-            testID={isTablet ? 'add-side-column' : undefined}
+            style={isTablet ? [styles.tabletRow, { maxWidth: columnMax }] : styles.stackBody}
+            testID={isTablet ? 'add-tablet-layout' : undefined}
           >
-            {isTablet ? <AddPreviewTicket values={values} hasTickets={hasTickets} /> : null}
-            {chat}
+            <NestableScrollContainer
+              ref={scrollRef as never}
+              style={styles.formScroll}
+              contentContainerStyle={
+                isTablet
+                  ? styles.tabletFormContent
+                  : [styles.scroll, layout === 'medium' && styles.scrollMedium]
+              }
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            >
+              <ContentColumn kind="form" style={styles.formColumn}>
+                {form}
+              </ContentColumn>
+            </NestableScrollContainer>
+            <View
+              style={isTablet ? styles.sideColumn : undefined}
+              testID={isTablet ? 'add-side-column' : undefined}
+            >
+              {isTablet ? <AddPreviewTicket values={values} hasTickets={hasTickets} /> : null}
+              {chat}
+            </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </TabBarSafeArea>
 
       <FestivalPosterHowToSheet open={posterSheetOpen} onClose={() => setPosterSheetOpen(false)} />
       <PlaybillExtractSheet
@@ -567,6 +574,7 @@ function AddPreviewTicket({
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   headerWrap: {
     width: '100%',
     alignSelf: 'center',

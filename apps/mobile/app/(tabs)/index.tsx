@@ -52,6 +52,7 @@ import { trpc } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
 import { useLayout } from '@/lib/responsive';
 import { showCoverImageSource, venueImageSource } from '@/lib/images';
+import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 import {
   buildHomeSections,
   countOnDeck,
@@ -379,6 +380,7 @@ export default function HomeScreen(): React.JSX.Element {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
       <ScrollView
+        contentInsetAdjustmentBehavior={tabBarScrollInset}
         contentContainerStyle={[styles.scroll, hub && styles.scrollFlex]}
         refreshControl={refreshControl}
       >

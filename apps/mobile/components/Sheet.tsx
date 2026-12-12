@@ -58,7 +58,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassSurface } from './GlassSurface';
+import { shouldUseNativeTabs, useGlassSurfaces, withAlpha } from '@/lib/liquid-glass';
 import {
   fitSheetHeight,
   formSheetSize,
@@ -81,6 +83,10 @@ const KEYBOARD_TOP_MARGIN = 56;
 const MIN_SHEET_HEIGHT = 240;
 // The form sheet rises this far as it fades in.
 const FORM_RISE = 24;
+// Liquid Glass sheets: how much of the float colour tints the glass.
+const GLASS_SHEET_TINT_ALPHA = 0.7;
+// Read once, like the tabs layout: native tabs never toggle at runtime.
+const NATIVE_TABS = shouldUseNativeTabs();
 
 export interface SheetProps {
   open: boolean;
@@ -141,6 +147,14 @@ export function Sheet({
   const presentation = sheetPresentation(breakpoint);
   const isForm = presentation === 'form';
   const insets = useSafeAreaInsets();
+  // Under native tabs a tab screen's insets include the system tab bar,
+  // but this sheet is a modal over the whole window. Use the window's own
+  // inset there: native tabs only run on portrait-locked iPhones, so it
+  // doesn't change after launch.
+  const bottomInset = NATIVE_TABS
+    ? (initialWindowMetrics?.insets.bottom ?? insets.bottom)
+    : insets.bottom;
+  const glass = useGlassSurfaces();
 
   // Track the on-screen keyboard so we can shrink the sheet to fit the
   // visible area above it. Without this, a tall sheet (e.g. the
@@ -176,7 +190,7 @@ export function Sheet({
     contentHeight ?? (fit ? (measuredHeight ?? estimatedContentHeight) : undefined);
   const snapHeight =
     fittedHeight !== undefined
-      ? fitSheetHeight(fittedHeight, presentation, height, insets.bottom)
+      ? fitSheetHeight(fittedHeight, presentation, height, bottomInset)
       : isForm
         ? form.height
         : resolveSnapPoint(snapPoint, height);
@@ -258,19 +272,23 @@ export function Sheet({
           // the backdrop does.
           onAccessibilityEscape={onClose}
           style={[
-            styles.sheetShadow,
+            // Glass brings its own edge and depth: no shadow or fill here.
+            glass ? null : styles.sheetShadow,
             isForm ? styles.cornersForm : styles.cornersBottom,
-            { height: sheetHeight, backgroundColor: colors.float },
+            { height: sheetHeight },
+            glass ? null : { backgroundColor: colors.float },
             isForm ? { width: form.width } : styles.fullWidth,
             sheetStyle,
           ]}
         >
-          <View
-            style={[
-              styles.sheet,
-              isForm ? styles.sheetForm : styles.sheetBottom,
-              { backgroundColor: colors.float, borderColor: colors.rule },
-            ]}
+          <GlassSurface
+            // iOS 26+: a Liquid Glass panel tinted with the float surface,
+            // so rows stay legible; elsewhere the solid float panel.
+            fallbackColor={colors.float}
+            tintColor={withAlpha(colors.float, GLASS_SHEET_TINT_ALPHA)}
+            fallbackStyle={{ borderColor: colors.rule }}
+            glassStyle={styles.sheetGlass}
+            style={[styles.sheet, isForm ? styles.sheetForm : styles.sheetBottom]}
           >
             {isForm ? null : (
               <View style={[styles.handle, { backgroundColor: colors.ruleStrong }]} />
@@ -292,7 +310,7 @@ export function Sheet({
             ) : (
               children
             )}
-          </View>
+          </GlassSurface>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -346,6 +364,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xl,
     paddingTop: 20,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  // The glass panel keeps the hairline widths (SHEET_CHROME counts them)
+  // but draws them clear.
+  sheetGlass: {
+    borderColor: 'transparent',
   },
   fitScroll: {
     flex: 1,

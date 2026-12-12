@@ -44,6 +44,8 @@ import MapView, {
 import { effectiveShowState, isNonWatchableKind, type Kind } from '@showbook/shared';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
+import { GlassSurface } from '../../components/GlassSurface';
+import { TabBarSafeArea } from '../../components/TabBarSafeArea';
 import { KindFilterControl } from '../../components/KindFilterControl';
 import { type KindFilterValue } from '../../components/KindFilterMenu';
 import { EmptyState } from '../../components/EmptyState';
@@ -716,11 +718,14 @@ export default function MapScreen(): React.JSX.Element {
     layer === 'discoverable' ? mapFeedQuery.isLoading : showsQuery.isLoading;
   const hasMappableVenues = !isLoading && venues.length > 0;
 
-  // The inspector floats over the map area, so it needs that area's size.
-  const [mapSize, setMapSize] = React.useState({ width: 0, height: 0 });
-  const onMapLayout = React.useCallback((e: LayoutChangeEvent) => {
+  // The inspector floats over the map area, so it needs that area's size:
+  // the map area, minus the system tab bar that floats over its bottom
+  // under native tabs (TabBarSafeArea). The map itself still runs under
+  // the glass bar.
+  const [inspectorArea, setInspectorArea] = React.useState({ width: 0, height: 0 });
+  const onInspectorAreaLayout = React.useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    setMapSize((prev) =>
+    setInspectorArea((prev) =>
       prev.width === width && prev.height === height ? prev : { width, height },
     );
   }, []);
@@ -789,10 +794,7 @@ export default function MapScreen(): React.JSX.Element {
         })}
       </ScrollView>
 
-      <View
-        style={{ flex: 1, backgroundColor: colors.surface }}
-        onLayout={onMapLayout}
-      >
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
         {isLoading ? (
           <View style={styles.centered}>
             <ActivityIndicator color={colors.muted} />
@@ -897,32 +899,35 @@ export default function MapScreen(): React.JSX.Element {
                       key={focus.id}
                       onPress={() => onFocusPress(focus)}
                       hitSlop={{ top: 4, bottom: 4 }}
-                      style={({ pressed }) => [
-                        styles.focusChip,
-                        {
-                          backgroundColor: active
-                            ? colors.ink
-                            : pressed
-                              ? colors.surfaceHover
-                              : colors.float,
-                          borderColor: colors.rule,
-                        },
-                      ]}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={`Focus map on ${focus.label}`}
                     >
-                      <MapPin
-                        size={14}
-                        color={active ? colors.bg : colors.muted}
-                        strokeWidth={2}
-                      />
-                      <Text
-                        style={[styles.focusLabel, { color: active ? colors.bg : colors.ink }]}
-                        numberOfLines={1}
-                      >
-                        {focus.label}
-                      </Text>
+                      {({ pressed }) => (
+                        // Floating over the map: Liquid Glass on iOS 26+
+                        // (ink-tinted when active), the float chip otherwise.
+                        <GlassSurface
+                          interactive
+                          tintColor={active ? colors.ink : undefined}
+                          fallbackColor={
+                            active ? colors.ink : pressed ? colors.surfaceHover : colors.float
+                          }
+                          fallbackStyle={[styles.focusChipSolid, { borderColor: colors.rule }]}
+                          style={styles.focusChip}
+                        >
+                          <MapPin
+                            size={14}
+                            color={active ? colors.bg : colors.muted}
+                            strokeWidth={2}
+                          />
+                          <Text
+                            style={[styles.focusLabel, { color: active ? colors.bg : colors.ink }]}
+                            numberOfLines={1}
+                          >
+                            {focus.label}
+                          </Text>
+                        </GlassSurface>
+                      )}
                     </Pressable>
                   );
                 })}
@@ -931,29 +936,33 @@ export default function MapScreen(): React.JSX.Element {
           </ErrorBoundary>
         )}
 
-        {selectedCluster && mapSize.height > 0 && (
-          <MapInspector
-            key={selectedCluster.id}
-            mapSize={mapSize}
-            initialDetent={initialDetent(selectedCluster.venues.length > 1)}
-            onClose={closeInspector}
-          >
-            <ClusterSheetContents
-              cluster={selectedCluster}
-              onClose={closeInspector}
-              layer={layer}
-              venueFilter={venueFilter}
-              onVenueFilterChange={setVenueFilter}
-              fitContent={breakpoint === 'tablet'}
-              onAnnouncementPress={onAnnouncementPress}
-              onZoomIn={() => {
-                const target = selectedCluster;
-                setSelectedCluster(null);
-                zoomToCluster(target);
-              }}
-            />
-          </MapInspector>
-        )}
+        <TabBarSafeArea style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          <View style={styles.inspectorArea} pointerEvents="box-none" onLayout={onInspectorAreaLayout}>
+            {selectedCluster && inspectorArea.height > 0 && (
+              <MapInspector
+                key={selectedCluster.id}
+                mapSize={inspectorArea}
+                initialDetent={initialDetent(selectedCluster.venues.length > 1)}
+                onClose={closeInspector}
+              >
+                <ClusterSheetContents
+                  cluster={selectedCluster}
+                  onClose={closeInspector}
+                  layer={layer}
+                  venueFilter={venueFilter}
+                  onVenueFilterChange={setVenueFilter}
+                  fitContent={breakpoint === 'tablet'}
+                  onAnnouncementPress={onAnnouncementPress}
+                  onZoomIn={() => {
+                    const target = selectedCluster;
+                    setSelectedCluster(null);
+                    zoomToCluster(target);
+                  }}
+                />
+              </MapInspector>
+            )}
+          </View>
+        </TabBarSafeArea>
       </View>
 
       <UpcomingAnnouncementActionSheet
@@ -1007,9 +1016,10 @@ export default function MapScreen(): React.JSX.Element {
 function RoundAction({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { tokens } = useTheme();
   return (
-    <View style={[styles.roundAction, { backgroundColor: tokens.colors.surfaceRaised }]}>
+    // Liquid Glass disc on iOS 26+, the filled disc elsewhere.
+    <GlassSurface interactive fallbackColor={tokens.colors.surfaceRaised} style={styles.roundAction}>
       {children}
-    </View>
+    </GlassSurface>
   );
 }
 
@@ -1538,14 +1548,18 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: 14,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     maxWidth: 220,
+  },
+  // The solid (non-glass) chip's ring and lift; glass brings its own edge.
+  focusChipSolid: {
+    borderWidth: StyleSheet.hairlineWidth,
     ...FLOAT_SHADOW,
   },
   focusLabel: { fontFamily: 'Geist Sans 600', fontSize: 14, flexShrink: 1 },
+  inspectorArea: { flex: 1 },
   inspectorFill: { flex: 1, minHeight: 0 },
   inspectorFit: { flexShrink: 1, minHeight: 0 },
   inspectorHeader: {

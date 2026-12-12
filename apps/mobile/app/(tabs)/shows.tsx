@@ -107,6 +107,7 @@ import {
 } from '@/lib/calendarBounds';
 import { effectiveShowState, matchesSearchQuery } from '@showbook/shared';
 import { SearchBar } from '../../components/SearchBar';
+import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
 type Mode = 'timeline' | 'calendar' | 'stats';
 type CalendarMode = 'month' | 'year';
@@ -521,6 +522,7 @@ function ShowsListPane({
         </ContentColumn>
       ) : showsQuery.isError ? (
         <ScrollView
+          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
@@ -534,6 +536,7 @@ function ShowsListPane({
         // A search is active and nothing matched — a search-specific empty
         // state with a one-tap clear rather than the onboarding hero.
         <ScrollView
+          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
@@ -550,6 +553,7 @@ function ShowsListPane({
         // surface a kind-specific empty state with a one-tap clear rather
         // than the onboarding hero (which would wrongly imply an empty log).
         <ScrollView
+          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
@@ -567,6 +571,7 @@ function ShowsListPane({
         </ScrollView>
       ) : rows.length === 0 ? (
         <ScrollView
+          contentInsetAdjustmentBehavior={tabBarScrollInset}
           contentContainerStyle={[column, { flexGrow: 1, paddingHorizontal: 16, paddingVertical: 12 }]}
           refreshControl={refreshControl}
         >
@@ -723,6 +728,7 @@ function TimelineView({
   // above is enough virtualisation for the typical log size.
   return (
     <SectionList<ShowRow, TimelineSection<ShowRow>>
+      contentInsetAdjustmentBehavior={tabBarScrollInset}
       sections={sections.map((s) => ({ ...s, data: s.rows }))}
       keyExtractor={(item) => item.id}
       stickySectionHeadersEnabled
@@ -1220,6 +1226,7 @@ function CalendarView({
 
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior={tabBarScrollInset}
       contentContainerStyle={[column, { paddingHorizontal: PAD, paddingBottom: 32 }]}
       refreshControl={refreshControl}
     >
@@ -1491,6 +1498,7 @@ function StatsView({
         </ContentColumn>
       ) : null}
       <ScrollView
+        contentInsetAdjustmentBehavior={tabBarScrollInset}
         contentContainerStyle={[column, { paddingHorizontal: PAD, paddingBottom: 32, gap: 12 }]}
         refreshControl={refreshControl}
       >
