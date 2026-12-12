@@ -60,6 +60,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { tabBarSideInset, useLayout } from '@/lib/responsive';
 import { hapticSelection } from '@/lib/haptics';
+import { useOnboardingRecordSync } from '@/lib/useOnboardingRecord';
 
 // 8pt top padding + a 58pt row: the navigator pads each cell 5pt top and
 // bottom around the 30pt pill, 2pt gap and 14pt label, and the 54pt Add
@@ -98,6 +99,7 @@ function TabIcon({
 }
 
 export default function TabsLayout(): React.JSX.Element {
+  useOnboardingRecordSync();
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();

@@ -86,7 +86,8 @@ export default function OAuthRedirectRoute(): React.JSX.Element {
     setDone(true);
   }, [code, state, oauthError, completeOAuthCallback, done, isSigningIn]);
 
-  if (user) return <Redirect href="/(tabs)" />;
+  // The index gate decides between the first-run wizard and the tabs.
+  if (user) return <Redirect href="/" />;
   if (done) return <Redirect href="/(auth)/signin" />;
 
   return (

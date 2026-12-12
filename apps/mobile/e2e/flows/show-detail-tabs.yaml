@@ -35,6 +35,16 @@ tags:
 - tapOn:
     text: "Sign in with Google"
 
+# The index gate checks the server-side onboarding record (up to ~4s)
+# before routing, so wait for sign-in to leave and the gate to clear
+# before deciding whether the welcome screen is up.
+- extendedWaitUntil:
+    notVisible: "Sign in with Google"
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: "first-run-gate"
+    timeout: 15000
 - runFlow:
     when:
       visible: "Set up showbook"

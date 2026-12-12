@@ -469,6 +469,7 @@ export default function HomeScreen(): React.JSX.Element {
                     upcoming bucket in that case. */}
                 {sections.upcoming.length > 0 ? (
                   <Section
+                    compact={compact}
                     title="Upcoming"
                     paddingTop={4}
                     href={{ pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } }}
@@ -480,6 +481,7 @@ export default function HomeScreen(): React.JSX.Element {
                   </Section>
                 ) : sections.hero ? null : (
                   <Section
+                    compact={compact}
                     title="Upcoming"
                     paddingTop={4}
                     href={{ pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } }}
@@ -492,6 +494,7 @@ export default function HomeScreen(): React.JSX.Element {
                 )}
 
                 <Section
+                  compact={compact}
                   title="Recently attended"
                   href={{ pathname: '/(tabs)/shows', params: { bucket: 'past' } }}
                   hrefA11yLabel="See all past shows"
@@ -508,7 +511,7 @@ export default function HomeScreen(): React.JSX.Element {
                 </Section>
 
                 {sections.wishlist.length > 0 ? (
-                  <Section title="Wishlist">
+                  <Section title="Wishlist" compact={compact}>
                     {sections.wishlist.map((s) => (
                       <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
                     ))}
@@ -519,6 +522,7 @@ export default function HomeScreen(): React.JSX.Element {
               <>
                 {sections.upcoming.length > 0 ? (
                   <Section
+                    compact={compact}
                     title="Upcoming"
                     href={{ pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } }}
                     hrefA11yLabel="See all upcoming shows"
@@ -531,6 +535,7 @@ export default function HomeScreen(): React.JSX.Element {
 
                 {sections.recent.length > 0 ? (
                   <Section
+                    compact={compact}
                     title="Recently attended"
                     href={{ pathname: '/(tabs)/shows', params: { bucket: 'past' } }}
                     hrefA11yLabel="See all past shows"
@@ -542,7 +547,7 @@ export default function HomeScreen(): React.JSX.Element {
                 ) : null}
 
                 {sections.wishlist.length > 0 ? (
-                  <Section title="Wishlist">
+                  <Section title="Wishlist" compact={compact}>
                     {sections.wishlist.map((s) => (
                       <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
                     ))}
@@ -591,6 +596,7 @@ function Section({
   paddingTop,
   href,
   hrefA11yLabel,
+  compact,
 }: {
   title: string;
   children: React.ReactNode;
@@ -602,6 +608,8 @@ function Section({
    * pre-filtered to a specific bucket). */
   href?: React.ComponentProps<typeof Link>['href'];
   hrefA11yLabel?: string;
+  /** Compact rows carry their own bottom rule, so drop the row gap. */
+  compact?: boolean;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const router = useRouter();
@@ -627,7 +635,7 @@ function Section({
   return (
     <View style={[styles.section, paddingTop !== undefined && { paddingTop }]}>
       {header}
-      <View style={styles.sectionList}>{children}</View>
+      <View style={[styles.sectionList, compact && styles.sectionListCompact]}>{children}</View>
     </View>
   );
 }
@@ -710,6 +718,9 @@ const styles = StyleSheet.create({
   sectionList: {
     paddingHorizontal: 16,
     gap: LIST_ROW_GAP,
+  },
+  sectionListCompact: {
+    gap: 0,
   },
   heroWrap: {
     paddingHorizontal: 16,

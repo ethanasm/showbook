@@ -222,8 +222,10 @@ export const preferencesRouter = router({
       .values({ userId, completedOnboardingAt: now })
       .onConflictDoUpdate({
         target: userPreferences.userId,
+        // `excluded` rather than a bound `now`: postgres-js can't take a
+        // Date param inside a raw `sql` template.
         set: {
-          completedOnboardingAt: sql`coalesce(${userPreferences.completedOnboardingAt}, ${now})`,
+          completedOnboardingAt: sql`coalesce(${userPreferences.completedOnboardingAt}, excluded.completed_onboarding_at)`,
         },
       })
       .returning();

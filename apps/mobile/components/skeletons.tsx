@@ -10,6 +10,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Skeleton } from './Skeleton';
 import { useTheme } from '@/lib/theme';
+import { LIST_ROW_GAP } from '@/lib/theme-utils';
 
 /**
  * ShowCardSkeleton — matches the dimensions of the Datebook `<ShowCard>`:
@@ -121,7 +122,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   list: {
-    gap: 8,
+    gap: LIST_ROW_GAP,
     paddingHorizontal: 16,
   },
 });

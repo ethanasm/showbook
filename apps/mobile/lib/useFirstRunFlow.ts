@@ -13,16 +13,15 @@
  * flags default to false and the full four-step flow is shown, matching
  * the original behaviour.
  *
- * `finish` also records completion on the server
- * (`preferences.completeOnboarding`). The local SecureStore flag is
- * wiped on every sign-out, so the server timestamp is what keeps a
- * returning user out of the wizard (see `app/index.tsx`).
+ * `finish` also records completion on the server (see
+ * `useOnboardingRecord.ts`).
  */
 
 import { useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { trpc } from './trpc';
 import { useAuth } from './auth';
+import { useRecordOnboarding } from './useOnboardingRecord';
 import {
   computeFirstRunSteps,
   stepPosition,
@@ -47,7 +46,6 @@ export function useFirstRunFlow(): FirstRunFlow {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const completeOnboarding = trpc.preferences.completeOnboarding.useMutation();
   const showsQuery = trpc.shows.list.useQuery(
     {},
     { staleTime: 5 * 60_000, retry: false },
@@ -57,11 +55,11 @@ export function useFirstRunFlow(): FirstRunFlow {
   const hasShows = (showsQuery.data?.length ?? 0) > 0;
   const steps = computeFirstRunSteps({ hasRegions, hasShows });
 
-  const { mutate: recordOnboarding } = completeOnboarding;
+  const recordOnboarding = useRecordOnboarding();
   const finish = useCallback(async () => {
     // Fire-and-forget: an offline finish still lets the user in on the
-    // local flag; the server record just lands next time it's called.
-    recordOnboarding(undefined, { onError: () => undefined });
+    // local flag; `useOnboardingRecordSync` retries from the tabs.
+    recordOnboarding();
     await markFirstRunComplete();
     router.replace('/(tabs)');
   }, [recordOnboarding, markFirstRunComplete, router]);

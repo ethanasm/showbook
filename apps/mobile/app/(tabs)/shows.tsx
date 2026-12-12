@@ -679,6 +679,8 @@ function TimelineView({
       maxToRenderPerBatch={8}
       windowSize={11}
       ItemSeparatorComponent={compact ? undefined : RowGap}
+      // Same gap between a section's header rule and its first / last card.
+      SectionSeparatorComponent={compact ? undefined : RowGap}
       renderSectionHeader={({ section }) => (
         <View
           style={[
@@ -1118,7 +1120,7 @@ function CalendarView({
       </GestureDetector>
 
       {calendarMode === 'month' ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: LIST_ROW_GAP }}>
           <Text style={[styles.sectionLabelInline, { color: colors.muted }]}>
             {selected
               ? formatSelectedHeading(selected)
