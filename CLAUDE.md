@@ -192,7 +192,8 @@ has no tunnel ingress at all.
   web on `3001`, db `showbook`, role `showbook`. Start with `pnpm dev:up`.
   `apps/web/.env.local` is for `pnpm dev` outside Docker.
 - **Prod** — `infra/docker-compose.prod.yml` (project `showbook-prod`), reads
-  `.env.prod`, sealed image with `next build` baked in,
+  `.env.prod`, sealed image holding Next's standalone output (no pnpm or
+  source; one-off scripts go through `pnpm prod:tools`),
   `NODE_ENV=production`. Postgres on host port `5434`, web on `3002`,
   db `showbook_prod`, role `showbook_prod`. Start with `pnpm prod:up`,
   then `pnpm prod:db:migrate` once after first up. `.env.prod` must set
@@ -237,7 +238,12 @@ has no tunnel ingress at all.
   merged Node native code coverage; **fails if any of lines / branches /
   functions is below 80%**, scored independently for the web scope and the
   mobile scope (`apps/mobile/lib/**`). CI runs this on every push and PR to
-  `main`.
+  `main`, split into parallel jobs through the script's `SKIP_*` /
+  `INTEGRATION_PROJECTS` flags (one integration job per project, each with
+  its own Postgres); the `Verify + Coverage` job merges their coverage and
+  applies the threshold. A project that gains an integration suite must be
+  added to the `verify-integration` matrix in `ci.yml` (a CI step fails
+  until it is).
 - **Lint and typecheck both fan out across every project.** `pnpm lint`
   (`nx run-many -t lint`) runs eslint on web (`eslint-config-next`), mobile
   (`eslint-config-expo`), and every package under `packages/*` (the shared

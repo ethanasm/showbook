@@ -35,10 +35,36 @@ COPY . .
 EXPOSE 3001
 CMD ["node", "apps/web/server.mjs"]
 
-# ---------- prod: source baked in, `next build` artifacts included ----------
-FROM deps AS prod
+# ---------- build: full source + `next build` ----------
+# Also the `tools` target in infra/docker-compose.prod.yml: a full workspace
+# (pnpm, tsx, every package's scripts) for one-off operator scripts that the
+# slim prod image can't run.
+FROM deps AS build
 COPY . .
-RUN pnpm --filter web build
+# The turbopack cache under .next/cache is ~170 MB and never reused (this
+# layer rebuilds on every commit), so drop it before the layer is written to
+# the GHA build cache. The bundled migrator replaces drizzle-kit in prod.
+RUN pnpm --filter web build \
+    && rm -rf apps/web/.next/cache \
+    && pnpm --filter @showbook/db bundle:migrate
+
+# ---------- prod: Next standalone output only ----------
+# `output: "standalone"` traces the files the server actually imports, so
+# this stage carries ~85 MB of app + node_modules instead of the full
+# workspace install, source tree and build cache. The stock standalone
+# server.js replaces server.mjs here: server.mjs only adds HTTPS when
+# /app/certs exists, which the prod image never has.
+FROM node:22-alpine AS prod
+WORKDIR /app
 ENV NODE_ENV=production
+# Docker sets HOSTNAME to the container id; server.js binds to it, so pin
+# it to all interfaces for the published port and the healthcheck.
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3001
+COPY --from=build /app/apps/web/.next/standalone ./
+COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build /app/apps/web/public ./apps/web/public
+COPY --from=build /app/packages/db/dist/migrate.mjs ./migrate/migrate.mjs
+COPY --from=build /app/packages/db/drizzle ./migrate/drizzle
 EXPOSE 3001
-CMD ["node", "apps/web/server.mjs"]
+CMD ["node", "apps/web/server.js"]

@@ -6,6 +6,7 @@
   "types": "src/index.ts",
   "scripts": {
     "drizzle-kit": "drizzle-kit",
+    "bundle:migrate": "esbuild src/migrate.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/migrate.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint --no-config-lookup -c ../../eslint.config.packages.mjs src"
   },
@@ -16,6 +17,7 @@
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "typescript": "~6.0.3"
   }
 }

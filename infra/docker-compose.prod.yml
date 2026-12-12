@@ -117,5 +117,30 @@ services:
       db:
         condition: service_healthy
 
+  # One-off operator scripts (e.g. `pnpm --filter @showbook/jobs
+  # reconcile-orphan-media`). The web image is Next's standalone output with
+  # no pnpm, tsx or package scripts, so these run in a full-workspace image
+  # built locally from the Dockerfile's `build` stage instead. Behind the
+  # `tools` profile so `pnpm prod:up` never starts it. Usage:
+  #   pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media
+  # The first build runs a full pnpm install on this host, so expect a few
+  # minutes.
+  tools:
+    profiles: ["tools"]
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      target: build
+    env_file:
+      - path: ../.env.prod
+        required: true
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://showbook_prod:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.prod}@db:5432/showbook_prod
+      TOKEN_KEY: ${TOKEN_KEY:?TOKEN_KEY must be set in .env.prod (openssl rand -hex 32)}
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   showbook_pgdata:

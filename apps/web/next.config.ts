@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 // Baseline security headers applied to every response.
@@ -65,6 +66,13 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The prod image ships `.next/standalone`: server.js plus only the
+  // node_modules files the server actually imports (~85 MB instead of the
+  // full ~1.2 GB workspace install, which drags in Expo / React Native via
+  // drizzle-orm's expo-sqlite peer). Tracing starts at the repo root so the
+  // workspace packages under packages/* are followed.
+  output: "standalone",
+  outputFileTracingRoot: path.join(__dirname, "../.."),
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

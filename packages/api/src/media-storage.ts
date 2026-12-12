@@ -28,9 +28,13 @@ export function getLocalMediaRoot(): string {
   );
 }
 
+// The `turbopackIgnore` comments below stop Next's output tracing from
+// treating these runtime-computed media paths as "could be any file" and
+// copying the whole repo (tests, fixtures, source) into the standalone build.
+// Local storage is a dev / e2e mode; prod uses R2.
 function localPathForKey(key: string): string {
   assertSafeKey(key);
-  const root = path.resolve(getLocalMediaRoot());
+  const root = path.resolve(/*turbopackIgnore: true*/ getLocalMediaRoot());
   const target = path.resolve(root, key);
   // Defence in depth: even after assertSafeKey, verify the resolved path is
   // contained inside the media root before any fs operation runs against it.
@@ -39,7 +43,7 @@ function localPathForKey(key: string): string {
   if (rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error('Invalid media key');
   }
-  return path.join(root, rel);
+  return path.join(/*turbopackIgnore: true*/ root, rel);
 }
 
 export async function storeLocalObject(
@@ -52,7 +56,7 @@ export async function storeLocalObject(
 }
 
 async function headLocalObject(key: string): Promise<{ bytes: number; contentType: string | null }> {
-  const info = await stat(localPathForKey(key));
+  const info = await stat(/*turbopackIgnore: true*/ localPathForKey(key));
   return { bytes: info.size, contentType: null };
 }
 
@@ -65,7 +69,7 @@ async function deleteLocalObject(key: string): Promise<void> {
 }
 
 export async function readLocalObject(key: string): Promise<Buffer> {
-  return readFile(localPathForKey(key));
+  return readFile(/*turbopackIgnore: true*/ localPathForKey(key));
 }
 
 function publicBaseUrl(): string {
@@ -139,7 +143,7 @@ export async function* listMediaObjects(
     yield* listR2Objects(prefix);
     return;
   }
-  const root = path.resolve(getLocalMediaRoot());
+  const root = path.resolve(/*turbopackIgnore: true*/ getLocalMediaRoot());
   yield* walkLocal(root, root, prefix);
 }
 

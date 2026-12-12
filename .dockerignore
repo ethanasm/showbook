@@ -26,3 +26,16 @@
 infra/certs/
 apps/web/certificates/
 **/*.pem
+
+# Not needed to build the web image. Keeps the build context (and the
+# `COPY . .` layer) to what `next build` reads.
+apps/mobile/
+docs/
+.github/
+.claude/
+.idea/
+.verify-logs/
+**/coverage/
+apps/web/tests/
+apps/web/test-results/
+apps/web/playwright-report/
