@@ -107,6 +107,7 @@ import {
 } from '@/lib/calendarBounds';
 import { effectiveShowState, matchesSearchQuery } from '@showbook/shared';
 import { SearchBar } from '../../components/SearchBar';
+import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
 type Mode = 'timeline' | 'calendar' | 'stats';
 type CalendarMode = 'month' | 'year';
@@ -723,6 +724,7 @@ function TimelineView({
   // above is enough virtualisation for the typical log size.
   return (
     <SectionList<ShowRow, TimelineSection<ShowRow>>
+      contentInsetAdjustmentBehavior={tabBarScrollInset}
       sections={sections.map((s) => ({ ...s, data: s.rows }))}
       keyExtractor={(item) => item.id}
       stickySectionHeadersEnabled
@@ -1220,6 +1222,7 @@ function CalendarView({
 
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior={tabBarScrollInset}
       contentContainerStyle={[column, { paddingHorizontal: PAD, paddingBottom: 32 }]}
       refreshControl={refreshControl}
     >
@@ -1491,6 +1494,7 @@ function StatsView({
         </ContentColumn>
       ) : null}
       <ScrollView
+        contentInsetAdjustmentBehavior={tabBarScrollInset}
         contentContainerStyle={[column, { paddingHorizontal: PAD, paddingBottom: 32, gap: 12 }]}
         refreshControl={refreshControl}
       >

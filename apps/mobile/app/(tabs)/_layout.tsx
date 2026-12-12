@@ -43,6 +43,11 @@
  * Add tap target: the navigator passes `tabBarButton` our own `Pressable`
  * so the whole disc (54pt, plus an 8pt hitSlop) is the touch target on
  * both the bar and the rail.
+ *
+ * Liquid Glass: on an iPhone running iOS 26+ the whole shell is the system
+ * tab bar instead (`components/NativeTabsLayout`, chosen once at launch by
+ * `shouldUseNativeTabs` in lib/liquid-glass.ts). Everything above describes
+ * the JS bar every other device keeps, iPad included.
  */
 
 import React from 'react';
@@ -67,6 +72,8 @@ import { tabBarSideInset, useLayout } from '@/lib/responsive';
 import { hapticSelection } from '@/lib/haptics';
 import { useOnboardingRecordSync } from '@/lib/useOnboardingRecord';
 import { ADD_ROUTE_NAME, moveRouteFirst } from '@/lib/tab-rail';
+import { usesNativeTabs } from '@/lib/liquid-glass';
+import { NativeTabsLayout } from '@/components/NativeTabsLayout';
 
 // 8pt top padding + a 58pt row: the navigator pads each cell 5pt top and
 // bottom around the 30pt pill, 2pt gap and 14pt label, and the 54pt Add
@@ -111,7 +118,13 @@ function RailTabBar(props: BottomTabBarProps): React.JSX.Element {
 
 const renderRailTabBar = (props: BottomTabBarProps) => <RailTabBar {...props} />;
 
+// `usesNativeTabs` is read once at launch: swapping navigators at runtime
+// would remount every tab.
 export default function TabsLayout(): React.JSX.Element {
+  return usesNativeTabs ? <NativeTabsLayout /> : <JsTabsLayout />;
+}
+
+function JsTabsLayout(): React.JSX.Element {
   useOnboardingRecordSync();
   const { tokens } = useTheme();
   const { colors } = tokens;

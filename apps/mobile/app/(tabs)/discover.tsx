@@ -93,6 +93,7 @@ import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
 import { KindFilterControl } from '../../components/KindFilterControl';
 import { type KindFilterValue } from '../../components/KindFilterMenu';
+import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 
 type UtilsClient = ReturnType<typeof trpc.useUtils>['client'];
 type FollowedFeed = RouterOutput<UtilsClient['discover']['followedFeed']['query']>;
@@ -1159,6 +1160,7 @@ export default function DiscoverScreen(): React.JSX.Element {
       </ContentColumn>
 
       <ScrollView
+        contentInsetAdjustmentBehavior={tabBarScrollInset}
         ref={scrollRef}
         contentContainerStyle={[
           isLoading || isEmpty || showOfflineEmpty

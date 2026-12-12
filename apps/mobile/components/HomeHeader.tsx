@@ -17,6 +17,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { formatStatStrip } from '@/lib/home-format';
 import { BrandMark } from './BrandMark';
+import { GlassSurface } from './GlassSurface';
 
 export interface HomeHeaderProps {
   /** Count of "on deck" shows — anything ticketed or watching with a future date. */
@@ -56,9 +57,10 @@ export function HomeHeader({
         ) : null}
       </View>
       {actions.map((action, i) => (
-        <View key={i} style={[styles.disc, { backgroundColor: colors.surfaceRaised }]}>
+        // Liquid Glass disc on iOS 26+, the filled disc elsewhere.
+        <GlassSurface key={i} interactive fallbackColor={colors.surfaceRaised} style={styles.disc}>
           {action}
-        </View>
+        </GlassSurface>
       ))}
     </View>
   );
