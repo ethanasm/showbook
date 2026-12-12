@@ -66,6 +66,7 @@
     "mobile:web:build": "pnpm --filter mobile web:build",
     "mobile:web:test": "pnpm --filter mobile web:test",
     "mobile:web:verify": "pnpm --filter mobile web:verify",
+    "screenshots:readme": "bash scripts/readme-screenshots.sh",
     "setup:runner": "bash scripts/setup-runner.sh"
   },
   "devDependencies": {
