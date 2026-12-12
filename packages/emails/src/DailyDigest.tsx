@@ -12,7 +12,6 @@ import {
   Container,
   Head,
   Heading,
-  Hr,
   Html,
   Link,
   Preview,
@@ -77,6 +76,7 @@ export interface DailyDigestProps {
   physicalAddress?: string;
 }
 
+
 // Datebook light tokens (docs/specs/design-system.md). Email has no dark
 // theme. `faint` (2.9:1 on white) is under the 4.5:1 body-text floor, so
 // all secondary text uses `muted` (6.0:1 on bg, 5.6:1 on surface).
@@ -88,13 +88,11 @@ const C = {
   ink: '#14151A',
   muted: '#5E6370',
   rule: '#E6E8EC',
-  ruleStrong: '#DDE0E6',
   accent: '#FFD166',
   accentText: '#1A1408',
 } as const;
 
-// Datebook radii: rows and tiles (the summary strip), cards, chips and
-// buttons.
+// Datebook radii: rows and tiles, cards, chips and buttons.
 const R = {
   md: '18px',
   lg: '24px',
@@ -104,265 +102,20 @@ const R = {
 // Figtree is the app's one family. Most mail clients won't fetch a web
 // font and none of them ship Figtree, so it heads a system sans stack.
 // No @font-face: Apple Mail would load it but Gmail and Outlook would not,
-// so readers would see two different typefaces depending on their client. The ladder below matches the app's: no
-// uppercase, no tracking above 0, nothing heavier than 600.
+// so readers would see two different typefaces depending on their client.
+// The ladder matches the app's: sentence case, no tracking above 0.
 const FONT_STACK =
   "'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 
-const styles = {
-  body: {
-    backgroundColor: C.surface,
-    fontFamily: FONT_STACK,
-    color: C.ink,
-    margin: 0,
-    padding: '32px 0',
-  },
-  container: {
-    backgroundColor: C.bg,
-    maxWidth: '600px',
-    margin: '0 auto',
-    padding: '0',
-    borderRadius: R.lg,
-    overflow: 'hidden',
-  },
-  header: {
-    padding: '28px 32px 0',
-  },
-  wordmark: {
-    fontSize: '12px',
-    fontWeight: 600,
-    color: C.ink,
-    margin: 0,
-  },
-  dateLine: {
-    fontSize: '12px',
-    color: C.muted,
-    margin: '4px 0 0',
-  },
-  headerRule: {
-    borderTop: `1px solid ${C.ruleStrong}`,
-    borderBottom: 'none',
-    borderLeft: 'none',
-    borderRight: 'none',
-    margin: '20px 0 0',
-  },
-  hero: {
-    padding: '24px 32px 28px',
-  },
-  heroEyebrow: {
-    fontSize: '11px',
-    fontWeight: 600,
-    color: C.ink,
-    margin: '0 0 8px',
-  },
-  heroHeadline: {
-    fontSize: '28px',
-    fontWeight: 600,
-    color: C.ink,
-    letterSpacing: '-0.02em',
-    lineHeight: '32px',
-    margin: 0,
-  },
-  greet: {
-    fontSize: '14px',
-    color: C.muted,
-    margin: '12px 0 0',
-    lineHeight: '20px',
-  },
-  preamble: {
-    fontSize: '15px',
-    color: C.ink,
-    margin: '16px 0 0',
-    lineHeight: '24px',
-    letterSpacing: '-0.005em',
-  },
-  preambleBreak: {
-    fontSize: '15px',
-    color: C.ink,
-    margin: '10px 0 0',
-    lineHeight: '24px',
-    letterSpacing: '-0.005em',
-  },
-  summaryStrip: {
-    margin: '20px 0 0',
-    padding: '10px 14px',
-    backgroundColor: C.surface,
-    borderRadius: R.md,
-    fontSize: '12px',
-    color: C.muted,
-    lineHeight: '16px',
-  },
-  summaryDot: {
-    color: C.muted,
-    margin: '0 8px',
-  },
-  summaryCount: {
-    color: C.ink,
-    fontWeight: 600,
-  },
-  section: {
-    padding: '0 32px',
-  },
-  sectionDivider: {
-    borderTop: `1px solid ${C.rule}`,
-    borderBottom: 'none',
-    borderLeft: 'none',
-    borderRight: 'none',
-    margin: '20px 32px 20px',
-    // Hr defaults to width 100%, which with side margins overshoots the
-    // card's right edge. Auto lets the margins inset it on both sides.
-    width: 'auto',
-  },
-  sectionTitle: {
-    fontSize: '11px',
-    fontWeight: 600,
-    color: C.muted,
-    margin: '0 0 14px',
-  },
-  rowWrap: {
-    margin: '0 0 12px',
-  },
-  rowHead: {
-    fontSize: '15px',
-    fontWeight: 600,
-    color: C.ink,
-    letterSpacing: '-0.005em',
-    lineHeight: '20px',
-    margin: 0,
-  },
-  rowMeta: {
-    fontSize: '13px',
-    color: C.muted,
-    lineHeight: '18px',
-    margin: '2px 0 0',
-  },
-  rowAccent: {
-    fontSize: '12px',
-    color: C.ink,
-    fontWeight: 600,
-    margin: '4px 0 0',
-  },
-  chip: {
-    display: 'inline-block',
-    padding: '2px 8px',
-    fontSize: '10px',
-    fontWeight: 600,
-    color: C.accentText,
-    backgroundColor: C.accent,
-    borderRadius: R.pill,
-    marginLeft: '8px',
-    verticalAlign: '2px',
-  },
-  ctaWrap: {
-    padding: '24px 32px 32px',
-    textAlign: 'center' as const,
-  },
-  cta: {
-    display: 'inline-block',
-    padding: '12px 24px',
-    fontSize: '13px',
-    fontWeight: 600,
-    color: C.accentText,
-    backgroundColor: C.accent,
-    borderRadius: R.pill,
-    textDecoration: 'none',
-  },
-  footer: {
-    padding: '20px 32px 28px',
-    borderTop: `1px solid ${C.rule}`,
-    fontSize: '12px',
-    color: C.muted,
-    lineHeight: '18px',
-    textAlign: 'center' as const,
-  },
-  footerLink: {
-    color: C.muted,
-    textDecoration: 'underline',
-  },
-} as const;
-
-function Row({
-  headliner,
-  venueName,
-  meta,
-  accentMeta,
-  chip,
-}: {
-  headliner: string;
-  venueName: string;
-  meta?: string;
-  accentMeta?: string;
-  chip?: string;
-}) {
-  return (
-    <Section style={styles.rowWrap}>
-      <Text style={styles.rowHead}>
-        {headliner}
-        {chip ? <span style={styles.chip}>{chip}</span> : null}
-      </Text>
-      <Text style={styles.rowMeta}>
-        {venueName}
-        {meta ? ` · ${meta}` : ''}
-      </Text>
-      {accentMeta ? <Text style={styles.rowAccent}>{accentMeta}</Text> : null}
-    </Section>
-  );
+function capitalise(s: string): string {
+  return s.length > 0 ? s[0]!.toUpperCase() + s.slice(1) : s;
 }
 
-// Phase 11 §15o — predicted-setlist tile in the "Tonight" section.
-// Summary line is always shown; the title list is conditional on the
-// user's setlistSpoilers preference resolved upstream in the digest job.
-function PredictedSetlistTile({
-  tile,
-  appUrl,
-}: {
-  tile: PredictedSetlistTilePayload;
-  appUrl: string;
-}) {
-  return (
-    <Section style={tileStyles.wrap}>
-      <Text style={tileStyles.summary}>{tile.summary}</Text>
-      {tile.blurred ? (
-        <Text style={tileStyles.muted}>
-          Spoiler-blurred ·{' '}
-          <a href={`${appUrl}/preferences`} style={styles.footerLink}>
-            tap to reveal
-          </a>
-        </Text>
-      ) : tile.topTitles.length > 0 ? (
-        <Text style={tileStyles.titles}>
-          {tile.topTitles.join(' · ')}
-        </Text>
-      ) : null}
-    </Section>
-  );
+/** "a", "a and b", "a, b and c". */
+function joinAnd(items: ReadonlyArray<string>): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
-
-const tileStyles = {
-  wrap: {
-    padding: '4px 32px 12px 32px',
-    margin: 0,
-  },
-  summary: {
-    fontSize: '13px',
-    color: C.muted,
-    margin: 0,
-    lineHeight: 1.4,
-  },
-  titles: {
-    fontSize: '13px',
-    color: C.ink,
-    margin: '4px 0 0 0',
-    lineHeight: 1.4,
-  },
-  muted: {
-    fontSize: '13px',
-    color: C.muted,
-    margin: '4px 0 0 0',
-    lineHeight: 1.4,
-    fontStyle: 'italic' as const,
-  },
-} as const;
 
 function todayDateLabel(): string {
   return new Date().toLocaleDateString('en-US', {
@@ -379,6 +132,115 @@ function splitPreamble(text: string): string[] {
     .filter((p) => p.length > 0)
     .slice(0, 2);
 }
+
+// ── List pieces ────────────────────────────────────────────────────────
+// A section is one filled surface with its shows as rows, a rule between
+// rows, and the date in a right-hand column: the datebook layout the app
+// uses, built from tables so it holds in every mail client.
+
+interface RowSpec {
+  key: string;
+  headliner: string;
+  venueName: string;
+  /** Gold chip under the date (on sale soon). Needs `when`. */
+  chip?: string;
+  /** Extra line under the venue, in ink (the seat). */
+  extra?: string;
+  /** Right-hand column: the date, then an optional quieter line. */
+  when?: string;
+  whenNote?: string;
+  /** Content under the row, inside its cell (the predicted setlist). */
+  below?: React.ReactNode;
+}
+
+function ShowList({ title, rows }: { title: string; rows: ReadonlyArray<RowSpec> }) {
+  return (
+    <Section style={styles.section}>
+      <Heading as="h2" style={styles.sectionTitle}>
+        {title}
+      </Heading>
+      <table
+        role="presentation"
+        width="100%"
+        cellPadding={0}
+        cellSpacing={0}
+        style={styles.listTable}
+      >
+        <tbody>
+          <tr>
+            <td style={styles.list}>
+              {rows.map((r, i) => (
+                <table
+                  key={r.key}
+                  role="presentation"
+                  width="100%"
+                  cellPadding={0}
+                  cellSpacing={0}
+                >
+                  <tbody>
+                    <tr>
+                      <td style={i === 0 ? styles.rowMain : styles.rowMainRuled}>
+                        <Text style={styles.rowHead}>{r.headliner}</Text>
+                        <Text style={styles.rowMeta}>{r.venueName}</Text>
+                        {r.extra ? <Text style={styles.rowExtra}>{r.extra}</Text> : null}
+                        {r.below}
+                      </td>
+                      {r.when ? (
+                        <td
+                          align="right"
+                          valign="top"
+                          style={i === 0 ? styles.rowWhen : styles.rowWhenRuled}
+                        >
+                          <Text style={styles.when}>{r.when}</Text>
+                          {r.whenNote ? <Text style={styles.whenNote}>{r.whenNote}</Text> : null}
+                          {r.chip ? (
+                            <Text style={styles.chipLine}>
+                              <span style={styles.chip}>{r.chip}</span>
+                            </Text>
+                          ) : null}
+                        </td>
+                      ) : null}
+                    </tr>
+                  </tbody>
+                </table>
+              ))}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Section>
+  );
+}
+
+// Phase 11 §15o — predicted setlist under each "Tonight" row. The summary
+// always shows; the titles depend on the user's setlistSpoilers preference,
+// resolved upstream in the digest job.
+function PredictedSetlist({
+  tile,
+  appUrl,
+}: {
+  tile: PredictedSetlistTilePayload;
+  appUrl: string;
+}) {
+  return (
+    <>
+      <Text style={styles.setlistSummary}>{tile.summary}</Text>
+      {tile.blurred ? (
+        <Text style={styles.setlistMuted}>
+          Titles hidden to avoid spoilers.{' '}
+          <Link href={`${appUrl}/preferences`} style={styles.link}>
+            Change this in preferences
+          </Link>
+          .
+        </Text>
+      ) : tile.topTitles.length > 0 ? (
+        <Text style={styles.setlistTitles}>{tile.topTitles.join(', ')}</Text>
+      ) : null}
+    </>
+  );
+}
+
+// ── Email ──────────────────────────────────────────────────────────────
 
 export function DailyDigest({
   displayName,
@@ -407,13 +269,6 @@ export function DailyDigest({
   const byRegion = newAnnouncements.filter((a) => a.reason === 'region');
   const onSaleSoon = newAnnouncements.filter((a) => a.onSaleSoon);
 
-  const eyebrow =
-    todayCount > 0
-      ? 'Show day'
-      : announcementCount > 0
-        ? 'Just announced'
-        : 'On the calendar';
-
   const headline =
     todayCount > 0
       ? todayCount === 1
@@ -425,6 +280,26 @@ export function DailyDigest({
           ? `${upcomingCount} ${upcomingCount === 1 ? 'show' : 'shows'} this week.`
           : 'Your week ahead.';
 
+  // One plain sentence of counts, in place of a dotted strip.
+  const countBits = [
+    todayCount > 0 ? `${todayCount} tonight` : null,
+    upcomingCount > 0 ? `${upcomingCount} this week` : null,
+    announcementCount > 0 ? `${announcementCount} new for you` : null,
+  ].filter((b): b is string => b !== null);
+
+  const announcementRows = (
+    list: DailyDigestProps['newAnnouncements'],
+    prefix: string,
+    chipAll = false,
+  ): RowSpec[] =>
+    list.map((a, i) => ({
+      key: `${prefix}-${i}`,
+      headliner: a.headliner,
+      venueName: a.venueName,
+      chip: chipAll || a.onSaleSoon ? 'On sale soon' : undefined,
+      when: a.whenLabel,
+    }));
+
   return (
     <Html>
       <Head>
@@ -434,170 +309,84 @@ export function DailyDigest({
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Section style={styles.header}>
-            <Text style={styles.wordmark}>Showbook</Text>
-            <Text style={styles.dateLine}>{todayDateLabel()}</Text>
-            <Hr style={styles.headerRule} />
-          </Section>
-
           <Section style={styles.hero}>
-            <Text style={styles.heroEyebrow}>{eyebrow}</Text>
-            <Heading style={styles.heroHeadline}>{headline}</Heading>
+            <Text style={styles.masthead}>
+              <span style={styles.wordmark}>Showbook</span>
+              <br />
+              {todayDateLabel()}
+            </Text>
+            <Heading as="h1" style={styles.headline}>
+              {headline}
+            </Heading>
             {preamble ? (
-              splitPreamble(preamble).map((para, i) => (
-                <Text
-                  key={`preamble-${i}`}
-                  style={i === 0 ? styles.preamble : styles.preambleBreak}
-                >
-                  {para}
-                </Text>
-              ))
+              <>
+                {splitPreamble(preamble).map((para, i) => (
+                  <Text key={`preamble-${i}`} style={styles.preamble}>
+                    {para}
+                  </Text>
+                ))}
+                {countBits.length > 0 ? (
+                  <Text style={styles.counts}>{`${capitalise(joinAnd(countBits))}.`}</Text>
+                ) : null}
+              </>
             ) : (
+              // One sentence: the greeting carries the counts.
               <Text style={styles.greet}>
-                Hi {displayName} — here's what's on.
+                {countBits.length > 0
+                  ? `Hi ${displayName}, here's what's on: ${joinAnd(countBits)}.`
+                  : `Hi ${displayName}, here's what's on.`}
               </Text>
             )}
-            {todayCount + upcomingCount + announcementCount > 0 ? (
-              <Text style={styles.summaryStrip}>
-                {todayCount > 0 ? (
-                  <>
-                    <span style={styles.summaryCount}>{todayCount}</span> tonight
-                  </>
-                ) : null}
-                {todayCount > 0 && upcomingCount > 0 ? (
-                  <span style={styles.summaryDot}>·</span>
-                ) : null}
-                {upcomingCount > 0 ? (
-                  <>
-                    <span style={styles.summaryCount}>{upcomingCount}</span> this week
-                  </>
-                ) : null}
-                {(todayCount > 0 || upcomingCount > 0) && announcementCount > 0 ? (
-                  <span style={styles.summaryDot}>·</span>
-                ) : null}
-                {announcementCount > 0 ? (
-                  <>
-                    <span style={styles.summaryCount}>{announcementCount}</span> new for you
-                  </>
-                ) : null}
-              </Text>
-            ) : null}
           </Section>
 
           {todayCount > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Tonight</Text>
-                {todayShows.map((s, i) => (
-                  <div key={`today-${i}`}>
-                    <Row
-                      headliner={s.headliner}
-                      venueName={s.venueName}
-                      accentMeta={s.seat ? `Seat · ${s.seat}` : undefined}
-                    />
-                    {s.predictedSetlistTile ? (
-                      <PredictedSetlistTile
-                        tile={s.predictedSetlistTile}
-                        appUrl={appUrl}
-                      />
-                    ) : null}
-                  </div>
-                ))}
-              </Section>
-            </>
+            <ShowList
+              title="Tonight"
+              rows={todayShows.map((s, i) => ({
+                key: `today-${i}`,
+                headliner: s.headliner,
+                venueName: s.venueName,
+                extra: s.seat ? `Seat ${s.seat}` : undefined,
+                below: s.predictedSetlistTile ? (
+                  <PredictedSetlist tile={s.predictedSetlistTile} appUrl={appUrl} />
+                ) : undefined,
+              }))}
+            />
           ) : null}
 
           {upcomingCount > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Coming up this week</Text>
-                {upcomingShows.map((s, i) => (
-                  <Row
-                    key={`upcoming-${i}`}
-                    headliner={s.headliner}
-                    venueName={s.venueName}
-                    meta={`${s.dateLabel} · in ${s.daysUntil} day${s.daysUntil === 1 ? '' : 's'}`}
-                  />
-                ))}
-              </Section>
-            </>
+            <ShowList
+              title="Coming up this week"
+              rows={upcomingShows.map((s, i) => ({
+                key: `upcoming-${i}`,
+                headliner: s.headliner,
+                venueName: s.venueName,
+                when: s.dateLabel,
+                whenNote: `in ${s.daysUntil} day${s.daysUntil === 1 ? '' : 's'}`,
+              }))}
+            />
           ) : null}
 
           {byVenue.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>At venues you follow</Text>
-                {byVenue.map((a, i) => (
-                  <Row
-                    key={`venue-${i}`}
-                    headliner={a.headliner}
-                    venueName={a.venueName}
-                    meta={a.whenLabel}
-                    chip={a.onSaleSoon ? 'On sale soon' : undefined}
-                  />
-                ))}
-              </Section>
-            </>
+            <ShowList title="At venues you follow" rows={announcementRows(byVenue, 'venue')} />
           ) : null}
 
           {byArtist.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>By artists you follow</Text>
-                {byArtist.map((a, i) => (
-                  <Row
-                    key={`artist-${i}`}
-                    headliner={a.headliner}
-                    venueName={a.venueName}
-                    meta={a.whenLabel}
-                    chip={a.onSaleSoon ? 'On sale soon' : undefined}
-                  />
-                ))}
-              </Section>
-            </>
+            <ShowList title="By artists you follow" rows={announcementRows(byArtist, 'artist')} />
           ) : null}
 
           {byRegion.length > 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>Near you</Text>
-                {byRegion.map((a, i) => (
-                  <Row
-                    key={`region-${i}`}
-                    headliner={a.headliner}
-                    venueName={a.venueName}
-                    meta={a.whenLabel}
-                    chip={a.onSaleSoon ? 'On sale soon' : undefined}
-                  />
-                ))}
-              </Section>
-            </>
+            <ShowList title="Near you" rows={announcementRows(byRegion, 'region')} />
           ) : null}
 
           {onSaleSoon.length > 0 &&
           byVenue.length === 0 &&
           byArtist.length === 0 &&
           byRegion.length === 0 ? (
-            <>
-              <Hr style={styles.sectionDivider} />
-              <Section style={styles.section}>
-                <Text style={styles.sectionTitle}>On sale this week</Text>
-                {onSaleSoon.map((a, i) => (
-                  <Row
-                    key={`onsale-${i}`}
-                    headliner={a.headliner}
-                    venueName={a.venueName}
-                    meta={a.whenLabel}
-                    chip="On sale soon"
-                  />
-                ))}
-              </Section>
-            </>
+            <ShowList
+              title="On sale this week"
+              rows={announcementRows(onSaleSoon, 'onsale', true)}
+            />
           ) : null}
 
           <Section style={styles.ctaWrap}>
@@ -608,47 +397,31 @@ export function DailyDigest({
 
           <Section style={styles.footer}>
             {noRegionNudge ? (
-              <Text style={{ margin: '0 0 10px', color: C.muted }}>
-                Showing shows from everywhere ·{' '}
-                <Link
-                  href={`${appUrl}/preferences#regions`}
-                  style={styles.footerLink}
-                >
-                  set a region
+              <Text style={styles.footerText}>
+                This digest covers shows everywhere.{' '}
+                <Link href={`${appUrl}/preferences#regions`} style={styles.link}>
+                  Set a region
                 </Link>{' '}
-                to focus this digest near you.
+                to focus it near you.
               </Text>
             ) : null}
-            <Text style={{ margin: 0, color: C.muted }}>
-              You're receiving this because email notifications are on for your
-              Showbook account.
-            </Text>
-            <Text style={{ margin: '8px 0 0', color: C.muted }}>
-              <Link
-                href={`${appUrl}/preferences`}
-                style={styles.footerLink}
-              >
+            <Text style={styles.footerText}>
+              You get this because email notifications are on for your Showbook account.{' '}
+              <Link href={`${appUrl}/preferences`} style={styles.link}>
                 Manage notifications
               </Link>
               {unsubscribeUrl ? (
                 <>
-                  {' · '}
-                  <Link href={unsubscribeUrl} style={styles.footerLink}>
-                    Unsubscribe in one click
+                  {' or '}
+                  <Link href={unsubscribeUrl} style={styles.link}>
+                    unsubscribe in one click
                   </Link>
                 </>
               ) : null}
+              .
             </Text>
             {physicalAddress ? (
-              <Text
-                style={{
-                  margin: '14px 0 0',
-                  color: C.muted,
-                  fontSize: '10.5px',
-                }}
-              >
-                {physicalAddress}
-              </Text>
+              <Text style={styles.address}>{physicalAddress}</Text>
             ) : null}
           </Section>
         </Container>
@@ -656,3 +429,187 @@ export function DailyDigest({
     </Html>
   );
 }
+
+const row = {
+  padding: '14px 0 14px 20px',
+} as const;
+const rowWhen = {
+  width: '120px',
+  padding: '14px 20px 14px 12px',
+} as const;
+const ruled = { borderTop: `1px solid ${C.rule}` } as const;
+
+const styles = {
+  body: {
+    backgroundColor: C.surface,
+    fontFamily: FONT_STACK,
+    color: C.ink,
+    margin: 0,
+    padding: '32px 12px',
+  },
+  container: {
+    backgroundColor: C.bg,
+    maxWidth: '600px',
+    margin: '0 auto',
+    borderRadius: R.lg,
+  },
+  hero: {
+    padding: '32px 28px 4px',
+  },
+  masthead: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: 0,
+  },
+  wordmark: {
+    color: C.ink,
+    fontWeight: 600,
+  },
+  headline: {
+    fontSize: '28px',
+    lineHeight: '34px',
+    fontWeight: 700,
+    letterSpacing: '-0.01em',
+    color: C.ink,
+    margin: '24px 0 0',
+  },
+  greet: {
+    fontSize: '16px',
+    lineHeight: '24px',
+    color: C.muted,
+    margin: '12px 0 0',
+  },
+  preamble: {
+    fontSize: '16px',
+    lineHeight: '24px',
+    color: C.ink,
+    margin: '14px 0 0',
+  },
+  counts: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '14px 0 0',
+  },
+  section: {
+    padding: '24px 28px 0',
+  },
+  sectionTitle: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    fontWeight: 600,
+    color: C.muted,
+    margin: '0 0 10px',
+  },
+  listTable: {
+    borderCollapse: 'separate' as const,
+  },
+  list: {
+    backgroundColor: C.surface,
+    borderRadius: R.md,
+    padding: '2px 0',
+  },
+  rowMain: row,
+  rowMainRuled: { ...row, ...ruled },
+  rowWhen,
+  rowWhenRuled: { ...rowWhen, ...ruled },
+  rowHead: {
+    fontSize: '16px',
+    lineHeight: '22px',
+    fontWeight: 600,
+    color: C.ink,
+    margin: 0,
+  },
+  rowMeta: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '2px 0 0',
+  },
+  rowExtra: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    fontWeight: 600,
+    color: C.ink,
+    margin: '4px 0 0',
+  },
+  when: {
+    fontSize: '14px',
+    lineHeight: '22px',
+    fontWeight: 600,
+    color: C.ink,
+    margin: 0,
+  },
+  whenNote: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '2px 0 0',
+  },
+  chip: {
+    display: 'inline-block',
+    padding: '1px 8px',
+    fontSize: '12px',
+    lineHeight: '18px',
+    fontWeight: 600,
+    color: C.accentText,
+    backgroundColor: C.accent,
+    borderRadius: R.pill,
+    whiteSpace: 'nowrap' as const,
+  },
+  chipLine: {
+    margin: '6px 0 0',
+    lineHeight: '20px',
+  },
+  setlistSummary: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '10px 0 0',
+  },
+  setlistTitles: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.ink,
+    margin: '2px 0 0',
+  },
+  setlistMuted: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    color: C.muted,
+    margin: '2px 0 0',
+  },
+  link: {
+    color: C.ink,
+    textDecoration: 'underline',
+  },
+  ctaWrap: {
+    padding: '28px 28px 8px',
+  },
+  cta: {
+    display: 'inline-block',
+    padding: '12px 22px',
+    fontSize: '14px',
+    fontWeight: 600,
+    color: C.accentText,
+    backgroundColor: C.accent,
+    borderRadius: R.pill,
+    textDecoration: 'none',
+  },
+  footer: {
+    padding: '16px 28px 32px',
+  },
+  footerText: {
+    fontSize: '12px',
+    lineHeight: '18px',
+    color: C.muted,
+    margin: '0 0 8px',
+  },
+  address: {
+    fontSize: '12px',
+    lineHeight: '18px',
+    color: C.muted,
+    margin: '8px 0 0',
+  },
+} as const;

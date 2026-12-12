@@ -125,7 +125,8 @@ describe('renderDailyDigest', () => {
 
   it('falls back to static greeting when preamble is null', async () => {
     const html = await renderDailyDigest({ ...fullProps, preamble: null });
-    assert.match(html, /Hi <!-- -->Ethan<!-- --> — here&#x27;s what&#x27;s on\./);
+    // The greeting carries the counts in one sentence.
+    assert.match(html, /Hi Ethan, here&#x27;s what&#x27;s on: 1 tonight, 1 this week and 2 new for you\./);
   });
 
   it('renders the at-a-glance summary strip with counts', async () => {
@@ -169,5 +170,37 @@ describe('renderDailyDigest', () => {
   it('draws the CTA in the gold accent with its dark label', async () => {
     const html = await renderDailyDigest(fullProps);
     assert.match(html, /color:#1A1408;[^"]*background-color:#FFD166/);
+  });
+
+  it('uses no middle-dot meta strings and puts the date in its own column', async () => {
+    const html = await renderDailyDigest({ ...fullProps, noRegionNudge: true, unsubscribeUrl: `${APP}/u` });
+    assert.doesNotMatch(html, /·/);
+    assert.match(html, /Sat Sep 1/);
+    assert.match(html, /in 14 days/);
+    assert.match(html, /Set a region/);
+    assert.match(html, /unsubscribe in one click/);
+  });
+
+  it('hides setlist titles behind a preferences link when spoilers are off', async () => {
+    const html = await renderDailyDigest({
+      ...fullProps,
+      todayShows: [
+        {
+          headliner: 'Blurred Band',
+          venueName: 'Somewhere',
+          seat: null,
+          predictedSetlistTile: { summary: '20 song setlist predicted (70%)', topTitles: [], blurred: true },
+        },
+        {
+          headliner: 'Open Band',
+          venueName: 'Elsewhere',
+          seat: null,
+          predictedSetlistTile: { summary: '12 song setlist predicted (90%)', topTitles: ['One', 'Two'], blurred: false },
+        },
+      ],
+    });
+    assert.match(html, /Titles hidden to avoid spoilers/);
+    assert.match(html, /Change this in preferences/);
+    assert.match(html, /One, Two/);
   });
 });
