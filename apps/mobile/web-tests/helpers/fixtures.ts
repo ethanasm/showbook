@@ -205,7 +205,7 @@ export const PREFERENCES = {
   emailDigest: { enabled: false },
 };
 
-const ANNOUNCEMENT = {
+export const ANNOUNCEMENT = {
   id: 'sb-announcement-1',
   showDate: daysFromToday(60),
   kind: 'concert',

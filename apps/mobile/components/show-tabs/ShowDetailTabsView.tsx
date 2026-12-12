@@ -641,16 +641,18 @@ export function ShowDetailTabsView({
           {actionBar('inline')}
         </ScrollView>
         <View style={styles.splitMain}>
-          <ContentColumn kind="list" style={styles.splitFill}>
-            <View style={{ paddingTop: insets.top + 4 }}>{tabBar}</View>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.scroll}
-              refreshControl={refreshControl}
-            >
-              {panel}
-            </ScrollView>
+          <ContentColumn kind="list" style={[styles.splitColumn, { paddingTop: insets.top + 4 }]}>
+            {tabBar}
           </ContentColumn>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scroll}
+            refreshControl={refreshControl}
+          >
+            <ContentColumn kind="list" style={styles.splitColumn}>
+              {panel}
+            </ContentColumn>
+          </ScrollView>
         </View>
         <MarkTicketedSheet
           open={markTicketedOpen}
@@ -670,17 +672,19 @@ export function ShowDetailTabsView({
       onLayout={onRootLayout}
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
-      <ContentColumn kind="list" style={styles.fill}>
-        {expanded ? null : (
+      {expanded ? null : (
+        <ContentColumn kind="list">
           <ShowCollapsedHeader show={show} onBack={onBack} onMore={onMore} topInset={insets.top} />
-        )}
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scroll}
-          refreshControl={refreshControl}
-          stickyHeaderIndices={expanded ? [1] : [0]}
-        >
-          {expanded ? (
+        </ContentColumn>
+      )}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        refreshControl={refreshControl}
+        stickyHeaderIndices={expanded ? [1] : [0]}
+      >
+        {expanded ? (
+          <ContentColumn kind="list">
             <ShowTicketHeader
               show={show}
               isPast={isPast}
@@ -689,12 +693,14 @@ export function ShowDetailTabsView({
               topInset={insets.top}
               shape="flush"
             />
-          ) : null}
+          </ContentColumn>
+        ) : null}
+        <ContentColumn kind="list" style={{ backgroundColor: colors.bg }}>
           {tabBar}
-          {panel}
-        </ScrollView>
-        {active === 'overview' ? actionBar('bar') : null}
-      </ContentColumn>
+        </ContentColumn>
+        <ContentColumn kind="list">{panel}</ContentColumn>
+      </ScrollView>
+      {active === 'overview' ? <ContentColumn kind="list">{actionBar('bar')}</ContentColumn> : null}
       <MarkTicketedSheet
         open={markTicketedOpen}
         onClose={() => setMarkTicketedOpen(false)}
@@ -729,12 +735,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingRight: 16,
   },
-  splitFill: {
-    flex: 1,
+  splitColumn: {
     alignSelf: 'flex-start',
-  },
-  fill: {
-    flex: 1,
   },
   scroll: {
     paddingBottom: 48,

@@ -72,7 +72,7 @@ import {
 import { UnfollowChipSheet } from '../../components/discover/UnfollowChipSheet';
 import { RenameVenueSheet } from '../../components/RenameVenueSheet';
 import { useTheme, type Kind } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { hapticSelection } from '@/lib/haptics';
@@ -768,15 +768,19 @@ export default function DiscoverScreen(): React.JSX.Element {
               >
                 {DIGEST_REASON_HEADERS[section.reason]}
               </Text>
-              {section.items.map((item) => (
-                <AnnouncementRow
-                  key={item.id}
-                  item={item}
-                  isWatching={watchedSet.has(item.id)}
-                  onToggleWatch={onToggleWatch}
-                  compact={compact}
-                />
-              ))}
+              {/* Rows get their own gap wrapper: the outer list's gap only
+                  spaces the sections, so without this they butt together. */}
+              <View style={[styles.digestRows, compact && styles.listCompact]}>
+                {section.items.map((item) => (
+                  <AnnouncementRow
+                    key={item.id}
+                    item={item}
+                    isWatching={watchedSet.has(item.id)}
+                    onToggleWatch={onToggleWatch}
+                    compact={compact}
+                  />
+                ))}
+              </View>
             </View>
           ))}
         </View>
@@ -1949,7 +1953,10 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingHorizontal: 16,
-    gap: 10,
+    gap: LIST_ROW_GAP,
+  },
+  digestRows: {
+    gap: LIST_ROW_GAP,
   },
   digestSectionHeader: {
     fontFamily: 'Geist Mono',
@@ -2010,7 +2017,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 14,
-    gap: 10,
+    gap: LIST_ROW_GAP,
   },
   regionHeaderName: {
     fontFamily: 'Geist Sans 600',

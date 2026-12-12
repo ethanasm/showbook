@@ -41,6 +41,7 @@ import type {
 
 import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
 import { ContentColumn } from '../../../components/design-system/ContentColumn';
+import { useContentColumnStyle } from '@/lib/responsive';
 import { SetlistRow } from '../../../components/SetlistRow';
 import { EmptyState } from '../../../components/EmptyState';
 import { useTheme } from '@/lib/theme';
@@ -228,6 +229,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
   // Track ordering: main set rows come first, then the encore divider, then
   // encore rows. Re-derive the sections from the resulting `isEncore` order
   // on save. Hooks have to live above the early returns below.
+  const listColumn = useContentColumnStyle('form');
   const orderedTracks = React.useMemo(() => {
     const main = tracks.filter((t) => !t.isEncore);
     const enc = tracks.filter((t) => t.isEncore);
@@ -271,9 +273,8 @@ export default function SetlistComposerScreen(): React.JSX.Element {
         right={<SavePill onPress={() => void save()} saving={saving} />}
       />
 
-      <ContentColumn kind="form" style={styles.column}>
       {performers.length > 1 ? (
-        <View style={styles.performerStrip}>
+        <ContentColumn kind="form" style={styles.performerStrip}>
           {performers.map((p) => {
             const active = p.performer.id === activePerformerId;
             return (
@@ -304,10 +305,11 @@ export default function SetlistComposerScreen(): React.JSX.Element {
               </Pressable>
             );
           })}
-        </View>
+        </ContentColumn>
       ) : null}
 
       {canBorrow ? (
+        <ContentColumn kind="form">
         <View
           style={[
             styles.borrowBanner,
@@ -328,17 +330,20 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             </Text>
           </Pressable>
         </View>
+        </ContentColumn>
       ) : null}
 
         <DraggableFlatList<DraftTrack>
           data={orderedTracks}
           keyExtractor={(item) => item.key}
-          contentContainerStyle={{ paddingBottom: 120 }}
+          contentContainerStyle={[listColumn, styles.listContent]}
           ListHeaderComponent={
-            <SectionLabel
-              icon={<ListMusic size={16} color={colors.muted} strokeWidth={2.2} />}
-              label="Main set"
-            />
+            <ContentColumn kind="form">
+              <SectionLabel
+                icon={<ListMusic size={16} color={colors.muted} strokeWidth={2.2} />}
+                label="Main set"
+              />
+            </ContentColumn>
           }
           renderItem={({ item, drag, isActive, getIndex }: RenderItemParams<DraftTrack>) => {
             const idx = getIndex() ?? 0;
@@ -404,7 +409,6 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             </View>
           }
         />
-      </ContentColumn>
       </KeyboardAvoidingView>
     </View>
   );
@@ -441,8 +445,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  column: {
-    flex: 1,
+  listContent: {
+    paddingBottom: 120,
   },
   performerStrip: {
     flexDirection: 'row',

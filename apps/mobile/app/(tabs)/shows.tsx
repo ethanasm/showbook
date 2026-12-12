@@ -45,7 +45,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as SecureStore from 'expo-secure-store';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { RADII } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII } from '@/lib/theme-utils';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { TopBar } from '../../components/TopBar';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
@@ -678,6 +678,7 @@ function TimelineView({
       initialNumToRender={12}
       maxToRenderPerBatch={8}
       windowSize={11}
+      ItemSeparatorComponent={compact ? undefined : RowGap}
       renderSectionHeader={({ section }) => (
         <View
           style={[
@@ -711,6 +712,10 @@ function TimelineView({
       )}
     />
   );
+}
+
+function RowGap(): React.JSX.Element {
+  return <View style={{ height: LIST_ROW_GAP }} />;
 }
 
 /**
