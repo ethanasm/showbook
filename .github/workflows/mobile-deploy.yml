@@ -376,10 +376,11 @@ jobs:
     # the version-bump commit + mobile-v* tag back to main.
     permissions:
       contents: write
-    # 75 min covers a fresh Android build (~10-15 min on EAS) plus an
-    # iOS build (~15-25 min) plus the synchronous submit steps (~1-2
-    # min each), run sequentially. 45 min was the Android-submit-only
-    # budget back when iOS was a fire-and-forget --no-wait kickoff.
+    # 75 min leaves plenty of room: the Android and iOS builds run in
+    # parallel on EAS (Android is the slower, ~22-25 min), then the
+    # synchronous submit steps (~1-2 min each). 45 min was the
+    # Android-submit-only budget back when iOS was a fire-and-forget
+    # --no-wait kickoff.
     # (Time spent waiting at the approval gate does not count — the
     # job timeout starts when the job starts, i.e. after approval.)
     timeout-minutes: 75
@@ -548,33 +549,44 @@ jobs:
           echo "version=$NEW" >> "$GITHUB_OUTPUT"
           echo "### Version: ${NEW} (${BUMP} bump, tagged mobile-v${NEW})" >> "$GITHUB_STEP_SUMMARY"
 
-      # Android build + Play submit are split into two steps so we can fail
-      # the submit independently of the build (e.g. missing service account
-      # secret) and so the build's --wait keeps the artifact handle around
-      # for `eas submit --latest` to find. The `preview-store` build profile
-      # produces an AAB (`buildType: app-bundle`, `distribution: store`) that
-      # Play accepts, while inheriting the `preview` channel + OAuth env from
-      # `preview` so OTA updates still reach Play-installed copies.
-      - name: Build Android AAB (preview-store profile)
-        id: build-android
+      # Both store binaries build in ONE `eas build` call so EAS runs the
+      # Android and iOS builds side by side; the job waits once, for the
+      # slower of the two (Android, ~22 min), instead of Android then iOS
+      # back to back (~30 min). The submits stay separate steps after it,
+      # so a missing store secret fails its own step without hiding the
+      # build result, and --wait keeps the artifact handles around for
+      # `eas submit --latest` to find. The `preview-store` profile makes
+      # an AAB for Play (`buildType: app-bundle`) and an App Store-signed
+      # IPA for TestFlight (`distribution: store`), inheriting the
+      # `preview` channel + OAuth env so OTA updates still reach
+      # store-installed copies.
+      # Prereq (one-time, interactive): the App Store distribution
+      # certificate + provisioning profile must already be in EAS
+      # credentials — run `eas build --profile preview-store --platform
+      # ios` once locally to let EAS generate them; CI can't answer the
+      # credential prompts.
+      - name: Build store binaries (preview-store profile)
+        id: build
         # workflow_run releases build both platforms; dispatch respects
         # the platform input.
-        if: >-
-          github.event_name == 'workflow_run'
-          || inputs.platform == 'android' || inputs.platform == 'all'
         working-directory: apps/mobile
+        env:
+          PLATFORM: ${{ github.event_name == 'workflow_run' && 'all' || inputs.platform }}
         run: |
           pnpm dlx eas-cli build \
             --profile preview-store \
-            --platform android \
+            --platform "$PLATFORM" \
             --non-interactive \
             --wait 2>&1 | tee -a "$GITHUB_WORKSPACE/eas-output.log"
 
       - name: Submit Android AAB to Play internal track
-        # Gate on build-android succeeding so a build failure doesn't leak
-        # a misleading "submit failed" line. `if: always()` would also catch
-        # skipped — guard explicitly on outcome.
-        if: steps.build-android.outcome == 'success'
+        # Gate on the build succeeding so a build failure doesn't leak a
+        # misleading "submit failed" line, and on Android being one of the
+        # platforms built.
+        if: >-
+          steps.build.outcome == 'success'
+          && (github.event_name == 'workflow_run'
+              || inputs.platform == 'android' || inputs.platform == 'all')
         working-directory: apps/mobile
         env:
           PLAY_SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -606,34 +618,12 @@ jobs:
           # Best-effort cleanup; runner is ephemeral anyway.
           rm -f "$SA"
 
-      # iOS mirrors the Android build/submit split above. The
-      # `preview-store` profile produces an App Store-signed IPA
-      # (`distribution: store`) that App Store Connect accepts, while
-      # inheriting the `preview` channel + OAuth env from `preview` so
-      # OTA updates still reach TestFlight-installed copies. --wait
-      # replaces the old fire-and-forget --no-wait kickoff so
-      # `eas submit --latest` has a finished artifact to find.
-      # Prereq (one-time, interactive): the App Store distribution
-      # certificate + provisioning profile must already be in EAS
-      # credentials — run `eas build --profile preview-store --platform
-      # ios` once locally to let EAS generate them; CI can't answer the
-      # credential prompts.
-      - name: Build iOS IPA (preview-store profile)
-        id: build-ios
-        if: >-
-          github.event_name == 'workflow_run'
-          || inputs.platform == 'ios' || inputs.platform == 'all'
-        working-directory: apps/mobile
-        run: |
-          pnpm dlx eas-cli build \
-            --profile preview-store \
-            --platform ios \
-            --non-interactive \
-            --wait 2>&1 | tee -a "$GITHUB_WORKSPACE/eas-output.log"
-
       - name: Submit iOS IPA to TestFlight internal testing
-        # Same outcome-gating rationale as the Android submit step.
-        if: steps.build-ios.outcome == 'success'
+        # Same gating as the Android submit step.
+        if: >-
+          steps.build.outcome == 'success'
+          && (github.event_name == 'workflow_run'
+              || inputs.platform == 'ios' || inputs.platform == 'all')
         working-directory: apps/mobile
         env:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
