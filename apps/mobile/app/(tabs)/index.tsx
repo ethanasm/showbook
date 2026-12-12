@@ -12,7 +12,8 @@
  *     button that opens the same action sheet long-press opens.
  * The section rules live in `lib/home-format.ts` (`buildHomeSections`).
  *
- * Width classes (plan §3.2): phone is one column; medium caps the content
+ * Width classes (plan §3.2): phone is one column, with the header, chips
+ * and ticket pinned to the top while the lists scroll under them; medium caps the content
  * at 720 with the ticket full width and the lists two up; tablet puts the
  * chips, checklist and ticket in a left column and the lists in a right
  * one, capped at 1200.
@@ -348,6 +349,15 @@ export default function HomeScreen(): React.JSX.Element {
     />
   );
 
+  // Phone only: the header, chips and ticket stay pinned while the rest
+  // scrolls. Loading, error and the empty hub have nothing to pin, and
+  // wider layouts have the room to scroll the header away.
+  const pinned =
+    layout === 'stack' &&
+    !showsQuery.isLoading &&
+    !(showsQuery.isError && !showsQuery.data) &&
+    sections.total > 0;
+
   let body: React.ReactNode;
   if (showsQuery.isLoading) {
     body = <ShowCardListSkeleton count={4} />;
@@ -377,6 +387,16 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
     );
+  } else if (pinned) {
+    // The pinned block above holds the chips and ticket; the checklist moves
+    // under it so it scrolls with the lists instead of eating pinned height.
+    body = (
+      <>
+        {checklist}
+        {lists}
+        {nothingOnDeck}
+      </>
+    );
   } else {
     body = (
       <>
@@ -397,11 +417,28 @@ export default function HomeScreen(): React.JSX.Element {
         contentInsetAdjustmentBehavior={tabBarScrollInset}
         contentContainerStyle={[styles.scroll, hub && styles.scrollFlex]}
         refreshControl={refreshControl}
+        stickyHeaderIndices={pinned ? [0] : undefined}
       >
-        <Frame layout={layout}>
-          {header}
-          {body}
-        </Frame>
+        {pinned ? (
+          // A keyed array, not a Fragment: stickyHeaderIndices counts the
+          // ScrollView's direct children and a Fragment is one child.
+          [
+            // Opaque, so rows scrolling underneath don't show through.
+            <View key="pinned" style={[styles.pinned, { backgroundColor: colors.bg }]}>
+              {header}
+              {chips}
+              {ticket}
+            </View>,
+            <View key="body" style={[styles.frame, styles.pinnedBody]}>
+              {body}
+            </View>,
+          ]
+        ) : (
+          <Frame layout={layout}>
+            {header}
+            {body}
+          </Frame>
+        )}
       </ScrollView>
 
       {actionSheetFor ? (
@@ -505,6 +542,17 @@ const styles = StyleSheet.create({
   },
   framePhone: {
     paddingTop: 12,
+    paddingHorizontal: 16,
+  },
+  // Pinned phone layout: the block holds what framePhone gives the whole
+  // column, and the body below it takes the horizontal inset.
+  pinned: {
+    gap: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+  },
+  pinnedBody: {
     paddingHorizontal: 16,
   },
   frameMedium: {

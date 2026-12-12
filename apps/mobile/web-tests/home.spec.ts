@@ -295,6 +295,46 @@ test.describe('home layout per width class', () => {
     expect(Math.abs(upcoming.x - recent.x)).toBeLessThan(2);
   });
 
+  test('phone: header, chips and ticket stay pinned while the lists scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openHome(page);
+    await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
+    const before = {
+      search: await boxOf(page, 'search-button'),
+      chips: await boxOf(page, 'home-kind-chips'),
+      ticket: await boxOf(page, 'home-next-up'),
+      recent: await boxOf(page, 'home-section-recent'),
+    };
+
+    await page.mouse.move(195, 760);
+    await page.mouse.wheel(0, 400);
+    await expect
+      .poll(async () => (await boxOf(page, 'home-section-recent')).y, { timeout: 5_000 })
+      .toBeLessThan(before.recent.y - 100);
+
+    for (const [id, was] of [
+      ['search-button', before.search],
+      ['home-kind-chips', before.chips],
+      ['home-next-up', before.ticket],
+    ] as const) {
+      const now = await boxOf(page, id);
+      expect(Math.abs(now.y - was.y), `${id} moved`).toBeLessThan(2);
+    }
+  });
+
+  test('tablet: nothing is pinned, the header scrolls away', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 700 });
+    await openHome(page);
+    await expect(page.getByTestId('home-next-up')).toBeVisible({ timeout: 15_000 });
+    const before = await boxOf(page, 'home-section-recent');
+    await page.mouse.move(900, 500);
+    await page.mouse.wheel(0, 400);
+    await expect
+      .poll(async () => (await boxOf(page, 'home-section-recent')).y, { timeout: 5_000 })
+      .toBeLessThan(before.y - 50);
+    expect((await boxOf(page, 'search-button')).y).toBeLessThan(0);
+  });
+
   test('medium: ticket full width, lists two up, capped at 720', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await openHome(page);
