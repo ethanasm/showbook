@@ -106,6 +106,34 @@ Examples:
 - Full page after switching to light mode
 - Region list with active/inactive
 
+### README gallery
+
+The six images at the top of the repo `README.md` live in
+`docs/screenshots/` as WebP. Refresh them after a visible UI change with
+one command, from a clean checkout with the dev Postgres
+(`showbook-dev-db`, port 5433) running:
+
+```bash
+pnpm screenshots:readme
+```
+
+`scripts/readme-screenshots.sh` resets and migrates `showbook_e2e`,
+builds the web app, and runs `apps/web/tests/readme-screenshots.spec.ts`
+against `next start` on port 3003 (`CI=true`, desktop project). It then
+exports the Expo web bundle and runs
+`apps/mobile/web-tests/readme-screenshots.spec.ts` on port 4391
+(`MOBILE_WEB_PORT`), and converts the PNGs to WebP (quality 80, via the
+`sharp` that ships with Next.js) with `scripts/readme-screenshots-webp.mjs`.
+Both Playwright runs start and stop their own servers.
+
+Both specs skip unless `README_SCREENSHOTS=1`, so `pnpm test:e2e`,
+`pnpm mobile:web:test` and CI never run them. The data is fixture-only:
+the web spec uses the `/api/test/seed` user plus a year of recent past
+shows it adds through `shows.create`; the mobile spec mocks tRPC with the
+show-detail fixtures and a Bay Area show list. Captures are 2x
+(1440×900 web, 390×844 iPhone, 1180×820 iPad landscape). Look at every
+image before committing, and keep the set under about 1.5 MB.
+
 ---
 
 ## Functional Test Patterns
