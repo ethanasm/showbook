@@ -3,17 +3,53 @@
 Personal tracker for live shows — concerts, theatre, comedy, and festivals. Predicts setlists for upcoming concerts, scans Gmail for tickets, turns setlists you've heard into Spotify playlists, and surfaces announcements at venues you follow. Self-hosted, with a feature-complete native mobile app.
 
 <p align="center">
-  <img src="docs/screenshots/web-home-dark.webp" width="860" alt="Showbook web Home in dark mode: a ticket-style Next up card for Taylor Swift at Madison Square Garden in 14 days, three more upcoming shows, and the most recent attended shows">
+  <img src="docs/screenshots/web-home-dark.webp" width="860" alt="Showbook web Home in dark mode: a ticket-style Next up card for Mitski at Radio City Music Hall in 16 days with seat and price, three more ticketed shows, and the most recent shows attended">
+</p>
+
+## What you can do with it
+
+The screenshots below are one made-up New Yorker's account, about eighteen months of shows. Photos are from Wikimedia Commons ([credits](docs/screenshots/CREDITS.md)).
+
+### Keep a logbook of every show
+
+Add a show by searching Ticketmaster, letting Showbook find the ticket in Gmail, or describing it in chat. Each one keeps its seat, price, setlist, notes and your own photos, and the stats add up as you go: shows by month, money spent, the venues you keep going back to and the artists you've seen most.
+
+<p align="center">
+  <img src="docs/screenshots/web-stats-light.webp" width="425" alt="Showbook web Shows stats in light mode: 33 shows, money spent, 17 venues and 24 artists, a shows-by-month chart for 2026, and breakdowns by kind, most frequented venue and most seen artist">
+  <img src="docs/screenshots/web-show-media-dark.webp" width="425" alt="Showbook web show page in dark mode for Fontaines D.C. at Brooklyn Paramount, open on the Media tab with five crowd photos uploaded from the show">
+</p>
+
+### Know what they'll play
+
+For an upcoming concert Showbook predicts the setlist from the tour's recent setlist.fm history, says how confident it is, hides it behind a spoiler blur until you ask, and builds a hype playlist in show order. After the show, the real setlist lands on the show page, songs you're hearing for the first time are marked, and the artist page counts every song you've heard live.
+
+<p align="center">
+  <img src="docs/screenshots/web-predicted-setlist-light.webp" width="425" alt="Showbook web show page in light mode for Mitski at Radio City Music Hall in 16 days, open on the Setlist tab: a confident predicted setlist from 12 recent shows on The Land Is Inhospitable Tour, with how many of those shows played each song, and a hype playlist card">
+  <img src="docs/screenshots/web-artist-dark.webp" width="425" alt="Showbook web artist page in dark mode for Fontaines D.C.: two shows seen, an upcoming announced show at Forest Hills Stadium, the songs heard live ranked by count, and media from past shows">
+</p>
+
+### Find the next one
+
+Follow venues and artists, and Discover lists what they've just announced, with on-sale and presale dates and one tap to start watching a show. The map puts every show you've been to in one place.
+
+<p align="center">
+  <img src="docs/screenshots/web-discover-light.webp" width="425" alt="Showbook web Discover in light mode: newly announced shows at followed venues and by followed artists, including Waxahatchee at Webster Hall (sold out), Caroline Polachek at Brooklyn Paramount (on sale) and Clairo at Radio City Music Hall (presale)">
+  <img src="docs/screenshots/web-map-dark.webp" width="425" alt="Showbook web Map in dark mode: past shows plotted across Manhattan, Brooklyn and Queens, colored by kind, with bigger circles for venues visited more often">
 </p>
 <p align="center">
-  <img src="docs/screenshots/web-shows-light.webp" width="425" alt="Showbook web Shows stats in light mode: 32 shows, $5,734 spent, 11 venues, 23 artists, a shows-by-month chart for the year, and breakdowns by kind, venue and artist">
-  <img src="docs/screenshots/web-show-detail-dark.webp" width="425" alt="Showbook web show detail in dark mode for Radiohead at Madison Square Garden, June 15, 2024: seat, price, lineup with LCD Soundsystem, and Setlist, Media and Notes tabs">
+  <img src="docs/screenshots/web-venues-dark.webp" width="425" alt="Showbook web Venues in dark mode: venue photos with past and upcoming show counts, and the venues being followed">
+  <img src="docs/screenshots/web-artists-light.webp" width="425" alt="Showbook web Artists in light mode: artist photos with past and upcoming shows, first and last seen dates, and follow buttons">
 </p>
+
+### Take it with you
+
+The native app for iPhone, iPad and Android has the same features and works offline once your shows have synced.
+
 <table align="center">
   <tr>
-    <td><img src="docs/screenshots/iphone-home-dark.webp" width="170" alt="Showbook iPhone Home in dark mode: Next up ticket for Japanese Breakfast at The Fillmore, upcoming shows and kind filters"></td>
-    <td><img src="docs/screenshots/iphone-show-detail-dark.webp" width="170" alt="Showbook iPhone show detail in dark mode for Passion Pit at The Castro Theatre, 117 days ago, with venue, price, seat and lineup"></td>
-    <td><img src="docs/screenshots/ipad-shows-light.webp" width="525" alt="Showbook iPad Shows split view in light mode: the past-shows timeline beside the Phoebe Bridgers show open on its setlist tab"></td>
+    <td><img src="docs/screenshots/iphone-home-dark.webp" width="170" alt="Showbook iPhone Home in dark mode: Next up ticket for Mitski at Radio City Music Hall in 16 days, upcoming shows and recently attended"></td>
+    <td><img src="docs/screenshots/iphone-show-detail-dark.webp" width="170" alt="Showbook iPhone show detail in dark mode for Fontaines D.C. at Brooklyn Paramount, 10 days ago, with price, seat, lineup and Setlist, Media and Notes tabs"></td>
+    <td><img src="docs/screenshots/ipad-shows-light.webp" width="525" alt="Showbook iPad Shows split view in light mode: the past-shows timeline beside the Fontaines D.C. show open on its confirmed 15-song setlist with play buttons and a Save to Spotify card"></td>
   </tr>
 </table>
 

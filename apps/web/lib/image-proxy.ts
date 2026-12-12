@@ -94,12 +94,20 @@ export type FetchUpstreamResult = {
 
 const TIMEOUT_MS = 15_000;
 
+// Wikimedia answers 429 to generic client user agents (`node`, `undici`)
+// and asks automated clients to identify themselves; without this every
+// Commons-backed photo can fail. Harmless for the other upstreams.
+export const UPSTREAM_USER_AGENT =
+  'Showbook/1.0 (+https://github.com/ethanasm/showbook; image proxy)';
+const UPSTREAM_HEADERS = { 'User-Agent': UPSTREAM_USER_AGENT };
+
 export async function fetchUpstream(
   mediaUrl: string,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<FetchUpstreamResult> {
   let upstream = await fetchImpl(mediaUrl, {
     cache: 'no-store',
+    headers: UPSTREAM_HEADERS,
     signal: AbortSignal.timeout(TIMEOUT_MS),
     redirect: 'manual',
   });
@@ -125,6 +133,7 @@ export async function fetchUpstream(
     }
     upstream = await fetchImpl(location, {
       cache: 'no-store',
+      headers: UPSTREAM_HEADERS,
       signal: AbortSignal.timeout(TIMEOUT_MS),
       // A second redirect lands us back here as a 3xx with no further
       // hop — keeps the SSRF guarantee that the proxy can never follow

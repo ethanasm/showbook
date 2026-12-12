@@ -3,37 +3,80 @@
 #
 #   pnpm screenshots:readme
 #
-# Needs the dev Postgres (showbook-dev-db, port 5433) running. Everything
-# else is self-contained: it resets and migrates the showbook_e2e database,
-# builds the web app and runs the opt-in web spec against `next start` on
-# port 3003, exports the Expo web bundle and runs the opt-in mobile spec on
-# port 4391, then converts the PNGs to WebP. Both Playwright runs start and
-# stop their own servers. Data is fixture-only (the e2e seed plus mocked
-# tRPC on mobile). See docs/specs/VERIFICATION.md.
+# Needs the dev Postgres (showbook-dev-db, port 5433) running and network
+# access to Wikimedia Commons, where every photo in the screenshots comes
+# from. It resets and migrates the showbook_e2e database, starts one web
+# server on port 3003 (next dev, as the local e2e suite does, so uploaded
+# photos are served from public/media-uploads), runs the web spec, which
+# seeds the account and captures the web screens, then runs the mobile spec
+# against the Expo web bundle with its API calls forwarded to that same
+# server. PNGs are converted to WebP. See docs/specs/VERIFICATION.md.
+#
+# External API keys are blanked for the server so a run never calls
+# Ticketmaster, setlist.fm, Google Places, Groq or Spotify: the screens
+# show exactly the fixture data and nothing a live lookup returned that day.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+PORT=3003
 RAW_DIR="$(mktemp -d "${TMPDIR:-/tmp}/showbook-readme-shots.XXXXXX")"
-trap 'rm -rf "$RAW_DIR"' EXIT
+SERVER_LOG="$RAW_DIR/server.log"
+SERVER_PID=""
+cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -f "$SERVER_LOG" ]; then
+    cp "$SERVER_LOG" "${TMPDIR:-/tmp}/showbook-readme-server.log"
+    echo "Server log kept at ${TMPDIR:-/tmp}/showbook-readme-server.log" >&2
+  fi
+  if [ -n "$SERVER_PID" ]; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    pkill -f "next dev --port $PORT" 2>/dev/null || true
+  fi
+  rm -rf "$RAW_DIR"
+}
+trap cleanup EXIT
 
 export E2E_DATABASE_URL="${E2E_DATABASE_URL:-postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e}"
 export TEST_DATABASE_NAME=showbook_e2e
 export README_SCREENSHOTS=1
 export README_SCREENSHOTS_DIR="$RAW_DIR"
 
+if curl -sk -o /dev/null "https://localhost:$PORT"; then
+  echo "Port $PORT is already in use; stop that server first." >&2
+  exit 1
+fi
+
 echo "==> Preparing the showbook_e2e database"
 pnpm dev:db:prepare:e2e
+rm -rf apps/web/public/media-uploads/showbook
 
-echo "==> Building the web app"
-pnpm build
-
-echo "==> Capturing web screenshots (next start on :3003)"
+echo "==> Starting the web server on :$PORT"
 (
   cd apps/web
-  CI=true PLAYWRIGHT_PORT=3003 PLAYWRIGHT_WORKERS=1 \
-    pnpm exec playwright test tests/readme-screenshots.spec.ts --project=desktop-dark
+  TICKETMASTER_API_KEY= SETLISTFM_API_KEY= GROQ_API_KEY= GOOGLE_PLACES_API_KEY= \
+  SPOTIFY_CLIENT_ID= SPOTIFY_CLIENT_SECRET= RESEND_API_KEY= AXIOM_TOKEN= \
+  LANGFUSE_SECRET_KEY= LANGFUSE_PUBLIC_KEY= \
+  MEDIA_STORAGE_MODE=local WIKIDATA_ENRICHMENT_DISABLED=1 PLAYWRIGHT_PORT=$PORT \
+    exec pnpm dev:e2e
+) >"$SERVER_LOG" 2>&1 &
+SERVER_PID=$!
+for _ in $(seq 1 90); do
+  curl -sk -o /dev/null "https://localhost:$PORT/api/health" && break
+  sleep 2
+done
+curl -sk -o /dev/null "https://localhost:$PORT/api/health" || {
+  echo "Web server did not come up; last log lines:" >&2
+  tail -40 "$SERVER_LOG" >&2
+  exit 1
+}
+
+echo "==> Seeding the account and capturing web screenshots"
+(
+  cd apps/web
+  PLAYWRIGHT_PORT=$PORT PLAYWRIGHT_WORKERS=1 PLAYWRIGHT_REUSE_SERVER=1 \
+    pnpm exec playwright test tests/readme-screenshots.spec.ts --project=desktop-dark --no-deps
 )
 
 echo "==> Exporting the Expo web bundle"
@@ -42,12 +85,15 @@ pnpm mobile:web:build
 echo "==> Capturing mobile screenshots (static server on :${MOBILE_WEB_PORT:-4391})"
 (
   cd apps/mobile
-  CI=true MOBILE_WEB_PORT="${MOBILE_WEB_PORT:-4391}" \
+  CI=true MOBILE_WEB_PORT="${MOBILE_WEB_PORT:-4391}" README_WEB_URL="https://localhost:$PORT" \
     pnpm exec playwright test --config=playwright.config.ts web-tests/readme-screenshots.spec.ts
 )
 
 echo "==> Converting to WebP"
 node scripts/readme-screenshots-webp.mjs "$RAW_DIR" docs/screenshots
+
+echo "==> Refreshing photo credits"
+node scripts/readme-screenshots-credits.mjs
 
 ls -l docs/screenshots/*.webp
 du -ch docs/screenshots/*.webp | tail -1

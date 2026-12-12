@@ -121,6 +121,11 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   // Festivals use the multi-artist procedure; everything else uses
   // the headliner-only one. Mutually exclusive `enabled` keeps the
   // pair from double-fetching.
+  // Same key <MediaSection> uses, so React Query shares one request
+  // and the tab count stays in step with uploads and deletes.
+  const mediaQuery = trpc.media.listForShow.useQuery({ showId: show.id });
+  const mediaCount = mediaQuery.data?.length ?? 0;
+
   const predictionQuery = trpc.setlistIntel.predictedSetlist.useQuery(
     { showId: show.id },
     {
@@ -330,7 +335,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
             ? predictionQuery.data.confidence
             : null,
         actualSongCount: isFestival ? festivalActualSongCount : actualSongCount,
-        mediaCount: 0, // photos query is owned by <MediaSection>; we don't double-fetch
+        mediaCount,
         notesTrimmedLength: (show.notes ?? "").trim().length,
       }),
     [
@@ -339,6 +344,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       festivalHeadlinerConfidence,
       isFestival,
       isPast,
+      mediaCount,
       predictionQuery.data,
       show.notes,
     ],
@@ -490,7 +496,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   const mediaPanel = (
     <MediaTab
       isPast={isPast}
-      mediaCount={0}
+      mediaCount={mediaCount}
       mediaSection={
         <MediaSection
           scope="show"

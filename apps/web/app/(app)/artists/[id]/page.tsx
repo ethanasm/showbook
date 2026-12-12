@@ -172,7 +172,7 @@ export default function ArtistDetailPage() {
       {(performer) => {
         const seen = performer.showCount;
         const eyebrow =
-          seen > 0 ? `Artist, in ${seen} of your show${seen === 1 ? "" : "s"}` : "Artist";
+          seen > 0 ? `Artist, in ${seen} of your shows` : "Artist";
         return (
           <div className="cat-page cat-page--detail">
             <BackLink href="/artists">Artists</BackLink>
