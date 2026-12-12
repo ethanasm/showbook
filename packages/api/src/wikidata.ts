@@ -61,13 +61,21 @@ export interface WikidataEntityData {
 }
 
 // A Wikimedia Commons file is served from a stable redirecting URL:
-// Special:FilePath/<file>?width=N → 302 to the upload.wikimedia.org CDN.
-// We persist this URL to `performers.image_url`; the image proxy
-// (apps/web/lib/image-proxy.ts) allowlists commons.wikimedia.org and
-// follows the one hop to upload.wikimedia.org.
-export function commonsFilePathUrl(filename: string, width = 600): string {
+// Special:Redirect/file/<file>?width=N answers one 301, to a resized copy
+// on thumb.wikimedia.org (or the original on upload.wikimedia.org when the
+// file is already narrower than N). We persist this URL to
+// `performers.image_url`; the image proxy (apps/web/lib/image-proxy.ts)
+// allowlists commons.wikimedia.org and follows exactly one hop to either
+// CDN host.
+//
+// Not Special:FilePath: as of December 2026 it 302s to
+// /w/index.php?title=Special:Redirect/file/... first, a second hop the
+// proxy refuses. Keep the width: without it the redirect lands on the
+// original upload, which runs to tens of MB for some headshots.
+// Migration 0066 rewrote rows stored in the old form.
+export function commonsImageUrl(filename: string, width = 600): string {
   const normalized = filename.replace(/ /g, '_');
-  return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(
+  return `https://commons.wikimedia.org/wiki/Special:Redirect/file/${encodeURIComponent(
     normalized,
   )}?width=${width}`;
 }
@@ -121,7 +129,7 @@ function extractEntityData(entity: unknown): WikidataEntityData {
   const image = firstClaimValue(entity, P_IMAGE);
   const mbid = firstClaimValue(entity, P_MUSICBRAINZ);
   return {
-    imageUrl: typeof image === 'string' && image ? commonsFilePathUrl(image) : null,
+    imageUrl: typeof image === 'string' && image ? commonsImageUrl(image) : null,
     musicbrainzId: typeof mbid === 'string' && mbid ? mbid : null,
   };
 }

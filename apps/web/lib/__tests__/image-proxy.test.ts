@@ -83,24 +83,34 @@ describe('image-proxy: allowlists', () => {
 
   it('ALLOWED_PROXY_HOSTS contains Wikimedia Commons (theatre cast headshots)', () => {
     // Wikidata-resolved cast photos persist as
-    // commons.wikimedia.org/wiki/Special:FilePath/... URLs.
+    // commons.wikimedia.org/wiki/Special:Redirect/file/... URLs.
     assert.ok(ALLOWED_PROXY_HOSTS.has('commons.wikimedia.org'));
   });
 
-  it('ALLOWED_REDIRECT_HOSTS contains upload.wikimedia.org (Commons CDN hop)', () => {
-    // Special:FilePath 302-redirects to the upload.wikimedia.org CDN.
+  it('ALLOWED_REDIRECT_HOSTS contains both Commons CDN hosts', () => {
+    // Special:Redirect/file/<f>?width=N 301s to a thumbnail on
+    // thumb.wikimedia.org, or to the original on upload.wikimedia.org when
+    // the file is already narrower than N.
+    assert.ok(ALLOWED_REDIRECT_HOSTS.has('thumb.wikimedia.org'));
     assert.ok(ALLOWED_REDIRECT_HOSTS.has('upload.wikimedia.org'));
   });
 
-  it('isProxyableUrl accepts a Commons Special:FilePath URL and rejects other wikimedia hosts', () => {
+  it('ALLOWED_REDIRECT_HOSTS does not contain commons.wikimedia.org', () => {
+    // Allowing Commons to redirect to itself would let one stored URL walk
+    // an arbitrary chain of Commons pages; the one hop must land on a CDN.
+    assert.equal(ALLOWED_REDIRECT_HOSTS.has('commons.wikimedia.org'), false);
+  });
+
+  it('isProxyableUrl accepts a Commons Special:Redirect/file URL and rejects other wikimedia hosts', () => {
     assert.equal(
       isProxyableUrl(
-        'https://commons.wikimedia.org/wiki/Special:FilePath/Cole.png?width=600',
+        'https://commons.wikimedia.org/wiki/Special:Redirect/file/Cole.png?width=600',
       ),
       true,
     );
-    // upload.wikimedia.org is only a redirect target, not an initial host.
+    // The CDN hosts are only redirect targets, not initial hosts.
     assert.equal(isProxyableUrl('https://upload.wikimedia.org/x.png'), false);
+    assert.equal(isProxyableUrl('https://thumb.wikimedia.org/x.png'), false);
   });
 
   it('ALLOWED_REDIRECT_HOSTS contains the Google Places photo CDN hosts', () => {
@@ -224,6 +234,80 @@ describe('image-proxy: fetchUpstream — happy path', () => {
     );
 
     assert.equal(result.ok, true);
+  });
+});
+
+describe('image-proxy: fetchUpstream — Wikimedia Commons', () => {
+  // Redirect shapes recorded with `curl -sI -A 'Showbook/1.0'` on
+  // 2026-12-12.
+  const redirectUrl =
+    'https://commons.wikimedia.org/wiki/Special:Redirect/file/Self-portrait.jpg?width=600';
+  const thumbUrl =
+    'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Self-portrait.jpg/960px-Self-portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail';
+
+  it('follows the one 301 from Special:Redirect/file to thumb.wikimedia.org', async () => {
+    const mockFetch = makeMockFetch([
+      { urlMatches: (u) => u === redirectUrl, response: redirectResponse(thumbUrl, 301) },
+      { urlMatches: (u) => u === thumbUrl, response: imageResponse() },
+    ]);
+
+    const result = await fetchUpstream(redirectUrl, mockFetch);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.refusedRedirectHost, undefined);
+    assert.deepEqual(mockFetch.calls, [redirectUrl, thumbUrl]);
+  });
+
+  it('follows the one 301 to upload.wikimedia.org for a file narrower than the width', async () => {
+    const originalUrl =
+      'https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail_unscaled';
+    const mockFetch = makeMockFetch([
+      { urlMatches: (u) => u.startsWith('https://commons.wikimedia.org/'), response: redirectResponse(originalUrl, 301) },
+      { urlMatches: (u) => u === originalUrl, response: imageResponse() },
+    ]);
+
+    const result = await fetchUpstream(
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/Example.jpg?width=600',
+      mockFetch,
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(mockFetch.calls.length, 2);
+  });
+
+  it('refuses the legacy Special:FilePath URL, whose first hop stays on Commons', async () => {
+    // Special:FilePath now 302s to /w/index.php?title=Special:Redirect/...
+    // on the same host before the CDN hop. The proxy still follows only one
+    // hop, to a CDN, so this stored shape is refused; migration 0066
+    // rewrote those rows to Special:Redirect/file.
+    const legacyUrl =
+      'https://commons.wikimedia.org/wiki/Special:FilePath/Self-portrait.jpg?width=600';
+    const mockFetch = makeMockFetch([
+      {
+        urlMatches: (u) => u === legacyUrl,
+        response: redirectResponse(
+          'https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/Self-portrait.jpg&width=600',
+        ),
+      },
+    ]);
+
+    const result = await fetchUpstream(legacyUrl, mockFetch);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.refusedRedirectHost, 'commons.wikimedia.org');
+    assert.equal(mockFetch.calls.length, 1);
+  });
+
+  it('does not follow a second hop from a Commons CDN host', async () => {
+    const mockFetch = makeMockFetch([
+      { urlMatches: (u) => u === redirectUrl, response: redirectResponse(thumbUrl, 301) },
+      { urlMatches: (u) => u === thumbUrl, response: redirectResponse('https://evil.example.com/x') },
+    ]);
+
+    const result = await fetchUpstream(redirectUrl, mockFetch);
+
+    assert.equal(result.ok, false);
+    assert.equal(mockFetch.calls.length, 2);
   });
 });
 

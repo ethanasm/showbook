@@ -92,9 +92,10 @@ const nextConfig: NextConfig = {
       // Apple Music artwork.
       { protocol: "https", hostname: "**.mzstatic.com" },
       // Wikimedia Commons headshots for theatre cast (Wikidata P18). The
-      // Special:FilePath URL on commons.wikimedia.org redirects to the
-      // upload.wikimedia.org CDN.
+      // Special:Redirect/file URL on commons.wikimedia.org redirects to the
+      // thumb.wikimedia.org (resized) or upload.wikimedia.org (original) CDN.
       { protocol: "https", hostname: "commons.wikimedia.org" },
+      { protocol: "https", hostname: "thumb.wikimedia.org" },
       { protocol: "https", hostname: "upload.wikimedia.org" },
     ],
   },
