@@ -90,7 +90,7 @@ describe('image-proxy: allowlists', () => {
   it('ALLOWED_REDIRECT_HOSTS contains both Commons CDN hosts', () => {
     // Special:Redirect/file/<f>?width=N 301s to a thumbnail on
     // thumb.wikimedia.org, or to the original on upload.wikimedia.org when
-    // the file is already narrower than N.
+    // the file is narrower than the thumbnail bucket (600 rounds up to 960).
     assert.ok(ALLOWED_REDIRECT_HOSTS.has('thumb.wikimedia.org'));
     assert.ok(ALLOWED_REDIRECT_HOSTS.has('upload.wikimedia.org'));
   });
@@ -258,7 +258,7 @@ describe('image-proxy: fetchUpstream — Wikimedia Commons', () => {
     assert.deepEqual(mockFetch.calls, [redirectUrl, thumbUrl]);
   });
 
-  it('follows the one 301 to upload.wikimedia.org for a file narrower than the width', async () => {
+  it('follows the one 301 to upload.wikimedia.org for a file narrower than the thumbnail bucket', async () => {
     const originalUrl =
       'https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail_unscaled';
     const mockFetch = makeMockFetch([
@@ -307,6 +307,10 @@ describe('image-proxy: fetchUpstream — Wikimedia Commons', () => {
     const result = await fetchUpstream(redirectUrl, mockFetch);
 
     assert.equal(result.ok, false);
+    // A 3xx from the CDN is reported as a plain upstream failure, not a
+    // refused first hop.
+    assert.equal(result.upstream.status, 302);
+    assert.equal(result.refusedRedirectHost, undefined);
     assert.equal(mockFetch.calls.length, 2);
   });
 });

@@ -94,6 +94,8 @@ const nextConfig: NextConfig = {
       // Wikimedia Commons headshots for theatre cast (Wikidata P18). The
       // Special:Redirect/file URL on commons.wikimedia.org redirects to the
       // thumb.wikimedia.org (resized) or upload.wikimedia.org (original) CDN.
+      // next/image only matches the first URL against these patterns; the
+      // CDN hosts are listed so a CDN URL can also be passed directly.
       { protocol: "https", hostname: "commons.wikimedia.org" },
       { protocol: "https", hostname: "thumb.wikimedia.org" },
       { protocol: "https", hostname: "upload.wikimedia.org" },

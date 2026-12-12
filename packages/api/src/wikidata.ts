@@ -63,7 +63,8 @@ export interface WikidataEntityData {
 // A Wikimedia Commons file is served from a stable redirecting URL:
 // Special:Redirect/file/<file>?width=N answers one 301, to a resized copy
 // on thumb.wikimedia.org (or the original on upload.wikimedia.org when the
-// file is already narrower than N). We persist this URL to
+// file is narrower than the thumbnail: Wikimedia rounds width=600 up to its
+// 960px bucket, so a 730px original is served as-is). We persist this URL to
 // `performers.image_url`; the image proxy (apps/web/lib/image-proxy.ts)
 // allowlists commons.wikimedia.org and follows exactly one hop to either
 // CDN host.

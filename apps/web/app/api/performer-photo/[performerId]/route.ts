@@ -9,6 +9,7 @@ import {
   resolveWikidataEntity,
 } from '@showbook/api';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
+import { recoverStaleImage } from '@/lib/performer-photo-recovery';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
@@ -204,8 +205,10 @@ export async function GET(
   let { upstream, contentType, ok, refusedRedirectHost } =
     await fetchUpstream(imageUrl);
 
-  // Stale-URL recovery: if a stored URL no longer serves, try a fresh TM
-  // lookup once before giving up.
+  // Stale-URL recovery: if a stored URL no longer serves, try a fresh URL
+  // from Wikidata (when the row has a QID) and then Ticketmaster before
+  // giving up. Wikidata goes first so a broken Commons headshot heals to a
+  // new Commons URL instead of being replaced by a same-named TM image.
   if (!ok && !isFresh) {
     log.info(
       {
@@ -215,29 +218,23 @@ export async function GET(
       },
       'Refreshing stale performer image URL',
     );
-    try {
-      const resolved = await lookupTmImage(
-        performer.ticketmasterAttractionId,
-        performer.name,
-      );
-      if (
-        resolved &&
-        resolved.imageUrl !== imageUrl &&
-        isProxyableUrl(resolved.imageUrl)
-      ) {
-        const retry = await fetchUpstream(resolved.imageUrl);
-        if (retry.ok) {
-          ({ upstream, contentType, ok, refusedRedirectHost } = retry);
-          imageUrl = resolved.imageUrl;
-          tmIdToPersist = resolved.tmAttractionId;
-          isFresh = true;
-        }
-      }
-    } catch (err) {
-      log.warn(
-        { err, event: 'performer.photo.refresh_failed', performerId },
-        'Performer image refresh failed',
-      );
+    const staleUrl = imageUrl;
+    const recovered = await recoverStaleImage(staleUrl, performer.wikidataQid, {
+      resolveWikidataImage: async (qid) =>
+        (await resolveWikidataEntity(qid)).imageUrl,
+      lookupTmImage: () =>
+        lookupTmImage(performer.ticketmasterAttractionId, performer.name),
+      onSourceError: (source, err) =>
+        log.warn(
+          { err, event: 'performer.photo.refresh_failed', performerId, source },
+          'Performer image refresh failed',
+        ),
+    });
+    if (recovered) {
+      ({ upstream, contentType, ok, refusedRedirectHost } = recovered.result);
+      imageUrl = recovered.imageUrl;
+      tmIdToPersist = recovered.tmAttractionId;
+      isFresh = true;
     }
   }
 

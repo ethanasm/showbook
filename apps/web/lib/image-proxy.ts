@@ -60,8 +60,9 @@ export const ALLOWED_REDIRECT_HOSTS: ReadonlySet<string> = new Set([
   'mosaic.scdn.co',
   // Wikimedia Commons Special:Redirect/file/<f>?width=N URLs 301 to a
   // thumbnail on thumb.wikimedia.org, or to the original on
-  // upload.wikimedia.org when the file is narrower than N. Following that
-  // one hop is how we serve Wikidata-sourced cast headshots.
+  // upload.wikimedia.org when the file is narrower than Wikimedia's
+  // thumbnail bucket; a requested width of 600 rounds up to 960 pixels.
+  // Following that one hop is how we serve Wikidata-sourced cast headshots.
   // commons.wikimedia.org itself is deliberately absent: the legacy
   // Special:FilePath form now hops within Commons first, and allowing that
   // would mean following Commons-chosen chains.
