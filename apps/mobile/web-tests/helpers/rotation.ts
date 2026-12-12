@@ -44,6 +44,9 @@ export const openSheet = (buttonName: string) => async (page: Page) => {
 
 export const ROTATION_CASES: RotationCase[] = [
   rotationCase('rotation-show-action-sheet', 'shows', openSheet('More actions for The Midnight')),
+  // Task 4.8: the detail pages go two-column at 840pt, which the turn crosses.
+  rotationCase('rotation-venue-show-sheet', 'venue-detail', openSheet('More actions for The Midnight')),
+  rotationCase('rotation-artist-show-sheet', 'artist-detail', openSheet('More actions for The Midnight')),
 ];
 
 /** Poll until the box passes `check`, and return it. */

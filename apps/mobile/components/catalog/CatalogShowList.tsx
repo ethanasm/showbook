@@ -16,7 +16,7 @@ import { Link } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Music } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
 import { ShowCard, type ShowCardShow } from '../ShowCard';
@@ -122,7 +122,7 @@ export function CatalogShowList({
 
 const styles = StyleSheet.create({
   list: {
-    gap: 8,
+    gap: LIST_ROW_GAP,
   },
   emptyCard: {
     borderRadius: RADII.lg,

@@ -12,7 +12,7 @@ import React from 'react';
 import { FlatList, StyleSheet, Text, View, type RefreshControlProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/lib/theme';
-import { TYPE_RAMP } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, TYPE_RAMP } from '@/lib/theme-utils';
 import { contentMaxWidth, useLayout } from '@/lib/responsive';
 import { catalogListColumns, catalogUsesSplit } from '@/lib/catalog-display';
 import { SearchBar } from '../SearchBar';
@@ -44,7 +44,7 @@ export interface CatalogListScreenProps<T> {
   testIDPrefix: 'venues' | 'artists';
 }
 
-const GAP = 8;
+const GAP = LIST_ROW_GAP;
 
 export function CatalogListScreen<T>(props: CatalogListScreenProps<T>): React.JSX.Element {
   const { tokens } = useTheme();

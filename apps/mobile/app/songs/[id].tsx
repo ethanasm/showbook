@@ -25,7 +25,7 @@ import { DateTile } from '../../components/design-system';
 import { BackPill, CatalogSection } from '../../components/catalog/CatalogParts';
 import { useMeasuredWidth } from '../../components/catalog/CatalogLayout';
 import { useTheme } from '@/lib/theme';
-import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { trpc, type RouterOutput } from '@/lib/trpc';
 import {
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     ...TYPE_RAMP.bodySmall,
   },
   timeline: {
-    gap: 8,
+    gap: LIST_ROW_GAP,
   },
   timelineRow: {
     flexDirection: 'row',

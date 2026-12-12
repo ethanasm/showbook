@@ -41,7 +41,7 @@ import { OfflineEmptyState } from '../components/OfflineEmptyState';
 import { ContentColumn, DateTile } from '../components/design-system';
 import { BackPill, CatalogSection } from '../components/catalog/CatalogParts';
 import { useTheme, type Kind } from '@/lib/theme';
-import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { initials, pluralShows } from '@/lib/catalog-display';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
@@ -670,7 +670,7 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
   },
   groupList: {
-    gap: 8,
+    gap: LIST_ROW_GAP,
   },
   row: {
     flexDirection: 'row',
