@@ -11,7 +11,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { FirstRunStep, heroTitleStyle } from './_components';
+import { FirstRunStep, StepCard } from './_components';
+import { firstRunStepLabel } from '@/lib/system-states';
 import { ExternalSourceDisclaimer } from '../../../components/ExternalSourceDisclaimer';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
@@ -53,54 +54,44 @@ export default function FirstRunGmail(): React.JSX.Element {
   }, [markFirstRunComplete, pending, router]);
 
   const illustration = (
-    <View style={styles.emailList}>
-      {SAMPLE_EMAILS.map((e) => {
-        const borderColor = e.match ? colors.accent + '55' : colors.rule;
-        const opacity = e.match ? 1 : 0.4;
-        return (
+    <StepCard padded={false}>
+      {SAMPLE_EMAILS.map((e, i) => (
+        <View
+          key={e.from + e.subj}
+          style={[
+            styles.emailRow,
+            {
+              borderTopColor: colors.rule,
+              borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
+              opacity: e.match ? 1 : 0.45,
+            },
+          ]}
+        >
           <View
-            key={e.from + e.subj}
-            style={[
-              styles.emailRow,
-              { backgroundColor: colors.surface, borderColor, opacity },
-            ]}
-          >
-            <View
-              style={[styles.emailDot, { backgroundColor: e.match ? colors.accent : colors.rule }]}
-            />
-            <View style={styles.emailBody}>
-              <Text
-                style={[
-                  styles.emailFrom,
-                  { color: e.match ? colors.ink : colors.muted },
-                ]}
-                numberOfLines={1}
-              >
-                {e.from}
-              </Text>
-              <Text style={[styles.emailSubj, { color: colors.muted }]} numberOfLines={1}>
-                {e.subj}
-              </Text>
-            </View>
-            {e.match ? (
-              <Text style={[styles.matchTag, { color: colors.accentStrong }]}>MATCH</Text>
-            ) : null}
+            style={[styles.emailDot, { backgroundColor: e.match ? colors.accent : colors.ruleStrong }]}
+          />
+          <View style={styles.emailBody}>
+            <Text style={[styles.emailFrom, { color: colors.ink }]} numberOfLines={1}>
+              {e.from}
+            </Text>
+            <Text style={[styles.emailSubj, { color: colors.muted }]} numberOfLines={1}>
+              {e.subj}
+            </Text>
           </View>
-        );
-      })}
-    </View>
+          {e.match ? (
+            <Text style={[styles.matchTag, { color: colors.accentStrong }]}>Match</Text>
+          ) : null}
+        </View>
+      ))}
+    </StepCard>
   );
 
   return (
     <FirstRunStep
       step={pos.step}
       total={pos.total}
-      eyebrow={`STEP ${pos.step} OF ${pos.total} · OPTIONAL`}
-      title={
-        <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Pull in <Text style={{ color: colors.accentStrong }}>past tickets.</Text>
-        </Text>
-      }
+      eyebrow={firstRunStepLabel(pos.step, pos.total, true)}
+      title="Pull in past tickets."
       body="On the web, Showbook can scan your inbox for ticket confirmations from Ticketmaster, AXS, See Tickets, and Eventbrite — and pre-build your archive in seconds. Mobile Gmail import is coming."
       illustration={illustration}
       footer={
@@ -112,28 +103,23 @@ export default function FirstRunGmail(): React.JSX.Element {
       onPrimary={() => void finish()}
       secondaryLabel="Start with an empty showbook"
       onSecondary={() => void finish()}
+      onSkip={() => void finish()}
       pending={pending}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  emailList: {
-    width: 240,
-    gap: 6,
-  },
   emailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: RADII.md,
-    borderWidth: 1,
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 16,
   },
   emailDot: {
-    width: 6,
-    height: 6,
+    width: 8,
+    height: 8,
     borderRadius: RADII.pill,
   },
   emailBody: {
@@ -141,22 +127,19 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   emailFrom: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   emailSubj: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 9,
+    fontSize: 13,
     marginTop: 1,
   },
   matchTag: {
     fontFamily: 'Geist Sans 700',
-    fontSize: 8,
-    letterSpacing: 0.8,
+    fontSize: 12,
   },
   disclaimerFooter: {
     width: '100%',
-    maxWidth: 320,
-    alignSelf: 'center',
   },
 });
