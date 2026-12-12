@@ -25,13 +25,8 @@
  *
  * Callers still on a percentage snap point, which a form sheet resolves
  * against the 844pt reference phone: convert each to `fit` when you touch
- * it (Phase 4 owns these screens): UpcomingAnnouncementActionSheet, discover/UnfollowChipSheet,
- * discover/AddToDiscoverSheet, AdminSection, PendingWritesDrawer, the map
- * cluster / venue sheet in app/(tabs)/map.tsx, EditVenueLocationSheet,
- * RenameVenueSheet, FilterChipsRow, PickPerformanceDateSheet,
- * PlaybillExtractSheet, FestivalPosterHowToSheet, WalletShareHowToSheet,
- * GmailConsentSheet and SpotifyConnectSheet. ShowActionSheet and
- * MarkTicketedSheet use `fit`.
+ * it: discover/AddToDiscoverSheet and FilterChipsRow. Every other sheet
+ * uses `fit`.
  *
  * Dismissal: the backdrop, Android back and Escape on web (react-native-web's
  * Modal maps it to `onRequestClose`), and the VoiceOver escape scrub
