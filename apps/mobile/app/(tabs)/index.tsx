@@ -1,41 +1,34 @@
 /**
- * Home tab — M2.B real implementation.
+ * Home tab — Datebook (plan Task 4.1, screen M2).
  *
  * Composition:
- *   - HERO — the next dated upcoming show (ticketed or watching) gets
- *     a full-bleed image treatment via `HeroShowCard`. Today's ticketed
- *     show wins when present.
- *   - UPCOMING — the remaining dated upcoming shows after the hero,
- *     sorted by date regardless of ticketed/watching state. Matches the
- *     "N on deck" count in the header.
- *   - RECENTLY ATTENDED — last 3 past shows by date
- *   - WISHLIST — watching shows without a date (TBD entries) only;
- *     dated watching shows already appear in Upcoming.
+ *   - Header: brand wordmark, stat line, Search and Me.
+ *   - Kind chips: All, Concerts, Comedy, Theatre, Festivals. A kind scopes
+ *     every section.
+ *   - Get started checklist, until every step is done or it is dismissed.
+ *   - Next up: the next dated upcoming show (today's ticketed show wins,
+ *     as "Tonight") as the accent `Ticket`.
+ *   - Upcoming, Recently attended, Wishlist: stub rows, each with a More
+ *     button that opens the same action sheet long-press opens.
+ * The section rules live in `lib/home-format.ts` (`buildHomeSections`).
  *
- * The greeting + at-a-glance stats live in `HomeHeader`, which
- * replaces the generic `TopBar` for this screen so the personalised
- * "Good morning, Ethan · 3 on deck" line can sit above the title.
+ * Width classes (plan §3.2): phone is one column; medium caps the content
+ * at 720 with the ticket full width and the lists two up; tablet puts the
+ * chips, checklist and ticket in a left column and the lists in a right
+ * one, capped at 1200.
  *
- * Data: a single `shows.list` read goes through `useCachedQuery` so the
- * persistent cache hydration set up in M2.A keeps the screen warm
- * across cold starts. The slice/sort happens client-side because the
- * router currently exposes only `list`. Setlist editing on the
- * now-playing card is M3 — we just show the card metadata here.
- *
- * Each ShowCard links to `/show/[id]`. That route lands in M2.F (C-3);
- * Expo Router warns about a missing route at runtime but does not
- * crash, which is intentional.
+ * Data: one `shows.list` read through `useCachedQuery`, so the persisted
+ * cache keeps the screen warm across cold starts and offline.
  */
 
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Link, useRouter } from 'expo-router';
-import { Calendar, ChevronRight } from 'lucide-react-native';
+import { useRouter, type Href } from 'expo-router';
+import { Calendar } from 'lucide-react-native';
 import { HomeHeader } from '../../components/HomeHeader';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';
-import { KindFilterControl } from '../../components/KindFilterControl';
 import { kindFilterNoun, type KindFilterValue } from '../../components/KindFilterMenu';
 import { EmptyState } from '../../components/EmptyState';
 import {
@@ -43,181 +36,65 @@ import {
   useGetStartedDismissed,
   type GetStartedStep,
 } from '../../components/GetStartedHub';
-import { ShowCard, type ShowCardShow } from '../../components/ShowCard';
-import { HeroShowCard } from '../../components/HeroShowCard';
 import { ShowCardListSkeleton } from '../../components/skeletons';
 import { ShowActionSheet } from '../../components/ShowActionSheet';
 import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
+import { ContentColumn } from '../../components/design-system';
+import { HomeKindChips } from '../../components/home/HomeKindChips';
+import { NextUpTicket } from '../../components/home/NextUpTicket';
+import { HomeShowRow } from '../../components/home/HomeShowRow';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
-import {
-  applyEffectiveShowState,
-  hasProductionLabel,
-  isNonWatchableKind,
-} from '@showbook/shared';
+import { TYPE_RAMP } from '@/lib/theme-utils';
+import { applyEffectiveShowState, hasProductionLabel, isNonWatchableKind } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
+import { useLayout } from '@/lib/responsive';
 import { showCoverImageSource, venueImageSource } from '@/lib/images';
+import {
+  buildHomeSections,
+  countOnDeck,
+  countThisYear,
+  daysAwayLabel,
+  headlinerImageUrl,
+  homeHeadliner,
+  homeLayout,
+  localYmd,
+  HOME_SPLIT_MAX_WIDTH,
+  type HomeLayout,
+} from '@/lib/home-format';
 
 // Derive the per-row shape from the tRPC vanilla client to avoid pulling in
-// `@trpc/server` types directly. This stays in lockstep with `shows.list`'s
-// actual return type without extra ceremony.
+// `@trpc/server` types directly.
 type ShowsListData = Awaited<
   ReturnType<ReturnType<typeof trpc.useUtils>['client']['shows']['list']['query']>
 >;
 type ShowsListItem = ShowsListData[number];
 
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
-const DOWS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
-
-function todayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function toShowCardShow(row: ShowsListItem, token: string | null): ShowCardShow {
-  // Date can be null for watching-without-date entries; fall back to em-dashes.
-  let month = '—';
-  let day = '—';
-  let dow = '—';
-  let year = '';
-  if (row.date) {
-    const [yStr, mStr, dStr] = row.date.split('-');
-    const y = Number(yStr);
-    const m = Number(mStr);
-    const d = Number(dStr);
-    if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
-      const local = new Date(y, m - 1, d);
-      month = MONTHS[m - 1] ?? '—';
-      day = String(d);
-      dow = DOWS[local.getDay()] ?? '—';
-      year = String(y);
-    }
-  }
-
-  // Headliner: prefer productionName for theatre runs, else the
-  // headliner role with the lowest sortOrder, else the first performer.
-  const headlinerSp = [...row.showPerformers]
-    .filter((sp) => sp.role === 'headliner')
-    .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  const firstSp = [...row.showPerformers].sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  const headliner =
-    row.productionName ??
-    headlinerSp?.performer.name ??
-    firstSp?.performer.name ??
-    'Untitled show';
-  // Production shows (theatre + festival w/ productionName) reach for the
-  // TM-sourced cover image stored on the row when one's been resolved by
-  // the daily backfill or first-view lazy-resolve. When `coverImageUrl`
-  // is still null the helper returns null and the row falls through to
-  // the kind-coloured monogram — same UX as before this wiring landed,
-  // so we don't introduce a placeholder for shows TM has no art for.
-  //
-  // Non-production rows keep the legacy fallback to the headliner's
-  // photo. Festivals never borrow a lineup member's face — the row would
-  // misrepresent the event ("Bottlerock" with one band's photo) — so
-  // their non-production fallback is null (monogram).
-  const coverSource = hasProductionLabel(row)
-    ? showCoverImageSource({ id: row.id, coverImageUrl: row.coverImageUrl }, token)
-    : null;
-  const avatarUrl =
-    coverSource?.uri ??
-    (row.kind === 'festival'
-      ? null
-      : (headlinerSp?.performer.imageUrl ?? firstSp?.performer.imageUrl ?? null));
-  const avatarHeaders = coverSource?.headers;
-
-  // Non-watchable kinds (film / unknown) shouldn't reach the
-  // user's saved shows in normal flow — the discover.watch guard rejects
-  // them — but if legacy data exists, fall back to 'concert' visually.
-  const kind: Kind = isNonWatchableKind(row.kind) ? 'concert' : (row.kind as Kind);
-
-  return {
-    id: row.id,
-    kind,
-    state: row.state as ShowState,
-    headliner,
-    venue: row.venue.name,
-    city: row.venue.city ?? null,
-    month,
-    day,
-    dow,
-    year,
-    seat: row.seat ?? null,
-    price: row.pricePaid ?? null,
-    avatarUrl,
-    avatarHeaders,
-  };
+/** Non-watchable kinds (film / unknown) render as concerts, as before. */
+function displayKind(row: ShowsListItem): Kind {
+  return isNonWatchableKind(row.kind) ? 'concert' : (row.kind as Kind);
 }
 
 /**
- * Resolve the hero image for a show. Headliner photos are absolute URLs
- * (TM / Spotify) so they load directly. Venue photos may be Google
- * Places resource names that have to go through `/api/venue-photo/<id>`
- * with the user's Bearer token attached — `venueImageSource` returns
- * the `{ uri, headers? }` pair for that case.
+ * The ticket picture. Production shows (theatre, named festivals) use the
+ * show's cover; festivals otherwise use the venue photo (a lineup member's
+ * face would misrepresent the event); everything else the headliner's
+ * photo, then the venue photo. Null falls through to the kind monogram.
  */
-function heroImageSource(
+function ticketImageSource(
   row: ShowsListItem,
   token: string | null,
 ): { uri: string; headers?: Record<string, string> } | null {
-  // Production shows (theatre + festival w/ productionName) prefer the
-  // TM-sourced cover image — that's the show's identity, and the venue
-  // photo would actively confuse the user for a touring production
-  // (Ragtime at Vivian Beaumont vs. the same poster at every stop). When
-  // `coverImageUrl` is still null the helper returns null and we fall
-  // through to the previous behaviour (venue photo, then monogram).
   if (hasProductionLabel(row)) {
-    const cover = showCoverImageSource(
-      { id: row.id, coverImageUrl: row.coverImageUrl },
-      token,
-    );
+    const cover = showCoverImageSource({ id: row.id, coverImageUrl: row.coverImageUrl }, token);
     if (cover) return cover;
   }
-  // Festivals span many artists — borrowing a lineup member's photo
-  // misrepresents the event. The venue itself carries the right "where"
-  // signal (Napa Valley Expo, Golden Gate Park, etc.); fall through to
-  // the kind-coloured monogram when no venue photo is linked.
-  if (row.kind === 'festival') {
-    return venueImageSource(row.venue, token);
-  }
-  const headlinerSp = [...row.showPerformers]
-    .filter((sp) => sp.role === 'headliner')
-    .sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  const firstSp = [...row.showPerformers].sort((a, b) => a.sortOrder - b.sortOrder)[0];
-  const performerImage = headlinerSp?.performer.imageUrl ?? firstSp?.performer.imageUrl;
-  if (performerImage) {
-    return { uri: performerImage };
-  }
+  if (row.kind === 'festival') return venueImageSource(row.venue, token);
+  const performerImage = headlinerImageUrl(row);
+  if (performerImage) return { uri: performerImage };
   return venueImageSource(row.venue, token);
-}
-
-function countThisYear(rows: readonly ShowsListItem[], year: number): number {
-  let n = 0;
-  for (const r of rows) {
-    if (r.state !== 'past') continue;
-    if (!r.date) continue;
-    const y = Number(r.date.slice(0, 4));
-    if (y === year) n += 1;
-  }
-  return n;
-}
-
-function countOnDeck(
-  rows: readonly ShowsListItem[],
-  todayYmd: string,
-): number {
-  let n = 0;
-  for (const r of rows) {
-    if (r.state !== 'ticketed' && r.state !== 'watching') continue;
-    if (!r.date) continue;
-    if (r.date >= todayYmd) n += 1;
-  }
-  return n;
 }
 
 export default function HomeScreen(): React.JSX.Element {
@@ -227,13 +104,13 @@ export default function HomeScreen(): React.JSX.Element {
   const { token } = useAuth();
   const utils = trpc.useUtils();
   const router = useRouter();
+  const { breakpoint } = useLayout();
+  const layout = homeLayout(breakpoint);
   const [actionSheetFor, setActionSheetFor] = React.useState<{
     id: string;
     state: ShowState;
   } | null>(null);
   const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
-  // Header kind filter — `all` is the signature hero + sections layout; a
-  // specific kind narrows every section to that kind (see `sections`).
   const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
 
   const showsQuery = useCachedQuery<ShowsListItem[]>({
@@ -242,11 +119,8 @@ export default function HomeScreen(): React.JSX.Element {
     enabled: Boolean(token),
   });
 
-  // Row density mirrors the Shows tab: driven by the server-synced
-  // `preferences.compactMode` so the choice follows the user across
-  // surfaces. The hero keeps its full-bleed treatment; only the list
-  // rows beneath it collapse to compact. Falls back to comfortable
-  // until the query resolves.
+  // Row density follows the server-synced `preferences.compactMode`, like
+  // the Shows tab. The ticket keeps its full treatment.
   const prefsQuery = trpc.preferences.get.useQuery(undefined, {
     enabled: Boolean(token),
   });
@@ -272,84 +146,25 @@ export default function HomeScreen(): React.JSX.Element {
     () => showsQuery.refetch(),
   );
 
-  const sections = React.useMemo(() => {
-    // Effective state first: a ticketed show flips to past 3 h after its
-    // doors anchor, so tonight's hero hands off to Recently Attended the
-    // same evening instead of waiting for the nightly DB transition.
-    const rows = (showsQuery.data ?? []).map((r) => applyEffectiveShowState(r));
-    const today = todayIso();
-    const isFiltered = kindFilter !== 'all';
-    // Scope every section to the active kind. `total` stays on the full
-    // set so the onboarding hub only shows for a genuinely empty logbook,
-    // not for "no comedy shows".
-    const scoped = isFiltered
-      ? rows.filter((r) => r.kind === kindFilter)
-      : rows;
-
-    const nowPlaying = scoped.find(
-      (r) => r.state === 'ticketed' && r.date === today,
-    );
-
-    const upcomingAll = scoped
-      .filter(
-        (r) =>
-          (r.state === 'ticketed' || r.state === 'watching') &&
-          r.date !== null &&
-          // Today's ticketed show is promoted to the hero in every view, so
-          // the list stays strictly future-dated and excludes the hero.
-          r.date > today &&
-          r.id !== nowPlaying?.id,
-      )
-      .sort((a, b) => (a.date! < b.date! ? -1 : 1));
-
-    // The hero promotes the first ticketed show on deck (or today's, if
-    // there is one) into a full-bleed treatment. Everything else in the
-    // upcoming bucket renders as rows beneath it. A kind filter scopes the
-    // hero to that kind rather than dropping it — the signature treatment
-    // survives the filter so the home screen never loses its anchor.
-    const hero = nowPlaying ?? upcomingAll[0] ?? null;
-    const upcoming =
-      hero === nowPlaying
-        ? upcomingAll.slice(0, 3)
-        : upcomingAll.slice(1, 4);
-
-    const recent = scoped
-      .filter((r) => r.state === 'past' && r.date !== null)
-      .sort((a, b) => (a.date! < b.date! ? 1 : -1))
-      .slice(0, 3);
-
-    // Dated watching shows already render in Upcoming alongside ticketed
-    // entries, so the wishlist section is reserved for TBD-date entries
-    // (the "I want to go but haven't picked a date" bucket).
-    const wishlist = scoped
-      .filter((r) => r.state === 'watching' && r.date === null)
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-      .slice(0, 3);
-
-    return {
-      hero,
-      heroIsToday: hero != null && hero === nowPlaying,
-      upcoming,
-      recent,
-      wishlist,
-      total: rows.length,
-      isFiltered,
-    };
-  }, [showsQuery.data, kindFilter]);
-
-  const headerCounts = React.useMemo(() => {
-    // Same effective-state mapping as `sections` so "N on deck" drops
-    // tonight's show at the moment it moves to Recently Attended.
-    const rows = (showsQuery.data ?? []).map((r) => applyEffectiveShowState(r));
-    return {
-      upcoming: countOnDeck(rows, todayIso()),
+  // Effective state first: a ticketed show flips to past 3 h after doors,
+  // so tonight's ticket hands off to Recently attended the same evening.
+  const rows = React.useMemo(
+    () => (showsQuery.data ?? []).map((r) => applyEffectiveShowState(r)),
+    [showsQuery.data],
+  );
+  const today = localYmd();
+  const sections = React.useMemo(
+    () => buildHomeSections(rows, kindFilter, today),
+    [rows, kindFilter, today],
+  );
+  const headerCounts = React.useMemo(
+    () => ({
+      upcoming: countOnDeck(rows, today),
       thisYear: countThisYear(rows, new Date().getFullYear()),
-    };
-  }, [showsQuery.data]);
+    }),
+    [rows, today],
+  );
 
-  // Setup checklist: shown above the dashboard until every step is done
-  // (or the user dismisses it). Mirrors the web home's card so the two
-  // surfaces agree on what "set up" means.
   const hasFollows =
     (followedVenuesQuery.data?.length ?? 0) > 0 ||
     (followedArtistsQuery.data?.length ?? 0) > 0;
@@ -359,8 +174,7 @@ export default function HomeScreen(): React.JSX.Element {
     { id: 'follow', label: 'Follow an artist or venue', done: hasFollows, href: '/discover' },
     { id: 'region', label: 'Set a home region', done: hasRegion, href: '/discover' },
   ];
-  // Wait for every input before rendering so a cold load doesn't flash
-  // unchecked steps at a fully set-up user.
+  // Wait for every input so a cold load doesn't flash unchecked steps.
   const checklistReady =
     followedVenuesQuery.data !== undefined &&
     followedArtistsQuery.data !== undefined &&
@@ -371,197 +185,205 @@ export default function HomeScreen(): React.JSX.Element {
     sections.total > 0 &&
     checklistSteps.some((s) => !s.done);
 
+  const openSheet = (row: ShowsListItem) =>
+    setActionSheetFor({ id: row.id, state: row.state as ShowState });
+
+  const renderRow = (row: ShowsListItem) => (
+    <HomeShowRow
+      key={row.id}
+      show={{
+        id: row.id,
+        kind: displayKind(row),
+        state: row.state as ShowState,
+        headliner: homeHeadliner(row),
+        venue: row.venue.name,
+        city: row.venue.city ?? null,
+        date: row.date,
+      }}
+      daysAway={daysAwayLabel(row.date, today)}
+      compact={compact}
+      onPress={() => router.push(`/show/${row.id}`)}
+      onLongPress={() => openSheet(row)}
+    />
+  );
+
+  const noun = kindFilter === 'all' ? '' : kindFilterNoun(kindFilter as Kind);
+
+  // ── Blocks ──────────────────────────────────────────────────────────────
+
+  const chips = (
+    <HomeKindChips
+      value={kindFilter}
+      onChange={setKindFilter}
+      trailingInset={layout === 'stack' ? 16 : 0}
+    />
+  );
+
+  const checklist = showChecklist ? (
+    <GetStartedHub variant="card" steps={checklistSteps} onDismiss={dismissChecklist} />
+  ) : null;
+
+  const hero = sections.hero;
+  const ticket = hero ? (
+    <NextUpTicket
+      show={{
+        id: hero.id,
+        kind: displayKind(hero),
+        state: hero.state as ShowState,
+        headliner: homeHeadliner(hero),
+        venue: hero.venue.name,
+        city: hero.venue.city ?? null,
+        date: hero.date,
+      }}
+      isTonight={sections.heroIsToday}
+      {...(() => {
+        const src = ticketImageSource(hero, token);
+        return src ? { imageUrl: src.uri, imageHeaders: src.headers } : {};
+      })()}
+      onPress={() => router.push(`/show/${hero.id}`)}
+      onLongPress={() => openSheet(hero)}
+    />
+  ) : null;
+
+  // Filtered: Upcoming and Recently attended always render, with a per-
+  // section "no shows for this kind" line, except an empty Upcoming under a
+  // ticket of that kind (the ticket is the upcoming bucket then).
+  const upcomingSection =
+    sections.upcoming.length > 0 || (sections.isFiltered && !hero) ? (
+      <Section
+        testID="home-section-upcoming"
+        title="Upcoming"
+        seeAll={{
+          count: sections.upcomingTotal,
+          href: { pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } },
+          a11yLabel: 'See all upcoming shows',
+        }}
+      >
+        {sections.upcoming.length > 0 ? (
+          sections.upcoming.map(renderRow)
+        ) : (
+          <SectionEmpty text={`No upcoming ${noun} shows.`} />
+        )}
+      </Section>
+    ) : null;
+
+  const recentSection =
+    sections.recent.length > 0 || sections.isFiltered ? (
+      <Section
+        testID="home-section-recent"
+        title="Recently attended"
+        seeAll={{
+          count: sections.pastTotal,
+          href: { pathname: '/(tabs)/shows', params: { bucket: 'past' } },
+          a11yLabel: 'See all past shows',
+        }}
+      >
+        {sections.recent.length > 0 ? (
+          sections.recent.map(renderRow)
+        ) : (
+          <SectionEmpty text={`No ${noun} shows attended yet.`} />
+        )}
+      </Section>
+    ) : null;
+
+  const wishlistSection =
+    sections.wishlist.length > 0 ? (
+      <Section testID="home-section-wishlist" title="Wishlist">
+        {sections.wishlist.map(renderRow)}
+      </Section>
+    ) : null;
+
+  const nothingOnDeck =
+    !sections.isFiltered &&
+    !hero &&
+    sections.upcoming.length === 0 &&
+    sections.recent.length === 0 &&
+    sections.wishlist.length === 0 ? (
+      <EmptyState
+        icon={<Calendar size={40} color={colors.faint} strokeWidth={1.5} />}
+        title="Nothing on deck"
+        subtitle="Add a ticket or wishlist a show to see it here."
+      />
+    ) : null;
+
+  const lists =
+    layout === 'twoUp' ? (
+      <View style={styles.twoUp}>
+        <View style={styles.col}>
+          {upcomingSection}
+          {wishlistSection}
+        </View>
+        <View style={styles.col}>{recentSection}</View>
+      </View>
+    ) : (
+      <>
+        {upcomingSection}
+        {recentSection}
+        {wishlistSection}
+      </>
+    );
+
+  const header = (
+    <HomeHeader
+      upcomingCount={headerCounts.upcoming}
+      thisYearCount={headerCounts.thisYear}
+      actions={[<SearchTopBarAction key="search" />, <MeTopBarAction key="me" />]}
+    />
+  );
+
+  let body: React.ReactNode;
+  if (showsQuery.isLoading) {
+    body = <ShowCardListSkeleton count={4} />;
+  } else if (showsQuery.isError && !showsQuery.data) {
+    body = (
+      <EmptyState
+        title="Couldn't load your shows"
+        subtitle={
+          showsQuery.error instanceof Error ? showsQuery.error.message : 'Tap to try again.'
+        }
+        cta={{ label: 'Try again', onPress: () => void showsQuery.refetch() }}
+      />
+    );
+  } else if (sections.total === 0) {
+    body = <GetStartedHub variant="expanded" />;
+  } else if (layout === 'split') {
+    body = (
+      <View style={styles.split}>
+        <View style={[styles.col, styles.splitLead]}>
+          {chips}
+          {checklist}
+          {ticket}
+        </View>
+        <View style={styles.col}>
+          {lists}
+          {nothingOnDeck}
+        </View>
+      </View>
+    );
+  } else {
+    body = (
+      <>
+        {chips}
+        {checklist}
+        {ticket}
+        {lists}
+        {nothingOnDeck}
+      </>
+    );
+  }
+
+  const hub = !showsQuery.isLoading && !showsQuery.isError && sections.total === 0;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <HomeHeader
-        upcomingCount={headerCounts.upcoming}
-        thisYearCount={headerCounts.thisYear}
-        rightAction={
-          <View style={styles.headerActions}>
-            <KindFilterControl
-              value={kindFilter}
-              onChange={setKindFilter}
-              testIDPrefix="home"
-              topOffset={50}
-            />
-            <SearchTopBarAction />
-            <MeTopBarAction />
-          </View>
-        }
-      />
-
       <ScrollView
-        contentContainerStyle={
-          showsQuery.isLoading || sections.total === 0
-            ? styles.scrollFlex
-            : styles.scrollContent
-        }
+        contentContainerStyle={[styles.scroll, hub && styles.scrollFlex]}
         refreshControl={refreshControl}
       >
-        {showsQuery.isLoading ? (
-          <View style={styles.skeletonWrap}>
-            <ShowCardListSkeleton count={4} />
-          </View>
-        ) : showsQuery.isError && !showsQuery.data ? (
-          <View style={styles.skeletonWrap}>
-            <EmptyState
-              title="Couldn't load your shows"
-              subtitle={
-                showsQuery.error instanceof Error
-                  ? showsQuery.error.message
-                  : 'Tap to try again.'
-              }
-              cta={{
-                label: 'Try again',
-                onPress: () => void showsQuery.refetch(),
-              }}
-            />
-          </View>
-        ) : sections.total === 0 ? (
-          <GetStartedHub variant="expanded" />
-        ) : (
-          <>
-            {showChecklist ? (
-              <View style={styles.checklistWrap}>
-                <GetStartedHub
-                  variant="card"
-                  steps={checklistSteps}
-                  onDismiss={dismissChecklist}
-                />
-              </View>
-            ) : null}
-            {sections.hero ? (
-              <Section
-                title={sections.heroIsToday ? 'Tonight' : 'Next up'}
-                paddingTop={4}
-              >
-                <View style={styles.heroWrap}>
-                  <HeroShowCard
-                    show={toShowCardShow(sections.hero, token)}
-                    dateYmd={sections.hero.date}
-                    {...(() => {
-                      const src = heroImageSource(sections.hero, token);
-                      return src
-                        ? { imageUrl: src.uri, imageHeaders: src.headers }
-                        : {};
-                    })()}
-                    onPress={() => router.push(`/show/${sections.hero!.id}`)}
-                    onLongPress={() =>
-                      setActionSheetFor({
-                        id: sections.hero!.id,
-                        state: sections.hero!.state as ShowState,
-                      })
-                    }
-                  />
-                </View>
-              </Section>
-            ) : null}
-
-            {/* Filtered view: always render Upcoming + Recently attended so
-                the user sees a per-section "no shows for this kind" message
-                rather than a silently missing section. */}
-            {sections.isFiltered ? (
-              <>
-                {/* Suppress the empty placeholder when a hero is already
-                    promoting a show of this kind — "No upcoming X shows"
-                    under an X hero reads as a contradiction. The hero is the
-                    upcoming bucket in that case. */}
-                {sections.upcoming.length > 0 ? (
-                  <Section
-                    title="Upcoming"
-                    paddingTop={4}
-                    href={{ pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } }}
-                    hrefA11yLabel="See all upcoming shows"
-                  >
-                    {sections.upcoming.map((s) => (
-                      <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
-                    ))}
-                  </Section>
-                ) : sections.hero ? null : (
-                  <Section
-                    title="Upcoming"
-                    paddingTop={4}
-                    href={{ pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } }}
-                    hrefA11yLabel="See all upcoming shows"
-                  >
-                    <KindSectionEmpty
-                      text={`No upcoming ${kindFilterNoun(kindFilter as Kind)} shows.`}
-                    />
-                  </Section>
-                )}
-
-                <Section
-                  title="Recently attended"
-                  href={{ pathname: '/(tabs)/shows', params: { bucket: 'past' } }}
-                  hrefA11yLabel="See all past shows"
-                >
-                  {sections.recent.length > 0 ? (
-                    sections.recent.map((s) => (
-                      <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
-                    ))
-                  ) : (
-                    <KindSectionEmpty
-                      text={`No ${kindFilterNoun(kindFilter as Kind)} shows attended yet.`}
-                    />
-                  )}
-                </Section>
-
-                {sections.wishlist.length > 0 ? (
-                  <Section title="Wishlist">
-                    {sections.wishlist.map((s) => (
-                      <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
-                    ))}
-                  </Section>
-                ) : null}
-              </>
-            ) : (
-              <>
-                {sections.upcoming.length > 0 ? (
-                  <Section
-                    title="Upcoming"
-                    href={{ pathname: '/(tabs)/shows', params: { bucket: 'upcoming' } }}
-                    hrefA11yLabel="See all upcoming shows"
-                  >
-                    {sections.upcoming.map((s) => (
-                      <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
-                    ))}
-                  </Section>
-                ) : null}
-
-                {sections.recent.length > 0 ? (
-                  <Section
-                    title="Recently attended"
-                    href={{ pathname: '/(tabs)/shows', params: { bucket: 'past' } }}
-                    hrefA11yLabel="See all past shows"
-                  >
-                    {sections.recent.map((s) => (
-                      <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
-                    ))}
-                  </Section>
-                ) : null}
-
-                {sections.wishlist.length > 0 ? (
-                  <Section title="Wishlist">
-                    {sections.wishlist.map((s) => (
-                      <ShowCardLink key={s.id} show={s} compact={compact} onLongPress={() => setActionSheetFor({ id: s.id, state: s.state as ShowState })} />
-                    ))}
-                  </Section>
-                ) : null}
-
-                {sections.upcoming.length === 0 &&
-                sections.recent.length === 0 &&
-                sections.wishlist.length === 0 &&
-                !sections.hero ? (
-                  <EmptyState
-                    icon={<Calendar size={40} color={colors.faint} strokeWidth={1.5} />}
-                    title="Nothing on deck"
-                    subtitle="Add a ticket or wishlist a show to see it here."
-                  />
-                ) : null}
-              </>
-            )}
-          </>
-        )}
+        <Frame layout={layout}>
+          {header}
+          {body}
+        </Frame>
       </ScrollView>
 
       {actionSheetFor ? (
@@ -584,145 +406,149 @@ export default function HomeScreen(): React.JSX.Element {
   );
 }
 
+/** The screen's column for the width class (see the header comment). */
+function Frame({ layout, children }: { layout: HomeLayout; children: React.ReactNode }) {
+  if (layout === 'twoUp') {
+    return (
+      <ContentColumn kind="list" testID="content-column" style={[styles.frame, styles.frameMedium]}>
+        {children}
+      </ContentColumn>
+    );
+  }
+  if (layout === 'split') {
+    return <View style={[styles.frame, styles.frameTablet]}>{children}</View>;
+  }
+  return <View style={[styles.frame, styles.framePhone]}>{children}</View>;
+}
+
 function Section({
   title,
   children,
-  paddingTop,
-  href,
-  hrefA11yLabel,
+  seeAll,
+  testID,
 }: {
   title: string;
   children: React.ReactNode;
-  /** Override the default section top padding (18). The hero block uses
-   * a tighter inset so it sits closer to the greeting block above. */
-  paddingTop?: number;
-  /** When set, renders a chevron next to the title and makes the header
-   * tappable, deep-linking into the named route (typically the Shows tab
-   * pre-filtered to a specific bucket). */
-  href?: React.ComponentProps<typeof Link>['href'];
-  hrefA11yLabel?: string;
+  /** "See all N": opens the Shows tab on the matching bucket. */
+  seeAll?: { count: number; href: Href; a11yLabel: string };
+  testID?: string;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const router = useRouter();
-  const labelStyle = [styles.sectionLabel, { color: tokens.colors.muted }];
-  // Drive navigation via `router.push` rather than `<Link asChild>`. On
-  // web, Link wraps the Pressable in an `<a>` and strips the
-  // Pressable's `flexDirection: 'row'`, which dropped the chevron onto
-  // its own line below the label. The Pressable owns the row layout.
-  const header = href ? (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={hrefA11yLabel ?? `See all ${title}`}
-      hitSlop={8}
-      onPress={() => router.push(href)}
-      style={({ pressed }) => [styles.sectionHeaderRow, pressed && styles.sectionHeaderPressed]}
-    >
-      <Text style={[labelStyle, styles.sectionLabelInRow]}>{title.toUpperCase()}</Text>
-      <ChevronRight size={14} color={tokens.colors.faint} strokeWidth={2.25} />
-    </Pressable>
-  ) : (
-    <Text style={labelStyle}>{title.toUpperCase()}</Text>
-  );
   return (
-    <View style={[styles.section, paddingTop !== undefined && { paddingTop }]}>
-      {header}
+    <View testID={testID} style={styles.section}>
+      <View style={styles.sectionHead}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.sectionTitle, { color: tokens.colors.ink }]}
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+        {seeAll ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={seeAll.a11yLabel}
+            hitSlop={12}
+            onPress={() => router.push(seeAll.href)}
+            style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]}
+          >
+            <Text style={[styles.seeAllText, { color: tokens.colors.muted }]}>
+              {seeAll.count > 0 ? `See all ${seeAll.count}` : 'See all'}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       <View style={styles.sectionList}>{children}</View>
     </View>
   );
 }
 
-/**
- * In-section placeholder shown when a kind filter is active but the section
- * has no shows of that kind. Sits inside the section's list padding so it
- * reads as "this section, filtered, is empty" rather than a full-screen
- * empty state.
- */
-function KindSectionEmpty({ text }: { text: string }): React.JSX.Element {
+/** A filtered section with no shows of that kind. */
+function SectionEmpty({ text }: { text: string }): React.JSX.Element {
   const { tokens } = useTheme();
-  return (
-    <Text style={[styles.kindSectionEmpty, { color: tokens.colors.faint }]}>
-      {text}
-    </Text>
-  );
-}
-
-function ShowCardLink({
-  show,
-  onLongPress,
-  compact,
-}: {
-  show: ShowsListItem;
-  onLongPress: () => void;
-  compact?: boolean;
-}): React.JSX.Element {
-  const { token } = useAuth();
-  const card = React.useMemo(() => toShowCardShow(show, token), [show, token]);
-  return (
-    <Link href={`/show/${show.id}`} asChild>
-      <ShowCard show={card} compact={compact} onLongPress={onLongPress} />
-    </Link>
-  );
+  return <Text style={[styles.sectionEmpty, { color: tokens.colors.muted }]}>{text}</Text>;
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
+  scroll: {
     paddingBottom: 32,
   },
   scrollFlex: {
     flexGrow: 1,
-    paddingBottom: 32,
   },
-  skeletonWrap: {
+  frame: {
+    gap: 16,
+    flexGrow: 1,
+  },
+  framePhone: {
     paddingTop: 12,
+    paddingHorizontal: 16,
+  },
+  frameMedium: {
+    paddingTop: 28,
+    paddingHorizontal: 24,
+  },
+  frameTablet: {
+    width: '100%',
+    maxWidth: HOME_SPLIT_MAX_WIDTH,
+    alignSelf: 'center',
+    paddingTop: 36,
+    paddingHorizontal: 36,
+  },
+  split: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 28,
+  },
+  splitLead: {
+    flex: 1.1,
+  },
+  twoUp: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     gap: 16,
   },
-  checklistWrap: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
+  col: {
+    flex: 1,
+    minWidth: 0,
+    gap: 16,
   },
   section: {
-    paddingTop: 18,
+    gap: 8,
   },
-  sectionLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-  },
-  sectionHeaderRow: {
+  sectionHead: {
     flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: 20,
-    paddingBottom: 8,
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  sectionLabelInRow: {
-    paddingHorizontal: 0,
-    paddingBottom: 0,
+  sectionTitle: {
+    flexShrink: 1,
+    fontFamily: TYPE_RAMP.screenTitle.fontFamily,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: 20 * -0.02,
   },
-  sectionHeaderPressed: {
+  seeAll: {
+    minHeight: 24,
+    justifyContent: 'center',
+  },
+  seeAllText: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  pressed: {
     opacity: 0.6,
   },
   sectionList: {
-    paddingHorizontal: 16,
     gap: 8,
   },
-  heroWrap: {
-    paddingHorizontal: 16,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  kindSectionEmpty: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 13,
+  sectionEmpty: {
+    fontFamily: TYPE_RAMP.bodySmall.fontFamily,
+    fontSize: 14,
     lineHeight: 19,
-    paddingHorizontal: 4,
     paddingVertical: 6,
   },
 });

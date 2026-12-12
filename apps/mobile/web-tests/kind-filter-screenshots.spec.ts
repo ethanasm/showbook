@@ -148,19 +148,18 @@ test('home — default (hero + sections)', async ({ page }) => {
   await page.screenshot({ path: 'test-results/screenshots/home-default.png' });
 });
 
-test('home — kind filter menu open', async ({ page }) => {
+test('home — kind chips', async ({ page }) => {
+  // Datebook Home (Task 4.1) replaced the Filter menu with a row of chips.
   await page.goto('/(tabs)');
   await expect(page.getByText('showbook').first()).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('home-filter-button').click();
-  await expect(page.getByTestId('home-kind-menu')).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByTestId('home-kind-chips')).toBeVisible({ timeout: 5_000 });
   await page.waitForTimeout(300);
-  await page.screenshot({ path: 'test-results/screenshots/home-menu-open.png' });
+  await page.screenshot({ path: 'test-results/screenshots/home-kind-chips.png' });
 });
 
 test('home — filtered to comedy (empty upcoming message)', async ({ page }) => {
   await page.goto('/(tabs)');
   await expect(page.getByText('showbook').first()).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('home-filter-button').click();
   await page.getByTestId('home-kind-option-comedy').click();
   await expect(page.getByText('No upcoming comedy shows.')).toBeVisible({ timeout: 5_000 });
   await page.waitForTimeout(300);
