@@ -78,6 +78,12 @@ export interface AddChatDockProps {
    */
   bottomInset: number;
   /**
+   * The dock sits right above the system (Liquid Glass) tab bar, so
+   * carry its surface on down behind the glass. Otherwise the bar floats
+   * over a strip of empty page.
+   */
+  underTabBar?: boolean;
+  /**
    * `dock` (phone, medium): a floating bar under the form whose thread
    * expands above the composer. `panel` (tablet side column): a card
    * that is always open and fills the height it is given.
@@ -95,6 +101,7 @@ export function AddChatDock({
   onOpenPoster,
   onOpenWallet,
   bottomInset,
+  underTabBar = false,
   layout = 'dock',
   dockWidth,
 }: AddChatDockProps): React.JSX.Element {
@@ -389,15 +396,18 @@ export function AddChatDock({
         style={[styles.input, { color: colors.ink }]}
         testID="add-chat-input"
       />
-      <Pressable
-        onPress={onOpenPoster}
-        hitSlop={4}
-        accessibilityRole="button"
-        accessibilityLabel="Attach a festival poster"
-        style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.surfaceHover }]}
-      >
-        <ImageIcon size={18} color={colors.muted} strokeWidth={1.8} />
-      </Pressable>
+      {/* The poster shortcut above covers this until the chat starts. */}
+      {starting ? null : (
+        <Pressable
+          onPress={onOpenPoster}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityLabel="Attach a festival poster"
+          style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: colors.surfaceHover }]}
+        >
+          <ImageIcon size={18} color={colors.muted} strokeWidth={1.8} />
+        </Pressable>
+      )}
       <Pressable
         onPress={() => void send()}
         disabled={!canSend}
@@ -486,6 +496,12 @@ export function AddChatDock({
         <View style={{ paddingBottom: 8 + (keyboardHeight > 0 || floating ? 0 : bottomInset) }}>
           {composer}
         </View>
+        {underTabBar && !floating ? (
+          <View
+            pointerEvents="none"
+            style={[styles.underBar, { backgroundColor: colors.float }]}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -526,6 +542,15 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingHorizontal: 16,
     gap: 8,
+  },
+  // Overflows the dock's bottom edge to fill the space behind the glass
+  // tab bar; taller than any bar so it always reaches the screen edge.
+  underBar: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    height: 160,
   },
   threadHeader: {
     flexDirection: 'row',
