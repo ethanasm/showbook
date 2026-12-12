@@ -5,8 +5,10 @@
  */
 
 import { Stack } from 'expo-router';
+import { useLeaveWizardIfOnboarded } from '@/lib/useOnboardingRecord';
 
 export default function FirstRunLayout() {
+  useLeaveWizardIfOnboarded();
   return (
     <Stack
       screenOptions={{

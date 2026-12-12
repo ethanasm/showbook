@@ -32,6 +32,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { trpc } from '@/lib/trpc';
+import { shouldRetryQuery } from '@/lib/trpc-retry';
 import { useTheme } from '@/lib/theme';
 import { isE2EMode } from '@/lib/auth-helpers';
 import OfflineScreen from './_offline';
@@ -63,12 +64,19 @@ const GATE_TIMEOUT_MS = 4000;
 function FirstRunGate({ online }: { online: boolean }): React.JSX.Element | null {
   const { markFirstRunComplete } = useAuth();
   const { tokens } = useTheme();
-  const prefsQuery = trpc.preferences.get.useQuery(undefined, { retry: 1 });
+  const [mountedAt] = React.useState(() => Date.now());
+  const prefsQuery = trpc.preferences.get.useQuery(undefined, {
+    refetchOnMount: 'always',
+    // One retry, and only for transient failures (the app-wide policy).
+    retry: (n, err) => n < 1 && shouldRetryQuery(n, err),
+  });
   const [timedOut, setTimedOut] = React.useState(false);
-  // A done record is never undone, so cached data can answer yes. Only a
-  // fresh fetch can answer no.
+  // A done record is never undone, so cached data can answer yes. Only
+  // data fetched since mount can answer no (a persisted-cache restore
+  // landing after mount carries its old `dataUpdatedAt`).
   const completed = prefsQuery.data?.preferences?.completedOnboardingAt != null;
-  const notDone = prefsQuery.isFetchedAfterMount && prefsQuery.isSuccess && !completed;
+  const notDone =
+    prefsQuery.isSuccess && prefsQuery.dataUpdatedAt >= mountedAt && !completed;
 
   React.useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), GATE_TIMEOUT_MS);

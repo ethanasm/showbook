@@ -82,8 +82,9 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
         // Default: success cue on every mutation resolution.
         void hapticSuccess();
       },
-      onError: (err) => {
-        void hapticWarning();
+      onError: (err, _vars, _ctx, mutation) => {
+        // `haptic: false` silences both cues (background writes).
+        if (mutation.meta?.haptic !== false) void hapticWarning();
         if (isUnauthorizedError(err)) opts.onUnauthorized?.(err);
       },
     }),

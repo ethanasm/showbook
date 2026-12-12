@@ -363,6 +363,11 @@ jobs:
             docker exec showbook-e2e-db psql -U showbook_e2e -d showbook_e2e -tAc \
               "INSERT INTO users (id,email,name) VALUES ('${USERID}','${EMAIL}','Maestro E2E');" >/dev/null
           fi
+          # Clear the server-side onboarding record so each run goes
+          # through the first-run wizard (clearState only wipes the
+          # device flag). Tolerates a box DB that predates migration 0063.
+          docker exec showbook-e2e-db psql -U showbook_e2e -d showbook_e2e -tAc \
+            "UPDATE user_preferences SET completed_onboarding_at = NULL WHERE user_id='${USERID}';" >/dev/null 2>&1 || true
           # Encode the bearer INSIDE the web container: its next-auth +
           # AUTH_SECRET + salt are exactly what the tRPC bearer path decodes
           # with, so the round-trip can't drift.

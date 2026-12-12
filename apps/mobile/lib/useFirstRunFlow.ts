@@ -57,10 +57,12 @@ export function useFirstRunFlow(): FirstRunFlow {
 
   const recordOnboarding = useRecordOnboarding();
   const finish = useCallback(async () => {
+    // Local flag first: `useLeaveWizardIfOnboarded` ignores a done cache
+    // once `isFirstRun` is false, so it won't race this replace.
+    await markFirstRunComplete();
     // Fire-and-forget: an offline finish still lets the user in on the
     // local flag; `useOnboardingRecordSync` retries from the tabs.
     recordOnboarding();
-    await markFirstRunComplete();
     router.replace('/(tabs)');
   }, [recordOnboarding, markFirstRunComplete, router]);
 
