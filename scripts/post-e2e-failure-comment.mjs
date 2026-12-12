@@ -15,6 +15,7 @@ import { upsertStickyComment } from './lib/sticky-pr-comment.mjs';
 const repo = process.env.GITHUB_REPOSITORY;
 const prNumber = process.env.PR_NUMBER;
 const shard = process.env.SHARD ?? '?';
+const shardTotal = process.env.SHARD_TOTAL ?? '4';
 const jobUrl = process.env.JOB_URL ?? '';
 const token = process.env.GH_TOKEN;
 
@@ -39,7 +40,7 @@ const TRUNCATE_LIMIT = 30_000; // GH issue-comment max is 65,536; stay well unde
 function renderBody() {
   const lines = [
     marker,
-    `## ❌ Playwright E2E shard ${shard}/4 failed`,
+    `## ❌ Playwright E2E shard ${shard}/${shardTotal} failed`,
     '',
     `[Job logs](${jobUrl})`,
     '',

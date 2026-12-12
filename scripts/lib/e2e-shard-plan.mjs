@@ -13,6 +13,12 @@
 //     files whose describes at that depth are the real groups), one unit per
 //     describe prefix of that depth.
 //
+// splitDepth must sit exactly on the describes Playwright treats as
+// indivisible groups (the `mode: 'default'` route describes in the audit
+// specs). The list JSON doesn't expose modes, so the planner can't check
+// this: nesting a serial or default-mode describe deeper than splitDepth
+// would split it across shards.
+//
 // Pure + dependency-free so it unit-tests under plain `node --test`.
 
 const DELIM = ' › ';
@@ -31,7 +37,9 @@ export function collectTests(listJson) {
       }
     }
     for (const child of suite.suites ?? []) {
-      walk(child, file, [...describes, child.title]);
+      // Anonymous describes have no title, and Playwright's titlePath()
+      // (which --test-list matches against) leaves them out too.
+      walk(child, file, child.title ? [...describes, child.title] : describes);
     }
   };
   for (const fileSuite of listJson.suites ?? []) {
@@ -101,9 +109,14 @@ export function unitLine(u) {
  */
 export function planShards(tests, timings, shardCount) {
   const always = new Set(timings.alwaysIncludeProjects ?? []);
+  // Titles only appear in --test-list lines for split files; file names
+  // appear for every unit. Playwright splits lines on "›" and trims each
+  // token, so either would make a line select nothing.
   for (const t of tests) {
-    if (t.path.some((s) => s.includes('›')) || t.file.includes('›')) {
-      throw new Error(`"›" in a test title breaks --test-list: ${t.file} ${t.path.join(' / ')}`);
+    const split = (timings.files?.[t.file]?.splitDepth ?? 0) > 0;
+    const bad = (x) => x.includes('›') || x !== x.trim();
+    if (bad(t.file) || (split && t.path.some(bad))) {
+      throw new Error(`Title can't go in a --test-list line ("›" or edge whitespace): ${t.file} ${t.path.join(' / ')}`);
     }
   }
   const pinned = buildUnits(tests.filter((t) => always.has(t.project)), timings);
@@ -126,23 +139,33 @@ export function planShards(tests, timings, shardCount) {
   return shards.map((s) => ({ ...s, lines: s.units.map(unitLine).sort() }));
 }
 
+/** Parse a --test-list line the way Playwright's loadTestList does. */
+export function parseTestListLine(line) {
+  const delimiter = line.includes('›') ? '›' : '>';
+  const tokens = line.split(delimiter).map((t) => t.trim());
+  let project;
+  if (tokens[0].startsWith('[') && tokens[0].endsWith(']')) {
+    project = tokens.shift().slice(1, -1);
+  }
+  return { project, file: tokens[0], prefix: tokens.slice(1) };
+}
+
 /**
  * Check the plan the way Playwright will read it: every non-pinned test is
  * selected by exactly one line across all shards. Returns problems found.
+ * CI also re-lists each shard through Playwright's own filter, which is
+ * the real check; this one catches planner bugs before that.
  */
 export function verifyPlan(tests, plan, timings) {
   const always = new Set(timings.alwaysIncludeProjects ?? []);
-  const parsed = plan.map((s) => s.lines.map((line) => {
-    const [proj, file, ...prefix] = line.split(DELIM);
-    return { project: proj.slice(1, -1), file, prefix };
-  }));
+  const parsed = plan.map((s) => s.lines.map(parseTestListLine));
   const problems = [];
   for (const t of tests) {
     if (always.has(t.project)) continue;
     let hits = 0;
     for (const lines of parsed) {
       for (const l of lines) {
-        if (l.project === t.project && l.file === t.file && isPrefix(l.prefix, t.path)) hits += 1;
+        if ((l.project === undefined || l.project === t.project) && l.file === t.file && isPrefix(l.prefix, t.path)) hits += 1;
       }
     }
     if (hits !== 1) problems.push(`${hits}x [${t.project}] ${t.file} ${t.path.join(DELIM)}`);

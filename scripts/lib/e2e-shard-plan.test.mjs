@@ -1,7 +1,7 @@
 // Run with: node --test scripts/lib/e2e-shard-plan.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildUnits, collectTests, planShards, unitLine, verifyPlan } from './e2e-shard-plan.mjs';
+import { buildUnits, collectTests, parseTestListLine, planShards, unitLine, verifyPlan } from './e2e-shard-plan.mjs';
 
 const timings = {
   overheadSeconds: 10,
@@ -74,6 +74,28 @@ test('verifyPlan flags a test selected twice', () => {
   assert.equal(verifyPlan(tests, plan, timings).length, 1);
 });
 
-test('a "›" in a title is rejected (it would split the --test-list line)', () => {
-  assert.throws(() => planShards([t('p', 'a.spec.ts', 'a › b')], timings, 2), /test-list/);
+test('a "›" in a split file\'s title is rejected (it would split the --test-list line)', () => {
+  assert.throws(() => planShards([t('p', 'audit.spec.ts', 'a › b', 'x')], timings, 2), /test-list/);
+});
+
+test('anonymous describes are left out of the title path, like titlePath()', () => {
+  const json = {
+    suites: [{
+      file: 'audit.spec.ts', title: 'audit.spec.ts',
+      suites: [{ title: '', suites: [{ title: 'pass', suites: [{ title: 'home', specs: [{ title: '390px', tests: [{ projectName: 'p' }] }] }] }] }],
+    }],
+  };
+  assert.deepEqual(collectTests(json), [t('p', 'audit.spec.ts', 'pass', 'home', '390px')]);
+});
+
+test('edge whitespace is rejected in split files only', () => {
+  assert.throws(() => planShards([t('p', 'audit.spec.ts', 'pass ', 'home', 'x')], timings, 2), /test-list/);
+  assert.doesNotThrow(() => planShards([t('p', 'a.spec.ts', 'Shows › Detail', 'x ')], timings, 2));
+});
+
+test('parseTestListLine trims tokens and strips the project like loadTestList', () => {
+  assert.deepEqual(parseTestListLine('[desktop-dark] › audit.spec.ts ›  pass › home '), {
+    project: 'desktop-dark', file: 'audit.spec.ts', prefix: ['pass', 'home'],
+  });
+  assert.deepEqual(parseTestListLine('a.spec.ts > d'), { project: undefined, file: 'a.spec.ts', prefix: ['d'] });
 });

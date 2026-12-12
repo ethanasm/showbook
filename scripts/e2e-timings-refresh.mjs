@@ -5,8 +5,9 @@
 // downloads its `e2e-timings-shard-*` artifacts (written by the progress
 // reporter, uploaded by ci.yml), and turns them into the shard planner's
 // estimates:
-//   - per file: summed test durations / tests / workers, i.e. that file's
-//     share of a shard's wall time per test;
+//   - per file: test durations / tests / workers, i.e. that file's share of
+//     a shard's wall time per test, taken per run and then the median
+//     across runs (so one PR with a broken file doesn't skew it);
 //   - overheadSeconds: shard wall time not explained by its tests, median
 //     across shards.
 // splitDepth and alwaysIncludeProjects are kept from the current file.
@@ -41,7 +42,9 @@ const latestPerBranch = new Map();
 for (const r of runs) if (!latestPerBranch.has(r.headBranch)) latestPerBranch.set(r.headBranch, r.databaseId);
 const picked = [...latestPerBranch.values()].slice(0, Number(values.prs));
 
-const perFile = new Map(); // file -> { tests, shareSeconds }
+const current = JSON.parse(readFileSync(values.timings, 'utf8'));
+const pinned = new Set(current.alwaysIncludeProjects ?? ['setup']);
+const perFile = new Map(); // file -> per-run seconds-per-test samples
 const overheads = [];
 let shardsRead = 0;
 for (const run of picked) {
@@ -51,23 +54,29 @@ for (const run of picked) {
   } catch {
     continue; // run predates the artifact, or it expired
   }
+  const runFiles = new Map(); // file -> { tests, shareSeconds } for this run
   for (const sub of readdirSync(dir)) {
     const f = path.join(dir, sub, 'shard-timings.json');
     if (!existsSync(f)) continue;
     const { workers, wallMs, files } = JSON.parse(readFileSync(f, 'utf8'));
     let explained = 0;
     for (const [key, v] of Object.entries(files)) {
+      const project = key.slice(0, key.indexOf('|'));
       const file = key.slice(key.indexOf('|') + 1);
-      if (key.startsWith('setup|')) continue; // setup runs in every shard: overhead
+      if (pinned.has(project) || v.tests === 0) continue; // runs in every shard: overhead
       const share = v.durationMs / 1000 / workers;
       explained += share;
-      const agg = perFile.get(file) ?? { tests: 0, shareSeconds: 0 };
+      const agg = runFiles.get(file) ?? { tests: 0, shareSeconds: 0 };
       agg.tests += v.tests;
       agg.shareSeconds += share;
-      perFile.set(file, agg);
+      runFiles.set(file, agg);
     }
     overheads.push(Math.max(wallMs / 1000 - explained, 0));
     shardsRead += 1;
+  }
+  for (const [file, agg] of runFiles) {
+    if (!perFile.has(file)) perFile.set(file, []);
+    perFile.get(file).push(agg.shareSeconds / agg.tests);
   }
 }
 if (shardsRead === 0) {
@@ -75,11 +84,10 @@ if (shardsRead === 0) {
   process.exit(1);
 }
 
-const current = JSON.parse(readFileSync(values.timings, 'utf8'));
 const files = {};
-for (const [file, agg] of [...perFile].sort(([a], [b]) => a.localeCompare(b))) {
+for (const [file, samples] of [...perFile].sort(([a], [b]) => a.localeCompare(b))) {
   files[file] = {
-    secondsPerTest: Number((agg.shareSeconds / agg.tests).toFixed(3)),
+    secondsPerTest: Number(median(samples).toFixed(3)),
     ...(current.files?.[file]?.splitDepth ? { splitDepth: current.files[file].splitDepth } : {}),
   };
 }
