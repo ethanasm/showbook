@@ -31,8 +31,10 @@ import {
   SPLIT_SIDEBAR_MIN_WIDTH,
   TABLET_MIN_WIDTH,
   breakpointForWidth,
+  contentColumnStyle,
   contentMaxWidth,
   formSheetSize,
+  nextMeasuredHeight,
   gridColumns,
   isLargeScreen,
   nextSize,
@@ -123,6 +125,60 @@ describe('contentMaxWidth', () => {
     assert.equal(contentMaxWidth('tablet', 'list'), 720);
     assert.equal(contentMaxWidth('medium', 'form'), 640);
     assert.equal(contentMaxWidth('tablet', 'form'), 640);
+  });
+
+  it('caps narrow at 480 on medium and tablet, and not at all on phone', () => {
+    assert.equal(contentMaxWidth('medium', 'narrow'), 480);
+    assert.equal(contentMaxWidth('tablet', 'narrow'), 480);
+    assert.equal(contentMaxWidth('phone', 'narrow'), undefined);
+  });
+});
+
+describe('contentColumnStyle', () => {
+  it('is a full-width, centred column with the kind cap off phone', () => {
+    assert.deepEqual(contentColumnStyle('list', 'medium'), {
+      width: '100%',
+      alignSelf: 'center',
+      maxWidth: 720,
+    });
+    assert.equal(contentColumnStyle('form', 'tablet').maxWidth, 640);
+    assert.equal(contentColumnStyle('narrow', 'tablet').maxWidth, 480);
+  });
+
+  it('has no cap on phone, for every kind', () => {
+    for (const kind of ['form', 'list', 'narrow'] as const) {
+      assert.deepEqual(contentColumnStyle(kind, 'phone'), {
+        width: '100%',
+        alignSelf: 'center',
+        maxWidth: undefined,
+      });
+    }
+  });
+
+  it('carries no flex, so it is safe as a contentContainerStyle', () => {
+    assert.equal('flex' in contentColumnStyle('list', 'tablet'), false);
+  });
+});
+
+describe('nextMeasuredHeight (fit sheets)', () => {
+  it('takes the first real measurement', () => {
+    assert.equal(nextMeasuredHeight(null, 248), 248);
+  });
+
+  it('takes a measurement that moved by a point or more', () => {
+    assert.equal(nextMeasuredHeight(248, 296), 296);
+    assert.equal(nextMeasuredHeight(248, 247), 247);
+  });
+
+  it('keeps the current height for sub-point jitter', () => {
+    assert.equal(nextMeasuredHeight(248, 248.4), 248);
+    assert.equal(nextMeasuredHeight(248, 247.6), 248);
+  });
+
+  it('ignores zero, negative and unreadable measurements', () => {
+    assert.equal(nextMeasuredHeight(null, 0), null);
+    assert.equal(nextMeasuredHeight(248, -4), 248);
+    assert.equal(nextMeasuredHeight(248, Number.NaN), 248);
   });
 });
 

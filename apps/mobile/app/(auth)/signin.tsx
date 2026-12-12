@@ -36,11 +36,13 @@ import { StackedCards } from '../../components/design-system';
 export default function SignInScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const { signIn, isSigningIn, error, user, isFirstRun } = useAuth();
+  const { signIn, isSigningIn, error, user } = useAuth();
   const isTablet = useBreakpoint() === 'tablet';
 
+  // The index gate decides between the first-run wizard and the tabs
+  // (it checks the server-side onboarding record first).
   if (user) {
-    return <Redirect href={isFirstRun ? '/(auth)/first-run/welcome' : '/(tabs)'} />;
+    return <Redirect href="/" />;
   }
 
   return (
