@@ -1,37 +1,47 @@
 /**
- * Shared layout for the four permission steps.
+ * Shared layout for the first-run steps (Datebook, `C-Mobile-Region`).
  *
- * Top: dot/bar progress indicator + Skip button.
- * Center: 96x96 rounded-square icon, eyebrow, hero title, body, optional
- *   illustration / footer slot.
- * Bottom: primary CTA (accent) and secondary text button.
+ * Top: a segmented progress bar (one segment per step, `ink` once reached)
+ *   and a Skip text button with a 44pt target.
+ * Body (scrolls): the gold "Step n of m" label, a Figtree 800 title, the
+ *   `muted` body, then the step's illustration card and optional footer.
+ * Bottom: the yellow primary pill and an optional text secondary.
+ *
+ * Phone fills the window; medium and tablet centre the whole step in a
+ * 480pt column.
  */
 
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MapPin } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { progressSegments } from '@/lib/system-states';
+import { Button, ContentColumn } from '../../../components/design-system';
 
 export interface FirstRunStepProps {
   step: number; // 1-based step index among `total`
   total: number;
+  /** "Step 2 of 4" — see `firstRunStepLabel`. */
   eyebrow: string;
-  /** Hero title — accept a string or a React node so callers can color the accent span. */
-  title: React.ReactNode;
+  title: string;
   body: string;
-  /** Lucide icon component or an explicit illustration node. */
+  /** Icon drawn in a tile when no `illustration` is given. */
   icon?: React.ReactNode;
   iconBg?: string;
-  /** Replaces the default icon block when provided (e.g. a stylized illustration). */
+  /** The step's visual, usually a filled `surface` card. */
   illustration?: React.ReactNode;
-  /** Optional footer below the body (e.g. tag chips). */
+  /** Optional content below the illustration (e.g. a disclaimer). */
   footer?: React.ReactNode;
   primaryLabel: string;
   onPrimary: () => void;
-  secondaryLabel: string;
-  onSecondary: () => void;
-  /** Disable both buttons while an OS prompt is in flight. */
+  /** Omit for no secondary button (the top Skip still advances). */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  /** Skip, the top-bar action. */
+  onSkip: () => void;
+  /** Lock the buttons while an OS prompt or a save is in flight. */
   pending?: boolean;
 }
 
@@ -49,6 +59,7 @@ export function FirstRunStep({
   onPrimary,
   secondaryLabel,
   onSecondary,
+  onSkip,
   pending = false,
 }: FirstRunStepProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -56,176 +67,261 @@ export function FirstRunStep({
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top', 'bottom']}>
-      <View style={styles.container}>
-        {/* Top: progress dots + Skip */}
+      <ContentColumn kind="narrow" fill>
         <View style={styles.topBar}>
-          <View style={styles.progressRow}>
-            {Array.from({ length: total }).map((_, i) => (
+          <View
+            style={styles.progressRow}
+            accessibilityRole="progressbar"
+            accessibilityLabel={eyebrow}
+            accessibilityValue={{ min: 0, max: total, now: step }}
+          >
+            {progressSegments(step, total).map((seg, i) => (
               <View
                 key={i}
                 style={[
-                  styles.progressTick,
-                  {
-                    width: i < step ? 22 : 8,
-                    backgroundColor: i < step ? colors.accent : colors.rule,
-                  },
+                  styles.progressSegment,
+                  { backgroundColor: seg === 'done' ? colors.ink : colors.rule },
                 ]}
               />
             ))}
           </View>
-          <Pressable onPress={onSecondary} disabled={pending} hitSlop={12}>
-            <Text style={[styles.skipText, { color: colors.faint }]}>Skip</Text>
+          <Pressable
+            onPress={onSkip}
+            disabled={pending}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
+          >
+            <Text style={[styles.skipText, { color: colors.muted }]}>Skip</Text>
           </Pressable>
         </View>
 
-        {/* Center: visual + copy */}
-        <View style={styles.center}>
-          {illustration ? (
-            illustration
-          ) : (
-            <View
-              style={[
-                styles.iconBlock,
-                {
-                  backgroundColor: iconBg ?? colors.accentFaded,
-                  borderColor: colors.rule,
-                },
-              ]}
-            >
-              {icon}
-            </View>
-          )}
-          <View style={styles.titleBlock}>
-            <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>{eyebrow}</Text>
-            {typeof title === 'string' ? (
-              <Text style={[styles.title, { color: colors.ink }]}>{title}</Text>
-            ) : (
-              title
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>{eyebrow}</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+            {title}
+          </Text>
+          <Text style={[styles.body, { color: colors.muted }]}>{body}</Text>
+          <View style={styles.visual}>
+            {illustration ?? (
+              <View style={[styles.iconTile, { backgroundColor: iconBg ?? colors.accentFaded }]}>
+                {icon}
+              </View>
             )}
           </View>
-          <Text style={[styles.body, { color: colors.muted }]}>{body}</Text>
           {footer}
-        </View>
+        </ScrollView>
 
-        {/* Bottom: CTAs */}
         <View style={styles.bottomBar}>
-          <Pressable
+          <Button
+            label={primaryLabel}
             onPress={onPrimary}
-            disabled={pending}
-            style={({ pressed }) => [
-              styles.primary,
-              { backgroundColor: colors.accent },
-              (pressed || pending) && styles.pressed,
-            ]}
-          >
-            <Text style={[styles.primaryLabel, { color: colors.accentText }]}>{primaryLabel}</Text>
-          </Pressable>
-          <Pressable
-            onPress={onSecondary}
-            disabled={pending}
-            style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-          >
-            <Text style={[styles.secondaryLabel, { color: colors.muted }]}>{secondaryLabel}</Text>
-          </Pressable>
+            size="lg"
+            fullWidth
+            loading={pending}
+          />
+          {secondaryLabel && onSecondary ? (
+            <Pressable
+              onPress={onSecondary}
+              disabled={pending}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.secondary, (pressed || pending) && styles.pressed]}
+            >
+              <Text style={[styles.secondaryLabel, { color: colors.ink }]}>{secondaryLabel}</Text>
+            </Pressable>
+          ) : null}
         </View>
-      </View>
+      </ContentColumn>
     </SafeAreaView>
   );
 }
 
+/** A filled `surface` card, the container for each step's visual. */
+export function StepCard({
+  children,
+  padded = true,
+}: {
+  children: React.ReactNode;
+  padded?: boolean;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  return (
+    <View
+      style={[
+        styles.card,
+        padded && styles.cardPadded,
+        { backgroundColor: tokens.colors.surface },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
 /**
- * Shared hero-title style — exported so callers can render a Text with an
- * accent-colored span (e.g. <Text>Don't miss the <Text color=accent>on-sale.</Text></Text>).
+ * The stylised map header shared by the location and region steps: roads
+ * in `bg` over `surfaceRaised`, a gold radius ring and an `ink` pin.
  */
-export const heroTitleStyle = {
-  fontFamily: 'Geist Sans 700',
-  fontSize: 30,
-  lineHeight: 33,
-  letterSpacing: -0.3,
-};
+export function MapIllustration({ height = 170 }: { height?: number }): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  return (
+    <View
+      style={[styles.map, { height, backgroundColor: colors.surfaceRaised }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={[styles.roadH, { backgroundColor: colors.bg }]} />
+      <View style={[styles.roadV, { backgroundColor: colors.bg }]} />
+      <View
+        style={[
+          styles.ring,
+          { backgroundColor: colors.accentFaded, borderColor: colors.accent },
+        ]}
+      />
+      <View style={[styles.pin, { backgroundColor: colors.ink }]}>
+        <MapPin size={18} color={colors.bg} strokeWidth={2} />
+      </View>
+    </View>
+  );
+}
+
+const RING = 200;
+const PIN = 36;
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  container: {
-    flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 28,
-  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 16,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    paddingTop: 8,
   },
   progressRow: {
+    flex: 1,
     flexDirection: 'row',
-    gap: 4,
+    gap: 6,
   },
-  progressTick: {
-    height: 4,
+  progressSegment: {
+    flex: 1,
+    height: 5,
     borderRadius: RADII.pill,
+  },
+  skip: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   skipText: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
-  center: {
+  scroll: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 18,
-    paddingVertical: 20,
   },
-  iconBlock: {
-    width: 96,
-    height: 96,
-    borderRadius: RADII.xl,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleBlock: {
-    alignItems: 'center',
-    gap: 8,
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 24,
+    gap: 14,
   },
   eyebrow: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 1.54, // 0.14em on 11pt
-    textTransform: 'uppercase',
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
+    lineHeight: 18,
   },
-  title: heroTitleStyle,
+  title: {
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: TYPE_RAMP.heroTitle.fontSize,
+    lineHeight: TYPE_RAMP.heroTitle.lineHeight,
+    letterSpacing: TYPE_RAMP.heroTitle.fontSize * -0.04,
+  },
   body: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 14,
-    lineHeight: 22,
-    textAlign: 'center',
-    maxWidth: 320,
+    fontSize: 16,
+    lineHeight: 23,
   },
-  bottomBar: {
-    gap: 8,
+  visual: {
+    marginTop: 6,
   },
-  primary: {
-    borderRadius: RADII.pill,
-    paddingVertical: 14,
+  iconTile: {
+    width: 68,
+    height: 68,
+    borderRadius: RADII.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryLabel: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 14,
+  bottomBar: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+    gap: 6,
   },
   secondary: {
-    paddingVertical: 12,
+    minHeight: 48,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.6,
+  },
+  card: {
+    borderRadius: RADII.lg,
+    overflow: 'hidden',
+  },
+  cardPadded: {
+    padding: 16,
+    gap: 12,
+  },
+  map: {
+    position: 'relative',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Both roads stay inside the card's width once rotated: the size-class
+  // audit measures clipped children too, so nothing may poke past the edge.
+  roadH: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '58%',
+    height: 10,
+    transform: [{ rotate: '-8deg' }],
+  },
+  roadV: {
+    position: 'absolute',
+    left: '40%',
+    top: '-20%',
+    height: '140%',
+    width: 8,
+    transform: [{ rotate: '14deg' }],
+  },
+  ring: {
+    position: 'absolute',
+    width: RING,
+    height: RING,
+    borderRadius: RADII.pill,
+    borderWidth: 2,
+  },
+  pin: {
+    width: PIN,
+    height: PIN,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

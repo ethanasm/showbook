@@ -24,9 +24,10 @@ import {
 import { useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
 import { MapPin } from 'lucide-react-native';
-import { FirstRunStep, heroTitleStyle } from './_components';
+import { FirstRunStep, MapIllustration, StepCard } from './_components';
+import { firstRunStepLabel } from '@/lib/system-states';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useFirstRunFlow } from '@/lib/useFirstRunFlow';
 
@@ -170,28 +171,29 @@ export default function FirstRunRegion(): React.JSX.Element {
   );
 
   const radiusRow = (
-    <View style={styles.radiusRow}>
+    <View style={styles.radiusRow} accessibilityRole="radiogroup" accessibilityLabel="Radius">
       {RADIUS_OPTIONS.map((mi) => {
         const selected = radius === mi;
         return (
           <Pressable
             key={mi}
             onPress={() => setRadius(mi)}
-            style={[
-              styles.radiusChip,
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.radiusPill,
               {
-                borderColor: selected ? colors.accentStrong : colors.rule,
-                backgroundColor: selected ? colors.accentFaded : colors.surface,
+                backgroundColor: selected
+                  ? colors.ink
+                  : pressed
+                    ? colors.surfaceHover
+                    : colors.surfaceRaised,
               },
             ]}
           >
-            <Text
-              style={[
-                styles.radiusChipLabel,
-                { color: selected ? colors.accentStrong : colors.muted },
-              ]}
-            >
-              {mi}mi
+            <Text style={[styles.radiusLabel, { color: selected ? colors.bg : colors.ink }]}>
+              {mi} mi
             </Text>
           </Pressable>
         );
@@ -199,179 +201,187 @@ export default function FirstRunRegion(): React.JSX.Element {
     </View>
   );
 
-  const illustration = (
-    <View style={styles.detectedBlock}>
-      {mode.kind === 'idle' ? (
-        <View style={[styles.detectedCard, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
+  const error = submitError ?? reverseError;
+  const errorLine = error ? (
+    <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.danger }]}>
+      {error}
+    </Text>
+  ) : null;
+
+  const illustration =
+    mode.kind === 'idle' ? (
+      <StepCard>
+        <View style={styles.idleRow}>
           <ActivityIndicator color={colors.accentStrong} />
-          <Text style={[styles.detectedSub, { color: colors.muted }]}>
-            Finding your area…
-          </Text>
+          <Text style={[styles.metaText, { color: colors.muted }]}>Finding your area…</Text>
         </View>
-      ) : mode.kind === 'resolved' ? (
-        <View style={[styles.detectedCard, { backgroundColor: colors.surface, borderColor: colors.accentStrong }]}>
-          <MapPin size={18} color={colors.accentStrong} strokeWidth={2} />
-          <Text style={[styles.detectedCity, { color: colors.ink }]}>
-            {mode.cityName}
-          </Text>
-          <Text style={[styles.detectedSub, { color: colors.muted }]}>
-            within {radius}mi
-          </Text>
+      </StepCard>
+    ) : mode.kind === 'resolved' ? (
+      <StepCard padded={false}>
+        <MapIllustration />
+        <View style={styles.resolvedBody}>
+          <View>
+            <Text style={[styles.cityName, { color: colors.ink }]} numberOfLines={2}>
+              {mode.cityName}
+            </Text>
+            <Text style={[styles.metaText, { color: colors.muted }]}>Within {radius} mi</Text>
+          </View>
           {radiusRow}
+          {errorLine}
         </View>
-      ) : (
-        <View style={[styles.pickerCard, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
-          <TextInput
-            style={[styles.pickerInput, { color: colors.ink, borderColor: colors.rule }]}
-            value={pickerQuery}
-            onChangeText={onPickerInput}
-            placeholder="e.g. San Francisco"
-            placeholderTextColor={colors.faint}
-            autoCorrect={false}
-            autoCapitalize="words"
-            testID="region-city-input"
-          />
-          {citySearch.isLoading && debouncedQuery.length >= 2 ? (
-            <Text style={[styles.pickerHint, { color: colors.muted }]}>Searching…</Text>
-          ) : null}
-          {citySearch.data?.slice(0, 5).map((p) => (
-            <Pressable
-              key={p.placeId}
-              onPress={() => onPickCity(p.placeId)}
-              style={[styles.pickerOption, { borderColor: colors.rule }]}
-              disabled={addRegion.isPending}
-            >
-              <Text style={[styles.pickerOptionName, { color: colors.ink }]} numberOfLines={1}>
-                {p.displayName}
-              </Text>
-              <Text style={[styles.pickerOptionMeta, { color: colors.muted }]} numberOfLines={1}>
-                {p.formattedAddress}
-              </Text>
-            </Pressable>
-          ))}
-          {citySearch.data?.length === 0 && debouncedQuery.length >= 2 && !citySearch.isLoading ? (
-            <Text style={[styles.pickerHint, { color: colors.faint }]}>No matches</Text>
-          ) : null}
-          {radiusRow}
-        </View>
-      )}
-      {(reverseError || submitError) && (
-        <Text style={[styles.errorText, { color: colors.accentStrong }]}>
-          {submitError ?? reverseError}
-        </Text>
-      )}
-    </View>
-  );
+      </StepCard>
+    ) : (
+      <StepCard>
+        {errorLine}
+        <TextInput
+          style={[styles.pickerInput, { color: colors.ink, backgroundColor: colors.surfaceRaised }]}
+          value={pickerQuery}
+          onChangeText={onPickerInput}
+          placeholder="e.g. San Francisco"
+          placeholderTextColor={colors.faint}
+          autoCorrect={false}
+          autoCapitalize="words"
+          accessibilityLabel="City"
+          testID="region-city-input"
+        />
+        {citySearch.isLoading && debouncedQuery.length >= 2 ? (
+          <Text style={[styles.metaText, { color: colors.muted }]}>Searching…</Text>
+        ) : null}
+        {citySearch.data && citySearch.data.length > 0 ? (
+          <View>
+            {citySearch.data.slice(0, 5).map((p, i) => (
+              <Pressable
+                key={p.placeId}
+                onPress={() => onPickCity(p.placeId)}
+                disabled={addRegion.isPending}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.pickerOption,
+                  {
+                    borderTopColor: colors.rule,
+                    borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
+                    backgroundColor: pressed ? colors.surfaceHover : 'transparent',
+                  },
+                ]}
+              >
+                <MapPin size={18} color={colors.muted} strokeWidth={2} />
+                <View style={styles.pickerOptionText}>
+                  <Text style={[styles.pickerOptionName, { color: colors.ink }]} numberOfLines={1}>
+                    {p.displayName}
+                  </Text>
+                  <Text style={[styles.metaText, { color: colors.muted }]} numberOfLines={1}>
+                    {p.formattedAddress}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {citySearch.data?.length === 0 && debouncedQuery.length >= 2 && !citySearch.isLoading ? (
+          <Text style={[styles.metaText, { color: colors.muted }]}>No matches</Text>
+        ) : null}
+        <Text style={[styles.radiusHeading, { color: colors.muted }]}>Radius</Text>
+        {radiusRow}
+      </StepCard>
+    );
 
   const primaryLabel =
     mode.kind === 'resolved' ? 'Use this region' : 'Skip for now';
   const onPrimary =
     mode.kind === 'resolved' ? onUseDetected : advance;
-  const secondaryLabel =
-    mode.kind === 'resolved' ? 'Pick a different city' : 'Skip for now';
-  const onSecondary =
-    mode.kind === 'resolved' ? onSwitchToPicker : advance;
+  // Off the resolved card the primary already reads "Skip for now", so the
+  // matching secondary (same label, same action) is dropped.
+  const secondaryLabel = mode.kind === 'resolved' ? 'Pick a different city' : undefined;
+  const onSecondary = mode.kind === 'resolved' ? onSwitchToPicker : undefined;
 
   return (
     <FirstRunStep
       step={pos.step}
       total={pos.total}
-      eyebrow={`STEP ${pos.step} OF ${pos.total}`}
-      title={
-        <Text style={[heroTitleStyle, { color: colors.ink, textAlign: 'center' }]}>
-          Your <Text style={{ color: colors.accentStrong }}>home base.</Text>
-        </Text>
-      }
+      eyebrow={firstRunStepLabel(pos.step, pos.total)}
+      title="Your home base."
       body="We'll focus your daily email and Discover feed on shows here. You can add more regions later in Preferences."
       illustration={illustration}
       primaryLabel={primaryLabel}
       onPrimary={onPrimary}
       secondaryLabel={secondaryLabel}
       onSecondary={onSecondary}
+      onSkip={advance}
       pending={addRegion.isPending}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  detectedBlock: {
-    width: '100%',
-    maxWidth: 320,
-    alignItems: 'stretch',
-    gap: 8,
-  },
-  detectedCard: {
-    borderWidth: 1,
-    borderRadius: RADII.lg,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
+  idleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
+    minHeight: 44,
   },
-  detectedCity: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 18,
+  resolvedBody: {
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 12,
   },
-  detectedSub: {
+  cityName: {
+    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.4,
+  },
+  metaText: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 12,
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  radiusHeading: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    marginTop: 4,
   },
   radiusRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 6,
-    justifyContent: 'center',
-    marginTop: 6,
   },
-  radiusChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+  radiusPill: {
+    flex: 1,
+    minHeight: 36,
     borderRadius: RADII.pill,
-    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  radiusChipLabel: {
+  radiusLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 0.4,
-  },
-  pickerCard: {
-    borderWidth: 1,
-    borderRadius: RADII.lg,
-    padding: 12,
-    gap: 8,
+    fontSize: 14,
   },
   pickerInput: {
-    fontFamily: 'Geist Sans',
-    fontSize: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderRadius: RADII.md,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 16,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    borderRadius: RADII.sm,
   },
   pickerOption: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 4,
+    borderRadius: RADII.xs,
+  },
+  pickerOptionText: {
+    flex: 1,
+    minWidth: 0,
   },
   pickerOptionName: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 13,
-  },
-  pickerOptionMeta: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 10.5,
-    marginTop: 1,
-  },
-  pickerHint: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-    fontStyle: 'italic',
-    textAlign: 'center',
+    fontSize: 16,
   },
   errorText: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 4,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    lineHeight: 19,
   },
 });

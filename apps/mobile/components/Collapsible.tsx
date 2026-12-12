@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
 // Android requires opting-in to LayoutAnimation at process start.
 if (
@@ -29,6 +30,11 @@ if (
 export interface CollapsibleProps {
   label: string;
   defaultExpanded?: boolean;
+  /**
+   * Opens the section when it turns true (it never closes it), so a
+   * field filled from elsewhere, like the Add chat's seat, is visible.
+   */
+  revealWhen?: boolean;
   children: React.ReactNode;
   testID?: string;
 }
@@ -36,12 +42,16 @@ export interface CollapsibleProps {
 export function Collapsible({
   label,
   defaultExpanded = false,
+  revealWhen = false,
   children,
   testID,
 }: CollapsibleProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const [expanded, setExpanded] = React.useState(defaultExpanded);
+  const [expanded, setExpanded] = React.useState(defaultExpanded || revealWhen);
+  React.useEffect(() => {
+    if (revealWhen) setExpanded(true);
+  }, [revealWhen]);
 
   const toggle = React.useCallback(() => {
     if (Platform.OS !== 'web') {
@@ -53,7 +63,7 @@ export function Collapsible({
   const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
-    <View style={styles.wrap} testID={testID}>
+    <View style={[styles.wrap, { backgroundColor: colors.surface }]} testID={testID}>
       <Pressable
         onPress={toggle}
         accessibilityRole="button"
@@ -61,10 +71,8 @@ export function Collapsible({
         accessibilityLabel={label}
         style={({ pressed }) => [styles.header, pressed && { opacity: 0.7 }]}
       >
-        <Chevron size={14} color={colors.muted} strokeWidth={2} />
-        <Text style={[styles.label, { color: colors.muted }]}>
-          {label.toUpperCase()}
-        </Text>
+        <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+        <Chevron size={18} color={colors.muted} strokeWidth={2} />
       </Pressable>
       {expanded ? <View style={styles.body}>{children}</View> : null}
     </View>
@@ -72,21 +80,25 @@ export function Collapsible({
 }
 
 const styles = StyleSheet.create({
+  // Datebook: a filled `surface` block (the mockup's open <details>).
   wrap: {
-    gap: 12,
+    borderRadius: RADII.md,
+    paddingHorizontal: 14,
+    paddingBottom: 4,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 48,
   },
   label: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
   body: {
     gap: 16,
+    paddingBottom: 12,
   },
 });

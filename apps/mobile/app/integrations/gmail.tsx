@@ -1,46 +1,46 @@
 /**
- * Gmail integration manage screen — mobile mirror of the web Gmail
- * import modal in `apps/web/components/shows-list/ShowsListView.tsx`.
+ * Gmail integration manage screen — mobile mirror of the web Gmail import
+ * modal. Datebook layout (plan Task 4.7, mockup `C-Mobile-Gmail`).
  *
  * Flow:
- *   1. Disclaimer + Connect → OAuth via `useGmailConnection`
+ *   1. Disclaimer + Continue → OAuth via `useGmailConnection`
  *   2. First-scan Groq disclosure (one-time, gated by
- *      `preferences.acceptedGmailScanAt`)
- *   3. Scan stream → results list (`GmailImportPicker`)
- *   4. Select + Import → bulk `shows.create`
- *   5. Done summary + "Import more"
+ *      `preferences.acceptedGmailScanAt`, `GmailConsentSheet`)
+ *   3. Scan stream with progress → results list (`GmailImportPicker`,
+ *      restyled by Task 4.6) with a pinned "Import N shows" bar
+ *   4. Done summary: Scan again / View logbook
+ *
+ * The mockup's "Scanned 212 emails" banner and prices are not data the
+ * scan returns; the screen shows the real counts it has.
  */
 
 import React from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Mail, RefreshCw } from 'lucide-react-native';
+import { Mail, RefreshCw } from 'lucide-react-native';
 
 import { ExternalSourceDisclaimer } from '../../components/ExternalSourceDisclaimer';
 import { GmailConsentSheet } from '../../components/GmailConsentSheet';
 import { GmailImportPicker } from '../../components/gmail-import/GmailImportPicker';
 import { OfflineEmptyState } from '../../components/OfflineEmptyState';
-import { TopBar } from '../../components/TopBar';
+import { Button } from '../../components/design-system';
+import {
+  SettingsScreen,
+  SettingsSection,
+  SettingsTextButton,
+} from '../../components/settings/SettingsList';
 import { useAuth } from '@/lib/auth';
 import { useFeedback } from '@/lib/feedback';
 import { useGmailConnection } from '@/lib/gmail-connection';
 import { useGmailImport } from '@/lib/gmail-import/useGmailImport';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 
 export default function GmailIntegrationScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   const network = useNetwork();
   const { showToast } = useFeedback();
@@ -110,66 +110,44 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
     setPendingToken(null);
   }, []);
 
-  // ---------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------
-
-  const back = (
-    <Pressable
-      onPress={() => router.back()}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-      style={styles.back}
-    >
-      <ChevronLeft size={22} color={colors.ink} />
-      <Text style={[styles.backLabel, { color: colors.muted, fontFamily: 'Geist Sans' }]}>
-        Back
-      </Text>
-    </Pressable>
-  );
+  const picking = importFlow.phase === 'picking' || importFlow.phase === 'importing';
+  const importing = importFlow.phase === 'importing';
 
   const renderBody = (): React.JSX.Element => {
     if (!network.online) {
       return (
-        <OfflineEmptyState
-          title="Connect Gmail when online"
-          subtitle="The Gmail OAuth handshake and the scan stream both need a live connection."
-        />
+        <View style={styles.state}>
+          <OfflineEmptyState
+            title="Connect Gmail when online"
+            subtitle="The Gmail OAuth handshake and the scan stream both need a live connection."
+          />
+        </View>
       );
     }
 
     if (importFlow.phase === 'scanning') {
+      const progress = importFlow.progress;
       return (
-        <View style={styles.scanning}>
-          <ActivityIndicator color={colors.accentStrong} />
-          <Text
-            style={[styles.scanningLabel, { color: colors.ink, fontFamily: 'Geist Sans' }]}
-          >
-            {importFlow.progress?.phase === 'processing'
-              ? `Processing ${importFlow.progress.processed} of ${importFlow.progress.total}`
+        <View style={styles.state}>
+          <ActivityIndicator color={colors.ink} />
+          <Text style={[styles.scanningLabel, { color: colors.ink }]}>
+            {progress?.phase === 'processing'
+              ? `Processing ${progress.processed} of ${progress.total}`
               : 'Searching Gmail for ticket emails…'}
           </Text>
-          <Text
-            style={[styles.scanningSub, { color: colors.muted, fontFamily: 'Geist Mono' }]}
-          >
-            {importFlow.progress?.found
-              ? `${importFlow.progress.found} ticket${importFlow.progress.found === 1 ? '' : 's'} found so far`
+          <Text style={[styles.cardText, styles.center, { color: colors.muted }]}>
+            {progress?.found
+              ? `${progress.found} ticket${progress.found === 1 ? '' : 's'} found so far`
               : 'This can take a minute on a big inbox.'}
           </Text>
-          {importFlow.progress &&
-          importFlow.progress.phase === 'processing' &&
-          importFlow.progress.total > 0 ? (
-            <View style={[styles.progressTrack, { backgroundColor: colors.rule }]}>
+          {progress && progress.phase === 'processing' && progress.total > 0 ? (
+            <View style={[styles.progressTrack, { backgroundColor: colors.surfaceRaised }]}>
               <View
                 style={[
                   styles.progressBar,
                   {
                     backgroundColor: colors.accent,
-                    width: `${Math.round(
-                      (importFlow.progress.processed / importFlow.progress.total) *
-                        100,
-                    )}%`,
+                    width: `${Math.round((progress.processed / progress.total) * 100)}%`,
                   },
                 ]}
               />
@@ -179,65 +157,24 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
       );
     }
 
-    if (importFlow.phase === 'picking' || importFlow.phase === 'importing') {
+    if (picking) {
       return (
-        <View style={[styles.pickerCard, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
+        <View style={[styles.picker, { backgroundColor: colors.surface }]}>
           <View style={[styles.pickerHeader, { borderBottomColor: colors.rule }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.pickerTitle, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
-                Review tickets
-              </Text>
-              <Text
-                style={[styles.pickerSub, { color: colors.muted, fontFamily: 'Geist Mono' }]}
-              >
+            <View style={styles.pickerText}>
+              <Text style={[styles.pickerTitle, { color: colors.ink }]}>Found in your inbox</Text>
+              <Text style={[styles.pickerSub, { color: colors.muted }]}>
                 {importFlow.counts.total} found · uncheck what you don&apos;t want
               </Text>
             </View>
-            <Pressable
+            <SettingsTextButton
+              label="Cancel"
               onPress={importFlow.reset}
-              hitSlop={6}
-              accessibilityRole="button"
+              disabled={importing}
               accessibilityLabel="Cancel import"
-              disabled={importFlow.phase === 'importing'}
-            >
-              <Text style={[styles.pickerCancel, { color: colors.muted, fontFamily: 'Geist Mono' }]}>
-                CANCEL
-              </Text>
-            </Pressable>
+            />
           </View>
           <GmailImportPicker flow={importFlow} />
-          <View style={[styles.pickerFooter, { borderTopColor: colors.rule }]}>
-            <Pressable
-              onPress={importFlow.importSelected}
-              disabled={
-                importFlow.counts.selected === 0 || importFlow.phase === 'importing'
-              }
-              accessibilityRole="button"
-              accessibilityLabel="Import selected"
-              testID="gmail-import-submit"
-              style={({ pressed }) => [
-                styles.primaryButton,
-                {
-                  backgroundColor: colors.accent,
-                  opacity:
-                    importFlow.counts.selected === 0 || importFlow.phase === 'importing'
-                      ? 0.4
-                      : pressed
-                        ? 0.85
-                        : 1,
-                },
-              ]}
-            >
-              {importFlow.phase === 'importing' ? (
-                <ActivityIndicator size="small" color={colors.accentText} />
-              ) : (
-                <Text style={[styles.primaryLabel, { color: colors.accentText, fontFamily: 'Geist Mono' }]}>
-                  IMPORT {importFlow.counts.selected}{' '}
-                  SHOW{importFlow.counts.selected === 1 ? '' : 'S'}
-                </Text>
-              )}
-            </Pressable>
-          </View>
         </View>
       );
     }
@@ -245,130 +182,96 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
     if (importFlow.phase === 'done') {
       const added = importFlow.importedSummary?.added ?? 0;
       return (
-        <View style={styles.bodyPad}>
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.rule },
-            ]}
-          >
-            <Mail size={20} color={colors.accentStrong} />
-            <Text style={[styles.cardTitle, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
+        <SettingsSection style={styles.first}>
+          <View style={styles.cardBody}>
+            <Mail size={22} color={added > 0 ? colors.positive : colors.ink} strokeWidth={1.8} />
+            <Text style={[styles.cardTitle, { color: colors.ink }]}>
               {added > 0 ? 'Imported successfully' : 'Nothing imported'}
             </Text>
-            <Text style={[styles.cardBody, { color: colors.muted, fontFamily: 'Geist Sans' }]}>
+            <Text style={[styles.cardText, { color: colors.muted }]}>
               {added > 0
                 ? `Added ${added} show${added === 1 ? '' : 's'} to your logbook.`
-                : 'You can scan again any time — Gmail access is read-only.'}
+                : 'You can scan again any time. Gmail access is read-only.'}
             </Text>
             <View style={styles.actions}>
-              <Pressable
+              <Button
+                label="Scan again"
+                variant="secondary"
+                leftIcon={<RefreshCw size={16} color={colors.ink} strokeWidth={2} />}
                 onPress={importFlow.reset}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  {
-                    borderColor: colors.ruleStrong,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[styles.secondaryLabel, { color: colors.ink, fontFamily: 'Geist Mono' }]}
-                >
-                  SCAN AGAIN
-                </Text>
-              </Pressable>
-              <Pressable
+              />
+              <Button
+                label="View logbook"
                 onPress={() => router.replace('/(tabs)/shows')}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  {
-                    backgroundColor: colors.accent,
-                    opacity: pressed ? 0.85 : 1,
-                    flexGrow: 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[styles.primaryLabel, { color: colors.accentText, fontFamily: 'Geist Mono' }]}
-                >
-                  VIEW LOGBOOK
-                </Text>
-              </Pressable>
+                style={styles.grow}
+              />
             </View>
           </View>
-        </View>
+        </SettingsSection>
       );
     }
 
     // idle
     return (
-      <View style={styles.bodyPad}>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          <Mail size={20} color={colors.ink} />
-          <Text style={[styles.cardTitle, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
-            Import past shows from Gmail
-          </Text>
-          <Text style={[styles.cardBody, { color: colors.muted, fontFamily: 'Geist Sans' }]}>
-            Showbook scans your inbox for ticket confirmations and pre-fills
-            your logbook. You pick which ones to import — nothing is saved
-            until you tap.
+      <SettingsSection style={styles.first}>
+        <View style={styles.cardBody}>
+          <Mail size={22} color={colors.ink} strokeWidth={1.8} />
+          <Text style={[styles.cardTitle, { color: colors.ink }]}>Import past shows from Gmail</Text>
+          <Text style={[styles.cardText, { color: colors.muted }]}>
+            Showbook scans your inbox for ticket confirmations and pre-fills your logbook. You
+            pick which ones to import. Nothing is saved until you tap.
           </Text>
           <ExternalSourceDisclaimer source="gmail" />
           {importFlow.error || gmailConn.error ? (
-            <Text
-              accessibilityRole="alert"
-              style={[styles.error, { color: colors.danger, fontFamily: 'Geist Mono' }]}
-            >
+            <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
               {importFlow.error ?? gmailConn.error}
             </Text>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            testID="gmail-connect-primary"
+          <Button
+            label={hasAcceptedGroq ? 'Scan Gmail' : 'Continue with Gmail'}
+            size="lg"
+            fullWidth
+            loading={gmailConn.busy}
+            leftIcon={<RefreshCw size={16} color={colors.accentText} strokeWidth={2} />}
             onPress={() => {
               void handleConnect();
             }}
-            disabled={gmailConn.busy}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              {
-                backgroundColor: colors.accent,
-                opacity: gmailConn.busy ? 0.6 : pressed ? 0.85 : 1,
-                flexDirection: 'row',
-                gap: 8,
-              },
-            ]}
-          >
-            {gmailConn.busy ? (
-              <ActivityIndicator size="small" color={colors.accentText} />
-            ) : (
-              <>
-                <RefreshCw size={13} color={colors.accentText} strokeWidth={2} />
-                <Text
-                  style={[styles.primaryLabel, { color: colors.accentText, fontFamily: 'Geist Mono' }]}
-                >
-                  {hasAcceptedGroq ? 'SCAN GMAIL' : 'CONTINUE WITH GMAIL'}
-                </Text>
-              </>
-            )}
-          </Pressable>
+            testID="gmail-connect-primary"
+            style={styles.cta}
+          />
+          <Text style={[styles.note, { color: colors.muted }]}>
+            A scan can take a minute on a big inbox. Showbook reads ticket receipts only.
+          </Text>
         </View>
-      </View>
+      </SettingsSection>
     );
   };
 
+  const footer =
+    network.online && picking ? (
+      <Button
+        label={`Import ${importFlow.counts.selected} show${importFlow.counts.selected === 1 ? '' : 's'}`}
+        size="lg"
+        fullWidth
+        loading={importing}
+        disabled={importFlow.counts.selected === 0 || importing}
+        onPress={importFlow.importSelected}
+        accessibilityLabel="Import selected"
+        testID="gmail-import-submit"
+      />
+    ) : undefined;
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <TopBar title="Gmail" eyebrow="MANAGE INTEGRATION" leading={back} />
-      {renderBody()}
+    <>
+      <SettingsScreen
+        title="Gmail"
+        subtitle="Import tickets from your receipts"
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/me'))}
+        body={picking ? 'fill' : 'scroll'}
+        footer={footer}
+      >
+        {renderBody()}
+      </SettingsScreen>
       <GmailConsentSheet
         open={consentOpen}
         submitting={acceptGmailScan.isPending}
@@ -377,140 +280,83 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
         }}
         onCancel={handleCancelConsent}
       />
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  back: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  backLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  bodyPad: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    flex: 1,
-  },
-  card: {
-    padding: 20,
-    gap: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    letterSpacing: -0.4,
-  },
-  cardBody: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  primaryButton: {
-    marginTop: 4,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: RADII.pill,
+  first: { marginTop: 8 },
+  state: {
+    minHeight: 360,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  primaryLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.7,
-  },
-  secondaryButton: {
-    marginTop: 4,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.7,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-  error: {
-    fontSize: 11,
-    letterSpacing: 0.3,
-    marginTop: 4,
-  },
-  scanning: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 24,
     gap: 12,
   },
-  scanningLabel: {
-    fontSize: 15,
+  center: { textAlign: 'center' },
+  cardBody: { padding: 20, gap: 10 },
+  cardTitle: {
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+  },
+  cardText: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: 21,
+  },
+  note: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     textAlign: 'center',
   },
-  scanningSub: {
-    fontSize: 11,
-    letterSpacing: 0.4,
+  error: {
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+  },
+  cta: { marginTop: 6 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' },
+  grow: { flexGrow: 1 },
+  scanningLabel: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
     textAlign: 'center',
   },
   progressTrack: {
-    height: 3,
+    height: 6,
     width: '100%',
-    overflow: 'hidden',
-    marginTop: 12,
     maxWidth: 280,
+    overflow: 'hidden',
+    marginTop: 8,
     borderRadius: RADII.pill,
   },
-  progressBar: {
-    height: '100%',
-    borderRadius: RADII.pill,
-  },
-  pickerCard: {
+  progressBar: { height: '100%', borderRadius: RADII.pill },
+  picker: {
     flex: 1,
     minHeight: 0,
-    margin: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 8,
+    marginBottom: 12,
     borderRadius: RADII.lg,
     overflow: 'hidden',
   },
   pickerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingLeft: 16,
+    paddingRight: 8,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 12,
   },
+  pickerText: { flex: 1, minWidth: 0 },
   pickerTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    letterSpacing: -0.2,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
   pickerSub: {
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
-  },
-  pickerCancel: {
-    fontSize: 10.5,
-    fontWeight: '500',
-    letterSpacing: 0.7,
-  },
-  pickerFooter: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

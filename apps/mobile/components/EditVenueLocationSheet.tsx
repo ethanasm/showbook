@@ -36,6 +36,11 @@ export interface EditVenueLocationSheetProps {
 }
 
 
+// First-frame guess for Sheet `fit` (it measures after): padding 4 + 16,
+// title 24, hint 23, three fields of 69 (label + gap + 48 input), actions
+// 50, and 12pt gaps between the six blocks.
+const ESTIMATED_BODY_HEIGHT = 4 + 24 + 23 + 3 * 69 + 50 + 5 * 12 + 16;
+
 export function EditVenueLocationSheet({
   open,
   onClose,
@@ -98,95 +103,99 @@ export function EditVenueLocationSheet({
     styles.input,
     {
       color: colors.ink,
-      borderColor: colors.rule,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surfaceRaised,
     },
   ];
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['56%']}>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: colors.ink }]}>Edit location</Text>
-        <Text style={[styles.hint, { color: colors.muted }]}>
-          Admin · everyone sees this. Fixes a venue with no real city.
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={ESTIMATED_BODY_HEIGHT}
+      bodyStyle={styles.body}
+      bodyTestID="edit-location-sheet-body"
+      bodyKeyboardShouldPersistTaps="handled"
+    >
+      <Text style={[styles.title, { color: colors.ink }]}>Edit location</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>
+        Admin · everyone sees this. Fixes a venue with no real city.
+      </Text>
+
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.muted }]}>CITY</Text>
+        <TextInput
+          value={cityDraft}
+          onChangeText={setCityDraft}
+          autoFocus
+          maxLength={InputMaxLength.venueCity}
+          placeholder="City"
+          placeholderTextColor={colors.faint}
+          testID="edit-location-city"
+          style={fieldInputStyle}
+        />
+      </View>
+
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.muted }]}>
+          STATE / REGION
         </Text>
+        <TextInput
+          value={regionDraft}
+          onChangeText={setRegionDraft}
+          maxLength={InputMaxLength.venueRegion}
+          placeholder="State or region (optional)"
+          placeholderTextColor={colors.faint}
+          testID="edit-location-region"
+          style={fieldInputStyle}
+        />
+      </View>
 
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>CITY</Text>
-          <TextInput
-            value={cityDraft}
-            onChangeText={setCityDraft}
-            autoFocus
-            maxLength={InputMaxLength.venueCity}
-            placeholder="City"
-            placeholderTextColor={colors.faint}
-            testID="edit-location-city"
-            style={fieldInputStyle}
-          />
-        </View>
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.muted }]}>COUNTRY</Text>
+        <TextInput
+          value={countryDraft}
+          onChangeText={setCountryDraft}
+          maxLength={InputMaxLength.venueCountry}
+          placeholder="Country"
+          placeholderTextColor={colors.faint}
+          returnKeyType="done"
+          onSubmitEditing={() => void submit()}
+          testID="edit-location-country"
+          style={fieldInputStyle}
+        />
+      </View>
 
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>
-            STATE / REGION
+      <View style={styles.actionsRow}>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+          style={({ pressed }) => [
+            styles.cancelBtn,
+            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+          ]}
+        >
+          <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void submit()}
+          disabled={!canSubmit}
+          accessibilityRole="button"
+          accessibilityLabel="Save venue location"
+          testID="edit-location-save"
+          style={({ pressed }) => [
+            styles.confirmBtn,
+            {
+              backgroundColor: colors.accent,
+              opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.confirmLabel, { color: colors.accentText }]}>
+            {submitting ? 'Saving…' : 'Save'}
           </Text>
-          <TextInput
-            value={regionDraft}
-            onChangeText={setRegionDraft}
-            maxLength={InputMaxLength.venueRegion}
-            placeholder="State or region (optional)"
-            placeholderTextColor={colors.faint}
-            testID="edit-location-region"
-            style={fieldInputStyle}
-          />
-        </View>
-
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>COUNTRY</Text>
-          <TextInput
-            value={countryDraft}
-            onChangeText={setCountryDraft}
-            maxLength={InputMaxLength.venueCountry}
-            placeholder="Country"
-            placeholderTextColor={colors.faint}
-            returnKeyType="done"
-            onSubmitEditing={() => void submit()}
-            testID="edit-location-country"
-            style={fieldInputStyle}
-          />
-        </View>
-
-        <View style={styles.actionsRow}>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            style={({ pressed }) => [
-              styles.cancelBtn,
-              { borderColor: colors.ruleStrong },
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void submit()}
-            disabled={!canSubmit}
-            accessibilityRole="button"
-            accessibilityLabel="Save venue location"
-            testID="edit-location-save"
-            style={({ pressed }) => [
-              styles.confirmBtn,
-              {
-                backgroundColor: colors.accent,
-                opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.confirmLabel, { color: colors.accentText }]}>
-              {submitting ? 'Saving…' : 'Save'}
-            </Text>
-          </Pressable>
-        </View>
+        </Pressable>
       </View>
     </Sheet>
   );
@@ -196,17 +205,19 @@ const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
     paddingTop: 4,
+    paddingBottom: 16,
     gap: 12,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-    letterSpacing: -0.2,
+    fontFamily: 'Figtree 800',
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: 20 * -0.02,
   },
   hint: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 19,
     marginBottom: 4,
   },
   field: {
@@ -214,16 +225,17 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontSize: 12,
+    letterSpacing: 0.6,
   },
+  // Datebook inputs are filled, not outlined.
   input: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 16,
+    minHeight: 48,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -232,22 +244,23 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   cancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     borderRadius: RADII.pill,
   },
   cancelLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   confirmBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     borderRadius: RADII.pill,
   },
   confirmLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
 });

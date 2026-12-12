@@ -5,15 +5,21 @@
 // search overlay, marker count, sheet) are still verifiable.
 
 const React = require('react');
-const { View, Text, Pressable } = require('react-native');
+const { View, Pressable } = require('react-native');
+
+// Land colour of the native map styles (app/(tabs)/map-style-*.json, the
+// Datebook `surface`), picked by the `userInterfaceStyle` the Map tab passes,
+// so web screenshots show the map in the app's theme. Pins start 64pt down so
+// the floating region chips at the top of the map never cover them.
+const LAND = { light: '#F6F7F9', dark: '#1B1D24' };
 
 function MapView(props) {
-  const { style, children, testID } = props;
+  const { style, children, testID, userInterfaceStyle } = props;
   return React.createElement(
     View,
     {
       style: [
-        { backgroundColor: '#1a1a1a', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', padding: 8, gap: 8 },
+        { backgroundColor: LAND[userInterfaceStyle] || '#1a1a1a', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', padding: 8, paddingTop: 64, gap: 8 },
         style,
       ],
       testID: testID || 'map-view',

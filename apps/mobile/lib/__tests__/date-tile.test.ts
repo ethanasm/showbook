@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { dateTileParts } from '../date-tile';
+import { DATE_TILE_SIZE, dateTileMaxFontScale, dateTileParts } from '../date-tile';
 
 describe('dateTileParts', () => {
   it('splits an ISO date into a short month and an unpadded day', () => {
@@ -48,5 +48,40 @@ describe('dateTileParts', () => {
     assert.equal(dateTileParts('2027-01-31').bottom, '31');
     assert.equal(dateTileParts('2027-04-30').accessibilityLabel, 'Apr 30');
     assert.equal(dateTileParts('2027-12-31').top, 'Dec');
+  });
+});
+
+describe('dateTileParts with a full timestamp', () => {
+  it('reads the date as written, with no time-zone conversion', () => {
+    // In Los Angeles this instant is Feb 6, 19:00; the tile still says Feb 7,
+    // like the web DateTile. Callers pass a calendar date.
+    const before = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      assert.equal(new Date('2027-02-07T03:00:00.000Z').getDate(), 6);
+      assert.equal(dateTileParts('2027-02-07T03:00:00.000Z').accessibilityLabel, 'Feb 7');
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+});
+
+describe('dateTileMaxFontScale', () => {
+  it('is the largest scale at which the lines fit the side, to 0.01', () => {
+    // md: 18 + 25 = 43pt of lines in 60pt; sm: 18 + 23 = 41pt in 44pt.
+    assert.equal(dateTileMaxFontScale(DATE_TILE_SIZE.md, [18, 25]), 1.39);
+    assert.equal(dateTileMaxFontScale(DATE_TILE_SIZE.sm, [18, 23]), 1.07);
+  });
+
+  it('never goes below 1', () => {
+    assert.equal(dateTileMaxFontScale(30, [18, 25]), 1);
+  });
+
+  it('falls back to 1 for no lines or an unreadable side', () => {
+    assert.equal(dateTileMaxFontScale(60, []), 1);
+    assert.equal(dateTileMaxFontScale(60, [Number.NaN, -3]), 1);
+    assert.equal(dateTileMaxFontScale(0, [18]), 1);
+    assert.equal(dateTileMaxFontScale(Number.NaN, [18]), 1);
   });
 });

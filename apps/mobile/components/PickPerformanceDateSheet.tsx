@@ -14,7 +14,6 @@
 import React from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -73,8 +72,15 @@ export function PickPerformanceDateSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['65%']}>
-      <View style={styles.body}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedBodyHeight(sorted.length)}
+      bodyStyle={styles.body}
+      bodyTestID="pick-performance-date-sheet-body"
+    >
+      <View style={styles.content}>
         <Text style={[styles.title, { color: colors.ink }]} numberOfLines={2}>
           {title}
         </Text>
@@ -82,11 +88,7 @@ export function PickPerformanceDateSheet({
           Pick the performance you have tickets for.
         </Text>
 
-        <ScrollView
-          style={styles.list}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        >
+        <View style={styles.list}>
           {sorted.length === 0 ? (
             <Text style={[styles.empty, { color: colors.muted }]}>
               No performance dates available — you can set the date on the next screen.
@@ -104,8 +106,7 @@ export function PickPerformanceDateSheet({
                   style={({ pressed }) => [
                     styles.row,
                     {
-                      borderColor: colors.rule,
-                      backgroundColor: colors.surface,
+                      backgroundColor: colors.surfaceRaised,
                       opacity: pressed ? 0.7 : 1,
                     },
                   ]}
@@ -120,7 +121,7 @@ export function PickPerformanceDateSheet({
               );
             })
           )}
-        </ScrollView>
+        </View>
 
         <Pressable
           onPress={onClose}
@@ -128,7 +129,7 @@ export function PickPerformanceDateSheet({
           accessibilityLabel="Cancel"
           style={({ pressed }) => [
             styles.cancelBtn,
-            { borderColor: colors.ruleStrong },
+            { backgroundColor: colors.surfaceRaised },
             pressed && { opacity: 0.7 },
           ]}
         >
@@ -139,11 +140,19 @@ export function PickPerformanceDateSheet({
   );
 }
 
+// First-frame estimate only; the sheet measures the real body (`fit`):
+// title, hint and Cancel, plus one 43pt row and an 8pt gap per date.
+function estimatedBodyHeight(dateCount: number): number {
+  return 124 + Math.max(1, dateCount) * 51;
+}
+
 const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
     paddingTop: 4,
-    flex: 1,
+    paddingBottom: 8,
+  },
+  content: {
     gap: 10,
   },
   title: {
@@ -153,19 +162,15 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontSize: 12,
     marginBottom: 2,
   },
   list: {
-    flex: 1,
-  },
-  listContent: {
     gap: 8,
     paddingBottom: 8,
   },
   empty: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 13,
     paddingVertical: 24,
     textAlign: 'center',
@@ -176,24 +181,21 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.sm,
   },
   rowDow: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 10.5,
-    letterSpacing: 0.8,
+    fontSize: 12,
     width: 32,
   },
   rowLabel: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 14.5,
+    fontSize: 14,
     flex: 1,
   },
   cancelBtn: {
     paddingVertical: 10,
     paddingHorizontal: 16,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.pill,
     alignSelf: 'center',
     marginTop: 4,

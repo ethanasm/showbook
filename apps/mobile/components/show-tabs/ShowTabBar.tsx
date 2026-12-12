@@ -1,6 +1,6 @@
 /**
- * ShowTabBar (mobile) — the sticky 4-tab toggle bar at the top of the
- * show-detail screen. Renders Overview · Setlist · Media · Notes; each
+ * ShowTabBar (mobile) — the 4-tab pill row on the show-detail screen
+ * (Datebook chips: ink fill when selected, raised surface otherwise). Renders Overview · Setlist · Media · Notes; each
  * label is paired with an optional badge pill (confidence % pre-show,
  * count post-show; photo count; · indicator on Notes).
  *
@@ -48,13 +48,7 @@ export function ShowTabBar({
   const hidden = new Set(hiddenTabs ?? []);
   const visibleTabs = SHOW_TAB_KEYS.filter((key) => !hidden.has(key));
   return (
-    <View
-      testID={testID ?? 'show-tab-bar'}
-      style={[
-        styles.bar,
-        { backgroundColor: colors.bg, borderBottomColor: colors.rule },
-      ]}
-    >
+    <View testID={testID ?? 'show-tab-bar'} style={[styles.bar, { backgroundColor: colors.bg }]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -71,42 +65,28 @@ export function ShowTabBar({
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={TAB_LABELS[key]}
               testID={`show-tab-${key}`}
-              style={[styles.tab, isActive && { borderBottomColor: colors.accentStrong }]}
+              hitSlop={4}
+              style={({ pressed }) => [
+                styles.tab,
+                {
+                  backgroundColor: isActive
+                    ? colors.ink
+                    : pressed
+                      ? colors.surfaceHover
+                      : colors.surfaceRaised,
+                },
+              ]}
             >
-              <Text
-                style={[
-                  styles.label,
-                  {
-                    color: isActive ? colors.ink : colors.muted,
-                    fontWeight: isActive ? '600' : '500',
-                  },
-                ]}
-              >
+              <Text style={[styles.label, { color: isActive ? colors.bg : colors.ink }]}>
                 {TAB_LABELS[key]}
               </Text>
               {badge != null ? (
-                <View
-                  style={[
-                    styles.badge,
-                    {
-                      backgroundColor: isActive ? colors.accent : colors.rule,
-                    },
-                  ]}
+                <Text
                   testID={`show-tab-${key}-badge`}
+                  style={[styles.badgeText, { color: isActive ? colors.bg : colors.muted }, isActive && styles.badgeActive]}
                 >
-                  <Text
-                    style={[
-                      styles.badgeText,
-                      {
-                        color: isActive
-                          ? colors.accentText
-                          : colors.muted,
-                      },
-                    ]}
-                  >
-                    {badge}
-                  </Text>
-                </View>
+                  {badge}
+                </Text>
               ) : null}
             </Pressable>
           );
@@ -118,38 +98,34 @@ export function ShowTabBar({
 
 const styles = StyleSheet.create({
   bar: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
   },
   scrollContent: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
   },
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
   },
   label: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 700',
     fontSize: 14,
-    letterSpacing: -0.1,
-  },
-  badge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: RADII.pill,
-    minWidth: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
+    lineHeight: 18,
   },
   badgeText: {
-    fontFamily: 'Geist Mono 600',
-    fontSize: 10,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 14,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  badgeActive: {
+    opacity: 0.72,
   },
 });

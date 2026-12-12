@@ -70,12 +70,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   copy: {
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 22,
     marginBottom: 16,
   },
   pastTitle: {
-    fontSize: 10,
+    fontSize: 12,
     letterSpacing: 1,
     marginBottom: 6,
   },
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   pastDate: {
-    fontSize: 13,
+    fontSize: 14,
   },
   pastMeta: {
     fontSize: 12,

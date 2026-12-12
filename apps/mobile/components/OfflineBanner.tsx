@@ -5,6 +5,9 @@
  * Renders absolute above content (same z-layer as `BannerHost`) so it
  * doesn't push screens' TopBars below the fold. Intentionally has no
  * dismiss affordance — it's a status indicator, not a notification.
+ *
+ * Datebook: a full-width `surfaceRaised` strip with a hairline `rule`
+ * below it, matching the Banner, ink label at the small body size.
  */
 
 import React from 'react';
@@ -14,6 +17,7 @@ import { WifiOff } from 'lucide-react-native';
 
 import { useTheme } from '@/lib/theme';
 import { useNetwork } from '@/lib/network';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 
 export function OfflineBanner(): React.JSX.Element | null {
   const { online } = useNetwork();
@@ -34,12 +38,12 @@ export function OfflineBanner(): React.JSX.Element | null {
         style={[
           styles.banner,
           {
-            backgroundColor: colors.surface,
-            borderBottomColor: colors.ruleStrong,
+            backgroundColor: colors.surfaceRaised,
+            borderBottomColor: colors.rule,
           },
         ]}
       >
-        <WifiOff size={13} color={colors.muted} strokeWidth={2} />
+        <WifiOff size={14} color={colors.muted} strokeWidth={2} />
         <Text
           style={[
             styles.label,
@@ -65,12 +69,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
+    minHeight: 32,
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   label: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 12,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
 });

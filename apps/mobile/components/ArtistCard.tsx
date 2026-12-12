@@ -1,19 +1,18 @@
 /**
- * ArtistCard — list-row component for performers/artists.
+ * ArtistCard — list row for a performer (Artists list).
  *
- * Square 44pt avatar (or placeholder initial), headliner name, and a
- * single line of secondary info (show count + last-seen date when
- * available). Mirrors the row metrics of `ShowCard` so artist and
- * show lists look consistent stacked together in the search and
- * discover screens.
+ * Datebook: a 44pt round avatar (the artist photo, or initials on the
+ * kind tint), the name, and "3 shows, last Apr 2, 2022, Following". See
+ * `catalog/CatalogRow` for the row frame.
  */
 
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { artistRowSubtitle, initials } from '@/lib/catalog-display';
 import { RemoteImage } from './design-system/RemoteImage';
+import { CatalogRow } from './catalog/CatalogRow';
 
 export interface ArtistCardArtist {
   id: string;
@@ -27,106 +26,61 @@ export interface ArtistCardArtist {
 export interface ArtistCardProps {
   artist: ArtistCardArtist;
   onPress?: () => void;
+  /** Tablet split view: the row is the one shown in the detail pane. */
+  selected?: boolean;
+  testID?: string;
 }
 
-function formatLastSeen(date: string | null | undefined): string | null {
-  if (!date) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!m) return null;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const monthIdx = Number(m[2]) - 1;
-  return `${months[monthIdx]} ${Number(m[3])}, ${m[1]}`;
-}
+const AVATAR = 44;
 
-export function ArtistCard({ artist, onPress }: ArtistCardProps): React.JSX.Element {
+export function ArtistCard({ artist, onPress, selected, testID }: ArtistCardProps): React.JSX.Element {
   const { tokens } = useTheme();
-  const { colors } = tokens;
-
-  const showCount = artist.showCount ?? 0;
-  const lastSeen = formatLastSeen(artist.lastSeen);
-
-  const subtitleParts: string[] = [];
-  if (showCount > 0) {
-    subtitleParts.push(`${showCount} show${showCount === 1 ? '' : 's'}`);
-  }
-  if (lastSeen) subtitleParts.push(lastSeen);
-  if (artist.isFollowed) subtitleParts.push('Following');
-
   return (
-    <Pressable
+    <CatalogRow
+      testID={testID}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.container,
-        { backgroundColor: colors.surface, borderRadius: tokens.radii.lg },
-        pressed && styles.pressed,
-      ]}
-    >
-      <RemoteImage
-        uri={artist.imageUrl}
-        name={artist.name}
-        kind="concert"
-        size="custom"
-        width={44}
-        height={44}
-        style={styles.avatar}
-      />
-
-      <View style={styles.content}>
-        <Text
-          style={[styles.name, { color: colors.ink }]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {artist.name}
-        </Text>
-        {subtitleParts.length > 0 ? (
-          <Text
-            style={[styles.subtitle, { color: colors.muted }]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {subtitleParts.join(' · ')}
-          </Text>
-        ) : null}
-      </View>
-
-      <View style={styles.chevron}>
-        <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-      </View>
-    </Pressable>
+      selected={selected}
+      title={artist.name}
+      subtitle={artistRowSubtitle(artist)}
+      leading={
+        <View style={styles.avatarSlot}>
+          {artist.imageUrl ? (
+            <RemoteImage
+              uri={artist.imageUrl}
+              name={artist.name}
+              kind="concert"
+              size="custom"
+              width={AVATAR}
+              height={AVATAR}
+              style={styles.avatar}
+            />
+          ) : (
+            <View style={[styles.avatar, { backgroundColor: tokens.kindTint('concert') }]}>
+              <Text style={[styles.initials, { color: tokens.kindInk('concert') }]}>
+                {initials(artist.name)}
+              </Text>
+            </View>
+          )}
+        </View>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    gap: 12,
-  },
-  pressed: {
-    opacity: 0.85,
+  avatarSlot: {
+    paddingLeft: 2,
   },
   avatar: {
+    width: AVATAR,
+    height: AVATAR,
     borderRadius: RADII.pill,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  content: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  name: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 16,
-    lineHeight: 21,
-  },
-  subtitle: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  chevron: {
-    paddingLeft: 4,
+  initials: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
 });

@@ -61,7 +61,7 @@ const ROUTES: RouteSpec[] = [
   {
     name: '01b-home-populated',
     path: '/',
-    ready: /Good (morning|afternoon|evening|Up late)/i,
+    ready: /recently attended/i,
     trpcStubs: {
       'shows.list': [
         {
@@ -457,7 +457,7 @@ const ROUTES: RouteSpec[] = [
         setlists: null,
       },
       'setlistIntel.predictedFestivalSetlists': { entries: [] },
-      'shows.songBadges': { byPerformerId: {} },
+      'shows.songBadges': { badges: {}, titleToSongId: {} },
       'setlistIntel.trackPreviewsForShow': { previews: {} },
       'media.listForShow': [],
     },
@@ -515,7 +515,7 @@ const ROUTES: RouteSpec[] = [
         reason: 'wrong_kind',
         confidence: 0,
       },
-      'shows.songBadges': { byPerformerId: {} },
+      'shows.songBadges': { badges: {}, titleToSongId: {} },
       'setlistIntel.trackPreviewsForShow': { previews: {} },
       'media.listForShow': [],
     },

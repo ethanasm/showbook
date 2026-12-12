@@ -58,17 +58,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   primary: {
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     fontWeight: '600',
   },
   meta: {
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
   sep: {
-    fontSize: 11,
+    fontSize: 12,
   },
 });

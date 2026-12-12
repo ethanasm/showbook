@@ -2,9 +2,12 @@
  * LineupEditor — multi-row performer / lineup picker used by the
  * add/edit show form for every kind.
  *
- * Per-row layout:
- *   [drag handle] [artist typeahead]  [tier pill: festival]  [trash]
- *                                     [character name: theatre]
+ * Per-row layout (Datebook: a filled row, one icon button):
+ *   [drag handle] [name or typeahead] [Headliner|Support: festival] [More]
+ *                 [as character: theatre]
+ *
+ * The More button opens the row's sheet: change, move up / down, remove
+ * (`lib/lineup-actions`). Move up / down also reorder where drag can't.
  *
  * The component is kind-aware purely to render the right trailing
  * controls — the underlying `PerformerRow` carries both
@@ -31,18 +34,22 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { GripVertical, Plus, X, Star } from 'lucide-react-native';
+import { GripVertical, Image as ImageIcon, Plus } from 'lucide-react-native';
 import NestableDraggableFlatListImport, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { lineupRowActions, lineupRowLabel, moveLineupRow, type LineupRowAction } from '@/lib/lineup-actions';
+import { showActionBodyHeight } from '@/lib/show-action-sheet';
 import { trpc } from '@/lib/trpc';
 import { useDebouncedValue } from '@showbook/shared/hooks';
 import { InputMaxLength } from '@showbook/shared';
 import { hapticSelection } from '@/lib/haptics';
 import { ArtistTypeahead, type ArtistSuggestion } from './ArtistTypeahead';
 import { FormField } from './FormField';
+import { Sheet } from './Sheet';
+import { MoreButton } from './design-system/MoreButton';
 import type { PerformerRow, ShowFormKind } from '@/lib/showForm';
 
 // react-native-draggable-flatlist's CJS interop sometimes resolves the
@@ -57,6 +64,18 @@ export interface LineupEditorProps {
   rows: PerformerRow[];
   onChange: (next: PerformerRow[]) => void;
   kind: ShowFormKind;
+  /**
+   * A second button beside "Add …", e.g. "From a poster" on a festival.
+   * The form owns what it opens.
+   */
+  secondaryAction?: LineupSecondaryAction;
+  testID?: string;
+}
+
+export interface LineupSecondaryAction {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
   testID?: string;
 }
 
@@ -77,6 +96,7 @@ export function LineupEditor({
   rows,
   onChange,
   kind,
+  secondaryAction,
   testID,
 }: LineupEditorProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -186,16 +206,36 @@ export function LineupEditor({
     [updateRow],
   );
 
-  const toggleTier = React.useCallback(
-    (id: string) => {
-      void hapticSelection();
+  const setTier = React.useCallback(
+    (id: string, tier: 'headliner' | 'support') => {
       const row = rows.find((r) => r.id === id);
-      if (!row) return;
-      updateRow(id, {
-        tier: row.tier === 'headliner' ? 'support' : 'headliner',
-      });
+      if (!row || row.tier === tier) return;
+      void hapticSelection();
+      updateRow(id, { tier });
     },
     [rows, updateRow],
+  );
+
+  // Row whose action sheet is open.
+  const [menuRowId, setMenuRowId] = React.useState<string | null>(null);
+  const menuIndex = menuRowId ? rows.findIndex((r) => r.id === menuRowId) : -1;
+  const menuRow = menuIndex >= 0 ? rows[menuIndex] : undefined;
+  const menuActions = menuRow ? lineupRowActions(menuRow, menuIndex, rows.length, kind) : [];
+
+  const runAction = React.useCallback(
+    (row: PerformerRow, action: LineupRowAction) => {
+      setMenuRowId(null);
+      if (action.id === 'remove') {
+        removeRow(row.id);
+      } else if (action.id === 'change') {
+        setActiveRowId(row.id);
+        setSearchQuery(row.name);
+      } else {
+        void hapticSelection();
+        onChange(moveLineupRow(rows, row.id, action.id === 'up' ? -1 : 1));
+      }
+    },
+    [removeRow, onChange, rows],
   );
 
   const renderRow = React.useCallback(
@@ -207,12 +247,12 @@ export function LineupEditor({
       const drag = params.drag;
       const isActive = !!params.isActive;
       const showSelected = !isEditing && row.name.trim().length > 0;
+      const rowLabel = lineupRowLabel(row, kind);
       return (
         <View
           style={[
             styles.rowWrap,
-            { borderColor: colors.rule, backgroundColor: colors.surface },
-            isActive && { opacity: 0.85, backgroundColor: colors.surfaceRaised },
+            { backgroundColor: isActive ? colors.surfaceHover : colors.surface },
           ]}
           testID={testID ? `${testID}-row-${row.id}` : undefined}
         >
@@ -226,11 +266,11 @@ export function LineupEditor({
                 accessibilityLabel="Drag to reorder"
                 style={({ pressed }) => [styles.dragHandle, pressed && { opacity: 0.6 }]}
               >
-                <GripVertical size={16} color={colors.faint} strokeWidth={2} />
+                <GripVertical size={16} color={colors.muted} strokeWidth={2} />
               </Pressable>
             ) : (
               <View style={styles.dragHandle}>
-                <GripVertical size={16} color={colors.faint} strokeWidth={2} />
+                <GripVertical size={16} color={colors.muted} strokeWidth={2} />
               </View>
             )}
 
@@ -243,25 +283,16 @@ export function LineupEditor({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Change ${row.name}`}
-                  style={({ pressed }) => [
-                    styles.selectedChip,
-                    { borderColor: colors.rule, backgroundColor: colors.surface },
-                    pressed && { opacity: 0.7 },
-                  ]}
+                  style={({ pressed }) => [styles.selected, pressed && { opacity: 0.7 }]}
                 >
                   {row.imageUrl ? (
-                    <Image
-                      source={{ uri: row.imageUrl }}
-                      style={[styles.chipThumb, { borderColor: colors.rule }]}
-                    />
+                    <Image source={{ uri: row.imageUrl }} style={styles.chipThumb} />
                   ) : null}
                   <Text style={[styles.chipName, { color: colors.ink }]} numberOfLines={1}>
                     {row.name}
                   </Text>
                   {row.tmAttractionId ? (
-                    <Text style={[styles.chipMeta, { color: colors.muted }]}>
-                      TM
-                    </Text>
+                    <Text style={[styles.chipMeta, { color: colors.muted }]}>TM</Text>
                   ) : null}
                 </Pressable>
               ) : (
@@ -272,8 +303,9 @@ export function LineupEditor({
                     setSearchQuery(text);
                     updateRow(row.id, {
                       name: text,
-                      // editing a manual name disowns any previously
-                      // matched IDs — they don't apply to a new string
+                      // User is typing freely — drop any previously
+                      // selected external id so we don't persist a
+                      // mismatched name/ID pair.
                       tmAttractionId: undefined,
                       wikidataQid: undefined,
                       musicbrainzId: undefined,
@@ -299,71 +331,51 @@ export function LineupEditor({
             </View>
 
             {kind === 'festival' ? (
-              <Pressable
-                onPress={() => toggleTier(row.id)}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  row.tier === 'headliner' ? 'Mark as support' : 'Mark as headliner'
-                }
-                style={({ pressed }) => [
-                  styles.tierPill,
-                  {
-                    borderColor: row.tier === 'headliner' ? colors.accent : colors.rule,
-                    backgroundColor:
-                      row.tier === 'headliner' ? colors.accent : 'transparent',
-                  },
-                  pressed && { opacity: 0.7 },
-                ]}
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel={`Role for ${rowLabel}`}
+                style={[styles.roleTrack, { backgroundColor: colors.bg }]}
                 testID={testID ? `${testID}-tier-${row.id}` : undefined}
               >
-                {row.tier === 'headliner' ? (
-                  <Star size={11} color={colors.accentText} strokeWidth={2.4} fill={colors.accentText} />
-                ) : null}
-                <Text
-                  style={[
-                    styles.tierPillText,
-                    {
-                      color:
-                        row.tier === 'headliner' ? colors.accentText : colors.muted,
-                    },
-                  ]}
-                >
-                  {row.tier === 'headliner' ? 'HEADLINER' : 'SUPPORT'}
-                </Text>
-              </Pressable>
+                {(['headliner', 'support'] as const).map((tier) => {
+                  const on = (row.tier ?? 'support') === tier;
+                  return (
+                    <Pressable
+                      key={tier}
+                      onPress={() => setTier(row.id, tier)}
+                      accessibilityRole="radio"
+                      aria-checked={on}
+                      accessibilityLabel={tier === 'headliner' ? 'Headliner' : 'Support'}
+                      hitSlop={ROLE_HIT_SLOP}
+                      style={[styles.roleSeg, on && { backgroundColor: colors.ink }]}
+                    >
+                      <Text style={[styles.roleText, { color: on ? colors.bg : colors.muted }]}>
+                        {tier === 'headliner' ? 'Headliner' : 'Support'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             ) : null}
 
-            <Pressable
-              onPress={() => removeRow(row.id)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Remove"
-              style={({ pressed }) => [styles.removeBtn, pressed && { opacity: 0.6 }]}
-              testID={testID ? `${testID}-remove-${row.id}` : undefined}
-            >
-              <X size={14} color={colors.muted} strokeWidth={2} />
-            </Pressable>
+            <MoreButton
+              label={rowLabel}
+              onPress={() => setMenuRowId(row.id)}
+              size="compact"
+              testID={testID ? `${testID}-more-${row.id}` : undefined}
+            />
           </View>
 
           {kind === 'theatre' ? (
             <View style={styles.characterRow}>
-              <Text style={[styles.characterLabel, { color: colors.faint }]}>
-                AS
-              </Text>
+              <Text style={[styles.characterLabel, { color: colors.muted }]}>as</Text>
               <TextInput
                 value={row.characterName ?? ''}
                 onChangeText={(v) => updateRow(row.id, { characterName: v })}
                 placeholder="Character / role (optional)"
                 placeholderTextColor={colors.faint}
                 maxLength={InputMaxLength.characterName}
-                style={[
-                  styles.characterInput,
-                  {
-                    color: colors.ink,
-                    borderColor: colors.rule,
-                    backgroundColor: colors.bg,
-                  },
-                ]}
+                style={[styles.characterInput, { color: colors.ink, backgroundColor: colors.bg }]}
                 testID={testID ? `${testID}-character-${row.id}` : undefined}
               />
             </View>
@@ -376,16 +388,17 @@ export function LineupEditor({
       colors,
       kind,
       loading,
-      removeRow,
       searchQuery,
       selectArtist,
+      setTier,
       suggestions,
       testID,
-      toggleTier,
       updateRow,
     ],
   );
 
+  // Section label adapts to the kind so users understand what the
+  // rows represent ("Support acts" for concerts vs "Cast" for theatre).
   const labelByKind: Record<ShowFormKind, string> = {
     concert: 'Support acts',
     theatre: 'Cast',
@@ -394,6 +407,8 @@ export function LineupEditor({
   };
 
   const isWeb = Platform.OS === 'web';
+  const addLabel =
+    kind === 'theatre' ? 'Add cast member' : kind === 'festival' ? 'Add artist' : 'Add support act';
 
   return (
     <FormField label={labelByKind[kind]}>
@@ -417,55 +432,115 @@ export function LineupEditor({
           />
         )}
 
-        <Pressable
-          onPress={addRow}
-          accessibilityRole="button"
-          accessibilityLabel={
-            kind === 'theatre'
-              ? 'Add cast member'
-              : kind === 'festival'
-                ? 'Add artist to lineup'
-                : 'Add support act'
-          }
-          style={({ pressed }) => [
-            styles.addBtn,
-            { borderColor: colors.rule },
-            pressed && { opacity: 0.6 },
-          ]}
-          testID={testID ? `${testID}-add` : undefined}
-        >
-          <Plus size={14} color={colors.muted} strokeWidth={2} />
-          <Text style={[styles.addBtnText, { color: colors.muted }]}>
-            {kind === 'theatre'
-              ? 'Add cast member'
-              : kind === 'festival'
-                ? 'Add artist'
-                : 'Add support act'}
-          </Text>
-          {loading && activeRowId ? (
-            <ActivityIndicator size="small" color={colors.muted} />
+        <View style={styles.actions}>
+          <Pressable
+            onPress={addRow}
+            accessibilityRole="button"
+            accessibilityLabel={
+              kind === 'theatre'
+                ? 'Add cast member'
+                : kind === 'festival'
+                  ? 'Add artist to lineup'
+                  : 'Add support act'
+            }
+            style={({ pressed }) => [
+              styles.softBtn,
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            ]}
+            testID={testID ? `${testID}-add` : undefined}
+          >
+            <Plus size={18} color={colors.ink} strokeWidth={2} />
+            <Text style={[styles.softBtnText, { color: colors.ink }]} numberOfLines={1}>
+              {addLabel}
+            </Text>
+            {loading && activeRowId ? <ActivityIndicator size="small" color={colors.muted} /> : null}
+          </Pressable>
+          {secondaryAction ? (
+            <Pressable
+              onPress={secondaryAction.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={secondaryAction.accessibilityLabel}
+              style={({ pressed }) => [
+                styles.softBtn,
+                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+              ]}
+              testID={secondaryAction.testID}
+            >
+              <ImageIcon size={18} color={colors.ink} strokeWidth={1.8} />
+              <Text style={[styles.softBtnText, { color: colors.ink }]} numberOfLines={1}>
+                {secondaryAction.label}
+              </Text>
+            </Pressable>
           ) : null}
-        </Pressable>
+        </View>
       </View>
+
+      <Sheet
+        open={menuRow !== undefined}
+        onClose={() => setMenuRowId(null)}
+        fit
+        estimatedContentHeight={SHEET_TITLE_HEIGHT + showActionBodyHeight(menuActions.length)}
+        bodyStyle={styles.sheetBody}
+      >
+        {menuRow ? (
+          <View testID={testID ? `${testID}-row-sheet` : undefined}>
+            <Text style={[styles.sheetTitle, { color: colors.ink }]} numberOfLines={1}>
+              {lineupRowLabel(menuRow, kind)}
+            </Text>
+            {menuActions.map((action) => (
+              <Pressable
+                key={action.id}
+                onPress={() => runAction(menuRow, action)}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                testID={
+                  testID && action.id === 'remove' ? `${testID}-remove-${menuRow.id}` : undefined
+                }
+                style={({ pressed }) => [
+                  styles.sheetRow,
+                  { borderBottomColor: colors.rule },
+                  pressed && { backgroundColor: colors.surfaceRaised },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.sheetRowText,
+                    { color: action.destructive ? colors.danger : colors.ink },
+                  ]}
+                >
+                  {action.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </Sheet>
     </FormField>
   );
 }
+
+// 32pt segments + 6pt slop above and below reach a 44pt target.
+const ROLE_HIT_SLOP = { top: 6, bottom: 6 } as const;
+// Estimate only: the sheet measures the real body (`fit`).
+const SHEET_TITLE_HEIGHT = 36;
 
 const styles = StyleSheet.create({
   listWrap: {
     gap: 8,
   },
+  // Datebook lineup row: filled `surface`, radius sm, no outline.
   rowWrap: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    gap: 6,
+    borderRadius: RADII.sm,
+    paddingVertical: 4,
+    paddingLeft: 8,
+    paddingRight: 4,
+    gap: 4,
   },
   rowMain: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minHeight: 44,
   },
   dragHandle: {
     width: 20,
@@ -477,84 +552,101 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  selectedChip: {
+  selected: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    minHeight: 40,
   },
   chipThumb: {
-    width: 22,
-    height: 22,
-    borderRadius: RADII.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: 28,
+    height: 28,
+    borderRadius: RADII.xs,
   },
   chipName: {
     flex: 1,
-    fontFamily: 'Geist Sans 600',
-    fontSize: 14,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 15,
   },
   chipMeta: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontSize: 12,
   },
-  tierPill: {
+  roleTrack: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.pill,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
+    padding: 3,
+    gap: 2,
   },
-  tierPillText: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 9.5,
-    letterSpacing: 0.9,
-  },
-  removeBtn: {
-    width: 24,
-    height: 24,
+  roleSeg: {
+    minHeight: 32,
+    paddingHorizontal: 10,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  roleText: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 12,
   },
   characterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginLeft: 26, // align under the input column (drag handle + small gap)
+    gap: 8,
+    marginLeft: 26, // under the name column (drag handle + gap)
+    marginRight: 4,
+    marginBottom: 4,
   },
   characterLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10,
-    letterSpacing: 1,
+    fontSize: 12,
   },
   characterInput: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
-    fontSize: 13,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 40,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 14,
+    borderRadius: RADII.xs,
+    paddingHorizontal: 12,
   },
-  addBtn: {
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  softBtn: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderStyle: 'dashed',
-    borderRadius: RADII.md,
-    paddingVertical: 10,
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
   },
-  addBtnText: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+  softBtnText: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
+    flexShrink: 1,
+  },
+  sheetBody: {
+    paddingHorizontal: 12,
+  },
+  sheetTitle: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
+    minHeight: SHEET_TITLE_HEIGHT,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
+  sheetRow: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  sheetRowText: {
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
 });

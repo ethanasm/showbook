@@ -57,7 +57,7 @@ export function FestivalPosterHowToSheet({
   }, [picking, router, showToast, onClose]);
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['58%']}>
+    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={420}>
       <View style={styles.body} testID="festival-poster-how-to-sheet">
         <View style={styles.header}>
           <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
@@ -132,8 +132,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 11,
-    letterSpacing: 1.4,
+    fontSize: 12,
   },
   title: {
     fontFamily: 'Fraunces',
@@ -145,8 +144,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   subtitle: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
     paddingHorizontal: 6,
@@ -169,12 +168,10 @@ const styles = StyleSheet.create({
   ctaLabel: {
     fontFamily: 'Geist Sans 600',
     fontSize: 14,
-    letterSpacing: 0.1,
   },
   hint: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
     textAlign: 'center',
     paddingHorizontal: 8,
   },

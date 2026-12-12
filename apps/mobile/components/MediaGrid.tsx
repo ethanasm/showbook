@@ -7,12 +7,14 @@
  * show has started or is past), an inline "Add photos" CTA replaces the
  * empty state.
  *
- * Layout: three columns with a 6dp gutter, full-bleed within the parent's
- * horizontal padding. Tile size is computed from the available width.
+ * Layout: three tiles across on a phone, four on iPad, with a 6pt gap.
+ * The grid measures its own width (onLayout), so it fits the centred
+ * iPad column and the Shows split-view pane as well as a full-width
+ * phone screen.
  */
 
-import React, { useMemo } from 'react';
-import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Dimensions, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Image as ImageIcon, Plus } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
@@ -22,6 +24,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { summarizeShowCapacity } from '@/lib/media';
+import { MEDIA_GRID_GAP, mediaGridColumns, mediaTileSize } from '@/lib/show-detail-layout';
 
 export interface MediaGridItem {
   id: string;
@@ -45,14 +48,11 @@ export interface MediaGridProps {
   onAddPress?: () => void;
 }
 
-const COLUMNS = 3;
-const GUTTER = 6;
-const SCREEN_PADDING = 20; // matches ShowDetail's horizontal padding
+const GUTTER = MEDIA_GRID_GAP;
+const SCREEN_PADDING = 16; // first-frame guess: the screen's horizontal padding
 
-function computeTileSize(): number {
-  const width = Dimensions.get('window').width;
-  const usable = width - SCREEN_PADDING * 2 - GUTTER * (COLUMNS - 1);
-  return Math.floor(usable / COLUMNS);
+function initialWidth(): number {
+  return Dimensions.get('window').width - SCREEN_PADDING * 2;
 }
 
 export function MediaGrid({
@@ -68,7 +68,13 @@ export function MediaGrid({
   const { colors } = tokens;
   const router = useRouter();
 
-  const tileSize = useMemo(() => computeTileSize(), []);
+  const [width, setWidth] = useState(initialWidth);
+  const columns = mediaGridColumns(width);
+  const tileSize = mediaTileSize(width, columns);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const next = Math.floor(e.nativeEvent.layout.width);
+    if (next > 0) setWidth((prev) => (prev === next ? prev : next));
+  };
 
   // Gate the "Add photos" / "Add more" CTAs against the per-show
   // count caps. Only queried when `canUpload` is true so non-past
@@ -101,7 +107,7 @@ export function MediaGrid({
 
   if (loading && items.length === 0) {
     return (
-      <View style={[styles.placeholderCard, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
+      <View onLayout={onLayout} style={[styles.placeholderCard, { backgroundColor: colors.surface }]}>
         <View style={styles.skeletonRow}>
           {[0, 1, 2].map((i) => (
             <View
@@ -112,7 +118,6 @@ export function MediaGrid({
                   width: tileSize,
                   height: tileSize,
                   backgroundColor: colors.surfaceRaised,
-                  borderColor: colors.rule,
                 },
               ]}
             />
@@ -130,9 +135,7 @@ export function MediaGrid({
     // a CTA that disappears mysteriously.
     const ctaLabel = atCap ? 'Photo limit reached' : 'Add photos';
     return (
-      <View
-        style={[styles.placeholderCard, { backgroundColor: colors.surface, borderColor: colors.rule }]}
-      >
+      <View onLayout={onLayout} style={[styles.placeholderCard, { backgroundColor: colors.surface }]}>
         <EmptyState
           icon={<ImageIcon size={32} color={colors.faint} strokeWidth={1.5} />}
           title={canUpload ? 'No photos yet' : 'Photos open at showtime'}
@@ -160,12 +163,17 @@ export function MediaGrid({
   }
 
   return (
-    <View>
+    <View onLayout={onLayout}>
       <View style={styles.grid}>
-        {items.map((item) => (
+        {items.map((item, index) => (
           <View
             key={item.id}
-            style={{ width: tileSize, height: tileSize, marginRight: GUTTER, marginBottom: GUTTER }}
+            style={{
+              width: tileSize,
+              height: tileSize,
+              marginRight: (index + 1) % columns === 0 ? 0 : GUTTER,
+              marginBottom: GUTTER,
+            }}
           >
             <MediaTile
               uri={item.thumbnailUri}
@@ -201,7 +209,7 @@ export function MediaGrid({
             style={[
               styles.addRow,
               styles.addRowDisabled,
-              { borderColor: colors.rule, backgroundColor: colors.surface },
+              { backgroundColor: colors.surface },
             ]}
           >
             <Text style={[styles.addRowText, { color: colors.faint }]}>
@@ -219,11 +227,10 @@ export function MediaGrid({
             }}
             style={({ pressed }) => [
               styles.addRow,
-              { borderColor: colors.rule, backgroundColor: colors.surface },
-              pressed && { opacity: 0.85 },
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
             ]}
           >
-            <Plus size={16} color={colors.ink} strokeWidth={2} />
+            <Plus size={18} color={colors.ink} strokeWidth={2.2} />
             <Text style={[styles.addRowText, { color: colors.ink }]}>Add more</Text>
           </Pressable>
         )
@@ -234,16 +241,12 @@ export function MediaGrid({
 
 const styles = StyleSheet.create({
   placeholderCard: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.lg,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    // The tiles already carry their own marginRight/marginBottom; we
-    // negate the trailing gutter on the row so the grid edge lines up.
     marginBottom: -GUTTER,
-    marginRight: -GUTTER,
   },
   skeletonRow: {
     flexDirection: 'row',
@@ -251,23 +254,22 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   skeletonTile: {
-    borderRadius: RADII.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    opacity: 0.5,
+    borderRadius: RADII.md,
+    opacity: 0.6,
   },
   addRow: {
-    marginTop: 14,
+    marginTop: 12,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.md,
+    gap: 8,
+    paddingHorizontal: 20,
+    borderRadius: RADII.pill,
   },
   addRowText: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   addRowDisabled: {
     // Distinguishable-but-quiet treatment for the at-cap state. We

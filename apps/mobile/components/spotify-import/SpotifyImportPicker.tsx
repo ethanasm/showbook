@@ -2,6 +2,9 @@
  * SpotifyImportPicker (mobile) — list of resolved Spotify-followed
  * artists with checkboxes + TM-match status. Mirrors the web
  * `apps/web/components/preferences/SpotifyImportPicker.tsx`.
+ *
+ * Datebook (plan Task 4.7): sentence-case labels, a filled filter field,
+ * sub-labels in `muted` (not `faint`, which is for placeholders only).
  */
 
 import React, { useMemo, useState } from 'react';
@@ -16,7 +19,7 @@ import {
 } from 'react-native';
 import { Check, Search, X } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { RemoteImage } from '../design-system';
 import type {
   SpotifyImportArtist,
@@ -52,7 +55,7 @@ export function SpotifyImportPicker({ flow }: SpotifyImportPickerProps): React.J
 
   return (
     <View style={styles.container}>
-      <View style={[styles.filterRow, { borderBottomColor: colors.rule }]}>
+      <View style={[styles.filterRow, { backgroundColor: colors.surfaceRaised }]}>
         <Search size={14} color={colors.muted} strokeWidth={2} />
         <TextInput
           value={query}
@@ -73,7 +76,7 @@ export function SpotifyImportPicker({ flow }: SpotifyImportPickerProps): React.J
       <View
         style={[
           styles.statsBar,
-          { borderBottomColor: colors.rule, backgroundColor: colors.surfaceRaised },
+          { borderBottomColor: colors.rule },
         ]}
       >
         <View style={styles.statsInner}>
@@ -147,8 +150,8 @@ function ImportRow({
   // Three states — already followed (locked, faded), unmatched (locked,
   // amber sub-label), importable (interactive). Match web semantics.
   let sub: string | null = null;
-  if (row.alreadyFollowed) sub = 'already following';
-  else if (!row.tmMatch) sub = 'no tm match';
+  if (row.alreadyFollowed) sub = 'Already following';
+  else if (!row.tmMatch) sub = 'No Ticketmaster match';
   else if (row.genres.length > 0) sub = row.genres.slice(0, 2).join(' · ');
 
   return (
@@ -181,7 +184,7 @@ function ImportRow({
           {row.name}
         </Text>
         {sub ? (
-          <Text style={[styles.sub, { color: colors.faint }]} numberOfLines={1}>
+          <Text style={[styles.sub, { color: colors.muted }]} numberOfLines={1}>
             {sub}
           </Text>
         ) : null}
@@ -199,12 +202,12 @@ function Checkbox({
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const borderColor = disabled ? colors.rule : checked ? colors.accent : colors.ruleStrong;
-  const bg = checked && !disabled ? colors.accent : 'transparent';
+  const borderColor = disabled ? colors.rule : checked ? colors.ink : colors.ruleStrong;
+  const bg = checked && !disabled ? colors.ink : colors.bg;
   return (
     <View style={[styles.checkbox, { borderColor, backgroundColor: bg }]}>
       {checked && !disabled ? (
-        <Check size={12} color={colors.accentText} strokeWidth={3} />
+        <Check size={14} color={colors.bg} strokeWidth={3} />
       ) : null}
     </View>
   );
@@ -223,11 +226,11 @@ function Stat({
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const valueColor = emphasize ? colors.accentStrong : faint ? colors.faint : colors.ink;
+  const valueColor = emphasize ? colors.ink : faint ? colors.muted : colors.ink;
   return (
     <View style={styles.stat}>
       <Text style={[styles.statValue, { color: valueColor }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: colors.faint }]}>{label}</Text>
+      <Text style={[styles.statLabel, { color: colors.muted }]}>{label}</Text>
     </View>
   );
 }
@@ -250,32 +253,35 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   centerLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    marginHorizontal: 12,
+    marginTop: 12,
+    marginBottom: 4,
+    paddingHorizontal: 14,
+    borderRadius: RADII.sm,
   },
   filterInput: {
     flex: 1,
-    fontFamily: 'Geist Sans',
-    fontSize: 14,
-    paddingVertical: 0,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.body.fontSize,
+    paddingVertical: 10,
   },
   statsBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
+    gap: 8,
   },
   statsInner: {
     flexDirection: 'row',
@@ -284,10 +290,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   selectAll: {
-    fontFamily: 'Geist Mono 500',
-    fontSize: 10,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    paddingVertical: 8,
   },
   bulkActions: {
     flexDirection: 'row',
@@ -300,21 +305,19 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   statValue: {
-    fontFamily: 'Geist Mono 600',
-    fontSize: 12,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   statLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   list: {
     flex: 1,
   },
   empty: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     textAlign: 'center',
     paddingHorizontal: 16,
     paddingVertical: 28,
@@ -323,35 +326,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    minHeight: 56,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: RADII.xs,
+    width: 24,
+    height: 24,
+    borderRadius: RADII.xs - 4,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   thumb: {
-    borderRadius: RADII.sm,
+    borderRadius: RADII.pill,
   },
   body: {
     flex: 1,
     minWidth: 0,
   },
   name: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
-    letterSpacing: -0.1,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
   sub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
   },
 });

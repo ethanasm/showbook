@@ -1,19 +1,20 @@
 /**
- * VenueCard — list-row component for venues.
+ * VenueCard — list row for a venue (Venues list).
  *
- * Wide 56×44 photo (or placeholder), venue name, "city · state" line,
- * and a chevron. Stays in step with `ArtistCard` row metrics so mixed
- * lists in Discover and Search render evenly.
+ * Datebook: a 56pt picture (the venue photo, or a flat kind tint), the
+ * name, and "San Francisco, CA, 6 shows, Following" with Following in the
+ * positive colour. See `catalog/CatalogRow` for the row frame.
  */
 
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
 import { venueImageSource } from '@/lib/images';
+import { venueRowSubtitle } from '@/lib/catalog-display';
 import { RemoteImage } from './design-system/RemoteImage';
+import { CatalogRow } from './catalog/CatalogRow';
 import { formatVenueLocation } from '@showbook/shared';
 
 export interface VenueCardVenue {
@@ -30,98 +31,55 @@ export interface VenueCardVenue {
 export interface VenueCardProps {
   venue: VenueCardVenue;
   onPress?: () => void;
+  /** Tablet split view: the row is the one shown in the detail pane. */
+  selected?: boolean;
+  testID?: string;
 }
 
-export function VenueCard({ venue, onPress }: VenueCardProps): React.JSX.Element {
+const PICTURE = 56;
+
+export function VenueCard({ venue, onPress, selected, testID }: VenueCardProps): React.JSX.Element {
   const { tokens } = useTheme();
-  const { colors } = tokens;
   const { token } = useAuth();
   const source = venueImageSource(venue, token);
-
-  const location = formatVenueLocation(venue);
-  const subtitleParts: string[] = [];
-  if (location) subtitleParts.push(location);
-  if (venue.showCount && venue.showCount > 0) {
-    subtitleParts.push(`${venue.showCount} show${venue.showCount === 1 ? '' : 's'}`);
-  }
-  if (venue.isFollowed) subtitleParts.push('Following');
+  const subtitle = venueRowSubtitle({
+    location: formatVenueLocation(venue),
+    showCount: venue.showCount,
+    isFollowed: venue.isFollowed,
+  });
 
   return (
-    <Pressable
+    <CatalogRow
+      testID={testID}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.container,
-        { backgroundColor: colors.surface, borderRadius: tokens.radii.lg },
-        pressed && styles.pressed,
-      ]}
-    >
-      <RemoteImage
-        uri={source?.uri}
-        headers={source?.headers}
-        name={venue.name}
-        kind="concert"
-        size="custom"
-        width={56}
-        height={44}
-        style={styles.photo}
-      />
-
-      <View style={styles.content}>
-        <Text
-          style={[styles.name, { color: colors.ink }]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {venue.name}
-        </Text>
-        {subtitleParts.length > 0 ? (
-          <Text
-            style={[styles.subtitle, { color: colors.muted }]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {subtitleParts.join(' · ')}
-          </Text>
-        ) : null}
-      </View>
-
-      <View style={styles.chevron}>
-        <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-      </View>
-    </Pressable>
+      selected={selected}
+      title={venue.name}
+      subtitle={subtitle}
+      leading={
+        source?.uri ? (
+          <RemoteImage
+            uri={source.uri}
+            headers={source.headers}
+            name={venue.name}
+            kind="concert"
+            size="custom"
+            width={PICTURE}
+            height={PICTURE}
+            style={styles.picture}
+          />
+        ) : (
+          <View style={[styles.picture, { backgroundColor: tokens.kindTint('concert') }]} />
+        )
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    gap: 12,
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  photo: {
-    borderRadius: RADII.md,
-  },
-  content: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  name: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 16,
-    lineHeight: 21,
-  },
-  subtitle: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 12.5,
-    lineHeight: 17,
-  },
-  chevron: {
-    paddingLeft: 4,
+  picture: {
+    width: PICTURE,
+    height: PICTURE,
+    borderRadius: RADII.sm,
+    overflow: 'hidden',
   },
 });

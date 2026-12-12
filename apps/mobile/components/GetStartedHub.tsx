@@ -29,11 +29,9 @@ import {
   Mail,
   Music,
   Plus,
-  X,
 } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
-import { Eyebrow, GlowBackdrop, GradientEmphasis } from './design-system';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
 const STORAGE_KEY = 'showbook.get-started.dismissed';
 
@@ -106,7 +104,7 @@ export function GetStartedHub({
       id: 'add',
       title: 'Add a show',
       subtitle: 'Log one you remember or just bought tickets to.',
-      icon: <Plus size={18} color={colors.accentStrong} />,
+      icon: <Plus size={18} color={colors.accent} />,
       primary: true,
       href: '/add',
     },
@@ -137,17 +135,16 @@ export function GetStartedHub({
     const checklist = steps ?? [];
     const doneCount = checklist.filter((s) => s.done).length;
     return (
-      <View
-        testID="get-started-card"
-        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.rule }]}
-      >
+      <View testID="get-started-card" style={[styles.card, { backgroundColor: colors.surface }]}>
         <View style={styles.cardHeader}>
           <View style={styles.cardHeaderLeft}>
-            <Text style={[styles.cardEyebrow, { color: colors.faint }]}>GET STARTED</Text>
+            <Text accessibilityRole="header" style={[styles.cardTitle, { color: colors.ink }]}>
+              Get started
+            </Text>
             {checklist.length > 0 ? (
               <Text
                 testID="get-started-progress"
-                style={[styles.cardProgress, { color: colors.accentStrong }]}
+                style={[styles.cardProgress, { color: colors.muted }]}
               >
                 {doneCount} of {checklist.length}
               </Text>
@@ -156,27 +153,26 @@ export function GetStartedHub({
           {onDismiss ? (
             <Pressable
               onPress={onDismiss}
-              hitSlop={12}
+              hitSlop={{ top: 4, bottom: 4 }}
               accessibilityRole="button"
               accessibilityLabel="Dismiss get started"
+              style={({ pressed }) => [
+                styles.dismiss,
+                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+              ]}
             >
-              <X size={16} color={colors.faint} />
+              <Text style={[styles.dismissText, { color: colors.ink }]}>Dismiss</Text>
             </Pressable>
           ) : null}
         </View>
         <View style={styles.cardSteps}>
           {checklist.map((s) =>
             s.done ? (
-              <View
-                key={s.id}
-                testID={`get-started-step-${s.id}`}
-                style={styles.cardStep}
-              >
-                <Check size={14} color={colors.accentStrong} strokeWidth={2.4} />
-                <Text
-                  numberOfLines={1}
-                  style={[styles.cardStepLabel, { color: colors.muted }]}
-                >
+              <View key={s.id} testID={`get-started-step-${s.id}`} style={styles.cardStep}>
+                <View style={[styles.stepMark, { backgroundColor: colors.positive }]}>
+                  <Check size={12} color={colors.bg} strokeWidth={3} />
+                </View>
+                <Text numberOfLines={1} style={[styles.cardStepLabel, { color: colors.muted }]}>
                   {s.label}
                 </Text>
               </View>
@@ -187,16 +183,13 @@ export function GetStartedHub({
                 onPress={() => router.push(s.href)}
                 accessibilityRole="button"
                 accessibilityLabel={s.label}
-                style={({ pressed }) => [styles.cardStep, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [styles.cardStep, pressed && styles.pressed]}
               >
-                <Circle size={12} color={colors.faint} strokeWidth={2} />
-                <Text
-                  numberOfLines={1}
-                  style={[styles.cardStepLabel, { color: colors.ink }]}
-                >
+                <Circle size={20} color={colors.faint} strokeWidth={2} />
+                <Text numberOfLines={1} style={[styles.cardStepLabel, styles.todo, { color: colors.ink }]}>
                   {s.label}
                 </Text>
-                <ChevronRight size={14} color={colors.accentStrong} strokeWidth={2} />
+                <ChevronRight size={16} color={colors.muted} strokeWidth={2} />
               </Pressable>
             ),
           )}
@@ -207,46 +200,58 @@ export function GetStartedHub({
 
   return (
     <View testID="get-started-hub" style={styles.expandedContainer}>
-      <GlowBackdrop />
-      <View style={styles.expandedHeader}>
-        <Eyebrow>GET STARTED</Eyebrow>
-        <Text style={[styles.expandedTitle, { color: colors.ink }]}>
-          Build your{' '}
-          <GradientEmphasis style={[styles.expandedTitle, { color: colors.accentStrong }]}>
-            showbook
-          </GradientEmphasis>
-        </Text>
-        <Text style={[styles.expandedSubtitle, { color: colors.muted }]}>
-          Pick a door. You can always come back to add more later.
-        </Text>
-      </View>
-      <View style={styles.doorsGrid}>
-        {doors.map((d) => (
-          <Pressable
-            key={d.id}
-            testID={`get-started-door-${d.id}`}
-            onPress={() => router.push(d.href)}
-            style={({ pressed }) => [
-              styles.door,
-              {
-                backgroundColor: d.primary ? colors.surface : 'transparent',
-                borderColor: d.primary ? colors.accentStrong : colors.rule,
-                opacity: pressed ? 0.6 : 1,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={d.title}
-          >
-            <View style={styles.doorHeader}>
-              {d.icon}
-              <Text style={[styles.doorTitle, { color: colors.ink }]} numberOfLines={1}>
-                {d.title}
-              </Text>
-              <ArrowRight size={14} color={colors.faint} />
-            </View>
-            <Text style={[styles.doorSubtitle, { color: colors.muted }]}>{d.subtitle}</Text>
-          </Pressable>
-        ))}
+      <View style={styles.expandedInner}>
+        <View style={styles.expandedHeader}>
+          <Text style={[styles.eyebrow, { color: colors.muted }]}>Get started</Text>
+          <Text accessibilityRole="header" style={[styles.expandedTitle, { color: colors.ink }]}>
+            Build your showbook
+          </Text>
+          <Text style={[styles.expandedSubtitle, { color: colors.muted }]}>
+            Pick a door. You can always come back to add more later.
+          </Text>
+        </View>
+        <View style={styles.doorsGrid}>
+          {doors.map((d) => (
+            <Pressable
+              key={d.id}
+              testID={`get-started-door-${d.id}`}
+              onPress={() => router.push(d.href)}
+              style={({ pressed }) => [
+                styles.door,
+                { backgroundColor: d.primary ? colors.accent : colors.surface },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={d.title}
+            >
+              <View
+                style={[
+                  styles.doorIcon,
+                  { backgroundColor: d.primary ? colors.accentText : colors.surfaceRaised },
+                ]}
+              >
+                {d.icon}
+              </View>
+              <View style={styles.doorText}>
+                <Text
+                  style={[styles.doorTitle, { color: d.primary ? colors.accentText : colors.ink }]}
+                  numberOfLines={1}
+                >
+                  {d.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.doorSubtitle,
+                    { color: d.primary ? colors.accentText : colors.muted },
+                  ]}
+                >
+                  {d.subtitle}
+                </Text>
+              </View>
+              <ArrowRight size={16} color={d.primary ? colors.accentText : colors.muted} />
+            </Pressable>
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -255,91 +260,137 @@ export function GetStartedHub({
 const styles = StyleSheet.create({
   expandedContainer: {
     flex: 1,
-    padding: 24,
-    gap: 24,
+    paddingVertical: 24,
     justifyContent: 'center',
-    overflow: 'hidden',
+  },
+  expandedInner: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    gap: 24,
   },
   expandedHeader: {
-    alignItems: 'center',
     gap: 6,
+  },
+  eyebrow: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    lineHeight: 19,
   },
   expandedTitle: {
-    fontSize: 28,
-    fontFamily: 'Fraunces',
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    fontFamily: TYPE_RAMP.screenTitle.fontFamily,
+    fontSize: TYPE_RAMP.screenTitle.fontSize,
+    lineHeight: TYPE_RAMP.screenTitle.lineHeight,
+    letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
   },
   expandedSubtitle: {
-    fontSize: 13,
-    fontFamily: 'Geist Sans',
-    textAlign: 'center',
-    lineHeight: 18,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 20,
   },
   doorsGrid: {
-    gap: 10,
+    gap: 8,
   },
   door: {
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: 14,
-    gap: 6,
-  },
-  doorHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 14,
+    minHeight: 72,
+    borderRadius: RADII.md,
+    paddingVertical: 14,
+    paddingLeft: 14,
+    paddingRight: 16,
+  },
+  doorIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  doorText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   doorTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: 'Geist Sans 600',
-    letterSpacing: 0.4,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+    lineHeight: 21,
   },
   doorSubtitle: {
-    fontSize: 12,
-    fontFamily: 'Geist Sans',
-    lineHeight: 16,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  pressed: {
+    opacity: 0.75,
   },
   card: {
-    borderWidth: 1,
-    borderRadius: RADII.md,
-    padding: 12,
-    gap: 8,
+    borderRadius: RADII.lg,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    gap: 4,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  cardEyebrow: {
-    fontSize: 10,
-    letterSpacing: 1.4,
-    fontFamily: 'Geist Sans',
+    gap: 12,
   },
   cardHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 8,
+    flexShrink: 1,
+  },
+  cardTitle: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+    lineHeight: 21,
   },
   cardProgress: {
-    fontSize: 10,
-    fontFamily: 'Geist Mono',
-    letterSpacing: 0.6,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 14,
+    lineHeight: 19,
+    fontVariant: ['tabular-nums'],
+  },
+  dismiss: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dismissText: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
+    lineHeight: 18,
   },
   cardSteps: {
-    gap: 2,
+    gap: 0,
   },
   cardStep: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
+    gap: 12,
+    minHeight: 44,
+  },
+  stepMark: {
+    width: 20,
+    height: 20,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardStepLabel: {
     flex: 1,
-    fontSize: 13,
-    fontFamily: 'Geist Sans',
-    letterSpacing: 0.1,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  todo: {
+    fontFamily: 'Geist Sans 600',
   },
 });

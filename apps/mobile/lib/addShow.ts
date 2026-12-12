@@ -323,3 +323,104 @@ export function chatThreadMaxHeight(windowHeight: number, keyboardHeight: number
 
 const CHAT_THREAD_RESERVE = 300;
 const CHAT_THREAD_MIN = 120;
+
+// ---------------------------------------------------------------------------
+// Datebook layout: preview ticket and chat dock width
+// ---------------------------------------------------------------------------
+
+const KIND_LABEL: Record<ShowFormKind, string> = {
+  concert: 'Concert',
+  theatre: 'Theatre',
+  comedy: 'Comedy',
+  festival: 'Festival',
+};
+
+export interface AddPreview {
+  /** Headliner / production / festival name, or a kind placeholder. */
+  title: string;
+  /** False while the title is still the placeholder. */
+  hasTitle: boolean;
+  /** "Sun, Feb 7, 2027" (festival: "Fri, Aug 7 – Sun, Aug 9, 2027"), or "Date to come". */
+  dateLine: string;
+  /** "The Castro Theatre, San Francisco", or "" when no venue yet. */
+  venueLine: string;
+  /** "Concert, ticketed, 2 tickets" (the count only when more than one). */
+  detailLine: string;
+  /** "Upcoming" / "Logbook", or null until the date parses. */
+  destination: string | null;
+}
+
+function shortDate(ymd: string, withYear: boolean): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y!, (m ?? 1) - 1, d ?? 1).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(withYear ? { year: 'numeric' } : {}),
+  });
+}
+
+/**
+ * Text for the tablet side column's live preview ticket. Mirrors what
+ * the save will produce: the state word follows the same rule as
+ * `hasTicketsForCreate` plus the server's seat / price fallback.
+ */
+export function addPreview(
+  values: ShowFormValues,
+  hasTickets: boolean,
+  now: Date = new Date(),
+): AddPreview {
+  const title = values.title.trim();
+  const ymd = normalizeDateInput(values.date, { now });
+  const timing = isYmd(ymd) ? classifyShowDate(ymd, now) : null;
+
+  let dateLine = 'Date to come';
+  if (isYmd(ymd)) {
+    const end = values.kind === 'festival' ? normalizeDateInput(values.endDate, { now }) : '';
+    dateLine =
+      isYmd(end) && end > ymd
+        ? `${shortDate(ymd, false)} – ${shortDate(end, true)}`
+        : shortDate(ymd, true);
+  }
+
+  const venueName = values.venue?.name ?? values.venueQuery.trim();
+  const city = values.venue?.city?.trim();
+  const venueLine = venueName ? [venueName, city].filter(Boolean).join(', ') : '';
+
+  const detail: string[] = [KIND_LABEL[values.kind]];
+  if (timing === 'past') {
+    detail.push('attended');
+  } else if (timing === 'upcoming') {
+    const ticketed =
+      hasTickets || values.seat.trim().length > 0 || values.pricePaid.trim().length > 0;
+    detail.push(ticketed ? 'ticketed' : 'watching');
+  }
+  // One ticket is the default, so only a group buy is worth a word.
+  const count = Number.parseInt(values.ticketCount, 10);
+  if (Number.isFinite(count) && count > 1) detail.push(`${count} tickets`);
+
+  return {
+    title: title || `New ${KIND_LABEL[values.kind].toLowerCase()}`,
+    hasTitle: title.length > 0,
+    dateLine,
+    venueLine,
+    detailLine: detail.join(', '),
+    destination: timing ? destinationName(timing) : null,
+  };
+}
+
+/** The docked chat on `medium` matches the 640pt form column, less a margin on narrow windows. */
+export const CHAT_DOCK_MEDIUM_MAX_WIDTH = 640;
+
+/**
+ * Width of the floating chat dock: full width on phone (it sits flush
+ * on the tab bar), the form column's width on medium. Tablet has no
+ * dock (chat lives in the side column), so this returns undefined.
+ */
+export function chatDockWidth(
+  layout: 'phone' | 'medium' | 'tablet',
+  width: number,
+): number | undefined {
+  if (layout !== 'medium' || !Number.isFinite(width) || width <= 0) return undefined;
+  return Math.min(CHAT_DOCK_MEDIUM_MAX_WIDTH, Math.max(0, width - 32));
+}

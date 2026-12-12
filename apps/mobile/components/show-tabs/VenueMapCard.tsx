@@ -77,7 +77,7 @@ export function VenueMapCard({
         testID="venue-map-card"
         style={({ pressed }) => [
           styles.card,
-          { borderColor: colors.rule },
+          { backgroundColor: colors.surface },
           pressed && { opacity: 0.85 },
         ]}
       >
@@ -112,7 +112,7 @@ export function VenueMapCard({
         <View
           style={[
             styles.footer,
-            { backgroundColor: colors.surface, borderTopColor: colors.rule },
+            { backgroundColor: colors.surface },
           ]}
         >
           <MapPin size={14} color={colors.accentStrong} strokeWidth={2} />
@@ -126,7 +126,7 @@ export function VenueMapCard({
             ) : null}
           </Text>
           <Text style={[styles.footerCta, { color: colors.muted }]}>
-            OPEN MAP
+            Open map
           </Text>
         </View>
       </Pressable>
@@ -137,7 +137,6 @@ export function VenueMapCard({
 const styles = StyleSheet.create({
   card: {
     borderRadius: RADII.lg,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   map: {
@@ -148,18 +147,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
   },
   footerName: {
     flex: 1,
     minWidth: 0,
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
   },
   footerCta: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10,
-    letterSpacing: 1.2,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 12,
   },
 });

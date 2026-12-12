@@ -41,7 +41,6 @@ export function ImportSourceBanner({
         styles.frame,
         {
           backgroundColor: colors.accentFaded,
-          borderColor: colors.accentStrong,
         },
       ]}
     >
@@ -62,8 +61,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.md,
     alignItems: 'flex-start',
   },
   icon: {
@@ -71,10 +69,10 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 13.5,
+    fontSize: 14,
   },
   body: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 12,
     marginTop: 2,
     lineHeight: 16,

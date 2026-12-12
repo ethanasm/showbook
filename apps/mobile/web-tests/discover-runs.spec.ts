@@ -5,8 +5,8 @@ import { join } from 'node:path';
 // Mobile Discover used to flatten multi-night runs (Phantom of the Opera
 // at the Orpheum, May 28 – Jun 24) into a single `showDate` row, losing
 // the other dates entirely. This spec proves:
-//   - The row renders the run date range + "N dates" sub-label instead
-//     of a single calendar tile.
+//   - The row renders "N dates to <last night>" instead
+//     of a single night.
 //   - Tapping "Got ticket" opens the pick-a-date sheet with the full
 //     `performanceDates` list (not just the first night).
 //
@@ -136,15 +136,13 @@ test.describe('mobile web — discover multi-night runs', () => {
     await page.waitForLoadState('networkidle');
 
     // The Venues tab is the default and the Phantom run lives in
-    // followedFeed. The row should show a date *range* with an "N dates"
-    // sub-label, not a single calendar tile.
+    // followedFeed. The row should name the run's date count and last
+    // night, not just a single night.
     const runRow = page.locator('[data-testid="discover-row-run-a-phantom"]').first();
     await expect(runRow).toBeVisible({ timeout: 5_000 });
-    // The date block should show a range (en-dash) and an "N dates"
-    // sub-label rather than a single calendar tile.
-    await expect(runRow.getByText('–')).toBeVisible();
+    // The status line names the run: "N dates to <last night>".
     await expect(
-      runRow.getByText(new RegExp(`${PERFORMANCE_DATES.length} dates`, 'i')),
+      runRow.getByText(new RegExp(`${PERFORMANCE_DATES.length} dates to`, 'i')),
     ).toBeVisible();
 
     await page.waitForTimeout(300);
@@ -157,7 +155,9 @@ test.describe('mobile web — discover multi-night runs', () => {
     // Tap the row to open the action sheet, then "Mark as ticketed" — the
     // pick-date sheet should open with every performance date as its own
     // button.
-    await page.locator('[data-testid="discover-row-a-phantom"]').first().click();
+    // More opens the row's sheet (a click on the row's centre would land on
+    // the venue link and navigate away).
+    await page.getByLabel('More actions for The Phantom of the Opera').first().click();
     await page.waitForTimeout(300);
     await page.locator('[data-testid="announcement-action-ticketed"]').first().click();
     await page.waitForTimeout(400);

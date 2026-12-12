@@ -55,7 +55,7 @@ export function WalletShareHowToSheet({
   const { colors } = tokens;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['62%']}>
+    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={470}>
       <View style={styles.body} testID="wallet-share-how-to-sheet">
         <View style={styles.header}>
           <View
@@ -78,7 +78,7 @@ export function WalletShareHowToSheet({
               <View
                 style={[
                   styles.stepBadge,
-                  { borderColor: colors.rule, backgroundColor: colors.surface },
+                  { backgroundColor: colors.surfaceRaised },
                 ]}
               >
                 <Text style={[styles.stepBadgeText, { color: colors.muted }]}>
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
@@ -160,14 +160,13 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
   stepBadgeText: {
     fontFamily: 'Geist Mono 600',
-    fontSize: 11,
+    fontSize: 12,
   },
   stepBody: {
     flex: 1,
@@ -179,7 +178,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   stepText: {
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 13,
     lineHeight: 18,
   },
@@ -192,6 +191,5 @@ const styles = StyleSheet.create({
   ctaLabel: {
     fontFamily: 'Geist Sans 600',
     fontSize: 14,
-    letterSpacing: 0.1,
   },
 });

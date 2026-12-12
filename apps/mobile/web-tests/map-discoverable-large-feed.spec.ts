@@ -205,7 +205,7 @@ test('Map tab survives switching to Discoverable with a 2.5k-row feed', async ({
   // 800 unique venue ids in the fixture). Wait on it to confirm the
   // layer change propagated through the cluster/visibleClusters
   // pipeline without throwing.
-  await expect(page.getByText(/^800 VENUES$/)).toBeVisible({
+  await expect(page.getByText(/^800 venues$/)).toBeVisible({
     timeout: 5_000,
   });
 

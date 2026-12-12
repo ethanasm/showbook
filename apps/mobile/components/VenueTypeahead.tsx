@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import { MapPin, Search } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useDebouncedValue } from '@showbook/shared/hooks';
 
 export interface VenueSuggestion {
@@ -66,6 +66,10 @@ export interface VenueTypeaheadProps {
   loading?: boolean;
   placeholder?: string;
   debounceMs?: number;
+  /** Rendered at the end of the field, e.g. a clear button once a venue is picked. */
+  trailing?: React.ReactNode;
+  /** Accent outline, for a field the Add chat just filled. */
+  highlighted?: boolean;
   testID?: string;
 }
 
@@ -80,6 +84,8 @@ export function VenueTypeahead({
   loading = false,
   placeholder = 'Search venues',
   debounceMs = DEFAULT_DEBOUNCE,
+  trailing,
+  highlighted = false,
   testID,
 }: VenueTypeaheadProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -153,8 +159,16 @@ export function VenueTypeahead({
 
   return (
     <View testID={testID} style={styles.wrap}>
-      <View style={[styles.inputWrap, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
-        <Search size={16} color={colors.muted} strokeWidth={2} />
+      <View
+        style={[
+          styles.inputWrap,
+          {
+            borderColor: highlighted ? colors.accentStrong : 'transparent',
+            backgroundColor: colors.surfaceRaised,
+          },
+        ]}
+      >
+        <MapPin size={18} color={colors.muted} strokeWidth={1.8} />
         <TextInput
           value={value}
           onChangeText={handleChangeText}
@@ -170,11 +184,12 @@ export function VenueTypeahead({
         {loading && showResults ? (
           <ActivityIndicator size="small" color={colors.muted} />
         ) : null}
+        {trailing}
       </View>
 
       {showResults && suggestions.length > 0 ? (
-        <View style={[styles.list, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
-          {suggestions.map((venue, i) => (
+        <View style={[styles.list, FLOAT_SHADOW, { borderColor: colors.rule, backgroundColor: colors.float }]}>
+          {suggestions.map((venue) => (
             <Pressable
               key={venue.id}
               onPress={() => handleSelect(venue)}
@@ -183,11 +198,10 @@ export function VenueTypeahead({
               testID={testID ? `${testID}-row-${venue.id}` : undefined}
               style={({ pressed }) => [
                 styles.row,
-                i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.rule },
-                pressed && { opacity: 0.7 },
+                pressed && { backgroundColor: colors.surfaceRaised },
               ]}
             >
-              <MapPin size={14} color={colors.muted} strokeWidth={1.8} />
+              <Search size={16} color={colors.muted} strokeWidth={1.8} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[styles.rowName, { color: colors.ink }]} numberOfLines={1}>
                   {venue.name}
@@ -211,32 +225,38 @@ const styles = StyleSheet.create({
   wrap: {
     gap: 6,
   },
+  // Datebook `.in`: a filled field, no outline at rest (FormField's look).
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: RADII.sm,
+    minHeight: 48,
+    paddingLeft: 16,
+    paddingRight: 6,
   },
   input: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
+    minHeight: 46,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.body.fontSize,
     padding: 0,
   },
+  // Suggestions float over the form: the one Datebook shadow plus a rule ring.
   list: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    overflow: 'hidden',
+    borderWidth: 1,
+    borderRadius: RADII.sm,
+    padding: 6,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: RADII.xs,
   },
   rowName: {
     fontFamily: 'Geist Sans 600',
