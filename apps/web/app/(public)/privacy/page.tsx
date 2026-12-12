@@ -6,20 +6,23 @@ export const metadata: Metadata = {
     "What Showbook collects, why, and how to access or delete your data.",
 };
 
-// DRAFT: review with counsel before public launch. Copy below is a
-// reasonable consumer-app default in plain English; it covers the
-// disclosures legally required for the third-party processors the app
-// already integrates with (Google OAuth, Spotify, Ticketmaster,
-// setlist.fm, Groq AI, Resend, Cloudflare, Axiom). Specifics that vary
-// by deployment — operator contact, jurisdiction — are env-driven so
-// the operator fills them in once at deploy time without editing TSX.
+// Copy below is a reasonable consumer-app default in plain English; it
+// covers the disclosures legally required for the third-party
+// processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Spotify,
+// Ticketmaster, setlist.fm, Groq, Langfuse, Resend, Cloudflare,
+// OpenStreetMap Nominatim, Axiom) and the MCP connector for AI
+// assistants. Keep it in step with those integrations: a new
+// processor or a new kind of data sent to one is a policy change.
+// Specifics that vary by deployment (operator contact, jurisdiction)
+// are env-driven so the operator fills them in once at deploy time
+// without editing TSX.
 const CONTACT_EMAIL =
   process.env.LEGAL_CONTACT_EMAIL ?? "privacy@showbook.app";
 
 export default function PrivacyPage() {
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-05-18</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-11</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
@@ -37,25 +40,36 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Show data you create</strong> — the concerts, plays,
-          comedy sets, and festivals you add (manually, via Gmail
-          import, or via Spotify import), plus any notes, photos, and
-          setlists you attach.
+          comedy sets, and festivals you add (by typing, from a Gmail
+          import, Spotify import, an Apple Wallet pass, a PDF ticket,
+          or a photo of a playbill or festival poster), plus any notes,
+          photos, videos, and setlists you attach.
         </li>
         <li>
           <strong>Follows and preferences</strong> — venues and artists
-          you follow, your region(s) for nearby-show discovery, theme
-          settings, notification toggles.
+          you follow, your region(s) for nearby-show discovery, your own
+          names for venues, theme settings, notification toggles.
+        </li>
+        <li>
+          <strong>Location (mobile, optional)</strong> — if you allow
+          location access during setup, the app reads your approximate
+          position once, uses your phone&apos;s built-in lookup to turn
+          it into a city name, and saves that as a region. We
+          don&apos;t track your location after that.
         </li>
         <li>
           <strong>Integration tokens</strong> — when you connect
           Spotify, we store the OAuth tokens encrypted at rest
           (AES-256-GCM). When you sign in via Gmail import, we use the
-          one-time access token and don&apos;t persist it.
+          one-time access token and don&apos;t persist it. When you
+          connect an AI assistant (see below), we store only hashes of
+          the tokens we issue it, plus the name it registered with.
         </li>
         <li>
-          <strong>Operational logs</strong> — error and event logs (no
-          email bodies, no auth tokens), kept for 30 days for
-          troubleshooting.
+          <strong>Operational logs</strong> — error and event logs,
+          including mobile app crash reports (error message, stack
+          trace, app version, platform). No email bodies, no auth
+          tokens. Kept for 30 days for troubleshooting.
         </li>
       </ul>
 
@@ -67,29 +81,59 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>Google (sign-in + Gmail import + Maps)</strong> —
-          OAuth handshake for sign-in, scoped Gmail read access only
-          when you trigger an import, and map tiles when you visit the
-          Map tab.
+          <strong>Google (sign-in, Gmail import, Places)</strong>{" "}
+          — OAuth handshake for sign-in; scoped Gmail read access only
+          when you trigger an import; Google Places for venue and city
+          search (receives what you type in those search boxes) and
+          venue photos.
         </li>
         <li>
-          <strong>Groq (AI extraction)</strong> — when you run the
-          Gmail importer, the matched email subject + body (first 8 KB)
-          is sent to Groq&apos;s API to extract ticket details. The raw
-          email content is not stored; only the structured result is.
-          You consent to this each time you connect a new Gmail
-          account.
+          <strong>Groq (AI)</strong> — Showbook uses Groq&apos;s API to
+          read and write text in these places:
+          <ul>
+            <li>
+              Gmail import: the matched email subject, sender, date,
+              and body (first 8 KB), or the text of an attached PDF
+              ticket, to extract ticket details. You consent to this
+              each time you connect a new Gmail account.
+            </li>
+            <li>
+              Adding a show by typing or chat: your message, plus a
+              short list of your recent shows so follow-ups like
+              &quot;the same venue&quot; make sense.
+            </li>
+            <li>
+              Photos and PDFs of playbills and festival posters: the
+              image or text, to pull out the cast or lineup.
+            </li>
+            <li>
+              Short generated messages: your name and the shows in
+              your daily digest, to write its opening lines, and the
+              details of a show you just saved, to write the
+              confirmation.
+            </li>
+          </ul>
+          Only the structured result is saved to your Showbook account;
+          the email, message, or image itself is not.
         </li>
         <li>
-          <strong>Spotify</strong> — playlist generation and listening
-          history (when you import). Tokens are stored encrypted; you
-          can revoke at any time from Preferences or Spotify settings.
+          <strong>Langfuse (AI debugging)</strong> — each Groq request
+          and response above, including the content sent, is recorded
+          in Langfuse so we can debug extraction mistakes and watch AI
+          costs. Langfuse is not used for anything else.
+        </li>
+        <li>
+          <strong>Spotify</strong> — playlist generation, in-app
+          playback for Premium users, and listening history (when you
+          import). Tokens are stored encrypted; you can revoke at any
+          time from Preferences or Spotify settings.
         </li>
         <li>
           <strong>Ticketmaster Discovery API</strong> — discover
-          upcoming shows for venues/artists you follow. We cache
-          results to stay within their rate limits. Event data is
-          attributed to Ticketmaster where displayed.
+          upcoming shows for venues/artists you follow and match the
+          shows you add. We cache results to stay within their rate
+          limits. Event data is attributed to Ticketmaster where
+          displayed.
         </li>
         <li>
           <strong>setlist.fm</strong> — past setlists used to power
@@ -97,19 +141,50 @@ export default function PrivacyPage() {
           where their data is shown.
         </li>
         <li>
+          <strong>Map providers</strong> — when you open a map, your
+          browser or phone loads map tiles directly from Esri (web),
+          Apple Maps (iOS), or Google Maps (Android), so that provider
+          sees your IP address and the area you&apos;re viewing.
+        </li>
+        <li>
+          <strong>OpenStreetMap Nominatim</strong> — a fallback for
+          finding a venue&apos;s coordinates from its name and address.
+          No personal data is sent.
+        </li>
+        <li>
           <strong>Resend (email)</strong> — sends the optional daily
           digest. Every digest includes a one-click unsubscribe.
         </li>
         <li>
           <strong>Cloudflare</strong> — fronts the app via Cloudflare
-          Tunnel for HTTPS termination and DDoS protection.
+          Tunnel for HTTPS termination and DDoS protection, and stores
+          the photos and videos you upload (Cloudflare R2).
         </li>
         <li>
-          <strong>Axiom</strong> — operational log ingest. No PII or
-          email content is shipped to Axiom; we log event names,
-          identifiers, and counters.
+          <strong>Axiom</strong> — operational log ingest. No email
+          content is shipped to Axiom; we log event names, identifiers
+          (such as your account ID), and counters.
         </li>
       </ul>
+
+      <h2>AI assistants you connect</h2>
+      <p>
+        You can connect Claude or another assistant that supports the
+        Model Context Protocol (MCP) to your Showbook account. Nothing
+        is shared until you sign in and approve the connection. Once
+        approved, the assistant can read your shows, artists, venues,
+        stats, setlists, and discover feeds, search Ticketmaster, add
+        shows, and follow or unfollow artists and venues. It cannot
+        edit or delete shows.
+      </p>
+      <p>
+        Whatever the assistant reads from Showbook is sent to that
+        assistant&apos;s provider (for Claude, Anthropic) and handled
+        under the provider&apos;s own privacy policy, not this one. You
+        can see and disconnect connected apps at any time from
+        Preferences → Connected apps; disconnecting cuts off access
+        immediately.
+      </p>
 
       <h2>Data retention</h2>
       <ul>
@@ -123,6 +198,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Operational logs</strong> — 30 days.
+        </li>
+        <li>
+          <strong>AI request records (Langfuse)</strong> — kept only as
+          long as they&apos;re useful for debugging, then deleted.
         </li>
         <li>
           <strong>Completed background jobs</strong> — archived for 24
@@ -144,15 +223,16 @@ export default function PrivacyPage() {
         <li>
           <strong>Deletion</strong> — &quot;Danger zone → Delete
           account&quot; permanently erases every show, follow, media
-          tag, and integration we hold.
+          tag, integration, and connected app we hold.
         </li>
         <li>
           <strong>Email opt-out</strong> — the daily digest toggle
           plus a one-click unsubscribe link in every email.
         </li>
         <li>
-          <strong>Integration revoke</strong> — disconnect Spotify /
-          Gmail any time from Preferences.
+          <strong>Integration revoke</strong> — disconnect Spotify,
+          Gmail, or any connected AI assistant any time from
+          Preferences.
         </li>
       </ul>
       <p>
