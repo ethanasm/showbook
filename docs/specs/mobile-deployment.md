@@ -136,7 +136,7 @@ How a release actually happens, end to end:
    deployments" notification — actionable from the run page, the
    notification email, or the GitHub mobile app.
 3. **Approve** → the job resumes unattended: version bump + tag push,
-   Android + iOS builds, store submits. **Reject** (or let the 30-day
+   Android + iOS builds (in parallel on EAS), store submits. **Reject** (or let the 30-day
    review window lapse) → the run ends with zero side effects; the
    changes simply ride the next approved release, because the version
    scan and the binary contents are both range-based (everything on
