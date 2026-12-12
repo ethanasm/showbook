@@ -202,10 +202,14 @@ export const TAB_BAR_MEDIUM_MAX_WIDTH = 560;
  * Horizontal padding that centres the bottom tab bar's cells in a
  * `TAB_BAR_MEDIUM_MAX_WIDTH` column on `medium`. The bar's background still
  * spans the window. Zero on phone (full width) and tablet (left rail).
+ * `sideInsets` is the window's left plus right safe-area inset: the tab
+ * navigator sits inside the side safe-area wrapper, so its bar is that much
+ * narrower than the window and the column centres in what's left.
  */
-export function tabBarSideInset(bp: Breakpoint, width: number): number {
+export function tabBarSideInset(bp: Breakpoint, width: number, sideInsets = 0): number {
   if (bp !== 'medium' || !Number.isFinite(width)) return 0;
-  return Math.max(0, Math.floor((width - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
+  const padding = Number.isFinite(sideInsets) && sideInsets > 0 ? sideInsets : 0;
+  return Math.max(0, Math.floor((width - padding - TAB_BAR_MEDIUM_MAX_WIDTH) / 2));
 }
 
 export const SPLIT_SIDEBAR_MIN_WIDTH = 320;
@@ -226,6 +230,24 @@ export function splitSidebarWidth(width: number): number {
     SPLIT_SIDEBAR_MAX_WIDTH,
     Math.max(SPLIT_SIDEBAR_MIN_WIDTH, Math.round(width * SPLIT_SIDEBAR_FRACTION)),
   );
+}
+
+/**
+ * Routes that draw edge to edge and inset their own controls, so the
+ * navigators' side safe-area wrapper (`components/SideSafeAreaLayout`)
+ * leaves them alone. The media lightbox pages by the full window width; side
+ * padding would make every swipe drift and clip each photo.
+ */
+export const FULL_BLEED_ROUTES: ReadonlySet<string> = new Set(['media/[id]']);
+
+/**
+ * Whether a Stack screen's content is padded clear of the window's side safe
+ * areas. iPhone Duo reports its sensor column as an 84pt right inset on both
+ * of its screens; most other devices report none in portrait, where the
+ * padding is zero.
+ */
+export function padsSideSafeArea(routeName: string): boolean {
+  return !FULL_BLEED_ROUTES.has(routeName);
 }
 
 interface DimensionsApi {

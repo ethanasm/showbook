@@ -60,6 +60,7 @@ import {
 import { ToastHost } from '../components/Toast';
 import { BannerHost } from '../components/Banner';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PendingWritesDrawer } from '../components/PendingWritesDrawer';
 import { PreviewMiniPlayer } from '../components/PreviewMiniPlayer';
@@ -134,17 +135,9 @@ export default function RootLayout(): React.JSX.Element {
                           <OfflineBanner />
                           <WalletShareBridge />
                           {/*
-                           * Root <Stack> exposes per-screen `presentation`
-                           * options (modal + native swipe-down) to leaf
-                           * route files via `<Stack.Screen options={...} />`.
-                           * Defaults: header hidden, swipe-back gesture on.
+                           * Root <Stack>: see RootStack below.
                            */}
-                          <Stack
-                            screenOptions={{
-                              headerShown: false,
-                              gestureEnabled: true,
-                            }}
-                          />
+                          <RootStack />
                           <ToastHost />
                           <ThemedStatusBar />
                           <PendingWritesDrawerHost />
@@ -380,6 +373,21 @@ function WalletShareBridge(): null {
   }, [router, showToast, utils]);
 
   return null;
+}
+
+/**
+ * Root <Stack>. Exposes per-screen `presentation` options (modal + native
+ * swipe-down) to leaf route files via `<Stack.Screen options={...} />`.
+ * Defaults: header hidden, swipe-back gesture on. Each screen is padded
+ * clear of the window's side safe areas (see SideSafeAreaLayout).
+ */
+function RootStack(): React.JSX.Element {
+  return (
+    <Stack
+      screenOptions={{ headerShown: false, gestureEnabled: true }}
+      screenLayout={sideSafeAreaScreenLayout}
+    />
+  );
 }
 
 /**
