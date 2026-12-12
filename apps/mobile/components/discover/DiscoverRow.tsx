@@ -25,7 +25,6 @@ import {
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { useRouter } from 'expo-router';
-import { BookmarkCheck, BookmarkPlus } from 'lucide-react-native';
 import { isNonWatchableKind } from '@showbook/shared';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -37,9 +36,10 @@ import {
   type OnSaleStatus,
   type StatusTone,
 } from '@/lib/discover/day-sections';
-import { announcementSheetHeader } from '@/lib/sheet-headers';
+import { announcementSheetHeader, rowAccessibilityLabel } from '@/lib/sheet-headers';
 import { DateTile } from '../design-system/DateTile';
 import { MoreButton } from '../design-system/MoreButton';
+import { WatchButton, watchAccessibilityAction } from './WatchButton';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
 import { PickPerformanceDateSheet } from '../PickPerformanceDateSheet';
 
@@ -62,9 +62,7 @@ export interface DiscoverRowItem {
   onSaleSoon?: boolean;
 }
 
-const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
-const WATCH_SIZE = 44;
-const WATCH_COMPACT_SIZE = 36;
+const MORE_ACTION = { name: 'longpress', label: 'More actions' };
 
 function SoldOutStripes({
   color,
@@ -230,8 +228,6 @@ export const DiscoverRow = React.memo(function DiscoverRow({
     </View>
   );
 
-  const watchSize = compact ? WATCH_COMPACT_SIZE : WATCH_SIZE;
-
   return (
     <>
       <Pressable
@@ -240,10 +236,22 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         delayLongPress={300}
         onLayout={isStruck ? onLayout : undefined}
         accessibilityRole="button"
-        accessibilityLabel={`${title} — open actions`}
-        accessibilityActions={ROW_A11Y_ACTIONS}
+        accessibilityLabel={rowAccessibilityLabel({
+          title,
+          date: item.showDate,
+          venueName: item.venue.name,
+          city: item.venue.city,
+        })}
+        accessibilityHint="Opens actions"
+        // The row hides Watch and More from VoiceOver; offer both as actions.
+        accessibilityActions={
+          canWatch ? [MORE_ACTION, watchAccessibilityAction(isWatching)] : [MORE_ACTION]
+        }
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'longpress') openSheet();
+          if (e.nativeEvent.actionName === 'watch' && canWatch) {
+            void onToggleWatch(item.id, isWatching);
+          }
         }}
         testID={`discover-row-${item.id}`}
         style={({ pressed }) => [
@@ -267,31 +275,13 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         {textColumn}
 
         {canWatch ? (
-          <Pressable
-            onPress={(e) => {
-              e?.stopPropagation?.();
-              e?.preventDefault?.();
-              void hapticSelection();
-              void onToggleWatch(item.id, isWatching);
-            }}
-            hitSlop={compact ? 4 : undefined}
-            accessibilityRole="button"
-            accessibilityLabel={isWatching ? `Stop watching ${title}` : `Watch ${title}`}
-            accessibilityState={{ selected: isWatching }}
+          <WatchButton
+            title={title}
+            isWatching={isWatching}
+            onToggle={() => void onToggleWatch(item.id, isWatching)}
+            compact={compact}
             testID={`discover-row-watch-${item.id}`}
-            style={({ pressed }) => [
-              styles.watch,
-              { width: watchSize, height: watchSize },
-              { backgroundColor: isWatching ? colors.accent : colors.ink },
-              pressed && { opacity: 0.8 },
-            ]}
-          >
-            {isWatching ? (
-              <BookmarkCheck size={20} color={colors.accentText} strokeWidth={2} />
-            ) : (
-              <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
-            )}
-          </Pressable>
+          />
         ) : null}
 
         <MoreButton
@@ -387,11 +377,5 @@ const styles = StyleSheet.create({
   },
   statusWord: {
     fontFamily: 'Geist Sans 700',
-  },
-  watch: {
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
 });

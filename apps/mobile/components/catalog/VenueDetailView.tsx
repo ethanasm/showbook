@@ -51,7 +51,7 @@ import { useCachedQuery } from '@/lib/cache';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
 import { venueImageSource } from '@/lib/images';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
@@ -268,6 +268,8 @@ export function VenueDetailView({
                 items={upcoming}
                 loading={upcomingQuery.isLoading}
                 onOpenSheet={upcomingSheet.openSheet}
+                onToggleWatch={onToggleWatch}
+                venue={{ name: venue.name, city: venue.city }}
               />
             ),
             shows: (
@@ -685,11 +687,16 @@ function Upcoming({
   items,
   loading,
   onOpenSheet,
+  onToggleWatch,
+  venue,
 }: {
   items: UpcomingAnnouncement[];
   loading: boolean;
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
+  onToggleWatch: WatchToggle;
+  /** This page's venue, for the rows' screen-reader labels. */
+  venue: { name: string; city: string | null };
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -735,6 +742,17 @@ function Upcoming({
                   void hapticSelection();
                   onOpenSheet(a);
                 }}
+                place={venue}
+                watch={
+                  isNonWatchableKind(a.kind)
+                    ? undefined
+                    : {
+                        // The server drops announcements the user already
+                        // watches, so a row here is never watched.
+                        isWatching: false,
+                        onToggle: () => void onToggleWatch(a.id, false),
+                      }
+                }
               />
             );
           })}

@@ -100,6 +100,18 @@ for (const size of WIDTHS) {
       await page.keyboard.press('Escape');
     });
 
+    test('venue detail: an upcoming row watches inline, like a Discover row', async ({ page }) => {
+      await open(page, `/venues/${VENUE_ID}`);
+      const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
+      await expectTarget(watch);
+      await expect(watch).toHaveAccessibleName('Watch Pllush');
+      const watched = page.waitForRequest((r) => r.url().includes('discover.watchlist'));
+      await watch.click();
+      await watched;
+      // The tap is the watch toggle only: the row's sheet stays shut.
+      await expect(page.getByText('Mark as ticketed')).toHaveCount(0);
+    });
+
     test('venue detail: a show row More opens the show sheet', async ({ page }) => {
       await open(page, `/venues/${VENUE_ID}`);
       const more = page.getByLabel('More actions for Japanese Breakfast').first();

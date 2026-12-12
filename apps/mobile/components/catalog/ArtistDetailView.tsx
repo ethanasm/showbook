@@ -42,7 +42,7 @@ import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
 import { performerImageSource } from '@/lib/images';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
   DETAIL_SINGLE_COLUMN_MAX,
@@ -252,6 +252,7 @@ export function ArtistDetailView({
               items={upcoming}
               loading={upcomingQuery.isLoading}
               onOpenSheet={upcomingSheet.openSheet}
+              onToggleWatch={onToggleWatch}
             />
           );
           const showsSection = (
@@ -558,11 +559,13 @@ function Upcoming({
   items,
   loading,
   onOpenSheet,
+  onToggleWatch,
 }: {
   items: UpcomingAnnouncement[];
   loading: boolean;
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
+  onToggleWatch: WatchToggle;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -611,6 +614,18 @@ function Upcoming({
                   void hapticSelection();
                   onOpenSheet(a);
                 }}
+                place={{ name: a.venue.name, city: a.venue.city }}
+                watch={
+                  // Same rule as the sheet's Watch row (useUpcomingSheet's canWatch).
+                  a.ephemeral || isNonWatchableKind(a.kind)
+                    ? undefined
+                    : {
+                        // The server drops announcements the user already
+                        // watches, so a row here is never watched.
+                        isWatching: false,
+                        onToggle: () => void onToggleWatch(a.id, false),
+                      }
+                }
               />
             );
           })}

@@ -22,6 +22,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import { useFeedback } from '@/lib/feedback';
+import { rowAccessibilityLabel } from '@/lib/sheet-headers';
 import { KindBadge } from './KindBadge';
 import { StateChip } from './StateChip';
 import { RemoteImage } from './design-system/RemoteImage';
@@ -45,7 +46,7 @@ export interface ShowCardShow {
    * date to be announced. Read for the row's screen-reader label and the
    * action sheet's header.
    */
-  date?: string | null;
+  date: string | null;
   seat?: string | null;
   price?: string | null;
   /**
@@ -164,6 +165,14 @@ export function ShowCard({
       onPress={onPress}
       onLongPress={fireLongPress}
       delayLongPress={300}
+      // One accessible element, labelled like HomeShowRow: title, date, place.
+      accessibilityRole="button"
+      accessibilityLabel={rowAccessibilityLabel({
+        title: show.headliner,
+        date: show.date,
+        venueName: show.venue,
+        city: show.city,
+      })}
       accessibilityState={selected === undefined ? undefined : { selected }}
       // An accessible row hides its children from VoiceOver, MoreButton
       // included, so the sheet is also offered as a row action.
