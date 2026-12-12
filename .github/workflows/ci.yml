@@ -286,8 +286,20 @@ jobs:
         env:
           DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
 
-      - name: Run Playwright E2E (shard ${{ matrix.shard }}/4)
-        run: pnpm --filter web exec playwright test --shard=${{ matrix.shard }}/4
+      # Shards are packed by estimated time, not Playwright's count-based
+      # --shard: test costs vary ~4x between specs, and count-balanced shards
+      # ran up to 2x apart (one hitting the job timeout). Estimates live in
+      # apps/web/tests/shard-timings.json; every matrix job computes the same
+      # plan and runs its own list. See scripts/e2e-shard-plan.mjs.
+      - name: Plan time-balanced shards
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-list.json" \
+            pnpm --filter web exec playwright test --list --reporter=json > /dev/null
+          node scripts/e2e-shard-plan.mjs --list "$RUNNER_TEMP/e2e-list.json" \
+            --shards ${{ strategy.job-total }} --out-dir "$RUNNER_TEMP/e2e-shards"
+
+      - name: Run Playwright E2E (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+        run: pnpm --filter web exec playwright test --test-list "$RUNNER_TEMP/e2e-shards/shard-${{ matrix.shard }}.txt"
 
       - name: Post failure summary as sticky PR comment
         if: failure() && github.event_name == 'pull_request'
@@ -298,6 +310,15 @@ jobs:
           JOB_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/post-e2e-failure-comment.mjs
         continue-on-error: true
+
+      - name: Upload shard timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-timings-shard-${{ matrix.shard }}
+          path: apps/web/test-results/shard-timings.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload Playwright artifacts
         if: failure()

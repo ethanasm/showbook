@@ -82,6 +82,15 @@ gated at 80% lines / branches / functions (`pnpm verify:coverage`).
   `test.skip(!process.env.X)` if the test needs a third-party API
   key that CI doesn't provide.
 
+  CI splits the suite into 4 shards by estimated time, not test
+  count (`scripts/e2e-shard-plan.mjs`, costs in
+  `tests/shard-timings.json`). A whole spec file is one unit, so a
+  big new spec lands on a single shard. If you add one that's much
+  slower per test than the default estimate, or a large
+  parallel-mode file that should spread across shards (`splitDepth`),
+  update the timings file. `scripts/e2e-timings-refresh.mjs`
+  rebuilds it from the last 10 PRs' CI timings.
+
 Prefer adding cases to an existing test file before creating a new
 one. If a feature needs both unit and integration coverage, write
 the unit test first; reach for the integration only when the unit
