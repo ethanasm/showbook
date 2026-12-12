@@ -80,9 +80,6 @@ export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
   { route: 'integration-spotify', task: 'Task 4.7 (M15)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
   { route: 'integration-detail', task: 'Task 4.7 (M15)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
 
-  // Task 4.8
-  { route: 'search', task: 'Task 4.8 (M17)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-
   // Task 4.9
   { route: 'signin', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },
   { route: 'first-run-welcome', task: 'Task 4.9 (M18)', why: 'no content-column on a narrow-capped (480) route', viewports: MEDIUM_AND_TABLET },

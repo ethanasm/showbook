@@ -82,7 +82,10 @@ export function UpcomingRow({
       testID={`${testIDPrefix}-upcoming-row-${id}`}
       style={({ pressed }) => [
         styles.row,
-        !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.rule },
+        !first && {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.rule,
+        },
         pressed && { backgroundColor: colors.surface },
       ]}
     >
@@ -126,7 +129,11 @@ export function UpcomingRow({
           </Text>
         ) : null}
       </View>
-      <MoreButton label={title} onPress={onOpenSheet} testID={`${testIDPrefix}-upcoming-more-${id}`} />
+      <MoreButton
+        label={title}
+        onPress={onOpenSheet}
+        testID={`${testIDPrefix}-upcoming-more-${id}`}
+      />
     </Pressable>
   );
 }

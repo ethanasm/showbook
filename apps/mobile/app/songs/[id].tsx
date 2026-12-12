@@ -14,16 +14,9 @@
  */
 
 import React from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, ChevronRight } from 'lucide-react-native';
 
 import { EmptyState } from '../../components/EmptyState';
@@ -119,6 +112,7 @@ function SongView({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { song, timesHeard, firstHeard, lastHeard, timeline, rarity } = data;
   const wide = detailColumns(width) === 2;
 
@@ -166,18 +160,18 @@ function SongView({
       >
         &ldquo;{song.title}&rdquo;
       </Text>
-      <Link href={`/artists/${song.performerId}`} asChild>
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={`Open ${song.performerName}`}
-          style={({ pressed }) => [styles.performerLink, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <Text style={[styles.performerName, { color: colors.accentStrong }]} numberOfLines={1}>
-            {song.performerName}
-          </Text>
-          <ChevronRight size={16} color={colors.accentStrong} strokeWidth={2.4} />
-        </Pressable>
-      </Link>
+      {/* Plain Pressable + push: Link asChild drops the 44pt minHeight on web. */}
+      <Pressable
+        onPress={() => router.push(`/artists/${song.performerId}`)}
+        accessibilityRole="link"
+        accessibilityLabel={`Open ${song.performerName}`}
+        style={({ pressed }) => [styles.performerLink, { opacity: pressed ? 0.6 : 1 }]}
+      >
+        <Text style={[styles.performerName, { color: colors.accentStrong }]} numberOfLines={1}>
+          {song.performerName}
+        </Text>
+        <ChevronRight size={16} color={colors.accentStrong} strokeWidth={2.4} />
+      </Pressable>
     </View>
   );
 
@@ -214,7 +208,10 @@ function SongView({
 
   return (
     <ScrollView
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 48 }}
+      contentContainerStyle={{
+        paddingTop: insets.top + 8,
+        paddingBottom: insets.bottom + 48,
+      }}
       showsVerticalScrollIndicator={false}
     >
       <View style={[styles.column, wide ? styles.columnWide : null]}>

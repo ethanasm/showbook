@@ -4,6 +4,10 @@
  * button (so the Ticketmaster jump moves into the sheet's "Get tickets"
  * row, as on the Shows tab). The page's own show query is refetched when
  * a sheet closes, since its cache key is not one the sheet invalidates.
+ *
+ * The sheets' state lives in `useShowSheets`, which the detail view calls
+ * at its root and renders outside its column branches, so an open sheet
+ * survives the 840pt layout switch.
  */
 
 import React from 'react';
@@ -21,61 +25,19 @@ import { MarkTicketedSheet } from '../MarkTicketedSheet';
 import { EmptyState } from '../EmptyState';
 import { RowSkeleton } from '../skeletons';
 
-export function CatalogShowList({
-  shows,
-  loading,
-  emptyTitle,
-  emptySubtitle,
-  refetchKey,
-}: {
-  shows: ShowCardShow[];
-  loading: boolean;
-  emptyTitle: string;
-  emptySubtitle: string;
-  /** The page's useCachedQuery key for these shows. */
-  refetchKey: readonly unknown[];
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  const { token } = useAuth();
+export function useShowSheets(
+  /** The page's useCachedQuery key for its shows. */
+  refetchKey: readonly unknown[],
+): { openSheet: (show: ShowCardShow) => void; sheets: React.ReactNode } {
   const queryClient = useQueryClient();
-  // Row density follows the server-synced preferences.compactMode, same as
-  // the Shows timeline.
-  const compact =
-    trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) }).data?.preferences
-      ?.compactMode ?? false;
   const [sheetFor, setSheetFor] = React.useState<ShowCardShow | null>(null);
   const [markTicketedFor, setMarkTicketedFor] = React.useState<string | null>(null);
   const refetch = React.useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: [...refetchKey] });
   }, [queryClient, refetchKey]);
 
-  if (loading && shows.length === 0) {
-    return (
-      <View style={styles.list}>
-        <RowSkeleton />
-        <RowSkeleton />
-      </View>
-    );
-  }
-  if (shows.length === 0) {
-    return (
-      <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
-        <EmptyState
-          icon={<Music size={32} color={colors.faint} strokeWidth={1.5} />}
-          title={emptyTitle}
-          subtitle={emptySubtitle}
-        />
-      </View>
-    );
-  }
-  return (
-    <View style={styles.list}>
-      {shows.map((s) => (
-        <Link key={s.id} href={`/show/${s.id}`} asChild>
-          <ShowCard show={s} compact={compact} onLongPress={() => setSheetFor(s)} />
-        </Link>
-      ))}
+  const sheets = (
+    <>
       {sheetFor ? (
         <ShowActionSheet
           open
@@ -100,6 +62,60 @@ export function CatalogShowList({
           showId={markTicketedFor}
         />
       ) : null}
+    </>
+  );
+  return { openSheet: setSheetFor, sheets };
+}
+
+export function CatalogShowList({
+  shows,
+  loading,
+  emptyTitle,
+  emptySubtitle,
+  onOpenSheet,
+}: {
+  shows: ShowCardShow[];
+  loading: boolean;
+  emptyTitle: string;
+  emptySubtitle: string;
+  /** Opens the show's action sheet (from `useShowSheets`). */
+  onOpenSheet: (show: ShowCardShow) => void;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  const { token } = useAuth();
+  // Row density follows the server-synced preferences.compactMode, same as
+  // the Shows timeline.
+  const compact =
+    trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) }).data?.preferences
+      ?.compactMode ?? false;
+
+  if (loading && shows.length === 0) {
+    return (
+      <View style={styles.list}>
+        <RowSkeleton />
+        <RowSkeleton />
+      </View>
+    );
+  }
+  if (shows.length === 0) {
+    return (
+      <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+        <EmptyState
+          icon={<Music size={32} color={colors.faint} strokeWidth={1.5} />}
+          title={emptyTitle}
+          subtitle={emptySubtitle}
+        />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.list}>
+      {shows.map((s) => (
+        <Link key={s.id} href={`/show/${s.id}`} asChild>
+          <ShowCard show={s} compact={compact} onLongPress={() => onOpenSheet(s)} />
+        </Link>
+      ))}
     </View>
   );
 }

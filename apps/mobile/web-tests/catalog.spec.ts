@@ -139,3 +139,27 @@ for (const size of WIDTHS) {
     });
   });
 }
+
+// Rotating an iPad crosses the 840pt one/two-column switch on the detail
+// pages. The sheets' state sits above that switch, so an open sheet stays.
+test.describe('catalog rotation', () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test('venue detail: an open upcoming sheet survives 820x1180 -> 1180x820', async ({ page }) => {
+    await open(page, `/venues/${VENUE_ID}`);
+    await page.getByTestId(`venue-upcoming-more-${UPCOMING_ID}`).click();
+    await expect(page.getByText('Mark as ticketed')).toBeVisible();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.waitForTimeout(500);
+    await expect(page.getByText('Mark as ticketed')).toBeVisible();
+  });
+
+  test('artist detail: an open show sheet survives 820x1180 -> 1180x820', async ({ page }) => {
+    await open(page, `/artists/${ARTIST_ID}`);
+    await page.getByLabel('More actions for Japanese Breakfast').first().click();
+    await expect(page.getByText('Edit show')).toBeVisible();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.waitForTimeout(500);
+    await expect(page.getByText('Edit show')).toBeVisible();
+  });
+});

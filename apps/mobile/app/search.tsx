@@ -38,11 +38,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '../components/EmptyState';
 import { OfflineEmptyState } from '../components/OfflineEmptyState';
-import { DateTile } from '../components/design-system';
+import { ContentColumn, DateTile } from '../components/design-system';
 import { BackPill, CatalogSection } from '../components/catalog/CatalogParts';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
-import { contentMaxWidth, useLayout } from '@/lib/responsive';
 import { initials, pluralShows } from '@/lib/catalog-display';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
@@ -81,9 +80,6 @@ export default function SearchScreen(): React.JSX.Element {
   const { token } = useAuth();
   const network = useNetwork();
   const insets = useSafeAreaInsets();
-  const { breakpoint } = useLayout();
-  // Capped at the form width on medium and tablet so rows don't stretch.
-  const columnMax = contentMaxWidth(breakpoint, 'form');
 
   const [query, setQuery] = React.useState('');
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
@@ -198,7 +194,7 @@ export default function SearchScreen(): React.JSX.Element {
     <>
       <Stack.Screen options={SCREEN_OPTIONS} />
       <View style={[styles.screen, { backgroundColor: colors.bg, paddingTop: insets.top + 8 }]}>
-        <View style={[styles.column, { maxWidth: columnMax }]}>
+        <ContentColumn kind="form" style={styles.column}>
           <View style={styles.header}>
             <BackPill onPress={goBack} accessibilityLabel="Close search" />
             <Text accessibilityRole="header" style={[styles.screenTitle, { color: colors.ink }]}>
@@ -230,13 +226,13 @@ export default function SearchScreen(): React.JSX.Element {
               </Pressable>
             ) : null}
           </View>
-        </View>
+        </ContentColumn>
 
         <ScrollView
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 64 }]}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={[styles.column, styles.results, { maxWidth: columnMax }]}>
+          <ContentColumn kind="form" style={[styles.column, styles.results]}>
             {!network.online ? (
               <OfflineEmptyState
                 title="Search is offline-only"
@@ -330,7 +326,7 @@ export default function SearchScreen(): React.JSX.Element {
                 ) : null}
               </>
             )}
-          </View>
+          </ContentColumn>
         </ScrollView>
       </View>
     </>

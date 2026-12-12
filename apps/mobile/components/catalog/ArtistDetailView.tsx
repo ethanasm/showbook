@@ -20,13 +20,13 @@ import { AlertCircle, Check, Plus } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '../EmptyState';
 import { QueryBoundary } from '../QueryBoundary';
-import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
+import { useUpcomingSheet } from './useUpcomingSheet';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
 import { BackPill, CatalogSection, HeroImage, HeroPill } from './CatalogParts';
 import { CatalogPhotoGrid, toCatalogPhoto, useMeasuredWidth } from './CatalogLayout';
-import { CatalogShowList } from './CatalogShowList';
+import { CatalogShowList, useShowSheets } from './CatalogShowList';
 import { UpcomingRow } from './UpcomingRow';
 import { buildSetlistfmOpenPlan } from '@/lib/setlistfm-deep-link';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
@@ -42,7 +42,7 @@ import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
 import { performerImageSource } from '@/lib/images';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
   DETAIL_SINGLE_COLUMN_MAX,
@@ -131,7 +131,11 @@ export function ArtistDetailView({
 
   const upcomingQuery = useCachedQuery<UpcomingAnnouncement[]>({
     queryKey: ['mobile', 'artist', performerId, 'upcoming'],
-    queryFn: () => utils.client.performers.upcomingAnnouncements.query({ performerId, limit: 25 }),
+    queryFn: () =>
+      utils.client.performers.upcomingAnnouncements.query({
+        performerId,
+        limit: 25,
+      }),
     enabled: Boolean(token) && performerId.length > 0,
   });
 
@@ -165,12 +169,28 @@ export function ArtistDetailView({
       void utils.performers.detail.invalidate({ performerId });
       void utils.performers.userShows.invalidate({ performerId });
       void utils.performers.upcomingAnnouncements.invalidate({ performerId });
-      void queryClient.invalidateQueries({ queryKey: ['mobile', 'artist', performerId, 'upcoming'] });
-      void queryClient.invalidateQueries({ queryKey: ['mobile', 'artist', performerId, 'shows'] });
+      void queryClient.invalidateQueries({
+        queryKey: ['mobile', 'artist', performerId, 'upcoming'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['mobile', 'artist', performerId, 'shows'],
+      });
     },
   });
 
   const goBack = (): void => (router.canGoBack() ? router.back() : router.replace('/artists'));
+
+  // Sheet state lives here, above the one/two-column switch at 840pt, and
+  // the sheets render outside it: rotating an iPad with a sheet open must
+  // not remount (and so close) the sheet.
+  const showSheets = useShowSheets(showsKey);
+  const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
+    onToggleWatch,
+    // Watch needs a persisted announcement; live (ephemeral) rows have
+    // no row to link a show to.
+    canWatch: (a) => !a.ephemeral && !isNonWatchableKind(a.kind),
+    venueHint: (a) => a.venue.name,
+  });
   const shows = showsQuery.data ?? [];
   const upcoming = upcomingQuery.data ?? [];
   const refreshControl = useThemedRefreshControl(
@@ -227,7 +247,11 @@ export function ArtistDetailView({
       >
         {(performer) => {
           const upcomingSection = (
-            <Upcoming items={upcoming} loading={upcomingQuery.isLoading} onToggleWatch={onToggleWatch} />
+            <Upcoming
+              items={upcoming}
+              loading={upcomingQuery.isLoading}
+              onOpenSheet={upcomingSheet.openSheet}
+            />
           );
           const showsSection = (
             <CatalogSection title="Your shows" count={shows.length}>
@@ -236,7 +260,7 @@ export function ArtistDetailView({
                 loading={showsQuery.isLoading}
                 emptyTitle="No shows yet"
                 emptySubtitle="When you log a show with this artist on the lineup, it'll appear here."
-                refetchKey={showsKey}
+                onOpenSheet={showSheets.openSheet}
               />
             </CatalogSection>
           );
@@ -251,41 +275,50 @@ export function ArtistDetailView({
             </CatalogSection>
           );
           return (
-            <ScrollView
-              contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
-              showsVerticalScrollIndicator={false}
-              refreshControl={refreshControl}
-              testID="artist-detail-scroll"
-            >
-              {columns === 1 ? (
-                <>
-                  <Hero
-                    performer={performer}
-                    performerId={performerId}
-                    layout="banner"
-                    onBack={embedded ? undefined : goBack}
-                    topInset={embedded ? 0 : insets.top}
-                  />
-                  <View style={styles.singleColumn}>
-                    {upcomingSection}
-                    {showsSection}
-                    {photosSection}
-                  </View>
-                </>
-              ) : (
-                <View style={[styles.wide, { paddingTop: (embedded ? 0 : insets.top) + 16 }]}>
-                  {embedded ? null : <BackPill onPress={goBack} />}
-                  <Hero performer={performer} performerId={performerId} layout="tile" topInset={0} />
-                  <View style={styles.columns}>
-                    <View style={styles.mainColumn}>
+            <>
+              <ScrollView
+                contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
+                showsVerticalScrollIndicator={false}
+                refreshControl={refreshControl}
+                testID="artist-detail-scroll"
+              >
+                {columns === 1 ? (
+                  <>
+                    <Hero
+                      performer={performer}
+                      performerId={performerId}
+                      layout="banner"
+                      onBack={embedded ? undefined : goBack}
+                      topInset={embedded ? 0 : insets.top}
+                    />
+                    <View style={styles.singleColumn}>
                       {upcomingSection}
                       {showsSection}
+                      {photosSection}
                     </View>
-                    <View style={styles.sideColumn}>{photosSection}</View>
+                  </>
+                ) : (
+                  <View style={[styles.wide, { paddingTop: (embedded ? 0 : insets.top) + 16 }]}>
+                    {embedded ? null : <BackPill onPress={goBack} />}
+                    <Hero
+                      performer={performer}
+                      performerId={performerId}
+                      layout="tile"
+                      topInset={0}
+                    />
+                    <View style={styles.columns}>
+                      <View style={styles.mainColumn}>
+                        {upcomingSection}
+                        {showsSection}
+                      </View>
+                      <View style={styles.sideColumn}>{photosSection}</View>
+                    </View>
                   </View>
-                </View>
-              )}
-            </ScrollView>
+                )}
+              </ScrollView>
+              {showSheets.sheets}
+              {upcomingSheet.sheet}
+            </>
           );
         }}
       </QueryBoundary>
@@ -523,17 +556,16 @@ function FollowArtistButton({
 function Upcoming({
   items,
   loading,
-  onToggleWatch,
+  onOpenSheet,
 }: {
   items: UpcomingAnnouncement[];
   loading: boolean;
-  onToggleWatch: WatchToggle;
+  /** Opens the row's action sheet (from `useUpcomingSheet`). */
+  onOpenSheet: (item: UpcomingAnnouncement) => void;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
-  const [sheetItem, setSheetItem] = React.useState<UpcomingAnnouncement | null>(null);
-  const closeSheet = React.useCallback(() => setSheetItem(null), []);
   return (
     <CatalogSection title="Upcoming" count={items.length}>
       {loading && items.length === 0 ? (
@@ -576,38 +608,13 @@ function Upcoming({
                 testIDPrefix="artist"
                 onOpenSheet={() => {
                   void hapticSelection();
-                  setSheetItem(a);
+                  onOpenSheet(a);
                 }}
               />
             );
           })}
         </View>
       )}
-      <UpcomingAnnouncementActionSheet
-        open={sheetItem !== null}
-        onClose={closeSheet}
-        // Watch needs a persisted announcement; live (ephemeral) rows have
-        // no row to link a show to.
-        canWatch={sheetItem ? !sheetItem.ephemeral && !isNonWatchableKind(sheetItem.kind) : false}
-        isWatching={false}
-        ticketUrl={sheetItem?.ticketUrl ?? null}
-        onToggleWatch={() => {
-          if (!sheetItem) return;
-          void onToggleWatch(sheetItem.id, false);
-        }}
-        onMarkTicketed={() => {
-          if (!sheetItem) return;
-          router.push({
-            pathname: '/add/form',
-            params: {
-              kindHint: sheetItem.kind,
-              headliner: sheetItem.productionName ?? sheetItem.headliner,
-              venueHint: sheetItem.venue.name,
-              dateHint: sheetItem.showDate,
-            },
-          });
-        }}
-      />
     </CatalogSection>
   );
 }

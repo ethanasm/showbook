@@ -32,19 +32,13 @@ import { EmptyState } from '../EmptyState';
 import { QueryBoundary } from '../QueryBoundary';
 import { RenameVenueSheet } from '../RenameVenueSheet';
 import { EditVenueLocationSheet } from '../EditVenueLocationSheet';
-import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
+import { useUpcomingSheet } from './useUpcomingSheet';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
-import {
-  BackPill,
-  CatalogSection,
-  HeroImage,
-  HeroPill,
-  TitlePill,
-} from './CatalogParts';
+import { BackPill, CatalogSection, HeroImage, HeroPill, TitlePill } from './CatalogParts';
 import { CatalogPhotoGrid, toCatalogPhoto, useMeasuredWidth } from './CatalogLayout';
-import { CatalogShowList } from './CatalogShowList';
+import { CatalogShowList, useShowSheets } from './CatalogShowList';
 import { UpcomingRow } from './UpcomingRow';
 import { buildGoogleMapsOpenPlan } from '@/lib/google-maps-deep-link';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
@@ -57,7 +51,7 @@ import { useCachedQuery } from '@/lib/cache';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
 import { venueImageSource } from '@/lib/images';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
@@ -79,7 +73,12 @@ type VenueMedia = RouterOutput<UtilsClient['media']['listForVenue']['query']>[nu
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const DOWS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-function parseDate(iso: string): { month: string; day: string; dow: string; year: string } {
+function parseDate(iso: string): {
+  month: string;
+  day: string;
+  dow: string;
+  year: string;
+} {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return { month: '—', day: '—', dow: '—', year: '' };
   const y = Number(m[1]);
@@ -180,13 +179,31 @@ export function VenueDetailView({
       // useCachedQuery uses mobile-specific keys that don't match the tRPC
       // invalidation namespace — refetch them explicitly so Your shows
       // picks up the newly-created watching row without a pull-to-refresh.
-      void queryClient.invalidateQueries({ queryKey: ['mobile', 'venue', venueId, 'detail'] });
-      void queryClient.invalidateQueries({ queryKey: ['mobile', 'venue', venueId, 'upcoming'] });
-      void queryClient.invalidateQueries({ queryKey: ['mobile', 'venue', venueId, 'shows'] });
+      void queryClient.invalidateQueries({
+        queryKey: ['mobile', 'venue', venueId, 'detail'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['mobile', 'venue', venueId, 'upcoming'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['mobile', 'venue', venueId, 'shows'],
+      });
     },
   });
 
   const goBack = (): void => (router.canGoBack() ? router.back() : router.replace('/venues'));
+
+  // Sheet state lives here, above the one/two-column switch at 840pt, and
+  // the sheets render outside it: rotating an iPad with a sheet open must
+  // not remount (and so close) the sheet.
+  const amIAdmin = useAmIAdmin();
+  const [renameOpen, setRenameOpen] = React.useState(false);
+  const showSheets = useShowSheets(showsKey);
+  const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
+    onToggleWatch,
+    canWatch: (a) => !isNonWatchableKind(a.kind),
+    venueHint: () => detailQuery.data?.name,
+  });
 
   const upcoming = React.useMemo(() => upcomingQuery.data ?? [], [upcomingQuery.data]);
   const shows = React.useMemo(() => showsQuery.data ?? [], [showsQuery.data]);
@@ -249,8 +266,7 @@ export function VenueDetailView({
               <Upcoming
                 items={upcoming}
                 loading={upcomingQuery.isLoading}
-                onToggleWatch={onToggleWatch}
-                venueName={venue.name}
+                onOpenSheet={upcomingSheet.openSheet}
               />
             ),
             shows: (
@@ -260,7 +276,7 @@ export function VenueDetailView({
                   loading={showsQuery.isLoading}
                   emptyTitle="Haven't been here yet"
                   emptySubtitle="Log a show at this venue and it'll appear here."
-                  refetchKey={showsKey}
+                  onOpenSheet={showSheets.openSheet}
                 />
               </CatalogSection>
             ),
@@ -275,43 +291,65 @@ export function VenueDetailView({
               </CatalogSection>
             ),
           };
+          const canRename = venue.isFollowed || venue.userShowCount > 0 || amIAdmin;
           return (
-            <ScrollView
-              contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
-              showsVerticalScrollIndicator={false}
-              refreshControl={refreshControl}
-              testID="venue-detail-scroll"
-            >
-              {columns === 1 ? (
-                <>
-                  <Hero
-                    venue={venue}
-                    venueId={venueId}
-                    layout="banner"
-                    onBack={embedded ? undefined : goBack}
-                    topInset={embedded ? 0 : insets.top}
-                  />
-                  <View style={styles.singleColumn}>
-                    {sections.upcoming}
-                    {sections.shows}
-                    {sections.photos}
-                  </View>
-                </>
-              ) : (
-                <View style={[styles.wide, { paddingTop: (embedded ? 0 : insets.top) + 16 }]}>
-                  {embedded ? null : <BackPill onPress={goBack} />}
-                  <Hero venue={venue} venueId={venueId} layout="tile" topInset={0} />
-                  <View style={styles.columns}>
-                    <View style={styles.mainColumn}>
+            <>
+              <ScrollView
+                contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
+                showsVerticalScrollIndicator={false}
+                refreshControl={refreshControl}
+                testID="venue-detail-scroll"
+              >
+                {columns === 1 ? (
+                  <>
+                    <Hero
+                      venue={venue}
+                      venueId={venueId}
+                      onRename={() => setRenameOpen(true)}
+                      layout="banner"
+                      onBack={embedded ? undefined : goBack}
+                      topInset={embedded ? 0 : insets.top}
+                    />
+                    <View style={styles.singleColumn}>
                       {sections.upcoming}
                       {sections.shows}
+                      {sections.photos}
                     </View>
-                    <View style={styles.sideColumn}>{sections.photos}</View>
+                  </>
+                ) : (
+                  <View style={[styles.wide, { paddingTop: (embedded ? 0 : insets.top) + 16 }]}>
+                    {embedded ? null : <BackPill onPress={goBack} />}
+                    <Hero
+                      venue={venue}
+                      venueId={venueId}
+                      onRename={() => setRenameOpen(true)}
+                      layout="tile"
+                      topInset={0}
+                    />
+                    <View style={styles.columns}>
+                      <View style={styles.mainColumn}>
+                        {sections.upcoming}
+                        {sections.shows}
+                      </View>
+                      <View style={styles.sideColumn}>{sections.photos}</View>
+                    </View>
                   </View>
-                </View>
-              )}
-              <AdminLocationLink venue={venue} venueId={venueId} wide={columns === 2} />
-            </ScrollView>
+                )}
+                <AdminLocationLink venue={venue} venueId={venueId} wide={columns === 2} />
+              </ScrollView>
+              {showSheets.sheets}
+              {upcomingSheet.sheet}
+              {canRename ? (
+                <RenameVenueSheet
+                  open={renameOpen}
+                  onClose={() => setRenameOpen(false)}
+                  venueId={venueId}
+                  currentName={venue.name}
+                  canonicalName={venue.canonicalName}
+                  isAdmin={amIAdmin}
+                />
+              ) : null}
+            </>
           );
         }}
       </QueryBoundary>
@@ -320,20 +358,21 @@ export function VenueDetailView({
 }
 
 function useAmIAdmin(): boolean {
-  return (
-    trpc.admin.amIAdmin.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.isAdmin ?? false
-  );
+  return trpc.admin.amIAdmin.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.isAdmin ?? false;
 }
 
 function Hero({
   venue,
   venueId,
+  onRename,
   layout,
   onBack,
   topInset,
 }: {
   venue: VenueDetail;
   venueId: string;
+  /** Opens the rename sheet, which the view renders at its root. */
+  onRename: () => void;
   layout: 'banner' | 'tile';
   onBack?: () => void;
   topInset: number;
@@ -355,12 +394,11 @@ function Hero({
   // sheet to edit the canonical name.
   const amIAdmin = useAmIAdmin();
   const canRename = venue.isFollowed || venue.userShowCount > 0 || amIAdmin;
-  const [renameOpen, setRenameOpen] = React.useState(false);
   const openRename = React.useCallback(() => {
     if (!canRename) return;
     void hapticImpactMedium();
-    setRenameOpen(true);
-  }, [canRename]);
+    onRename();
+  }, [canRename, onRename]);
 
   const banner = layout === 'banner';
   const image = (
@@ -429,16 +467,6 @@ function Hero({
     <View style={banner ? undefined : styles.heroWide}>
       {image}
       {body}
-      {canRename ? (
-        <RenameVenueSheet
-          open={renameOpen}
-          onClose={() => setRenameOpen(false)}
-          venueId={venueId}
-          currentName={venue.name}
-          canonicalName={venue.canonicalName}
-          isAdmin={amIAdmin}
-        />
-      ) : null}
     </View>
   );
 }
@@ -459,7 +487,11 @@ function AdminLocationLink({
   const [open, setOpen] = React.useState(false);
   if (!amIAdmin) return null;
   const hasLocation = Boolean(
-    formatVenueLocation({ city: venue.city, stateRegion: venue.stateRegion, country: venue.country }),
+    formatVenueLocation({
+      city: venue.city,
+      stateRegion: venue.stateRegion,
+      country: venue.country,
+    }),
   );
   return (
     <View style={[styles.adminRow, wide ? styles.wideInset : styles.singleInset]}>
@@ -651,26 +683,26 @@ function OpenInGoogleMapsButton({
 function Upcoming({
   items,
   loading,
-  onToggleWatch,
-  venueName,
+  onOpenSheet,
 }: {
   items: UpcomingAnnouncement[];
   loading: boolean;
-  onToggleWatch: WatchToggle;
-  venueName: string;
+  /** Opens the row's action sheet (from `useUpcomingSheet`). */
+  onOpenSheet: (item: UpcomingAnnouncement) => void;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
-  const [sheetItem, setSheetItem] = React.useState<UpcomingAnnouncement | null>(null);
-  const closeSheet = React.useCallback(() => setSheetItem(null), []);
   return (
     <CatalogSection title="Upcoming" count={items.length}>
       {loading && items.length === 0 ? (
         <RowSkeleton />
       ) : items.length === 0 ? (
         <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
-          <EmptyState title="Nothing on sale" subtitle="No upcoming announcements at this venue right now." />
+          <EmptyState
+            title="Nothing on sale"
+            subtitle="No upcoming announcements at this venue right now."
+          />
         </View>
       ) : (
         <View>
@@ -700,38 +732,13 @@ function Upcoming({
                 testIDPrefix="venue"
                 onOpenSheet={() => {
                   void hapticSelection();
-                  setSheetItem(a);
+                  onOpenSheet(a);
                 }}
               />
             );
           })}
         </View>
       )}
-      <UpcomingAnnouncementActionSheet
-        open={sheetItem !== null}
-        onClose={closeSheet}
-        canWatch={sheetItem ? !isNonWatchableKind(sheetItem.kind) : false}
-        // The server already filters out announcements the user is
-        // watching, so a row here is never in a "currently watching" state.
-        isWatching={false}
-        ticketUrl={sheetItem?.ticketUrl ?? null}
-        onToggleWatch={() => {
-          if (!sheetItem) return;
-          void onToggleWatch(sheetItem.id, false);
-        }}
-        onMarkTicketed={() => {
-          if (!sheetItem) return;
-          router.push({
-            pathname: '/add/form',
-            params: {
-              kindHint: sheetItem.kind,
-              headliner: sheetItem.productionName ?? sheetItem.headliner,
-              venueHint: venueName,
-              dateHint: sheetItem.showDate,
-            },
-          });
-        }}
-      />
     </CatalogSection>
   );
 }

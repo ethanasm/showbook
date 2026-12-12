@@ -177,7 +177,12 @@ export function HeroImage({
           accessibilityLabel={accessibilityLabel}
         />
       ) : (
-        <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel} style={StyleSheet.absoluteFill} />
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={accessibilityLabel}
+          style={StyleSheet.absoluteFill}
+        />
       )}
       {children}
     </View>
@@ -260,13 +265,14 @@ export function TitlePill({
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
       style={({ pressed }) => [
         styles.titlePill,
-        { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+        {
+          backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised,
+        },
       ]}
     >
       {icon}
@@ -338,7 +344,7 @@ const styles = StyleSheet.create({
     fontSize: TYPE_RAMP.body.fontSize,
   },
   titlePill: {
-    minHeight: 36,
+    minHeight: ROUND_BUTTON_SIZE,
     paddingHorizontal: 14,
     borderRadius: RADII.pill,
     flexDirection: 'row',

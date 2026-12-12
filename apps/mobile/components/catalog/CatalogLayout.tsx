@@ -45,7 +45,10 @@ export function CatalogSplit({
       <View
         style={[
           styles.sidebar,
-          { width: splitSidebarWidth(width), borderRightColor: tokens.colors.rule },
+          {
+            width: splitSidebarWidth(width),
+            borderRightColor: tokens.colors.rule,
+          },
         ]}
       >
         {list}
