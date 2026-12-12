@@ -139,6 +139,7 @@ export function ShowTicketHeader({
     <Ticket
       testID="show-tabs-header"
       notchColor={notchColor}
+      insetNotches={shape === 'flush'}
       style={shape === 'flush' ? styles.flush : undefined}
       body={
         <View style={{ paddingTop: topInset, gap: 12 }}>

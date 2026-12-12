@@ -34,7 +34,6 @@ import { useFeedback } from '@/lib/feedback';
 
 import { useTheme, type Kind } from '@/lib/theme';
 import {
-  SHOW_DETAIL_COLUMN_MAX,
   SHOW_DETAIL_TICKET_COLUMN,
   headerIsExpanded,
   overviewCellColumns,
@@ -63,6 +62,7 @@ import { VenueMapCard } from './VenueMapCard';
 import { MediaGrid, type MediaGridItem } from '../MediaGrid';
 import { Button } from '../design-system';
 import { ShowActionBar, ShowCollapsedHeader, ShowTicketHeader } from './ShowDetailHeader';
+import { ContentColumn } from '../design-system/ContentColumn';
 import {
   computeShowTabBadges,
   parseShowTab,
@@ -438,25 +438,22 @@ export function ShowDetailTabsView({
 
   // State action for the action bar: a watched show can be marked
   // ticketed, a ticketed one attended. Past shows have neither.
-  const primaryAction = React.useMemo(() => {
-    if (show.state === 'watching') {
-      return {
-        label: 'I have tickets',
-        testID: 'action-mark-ticketed',
-        onPress: () => setMarkTicketedOpen(true),
-      };
-    }
-    if (show.state === 'ticketed') {
-      return {
-        label: 'Mark attended',
-        testID: 'action-mark-attended',
-        onPress: () => {
-          void updateState.mutateAsync({ showId: show.id, newState: 'past' });
-        },
-      };
-    }
-    return null;
-  }, [show.id, show.state, updateState]);
+  const primaryAction =
+    show.state === 'watching'
+      ? {
+          label: 'I have tickets',
+          testID: 'action-mark-ticketed',
+          onPress: () => setMarkTicketedOpen(true),
+        }
+      : show.state === 'ticketed'
+        ? {
+            label: 'Mark attended',
+            testID: 'action-mark-attended',
+            onPress: () => {
+              void updateState.mutateAsync({ showId: show.id, newState: 'past' });
+            },
+          }
+        : null;
 
   const openTickets = React.useMemo(() => {
     if (!showTicketAction || !show.ticketUrl) return null;
@@ -644,14 +641,16 @@ export function ShowDetailTabsView({
           {actionBar('inline')}
         </ScrollView>
         <View style={styles.splitMain}>
-          <View style={{ paddingTop: insets.top + 4 }}>{tabBar}</View>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scroll}
-            refreshControl={refreshControl}
-          >
-            {panel}
-          </ScrollView>
+          <ContentColumn kind="list" style={styles.fill}>
+            <View style={{ paddingTop: insets.top + 4 }}>{tabBar}</View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.scroll}
+              refreshControl={refreshControl}
+            >
+              {panel}
+            </ScrollView>
+          </ContentColumn>
         </View>
         <MarkTicketedSheet
           open={markTicketedOpen}
@@ -671,7 +670,7 @@ export function ShowDetailTabsView({
       onLayout={onRootLayout}
       style={[styles.root, { backgroundColor: colors.bg }]}
     >
-      <View style={[styles.column, layout === 'column' && styles.columnCapped]}>
+      <ContentColumn kind="list" style={styles.fill}>
         {expanded ? null : (
           <ShowCollapsedHeader show={show} onBack={onBack} onMore={onMore} topInset={insets.top} />
         )}
@@ -695,7 +694,7 @@ export function ShowDetailTabsView({
           {panel}
         </ScrollView>
         {active === 'overview' ? actionBar('bar') : null}
-      </View>
+      </ContentColumn>
       <MarkTicketedSheet
         open={markTicketedOpen}
         onClose={() => setMarkTicketedOpen(false)}
@@ -728,14 +727,10 @@ const styles = StyleSheet.create({
   splitMain: {
     flex: 1,
     minWidth: 0,
+    alignItems: 'center',
   },
-  column: {
+  fill: {
     flex: 1,
-    width: '100%',
-  },
-  columnCapped: {
-    maxWidth: SHOW_DETAIL_COLUMN_MAX,
-    alignSelf: 'center',
   },
   scroll: {
     paddingBottom: 48,
