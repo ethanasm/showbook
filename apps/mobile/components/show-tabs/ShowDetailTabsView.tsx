@@ -605,10 +605,10 @@ export function ShowDetailTabsView({
   );
   const panel = (
     <>
-        {active === 'overview' ? overviewPanel : null}
-        {active === 'setlist' && !isTabHidden('setlist') ? setlistPanel : null}
-        {active === 'media' ? mediaPanel : null}
-        {active === 'notes' ? notesPanel : null}
+      {active === 'overview' ? overviewPanel : null}
+      {active === 'setlist' && !isTabHidden('setlist') ? setlistPanel : null}
+      {active === 'media' ? mediaPanel : null}
+      {active === 'notes' ? notesPanel : null}
     </>
   );
   const actionBar = (variant: 'bar' | 'inline') => (

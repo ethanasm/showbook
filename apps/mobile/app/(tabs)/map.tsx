@@ -54,7 +54,7 @@ import { PickPerformanceDateSheet } from '../../components/PickPerformanceDateSh
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useLayout } from '@/lib/responsive';
-import { announcementSheetHeader } from '@/lib/sheet-headers';
+import { announcementSheetHeader, rowAccessibilityLabel } from '@/lib/sheet-headers';
 import { initialDetent, visitsOrderLabel } from '@/lib/map-inspector';
 import {
   PIN_SELECTED_ACCENT_RING,
@@ -1442,7 +1442,12 @@ function ClusterSheetContents({
               accessibilityRole={isAnnouncement ? 'button' : 'link'}
               accessibilityLabel={
                 isAnnouncement
-                  ? `${show.headlinerName ?? 'Announcement'} — open actions`
+                  ? rowAccessibilityLabel({
+                      title: show.headlinerName ?? 'Untitled show',
+                      kind: show.kind,
+                      date: toDateHint(show.date),
+                      venueName: venue.name,
+                    })
                   : `Open show on ${date || 'unknown date'}`
               }
               style={({ pressed }) => [
