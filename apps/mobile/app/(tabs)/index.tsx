@@ -45,7 +45,7 @@ import { HomeKindChips } from '../../components/home/HomeKindChips';
 import { NextUpTicket } from '../../components/home/NextUpTicket';
 import { HomeShowRow } from '../../components/home/HomeShowRow';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
-import { TYPE_RAMP } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, TYPE_RAMP } from '@/lib/theme-utils';
 import { applyEffectiveShowState, hasProductionLabel, isNonWatchableKind } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
@@ -252,6 +252,7 @@ export default function HomeScreen(): React.JSX.Element {
     sections.upcoming.length > 0 || (sections.isFiltered && !hero) ? (
       <Section
         testID="home-section-upcoming"
+        compact={compact}
         title="Upcoming"
         seeAll={{
           count: sections.upcomingTotal,
@@ -271,6 +272,7 @@ export default function HomeScreen(): React.JSX.Element {
     sections.recent.length > 0 || sections.isFiltered ? (
       <Section
         testID="home-section-recent"
+        compact={compact}
         title="Recently attended"
         seeAll={{
           count: sections.pastTotal,
@@ -288,7 +290,7 @@ export default function HomeScreen(): React.JSX.Element {
 
   const wishlistSection =
     sections.wishlist.length > 0 ? (
-      <Section testID="home-section-wishlist" title="Wishlist">
+      <Section testID="home-section-wishlist" title="Wishlist" compact={compact}>
         {sections.wishlist.map(renderRow)}
       </Section>
     ) : null;
@@ -426,7 +428,9 @@ function Section({
   children,
   seeAll,
   testID,
+  compact = false,
 }: {
+  compact?: boolean;
   title: string;
   children: React.ReactNode;
   /** "See all N": opens the Shows tab on the matching bucket. */
@@ -459,7 +463,7 @@ function Section({
           </Pressable>
         ) : null}
       </View>
-      <View style={styles.sectionList}>{children}</View>
+      <View style={[styles.sectionList, compact && styles.sectionListCompact]}>{children}</View>
     </View>
   );
 }
@@ -543,7 +547,10 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   sectionList: {
-    gap: 8,
+    gap: LIST_ROW_GAP,
+  },
+  sectionListCompact: {
+    gap: 0,
   },
   sectionEmpty: {
     fontFamily: TYPE_RAMP.bodySmall.fontFamily,
