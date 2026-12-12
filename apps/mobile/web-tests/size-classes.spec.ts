@@ -1,21 +1,20 @@
-import { test, expect, type Page } from '@playwright/test';
-import { FORM_SHEET_WIDTH } from '../lib/responsive';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { overflowFailures } from './helpers/overflow';
+import { ROTATION_CASES, runRotationCase } from './helpers/rotation';
 import {
   columnFailures,
   openRoute,
   SCREEN_TASK,
+  scrollFailures,
   settle,
   shellFailures,
   showTab,
   SIZE_CLASS_ROUTES,
   taskLabel,
-  type Box,
   type SizeClassRoute,
 } from './helpers/size-class';
 import {
   KNOWN_CASE_FAILURES,
-  knownCaseFailure,
   MEDIUM_AND_TABLET,
   SIZE_CLASS_FIXMES,
   sizeClassFixme,
@@ -30,13 +29,9 @@ import {
   UNBROKEN_TOKEN,
   longArtistStubs,
   longContentStubs,
+  longListStubs,
 } from './helpers/long-content';
-import {
-  IPAD_11_LANDSCAPE,
-  IPAD_11_PORTRAIT,
-  SIZE_CLASS_VIEWPORTS,
-  viewportKey,
-} from './helpers/viewports';
+import { SIZE_CLASS_VIEWPORTS, viewportKey } from './helpers/viewports';
 
 // Size-class audit (plan Task 3.4). Every screen M2 to M19 at the ten iPhone
 // and iPad sizes in helpers/viewports.ts. Per (route, viewport):
@@ -45,8 +40,10 @@ import {
 //     inside the centred 560 cap on medium), the left rail on tablet;
 //   - on medium and tablet, a capped route's content-column is no wider
 //     than its cap (640 form, 720 list, 480 narrow).
-// Plus a rotation case (a sheet open across 820x1180 -> 1180x820) and a
-// long-content case (the web Task 1.5 records) at 320 and 390.
+// Plus rotation cases (a sheet open across 820x1180 -> 1180x820,
+// helpers/rotation.ts), list-scroll cases (each list-capped route's scroller
+// scrolls with a long list) and long-content cases (the web Task 1.5
+// records) at 320 and 390.
 //
 // Overflow and shell always run and must pass. Pairs whose column check
 // fails until their Phase 4 screen lands are listed in
@@ -95,67 +92,46 @@ test.describe('size classes', () => {
 
 // ---------------------------------------------------------------------------
 // Rotation: a sheet open on an 11 inch iPad in portrait stays up, centred
-// and 540 wide when the window turns to landscape (no reload).
+// and 540 wide when the window turns to landscape (no reload). Cases live in
+// helpers/rotation.ts; a split or two-column screen adds one line there.
 // ---------------------------------------------------------------------------
 
-/** Poll until the box passes `check`, and return it. */
-async function settledBox(page: Page, testId: string, check: (box: Box) => boolean): Promise<Box> {
-  let last: Box | null = null;
-  await expect
-    .poll(
-      async () => {
-        last = await page.getByTestId(testId).boundingBox();
-        return last !== null && check(last);
-      },
-      { timeout: 5_000, message: `${testId} box never settled` },
-    )
-    .toBe(true)
-    .catch((err: Error) => {
-      throw new Error(`${err.message}\nlast box: ${JSON.stringify(last)}`);
-    });
-  return last!;
+for (const c of ROTATION_CASES) {
+  test(`rotation: ${c.name} 820x1180 -> 1180x820 ${taskLabel(c.screen)}`, async ({ page }) => {
+    await runRotationCase(page, c);
+  });
 }
 
-const centredFormSheet = (w: number, h: number) => (b: Box) =>
-  Math.abs(b.width - FORM_SHEET_WIDTH) < 2 &&
-  Math.abs(b.x + b.width / 2 - w / 2) < 2 &&
-  Math.abs(b.y + b.height / 2 - h / 2) < 2;
+// ---------------------------------------------------------------------------
+// List scroll: with a long list, each list-capped route's scroller can
+// scroll. Wrapping a FlatList in a ContentColumn (a View with no flex) makes
+// the list grow to its content instead, so it can't; this is where that
+// mistake fails (see components/design-system/ContentColumn.tsx). One
+// viewport per class, the tablet one the tallest window in the audit.
+// ---------------------------------------------------------------------------
 
-const ROTATION = { name: 'rotation-show-action-sheet', screen: 'M3' } as const;
+/** List-capped routes with a long fixture, and an element inside each one's main scroller. */
+const SCROLL_CASES: { route: string; content: (page: Page) => Locator }[] = [
+  { route: 'shows', content: (page) => page.getByTestId('show-card-row-0') },
+  { route: 'discover', content: (page) => page.getByText('Long Feed Artist 2').first() },
+  { route: 'show-detail-setlist', content: (page) => page.getByTestId('actual-setlist-grid') },
+];
+const SCROLL_VIEWPORTS = SIZE_CLASS_VIEWPORTS.filter((v) =>
+  ['390x844', '820x1180', '1024x1366'].includes(viewportKey(v)),
+);
 
-test(`rotation: show action sheet 820x1180 -> 1180x820 ${taskLabel(ROTATION.screen)}`, async ({ page }) => {
-  const known = knownCaseFailure(ROTATION.name);
-  if (known) {
-    test.info().annotations.push({ type: 'expected failure', description: known });
-    test.fail(true, known);
+test.describe('list scroll', () => {
+  for (const { route: name, content } of SCROLL_CASES) {
+    const route = SIZE_CLASS_ROUTES.find((r) => r.name === name)!;
+    for (const viewport of SCROLL_VIEWPORTS) {
+      const key = viewportKey(viewport);
+      test(`${name} ${key} ${taskLabel(route.screen)}`, async ({ page }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await openRoute(page, { ...route, stubs: { ...route.stubs, ...longListStubs() } });
+        expect(await scrollFailures(content(page)), `${name} at ${key}`).toEqual([]);
+      });
+    }
   }
-  await page.setViewportSize(IPAD_11_PORTRAIT);
-  const shows = SIZE_CLASS_ROUTES.find((r) => r.name === 'shows')!;
-  await openRoute(page, shows);
-  await page.getByRole('button', { name: 'More actions for The Midnight' }).click();
-  const panel = page.getByTestId('sheet-panel');
-  await expect(panel).toBeVisible({ timeout: 5_000 });
-  const before = await settledBox(
-    page,
-    'sheet-panel',
-    centredFormSheet(IPAD_11_PORTRAIT.width, IPAD_11_PORTRAIT.height),
-  );
-
-  await page.setViewportSize(IPAD_11_LANDSCAPE);
-  // Wait for the re-layout to finish before judging: a sheet that is still
-  // painted in the first frame after the resize and then unmounted (the
-  // screen re-parenting into the split view) must fail, not pass on that
-  // frame.
-  await settle(page);
-  await expect(panel, 'the sheet survives the rotation').toBeVisible();
-  const after = await settledBox(
-    page,
-    'sheet-panel',
-    centredFormSheet(IPAD_11_LANDSCAPE.width, IPAD_11_LANDSCAPE.height),
-  );
-  // The sheet fits its rows (contentHeight), so turning the window must not
-  // resize it, only move it.
-  expect(Math.abs(after.height - before.height), 'sheet height across the rotation').toBeLessThan(2);
 });
 
 // ---------------------------------------------------------------------------
@@ -279,6 +255,31 @@ test.describe('size-class harness', () => {
     expect(textFailures.join('\n')).toContain('text of div[data-testid="negative-control-text"]');
   });
 
+  test('the list-scroll check fails a list wrapped in a View with no flex', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const shows = SIZE_CLASS_ROUTES.find((r) => r.name === 'shows')!;
+    await openRoute(page, { ...shows, stubs: { ...shows.stubs, ...longListStubs() } });
+    const row = page.getByTestId('show-card-row-0');
+    expect(await scrollFailures(row), 'clean before the wrap').toEqual([]);
+
+    // Re-parent the list's scroller into what a ContentColumn renders: a
+    // full-width, centred, capped column with no flex.
+    await row.evaluate((el) => {
+      let sc: HTMLElement | null = el.parentElement;
+      while (sc && !['auto', 'scroll'].includes(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      const column = document.createElement('div');
+      column.setAttribute('data-testid', 'negative-control-column');
+      column.style.cssText =
+        'display:flex;flex-direction:column;width:100%;max-width:720px;align-self:center';
+      sc!.parentElement!.insertBefore(column, sc!);
+      column.appendChild(sc!);
+    });
+    await settle(page);
+    const failures = await scrollFailures(row);
+    test.info().annotations.push({ type: 'detector (wrapped list)', description: failures.join('; ') });
+    expect(failures.join('\n')).toContain("can't scroll");
+  });
+
   test('the route list accounts for every screen M2 to M19, each with its Phase 4 task', () => {
     const expected = Array.from({ length: 18 }, (_, i) => `M${i + 2}`);
     // SCREEN_TASK is the plan §4.2 Task column, and nothing else.
@@ -317,7 +318,7 @@ test.describe('size-class harness', () => {
         else if (!MEDIUM_AND_TABLET.includes(v)) problems.push(`${e.route}: ${v} is phone, no column check`);
       }
     }
-    const cases = new Map<string, string>([[ROTATION.name, taskLabel(ROTATION.screen)]]);
+    const cases = new Map<string, string>(ROTATION_CASES.map((c) => [c.name, taskLabel(c.screen)]));
     for (const e of KNOWN_CASE_FAILURES) {
       const task = cases.get(e.case);
       if (!task) problems.push(`${e.case}: unknown case`);
