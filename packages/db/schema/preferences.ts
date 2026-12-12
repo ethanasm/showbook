@@ -46,4 +46,10 @@ export const userPreferences = pgTable('user_preferences', {
   acceptedGmailScanAt: timestamp('accepted_gmail_scan_at', {
     withTimezone: true,
   }),
+  // When the user finished the mobile first-run wizard. The app's local
+  // SecureStore flag is wiped on every sign-out, so this is the durable
+  // record: the app checks it before showing the wizard again.
+  completedOnboardingAt: timestamp('completed_onboarding_at', {
+    withTimezone: true,
+  }),
 });

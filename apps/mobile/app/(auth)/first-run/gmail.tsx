@@ -10,12 +10,10 @@
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
 import { FirstRunStep, heroTitleStyle } from './_components';
 import { ExternalSourceDisclaimer } from '../../../components/ExternalSourceDisclaimer';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
-import { useAuth } from '@/lib/auth';
 import { useFirstRunFlow } from '@/lib/useFirstRunFlow';
 
 interface MockEmail {
@@ -35,9 +33,7 @@ const SAMPLE_EMAILS: MockEmail[] = [
 export default function FirstRunGmail(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const router = useRouter();
-  const { markFirstRunComplete } = useAuth();
-  const { position } = useFirstRunFlow();
+  const { position, finish: finishFlow } = useFirstRunFlow();
   const pos = position('gmail');
   const [pending, setPending] = React.useState(false);
 
@@ -45,12 +41,11 @@ export default function FirstRunGmail(): React.JSX.Element {
     if (pending) return;
     setPending(true);
     try {
-      await markFirstRunComplete();
-      router.replace('/(tabs)');
+      await finishFlow();
     } finally {
       setPending(false);
     }
-  }, [markFirstRunComplete, pending, router]);
+  }, [finishFlow, pending]);
 
   const illustration = (
     <View style={styles.emailList}>
