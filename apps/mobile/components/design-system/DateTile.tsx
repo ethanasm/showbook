@@ -5,13 +5,17 @@
  * date; `tbd` (or a missing / unreadable date) renders "TBD" over "?".
  * `md` is 60pt square (radius `md`), `sm` is 44pt (radius `sm`). Colours are
  * `kindTint(kind)` behind `kindInk(kind)` text, so it reads in both themes.
+ *
+ * The square is fixed, so the text stops growing with Dynamic Type at the
+ * scale where both lines still fit (`dateTileMaxFontScale`): about 1.39x on
+ * `md`, 1.07x on `sm`.
  */
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
-import { dateTileParts } from '@/lib/date-tile';
+import { DATE_TILE_SIZE, dateTileMaxFontScale, dateTileParts } from '@/lib/date-tile';
 
 export interface DateTileProps {
   date: string | null | undefined;
@@ -21,7 +25,7 @@ export interface DateTileProps {
   testID?: string;
 }
 
-const TILE = { md: 60, sm: 44 } as const;
+const TILE = DATE_TILE_SIZE;
 
 export function DateTile({
   date,
@@ -34,6 +38,7 @@ export function DateTile({
   const parts = dateTileParts(date, tbd);
   const ink = tokens.kindInk(kind);
   const sm = size === 'sm';
+  const maxScale = MAX_FONT_SCALE[size];
   return (
     <View
       testID={testID}
@@ -50,18 +55,34 @@ export function DateTile({
         },
       ]}
     >
-      <Text style={[styles.top, { color: ink }]} importantForAccessibility="no">
+      <Text
+        style={[styles.top, { color: ink }]}
+        importantForAccessibility="no"
+        maxFontSizeMultiplier={maxScale}
+      >
         {parts.top}
       </Text>
       <Text
         style={[sm ? styles.bottomSm : styles.bottom, { color: ink }]}
         importantForAccessibility="no"
+        maxFontSizeMultiplier={maxScale}
       >
         {parts.bottom}
       </Text>
     </View>
   );
 }
+
+const MAX_FONT_SCALE = {
+  md: dateTileMaxFontScale(TILE.md, [
+    TYPE_RAMP.bodySmall.lineHeight,
+    TYPE_RAMP.headliner.lineHeight,
+  ]),
+  sm: dateTileMaxFontScale(TILE.sm, [
+    TYPE_RAMP.bodySmall.lineHeight,
+    TYPE_RAMP.sectionTitle.lineHeight,
+  ]),
+} as const;
 
 const styles = StyleSheet.create({
   tile: {

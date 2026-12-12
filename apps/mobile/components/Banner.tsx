@@ -4,9 +4,10 @@
  * Use for ongoing state: offline, syncing, stale data, etc. Renders below
  * the safe area but above scroll content.
  *
- * Datebook: a full-width strip in the variant colours (info is the `float`
- * surface) separated from the page by a hairline `rule`; the dismiss and
- * action controls keep a 44pt touch target.
+ * Datebook: a full-width strip in the variant colours (info is the filled
+ * `surfaceRaised`, not the Toast's `float`, which equals `bg` in light theme:
+ * see `bannerVariantColors`) separated from the page by a hairline `rule`;
+ * the dismiss and action controls keep a 44pt touch target.
  */
 
 import React from 'react';

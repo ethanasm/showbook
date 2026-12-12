@@ -15,10 +15,14 @@
  *     background still spans the window.
  *   - tablet (>= 900pt): the same five sections as a compact vertical icon
  *     rail on the left edge via the navigator's `tabBarPosition: 'left'` +
- *     `tabBarVariant: 'material'`. Routing, deep links, and tab state are
- *     identical; only the chrome placement changes. Map gets the full
- *     remaining width and the Shows tab composes a two-pane list / detail
- *     split (`components/SplitViewLayout`).
+ *     `tabBarVariant: 'material'`, with the yellow Add at the top (plan
+ *     §3.2): a rail-only `tabBar` hands the navigator's own BottomTabBar a
+ *     copy of its state with Add moved first (`moveRouteFirst` in
+ *     lib/tab-rail.ts), so every tab keeps its testID, role, label and
+ *     press handling and only the order changes. Routing, deep links, and
+ *     tab state are identical. Map gets the full remaining width and the
+ *     Shows tab composes a two-pane list / detail split
+ *     (`components/SplitViewLayout`).
  *
  * Datebook look: the bar is the page `bg` with a hairline `rule`; the
  * active tab sits in a yellow pill (accent fill, `accentText` icon) with
@@ -39,27 +43,36 @@
  * Add tap target: the navigator passes `tabBarButton` our own `Pressable`
  * so the whole disc (54pt, plus an 8pt hitSlop) is the touch target on
  * both the bar and the rail.
+ *
+ * Dynamic Type: the bar's height is fixed, so the labels stop growing at
+ * `TAB_LABEL_MAX_FONT_SCALE`. The label is the navigator's own `Label`
+ * with the styles the navigator gives it (see `TabLabel`), plus that cap.
  */
 
 import React from 'react';
 import {
   View,
   StyleSheet,
+  Platform,
   Pressable,
   type AccessibilityRole,
   type ColorValue,
   type GestureResponderEvent,
   type PressableAndroidRippleConfig,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, useTheme as useNavigationTheme } from 'expo-router';
+import { BottomTabBar, type BottomTabBarProps } from 'expo-router/tabs';
+import { Label } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, List, Plus, MapPin, Compass } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { tabBarSideInset, useLayout } from '@/lib/responsive';
 import { hapticSelection } from '@/lib/haptics';
+import { ADD_ROUTE_NAME, moveRouteFirst } from '@/lib/tab-rail';
 
 // 8pt top padding + a 58pt row: the navigator pads each cell 5pt top and
 // bottom around the 30pt pill, 2pt gap and 14pt label, and the 54pt Add
@@ -69,6 +82,18 @@ const ADD_SIZE = 54;
 // The active-tab pill behind the icon.
 const PILL_WIDTH = 52;
 const PILL_HEIGHT = 30;
+// Dynamic Type ceiling for the tab labels. The 58pt row holds a 5pt pad,
+// the 30pt pill, a 2pt gap, the 14pt label line and a 5pt pad with 2pt to
+// spare. At 1.2x the line is 16.8pt: the cell runs under a point past the
+// row, into the bar's bottom padding (at least 4pt), so the label stays
+// whole. Uncapped, the largest accessibility sizes push it off the bar.
+const TAB_LABEL_MAX_FONT_SCALE = 1.2;
+// The navigator draws a below-icon label at 10pt with its theme's medium
+// font (BottomTabItem); `tabBarLabelStyle` goes on top. iOS 13+ shows the
+// Large Content Viewer instead of scaling the label, as the navigator does.
+const NAVIGATOR_LABEL_BENEATH = { fontSize: 10 } as const;
+const LABEL_ALLOW_FONT_SCALING =
+  Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 13 ? false : undefined;
 
 type IconComponent = React.ComponentType<{ size?: number; color?: ColorValue; strokeWidth?: number }>;
 
@@ -97,6 +122,39 @@ function TabIcon({
   );
 }
 
+/**
+ * A tab label: the navigator's own `Label` and styles, plus a Dynamic Type
+ * ceiling (`maxFontSizeMultiplier`) the navigator has no option for.
+ */
+function TabLabel({
+  color,
+  children,
+  labelStyle,
+}: {
+  color: ColorValue;
+  children: string;
+  labelStyle: StyleProp<TextStyle>;
+}): React.JSX.Element {
+  const { fonts } = useNavigationTheme();
+  return (
+    <Label
+      style={[NAVIGATOR_LABEL_BENEATH, fonts.medium, labelStyle]}
+      tintColor={color}
+      allowFontScaling={LABEL_ALLOW_FONT_SCALING}
+      maxFontSizeMultiplier={TAB_LABEL_MAX_FONT_SCALE}
+    >
+      {children}
+    </Label>
+  );
+}
+
+/** Tablet rail: the navigator's tab bar, with Add moved to the top. */
+function RailTabBar(props: BottomTabBarProps): React.JSX.Element {
+  return <BottomTabBar {...props} state={moveRouteFirst(props.state, ADD_ROUTE_NAME)} />;
+}
+
+const renderRailTabBar = (props: BottomTabBarProps) => <RailTabBar {...props} />;
+
 export default function TabsLayout(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -123,9 +181,22 @@ export default function TabsLayout(): React.JSX.Element {
     }
     return TabBarIcon;
   };
+  const labelStyle: TextStyle = {
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.caption.fontSize,
+    lineHeight: TYPE_RAMP.caption.lineHeight - 1,
+    marginTop: 2,
+  };
+  const label = ({ color, children }: { color: ColorValue; children: string }) => (
+    <TabLabel color={color} labelStyle={labelStyle}>
+      {children}
+    </TabLabel>
+  );
 
   return (
     <Tabs
+      // Rail only: Add first. The bottom bar keeps the navigator's default.
+      tabBar={rail ? renderRailTabBar : undefined}
       screenListeners={{
         tabPress: () => {
           // Fire-and-forget; the haptic helper short-circuits on web
@@ -166,12 +237,9 @@ export default function TabsLayout(): React.JSX.Element {
             },
         tabBarItemStyle: rail ? { minHeight: 48 } : { minHeight: 48, justifyContent: 'center' },
         tabBarIconStyle: { width: PILL_WIDTH, height: PILL_HEIGHT },
-        tabBarLabelStyle: {
-          fontFamily: 'Geist Sans 600',
-          fontSize: TYPE_RAMP.caption.fontSize,
-          lineHeight: TYPE_RAMP.caption.lineHeight - 1,
-          marginTop: 2,
-        },
+        // A function label (TabLabel) carries its own style, so no
+        // tabBarLabelStyle: the navigator only applies that to string labels.
+        tabBarLabel: label,
       }}
     >
       <Tabs.Screen

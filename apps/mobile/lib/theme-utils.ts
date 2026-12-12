@@ -66,6 +66,32 @@ export const LIGHT_COLORS = {
 } as const;
 
 /**
+ * Backgrounds where gold text (`accentStrong`) is below WCAG AA 4.5:1, so it
+ * must never be text, or a small icon, on them. All are light theme (dark
+ * `accentStrong` clears 7:1 on every surface). Gold on these is decoration
+ * only; for a gold label on one, put the label on `accent` fill with
+ * `accentText`, or use `ink`. theme.test.ts recomputes every
+ * accentStrong-on-background pair and fails if this list drifts: a pair
+ * under 4.5 that isn't listed, or a listed pair that now passes.
+ *
+ * Keys: a colour token (`surfaceHover`), `accentFaded/<token>` for the 14%
+ * gold wash over that surface, or `kindTint/<kind>`.
+ */
+export const ACCENT_STRONG_NOT_FOR_TEXT: Readonly<Record<string, number>> = {
+  // Measured ratios, for the record.
+  surfaceHover: 4.13,
+  'accentFaded/surfaceRaised': 4.35,
+  'accentFaded/surfaceHover': 4.03,
+  'kindTint/concert': 4.33,
+  'kindTint/comedy': 4.15,
+  'kindTint/theatre': 4.25,
+  'kindTint/festival': 4.41,
+  'kindTint/sports': 4.39,
+  'kindTint/film': 4.44,
+  'kindTint/unknown': 4.44,
+};
+
+/**
  * Per-kind tint (chip / row background) and ink (text on that tint), section
  * 2.1 second table. The solid KIND_COLORS stay for map pins and bars.
  * `sports` and `film` / `unknown` are the spec's "(call)" rows. Kept in the
@@ -120,6 +146,14 @@ export function kindInk(kind: Kind | string, mode: ThemeMode): string {
 
 /** Spacing scale (4pt grid) */
 export const SPACING = [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64] as const;
+
+/**
+ * Vertical gap between stacked show / announcement cards in every list
+ * (Home, Shows, Discover, venue + artist detail). One value so the rhythm
+ * matches screen to screen. Compact mode drops it to 0 where the rows
+ * carry their own bottom rule.
+ */
+export const LIST_ROW_GAP = 10;
 
 /**
  * The one Datebook shadow, for floating surfaces only (sheets, toasts,
