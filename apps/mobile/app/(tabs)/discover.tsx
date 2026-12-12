@@ -59,6 +59,7 @@ import { DiscoverRow } from '../../components/discover/DiscoverRow';
 import { DayStrip } from '../../components/discover/DayStrip';
 import { FollowingPanel } from '../../components/discover/FollowingPanel';
 import { RenameVenueSheet } from '../../components/RenameVenueSheet';
+import { ContentColumn } from '../../components/design-system/ContentColumn';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { contentMaxWidth, useLayout } from '@/lib/responsive';
@@ -1035,6 +1036,9 @@ export default function DiscoverScreen(): React.JSX.Element {
   // Tablet: the follow list moves out of the chip rail into the Following
   // panel beside the feed. "For You" has nothing followed to list.
   const showPanel = isTablet && tab !== 'digest' && showChrome && groupList.length > 0;
+  // The scroll body takes the same cap as the ContentColumn above it. It sits
+  // on the content container rather than a wrapper View so the section
+  // headers stay direct children (stickyHeaderIndices needs that).
   const columnStyle = { width: '100%' as const, maxWidth: columnMax, alignSelf: 'center' as const };
 
   return (
@@ -1047,7 +1051,7 @@ export default function DiscoverScreen(): React.JSX.Element {
     >
       <View style={styles.body}>
       <View style={styles.main}>
-      <View style={columnStyle}>
+      <ContentColumn kind="list">
       <View style={styles.segmentWrap}>
         <SegmentedControl<DiscoverTab>
           value={displayTab}
@@ -1153,7 +1157,7 @@ export default function DiscoverScreen(): React.JSX.Element {
           )}
         </View>
       )}
-      </View>
+      </ContentColumn>
 
       <ScrollView
         ref={scrollRef}

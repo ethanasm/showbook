@@ -65,9 +65,6 @@ export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
   { route: 'media-upload', task: 'Task 4.3 (M8)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
   { route: 'media-tag', task: 'Task 4.3 (M8)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
 
-  // Task 4.4
-  { route: 'discover', task: 'Task 4.4 (M9)', why: 'no content-column on a list-capped (720) route', viewports: MEDIUM_AND_TABLET },
-
   // Task 4.6
   { route: 'add', task: 'Task 4.6 (M11)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
   { route: 'add-form', task: 'Task 4.6 (M11)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },

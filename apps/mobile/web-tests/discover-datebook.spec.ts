@@ -342,3 +342,28 @@ test.describe('discover screenshots', () => {
     }
   }
 });
+
+test('rotating across 900pt keeps the open sheet and the selected filter', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await setup(page);
+  await openDiscover(page);
+  // Medium: pick a venue in the chip rail, then open a row's sheet.
+  await page.getByTestId('discover-group-venue-encore').first().click();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await page.getByLabel('More actions for Nate Bargatze').first().click();
+  await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
+
+  // Rotate to landscape (tablet): the sheet stays open and centred, the
+  // filter survives into the Following panel.
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.waitForTimeout(400);
+  const sheetAction = page.getByTestId('announcement-action-ticketed').first();
+  await expect(sheetAction).toBeVisible();
+  const box = await sheetAction.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThan(100);
+  await closeSheet(page);
+  await expect(page.getByTestId('discover-following-panel').first()).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-nate').first()).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+});
