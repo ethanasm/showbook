@@ -21,6 +21,24 @@ test.describe('Discover layout', () => {
     await loginAndSeedAsWorker(page);
   });
 
+  // The search placeholder must fit at any width where the chips, search
+  // and sort share space (it used to clip to "Search announcemer").
+  for (const width of [600, 700, 820, 1024, 1366]) {
+    test(`search placeholder is not clipped at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openDiscover(page);
+      const fits = await page.getByTestId('discover-search-input').evaluate((el) => {
+        const input = el as HTMLInputElement;
+        const style = getComputedStyle(input);
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const text = ctx.measureText(input.placeholder).width;
+        return { text: Math.ceil(text), box: input.clientWidth };
+      });
+      expect(fits.box).toBeGreaterThanOrEqual(fits.text);
+    });
+  }
+
   for (const width of WIDTHS) {
     test(`every control is reachable at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
