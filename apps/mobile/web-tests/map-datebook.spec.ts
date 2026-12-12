@@ -183,16 +183,27 @@ async function openMap(page: Page, size: SizeName): Promise<void> {
   await expect(page.getByLabel('map marker').first()).toBeVisible({ timeout: 15_000 });
 }
 
-/** Opens the inspector on the pin whose venue is `venueName`. */
+/**
+ * Opens the inspector on `venueName`: its own pin, or the aggregate that
+ * holds it narrowed to it with the venue filter. At the fitted zoom the San
+ * Francisco and Oakland venues share one aggregate pin.
+ */
 async function openVenue(page: Page, venueName: string): Promise<void> {
   const markers = page.getByLabel('map marker');
   const n = await markers.count();
   for (let i = 0; i < n; i += 1) {
     await markers.nth(i).click();
+    const inspector = page.getByTestId('map-inspector');
+    await expect(inspector).toBeVisible();
     const title = page.getByTestId('map-inspector-title');
-    if ((await title.count()) > 0 && (await title.first().innerText()).includes(venueName)) return;
-    const close = page.getByTestId('map-inspector-close');
-    if ((await close.count()) > 0) await close.first().click();
+    if ((await title.first().innerText()).includes(venueName)) return;
+    const chip = inspector.getByRole('button', { name: new RegExp(`^${venueName} \\(`) });
+    if ((await chip.count()) > 0) {
+      await chip.first().click();
+      await expect(title.first()).toHaveText(venueName);
+      return;
+    }
+    await page.getByTestId('map-inspector-close').click();
   }
   throw new Error(`no pin opened ${venueName}`);
 }
@@ -224,19 +235,18 @@ for (const size of Object.keys(SIZES) as SizeName[]) {
 
     test('layer chips switch the plotted set', async ({ page }) => {
       await openMap(page, size);
-      const past = page.getByRole('button', { name: /^Past \(/ });
-      await expect(past).toHaveAttribute('aria-selected', 'true');
-      await page.getByRole('button', { name: /^Upcoming \(/ }).click();
-      await expect(page.getByRole('button', { name: /^Upcoming \(/ })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
+      // Past is the default layer: Castro, Fillmore, Fox and Greek.
+      await expect(page.getByText(/^4 venues$/)).toBeVisible();
+      await page.getByRole('button', { name: /^Upcoming \(2\)/ }).click();
       await expect(page.getByText(/^2 venues$/)).toBeVisible();
+      await page.getByRole('button', { name: /^My shows \(10\)/ }).click();
+      await expect(page.getByText(/^5 venues$/)).toBeVisible();
+      await page.getByRole('button', { name: /^Discoverable \(1\)/ }).click();
+      await expect(page.getByText(/^1 venue$/)).toBeVisible();
     });
 
     test('a venue pin opens the inspector with every control', async ({ page }) => {
       await openMap(page, size);
-      await page.getByRole('button', { name: /^My shows \(/ }).click();
       await openVenue(page, 'The Castro Theatre');
       const inspector = page.getByTestId('map-inspector');
       await expect(inspector).toBeVisible();
@@ -292,19 +302,23 @@ test('phone inspector moves between its three detents', async ({ page }) => {
   await openVenue(page, 'The Castro Theatre');
   const inspector = page.getByTestId('map-inspector');
   const handle = page.getByTestId('map-inspector-handle');
-  const heightOf = async () => (await inspector.boundingBox())!.height;
-  await expect(handle).toHaveAttribute('aria-label', /half height/);
-  const half = await heightOf();
-  await handle.click();
-  await expect(handle).toHaveAttribute('aria-label', /full height/);
+  const heightOf = async () => {
+    await page.waitForTimeout(350); // the settle animation
+    return (await inspector.boundingBox())!.height;
+  };
+  // The Castro opens from an aggregate, which starts at full height.
+  await expect(handle).toHaveAttribute('aria-label', /^Venue details at full height/);
   const full = await heightOf();
-  expect(full).toBeGreaterThan(half);
   await handle.click();
-  await expect(handle).toHaveAttribute('aria-label', /peek/);
+  await expect(handle).toHaveAttribute('aria-label', /^Venue details at peek/);
   const peek = await heightOf();
-  expect(peek).toBeLessThan(half);
   await handle.click();
-  await expect(handle).toHaveAttribute('aria-label', /half height/);
+  await expect(handle).toHaveAttribute('aria-label', /^Venue details at half height/);
+  const half = await heightOf();
+  expect(peek).toBeLessThan(half);
+  expect(half).toBeLessThan(full);
+  await handle.click();
+  await expect(handle).toHaveAttribute('aria-label', /^Venue details at full height/);
 });
 
 test('rotating an iPad with the inspector open re-presents it', async ({ page }) => {
@@ -326,7 +340,8 @@ test('a discoverable row opens the announcement actions', async ({ page }) => {
   await openMap(page, 'phone');
   await page.getByRole('button', { name: /^Discoverable \(/ }).click();
   await page.getByLabel('map marker').first().click();
-  await page.getByLabel(/Caroline Polachek — open actions/).click();
+  // Tap the row's date column: the headliner text inside it links to the artist.
+  await page.getByLabel(/Caroline Polachek — open actions/).click({ position: { x: 24, y: 20 } });
   await expect(page.getByText(/Buy tickets|Save to watchlist|Mark as ticketed/).first()).toBeVisible();
 });
 

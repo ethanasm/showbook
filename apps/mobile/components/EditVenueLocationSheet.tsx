@@ -98,8 +98,7 @@ export function EditVenueLocationSheet({
     styles.input,
     {
       color: colors.ink,
-      borderColor: colors.rule,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surfaceRaised,
     },
   ];
 
@@ -112,7 +111,7 @@ export function EditVenueLocationSheet({
         </Text>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>CITY</Text>
+          <Text style={[styles.label, { color: colors.muted }]}>CITY</Text>
           <TextInput
             value={cityDraft}
             onChangeText={setCityDraft}
@@ -126,7 +125,7 @@ export function EditVenueLocationSheet({
         </View>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>
+          <Text style={[styles.label, { color: colors.muted }]}>
             STATE / REGION
           </Text>
           <TextInput
@@ -141,7 +140,7 @@ export function EditVenueLocationSheet({
         </View>
 
         <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.faint }]}>COUNTRY</Text>
+          <Text style={[styles.label, { color: colors.muted }]}>COUNTRY</Text>
           <TextInput
             value={countryDraft}
             onChangeText={setCountryDraft}
@@ -162,8 +161,7 @@ export function EditVenueLocationSheet({
             accessibilityLabel="Cancel"
             style={({ pressed }) => [
               styles.cancelBtn,
-              { borderColor: colors.ruleStrong },
-              pressed && { opacity: 0.7 },
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
             ]}
           >
             <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
@@ -199,14 +197,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-    letterSpacing: -0.2,
+    fontFamily: 'Figtree 800',
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: 20 * -0.02,
   },
   hint: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 19,
     marginBottom: 4,
   },
   field: {
@@ -214,16 +213,17 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontSize: 12,
+    letterSpacing: 0.6,
   },
+  // Datebook inputs are filled, not outlined.
   input: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 16,
+    minHeight: 48,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -232,22 +232,23 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   cancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     borderRadius: RADII.pill,
   },
   cancelLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   confirmBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     borderRadius: RADII.pill,
   },
   confirmLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
 });

@@ -166,8 +166,8 @@ function InspectorSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [available]);
 
-  const pan = React.useMemo(
-    () =>
+  // Created once: every callback reads refs, and `settleTo` is stable.
+  const [pan] = React.useState(() =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 4 && Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderGrant: () => {
@@ -185,7 +185,6 @@ function InspectorSheet({
           settleTo(snapDetent(current.current, 0, availableRef.current));
         },
       }),
-    [height, settleTo],
   );
 
   const onAccessibilityAction = (e: AccessibilityActionEvent) => {
