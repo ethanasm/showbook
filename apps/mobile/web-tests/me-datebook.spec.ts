@@ -352,6 +352,24 @@ test.describe('captures', () => {
             await page.screenshot({ path: `${base}-full.png` });
           }
         }
+        // Fit-sized sheets: the Regions action sheet and an admin confirm.
+        const sheets = [
+          { name: 'regions-sheet', path: '/regions', ready: /add a region/i, tap: ['region-more-r-la'] },
+          {
+            name: 'admin-sheet',
+            path: '/admin',
+            ready: /backfill venue coordinates/i,
+            tap: ['admin-row-corpus-fill'],
+          },
+        ];
+        for (const s of sheets) {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(s.path);
+          await page.getByText(s.ready).first().waitFor({ timeout: 15_000 });
+          for (const id of s.tap) await page.getByTestId(id).click();
+          await page.waitForTimeout(600);
+          await page.screenshot({ path: `${SHOTS}/${LABEL}-${s.name}-${theme}-${vp.width}x${vp.height}.png` });
+        }
       });
     }
   }
