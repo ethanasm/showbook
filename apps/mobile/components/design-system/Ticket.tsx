@@ -10,6 +10,11 @@
  *
  * `notchColor` should match whatever the ticket sits on (defaults to `bg`)
  * so the notches read as cut-outs.
+ *
+ * `insetNotches` draws each notch as a half-disc inside the ticket's edge
+ * instead of a full disc hanging past it (and clipped). It looks the same;
+ * use it for a ticket that runs to the screen edge, where the overhanging
+ * half would sit outside the viewport.
  */
 
 import React from 'react';
@@ -21,13 +26,22 @@ export interface TicketProps {
   body: React.ReactNode;
   stub: React.ReactNode;
   notchColor?: string;
+  /** Draw the notches inside the edge rather than overhanging it. */
+  insetNotches?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
 const NOTCH = 24;
 
-export function Ticket({ body, stub, notchColor, style, testID }: TicketProps): React.JSX.Element {
+export function Ticket({
+  body,
+  stub,
+  notchColor,
+  insetNotches = false,
+  style,
+  testID,
+}: TicketProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const notch = notchColor ?? colors.bg;
@@ -40,8 +54,17 @@ export function Ticket({ body, stub, notchColor, style, testID }: TicketProps): 
         <View style={styles.perforation} pointerEvents="none">
           <View style={[styles.perforationLine, { borderColor: colors.accentText }]} />
         </View>
-        <View style={[styles.notch, styles.notchLeft, { backgroundColor: notch }]} />
-        <View style={[styles.notch, styles.notchRight, { backgroundColor: notch }]} />
+        {insetNotches ? (
+          <>
+            <View style={[styles.halfNotch, styles.halfNotchLeft, { backgroundColor: notch }]} />
+            <View style={[styles.halfNotch, styles.halfNotchRight, { backgroundColor: notch }]} />
+          </>
+        ) : (
+          <>
+            <View style={[styles.notch, styles.notchLeft, { backgroundColor: notch }]} />
+            <View style={[styles.notch, styles.notchRight, { backgroundColor: notch }]} />
+          </>
+        )}
         {stub}
       </View>
     </View>
@@ -99,5 +122,21 @@ const styles = StyleSheet.create({
   },
   notchRight: {
     right: -(NOTCH / 2) - 1,
+  },
+  halfNotch: {
+    position: 'absolute',
+    top: -(NOTCH / 2) - 1,
+    width: NOTCH / 2 - 1,
+    height: NOTCH,
+  },
+  halfNotchLeft: {
+    left: 0,
+    borderTopRightRadius: RADII.pill,
+    borderBottomRightRadius: RADII.pill,
+  },
+  halfNotchRight: {
+    right: 0,
+    borderTopLeftRadius: RADII.pill,
+    borderBottomLeftRadius: RADII.pill,
   },
 });

@@ -60,10 +60,16 @@ export function MediaTab(props: MediaTabProps): React.JSX.Element {
         {photoGrid}
       </SectionFrame>
       <SectionFrame title={isPast ? 'From the night' : 'What shows up after the show'}>
-        {isPast ? <PastNightRows {...props} /> : <PreShowRows />}
+        <NightCard>{isPast ? <PastNightRows {...props} /> : <PreShowRows />}</NightCard>
       </SectionFrame>
     </View>
   );
+}
+
+/** The filled card the night rows sit in. */
+function NightCard({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const { colors } = useTheme().tokens;
+  return <View style={[styles.card, { backgroundColor: colors.surface }]}>{children}</View>;
 }
 
 // ---------------------------------------------------------------------------
@@ -203,8 +209,8 @@ function PreShowRows(): React.JSX.Element {
 }
 
 // ---------------------------------------------------------------------------
-// Row primitive — matches the compact ShowCard rhythm (icon · title · sub
-// · chevron), hairline rule between rows, no surface fill.
+// Row primitive — icon disc · title · sub · chevron, with a rule between
+// rows inside the card.
 // ---------------------------------------------------------------------------
 
 interface NightRowProps {
@@ -236,9 +242,9 @@ function NightRow({
       ]}
     >
       <View
-        style={[styles.iconBubble, { backgroundColor: colors.surfaceRaised }]}
+        style={[styles.iconBubble, { backgroundColor: colors.bg }]}
       >
-        <Icon size={15} color={colors.muted} strokeWidth={1.8} />
+        <Icon size={18} color={colors.ink} strokeWidth={1.8} />
       </View>
       <View style={styles.body}>
         <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
@@ -250,7 +256,7 @@ function NightRow({
       </View>
       {interactive ? (
         <View style={styles.chevron}>
-          <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
+          <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
         </View>
       ) : null}
     </View>
@@ -270,7 +276,7 @@ function NightRow({
       accessibilityRole="button"
       accessibilityLabel={`${title} — ${sub}`}
       testID={testID}
-      style={({ pressed }) => [pressed && styles.pressed]}
+      style={({ pressed }) => [styles.rowPress, pressed && { backgroundColor: colors.surfaceHover }]}
     >
       {content}
     </Pressable>
@@ -278,19 +284,26 @@ function NightRow({
 }
 
 const styles = StyleSheet.create({
+  card: {
+    borderRadius: RADII.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 12,
-    paddingRight: 4,
+    minHeight: 56,
+    paddingVertical: 8,
   },
-  pressed: {
-    opacity: 0.65,
+  rowPress: {
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: RADII.sm,
   },
   iconBubble: {
-    width: 28,
-    height: 28,
+    width: 36,
+    height: 36,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -298,16 +311,17 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 1,
   },
   title: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13.5,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+    lineHeight: 20,
   },
   sub: {
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 18,
   },
   chevron: {
     justifyContent: 'center',

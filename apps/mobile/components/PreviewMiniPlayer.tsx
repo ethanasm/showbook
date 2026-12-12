@@ -12,7 +12,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
 import { usePreviewPlayer } from '@/lib/preview-player-provider';
 
 export function PreviewMiniPlayer(): React.JSX.Element | null {
@@ -44,15 +44,16 @@ export function PreviewMiniPlayer(): React.JSX.Element | null {
         style={({ pressed }) => [
           styles.capsule,
           {
-            backgroundColor: tokens.colors.surface,
-            borderColor: tokens.colors.ruleStrong,
-            opacity: pressed ? 0.8 : 1,
+            backgroundColor: pressed ? tokens.colors.surfaceHover : tokens.colors.float,
+            borderColor: tokens.colors.rule,
           },
         ]}
       >
         <View
-          style={[styles.stopGlyph, { backgroundColor: tokens.colors.ink }]}
-        />
+          style={[styles.stopDisc, { backgroundColor: tokens.colors.accent }]}
+        >
+          <View style={[styles.stopGlyph, { backgroundColor: tokens.colors.accentText }]} />
+        </View>
         <Text
           style={[styles.label, { color: tokens.colors.ink }]}
           numberOfLines={1}
@@ -71,30 +72,34 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
   },
+  // Datebook floating surface: `float` fill, 1px `rule` ring, the one shadow.
   capsule: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    minHeight: 48,
+    paddingLeft: 6,
+    paddingRight: 16,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     maxWidth: '90%',
-    // Subtle elevation so the capsule reads as floating above content.
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.16,
-    shadowRadius: 6,
-    elevation: 4,
+    ...FLOAT_SHADOW,
+  },
+  stopDisc: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stopGlyph: {
     width: 12,
     height: 12,
-    borderRadius: RADII.xs,
+    borderRadius: RADII.none,
   },
   label: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 13,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
     flexShrink: 1,
   },
 });

@@ -35,9 +35,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   label: {
-    fontFamily: 'Geist Mono 600',
-    fontSize: 10,
-    letterSpacing: 1.6,
+    fontFamily: 'Figtree 800',
+    fontSize: 12,
+    letterSpacing: 0.8,
   },
   rule: {
     flex: 1,

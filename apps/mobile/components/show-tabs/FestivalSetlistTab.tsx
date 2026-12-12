@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
   },
   emptyBody: {
     fontFamily: 'Geist Sans',
-    fontSize: 13,
+    fontSize: 14,
     textAlign: 'center',
     lineHeight: 18,
   },

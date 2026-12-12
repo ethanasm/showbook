@@ -1,14 +1,21 @@
 /**
- * OverviewTab (mobile) — stat row · lineup · actions, plus an
- * optional music-layer slot for the FanLoyaltyRing (Phase 7).
- * Mirror of the web `OverviewTab`.
+ * OverviewTab (mobile) — Datebook: filled fact cells (Venue, State, Paid,
+ * Seat; two up on a phone, four up in the centred iPad column), then the
+ * lineup as avatar rows, an optional music-layer slot for the
+ * FanLoyaltyRing (Phase 7), the tablet venue map and a footer slot.
+ *
+ * The state action, Tickets and Edit live in the screen's action bar
+ * (`ShowActionBar`), not here. `actions` is still accepted for callers
+ * that render their own and is drawn as a row of pills when given.
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
 
-import { useTheme } from '@/lib/theme';
+import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
+import { initialsFor } from '@/lib/show-detail-layout';
 import { Button, RemoteImage } from '../design-system';
 import { SectionFrame } from './SectionFrame';
 
@@ -45,16 +52,26 @@ export interface OverviewTabProps {
    * everything else uses the default "Lineup".
    */
   lineupLabel?: string;
-  actions: OverviewAction[];
+  /** Extra action pills; the screen's own actions are in its action bar. */
+  actions?: OverviewAction[];
   musicLayerSlot?: React.ReactNode;
-  /**
-   * Tablet-only inline venue mini-map (VenueMapCard). Phone leaves it
-   * null — the Map tab is one tap away and vertical space is scarcer.
-   */
+  /** Inline venue mini-map (VenueMapCard), on iPad widths. */
   venueMapSlot?: React.ReactNode;
+  /** Rendered last (the Delete show button). */
+  footerSlot?: React.ReactNode;
+  /** Fact cells per row. */
+  columns?: 2 | 4;
+  /** Show kind, for the lineup avatar tint. */
+  kind?: Kind;
   isPast: boolean;
   onOpenPerformer?: (performerId: string) => void;
 }
+
+const ROLE_LABEL: Record<string, string> = {
+  headliner: 'Headliner',
+  support: 'Support',
+  cast: 'Cast',
+};
 
 export function OverviewTab({
   cells,
@@ -63,45 +80,40 @@ export function OverviewTab({
   actions,
   musicLayerSlot,
   venueMapSlot,
+  footerSlot,
+  columns = 2,
+  kind = 'concert',
   isPast,
   onOpenPerformer,
 }: OverviewTabProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
+  const cellBasis: DimensionValue = columns === 4 ? '23%' : '46%';
   return (
     <View testID="show-tab-overview">
-      <View style={styles.statRow}>
-        {cells.map((cell, idx) => {
-          const cellStyle = [
-            styles.statCell,
-            {
-              borderRightWidth:
-                idx === cells.length - 1 ? 0 : StyleSheet.hairlineWidth,
-              borderRightColor: colors.rule,
-              borderBottomColor: colors.rule,
-            },
-          ];
+      <View style={styles.cellGrid}>
+        {cells.map((cell) => {
           const content = (
             <>
-              <Text style={[styles.statLabel, { color: colors.faint }]}>
-                {cell.label}
-              </Text>
+              <Text style={[styles.cellLabel, { color: colors.muted }]}>{cell.label}</Text>
               <Text
-                style={[styles.statValue, { color: colors.ink }]}
+                style={[
+                  styles.cellValue,
+                  { color: colors.ink },
+                  cell.onPress ? styles.cellValueLink : null,
+                ]}
                 numberOfLines={1}
               >
                 {cell.value}
               </Text>
               {cell.sub ? (
-                <Text
-                  style={[styles.statSub, { color: colors.muted }]}
-                  numberOfLines={1}
-                >
+                <Text style={[styles.cellSub, { color: colors.muted }]} numberOfLines={1}>
                   {cell.sub}
                 </Text>
               ) : null}
             </>
           );
+          const base = [styles.cell, { flexBasis: cellBasis, backgroundColor: colors.surface }];
           if (cell.onPress) {
             return (
               <Pressable
@@ -109,17 +121,14 @@ export function OverviewTab({
                 onPress={cell.onPress}
                 accessibilityRole="link"
                 accessibilityLabel={`${cell.label} ${cell.value}`}
-                style={({ pressed }) => [
-                  ...cellStyle,
-                  pressed && { opacity: 0.7 },
-                ]}
+                style={({ pressed }) => [...base, pressed && { backgroundColor: colors.surfaceHover }]}
               >
                 {content}
               </Pressable>
             );
           }
           return (
-            <View key={cell.label} style={cellStyle}>
+            <View key={cell.label} style={base}>
               {content}
             </View>
           );
@@ -127,155 +136,162 @@ export function OverviewTab({
       </View>
 
       {musicLayerSlot ? (
-        <SectionFrame title={isPast ? 'Show shape' : 'Music layer'}>
-          {musicLayerSlot}
-        </SectionFrame>
+        <SectionFrame title={isPast ? 'Show shape' : 'Music layer'}>{musicLayerSlot}</SectionFrame>
       ) : null}
 
       <SectionFrame title={lineupLabel} count={lineup.length}>
-        <View style={styles.lineupCol}>
-          {lineup.map((entry) => (
-            <Pressable
-              key={entry.performerId}
-              onPress={() => onOpenPerformer?.(entry.performerId)}
-              accessibilityRole="button"
-              accessibilityLabel={entry.name}
-              style={({ pressed }) => [
-                styles.lineupRow,
-                {
-                  backgroundColor: colors.surface,
-                  borderLeftColor: colors.accent,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}
-            >
-              <RemoteImage
-                uri={entry.imageUrl ?? null}
-                name={entry.name}
-                kind="concert"
-                size="custom"
-                width={44}
-                height={44}
-                style={styles.lineupAvatar}
-              />
-              <View style={styles.lineupText}>
-                <Text style={[styles.lineupRole, { color: colors.faint }]}>
-                  {entry.role.toUpperCase()}
-                </Text>
-                <Text style={[styles.lineupName, { color: colors.ink }]} numberOfLines={1}>
-                  {entry.name}
-                </Text>
-                {entry.characterName ? (
-                  <Text style={[styles.lineupChar, { color: colors.muted }]}>
-                    as {entry.characterName}
+        <View>
+          {lineup.map((entry) => {
+            const role = ROLE_LABEL[entry.role] ?? entry.role;
+            const sub = entry.characterName ? `${role}, as ${entry.characterName}` : role;
+            return (
+              <Pressable
+                key={entry.performerId}
+                onPress={() => onOpenPerformer?.(entry.performerId)}
+                accessibilityRole="button"
+                accessibilityLabel={entry.name}
+                style={({ pressed }) => [
+                  styles.lineupRow,
+                  pressed && { backgroundColor: colors.surfaceHover },
+                ]}
+              >
+                {entry.imageUrl ? (
+                  <RemoteImage
+                    uri={entry.imageUrl}
+                    name={entry.name}
+                    kind={kind}
+                    size="custom"
+                    width={40}
+                    height={40}
+                    style={styles.avatar}
+                  />
+                ) : (
+                  <View style={[styles.avatar, { backgroundColor: tokens.kindTint(kind) }]}>
+                    <Text style={[styles.initials, { color: tokens.kindInk(kind) }]}>
+                      {initialsFor(entry.name)}
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.lineupText}>
+                  <Text style={[styles.lineupName, { color: colors.ink }]} numberOfLines={1}>
+                    {entry.name}
                   </Text>
-                ) : null}
-              </View>
-            </Pressable>
-          ))}
+                  <Text style={[styles.lineupRole, { color: colors.muted }]} numberOfLines={1}>
+                    {sub}
+                  </Text>
+                </View>
+                <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
+              </Pressable>
+            );
+          })}
           {lineup.length === 0 ? (
-            <Text style={[styles.lineupEmpty, { color: colors.muted }]}>
-              No performers listed yet.
-            </Text>
+            <Text style={[styles.lineupEmpty, { color: colors.muted }]}>No performers listed yet.</Text>
           ) : null}
         </View>
       </SectionFrame>
 
       {venueMapSlot}
 
-      <SectionFrame title="Actions">
+      {actions && actions.length > 0 ? (
         <View style={styles.actionRow}>
           {actions.map((action) => (
             <Button
               key={action.label}
               label={action.label}
               onPress={action.onPress ?? (() => undefined)}
-              variant={action.primary ? 'primary' : 'ghost'}
+              variant={action.primary ? 'primary' : 'secondary'}
               danger={action.danger ?? false}
               leftIcon={action.icon}
-              size="md"
               testID={action.testID}
             />
           ))}
         </View>
-      </SectionFrame>
+      ) : null}
+
+      {footerSlot}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  statRow: {
+  cellGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-  },
-  statCell: {
-    flexGrow: 1,
-    flexBasis: '50%',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  statLabel: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9.5,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  statValue: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 17,
-    letterSpacing: -0.4,
-  },
-  statSub: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.3,
-  },
-  lineupCol: {
     gap: 8,
+    paddingHorizontal: 16,
+  },
+  cell: {
+    flexGrow: 1,
+    minWidth: 0,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: RADII.md,
+    gap: 2,
+  },
+  cellLabel: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  cellValue: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  cellValueLink: {
+    textDecorationLine: 'underline',
+  },
+  cellSub: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: 12,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
   },
   lineupRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderLeftWidth: 2,
-    borderRadius: RADII.lg,
+    minHeight: 52,
+    paddingVertical: 6,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: RADII.sm,
   },
-  lineupAvatar: {
+  avatar: {
+    width: 40,
+    height: 40,
     borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  initials: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: 14,
   },
   lineupText: {
     flex: 1,
     minWidth: 0,
   },
-  lineupRole: {
-    fontFamily: 'Geist Mono',
-    fontSize: 9.5,
-    letterSpacing: 1.2,
-  },
   lineupName: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 18,
-    letterSpacing: -0.4,
-    marginTop: 2,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
+    lineHeight: 20,
   },
-  lineupChar: {
-    fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.3,
-    marginTop: 4,
+  lineupRole: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 18,
   },
   lineupEmpty: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
   },
   actionRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 20,
   },
 });

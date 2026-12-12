@@ -12,7 +12,6 @@
 import React from 'react';
 import {
   View,
-  Pressable,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -20,11 +19,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
-import { ChevronLeft, Check, Circle } from 'lucide-react-native';
 import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { TopBar } from '../../../components/TopBar';
+import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
+import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import {
   ShowFormFields,
   type ShowFormErrors,
@@ -243,14 +242,7 @@ export default function EditShowScreen(): React.JSX.Element {
       <>
         {stackOptions}
         <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-          <TopBar
-            title="Edit show"
-            leading={
-              <Pressable onPress={() => router.back()} hitSlop={10}>
-                <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-              </Pressable>
-            }
-          />
+          <EditorHeader title="Edit show" onBack={() => router.back()} />
           <View style={styles.center}>
             <ActivityIndicator color={colors.muted} />
           </View>
@@ -263,30 +255,16 @@ export default function EditShowScreen(): React.JSX.Element {
     <>
       {stackOptions}
       <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-        <TopBar
+        <EditorHeader
           title="Edit show"
-          eyebrow={dirty ? 'UNSAVED CHANGES' : undefined}
-          leading={
-            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-              <ChevronLeft size={22} color={colors.ink} strokeWidth={2} />
-            </Pressable>
-          }
-          rightAction={
-            <Pressable
+          subtitle={dirty ? 'Unsaved changes' : null}
+          onBack={() => router.back()}
+          right={
+            <SavePill
               onPress={() => void submit()}
-              hitSlop={10}
-              disabled={saving || !dirty}
-              accessibilityRole="button"
-              accessibilityLabel="Save"
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={colors.accentStrong} />
-              ) : dirty ? (
-                <Check size={22} color={colors.accentStrong} strokeWidth={2.4} />
-              ) : (
-                <Circle size={18} color={colors.faint} strokeWidth={2} />
-              )}
-            </Pressable>
+              saving={saving}
+              disabled={!dirty}
+            />
           }
         />
 
@@ -298,6 +276,7 @@ export default function EditShowScreen(): React.JSX.Element {
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
           >
+            <ContentColumn kind="form" style={styles.column}>
             <ShowFormFields
               values={values}
               set={set}
@@ -310,6 +289,7 @@ export default function EditShowScreen(): React.JSX.Element {
               onExtractLineup={() => setPosterSheetOpen(true)}
               onExtractCast={() => setPlaybillSheetOpen(true)}
             />
+            </ContentColumn>
           </NestableScrollContainer>
         </KeyboardAvoidingView>
         <FestivalPosterHowToSheet
@@ -338,6 +318,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     paddingBottom: 64,
+  },
+  column: {
     gap: 16,
   },
 });

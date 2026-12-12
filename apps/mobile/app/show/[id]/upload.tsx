@@ -22,9 +22,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertCircle, Camera, ChevronLeft, Image as ImageIcon } from 'lucide-react-native';
+import { AlertCircle, Camera, Image as ImageIcon } from 'lucide-react-native';
 
-import { TopBar } from '../../../components/TopBar';
+import { EditorHeader } from '../../../components/show-tabs/EditorHeader';
+import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import { EmptyState } from '../../../components/EmptyState';
 import { Uploader, type UploaderRow } from '../../../components/Uploader';
 import { useTheme } from '@/lib/theme';
@@ -304,17 +305,6 @@ export default function UploadScreen(): React.JSX.Element {
     else router.replace(`/show/${showId}`);
   }, [router, showId]);
 
-  const close = (
-    <Pressable
-      onPress={cancel}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Close"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
-
   const queuedCount = rows.filter((r) => r.status === 'queued').length;
   // The reason is implied by the file type: the only count cap that
   // applies to photos is `showMaxPhotos`, ditto videos. We don't need
@@ -359,11 +349,12 @@ export default function UploadScreen(): React.JSX.Element {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <TopBar title="Add media" eyebrow="UPLOAD" leading={close} />
+      <EditorHeader title="Add media" onBack={cancel} backLabel="Close" />
 
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 96 }}
       >
+        <ContentColumn kind="form">
         {capacity.atCap ? (
           // No remaining photo OR video capacity. The picker isn't
           // auto-opened (gated by the useEffect above) and we render
@@ -394,39 +385,35 @@ export default function UploadScreen(): React.JSX.Element {
               />
               <View style={styles.chooserRow}>
                 <Pressable
-                  onPress={() => void runCamera()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Take photo with camera"
-                  style={({ pressed }) => [
-                    styles.chooserBtn,
-                    {
-                      backgroundColor: colors.accent,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <Camera size={16} color={colors.accentText} strokeWidth={2} />
-                  <Text style={[styles.chooserLabel, { color: colors.accentText }]}>
-                    Take photo
-                  </Text>
-                </Pressable>
-                <Pressable
                   onPress={() => void runPicker()}
                   accessibilityRole="button"
                   accessibilityLabel="Pick photos from library"
                   style={({ pressed }) => [
-                    styles.chooserBtn,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.rule,
-                      borderWidth: StyleSheet.hairlineWidth,
-                      opacity: pressed ? 0.85 : 1,
-                    },
+                    styles.sourceCard,
+                    { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
                   ]}
                 >
-                  <ImageIcon size={16} color={colors.ink} strokeWidth={2} />
+                  <View style={[styles.sourceDisc, { backgroundColor: colors.accent }]}>
+                    <ImageIcon size={22} color={colors.accentText} strokeWidth={2} />
+                  </View>
                   <Text style={[styles.chooserLabel, { color: colors.ink }]}>
                     Photo library
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void runCamera()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take photo with camera"
+                  style={({ pressed }) => [
+                    styles.sourceCard,
+                    { backgroundColor: pressed ? colors.surfaceHover : colors.surface },
+                  ]}
+                >
+                  <View style={[styles.sourceDisc, { backgroundColor: colors.surfaceRaised }]}>
+                    <Camera size={22} color={colors.ink} strokeWidth={2} />
+                  </View>
+                  <Text style={[styles.chooserLabel, { color: colors.ink }]}>
+                    Take photo
                   </Text>
                 </Pressable>
               </View>
@@ -440,7 +427,6 @@ export default function UploadScreen(): React.JSX.Element {
                   styles.blockedBanner,
                   {
                     backgroundColor: colors.surface,
-                    borderColor: colors.danger,
                   },
                 ]}
                 accessibilityRole="alert"
@@ -474,10 +460,10 @@ export default function UploadScreen(): React.JSX.Element {
                   accessibilityLabel="Take another photo"
                   style={({ pressed }) => [
                     styles.addMoreBtn,
-                    { borderColor: colors.rule, opacity: pressed ? 0.7 : 1 },
+                    { backgroundColor: colors.surfaceRaised, opacity: pressed ? 0.7 : 1 },
                   ]}
                 >
-                  <Camera size={14} color={colors.ink} strokeWidth={2} />
+                  <Camera size={16} color={colors.ink} strokeWidth={2} />
                   <Text style={[styles.addMoreLabel, { color: colors.ink }]}>
                     Take photo
                   </Text>
@@ -488,10 +474,10 @@ export default function UploadScreen(): React.JSX.Element {
                   accessibilityLabel="Add from photo library"
                   style={({ pressed }) => [
                     styles.addMoreBtn,
-                    { borderColor: colors.rule, opacity: pressed ? 0.7 : 1 },
+                    { backgroundColor: colors.surfaceRaised, opacity: pressed ? 0.7 : 1 },
                   ]}
                 >
-                  <ImageIcon size={14} color={colors.ink} strokeWidth={2} />
+                  <ImageIcon size={16} color={colors.ink} strokeWidth={2} />
                   <Text style={[styles.addMoreLabel, { color: colors.ink }]}>
                     From library
                   </Text>
@@ -500,6 +486,7 @@ export default function UploadScreen(): React.JSX.Element {
             ) : null}
           </>
         )}
+        </ContentColumn>
       </ScrollView>
 
       {rows.length > 0 ? (
@@ -508,8 +495,7 @@ export default function UploadScreen(): React.JSX.Element {
             styles.footer,
             {
               paddingBottom: 12 + insets.bottom,
-              backgroundColor: colors.surface,
-              borderTopColor: colors.rule,
+              backgroundColor: colors.bg,
             },
           ]}
         >
@@ -603,34 +589,41 @@ const styles = StyleSheet.create({
   footer: {
     paddingTop: 12,
     paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   primaryBtn: {
-    paddingVertical: 14,
+    minHeight: 52,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 15,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
   chooserRow: {
     marginTop: 16,
     flexDirection: 'row',
-    gap: 10,
+    gap: 12,
+    alignSelf: 'stretch',
   },
-  chooserBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+  sourceCard: {
+    flex: 1,
+    alignItems: 'flex-start',
+    gap: 12,
+    minHeight: 120,
+    padding: 16,
+    borderRadius: RADII.lg,
+  },
+  sourceDisc: {
+    width: 48,
+    height: 48,
     borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chooserLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 14,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
   addMoreRow: {
     marginTop: 12,
@@ -641,39 +634,35 @@ const styles = StyleSheet.create({
   addMoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   addMoreLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 12,
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
   },
   blockedBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 10,
-    padding: 12,
+    gap: 12,
+    padding: 16,
     marginBottom: 12,
-    borderRadius: RADII.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.lg,
   },
   blockedBannerIcon: {
     paddingTop: 1,
   },
   blockedBannerHeadline: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Geist Sans 600',
+    fontSize: 14,
     lineHeight: 18,
   },
   blockedBannerDetail: {
     marginTop: 2,
-    fontFamily: 'Geist Sans',
+    fontFamily: 'Geist Sans 400',
     fontSize: 12,
-    fontWeight: '400',
     lineHeight: 16,
   },
 });

@@ -60,16 +60,6 @@ export const MEDIUM_AND_TABLET: readonly string[] = SIZE_CLASS_VIEWPORTS.filter(
 ).map(viewportKey);
 
 export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
-  // Task 4.3
-  { route: 'show-detail', task: 'Task 4.3 (M5)', why: 'no content-column on a list-capped (720) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'show-detail-setlist', task: 'Task 4.3 (M5)', why: 'no content-column on a list-capped (720) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'show-detail-media', task: 'Task 4.3 (M5)', why: 'no content-column on a list-capped (720) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'show-detail-notes', task: 'Task 4.3 (M5)', why: 'no content-column on a list-capped (720) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'show-edit', task: 'Task 4.3 (M6)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'setlist-editor', task: 'Task 4.3 (M7)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'media-upload', task: 'Task 4.3 (M8)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'media-tag', task: 'Task 4.3 (M8)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-
   // Task 4.4
   { route: 'discover', task: 'Task 4.4 (M9)', why: 'no content-column on a list-capped (720) route', viewports: MEDIUM_AND_TABLET },
 

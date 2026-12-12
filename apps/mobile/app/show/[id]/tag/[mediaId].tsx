@@ -21,9 +21,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft, Check, AlertCircle } from 'lucide-react-native';
+import { Check, AlertCircle } from 'lucide-react-native';
 
-import { TopBar } from '../../../../components/TopBar';
+import { EditorHeader } from '../../../../components/show-tabs/EditorHeader';
+import { ContentColumn } from '../../../../components/design-system/ContentColumn';
 import { EmptyState } from '../../../../components/EmptyState';
 import { useTheme } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
@@ -132,22 +133,16 @@ export default function TagSheetScreen(): React.JSX.Element {
     }
   };
 
-  const close = (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace(`/show/${showId}`))}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Close"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
+  const close = (): void => {
+    if (router.canGoBack()) router.back();
+    else router.replace(`/show/${showId}`);
+  };
 
   const loading = showQuery.isLoading || mediaQuery.isLoading;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-      <TopBar title="Tag performers" eyebrow="MEDIA" leading={close} />
+      <EditorHeader title="Tag performers" onBack={close} backLabel="Close" />
 
       {loading ? (
         <View style={styles.center}>
@@ -163,7 +158,8 @@ export default function TagSheetScreen(): React.JSX.Element {
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 96 }}>
-          <View style={styles.list}>
+          <ContentColumn kind="form">
+          <View style={[styles.list, { backgroundColor: colors.surface }]}>
             {performers.map((p, i) => {
               const isOn = selected.has(p.performerId);
               return (
@@ -176,7 +172,6 @@ export default function TagSheetScreen(): React.JSX.Element {
                   style={({ pressed }) => [
                     styles.row,
                     {
-                      backgroundColor: colors.surface,
                       borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
                       borderColor: colors.rule,
                     },
@@ -185,8 +180,8 @@ export default function TagSheetScreen(): React.JSX.Element {
                 >
                   <View style={styles.rowText}>
                     <Text style={[styles.rowName, { color: colors.ink }]}>{p.name}</Text>
-                    <Text style={[styles.rowMeta, { color: colors.faint }]}>
-                      {(p.characterName ? p.characterName : p.role).toUpperCase()}
+                    <Text style={[styles.rowMeta, { color: colors.muted }]}>
+                      {p.characterName ? p.characterName : p.role}
                     </Text>
                   </View>
                   <View
@@ -204,6 +199,7 @@ export default function TagSheetScreen(): React.JSX.Element {
               );
             })}
           </View>
+          </ContentColumn>
         </ScrollView>
       )}
 
@@ -212,8 +208,7 @@ export default function TagSheetScreen(): React.JSX.Element {
           styles.footer,
           {
             paddingBottom: 12 + insets.bottom,
-            backgroundColor: colors.surface,
-            borderTopColor: colors.rule,
+            backgroundColor: colors.bg,
           },
         ]}
       >
@@ -245,33 +240,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   list: {
-    paddingTop: 12,
+    marginTop: 4,
+    marginHorizontal: 16,
+    borderRadius: RADII.lg,
+    overflow: 'hidden',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    minHeight: 64,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     gap: 16,
   },
   rowText: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
+    gap: 2,
   },
   rowName: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 15,
+    fontSize: 16,
   },
   rowMeta: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 10,
-    letterSpacing: 1,
+    fontSize: 14,
   },
   checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: RADII.sm,
+    width: 24,
+    height: 24,
+    borderRadius: RADII.pill,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -279,16 +277,15 @@ const styles = StyleSheet.create({
   footer: {
     paddingTop: 12,
     paddingHorizontal: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   primaryBtn: {
-    paddingVertical: 14,
+    minHeight: 52,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 15,
+    fontFamily: 'Geist Sans 700',
+    fontSize: 16,
   },
 });

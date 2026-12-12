@@ -1,6 +1,7 @@
 /**
- * SectionFrame (mobile) — mirror of the web `SectionFrame`. Renders the
- * tracked-uppercase title + optional `· N` count, then the children.
+ * SectionFrame (mobile) — mirror of the web `SectionFrame`. Datebook
+ * heading: the title in Figtree 800 with an optional muted count beside
+ * it ("Lineup 2"), then the children.
  * Used inside every show-detail tab body so headings carry a consistent
  * rhythm across the 4-tab layout.
  */
@@ -31,11 +32,11 @@ export function SectionFrame({
       testID={testID ?? `show-section-${title.toLowerCase().replace(/\s+/g, '-')}`}
     >
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.ink }]}>
-          {title.toUpperCase()}
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+          {title}
         </Text>
         {count !== undefined ? (
-          <Text style={[styles.count, { color: colors.muted }]}> · {count}</Text>
+          <Text style={[styles.count, { color: colors.muted }]}> {count}</Text>
         ) : null}
       </View>
       {children}
@@ -45,22 +46,24 @@ export function SectionFrame({
 
 const styles = StyleSheet.create({
   section: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingHorizontal: 16,
+    paddingTop: 20,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   title: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
-    letterSpacing: 11 * 0.08,
+    fontFamily: 'Figtree 800',
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.3,
   },
   count: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.4,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 20,
+    lineHeight: 24,
+    fontVariant: ['tabular-nums'],
   },
 });
