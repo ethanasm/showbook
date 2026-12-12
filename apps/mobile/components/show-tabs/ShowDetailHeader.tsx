@@ -179,7 +179,7 @@ export function ShowTicketHeader({
                     onPress={openVenue}
                     accessibilityRole="link"
                     accessibilityLabel={`Open ${show.venue.name}`}
-                    testID="show-tabs-header-venue-image"
+                    testID="show-tabs-header-venue-link"
                     style={styles.venueLink}
                   >
                     {show.venue.name}
@@ -306,7 +306,7 @@ export function ShowActionBar({
           onPress={onTickets}
           accessibilityRole="button"
           accessibilityLabel="Tickets"
-          testID="action-open-tickets"
+          testID="show-detail-open-tickets"
           style={({ pressed }) => [
             styles.pill,
             !primary && styles.pillGrow,

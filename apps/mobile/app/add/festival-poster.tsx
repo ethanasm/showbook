@@ -194,7 +194,7 @@ export default function FestivalPosterScreen(): React.JSX.Element {
                 <Text style={[styles.footerCount, { color: colors.muted }]}>
                   {flow.selected.size > 0 ? (
                     <>
-                      <Text style={{ color: colors.accentStrong, fontWeight: '600' }}>
+                      <Text style={{ color: colors.accentStrong, fontFamily: 'Geist Mono 600' }}>
                         {flow.selected.size}
                       </Text>{' '}
                       selected

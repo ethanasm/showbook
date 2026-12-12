@@ -442,7 +442,7 @@ export function ShowDetailTabsView({
     show.state === 'watching'
       ? {
           label: 'I have tickets',
-          testID: 'action-mark-ticketed',
+          testID: 'show-detail-mark-ticketed',
           onPress: () => setMarkTicketedOpen(true),
         }
       : show.state === 'ticketed'

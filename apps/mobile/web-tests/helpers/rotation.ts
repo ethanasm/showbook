@@ -67,7 +67,7 @@ export const ROTATION_CASES: RotationCase[] = [
     'rotation-show-detail-mark-ticketed',
     'show-detail',
     async (page) => {
-      await page.getByTestId('action-mark-ticketed').first().click();
+      await page.getByTestId('show-detail-mark-ticketed').click();
     },
     {
       stubs: { 'shows.detail': { ...UPCOMING_SHOW, state: 'watching' } },
