@@ -71,7 +71,9 @@ export async function stubTrpc(page: Page, opts: StubOptions = {}): Promise<void
       ) {
         return [];
       }
-      if (proc === 'preferences.get') return { regions: [] };
+      // Same shape as the router: `{ preferences, regions }`. The index gate
+      // reads `preferences.completedOnboardingAt` to skip the wizard.
+      if (proc === 'preferences.get') return { preferences: { completedOnboardingAt: null }, regions: [] };
       return null;
     };
 
