@@ -215,6 +215,28 @@ test.describe('mobile web — Add one screen', () => {
     expect(errors).toEqual([]);
   });
 
+  test('rotating across 900pt keeps the chat thread and the form', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const { errors } = await setup(page);
+    await page.getByTestId('add-chat-input').fill('wolf parade at the castro in two months');
+    await page.getByTestId('add-chat-send').click();
+    const filled = page.getByText('Filled in the form: Wolf Parade', { exact: false });
+    await expect(filled).toBeVisible();
+    await page.getByTestId('add-chat-input').fill('half-typed note');
+
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    await expect(page.getByTestId('add-side-column')).toBeVisible();
+    await expect(filled).toBeVisible();
+    await expect(page.getByTestId('chat-tm-match')).toBeVisible();
+    await expect(page.getByTestId('add-chat-input')).toHaveValue('half-typed note');
+
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(page.getByTestId('add-side-column')).toHaveCount(0);
+    await expect(page.getByTestId('add-chat-input')).toHaveValue('half-typed note');
+    await expect(page.locator('input[value="Wolf Parade"]').first()).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+
   test('saving in place clears the form and confirms', async ({ page }) => {
     const { calls, errors } = await setup(page);
 

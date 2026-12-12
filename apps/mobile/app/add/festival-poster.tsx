@@ -45,7 +45,7 @@ import {
 } from '@/lib/festival-lineup/pickFestivalImage';
 import { consumePendingFestivalPoster } from '@/lib/festival-lineup/posterHandoff';
 import { FestivalLineupPicker } from '../../components/festival-lineup/FestivalLineupPicker';
-import { Eyebrow, GlowBackdrop } from '../../components/design-system';
+import { ContentColumn, Eyebrow, GlowBackdrop } from '../../components/design-system';
 
 // Hoisted so the `options` reference passed to `<Stack.Screen>` is
 // stable across renders. See the same constant in `apps/mobile/app/add/form.tsx`
@@ -162,15 +162,17 @@ export default function FestivalPosterScreen(): React.JSX.Element {
           leading={back}
         />
 
-        {isIdle ? (
-          <IdleSplash onPick={pickPoster} />
-        ) : isExtracting ? (
-          <ExtractingState posterUri={poster?.uri ?? null} />
-        ) : isError ? (
-          <ErrorState message={flow.error} onRetry={tryAgain} />
-        ) : isPicking ? (
-          <FestivalLineupPicker flow={flow} />
-        ) : null}
+        <ContentColumn kind="form" style={styles.column}>
+          {isIdle ? (
+            <IdleSplash onPick={pickPoster} />
+          ) : isExtracting ? (
+            <ExtractingState posterUri={poster?.uri ?? null} />
+          ) : isError ? (
+            <ErrorState message={flow.error} onRetry={tryAgain} />
+          ) : isPicking ? (
+            <FestivalLineupPicker flow={flow} />
+          ) : null}
+        </ContentColumn>
 
         {isPicking ? (
           <View
@@ -183,54 +185,56 @@ export default function FestivalPosterScreen(): React.JSX.Element {
               },
             ]}
           >
-            <View style={styles.footerMeta}>
-              <Text style={[styles.footerCount, { color: colors.muted }]}>
-                {flow.selected.size > 0 ? (
-                  <>
-                    <Text style={{ color: colors.accentStrong, fontWeight: '600' }}>
-                      {flow.selected.size}
-                    </Text>{' '}
-                    selected
-                  </>
-                ) : (
-                  'None selected'
-                )}
-              </Text>
-              {flow.meta?.startDate ? (
-                <Text style={[styles.footerDate, { color: colors.faint }]}>
-                  {flow.meta.startDate}
-                  {flow.meta.endDate && flow.meta.endDate !== flow.meta.startDate
-                    ? ` → ${flow.meta.endDate}`
-                    : ''}
+            <ContentColumn kind="form" style={styles.footerColumn}>
+              <View style={styles.footerMeta}>
+                <Text style={[styles.footerCount, { color: colors.muted }]}>
+                  {flow.selected.size > 0 ? (
+                    <>
+                      <Text style={{ color: colors.accentStrong, fontWeight: '600' }}>
+                        {flow.selected.size}
+                      </Text>{' '}
+                      selected
+                    </>
+                  ) : (
+                    'None selected'
+                  )}
+                </Text>
+                {flow.meta?.startDate ? (
+                  <Text style={[styles.footerDate, { color: colors.faint }]}>
+                    {flow.meta.startDate}
+                    {flow.meta.endDate && flow.meta.endDate !== flow.meta.startDate
+                      ? ` → ${flow.meta.endDate}`
+                      : ''}
+                  </Text>
+                ) : null}
+              </View>
+              {flow.error ? (
+                <Text style={[styles.footerError, { color: colors.danger }]} numberOfLines={2}>
+                  {flow.error}
                 </Text>
               ) : null}
-            </View>
-            {flow.error ? (
-              <Text style={[styles.footerError, { color: colors.danger }]} numberOfLines={2}>
-                {flow.error}
-              </Text>
-            ) : null}
-            <Pressable
-              onPress={() => void flow.submit()}
-              disabled={submitDisabled}
-              accessibilityRole="button"
-              accessibilityLabel="Review and save festival"
-              style={({ pressed }) => [
-                styles.saveBtn,
-                {
-                  backgroundColor: colors.accent,
-                  opacity: submitDisabled ? 0.4 : pressed ? 0.85 : 1,
-                },
-              ]}
-            >
-              {flow.phase === 'submitting' ? (
-                <ActivityIndicator size="small" color={colors.accentText} />
-              ) : (
-                <Text style={[styles.saveLabel, { color: colors.accentText }]}>
-                  Review & save
-                </Text>
-              )}
-            </Pressable>
+              <Pressable
+                onPress={() => void flow.submit()}
+                disabled={submitDisabled}
+                accessibilityRole="button"
+                accessibilityLabel="Review and save festival"
+                style={({ pressed }) => [
+                  styles.saveBtn,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: submitDisabled ? 0.4 : pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                {flow.phase === 'submitting' ? (
+                  <ActivityIndicator size="small" color={colors.accentText} />
+                ) : (
+                  <Text style={[styles.saveLabel, { color: colors.accentText }]}>
+                    Review & save
+                  </Text>
+                )}
+              </Pressable>
+            </ContentColumn>
           </View>
         ) : null}
       </View>
@@ -435,12 +439,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist Sans 500',
     fontSize: 13,
   },
+  column: { flex: 1 },
   footer: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  footerColumn: { gap: 8 },
   footerMeta: {
     flexDirection: 'row',
     alignItems: 'baseline',

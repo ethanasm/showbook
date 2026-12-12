@@ -59,6 +59,7 @@ import { AddTimingSection } from './AddTimingSection';
 import { SavedShowCard } from './SavedShowCard';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
 import { Ticket, useTicketInk } from '../design-system/Ticket';
+import { ContentColumn } from '../design-system/ContentColumn';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { breakpointForWidth, type Breakpoint } from '@/lib/responsive';
@@ -101,13 +102,20 @@ export interface AddShowScreenProps {
 /** The tab bar's raised Add button pokes 16pt above the bar (see (tabs)/_layout). */
 const TAB_FAB_CLEARANCE = 12;
 
-/** Readable widths per class: the form column on medium, the whole two-column page on tablet. */
+const FORM_COLUMN = 640;
+const TOPBAR_INSET = 20;
+const SIDE_COLUMN_WIDTH = 380;
+const TABLET_GUTTER = 32;
+const TABLET_PADDING = 36;
+/**
+ * Readable widths per class: the 640 form column on medium; on tablet the
+ * whole two-column page, sized so the form column reaches 640 exactly.
+ */
 const COLUMN_MAX: Record<Breakpoint, number | undefined> = {
   phone: undefined,
-  medium: 640,
-  tablet: 1180,
+  medium: FORM_COLUMN,
+  tablet: FORM_COLUMN + TABLET_GUTTER + SIDE_COLUMN_WIDTH + TABLET_PADDING * 2,
 };
-const SIDE_COLUMN_WIDTH = 380;
 
 type CreateInput = Parameters<
   ReturnType<typeof trpc.useUtils>['client']['shows']['create']['mutate']
@@ -131,6 +139,7 @@ export function AddShowScreen({
   const width = measuredWidth || window.width;
   const layout = breakpointForWidth(width);
   const columnMax = COLUMN_MAX[layout];
+  const isTablet = layout === 'tablet';
   const router = useRouter();
   const params = useLocalSearchParams();
   const utils = trpc.useUtils();
@@ -169,7 +178,7 @@ export function AddShowScreen({
   // ---------------------------------------------------------------------------
   const remember = React.useCallback((entry: SessionRecentShow) => {
     setRecentShows((prev) => appendRecent(prev, entry));
-  }, []);
+  }, [setRecentShows]);
   const saved = useSavedShowConfirmation(remember);
 
   const savedShowIdParam = variant === 'tab' ? paramString(params.savedShowId) : '';
@@ -424,7 +433,9 @@ export function AddShowScreen({
       <View
         style={[
           styles.headerWrap,
-          { maxWidth: columnMax },
+          // TopBar pads its content 20pt; on medium widen the header by that
+          // much so the title lines up with the 640 form column below.
+          { maxWidth: layout === 'medium' ? FORM_COLUMN + TOPBAR_INSET * 2 : columnMax },
           layout === 'tablet' && styles.headerWrapTablet,
         ]}
       >
@@ -461,39 +472,38 @@ export function AddShowScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        {layout === 'tablet' ? (
-          <View style={[styles.tabletRow, { maxWidth: columnMax }]} testID="add-tablet-layout">
-            <NestableScrollContainer
-              ref={scrollRef as never}
-              style={styles.tabletForm}
-              contentContainerStyle={styles.tabletFormContent}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            >
+        {/*
+          One tree at every width: crossing 900pt only restyles these
+          views, so the chat thread, an open lineup sheet and the scroll
+          position survive an iPad rotation.
+        */}
+        <View
+          style={isTablet ? [styles.tabletRow, { maxWidth: columnMax }] : styles.stackBody}
+          testID={isTablet ? 'add-tablet-layout' : undefined}
+        >
+          <NestableScrollContainer
+            ref={scrollRef as never}
+            style={styles.formScroll}
+            contentContainerStyle={
+              isTablet
+                ? styles.tabletFormContent
+                : [styles.scroll, layout === 'medium' && styles.scrollMedium]
+            }
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          >
+            <ContentColumn kind="form" style={styles.formColumn}>
               {form}
-            </NestableScrollContainer>
-            <View style={styles.sideColumn} testID="add-side-column">
-              <AddPreviewTicket values={values} hasTickets={hasTickets} />
-              {chat}
-            </View>
-          </View>
-        ) : (
-          <>
-            <NestableScrollContainer
-              ref={scrollRef as never}
-              contentContainerStyle={[
-                styles.scroll,
-                { maxWidth: columnMax },
-                layout === 'medium' && styles.scrollMedium,
-              ]}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-            >
-              {form}
-            </NestableScrollContainer>
+            </ContentColumn>
+          </NestableScrollContainer>
+          <View
+            style={isTablet ? styles.sideColumn : undefined}
+            testID={isTablet ? 'add-side-column' : undefined}
+          >
+            {isTablet ? <AddPreviewTicket values={values} hasTickets={hasTickets} /> : null}
             {chat}
-          </>
-        )}
+          </View>
+        </View>
       </KeyboardAvoidingView>
 
       <FestivalPosterHowToSheet open={posterSheetOpen} onClose={() => setPosterSheetOpen(false)} />
@@ -598,10 +608,14 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
-    gap: 32,
-    paddingHorizontal: 36,
+    gap: TABLET_GUTTER,
+    paddingHorizontal: TABLET_PADDING,
   },
-  tabletForm: {
+  formColumn: { gap: 16 },
+  stackBody: {
+    flex: 1,
+  },
+  formScroll: {
     flex: 1,
     minWidth: 0,
   },
