@@ -1,30 +1,21 @@
 /**
  * Venues list — venues the user has shows at, plus followed-only venues.
  *
- * Stack route reachable from Discover and from search results. Mirrors
- * the Artists list shape: merges `venues.list` (venues with at least one
- * user show) with `venues.followed` (raw followed rows). Both go through
- * `useCachedQuery` for warm-start renders.
+ * Stack route reachable from Discover, Me and search results. Merges
+ * `venues.list` (venues with at least one user show) with
+ * `venues.followed` (raw followed rows), both through `useCachedQuery`
+ * for warm-start renders. Layout per width class lives in
+ * `CatalogListScreen` (phone list, medium two up, tablet split).
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  StyleSheet,
-  FlatList,
-} from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { ScreenWrapper } from '../../components/ScreenWrapper';
 import { EmptyStateHero } from '../../components/design-system';
 import { EmptyState } from '../../components/EmptyState';
 import { VenueCard, type VenueCardVenue } from '../../components/VenueCard';
-import { SearchBar } from '../../components/SearchBar';
-import { RowSkeleton } from '../../components/skeletons';
+import { CatalogListScreen } from '../../components/catalog/CatalogListScreen';
+import { VenueDetailView } from '../../components/catalog/VenueDetailView';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
-import { useTheme } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
 import { trpc, type RouterOutput } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
@@ -36,8 +27,6 @@ type VenueListRow = RouterOutput<UtilsClient['venues']['list']['query']>[number]
 type FollowedVenueRow = RouterOutput<UtilsClient['venues']['followed']['query']>[number];
 
 export default function VenuesListScreen(): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
   const router = useRouter();
   const { token } = useAuth();
   const utils = trpc.useUtils();
@@ -104,43 +93,45 @@ export default function VenuesListScreen(): React.JSX.Element {
     Promise.all([listQuery.refetch(), followedQuery.refetch()]),
   );
 
-  const back = (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
+  const count = filtered.length;
+  const blurb =
+    merged.length === 0
+      ? 'Your venue collection, from logged shows and follows.'
+      : `Your venue collection, from logged shows and follows. ${count} ${count === 1 ? 'venue' : 'venues'}.`;
 
   return (
-    <ScreenWrapper title="Venues" eyebrow="STAGES" leading={back} large>
-      {isLoading ? (
-        <View style={styles.skeletonWrap}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <RowSkeleton key={i} />
-          ))}
-        </View>
-      ) : isErrored ? (
-        <View style={styles.emptyWrap}>
+    <CatalogListScreen<VenueCardVenue>
+      title="Venues"
+      blurb={blurb}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+      total={merged.length}
+      rows={filtered}
+      keyOf={(v) => v.id}
+      renderRow={(v, opts) => (
+        <VenueCard venue={v} selected={opts.selected} onPress={opts.onPress} testID={`venue-row-${v.id}`} />
+      )}
+      onOpen={(v) => router.push(`/venues/${v.id}`)}
+      renderDetail={(id) => <VenueDetailView key={id} venueId={id} embedded />}
+      query={query}
+      onQueryChange={setQuery}
+      filterLabel="Filter venues"
+      noMatchText={`No venues match “${debouncedQuery.trim()}”.`}
+      loading={isLoading}
+      refreshControl={refreshControl}
+      testIDPrefix="venues"
+      replacement={
+        isErrored ? (
           <EmptyState
             title="Couldn't load venues"
             subtitle="Tap to try again."
             cta={{
               label: 'Try again',
               onPress: () => {
-                void Promise.all([
-                  listQuery.refetch(),
-                  followedQuery.refetch(),
-                ]);
+                void Promise.all([listQuery.refetch(), followedQuery.refetch()]);
               },
             }}
           />
-        </View>
-      ) : merged.length === 0 ? (
-        <View style={styles.emptyWrap}>
+        ) : merged.length === 0 ? (
           <EmptyStateHero
             kind="venues"
             title="Map your stages"
@@ -148,102 +139,8 @@ export default function VenuesListScreen(): React.JSX.Element {
             action={{ label: 'Open Discover', onPress: () => router.push('/discover') }}
             secondaryAction={{ label: 'Add a show', onPress: () => router.push('/add') }}
           />
-        </View>
-      ) : (
-        <>
-          <SearchBar
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Filter venues…"
-            accessibilityLabel="Filter venues"
-          />
-          <FlatList
-            data={filtered}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-            refreshControl={refreshControl}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            // Virtualisation tuning for power users with deep stages —
-            // see comment in `app/(tabs)/shows.tsx` for the rationale.
-            initialNumToRender={14}
-            maxToRenderPerBatch={10}
-            windowSize={11}
-            removeClippedSubviews
-            renderItem={({ item }) => (
-              <VenueCard
-                venue={item}
-                onPress={() => router.push(`/venues/${item.id}`)}
-              />
-            )}
-            ListHeaderComponent={
-              <View style={styles.listHeader}>
-                <Text style={[styles.listLabel, { color: colors.muted }]}>
-                  {filtered.length} {filtered.length === 1 ? 'VENUE' : 'VENUES'}
-                </Text>
-                <Text style={[styles.listBlurb, { color: colors.muted }]}>
-                  Your venue collection — from logged shows and follows.
-                </Text>
-              </View>
-            }
-            ListEmptyComponent={
-              <View style={styles.noResults}>
-                <Text style={[styles.noResultsText, { color: colors.muted }]}>
-                  No venues match “{debouncedQuery.trim()}”.
-                </Text>
-              </View>
-            }
-          />
-        </>
-      )}
-    </ScreenWrapper>
+        ) : null
+      }
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  skeletonWrap: {
-    paddingTop: 8,
-    gap: 8,
-  },
-  emptyWrap: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 48,
-  },
-  listHeader: {
-    paddingBottom: 8,
-  },
-  listLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-    paddingHorizontal: 4,
-  },
-  listBlurb: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    lineHeight: 18,
-    paddingHorizontal: 4,
-    paddingTop: 4,
-  },
-  separator: {
-    height: 8,
-  },
-  noResults: {
-    paddingHorizontal: 4,
-    paddingTop: 12,
-  },
-  noResultsText: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-});

@@ -53,6 +53,9 @@ export const ROTATION_CASES: RotationCase[] = [
     await page.getByTestId('lineup-editor-add').click();
     await openSheet('More actions for this artist')(page);
   }),
+  // Task 4.8: the detail pages go two-column at 840pt, which the turn crosses.
+  rotationCase('rotation-venue-show-sheet', 'venue-detail', openSheet('More actions for The Midnight')),
+  rotationCase('rotation-artist-show-sheet', 'artist-detail', openSheet('More actions for The Midnight')),
 ];
 
 /** Poll until the box passes `check`, and return it. */
