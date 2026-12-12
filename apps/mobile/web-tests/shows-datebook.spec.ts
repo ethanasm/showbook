@@ -439,6 +439,26 @@ test.describe('Shows layout per class', () => {
     await expect(page.getByText(`in ${year}`, { exact: true }).first()).toBeVisible();
   });
 
+  test('a day picked in one bucket is cleared on the way to the other', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seed(page);
+    await openShows(page, 'upcoming');
+    await button(page, 'Calendar').click();
+    const arcuri = new Date();
+    arcuri.setDate(arcuri.getDate() + 9);
+    if (arcuri.getMonth() !== new Date().getMonth()) await button(page, 'Next month').click();
+    await page.getByRole('button', { name: new RegExp(`^${daysFromToday(9)}`) }).first().click();
+    await expect(page.getByTestId('calendar-day-heading')).not.toHaveText(/^This month/);
+
+    // Off the calendar, over to Past, back to the calendar: the Upcoming
+    // day must not filter Past's list down to nothing.
+    await button(page, 'Timeline').click();
+    await button(page, 'Past').click();
+    await button(page, 'Calendar').click();
+    await expect(page.getByTestId('calendar-day-heading')).toHaveText(/^This month/);
+    await expect(page.getByText('No shows on this day.')).toHaveCount(0);
+  });
+
   test('tablet: timeline keeps the list / detail split; a row selects in place', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 1024 });
     await seed(page);

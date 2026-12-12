@@ -102,6 +102,7 @@ import { showSheetHeader } from '@/lib/sheet-headers';
 import {
   atMaxCursor,
   atMinCursor,
+  clampCursor,
   computeMonthBounds,
   stepCursor,
 } from '@/lib/calendarBounds';
@@ -303,6 +304,12 @@ function useShowsScreenState(): ShowsScreenState {
     return { year: d.getFullYear(), month: d.getMonth() };
   });
   const [selected, setSelected] = React.useState<string | null>(null);
+  // A day picked in one bucket means nothing in the other. The calendar is
+  // not mounted while the user is on Timeline, so it can't clear this
+  // itself on the way Past day > Timeline > Upcoming > Calendar.
+  React.useEffect(() => {
+    setSelected(null);
+  }, [stateBucket]);
   const [calendarMode, setCalendarMode] = React.useState<CalendarMode>('month');
   const [statsYear, setStatsYear] = React.useState<number | null>(null);
   const calendar = React.useMemo<CalendarState>(
@@ -691,7 +698,6 @@ function ShowsListPane({
 // Timeline
 // ---------------------------------------------------------------------------
 
-/** Header for the row's action sheet: date tile, title, "venue, Sun Feb 7". */
 /** "Ticketed in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
   const status = rowStatus(row.state, row.date);
@@ -977,18 +983,14 @@ function CalendarView({
 
   // Snap the cursor back inside bounds when the bucket flips (e.g. user
   // is viewing Aug 2027 in Upcoming, switches to Past — that month is
-  // now beyond the Past max).
+  // now beyond the Past max). A selected day belongs to the old month, so
+  // it goes too; otherwise the list filters to a day the grid isn't showing.
   React.useEffect(() => {
-    setCursor((c) => {
-      if (c.year < bounds.min.year || (c.year === bounds.min.year && c.month < bounds.min.month)) {
-        return bounds.min;
-      }
-      if (c.year > bounds.max.year || (c.year === bounds.max.year && c.month > bounds.max.month)) {
-        return bounds.max;
-      }
-      return c;
-    });
-  }, [bounds, setCursor]);
+    const next = clampCursor(cursor, bounds);
+    if (next === cursor) return;
+    setCursor(next);
+    setSelected(null);
+  }, [bounds, cursor, setCursor, setSelected]);
 
   const atMinMonth = atMinCursor(cursor, bounds);
   const atMaxMonth = atMaxCursor(cursor, bounds);

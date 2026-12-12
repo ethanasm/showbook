@@ -79,3 +79,13 @@ export function stepCursor(
   if (compareCursors(next, bounds.max) > 0) return cursor;
   return next;
 }
+
+/**
+ * The cursor moved inside the bounds, or the same object when it is
+ * already inside, so callers can tell a clamp happened by identity.
+ */
+export function clampCursor(cursor: MonthCursor, bounds: CalendarBounds): MonthCursor {
+  if (compareCursors(cursor, bounds.min) < 0) return bounds.min;
+  if (compareCursors(cursor, bounds.max) > 0) return bounds.max;
+  return cursor;
+}
