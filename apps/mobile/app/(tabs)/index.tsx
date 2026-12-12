@@ -50,6 +50,7 @@ import { ShowActionSheet } from '../../components/ShowActionSheet';
 import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
+import { LIST_ROW_GAP } from '@/lib/theme-utils';
 import {
   applyEffectiveShowState,
   hasProductionLabel,
@@ -708,7 +709,7 @@ const styles = StyleSheet.create({
   },
   sectionList: {
     paddingHorizontal: 16,
-    gap: 8,
+    gap: LIST_ROW_GAP,
   },
   heroWrap: {
     paddingHorizontal: 16,

@@ -19,7 +19,7 @@
  */
 
 import React from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import {
@@ -127,15 +127,13 @@ export function ShowActionSheet({
   };
 
   const showTickets = showsTicketsAction(ticketUrl, state);
-  // Fit the sheet to its rows: an estimate first, then the measured body
-  // (larger text sizes make rows taller). Past 90% / 80% of the window the
-  // body scrolls, so "Delete show" is always reachable.
+  // The sheet fits its rows (`fit`): this estimate for the first frame, then
+  // the measured body (larger text sizes make rows taller). Past 90% / 80%
+  // of the window the body scrolls, so "Delete show" is always reachable.
   const estimatedBodyHeight = showActionBodyHeight(
     showActionRowCount({ state, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
     { header: header !== undefined },
   );
-  const [measuredBodyHeight, setMeasuredBodyHeight] = React.useState<number | null>(null);
-  const bodyHeight = measuredBodyHeight ?? estimatedBodyHeight;
   const openTickets = () => {
     onClose();
     Linking.openURL(ticketUrl as string).catch(() => {
@@ -262,111 +260,107 @@ export function ShowActionSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} contentHeight={bodyHeight}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.body}
-        bounces={false}
-        showsVerticalScrollIndicator={false}
-        onContentSizeChange={(_w, h) => {
-          if (h > 0 && Math.abs(h - bodyHeight) >= 1) setMeasuredBodyHeight(h);
-        }}
-        testID="show-action-sheet-body"
-      >
-        {header ? (
-          <View style={styles.header}>
-            <DateTile date={header.date} kind={header.kind} size="sm" tbd={!header.date} />
-            <View style={styles.headerText}>
-              <Text
-                style={[styles.headerTitle, { color: colors.ink }]}
-                numberOfLines={1}
-                testID="show-action-sheet-title"
-                accessibilityRole="header"
-              >
-                {header.title}
-              </Text>
-              <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
-                {header.subtitle}
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              testID="show-action-sheet-close"
-              style={({ pressed }) => [
-                styles.close,
-                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
-              ]}
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedBodyHeight}
+      bodyStyle={styles.body}
+      bodyTestID="show-action-sheet-body"
+    >
+      {header ? (
+        <View style={styles.header}>
+          <DateTile date={header.date} kind={header.kind} size="sm" tbd={!header.date} />
+          <View style={styles.headerText}>
+            <Text
+              style={[styles.headerTitle, { color: colors.ink }]}
+              numberOfLines={1}
+              testID="show-action-sheet-title"
+              accessibilityRole="header"
             >
-              <X size={20} color={colors.ink} strokeWidth={2} />
-            </Pressable>
+              {header.title}
+            </Text>
+            <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>
+              {header.subtitle}
+            </Text>
           </View>
-        ) : null}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            testID="show-action-sheet-close"
+            style={({ pressed }) => [
+              styles.close,
+              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            ]}
+          >
+            <X size={20} color={colors.ink} strokeWidth={2} />
+          </Pressable>
+        </View>
+      ) : null}
+      <ActionRow
+        icon={<Pencil size={18} color={colors.ink} strokeWidth={2} />}
+        label="Edit show"
+        onPress={goEdit}
+      />
+      <ActionRow
+        icon={<ListMusic size={18} color={colors.ink} strokeWidth={2} />}
+        label="Edit setlist"
+        onPress={goSetlist}
+      />
+      {showTickets ? (
         <ActionRow
-          icon={<Pencil size={18} color={colors.ink} strokeWidth={2} />}
-          label="Edit show"
-          onPress={goEdit}
+          icon={<ExternalLink size={18} color={colors.ink} strokeWidth={2} />}
+          label="Get tickets"
+          accessibilityLabel="Get tickets on Ticketmaster"
+          onPress={openTickets}
+          testID="action-open-tickets"
         />
+      ) : null}
+      {state === 'watching' ? (
         <ActionRow
-          icon={<ListMusic size={18} color={colors.ink} strokeWidth={2} />}
-          label="Edit setlist"
-          onPress={goSetlist}
+          icon={<Ticket size={18} color={colors.ink} strokeWidth={2} />}
+          label="I have tickets"
+          onPress={openMarkTicketed}
+          testID="action-mark-ticketed"
         />
-        {showTickets ? (
-          <ActionRow
-            icon={<ExternalLink size={18} color={colors.ink} strokeWidth={2} />}
-            label="Get tickets"
-            accessibilityLabel="Get tickets on Ticketmaster"
-            onPress={openTickets}
-            testID="action-open-tickets"
-          />
-        ) : null}
-        {state === 'watching' ? (
-          <ActionRow
-            icon={<Ticket size={18} color={colors.ink} strokeWidth={2} />}
-            label="I have tickets"
-            onPress={openMarkTicketed}
-            testID="action-mark-ticketed"
-          />
-        ) : null}
-        {state === 'ticketed' ? (
-          <ActionRow
-            icon={<CheckCircle size={18} color={colors.ink} strokeWidth={2} />}
-            label="Mark as watched"
-            onPress={() => void markWatched()}
-            testID="action-mark-watched"
-          />
-        ) : null}
-        {ticketStatus !== undefined ? (
-          <>
-            <ActionRow
-              icon={<XOctagon size={18} color={colors.ink} strokeWidth={2} />}
-              label={
-                ticketStatus === 'sold_out' ? 'Clear sold out' : 'Mark sold out'
-              }
-              onPress={() => void toggleTicketStatus('sold_out')}
-              testID="action-mark-sold-out"
-            />
-            <ActionRow
-              icon={<Ban size={18} color={colors.ink} strokeWidth={2} />}
-              label={
-                ticketStatus === 'cancelled'
-                  ? 'Clear cancelled'
-                  : 'Mark cancelled'
-              }
-              onPress={() => void toggleTicketStatus('cancelled')}
-              testID="action-mark-cancelled"
-            />
-          </>
-        ) : null}
+      ) : null}
+      {state === 'ticketed' ? (
         <ActionRow
-          icon={<Trash2 size={18} color={colors.danger} strokeWidth={2} />}
-          label="Delete show"
-          onPress={askDelete}
-          danger
+          icon={<CheckCircle size={18} color={colors.ink} strokeWidth={2} />}
+          label="Mark as watched"
+          onPress={() => void markWatched()}
+          testID="action-mark-watched"
         />
-      </ScrollView>
+      ) : null}
+      {ticketStatus !== undefined ? (
+        <>
+          <ActionRow
+            icon={<XOctagon size={18} color={colors.ink} strokeWidth={2} />}
+            label={
+              ticketStatus === 'sold_out' ? 'Clear sold out' : 'Mark sold out'
+            }
+            onPress={() => void toggleTicketStatus('sold_out')}
+            testID="action-mark-sold-out"
+          />
+          <ActionRow
+            icon={<Ban size={18} color={colors.ink} strokeWidth={2} />}
+            label={
+              ticketStatus === 'cancelled'
+                ? 'Clear cancelled'
+                : 'Mark cancelled'
+            }
+            onPress={() => void toggleTicketStatus('cancelled')}
+            testID="action-mark-cancelled"
+          />
+        </>
+      ) : null}
+      <ActionRow
+        icon={<Trash2 size={18} color={colors.danger} strokeWidth={2} />}
+        label="Delete show"
+        onPress={askDelete}
+        danger
+      />
     </Sheet>
   );
 }
@@ -417,9 +411,6 @@ function ActionRow({
 }
 
 const styles = StyleSheet.create({
-  scroll: {
-    flex: 1,
-  },
   body: {
     paddingHorizontal: 12,
     paddingTop: SHOW_ACTION_BODY_PADDING_TOP,

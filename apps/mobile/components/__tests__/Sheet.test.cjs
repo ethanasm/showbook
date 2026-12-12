@@ -120,6 +120,95 @@ describe('Sheet', () => {
     assert.equal(flattenStyle(panel[0].props.style).height, 200);
   });
 
+  function panelStyle(r) {
+    const panel = r.root.findAll(
+      (node) => node.type === 'rn-view' && node.props.testID === 'sheet-panel',
+    );
+    assert.equal(panel.length, 1);
+    return flattenStyle(panel[0].props.style);
+  }
+
+  describe('fit', () => {
+    function renderFit(props) {
+      return render(
+        React.createElement(
+          Sheet,
+          { open: true, onClose: () => {}, fit: true, bodyTestID: 'fit-body', ...props },
+          React.createElement('rn-text', null, 'rows'),
+        ),
+      );
+    }
+
+    it('owns a ScrollView around the children, with the given style and testID', () => {
+      const body = { paddingTop: 8 };
+      const r = renderFit({ estimatedContentHeight: 152, bodyStyle: body });
+      const scroll = r.root.findAllByType('rn-scrollview');
+      assert.equal(scroll.length, 1);
+      assert.equal(scroll[0].props.testID, 'fit-body');
+      assert.equal(scroll[0].props.contentContainerStyle, body);
+      assert.equal(scroll[0].findAllByType('rn-text').length, 1);
+    });
+
+    it('passes keyboardShouldPersistTaps to its ScrollView, unset by default', () => {
+      assert.equal(
+        renderFit({}).root.findByType('rn-scrollview').props.keyboardShouldPersistTaps,
+        undefined,
+      );
+      assert.equal(
+        renderFit({ keyboardShouldPersistTaps: 'handled' }).root.findByType('rn-scrollview').props
+          .keyboardShouldPersistTaps,
+        'handled',
+      );
+    });
+
+    it('sizes to the estimate first, then to the measured body', () => {
+      const r = renderFit({ estimatedContentHeight: 152 });
+      // 152 + 48 bottom chrome.
+      assert.equal(panelStyle(r).height, 200);
+      const scroll = r.root.findByType('rn-scrollview');
+      // ShowActionSheet with five rows: 8 + 5 x 48 = 248 body, 296 sheet.
+      TestRenderer.act(() => scroll.props.onContentSizeChange(375, 248));
+      assert.equal(panelStyle(r).height, 296);
+      // Sub-point jitter keeps the height.
+      TestRenderer.act(() => scroll.props.onContentSizeChange(375, 248.4));
+      assert.equal(panelStyle(r).height, 296);
+    });
+
+    it('stops at 90% of the window on a phone, past which the body scrolls', () => {
+      const r = renderFit({ estimatedContentHeight: 152 });
+      const scroll = r.root.findByType('rn-scrollview');
+      TestRenderer.act(() => scroll.props.onContentSizeChange(375, 2000));
+      assert.equal(panelStyle(r).height, Math.floor(812 * 0.9));
+    });
+
+    it('falls back to the snap point until measured when there is no estimate', () => {
+      const r = renderFit({ snapPoints: ['45%'] });
+      assert.equal(panelStyle(r).height, Math.round(812 * 0.45));
+    });
+
+    it('contentHeight overrides fit: no Sheet-owned ScrollView, fixed height', () => {
+      const r = renderFit({ estimatedContentHeight: 152, contentHeight: 100 });
+      assert.equal(r.root.findAllByType('rn-scrollview').length, 0);
+      assert.equal(panelStyle(r).height, 148);
+    });
+  });
+
+  describe('dismissal', () => {
+    it('closes from the VoiceOver escape scrub and from onRequestClose (Android back, Escape on web)', () => {
+      let closed = 0;
+      const onClose = () => {
+        closed += 1;
+      };
+      const r = render(React.createElement(Sheet, { open: true, onClose }, null));
+      const panel = r.root.findAll(
+        (node) => node.type === 'rn-view' && node.props.testID === 'sheet-panel',
+      )[0];
+      panel.props.onAccessibilityEscape();
+      r.root.findByType('rn-modal').props.onRequestClose();
+      assert.equal(closed, 2);
+    });
+  });
+
   it('allows every orientation, so iPad rotation re-presents the open sheet', () => {
     const r = render(
       React.createElement(Sheet, { open: true, onClose: () => {} }, null),
@@ -175,6 +264,20 @@ describe('Sheet', () => {
         return st.width === 40 && st.height === 5;
       });
       assert.equal(handles.length, 0);
+    });
+
+    it('fit: three ShowActionSheet rows measure to a 192pt form sheet', () => {
+      const r = render(
+        React.createElement(
+          Sheet,
+          { open: true, onClose: () => {}, fit: true, estimatedContentHeight: 152 },
+          React.createElement('rn-text', null, 'rows'),
+        ),
+      );
+      assert.equal(panelOf(r).height, 192);
+      const scroll = r.root.findByType('rn-scrollview');
+      TestRenderer.act(() => scroll.props.onContentSizeChange(540, 152));
+      assert.equal(panelOf(r).height, 192);
     });
 
     it('fits contentHeight exactly: body + 40pt form chrome, no blank band', () => {

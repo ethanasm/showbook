@@ -125,7 +125,7 @@ const DATEBOOK_SHOW = {
 const DATEBOOK_STUBS: Record<string, unknown> = {
   'shows.list': [DATEBOOK_SHOW],
   'shows.detail': DATEBOOK_SHOW,
-  'shows.songBadges': { byPerformerId: {} },
+  'shows.songBadges': { badges: {}, titleToSongId: {} },
   'setlistIntel.trackPreviewsForShow': { previews: {} },
   'media.listForShow': [],
   'shows.listForMap': [],
@@ -295,6 +295,23 @@ test.describe('Datebook shell: phone (390)', () => {
     await settledBox(panel, isBottomSheet(844, 385));
   });
 
+  test('Escape closes an open sheet (web; the backdrop and back button still do too)', async ({
+    page,
+  }) => {
+    await seedDatebook(page);
+    await page.goto('/shows');
+    const more = page.getByRole('button', { name: 'More actions for The Midnight' });
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    const panel = page.getByTestId('sheet-panel');
+    await expect(panel).toBeVisible({ timeout: 5_000 });
+    // react-native-web arms its Escape handler once the modal is the active
+    // one, which is when it takes role=dialog.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0, { timeout: 5_000 });
+  });
+
   test('a watching row has no Ticketmaster icon; its sheet has "Get tickets"', async ({
     page,
   }) => {
@@ -425,7 +442,7 @@ test.describe('Datebook shell: medium (820)', () => {
 test.describe('Datebook shell: tablet (1366)', () => {
   test.use({ viewport: { width: 1366, height: 1024 } });
 
-  test('tabs render as a left rail with the yellow Add', async ({ page }) => {
+  test('tabs render as a left rail with the yellow Add at the top', async ({ page }) => {
     await seedDatebook(page);
     await page.goto('/shows');
     const home = await tabBox(page, 'Home');
@@ -437,11 +454,18 @@ test.describe('Datebook shell: tablet (1366)', () => {
     await expect(add).toBeVisible();
     const addBox = (await add.boundingBox())!;
     expect(addBox.x).toBeLessThan(120);
-    // Same column as the other rail items, between Shows and Map.
+    // Same column as the other rail items, and above Home (plan §3.2); the
+    // rest keep their order: Home, Shows, Map, Discover.
     const shows = await tabBox(page, 'Shows');
     const map = await tabBox(page, 'Map');
     expect(Math.abs(centerX(addBox) - centerX(home))).toBeLessThan(4);
-    expect(addBox.y).toBeGreaterThan(shows.y + shows.height - 1);
-    expect(addBox.y + addBox.height).toBeLessThan(map.y + 1);
+    expect(addBox.y + addBox.height).toBeLessThan(home.y + 1);
+    expect(home.y).toBeLessThan(shows.y);
+    expect(shows.y).toBeLessThan(map.y);
+    expect(map.y).toBeLessThan(discover.y);
+    // Still the yellow Add, still pressable, still routes to the Add screen.
+    await expect(add).toHaveAccessibleName('Add');
+    await add.click();
+    await expect(page).toHaveURL(/\/add$/);
   });
 });

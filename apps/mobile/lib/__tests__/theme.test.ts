@@ -19,8 +19,10 @@ import {
   TYPE_RAMP,
   kindTint,
   kindInk,
+  ACCENT_STRONG_NOT_FOR_TEXT,
 } from '../theme-utils.js';
-import { contrastRatio } from '../contrast.js';
+import { compositeOver, contrastRatio } from '../contrast.js';
+import { KIND_TINTS } from '@showbook/shared';
 
 // ---------------------------------------------------------------------------
 // 1. Kind color values — design spec validation (dark mode)
@@ -244,6 +246,89 @@ describe('contrast', () => {
       }
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+// 4d. Gold text (accentStrong) on every background it could sit on
+// ---------------------------------------------------------------------------
+
+const TEXT_SURFACES = ['bg', 'surface', 'surfaceRaised', 'surfaceHover', 'float'] as const;
+const TINTED_KINDS = ['concert', 'comedy', 'theatre', 'festival', 'sports', 'film', 'unknown'];
+
+/** accentStrong's contrast on every surface, gold wash and kind tint, keyed as in ACCENT_STRONG_NOT_FOR_TEXT. */
+function accentStrongPairs(c: typeof LIGHT_COLORS | typeof DARK_COLORS, mode: 'light' | 'dark') {
+  const pairs: Record<string, number> = {};
+  for (const s of TEXT_SURFACES) {
+    pairs[s] = contrastRatio(c.accentStrong, c[s]);
+    pairs[`accentFaded/${s}`] = contrastRatio(c.accentStrong, compositeOver(c.accentFaded, c[s]));
+  }
+  for (const k of TINTED_KINDS) pairs[`kindTint/${k}`] = contrastRatio(c.accentStrong, kindTint(k, mode));
+  return pairs;
+}
+
+describe('accentStrong on every background (gold text)', () => {
+  it('light: the pairs under 4.5 are exactly ACCENT_STRONG_NOT_FOR_TEXT', (t) => {
+    const pairs = accentStrongPairs(LIGHT_COLORS, 'light');
+    const failing = Object.entries(pairs)
+      .filter(([, r]) => r < 4.5)
+      .map(([k, r]) => `${k} ${r.toFixed(2)}`);
+    const report = failing.join(', ');
+    // Reported in the test output so the never-for-text pairs are visible.
+    t.diagnostic(`light accentStrong under 4.5 (never for text): ${report}`);
+    assert.deepEqual(
+      failing.map((f) => f.split(' ')[0]).sort(),
+      Object.keys(ACCENT_STRONG_NOT_FOR_TEXT).sort(),
+      `under 4.5: ${report}`,
+    );
+  });
+
+  it('light: each listed ratio is the measured one, and under 4.5', () => {
+    const pairs = accentStrongPairs(LIGHT_COLORS, 'light');
+    for (const [key, recorded] of Object.entries(ACCENT_STRONG_NOT_FOR_TEXT)) {
+      assert.ok(pairs[key] < 4.5, `${key} = ${pairs[key].toFixed(2)}`);
+      assert.equal(Math.round(pairs[key] * 100) / 100, recorded, key);
+    }
+  });
+
+  it('dark: every pair clears 4.5 (the list is light-only)', () => {
+    const pairs = accentStrongPairs(DARK_COLORS, 'dark');
+    const failing = Object.entries(pairs).filter(([, r]) => r < 4.5);
+    assert.deepEqual(failing, []);
+  });
+
+  it('the surfaces gold text is meant for still clear 4.5 in both themes', () => {
+    for (const [c, mode] of [
+      [LIGHT_COLORS, 'light'],
+      [DARK_COLORS, 'dark'],
+    ] as const) {
+      const pairs = accentStrongPairs(c, mode);
+      for (const key of ['bg', 'surface', 'surfaceRaised', 'float', 'accentFaded/bg', 'accentFaded/surface']) {
+        assert.ok(pairs[key] >= 4.5, `${mode} ${key} = ${pairs[key].toFixed(2)}`);
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4e. Kind tints match packages/shared (the web reads KIND_TINTS)
+// ---------------------------------------------------------------------------
+
+describe('kind tints: mobile matches @showbook/shared KIND_TINTS', () => {
+  for (const [kind, row] of Object.entries(KIND_TINTS)) {
+    it(kind, () => {
+      for (const mode of ['light', 'dark'] as const) {
+        assert.equal(kindTint(kind, mode), row[mode].tint, `${kind} ${mode} tint`);
+        assert.equal(kindInk(kind, mode), row[mode].ink, `${kind} ${mode} ink`);
+      }
+    });
+  }
+
+  it('covers every shared kind (mobile adds only the legacy sports row)', () => {
+    assert.deepEqual(
+      Object.keys(KIND_TINTS).sort(),
+      ['comedy', 'concert', 'festival', 'film', 'theatre', 'unknown'],
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

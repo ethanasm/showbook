@@ -39,3 +39,23 @@ export function contrastRatio(fg: string, bg: string): number {
   const lo = Math.min(a, b);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/**
+ * The opaque `#RRGGBB` an `rgba(r,g,b,a)` colour shows as over an opaque
+ * `#RRGGBB` background (straight alpha blend, per channel, rounded). A
+ * `#RRGGBB` / `#RGB` foreground is already opaque and comes back as-is.
+ */
+export function compositeOver(fg: string, bg: string): string {
+  const m = /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)$/i.exec(fg.trim());
+  if (!m) {
+    parseHex(fg);
+    return fg;
+  }
+  const alpha = Math.min(1, Math.max(0, Number(m[4])));
+  const back = parseHex(bg);
+  const hex = [m[1], m[2], m[3]]
+    .map((c, i) => Math.round(alpha * Number(c) + (1 - alpha) * back[i]))
+    .map((c) => c.toString(16).padStart(2, '0'))
+    .join('');
+  return `#${hex.toUpperCase()}`;
+}

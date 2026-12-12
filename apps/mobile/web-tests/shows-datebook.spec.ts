@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { daysFromToday } from './fixture-dates';
+import { scrollFailures } from './helpers/size-class';
 
 // Task 4.2: the Datebook Shows tab (timeline, action sheet, mark ticketed,
 // calendar, stats) at the three width classes. One check per control the
@@ -392,14 +393,29 @@ test.describe('Shows layout per class', () => {
     await openShows(page, 'past');
     await button(page, 'Calendar').click();
     await expect(page.getByTestId('calendar-grid')).toBeVisible();
-    const column = page.getByTestId('content-column');
-    let box = (await column.boundingBox())!;
-    expect(Math.abs(box.width - 640)).toBeLessThan(2);
-    expect(Math.abs(box.x + box.width / 2 - 410)).toBeLessThan(2);
+    const columnsAre640 = async (): Promise<void> => {
+      const boxes = await page.getByTestId('content-column').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: r.x, width: r.width };
+        }),
+      );
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const box of boxes) {
+        expect(Math.abs(box.width - 640)).toBeLessThan(2);
+        expect(Math.abs(box.x + box.width / 2 - 410)).toBeLessThan(2);
+      }
+    };
+    await columnsAre640();
+    const grid = (await page.getByTestId('calendar-grid').boundingBox())!;
+    expect(grid.width).toBeLessThanOrEqual(640);
+    expect(Math.abs(grid.x + grid.width / 2 - 410)).toBeLessThan(2);
     await button(page, 'Stats').click();
     await expect(page.getByTestId('stats-card-by-kind')).toBeVisible();
-    box = (await column.boundingBox())!;
-    expect(Math.abs(box.width - 640)).toBeLessThan(2);
+    await columnsAre640();
+    const card = (await page.getByTestId('stats-card-by-kind').boundingBox())!;
+    expect(card.width).toBeLessThanOrEqual(640);
+    expect(Math.abs(card.x + card.width / 2 - 410)).toBeLessThan(2);
   });
 
   test('tablet: timeline keeps the list / detail split; a row selects in place', async ({ page }) => {
@@ -441,27 +457,28 @@ test.describe('Shows layout per class', () => {
     expect(venues.y).toBeGreaterThan(seen.y + seen.height - 1);
   });
 
-  // ContentColumn is a plain View: the Shows pane passes it flex: 1, so the
-  // lists inside still get a bounded height and scroll. A column without
-  // flex would let the list grow to its content and never scroll.
+  // Each scroller stays full width (its content is capped, not the
+  // scroller), so it has a bounded height and scrolls, and on medium the
+  // side margins scroll with it.
   for (const vp of [
     { name: 'medium', width: 820, height: 640 },
     { name: 'tablet', width: 1180, height: 640 },
   ]) {
-    test(`${vp.name}: timeline, calendar and stats scroll inside the column`, async ({ page }) => {
+    test(`${vp.name}: timeline, calendar and stats scroll`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await seed(page);
       await openShows(page, 'past');
       const scrolls = async (inner: string): Promise<void> => {
-        await expect(page.getByText(inner).first()).toBeVisible();
-        const moved = await page.evaluate(() => {
-          const els = [...document.querySelectorAll<HTMLElement>('[data-testid="content-column"] *')];
-          const el = els.find((e) => e.scrollHeight > e.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(e).overflowY));
-          if (!el) return -1;
-          el.scrollTop = 200;
-          return el.scrollTop;
+        const target = page.getByText(inner).first();
+        await expect(target).toBeVisible();
+        expect(await scrollFailures(target), inner).toEqual([]);
+        if (vp.name !== 'medium') return;
+        const scrollerWidth = await target.evaluate((el) => {
+          let sc: HTMLElement | null = el.parentElement;
+          while (sc && !['auto', 'scroll'].includes(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+          return sc ? sc.getBoundingClientRect().width : 0;
         });
-        expect(moved, `${inner}: a scroller inside the column moves`).toBeGreaterThan(0);
+        expect(scrollerWidth, `${inner}: the scroller spans the window`).toBeGreaterThan(vp.width - 2);
       };
       await scrolls('Fred Armisen');
       await button(page, 'Calendar').click();

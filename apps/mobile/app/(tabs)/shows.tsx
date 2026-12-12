@@ -19,9 +19,11 @@
  *
  * Datebook layout per width class (lib/responsive.ts):
  *   - phone: one column, as drawn.
- *   - medium: the screen sits in a centred ContentColumn, 720pt for
- *     Timeline and 640pt for Calendar and Stats (plan §3.2); stats tiles
- *     go four up.
+ *   - medium: the content is capped and centred, 720pt for Timeline and
+ *     640pt for Calendar and Stats (plan §3.2); stats tiles go four up.
+ *     The top bar and controls sit in a ContentColumn, and each scroller
+ *     stays full width with its content capped by useContentColumnStyle,
+ *     so the side margins scroll with the list.
  *   - tablet: every mode is a two-pane split (SplitViewLayout). The list,
  *     calendar or stats becomes the sidebar, and a tapped show's detail
  *     renders in place beside it.
@@ -54,7 +56,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as SecureStore from 'expo-secure-store';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { TopBar } from '../../components/TopBar';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
@@ -79,7 +81,7 @@ import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { SplitViewLayout, useSelectedShow } from '../../components/SplitViewLayout';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
-import { useLayout } from '@/lib/responsive';
+import { useContentColumnStyle, useLayout, type ContentColumnKind } from '@/lib/responsive';
 import { ContentColumn } from '../../components/design-system/ContentColumn';
 import {
   buildTimelineSections,
@@ -451,9 +453,14 @@ function ShowsListPane({
   // the same TimelineView / CalendarView code works in both layouts.
   const { showId: selectedShowId, setShowId, isSplitView } = useSelectedShow();
 
+  // The chrome sits in a capped column; each scroller below stays full width
+  // and caps its content instead, so the side margins scroll with it.
+  const columnKind: ContentColumnKind = mode === 'timeline' ? 'list' : 'form';
+  const column = useContentColumnStyle(columnKind);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-     <ContentColumn kind={mode === 'timeline' ? 'list' : 'form'} style={styles.column}>
+      <ContentColumn kind={columnKind}>
       <TopBar
         title="Shows"
         subtitle={summary}
@@ -506,12 +513,15 @@ function ShowsListPane({
           testID="shows-search-input"
         />
       ) : null}
+      </ContentColumn>
 
       {showsQuery.isLoading ? (
-        <ShowCardListSkeleton count={6} />
+        <ContentColumn kind={columnKind}>
+          <ShowCardListSkeleton count={6} />
+        </ContentColumn>
       ) : showsQuery.isError ? (
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+          contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
           <EmptyState
@@ -524,7 +534,7 @@ function ShowsListPane({
         // A search is active and nothing matched — a search-specific empty
         // state with a one-tap clear rather than the onboarding hero.
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+          contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
           <EmptyState
@@ -540,7 +550,7 @@ function ShowsListPane({
         // surface a kind-specific empty state with a one-tap clear rather
         // than the onboarding hero (which would wrongly imply an empty log).
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+          contentContainerStyle={[column, { flexGrow: 1, justifyContent: 'center' }]}
           refreshControl={refreshControl}
         >
           <EmptyState
@@ -557,7 +567,7 @@ function ShowsListPane({
         </ScrollView>
       ) : rows.length === 0 ? (
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingVertical: 12 }}
+          contentContainerStyle={[column, { flexGrow: 1, paddingHorizontal: 16, paddingVertical: 12 }]}
           refreshControl={refreshControl}
         >
           <EmptyStateHero
@@ -598,7 +608,6 @@ function ShowsListPane({
       ) : (
         <StatsView rows={rows} refreshControl={refreshControl} layout={layout} />
       )}
-     </ContentColumn>
 
       {actionSheetFor ? (
         <ShowActionSheet
@@ -667,6 +676,7 @@ function TimelineView({
   selectedShowId: string | null;
   onSelect: (id: string) => void;
 }): React.JSX.Element {
+  const column = useContentColumnStyle('list');
   const { tokens } = useTheme();
   const { colors } = tokens;
   const { token } = useAuth();
@@ -716,12 +726,16 @@ function TimelineView({
       sections={sections.map((s) => ({ ...s, data: s.rows }))}
       keyExtractor={(item) => item.id}
       stickySectionHeadersEnabled
-      contentContainerStyle={{ paddingBottom: 32 }}
+      contentContainerStyle={[column, { paddingBottom: 32 }]}
       testID="shows-timeline"
       refreshControl={refreshControl}
       initialNumToRender={12}
       maxToRenderPerBatch={8}
       windowSize={11}
+      // LIST_ROW_GAP between rows and after each month's last row;
+      // compact mode packs them.
+      ItemSeparatorComponent={compact ? undefined : RowGap}
+      renderSectionFooter={compact ? undefined : () => <RowGap />}
       renderSectionHeader={({ section }) => (
         <View
           style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
@@ -734,7 +748,7 @@ function TimelineView({
         </View>
       )}
       renderItem={({ item }) => (
-        <View style={{ paddingHorizontal: PAD, paddingBottom: compact ? 0 : 8 }}>
+        <View style={{ paddingHorizontal: PAD }}>
           <RowCard
             row={item}
             isSplitView={isSplitView}
@@ -748,6 +762,10 @@ function TimelineView({
       )}
     />
   );
+}
+
+function RowGap(): React.JSX.Element {
+  return <View style={{ height: LIST_ROW_GAP }} />;
 }
 
 /**
@@ -826,6 +844,7 @@ function CalendarView({
   onSelect: (id: string) => void;
   layout: PaneLayout;
 }): React.JSX.Element {
+  const column = useContentColumnStyle('form');
   const { tokens } = useTheme();
   const { colors } = tokens;
   const today = todayISO();
@@ -1201,7 +1220,7 @@ function CalendarView({
 
   return (
     <ScrollView
-      contentContainerStyle={{ paddingHorizontal: PAD, paddingBottom: 32 }}
+      contentContainerStyle={[column, { paddingHorizontal: PAD, paddingBottom: 32 }]}
       refreshControl={refreshControl}
     >
       <View style={styles.calendarStack}>
@@ -1276,6 +1295,7 @@ function StatsView({
   refreshControl: React.ReactElement<import('react-native').RefreshControlProps>;
   layout: PaneLayout;
 }): React.JSX.Element {
+  const column = useContentColumnStyle('form');
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
@@ -1458,18 +1478,20 @@ function StatsView({
   return (
     <View style={{ flex: 1 }}>
       {yearGroups.length > 1 ? (
-        <FilterChipsRow
-          groups={yearGroups}
-          selected={selectedYear !== null ? String(selectedYear) : null}
-          onSelect={(id) => setSelectedYear(id === null ? null : Number(id))}
-          totalCount={rows.length}
-          allLabel="All time"
-          variant="sub"
-          testIdPrefix="stats-year-chip"
-        />
+        <ContentColumn kind="form">
+          <FilterChipsRow
+            groups={yearGroups}
+            selected={selectedYear !== null ? String(selectedYear) : null}
+            onSelect={(id) => setSelectedYear(id === null ? null : Number(id))}
+            totalCount={rows.length}
+            allLabel="All time"
+            variant="sub"
+            testIdPrefix="stats-year-chip"
+          />
+        </ContentColumn>
       ) : null}
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: PAD, paddingBottom: 32, gap: 12 }}
+        contentContainerStyle={[column, { paddingHorizontal: PAD, paddingBottom: 32, gap: 12 }]}
         refreshControl={refreshControl}
       >
         <View style={styles.statGrid}>
@@ -1601,11 +1623,6 @@ const PILL_HIT_SLOP = { top: 4, bottom: 4 } as const;
 // ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
-  column: {
-    flex: 1,
-    width: '100%',
-    alignSelf: 'center',
-  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
