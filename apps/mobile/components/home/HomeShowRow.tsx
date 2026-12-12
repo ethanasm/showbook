@@ -20,6 +20,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { dateTileParts } from '@/lib/date-tile';
+import { rowAccessibilityLabel, showRowStatusText } from '@/lib/sheet-headers';
 import { hapticImpactMedium } from '@/lib/haptics';
 import { MoreButton } from '../design-system';
 
@@ -68,8 +69,19 @@ export function HomeShowRow({
         onLongPress();
       }}
       delayLongPress={300}
-      accessibilityRole="link"
-      accessibilityLabel={`${show.headliner}, ${parts.accessibilityLabel}, ${where}`}
+      // Same role and label shape as ShowCard, the show row everywhere else.
+      accessibilityRole="button"
+      accessibilityLabel={rowAccessibilityLabel({
+        title: show.headliner,
+        kind: show.kind,
+        date: show.date,
+        venueName: show.venue,
+        city: show.city,
+        status: showRowStatusText(
+          show.state,
+          upcoming ? { label: stateLabel, detail: daysAway } : null,
+        ),
+      })}
       accessibilityActions={ROW_A11Y_ACTIONS}
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'longpress') onLongPress();

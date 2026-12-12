@@ -45,6 +45,15 @@ export function dateTileParts(date: string | null | undefined, tbd = false): Dat
   return { top: month, bottom: day, accessibilityLabel: `${month} ${day}` };
 }
 
+/**
+ * Whether the tile can show this date, rather than TBD. Text built next to
+ * a tile (a sheet subtitle, a row label) checks this so it never names a
+ * day the tile refuses, like `2027-02-30` rolling over to Mar 2.
+ */
+export function isReadableTileDate(date: string | null | undefined): boolean {
+  return dateTileParts(date) !== TBD;
+}
+
 /** Tile sides in pt: `md` 60, `sm` 44. */
 export const DATE_TILE_SIZE = { md: 60, sm: 44 } as const;
 

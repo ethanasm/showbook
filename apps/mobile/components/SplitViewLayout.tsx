@@ -15,8 +15,7 @@
  * Keep that state above the switch (in the screen, or in this context),
  * or keep one element tree and switch styles. A screen that adopts a split
  * or two-column layout adds a rotation case to the size-class audit
- * (`rotationCase` in web-tests/helpers/rotation.ts). Shows still remounts
- * today; Task 4.2 fixes it (its case is in KNOWN_CASE_FAILURES).
+ * (`rotationCase` in web-tests/helpers/rotation.ts).
  *
  * This replaces the earlier iPad three-pane shell (Shows | detail | Map),
  * which squeezed three columns into the window, hid the Home / Add /

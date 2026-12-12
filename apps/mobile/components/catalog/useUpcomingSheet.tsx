@@ -8,6 +8,9 @@
 
 import React from 'react';
 import { useRouter } from 'expo-router';
+import type { Kind } from '@/lib/theme';
+import { announcementSheetHeader } from '@/lib/sheet-headers';
+import { canWatchAnnouncement } from '@/lib/discover/watch-eligibility';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
 
 export interface UpcomingSheetItem {
@@ -17,34 +20,64 @@ export interface UpcomingSheetItem {
   headliner: string;
   productionName?: string | null;
   ticketUrl?: string | null;
+  runStartDate?: string | null;
+  runEndDate?: string | null;
+  performanceDates?: string[] | null;
+  onSaleStatus?: string | null;
+  onSaleDate?: string | Date | null;
+  /** A live artist-page row that was never stored, so it can't be watched. */
+  ephemeral?: boolean | null;
 }
 
 export function useUpcomingSheet<T extends UpcomingSheetItem>({
   onToggleWatch,
-  canWatch,
-  venueHint,
+  isWatching,
+  venueOf,
 }: {
   onToggleWatch: (announcementId: string, isWatching: boolean) => unknown;
+  /** Whether the user watches it; offline, a queued watch only shows here. */
+  isWatching: (item: T) => boolean;
+  /** The row's venue: names it in the sheet header and prefills the add form. */
+  venueOf: (item: T) => { name: string | null | undefined; city?: string | null };
+}): {
+  openSheet: (item: T) => void;
+  sheet: React.ReactNode;
+  /** The Watch rule for this page's rows: the inline button uses it too. */
   canWatch: (item: T) => boolean;
-  /** The venue name the add form is prefilled with. */
-  venueHint: (item: T) => string | null | undefined;
-}): { openSheet: (item: T) => void; sheet: React.ReactNode } {
+} {
   const router = useRouter();
+  // The item outlives `open`, so the sheet keeps its header and rows while
+  // it animates out instead of collapsing to an empty menu.
   const [sheetItem, setSheetItem] = React.useState<T | null>(null);
-  const closeSheet = React.useCallback(() => setSheetItem(null), []);
+  const [open, setOpen] = React.useState(false);
+  const openSheet = React.useCallback((item: T) => {
+    setSheetItem(item);
+    setOpen(true);
+  }, []);
+  const closeSheet = React.useCallback(() => setOpen(false), []);
+  const venue = sheetItem ? venueOf(sheetItem) : null;
 
   const sheet = (
     <UpcomingAnnouncementActionSheet
-      open={sheetItem !== null}
+      open={open}
       onClose={closeSheet}
-      canWatch={sheetItem ? canWatch(sheetItem) : false}
-      // The server already filters out announcements the user is
-      // watching, so a row here is never in a "currently watching" state.
-      isWatching={false}
+      canWatch={sheetItem ? canWatchAnnouncement(sheetItem) : false}
+      isWatching={sheetItem ? isWatching(sheetItem) : false}
       ticketUrl={sheetItem?.ticketUrl ?? null}
+      header={
+        sheetItem
+          ? announcementSheetHeader({
+              ...sheetItem,
+              title: sheetItem.productionName ?? sheetItem.headliner,
+              kind: sheetItem.kind as Kind,
+              venueName: venue?.name,
+              city: venue?.city,
+            })
+          : null
+      }
       onToggleWatch={() => {
         if (!sheetItem) return;
-        void onToggleWatch(sheetItem.id, false);
+        void onToggleWatch(sheetItem.id, isWatching(sheetItem));
       }}
       onMarkTicketed={() => {
         if (!sheetItem) return;
@@ -53,7 +86,7 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
           params: {
             kindHint: sheetItem.kind,
             headliner: sheetItem.productionName ?? sheetItem.headliner,
-            venueHint: venueHint(sheetItem) ?? undefined,
+            venueHint: venue?.name ?? undefined,
             dateHint: sheetItem.showDate,
           },
         });
@@ -61,5 +94,5 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
     />
   );
 
-  return { openSheet: setSheetItem, sheet };
+  return { openSheet, sheet, canWatch: canWatchAnnouncement };
 }

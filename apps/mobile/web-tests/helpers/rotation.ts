@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FORM_SHEET_WIDTH } from '../../lib/responsive';
+import { UPCOMING_SHOW } from './fixtures';
 import { knownCaseFailure } from './size-class-fixme';
 import { openRoute, settle, SIZE_CLASS_ROUTES, type Box, type Screen } from './size-class';
 import { IPAD_11_LANDSCAPE, IPAD_11_PORTRAIT } from './viewports';
@@ -18,7 +19,10 @@ import { IPAD_11_LANDSCAPE, IPAD_11_PORTRAIT } from './viewports';
 //   rotationCase('rotation-discover-sheet', 'discover', openSheet('More actions for The Midnight')),
 //
 // The route comes from SIZE_CLASS_ROUTES (its task labels the test), and
-// `open` is whatever opens the sheet on that screen.
+// `open` is whatever opens the sheet on that screen. A sheet that holds
+// input passes `fill` (types into it before the turn) and `check` (asserts
+// the input is still there after it): a sheet that remounts comes back
+// open but empty, which the visibility check alone would miss.
 
 export interface RotationCase {
   /** Test name and KNOWN_CASE_FAILURES key. */
@@ -28,13 +32,24 @@ export interface RotationCase {
   screen: Screen;
   /** Opens the sheet that has to survive. */
   open: (page: Page) => Promise<void>;
+  /** Extra tRPC stubs over the route's own. */
+  stubs?: Record<string, unknown>;
+  /** Types into the open sheet before the turn. */
+  fill?: (page: Page) => Promise<void>;
+  /** Asserts what `fill` typed survived the turn. */
+  check?: (page: Page) => Promise<void>;
 }
 
 /** A rotation case on a SIZE_CLASS_ROUTES route; its screen and task come from the route. */
-export function rotationCase(name: string, route: string, open: RotationCase['open']): RotationCase {
+export function rotationCase(
+  name: string,
+  route: string,
+  open: RotationCase['open'],
+  extra: Pick<RotationCase, 'stubs' | 'fill' | 'check'> = {},
+): RotationCase {
   const r = SIZE_CLASS_ROUTES.find((x) => x.name === route);
   if (!r) throw new Error(`rotationCase ${name}: unknown route ${route}`);
-  return { name, route, screen: r.screen, open };
+  return { name, route, screen: r.screen, open, ...extra };
 }
 
 /** Open a sheet by pressing the button with this accessible name. */
@@ -46,6 +61,26 @@ export const ROTATION_CASES: RotationCase[] = [
   rotationCase('rotation-show-action-sheet', 'shows', openSheet('More actions for The Midnight')),
   rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
   rotationCase('rotation-show-detail-sheet', 'show-detail', openSheet('More actions')),
+  // Show detail swaps its tree at 900 (ticket column + tabs vs stacked).
+  // Mark ticketed is a form: what the user typed must survive the turn.
+  rotationCase(
+    'rotation-show-detail-mark-ticketed',
+    'show-detail',
+    async (page) => {
+      await page.getByTestId('show-detail-mark-ticketed').click();
+    },
+    {
+      stubs: { 'shows.detail': { ...UPCOMING_SHOW, state: 'watching' } },
+      fill: async (page) => {
+        await page.getByTestId('mark-ticketed-seat-input').fill('Row G Seat 12');
+        await page.getByTestId('mark-ticketed-price-input').fill('120.50');
+      },
+      check: async (page) => {
+        await expect(page.getByTestId('mark-ticketed-seat-input')).toHaveValue('Row G Seat 12');
+        await expect(page.getByTestId('mark-ticketed-price-input')).toHaveValue('120.50');
+      },
+    },
+  ),
   rotationCase('rotation-discover-sheet', 'discover', openSheet('More actions for The Midnight')),
   // Task 4.6: Add is two columns on tablet (form + preview). Add a blank
   // lineup row and open its More sheet.
@@ -91,7 +126,8 @@ export const centredFormSheet = (w: number, h: number) => (b: Box) =>
  */
 export async function runRotationCase(page: Page, c: RotationCase): Promise<void> {
   await page.setViewportSize(IPAD_11_PORTRAIT);
-  await openRoute(page, SIZE_CLASS_ROUTES.find((r) => r.name === c.route)!);
+  const route = SIZE_CLASS_ROUTES.find((r) => r.name === c.route)!;
+  await openRoute(page, c.stubs ? { ...route, stubs: { ...route.stubs, ...c.stubs } } : route);
   await c.open(page);
   const panel = page.getByTestId('sheet-panel');
   await expect(panel, 'the sheet opens').toBeVisible({ timeout: 5_000 });
@@ -100,6 +136,7 @@ export async function runRotationCase(page: Page, c: RotationCase): Promise<void
     'sheet-panel',
     centredFormSheet(IPAD_11_PORTRAIT.width, IPAD_11_PORTRAIT.height),
   );
+  if (c.fill) await c.fill(page);
 
   await page.setViewportSize(IPAD_11_LANDSCAPE);
   // Wait for the re-layout to finish before judging: a sheet that is still
@@ -124,4 +161,5 @@ export async function runRotationCase(page: Page, c: RotationCase): Promise<void
   // A fitted sheet sizes to its rows, so turning the window must not resize
   // it, only move it.
   expect(Math.abs(after.height - before.height), 'sheet height across the rotation').toBeLessThan(2);
+  if (c.check) await c.check(page);
 }

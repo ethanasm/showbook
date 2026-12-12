@@ -1,10 +1,10 @@
 /**
- * Action sheet for an upcoming-announcement row, on Discover and the venue
- * detail screen. On Discover it opens from the row's More button, a
+ * Action sheet for an upcoming-announcement row, on Discover, Map and the
+ * venue and artist pages. On Discover it opens from the row's More button, a
  * long-press, or a tap on the row; Watch is the only action that also sits
  * inline on the row.
  *
- * Datebook: an optional header (date tile, title, "Concert at <venue>",
+ * Datebook: a header (date tile, title, "Concert at <venue>",
  * date line, Close), then 56pt action rows with a 40pt icon disc. The sheet
  * fits its content (`Sheet` `fit`): on iPad the centred form sheet has no
  * blank band under the last row, and past 90% / 80% of the window (large
@@ -55,8 +55,13 @@ export interface UpcomingAnnouncementActionSheetProps {
   onToggleWatch: () => void;
   /** Open the Add Show form pre-filled with this announcement. */
   onMarkTicketed: () => void;
-  /** Names the show at the top of the sheet. Omitted, the sheet is the bare menu. */
-  header?: UpcomingAnnouncementSheetHeader;
+  /**
+   * Names the show at the top of the sheet. Required, so every screen that
+   * opens this sheet (Discover, Map, the venue and artist pages) builds it,
+   * with `announcementSheetHeader` in lib/sheet-headers.ts. Null only while
+   * nothing is targeted, i.e. the sheet is closed.
+   */
+  header: UpcomingAnnouncementSheetHeader | null;
 }
 
 const ROW_HEIGHT = 56;
@@ -120,7 +125,11 @@ export function UpcomingAnnouncementActionSheet({
         <View style={styles.header}>
           <DateTile date={header.date} kind={header.kind} size="sm" />
           <View style={styles.headerText}>
-            <Text style={[styles.headerTitle, { color: colors.ink }]} numberOfLines={1}>
+            <Text
+              style={[styles.headerTitle, { color: colors.ink }]}
+              numberOfLines={1}
+              testID="announcement-action-title"
+            >
               {header.title}
             </Text>
             <Text style={[styles.headerSub, { color: colors.muted }]} numberOfLines={1}>

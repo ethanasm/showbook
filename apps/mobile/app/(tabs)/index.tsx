@@ -37,7 +37,7 @@ import {
   type GetStartedStep,
 } from '../../components/GetStartedHub';
 import { ShowCardListSkeleton } from '../../components/skeletons';
-import { ShowActionSheet } from '../../components/ShowActionSheet';
+import { ShowActionSheet, type ShowActionSheetHeader } from '../../components/ShowActionSheet';
 import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { ContentColumn } from '../../components/design-system';
@@ -50,6 +50,7 @@ import { applyEffectiveShowState, hasProductionLabel, isNonWatchableKind } from 
 import { useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
+import { showSheetHeader } from '@/lib/sheet-headers';
 import { useLayout } from '@/lib/responsive';
 import { showCoverImageSource, venueImageSource } from '@/lib/images';
 import { tabBarScrollInset } from '../../components/TabBarSafeArea';
@@ -110,6 +111,8 @@ export default function HomeScreen(): React.JSX.Element {
   const [actionSheetFor, setActionSheetFor] = React.useState<{
     id: string;
     state: ShowState;
+    ticketUrl: string | null;
+    header: ShowActionSheetHeader;
   } | null>(null);
   const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
   const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
@@ -186,8 +189,19 @@ export default function HomeScreen(): React.JSX.Element {
     sections.total > 0 &&
     checklistSteps.some((s) => !s.done);
 
+  // Same header and ticket row as the Shows tab's sheet for this show.
   const openSheet = (row: ShowsListItem) =>
-    setActionSheetFor({ id: row.id, state: row.state as ShowState });
+    setActionSheetFor({
+      id: row.id,
+      state: row.state as ShowState,
+      ticketUrl: row.ticketUrl ?? null,
+      header: showSheetHeader({
+        title: homeHeadliner(row),
+        venueName: row.venue.name,
+        date: row.date,
+        kind: displayKind(row),
+      }),
+    });
 
   const renderRow = (row: ShowsListItem) => (
     <HomeShowRow
@@ -396,6 +410,8 @@ export default function HomeScreen(): React.JSX.Element {
           onClose={() => setActionSheetFor(null)}
           showId={actionSheetFor.id}
           state={actionSheetFor.state}
+          ticketUrl={actionSheetFor.ticketUrl}
+          header={actionSheetFor.header}
           onMarkTicketed={() => setMarkTicketedForId(actionSheetFor.id)}
         />
       ) : null}

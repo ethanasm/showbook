@@ -21,6 +21,8 @@ import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import type { FilterGroup } from '../FilterChipsRow';
 import { MoreButton } from '../design-system/MoreButton';
 
+
+const MORE_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
 export const FOLLOWING_PANEL_WIDTH = 340;
 const SEARCH_THRESHOLD = 8;
 
@@ -173,6 +175,16 @@ function PanelRow({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={`${name}, ${count} upcoming`}
+      // The row hides its More button from VoiceOver; offer the sheet as a
+      // row action, as every other row with a More button does.
+      accessibilityActions={onActions ? MORE_ACTIONS : undefined}
+      onAccessibilityAction={
+        onActions
+          ? (e) => {
+              if (e.nativeEvent.actionName === 'longpress') onActions();
+            }
+          : undefined
+      }
       testID={testID}
       style={({ pressed }) => [
         styles.row,

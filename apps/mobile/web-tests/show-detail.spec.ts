@@ -46,12 +46,12 @@ for (const vp of VIEWPORTS) {
       await reachable(page.getByTestId('show-ticket-stub'));
       await reachable(page.getByRole('button', { name: 'Back' }).first(), { minTarget: true });
       await reachable(page.getByTestId('show-detail-more').first(), { minTarget: true });
-      await reachable(page.getByTestId('show-tabs-header-venue-image'));
+      await reachable(page.getByTestId('show-tabs-header-venue-link'));
       for (const key of ['overview', 'setlist', 'media', 'notes']) {
         await reachable(tab(page, key));
       }
       await reachable(page.getByTestId('action-mark-attended'), { minTarget: true });
-      await reachable(page.getByTestId('action-open-tickets').first(), { minTarget: true });
+      await reachable(page.getByTestId('show-detail-open-tickets'), { minTarget: true });
       await reachable(page.getByTestId('action-edit-show'), { minTarget: true });
       await reachable(page.getByText('Wolf Parade').first());
       await reachable(page.getByText('Rich Aucoin').first());
@@ -61,7 +61,7 @@ for (const vp of VIEWPORTS) {
 
     test('overview: watching show offers "I have tickets"', async ({ page }) => {
       await open(page, `/show/${THEATRE_ID}`);
-      await reachable(page.getByTestId('action-mark-ticketed'), { minTarget: true });
+      await reachable(page.getByTestId('show-detail-mark-ticketed'), { minTarget: true });
       await reachable(page.getByTestId('action-edit-show'), { minTarget: true });
     });
 

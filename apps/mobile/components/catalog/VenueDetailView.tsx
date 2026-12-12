@@ -33,6 +33,7 @@ import { QueryBoundary } from '../QueryBoundary';
 import { RenameVenueSheet } from '../RenameVenueSheet';
 import { EditVenueLocationSheet } from '../EditVenueLocationSheet';
 import { useUpcomingSheet } from './useUpcomingSheet';
+import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
@@ -51,7 +52,7 @@ import { useCachedQuery } from '@/lib/cache';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
 import { venueImageSource } from '@/lib/images';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
@@ -113,6 +114,7 @@ function toShowCard(s: VenueShow, venueName: string, venueCity: string | null): 
     day: date.day,
     dow: date.dow,
     year: date.year,
+    date: s.date,
     seat: s.seat,
     price: s.pricePaid,
     ticketUrl: s.ticketUrl,
@@ -162,13 +164,21 @@ export function VenueDetailView({
   });
 
   // The server dedup in `venues.upcomingAnnouncements` already drops
-  // announcements the user owns; this only primes the watched-id cache so
-  // Discover doesn't pay the round-trip on first paint.
-  useCachedQuery<readonly string[]>({
+  // announcements the user owns. This primes the watched-id cache for
+  // Discover, and the rows read it for queued offline watches.
+  const watchedQuery = useCachedQuery<readonly string[]>({
     queryKey: [...WATCHED_IDS_CACHE_KEY],
     queryFn: () => utils.client.discover.watchedAnnouncementIds.query(),
     enabled: Boolean(token),
   });
+  // Online, a watched announcement drops out of the list on refetch. Offline
+  // the watch is queued and only this optimistic set knows about it, so the
+  // row's Watch button and sheet read it to show "watching" and toggle back
+  // instead of queueing a second watch.
+  const watchedIds = React.useMemo(
+    () => new Set(watchedQuery.data ?? []),
+    [watchedQuery.data],
+  );
 
   const queryClient = useQueryClient();
   const onToggleWatch = useToggleWatch({
@@ -201,8 +211,8 @@ export function VenueDetailView({
   const showSheets = useShowSheets(showsKey);
   const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
     onToggleWatch,
-    canWatch: (a) => !isNonWatchableKind(a.kind),
-    venueHint: () => detailQuery.data?.name,
+    isWatching: (a) => watchedIds.has(a.id),
+    venueOf: () => ({ name: detailQuery.data?.name, city: detailQuery.data?.city }),
   });
 
   const upcoming = React.useMemo(() => upcomingQuery.data ?? [], [upcomingQuery.data]);
@@ -267,6 +277,10 @@ export function VenueDetailView({
                 items={upcoming}
                 loading={upcomingQuery.isLoading}
                 onOpenSheet={upcomingSheet.openSheet}
+                canWatch={upcomingSheet.canWatch}
+                onToggleWatch={onToggleWatch}
+                watchedIds={watchedIds}
+                venue={{ name: venue.name, city: venue.city }}
               />
             ),
             shows: (
@@ -422,12 +436,14 @@ function Hero({
       <Text style={[styles.eyebrow, { color: colors.muted }]}>
         {detailEyebrow('venue', venue.isFollowed)}
       </Text>
+      {/* Not an accessible element: grouping would hide the header and the
+          Rename pill from VoiceOver. Long-press to rename is a sighted
+          shortcut; screen readers get the pill. */}
       <Pressable
         onLongPress={canRename ? openRename : undefined}
         delayLongPress={350}
         disabled={!canRename}
-        accessibilityRole={canRename ? 'button' : undefined}
-        accessibilityLabel={canRename ? `${venue.name}. Long press to rename.` : undefined}
+        accessible={false}
         style={styles.titleRow}
       >
         <Text
@@ -684,11 +700,22 @@ function Upcoming({
   items,
   loading,
   onOpenSheet,
+  canWatch,
+  onToggleWatch,
+  watchedIds,
+  venue,
 }: {
   items: UpcomingAnnouncement[];
   loading: boolean;
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
+  /** The sheet's Watch rule (from `useUpcomingSheet`), so both agree. */
+  canWatch: (item: UpcomingAnnouncement) => boolean;
+  onToggleWatch: WatchToggle;
+  /** Announcement ids the user watches (optimistic, so offline taps show). */
+  watchedIds: ReadonlySet<string>;
+  /** This page's venue, for the rows' screen-reader labels. */
+  venue: { name: string; city: string | null };
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -734,6 +761,16 @@ function Upcoming({
                   void hapticSelection();
                   onOpenSheet(a);
                 }}
+                status={announcementStatusText(a)}
+                place={venue}
+                watch={
+                  !canWatch(a)
+                    ? undefined
+                    : {
+                        isWatching: watchedIds.has(a.id),
+                        onToggle: () => void onToggleWatch(a.id, watchedIds.has(a.id)),
+                      }
+                }
               />
             );
           })}

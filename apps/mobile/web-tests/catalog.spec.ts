@@ -92,7 +92,43 @@ for (const size of WIDTHS) {
       await expectTarget(upcomingMore);
       await upcomingMore.click();
       await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      // Same header as the announcement's sheet on Discover.
+      await expect(page.getByTestId('announcement-action-title')).toHaveText('Pllush');
+      await expect(
+        page.getByTestId('sheet-panel').getByText('Concert at Bottom of the Hill, San Francisco'),
+      ).toBeVisible();
       await page.keyboard.press('Escape');
+    });
+
+    test('venue detail: an upcoming row watches inline, like a Discover row', async ({ page }) => {
+      await open(page, `/venues/${VENUE_ID}`);
+      const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
+      await expectTarget(watch);
+      await expect(watch).toHaveAccessibleName('Watch Pllush');
+      const watched = page.waitForRequest((r) => r.url().includes('discover.watchlist'));
+      await watch.click();
+      await watched;
+      // The tap is the watch toggle only: the row's sheet stays shut.
+      await expect(page.getByText('Mark as ticketed')).toHaveCount(0);
+    });
+
+    test('venue detail: a second inline tap unwatches instead of watching again', async ({
+      page,
+    }) => {
+      const calls: string[] = [];
+      page.on('request', (r) => {
+        const m = /discover\.(un)?watchlist/.exec(r.url());
+        if (m) calls.push(m[0]);
+      });
+      await open(page, `/venues/${VENUE_ID}`);
+      const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
+      await expect(watch).toHaveAccessibleName('Watch Pllush', { timeout: 20_000 });
+      await watch.click();
+      // The optimistic watched set flips the button before the server answers.
+      await expect(watch).toHaveAccessibleName('Stop watching Pllush');
+      await watch.click();
+      await expect(watch).toHaveAccessibleName('Watch Pllush');
+      await expect.poll(() => calls).toEqual(['discover.watchlist', 'discover.unwatchlist']);
     });
 
     test('venue detail: a show row More opens the show sheet', async ({ page }) => {
@@ -101,6 +137,11 @@ for (const size of WIDTHS) {
       await expectTarget(more);
       await more.click();
       await expect(page.getByText('Edit show')).toBeVisible();
+      // Same header and ticket row as the show's sheet on the Shows tab.
+      await expect(page.getByTestId('show-action-sheet-title')).toHaveText('Japanese Breakfast');
+      await expect(
+        page.getByRole('button', { name: 'Get tickets on Ticketmaster', exact: true }),
+      ).toBeVisible();
     });
 
     test('artist detail: follow, setlist.fm and row sheets', async ({ page }) => {
@@ -112,6 +153,7 @@ for (const size of WIDTHS) {
       await expectTarget(upcomingMore);
       await upcomingMore.click();
       await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      await expect(page.getByTestId('announcement-action-title')).toHaveText('Pllush');
     });
 
     test('song detail: performer link and timeline rows', async ({ page }) => {

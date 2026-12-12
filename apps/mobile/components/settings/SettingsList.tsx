@@ -37,6 +37,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { ContentColumn } from '../design-system';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { settingsRowAccessibilityLabel } from '@/lib/me-settings';
 
 export type SettingsIcon = React.ComponentType<{
   size?: number;
@@ -220,6 +221,11 @@ export interface SettingsRowProps {
   /** Danger-coloured label and icon (Sign out). */
   destructive?: boolean;
   testID?: string;
+  /**
+   * Overrides the spoken label, which is otherwise the label, value and
+   * detail. Say what the row does with `accessibilityHint` instead, so the
+   * visible value isn't dropped.
+   */
   accessibilityLabel?: string;
   accessibilityHint?: string;
   /** Lets the trailing slot wrap under the label when it is wide (segments). */
@@ -286,7 +292,7 @@ export function SettingsRow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? settingsRowAccessibilityLabel(label, value, detail)}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       testID={testID}

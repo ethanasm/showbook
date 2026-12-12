@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '../EmptyState';
 import { QueryBoundary } from '../QueryBoundary';
 import { useUpcomingSheet } from './useUpcomingSheet';
+import { announcementStatusText } from '@/lib/sheet-headers';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { RowSkeleton } from '../skeletons';
 import type { ShowCardShow } from '../ShowCard';
@@ -42,7 +43,7 @@ import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
 import { useFeedback } from '@/lib/feedback';
 import { performerImageSource } from '@/lib/images';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useToggleWatch, type WatchToggle } from '@/lib/discover-watch';
 import {
   DETAIL_SIDE_COLUMN_WIDTH,
   DETAIL_SINGLE_COLUMN_MAX,
@@ -100,6 +101,7 @@ function toShowCard(s: UserShow): ShowCardShow {
     day,
     dow,
     year,
+    date: s.date,
     seat: s.seat,
     price: s.pricePaid,
     ticketUrl: s.ticketUrl,
@@ -155,13 +157,21 @@ export function ArtistDetailView({
     enabled: Boolean(token) && performerId.length > 0,
   });
 
-  // Prime the shared watched-id cache for Discover (the upcoming list is
-  // server-deduped, so this set isn't read here).
-  useCachedQuery<readonly string[]>({
+  // Prime the shared watched-id cache for Discover. The upcoming list is
+  // server-deduped, but the rows read the set for queued offline watches.
+  const watchedQuery = useCachedQuery<readonly string[]>({
     queryKey: [...WATCHED_IDS_CACHE_KEY],
     queryFn: () => utils.client.discover.watchedAnnouncementIds.query(),
     enabled: Boolean(token),
   });
+  // Online, a watched announcement drops out of the list on refetch. Offline
+  // the watch is queued and only this optimistic set knows about it, so the
+  // row's Watch button and sheet read it to show "watching" and toggle back
+  // instead of queueing a second watch.
+  const watchedIds = React.useMemo(
+    () => new Set(watchedQuery.data ?? []),
+    [watchedQuery.data],
+  );
 
   const queryClient = useQueryClient();
   const onToggleWatch = useToggleWatch({
@@ -186,10 +196,8 @@ export function ArtistDetailView({
   const showSheets = useShowSheets(showsKey);
   const upcomingSheet = useUpcomingSheet<UpcomingAnnouncement>({
     onToggleWatch,
-    // Watch needs a persisted announcement; live (ephemeral) rows have
-    // no row to link a show to.
-    canWatch: (a) => !a.ephemeral && !isNonWatchableKind(a.kind),
-    venueHint: (a) => a.venue.name,
+    isWatching: (a) => watchedIds.has(a.id),
+    venueOf: (a) => ({ name: a.venue.name, city: a.venue.city }),
   });
   const shows = showsQuery.data ?? [];
   const upcoming = upcomingQuery.data ?? [];
@@ -251,6 +259,9 @@ export function ArtistDetailView({
               items={upcoming}
               loading={upcomingQuery.isLoading}
               onOpenSheet={upcomingSheet.openSheet}
+              canWatch={upcomingSheet.canWatch}
+              onToggleWatch={onToggleWatch}
+              watchedIds={watchedIds}
             />
           );
           const showsSection = (
@@ -557,11 +568,19 @@ function Upcoming({
   items,
   loading,
   onOpenSheet,
+  canWatch,
+  onToggleWatch,
+  watchedIds,
 }: {
   items: UpcomingAnnouncement[];
   loading: boolean;
   /** Opens the row's action sheet (from `useUpcomingSheet`). */
   onOpenSheet: (item: UpcomingAnnouncement) => void;
+  /** The sheet's Watch rule (from `useUpcomingSheet`), so both agree. */
+  canWatch: (item: UpcomingAnnouncement) => boolean;
+  onToggleWatch: WatchToggle;
+  /** Announcement ids the user watches (optimistic, so offline taps show). */
+  watchedIds: ReadonlySet<string>;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -610,6 +629,16 @@ function Upcoming({
                   void hapticSelection();
                   onOpenSheet(a);
                 }}
+                status={announcementStatusText(a)}
+                place={{ name: a.venue.name, city: a.venue.city }}
+                watch={
+                  !canWatch(a)
+                    ? undefined
+                    : {
+                        isWatching: watchedIds.has(a.id),
+                        onToggle: () => void onToggleWatch(a.id, watchedIds.has(a.id)),
+                      }
+                }
               />
             );
           })}

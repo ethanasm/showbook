@@ -442,7 +442,7 @@ export function ShowDetailTabsView({
     show.state === 'watching'
       ? {
           label: 'I have tickets',
-          testID: 'action-mark-ticketed',
+          testID: 'show-detail-mark-ticketed',
           onPress: () => setMarkTicketedOpen(true),
         }
       : show.state === 'ticketed'
@@ -625,91 +625,96 @@ export function ShowDetailTabsView({
     setMeasuredWidth((prev) => (prev === next ? prev : next));
   };
 
+  // One Mark-ticketed sheet, outside the layout branch: a sheet inside each
+  // branch remounted when the window crossed 900pt and dropped what the
+  // user had typed. It's a Modal, so where it sits in the tree doesn't
+  // change how it draws.
+  const markTicketedSheet = (
+    <MarkTicketedSheet
+      open={markTicketedOpen}
+      onClose={() => setMarkTicketedOpen(false)}
+      showId={show.id}
+      initialSeat={show.seat}
+      initialPrice={show.pricePaid}
+      initialTicketCount={show.ticketCount}
+    />
+  );
+
   if (layout === 'split') {
     return (
-      <View
-        testID="show-detail-layout-split"
-        onLayout={onRootLayout}
-        style={[styles.root, styles.splitRoot, { backgroundColor: colors.bg }]}
-      >
-        <ScrollView
-          style={styles.ticketColumn}
-          contentContainerStyle={[styles.ticketColumnContent, { paddingTop: insets.top + 16 }]}
-          showsVerticalScrollIndicator={false}
+      <>
+        <View
+          testID="show-detail-layout-split"
+          onLayout={onRootLayout}
+          style={[styles.root, styles.splitRoot, { backgroundColor: colors.bg }]}
         >
-          <ShowTicketHeader show={show} isPast={isPast} onBack={onBack} onMore={onMore} shape="card" />
-          {actionBar('inline')}
-        </ScrollView>
-        <View style={styles.splitMain}>
-          <ContentColumn kind="list" style={[styles.splitColumn, { paddingTop: insets.top + 4 }]}>
-            {tabBar}
-          </ContentColumn>
           <ScrollView
+            style={styles.ticketColumn}
+            contentContainerStyle={[styles.ticketColumnContent, { paddingTop: insets.top + 16 }]}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scroll}
-            refreshControl={refreshControl}
           >
-            <ContentColumn kind="list" style={styles.splitColumn}>
-              {panel}
-            </ContentColumn>
+            <ShowTicketHeader show={show} isPast={isPast} onBack={onBack} onMore={onMore} shape="card" />
+            {actionBar('inline')}
           </ScrollView>
+          <View style={styles.splitMain}>
+            <ContentColumn kind="list" style={[styles.splitColumn, { paddingTop: insets.top + 4 }]}>
+              {tabBar}
+            </ContentColumn>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.scroll}
+              refreshControl={refreshControl}
+            >
+              <ContentColumn kind="list" style={styles.splitColumn}>
+                {panel}
+              </ContentColumn>
+            </ScrollView>
+          </View>
         </View>
-        <MarkTicketedSheet
-          open={markTicketedOpen}
-          onClose={() => setMarkTicketedOpen(false)}
-          showId={show.id}
-          initialSeat={show.seat}
-          initialPrice={show.pricePaid}
-          initialTicketCount={show.ticketCount}
-        />
-      </View>
+        {markTicketedSheet}
+      </>
     );
   }
 
   return (
-    <View
-      testID={layout === 'column' ? 'show-detail-layout-column' : 'show-detail-layout-stacked'}
-      onLayout={onRootLayout}
-      style={[styles.root, { backgroundColor: colors.bg }]}
-    >
-      {expanded ? null : (
-        <ContentColumn kind="list">
-          <ShowCollapsedHeader show={show} onBack={onBack} onMore={onMore} topInset={insets.top} />
-        </ContentColumn>
-      )}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scroll}
-        refreshControl={refreshControl}
-        stickyHeaderIndices={expanded ? [1] : [0]}
+    <>
+      <View
+        testID={layout === 'column' ? 'show-detail-layout-column' : 'show-detail-layout-stacked'}
+        onLayout={onRootLayout}
+        style={[styles.root, { backgroundColor: colors.bg }]}
       >
-        {expanded ? (
+        {expanded ? null : (
           <ContentColumn kind="list">
-            <ShowTicketHeader
-              show={show}
-              isPast={isPast}
-              onBack={onBack}
-              onMore={onMore}
-              topInset={insets.top}
-              shape="flush"
-            />
+            <ShowCollapsedHeader show={show} onBack={onBack} onMore={onMore} topInset={insets.top} />
           </ContentColumn>
-        ) : null}
-        <ContentColumn kind="list" style={{ backgroundColor: colors.bg }}>
-          {tabBar}
-        </ContentColumn>
-        <ContentColumn kind="list">{panel}</ContentColumn>
-      </ScrollView>
-      {active === 'overview' ? <ContentColumn kind="list">{actionBar('bar')}</ContentColumn> : null}
-      <MarkTicketedSheet
-        open={markTicketedOpen}
-        onClose={() => setMarkTicketedOpen(false)}
-        showId={show.id}
-        initialSeat={show.seat}
-        initialPrice={show.pricePaid}
-        initialTicketCount={show.ticketCount}
-      />
-    </View>
+        )}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scroll}
+          refreshControl={refreshControl}
+          stickyHeaderIndices={expanded ? [1] : [0]}
+        >
+          {expanded ? (
+            <ContentColumn kind="list">
+              <ShowTicketHeader
+                show={show}
+                isPast={isPast}
+                onBack={onBack}
+                onMore={onMore}
+                topInset={insets.top}
+                shape="flush"
+              />
+            </ContentColumn>
+          ) : null}
+          <ContentColumn kind="list" style={{ backgroundColor: colors.bg }}>
+            {tabBar}
+          </ContentColumn>
+          <ContentColumn kind="list">{panel}</ContentColumn>
+        </ScrollView>
+        {active === 'overview' ? <ContentColumn kind="list">{actionBar('bar')}</ContentColumn> : null}
+      </View>
+      {markTicketedSheet}
+    </>
   );
 }
 

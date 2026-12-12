@@ -12,7 +12,8 @@
  *           height, then its list scrolls.
  *
  * The class is read on every render, so rotating or resizing re-presents it.
- * Android's back button closes it, as it did when this was a modal sheet.
+ * Android's back button closes it, as it did when this was a modal sheet,
+ * but only while Map is the focused screen.
  *
  * Datebook: the `float` surface, the floating shadow and a 1px `rule` ring;
  * `xl` radius on the sheet, `lg` on the tablet panel.
@@ -29,11 +30,13 @@ import {
   View,
   type AccessibilityActionEvent,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
 import { useLayout } from '@/lib/responsive';
 import {
   clampSheetHeight,
+  closeOnHardwareBack,
   detentHeight,
   handleLabel,
   inspectorShape,
@@ -66,14 +69,11 @@ export function MapInspector({
   const { breakpoint } = useLayout();
   const shape = inspectorShape(breakpoint, mapSize.width);
 
-  React.useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => sub.remove();
-  }, [onClose]);
+  // Registered only while the Map screen is focused (closeOnHardwareBack
+  // says why).
+  useFocusEffect(
+    React.useCallback(() => closeOnHardwareBack(Platform.OS, BackHandler, onClose), [onClose]),
+  );
 
   const chrome = {
     backgroundColor: colors.float,

@@ -217,7 +217,7 @@ export default function MeScreen(): React.JSX.Element {
             value={integrationStatus(row.id, spotifyStatus)}
             accessory="chevron"
             onPress={() => router.push(`/integrations/${row.id}`)}
-            accessibilityLabel={`Manage ${row.label} integration`}
+            accessibilityHint={`Manage ${row.label} integration`}
             testID={`integration-row-${row.id}`}
           />
         ))}
@@ -234,7 +234,9 @@ export default function MeScreen(): React.JSX.Element {
             label={row.label}
             accessory={<SettingsTag label="Connected" />}
             onPress={() => router.push(`/integrations/${row.id}`)}
-            accessibilityLabel={`Manage ${row.label} integration`}
+            // The Connected tag is a node, not the row's value, so name it here.
+            accessibilityLabel={`${row.label}, Connected`}
+            accessibilityHint={`Manage ${row.label} integration`}
             testID={`integration-row-${row.id}`}
           />
         ))}
@@ -249,7 +251,7 @@ export default function MeScreen(): React.JSX.Element {
           detail="Every stage you have logged or followed"
           accessory="chevron"
           onPress={() => router.push('/venues')}
-          accessibilityLabel="View all venues"
+          accessibilityHint="View all venues"
           testID="me-venues-row"
         />
         <SettingsRow
@@ -258,7 +260,7 @@ export default function MeScreen(): React.JSX.Element {
           detail="Your full lineup of performers"
           accessory="chevron"
           onPress={() => router.push('/artists')}
-          accessibilityLabel="View all artists"
+          accessibilityHint="View all artists"
           testID="me-artists-row"
         />
       </SettingsSection>
@@ -270,7 +272,7 @@ export default function MeScreen(): React.JSX.Element {
           detail={`${regionText}\nPowers Discover and your daily email`}
           accessory="chevron"
           onPress={() => router.push('/regions')}
-          accessibilityLabel="Edit regions"
+          accessibilityHint="Edit regions"
           testID="me-regions-row"
         />
       </SettingsSection>
@@ -282,7 +284,7 @@ export default function MeScreen(): React.JSX.Element {
           detail={pendingDetail(pendingCount, syncing)}
           accessory="chevron"
           onPress={openPendingDrawer}
-          accessibilityLabel="Open pending changes"
+          accessibilityHint="Open pending changes"
           testID="me-pending-row"
         />
         <SettingsRow
@@ -293,7 +295,6 @@ export default function MeScreen(): React.JSX.Element {
             void runSyncNow();
           }}
           disabled={warming || !network.online}
-          accessibilityLabel="Sync offline cache"
           testID="me-sync-now"
         />
       </SettingsSection>

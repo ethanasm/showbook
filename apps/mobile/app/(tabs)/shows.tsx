@@ -88,7 +88,6 @@ import {
   dayHeading,
   rowStatus,
   runDays,
-  shortDayLabel,
   showsByMonth,
   showsSummary,
   type TimelineSection,
@@ -99,9 +98,11 @@ import { hapticSelection } from '@/lib/haptics';
 import { useCachedQuery } from '@/lib/cache';
 import { useAuth } from '@/lib/auth';
 import { headlinerDisplayName } from '@/lib/show-display';
+import { showSheetHeader } from '@/lib/sheet-headers';
 import {
   atMaxCursor,
   atMinCursor,
+  clampCursor,
   computeMonthBounds,
   stepCursor,
 } from '@/lib/calendarBounds';
@@ -201,6 +202,7 @@ function toShowCard(row: ShowRow): ShowCardShow {
       // (timeline view) and the cursor-year header (month view), so we
       // skip the per-row year to avoid redundant chrome.
       year: '',
+      date: row.date,
       seat: row.seat,
       price: row.pricePaid ? `$${row.pricePaid}` : null,
       ticketUrl: row.ticketUrl,
@@ -217,6 +219,7 @@ function toShowCard(row: ShowRow): ShowCardShow {
     day: '?',
     dow: '',
     year: '',
+    date: null,
     seat: row.seat,
     price: row.pricePaid ? `$${row.pricePaid}` : null,
     ticketUrl: row.ticketUrl,
@@ -244,6 +247,21 @@ interface ShowsScreenState {
   setActionSheetFor: (t: ActionSheetTarget | null) => void;
   markTicketedForId: string | null;
   setMarkTicketedForId: (id: string | null) => void;
+  calendar: CalendarState;
+  statsYear: number | null;
+  setStatsYear: React.Dispatch<React.SetStateAction<number | null>>;
+}
+
+type CalendarCursor = { year: number; month: number };
+
+/** Calendar's month / year, selected day and view, kept above the pane. */
+interface CalendarState {
+  cursor: CalendarCursor;
+  setCursor: React.Dispatch<React.SetStateAction<CalendarCursor>>;
+  selected: string | null;
+  setSelected: React.Dispatch<React.SetStateAction<string | null>>;
+  calendarMode: CalendarMode;
+  setCalendarMode: React.Dispatch<React.SetStateAction<CalendarMode>>;
 }
 
 interface ActionSheetTarget {
@@ -280,6 +298,25 @@ function useShowsScreenState(): ShowsScreenState {
   // re-parents the pane into SplitViewLayout, which remounts it.
   const [actionSheetFor, setActionSheetFor] = React.useState<ActionSheetTarget | null>(null);
   const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
+  // Calendar and Stats state lives here for the same reason: an iPad
+  // rotating across 900pt would otherwise reset the month and the year.
+  const [cursor, setCursor] = React.useState<CalendarCursor>(() => {
+    const d = parseLocalDate(todayISO());
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+  const [selected, setSelected] = React.useState<string | null>(null);
+  // A day picked in one bucket means nothing in the other. The calendar is
+  // not mounted while the user is on Timeline, so it can't clear this
+  // itself on the way Past day > Timeline > Upcoming > Calendar.
+  React.useEffect(() => {
+    setSelected(null);
+  }, [stateBucket]);
+  const [calendarMode, setCalendarMode] = React.useState<CalendarMode>('month');
+  const [statsYear, setStatsYear] = React.useState<number | null>(null);
+  const calendar = React.useMemo<CalendarState>(
+    () => ({ cursor, setCursor, selected, setSelected, calendarMode, setCalendarMode }),
+    [cursor, selected, calendarMode],
+  );
 
   // Stats only makes sense for Past; landing on Upcoming with stats
   // selected forces back to timeline.
@@ -300,6 +337,9 @@ function useShowsScreenState(): ShowsScreenState {
     setActionSheetFor,
     markTicketedForId,
     setMarkTicketedForId,
+    calendar,
+    statsYear,
+    setStatsYear,
   };
 }
 
@@ -359,6 +399,9 @@ function ShowsListPane({
     setActionSheetFor,
     markTicketedForId,
     setMarkTicketedForId,
+    calendar,
+    statsYear,
+    setStatsYear,
   } = state;
 
   const showsQuery = useCachedQuery<ShowsListItem[]>({
@@ -444,7 +487,12 @@ function ShowsListPane({
       id: row.id,
       state: row.state,
       ticketUrl: row.ticketUrl,
-      header: sheetHeaderFor(row),
+      header: showSheetHeader({
+        title: headlinerOf(row),
+        venueName: row.venue.name,
+        date: row.date,
+        kind: row.kind,
+      }),
     });
   }, [setActionSheetFor]);
 
@@ -605,9 +653,16 @@ function ShowsListPane({
           selectedShowId={selectedShowId}
           onSelect={setShowId}
           layout={layout}
+          calendar={calendar}
         />
       ) : (
-        <StatsView rows={rows} refreshControl={refreshControl} layout={layout} />
+        <StatsView
+          rows={rows}
+          refreshControl={refreshControl}
+          layout={layout}
+          selectedYear={statsYear}
+          setSelectedYear={setStatsYear}
+        />
       )}
 
       {actionSheetFor ? (
@@ -643,16 +698,6 @@ function ShowsListPane({
 // ---------------------------------------------------------------------------
 // Timeline
 // ---------------------------------------------------------------------------
-
-/** Header for the row's action sheet: date tile, title, "venue, Sun Feb 7". */
-function sheetHeaderFor(row: ShowRow): ShowActionSheetHeader {
-  return {
-    title: headlinerOf(row),
-    subtitle: row.date ? `${row.venue.name}, ${shortDayLabel(row.date)}` : row.venue.name,
-    date: row.date,
-    kind: row.kind,
-  };
-}
 
 /** "Ticketed in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
@@ -836,6 +881,7 @@ function CalendarView({
   selectedShowId,
   onSelect,
   layout,
+  calendar,
 }: {
   rows: ShowRow[];
   stateBucket: 'upcoming' | 'past';
@@ -845,6 +891,7 @@ function CalendarView({
   selectedShowId: string | null;
   onSelect: (id: string) => void;
   layout: PaneLayout;
+  calendar: CalendarState;
 }): React.JSX.Element {
   const column = useContentColumnStyle('form');
   const { tokens } = useTheme();
@@ -855,9 +902,7 @@ function CalendarView({
     () => ({ year: todayDate.getFullYear(), month: todayDate.getMonth() }),
     [todayDate],
   );
-  const [cursor, setCursor] = React.useState(todayCursor);
-  const [selected, setSelected] = React.useState<string | null>(null);
-  const [calendarMode, setCalendarMode] = React.useState<CalendarMode>('month');
+  const { cursor, setCursor, selected, setSelected, calendarMode, setCalendarMode } = calendar;
 
   const eventsByDay = React.useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
@@ -940,18 +985,14 @@ function CalendarView({
 
   // Snap the cursor back inside bounds when the bucket flips (e.g. user
   // is viewing Aug 2027 in Upcoming, switches to Past — that month is
-  // now beyond the Past max).
+  // now beyond the Past max). A selected day belongs to the old month, so
+  // it goes too; otherwise the list filters to a day the grid isn't showing.
   React.useEffect(() => {
-    setCursor((c) => {
-      if (c.year < bounds.min.year || (c.year === bounds.min.year && c.month < bounds.min.month)) {
-        return bounds.min;
-      }
-      if (c.year > bounds.max.year || (c.year === bounds.max.year && c.month > bounds.max.month)) {
-        return bounds.max;
-      }
-      return c;
-    });
-  }, [bounds]);
+    const next = clampCursor(cursor, bounds);
+    if (next === cursor) return;
+    setCursor(next);
+    setSelected(null);
+  }, [bounds, cursor, setCursor, setSelected]);
 
   const atMinMonth = atMinCursor(cursor, bounds);
   const atMaxMonth = atMaxCursor(cursor, bounds);
@@ -973,7 +1014,7 @@ function CalendarView({
         setCursor((c) => stepCursor(c, delta, bounds));
       }
     },
-    [calendarMode, bounds],
+    [calendarMode, bounds, setCursor, setSelected],
   );
 
   // Horizontal swipe to step between periods (month or year), mirroring the
@@ -1293,16 +1334,20 @@ function StatsView({
   rows,
   refreshControl,
   layout,
+  selectedYear,
+  setSelectedYear,
 }: {
   rows: ShowRow[];
   refreshControl: React.ReactElement<import('react-native').RefreshControlProps>;
   layout: PaneLayout;
+  /** Kept in the screen state so a rotation doesn't reset it. */
+  selectedYear: number | null;
+  setSelectedYear: React.Dispatch<React.SetStateAction<number | null>>;
 }): React.JSX.Element {
   const column = useContentColumnStyle('form');
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
-  const [selectedYear, setSelectedYear] = React.useState<number | null>(null);
 
   const yearGroups = React.useMemo<FilterGroup[]>(() => {
     const counts = new Map<number, number>();
@@ -1325,7 +1370,7 @@ function StatsView({
     if (selectedYear !== null && !yearGroups.some((g) => g.id === String(selectedYear))) {
       setSelectedYear(null);
     }
-  }, [yearGroups, selectedYear]);
+  }, [yearGroups, selectedYear, setSelectedYear]);
 
   const filteredRows = React.useMemo(() => {
     if (selectedYear === null) return rows;

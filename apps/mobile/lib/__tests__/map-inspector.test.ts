@@ -8,6 +8,7 @@ import {
   INSPECTOR_PANEL_WIDTH,
   INSPECTOR_PEEK_HEIGHT,
   clampSheetHeight,
+  closeOnHardwareBack,
   detentHeight,
   handleLabel,
   initialDetent,
@@ -236,5 +237,49 @@ describe('map styles follow the Datebook tokens', () => {
   it('water reads apart from land in both themes', () => {
     assert.equal(colorOf(lightStyle as Rule[], 'water', 'geometry'), LIGHT_COLORS.surfaceHover);
     assert.equal(colorOf(darkStyle as Rule[], 'water', 'geometry'), DARK_COLORS.bg);
+  });
+});
+
+describe('closeOnHardwareBack', () => {
+  function fakeBackHandler() {
+    const handlers: Array<() => boolean | null | undefined> = [];
+    return {
+      handlers,
+      addEventListener(_event: 'hardwareBackPress', handler: () => boolean | null | undefined) {
+        handlers.push(handler);
+        return {
+          remove() {
+            handlers.splice(handlers.indexOf(handler), 1);
+          },
+        };
+      },
+    };
+  }
+
+  it('closes the inspector and consumes the press on Android', () => {
+    const back = fakeBackHandler();
+    let closed = 0;
+    const cleanup = closeOnHardwareBack('android', back, () => {
+      closed += 1;
+    });
+    assert.equal(back.handlers.length, 1);
+    assert.equal(back.handlers[0]!(), true);
+    assert.equal(closed, 1);
+    assert.equal(typeof cleanup, 'function');
+  });
+
+  it('stops listening when the screen blurs', () => {
+    const back = fakeBackHandler();
+    const cleanup = closeOnHardwareBack('android', back, () => {});
+    cleanup!();
+    assert.equal(back.handlers.length, 0);
+  });
+
+  it('does nothing off Android', () => {
+    for (const os of ['ios', 'web']) {
+      const back = fakeBackHandler();
+      assert.equal(closeOnHardwareBack(os, back, () => {}), undefined);
+      assert.equal(back.handlers.length, 0);
+    }
   });
 });

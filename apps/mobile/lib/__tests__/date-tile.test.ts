@@ -1,7 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DATE_TILE_SIZE, dateTileMaxFontScale, dateTileParts } from '../date-tile';
+import {
+  DATE_TILE_SIZE,
+  dateTileMaxFontScale,
+  dateTileParts,
+  isReadableTileDate,
+} from '../date-tile';
 
 describe('dateTileParts', () => {
   it('splits an ISO date into a short month and an unpadded day', () => {
@@ -83,5 +88,18 @@ describe('dateTileMaxFontScale', () => {
     assert.equal(dateTileMaxFontScale(60, [Number.NaN, -3]), 1);
     assert.equal(dateTileMaxFontScale(0, [18]), 1);
     assert.equal(dateTileMaxFontScale(Number.NaN, [18]), 1);
+  });
+});
+
+describe('isReadableTileDate', () => {
+  it('is true for a date the tile shows', () => {
+    assert.equal(isReadableTileDate('2027-02-07'), true);
+    assert.equal(isReadableTileDate('2028-02-29'), true);
+  });
+
+  it('is false for anything the tile shows as TBD', () => {
+    for (const date of [null, undefined, '', '2027-02-30', '2027-02-29', '2027-00-10', 'TBD']) {
+      assert.equal(isReadableTileDate(date), false, String(date));
+    }
   });
 });

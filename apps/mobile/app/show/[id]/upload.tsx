@@ -47,6 +47,7 @@ import {
   type SelectedFile,
   type UploadServer,
 } from '@/lib/media';
+import { finishUploadBatch, whileMounted } from '@/lib/media/upload-screen';
 
 function makeUploadServer(
   client: ReturnType<typeof trpc.useUtils>['client'],
@@ -94,6 +95,19 @@ export default function UploadScreen(): React.JSX.Element {
   const [picking, setPicking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  // Leaving the screen any way other than Close (swipe back, Android back,
+  // a deep link replacing it) unmounts it without calling `cancel()`, and
+  // the batch is left to finish off-screen: aborting it would strand
+  // pending media rows that hold quota until the nightly prune. The loop
+  // checks this ref so it stops touching screen state and never redirects
+  // a user who has already left (see lib/media/upload-screen.ts).
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // The capacity gate: how many photo / video slots are left on THIS
   // show. The picker can return up to MAX_SELECTION files; we slot
@@ -216,13 +230,15 @@ export default function UploadScreen(): React.JSX.Element {
     const controller = new AbortController();
     abortRef.current = controller;
     const server = makeUploadServer(utils.client);
+    // Row updates from a batch that outlives the screen are dropped.
+    const updateRows = whileMounted(mountedRef, setRows);
 
     let overQuotaHit = false;
     for (const row of rows) {
       if (row.status !== 'queued') continue;
       if (controller.signal.aborted) break;
 
-      setRows((prev) =>
+      updateRows((prev) =>
         prev.map((r) =>
           r.id === row.id ? { ...r, status: 'uploading', progress: 0 } : r,
         ),
@@ -234,14 +250,14 @@ export default function UploadScreen(): React.JSX.Element {
           signal: controller.signal,
           getAuthToken: () => authRef.current.token,
           onProgress: (fraction) => {
-            setRows((prev) =>
+            updateRows((prev) =>
               prev.map((r) =>
                 r.id === row.id ? { ...r, progress: fraction } : r,
               ),
             );
           },
         });
-        setRows((prev) =>
+        updateRows((prev) =>
           prev.map((r) =>
             r.id === row.id ? { ...r, status: 'success', progress: 1 } : r,
           ),
@@ -249,7 +265,7 @@ export default function UploadScreen(): React.JSX.Element {
       } catch (err) {
         if (err instanceof OverQuotaError) {
           overQuotaHit = true;
-          setRows((prev) =>
+          updateRows((prev) =>
             prev.map((r) =>
               r.id === row.id
                 ? { ...r, status: 'failed', errorMessage: err.message }
@@ -259,7 +275,7 @@ export default function UploadScreen(): React.JSX.Element {
           break;
         }
         if (err instanceof UploadCancelledError) {
-          setRows((prev) =>
+          updateRows((prev) =>
             prev.map((r) =>
               r.id === row.id ? { ...r, status: 'cancelled' } : r,
             ),
@@ -267,7 +283,7 @@ export default function UploadScreen(): React.JSX.Element {
           break;
         }
         const message = err instanceof Error ? err.message : 'Upload failed';
-        setRows((prev) =>
+        updateRows((prev) =>
           prev.map((r) =>
             r.id === row.id ? { ...r, status: 'failed', errorMessage: message } : r,
           ),
@@ -275,15 +291,15 @@ export default function UploadScreen(): React.JSX.Element {
       }
     }
 
-    setUploading(false);
-    abortRef.current = null;
-
-    if (overQuotaHit) {
-      router.replace('/over-quota');
-      return;
+    const finish = finishUploadBatch({ mounted: mountedRef.current, overQuotaHit });
+    // Show detail sits under this screen with its media list cached; refresh
+    // it whether or not the user is still here (`utils` outlives the screen).
+    if (finish.invalidateMediaList) void utils.media.listForShow.invalidate({ showId });
+    if (finish.resetScreen) {
+      setUploading(false);
+      abortRef.current = null;
     }
-    // Refresh the show's media list so ShowDetail picks up new tiles.
-    void utils.media.listForShow.invalidate({ showId });
+    if (finish.redirectTo) router.replace(finish.redirectTo);
   }, [rows, uploading, utils, showId, router]);
 
   const onRetry = useCallback(

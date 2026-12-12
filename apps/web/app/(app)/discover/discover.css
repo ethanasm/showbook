@@ -376,15 +376,17 @@ button.discover-day:hover {
   display: flex;
   flex: 1 1 360px;
   gap: 8px;
-  min-width: 0;
+  max-width: 100%;
 }
 
+/* Never narrower than its placeholder: when the chips leave too little
+   room, the search and sort row wraps onto its own line instead. */
 .discover-search {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: 1 1 200px;
-  min-width: 0;
+  min-width: min(100%, 16rem);
   min-height: 44px;
   padding: 0 0 0 18px;
   border-radius: var(--r-pill);

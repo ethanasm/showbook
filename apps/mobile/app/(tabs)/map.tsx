@@ -56,6 +56,7 @@ import { PickPerformanceDateSheet } from '../../components/PickPerformanceDateSh
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useLayout } from '@/lib/responsive';
+import { announcementSheetHeader, rowAccessibilityLabel } from '@/lib/sheet-headers';
 import { initialDetent, visitsOrderLabel } from '@/lib/map-inspector';
 import {
   PIN_SELECTED_ACCENT_RING,
@@ -975,6 +976,20 @@ export default function MapScreen(): React.JSX.Element {
           announcementTarget ? watchedSet.has(announcementTarget.id) : false
         }
         ticketUrl={announcementTarget?.ticketUrl ?? null}
+        header={
+          announcementTarget
+            ? announcementSheetHeader({
+                title: announcementTarget.headlinerName ?? 'Untitled show',
+                kind: announcementTarget.kind,
+                venueName: announcementTarget.venue.name,
+                city: announcementTarget.venue.city,
+                showDate: toDateHint(announcementTarget.date),
+                runStartDate: announcementTarget.runStartDate,
+                runEndDate: announcementTarget.runEndDate,
+                performanceDates: announcementTarget.performanceDates,
+              })
+            : null
+        }
         onToggleWatch={() => {
           if (!announcementTarget) return;
           void onToggleWatch(
@@ -1437,7 +1452,12 @@ function ClusterSheetContents({
               accessibilityRole={isAnnouncement ? 'button' : 'link'}
               accessibilityLabel={
                 isAnnouncement
-                  ? `${show.headlinerName ?? 'Announcement'} — open actions`
+                  ? rowAccessibilityLabel({
+                      title: show.headlinerName ?? 'Untitled show',
+                      kind: show.kind,
+                      date: toDateHint(show.date),
+                      venueName: venue.name,
+                    })
                   : `Open show on ${date || 'unknown date'}`
               }
               style={({ pressed }) => [

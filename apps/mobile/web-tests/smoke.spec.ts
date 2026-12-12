@@ -355,6 +355,19 @@ test.describe('Datebook shell: phone (390)', () => {
     expect(new URL(page.url()).pathname).not.toContain('/show/');
   });
 
+  test('Home: the sheet has the same header and "Get tickets" as on Shows', async ({ page }) => {
+    await seedDatebook(page, { 'shows.list': [DATEBOOK_SHOW, WATCHING_SHOW] });
+    await page.goto('/');
+    const more = page.getByRole('button', { name: 'More actions for Wet Leg' }).first();
+    await expect(more).toBeVisible({ timeout: 15_000 });
+    await more.click();
+    await expect(page.getByTestId('sheet-panel')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('show-action-sheet-title')).toHaveText('Wet Leg');
+    await expect(
+      page.getByRole('button', { name: 'Get tickets on Ticketmaster', exact: true }),
+    ).toBeVisible();
+  });
+
   test('a sheet open at 390 re-presents as a form sheet at 820 and back', async ({ page }) => {
     await seedDatebook(page);
     await page.goto('/shows');

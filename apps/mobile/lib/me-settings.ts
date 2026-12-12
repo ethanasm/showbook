@@ -151,3 +151,19 @@ export function groupAdminActions<T extends { id: string }>(
   const rest = actions.filter((a) => !used.has(a.id));
   return rest.length ? [...groups, { title: 'Other', actions: rest }] : groups;
 }
+
+/**
+ * Screen-reader label for a settings row: its label, then the trailing value
+ * and the detail line, as a sighted user reads them ("Spotify, Connected").
+ * The row is one accessible element, so anything not in this label is lost.
+ */
+export function settingsRowAccessibilityLabel(
+  label: string,
+  value?: string | null,
+  detail?: string | null,
+): string {
+  return [label, value, detail]
+    .map((part) => (part ?? '').replace(/\s*\n\s*/g, ', ').trim())
+    .filter(Boolean)
+    .join(', ');
+}

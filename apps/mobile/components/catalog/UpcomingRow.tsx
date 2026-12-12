@@ -7,6 +7,11 @@
  * (watch, mark ticketed, buy tickets). The Ticketmaster icon that used to
  * sit on the row lives in that sheet now. The title (venue page: the
  * headliner) or the venue name (artist page) can be a link.
+ *
+ * Watch sits inline before More, as on Discover's DiscoverRow, and the row
+ * reads to VoiceOver the way DiscoverRow does: a button labelled with the
+ * title, kind, date, place and status line, with More actions and Watch
+ * as row actions.
  */
 
 import React from 'react';
@@ -14,8 +19,10 @@ import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'r
 import { useTheme, type Kind } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
+import { rowAccessibilityLabel } from '@/lib/sheet-headers';
 import { DateTile } from '../design-system/DateTile';
 import { MoreButton } from '../design-system/MoreButton';
+import { WatchButton, watchAccessibilityAction } from '../discover/WatchButton';
 
 export interface UpcomingRowLink {
   label: string;
@@ -24,7 +31,7 @@ export interface UpcomingRowLink {
   testID: string;
 }
 
-const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
+const MORE_ACTION = { name: 'longpress', label: 'More actions' };
 
 export function UpcomingRow({
   id,
@@ -37,6 +44,9 @@ export function UpcomingRow({
   venueSuffix,
   testIDPrefix,
   onOpenSheet,
+  place,
+  status,
+  watch,
   first,
 }: {
   id: string;
@@ -51,6 +61,15 @@ export function UpcomingRow({
   venueSuffix?: string;
   testIDPrefix: 'venue' | 'artist';
   onOpenSheet: () => void;
+  /** Where the show is, for the row's screen-reader label. */
+  place: { name: string | null | undefined; city?: string | null };
+  /**
+   * The announcement's status line ("On sale with Cindy", from
+   * `announcementStatusText`), spoken after the place, as on DiscoverRow.
+   */
+  status?: string;
+  /** The inline Watch button; omitted for kinds that can't be watched. */
+  watch?: { isWatching: boolean; onToggle: () => void };
   /** First row in the list: no rule above it. */
   first: boolean;
 }): React.JSX.Element {
@@ -76,9 +95,22 @@ export function UpcomingRow({
       }}
       delayLongPress={300}
       accessibilityRole="button"
-      accessibilityLabel={`${title} — open actions`}
-      accessibilityActions={ROW_A11Y_ACTIONS}
-      onAccessibilityAction={() => onOpenSheet()}
+      accessibilityLabel={rowAccessibilityLabel({
+        title,
+        kind,
+        date,
+        venueName: place.name,
+        city: place.city,
+        status,
+      })}
+      accessibilityHint="Opens actions"
+      accessibilityActions={
+        watch ? [MORE_ACTION, watchAccessibilityAction(watch.isWatching)] : [MORE_ACTION]
+      }
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'longpress') onOpenSheet();
+        if (e.nativeEvent.actionName === 'watch') watch?.onToggle();
+      }}
       testID={`${testIDPrefix}-upcoming-row-${id}`}
       style={({ pressed }) => [
         styles.row,
@@ -129,6 +161,14 @@ export function UpcomingRow({
           </Text>
         ) : null}
       </View>
+      {watch ? (
+        <WatchButton
+          title={title}
+          isWatching={watch.isWatching}
+          onToggle={watch.onToggle}
+          testID={`${testIDPrefix}-upcoming-watch-${id}`}
+        />
+      ) : null}
       <MoreButton
         label={title}
         onPress={onOpenSheet}

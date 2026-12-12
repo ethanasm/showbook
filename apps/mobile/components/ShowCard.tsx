@@ -22,6 +22,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import { useFeedback } from '@/lib/feedback';
+import { rowAccessibilityLabel, showRowStatusText } from '@/lib/sheet-headers';
 import { KindBadge } from './KindBadge';
 import { StateChip } from './StateChip';
 import { RemoteImage } from './design-system/RemoteImage';
@@ -40,6 +41,12 @@ export interface ShowCardShow {
   day: string; // e.g. '15'
   dow: string; // e.g. 'FRI'
   year: string; // e.g. '2025'
+  /**
+   * The calendar date (YYYY-MM-DD) the tile parts come from, or null for a
+   * date to be announced. Read for the row's screen-reader label and the
+   * action sheet's header.
+   */
+  date: string | null;
   seat?: string | null;
   price?: string | null;
   /**
@@ -99,15 +106,6 @@ export interface ShowCardProps {
   testID?: string;
 }
 
-const KIND_LABEL: Record<string, string> = {
-  concert: 'Concert',
-  theatre: 'Theatre',
-  comedy: 'Comedy',
-  festival: 'Festival',
-  film: 'Film',
-  unknown: 'Show',
-};
-
 const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
 
 export function ShowCard({
@@ -158,6 +156,18 @@ export function ShowCard({
       onPress={onPress}
       onLongPress={fireLongPress}
       delayLongPress={300}
+      // One accessible element, labelled like HomeShowRow: title, kind, date,
+      // place and the state or status line (the children are grouped away,
+      // the kind is only the tile's tint once there is a status line).
+      accessibilityRole="button"
+      accessibilityLabel={rowAccessibilityLabel({
+        title: show.headliner,
+        kind: show.kind,
+        date: show.date,
+        venueName: show.venue,
+        city: show.city,
+        status: showRowStatusText(show.state, status),
+      })}
       accessibilityState={selected === undefined ? undefined : { selected }}
       // An accessible row hides its children from VoiceOver, MoreButton
       // included, so the sheet is also offered as a row action.
@@ -191,17 +201,7 @@ export function ShowCard({
           <Text style={[styles.dateDayCompact, { color: colors.ink }]}>{show.day}</Text>
         </View>
       ) : (
-        <View
-          style={[styles.dateTile, { backgroundColor: tint }]}
-          // With a status line the kind is only the tile's tint, so name it
-          // for screen readers.
-          accessible={status ? true : undefined}
-          accessibilityLabel={
-            status
-              ? `${KIND_LABEL[show.kind] ?? show.kind}, ${show.dow} ${show.month} ${show.day}`.trim()
-              : undefined
-          }
-        >
+        <View style={[styles.dateTile, { backgroundColor: tint }]}>
           <Text style={[styles.dateMonth, { color: tintInk }]}>{show.month}</Text>
           <Text style={[styles.dateDay, { color: tintInk }]}>{show.day}</Text>
           <Text style={[styles.dateDow, { color: tintInk }]}>{show.dow}</Text>

@@ -261,7 +261,8 @@ export function LineupEditor({
               <Pressable
                 onLongPress={drag}
                 delayLongPress={120}
-                hitSlop={6}
+                // 28pt box plus 8pt each side: a 44pt target around the 16pt grip.
+                hitSlop={DRAG_HANDLE_HIT_SLOP}
                 accessibilityRole="button"
                 accessibilityLabel="Drag to reorder"
                 style={({ pressed }) => [styles.dragHandle, pressed && { opacity: 0.6 }]}
@@ -524,6 +525,8 @@ const ROLE_HIT_SLOP = { top: 6, bottom: 6 } as const;
 // Estimate only: the sheet measures the real body (`fit`).
 const SHEET_TITLE_HEIGHT = 36;
 
+const DRAG_HANDLE_HIT_SLOP = { top: 4, bottom: 4, left: 8, right: 8 };
+
 const styles = StyleSheet.create({
   listWrap: {
     gap: 8,
@@ -543,10 +546,12 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   dragHandle: {
-    width: 20,
+    // Fills the row's height (at least 44pt) so the grip is tall enough to
+    // grab; the width plus DRAG_HANDLE_HIT_SLOP makes it 44 wide.
+    width: 28,
+    alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
   },
   rowInputWrap: {
     flex: 1,
