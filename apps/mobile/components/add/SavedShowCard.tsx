@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check, ChevronRight, Plus, X } from 'lucide-react-native';
 
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import type { FollowChip, SavedShowConfirmation } from './useSavedShowConfirmation';
 
 export interface SavedShowCardProps {
@@ -30,11 +30,11 @@ export function SavedShowCard({
   const { colors } = tokens;
   return (
     <View
-      style={[styles.card, { borderColor: colors.rule, backgroundColor: colors.surface }]}
+      style={[styles.card, { backgroundColor: colors.surface }]}
       testID="add-saved-confirmation"
     >
-      <View style={[styles.icon, { backgroundColor: colors.accentFaded }]}>
-        <Check size={14} color={colors.accentStrong} strokeWidth={2.6} />
+      <View style={[styles.icon, { backgroundColor: colors.accent }]}>
+        <Check size={16} color={colors.accentText} strokeWidth={2.6} />
       </View>
       <View style={styles.body}>
         <Text style={[styles.text, { color: colors.ink }]}>{confirmation.message}</Text>
@@ -42,10 +42,13 @@ export function SavedShowCard({
           onPress={onOpen}
           accessibilityRole="button"
           accessibilityLabel="Open the show I just added"
-          style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            styles.action,
+            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+          ]}
         >
-          <Text style={[styles.actionText, { color: colors.accentStrong }]}>Open show</Text>
-          <ChevronRight size={12} color={colors.accentStrong} strokeWidth={2.4} />
+          <Text style={[styles.actionText, { color: colors.ink }]}>Open show</Text>
+          <ChevronRight size={16} color={colors.ink} strokeWidth={2.2} />
         </Pressable>
         {chips.length > 0 ? (
           <View style={styles.followSeed}>
@@ -66,21 +69,26 @@ export function SavedShowCard({
                     style={({ pressed }) => [
                       styles.chip,
                       {
-                        borderColor: chip.state === 'done' ? colors.accentStrong : colors.rule,
-                        opacity: chip.state === 'pending' ? 0.5 : pressed ? 0.7 : 1,
+                        backgroundColor:
+                          chip.state === 'done'
+                            ? colors.ink
+                            : pressed
+                              ? colors.surfaceHover
+                              : colors.surfaceRaised,
+                        opacity: chip.state === 'pending' ? 0.5 : 1,
                       },
                     ]}
                   >
                     {chip.state === 'done' ? (
-                      <Check size={12} color={colors.accentStrong} strokeWidth={2.6} />
+                      <Check size={14} color={colors.bg} strokeWidth={2.6} />
                     ) : (
-                      <Plus size={12} color={colors.ink} strokeWidth={2.4} />
+                      <Plus size={14} color={colors.ink} strokeWidth={2.4} />
                     )}
                     <Text
                       numberOfLines={1}
                       style={[
                         styles.chipLabel,
-                        { color: chip.state === 'done' ? colors.accentStrong : colors.ink },
+                        { color: chip.state === 'done' ? colors.bg : colors.ink },
                       ]}
                     >
                       {label}
@@ -94,58 +102,69 @@ export function SavedShowCard({
       </View>
       <Pressable
         onPress={onDismiss}
-        hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel="Dismiss"
-        style={({ pressed }) => [styles.dismiss, pressed && { opacity: 0.6 }]}
+        style={({ pressed }) => [
+          styles.dismiss,
+          pressed && { backgroundColor: colors.surfaceHover },
+        ]}
       >
-        <X size={14} color={colors.faint} strokeWidth={2} />
+        <X size={18} color={colors.muted} strokeWidth={2} />
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Datebook card: filled surface, no outline.
   card: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.lg,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    paddingVertical: 16,
+    paddingLeft: 16,
+    paddingRight: 6,
   },
   icon: {
-    width: 28,
-    height: 28,
+    width: 32,
+    height: 32,
     borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
-  body: { flex: 1, minWidth: 0, gap: 8 },
-  text: { fontFamily: 'Geist Sans', fontSize: 14, lineHeight: 19 },
-  action: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2 },
-  actionText: { fontFamily: 'Geist Sans 600', fontSize: 12, letterSpacing: 0.3 },
+  body: { flex: 1, minWidth: 0, gap: 10 },
+  text: { fontFamily: 'Geist Sans 500', fontSize: TYPE_RAMP.body.fontSize, lineHeight: 21 },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    minHeight: 36,
+    paddingLeft: 14,
+    paddingRight: 10,
+    borderRadius: RADII.pill,
+  },
+  actionText: { fontFamily: 'Geist Sans 700', fontSize: 14 },
   dismiss: {
-    width: 22,
-    height: 22,
+    width: 44,
+    height: 44,
+    marginTop: -8,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
-  followSeed: { gap: 8, marginTop: 2 },
-  followHint: { fontFamily: 'Geist Sans', fontSize: 12, lineHeight: 16 },
+  followSeed: { gap: 8 },
+  followHint: { fontFamily: 'Geist Sans 400', fontSize: 13, lineHeight: 18 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderWidth: 1,
+    minHeight: 36,
+    paddingHorizontal: 14,
     borderRadius: RADII.pill,
-    maxWidth: 240,
+    maxWidth: 260,
   },
-  chipLabel: { fontFamily: 'Geist Sans 600', fontSize: 12, flexShrink: 1 },
+  chipLabel: { fontFamily: 'Geist Sans 600', fontSize: 13, flexShrink: 1 },
 });

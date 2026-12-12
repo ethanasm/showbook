@@ -59,7 +59,7 @@ export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.E
           placeholderTextColor={colors.faint}
           autoCorrect={false}
           autoCapitalize="none"
-          style={[styles.filterInput, { color: colors.ink, fontFamily: 'Geist Sans' }]}
+          style={[styles.filterInput, { color: colors.ink, fontFamily: 'Geist Sans 400' }]}
         />
         {query ? (
           <Pressable
@@ -184,7 +184,7 @@ function ImportRow({
       <View style={styles.rowBody}>
         <View style={styles.titleRow}>
           <Text
-            style={[styles.title, { color: colors.ink, fontFamily: 'Geist Sans' }]}
+            style={[styles.title, { color: colors.ink, fontFamily: 'Geist Sans 400' }]}
             numberOfLines={1}
           >
             {ticket.production_name ?? ticket.headliner}
@@ -195,7 +195,7 @@ function ImportRow({
                 styles.dupBadge,
                 {
                   color: colors.muted,
-                  borderColor: colors.ruleStrong,
+                  backgroundColor: colors.surfaceRaised,
                   fontFamily: 'Geist Mono',
                 },
               ]}
@@ -309,8 +309,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   selectAll: {
-    fontSize: 10,
-    letterSpacing: 0.8,
+    fontSize: 12,
     fontWeight: '500',
     textTransform: 'uppercase',
   },
@@ -324,21 +323,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   statLabel: {
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
   },
   list: {
     flex: 1,
   },
   truncated: {
-    fontSize: 11,
+    fontSize: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
     textAlign: 'center',
   },
   empty: {
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontSize: 12,
     textAlign: 'center',
     paddingHorizontal: 16,
     paddingVertical: 28,
@@ -368,20 +365,18 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   dupBadge: {
-    fontSize: 9,
-    letterSpacing: 0.6,
+    fontSize: 12,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.xs,
+    overflow: 'hidden',
   },
   sub: {
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontSize: 12,
     lineHeight: 16,
   },
   kind: {
-    fontSize: 9.5,
-    letterSpacing: 0.7,
+    fontSize: 12,
   },
   checkbox: {
     width: 18,

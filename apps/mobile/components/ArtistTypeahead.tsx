@@ -25,7 +25,7 @@ import {
 } from 'react-native';
 import { Search } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
 import { useDebouncedValue } from '@showbook/shared/hooks';
 
 export interface ArtistSuggestion {
@@ -90,9 +90,9 @@ export function ArtistTypeahead({
   return (
     <View style={styles.wrap} testID={testID}>
       <View
-        style={[styles.inputWrap, { borderColor: colors.rule, backgroundColor: colors.surface }]}
+        style={[styles.inputWrap, { backgroundColor: colors.bg }]}
       >
-        <Search size={14} color={colors.muted} strokeWidth={2} />
+        <Search size={16} color={colors.muted} strokeWidth={1.8} />
         <TextInput
           value={value}
           onChangeText={onChange}
@@ -117,12 +117,12 @@ export function ArtistTypeahead({
         // its content height when a row grows mid-render, so the outer
         // NestableScrollContainer can't reach a tall dropdown otherwise.
         <ScrollView
-          style={[styles.list, { borderColor: colors.rule, backgroundColor: colors.surface }]}
+          style={[styles.list, FLOAT_SHADOW, { borderColor: colors.rule, backgroundColor: colors.float }]}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator
         >
-          {suggestions.map((artist, i) => (
+          {suggestions.map((artist) => (
             <Pressable
               key={artist.key}
               onPress={() => onSelect(artist)}
@@ -131,24 +131,20 @@ export function ArtistTypeahead({
               testID={testID ? `${testID}-row-${artist.key}` : undefined}
               style={({ pressed }) => [
                 styles.row,
-                i > 0 && {
-                  borderTopWidth: StyleSheet.hairlineWidth,
-                  borderTopColor: colors.rule,
-                },
-                pressed && { opacity: 0.7 },
+                pressed && { backgroundColor: colors.surfaceRaised },
               ]}
             >
               {artist.imageUrl ? (
                 <Image
                   source={{ uri: artist.imageUrl }}
-                  style={[styles.thumb, { borderColor: colors.rule }]}
+                  style={styles.thumb}
                 />
               ) : (
                 <View
                   style={[
                     styles.thumb,
                     styles.thumbPlaceholder,
-                    { borderColor: colors.rule, backgroundColor: colors.bg },
+                    { backgroundColor: colors.surfaceRaised },
                   ]}
                 />
               )}
@@ -188,24 +184,26 @@ const styles = StyleSheet.create({
   wrap: {
     gap: 6,
   },
+  // Sits inside a filled lineup row, so the field is the page colour.
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    borderRadius: RADII.xs,
+    minHeight: 40,
     paddingHorizontal: 12,
-    paddingVertical: 8,
   },
   input: {
     flex: 1,
-    fontFamily: 'Geist Sans 400',
-    fontSize: 14,
+    minHeight: 38,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 15,
     padding: 0,
   },
   list: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderRadius: RADII.sm,
+    padding: 6,
     // Cap the dropdown so it never extends past the screen edge when
     // the active row sits near the bottom of the lineup. ~5 rows fit
     // before the user has to scroll within the dropdown.
@@ -215,14 +213,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
+    minHeight: 44,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: RADII.xs,
   },
   thumb: {
     width: 32,
     height: 32,
-    borderRadius: RADII.sm,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADII.xs,
   },
   thumbPlaceholder: {},
   rowName: {
@@ -231,14 +230,12 @@ const styles = StyleSheet.create({
   },
   rowSubtitle: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 11.5,
+    fontSize: 12,
     marginTop: 1,
   },
   rowMeta: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 11,
+    fontFamily: 'Geist Sans 500',
+    fontSize: 12,
     marginTop: 1,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
   },
 });

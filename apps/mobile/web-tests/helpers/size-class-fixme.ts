@@ -60,11 +60,6 @@ export const MEDIUM_AND_TABLET: readonly string[] = SIZE_CLASS_VIEWPORTS.filter(
 ).map(viewportKey);
 
 export const SIZE_CLASS_FIXMES: FixmeEntry[] = [
-  // Task 4.6
-  { route: 'add', task: 'Task 4.6 (M11)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'add-form', task: 'Task 4.6 (M11)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-  { route: 'festival-poster', task: 'Task 4.6 (M12)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
-
   // Task 4.7
   { route: 'me', task: 'Task 4.7 (M13)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },
   { route: 'regions', task: 'Task 4.7 (M14)', why: 'no content-column on a form-capped (640) route', viewports: MEDIUM_AND_TABLET },

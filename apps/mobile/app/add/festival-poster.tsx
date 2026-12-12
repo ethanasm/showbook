@@ -45,7 +45,7 @@ import {
 } from '@/lib/festival-lineup/pickFestivalImage';
 import { consumePendingFestivalPoster } from '@/lib/festival-lineup/posterHandoff';
 import { FestivalLineupPicker } from '../../components/festival-lineup/FestivalLineupPicker';
-import { Eyebrow, GlowBackdrop } from '../../components/design-system';
+import { ContentColumn, Eyebrow, GlowBackdrop } from '../../components/design-system';
 
 // Hoisted so the `options` reference passed to `<Stack.Screen>` is
 // stable across renders. See the same constant in `apps/mobile/app/add/form.tsx`
@@ -162,15 +162,17 @@ export default function FestivalPosterScreen(): React.JSX.Element {
           leading={back}
         />
 
-        {isIdle ? (
-          <IdleSplash onPick={pickPoster} />
-        ) : isExtracting ? (
-          <ExtractingState posterUri={poster?.uri ?? null} />
-        ) : isError ? (
-          <ErrorState message={flow.error} onRetry={tryAgain} />
-        ) : isPicking ? (
-          <FestivalLineupPicker flow={flow} />
-        ) : null}
+        <ContentColumn kind="form" fill>
+          {isIdle ? (
+            <IdleSplash onPick={pickPoster} />
+          ) : isExtracting ? (
+            <ExtractingState posterUri={poster?.uri ?? null} />
+          ) : isError ? (
+            <ErrorState message={flow.error} onRetry={tryAgain} />
+          ) : isPicking ? (
+            <FestivalLineupPicker flow={flow} />
+          ) : null}
+        </ContentColumn>
 
         {isPicking ? (
           <View
@@ -183,54 +185,60 @@ export default function FestivalPosterScreen(): React.JSX.Element {
               },
             ]}
           >
-            <View style={styles.footerMeta}>
-              <Text style={[styles.footerCount, { color: colors.muted }]}>
-                {flow.selected.size > 0 ? (
-                  <>
-                    <Text style={{ color: colors.accentStrong, fontWeight: '600' }}>
-                      {flow.selected.size}
-                    </Text>{' '}
-                    selected
-                  </>
-                ) : (
-                  'None selected'
-                )}
-              </Text>
-              {flow.meta?.startDate ? (
-                <Text style={[styles.footerDate, { color: colors.faint }]}>
-                  {flow.meta.startDate}
-                  {flow.meta.endDate && flow.meta.endDate !== flow.meta.startDate
-                    ? ` → ${flow.meta.endDate}`
-                    : ''}
+            <ContentColumn
+              kind="form"
+              style={styles.footerColumn}
+              testID="festival-poster-footer-column"
+            >
+              <View style={styles.footerMeta}>
+                <Text style={[styles.footerCount, { color: colors.muted }]}>
+                  {flow.selected.size > 0 ? (
+                    <>
+                      <Text style={{ color: colors.accentStrong, fontWeight: '600' }}>
+                        {flow.selected.size}
+                      </Text>{' '}
+                      selected
+                    </>
+                  ) : (
+                    'None selected'
+                  )}
+                </Text>
+                {flow.meta?.startDate ? (
+                  <Text style={[styles.footerDate, { color: colors.faint }]}>
+                    {flow.meta.startDate}
+                    {flow.meta.endDate && flow.meta.endDate !== flow.meta.startDate
+                      ? ` → ${flow.meta.endDate}`
+                      : ''}
+                  </Text>
+                ) : null}
+              </View>
+              {flow.error ? (
+                <Text style={[styles.footerError, { color: colors.danger }]} numberOfLines={2}>
+                  {flow.error}
                 </Text>
               ) : null}
-            </View>
-            {flow.error ? (
-              <Text style={[styles.footerError, { color: colors.danger }]} numberOfLines={2}>
-                {flow.error}
-              </Text>
-            ) : null}
-            <Pressable
-              onPress={() => void flow.submit()}
-              disabled={submitDisabled}
-              accessibilityRole="button"
-              accessibilityLabel="Review and save festival"
-              style={({ pressed }) => [
-                styles.saveBtn,
-                {
-                  backgroundColor: colors.accent,
-                  opacity: submitDisabled ? 0.4 : pressed ? 0.85 : 1,
-                },
-              ]}
-            >
-              {flow.phase === 'submitting' ? (
-                <ActivityIndicator size="small" color={colors.accentText} />
-              ) : (
-                <Text style={[styles.saveLabel, { color: colors.accentText }]}>
-                  Review & save
-                </Text>
-              )}
-            </Pressable>
+              <Pressable
+                onPress={() => void flow.submit()}
+                disabled={submitDisabled}
+                accessibilityRole="button"
+                accessibilityLabel="Review and save festival"
+                style={({ pressed }) => [
+                  styles.saveBtn,
+                  {
+                    backgroundColor: colors.accent,
+                    opacity: submitDisabled ? 0.4 : pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                {flow.phase === 'submitting' ? (
+                  <ActivityIndicator size="small" color={colors.accentText} />
+                ) : (
+                  <Text style={[styles.saveLabel, { color: colors.accentText }]}>
+                    Review & save
+                  </Text>
+                )}
+              </Pressable>
+            </ContentColumn>
           </View>
         ) : null}
       </View>
@@ -323,7 +331,7 @@ function ErrorState({
         accessibilityLabel="Try a different poster"
         style={({ pressed }) => [
           styles.errorBtn,
-          { borderColor: colors.ruleStrong, opacity: pressed ? 0.85 : 1 },
+          { backgroundColor: colors.surfaceRaised, opacity: pressed ? 0.85 : 1 },
         ]}
       >
         <RefreshCcw size={14} color={colors.ink} strokeWidth={2} />
@@ -357,8 +365,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   splashBody: {
-    fontFamily: 'Geist Sans',
-    fontSize: 14.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 21,
     maxWidth: 340,
   },
@@ -377,8 +385,7 @@ const styles = StyleSheet.create({
   },
   splashHint: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
     marginTop: 4,
   },
   extracting: {
@@ -399,8 +406,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   extractingBody: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 280,
@@ -417,8 +424,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   errorBody: {
-    fontFamily: 'Geist Sans',
-    fontSize: 13.5,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
     lineHeight: 19,
     textAlign: 'center',
     maxWidth: 280,
@@ -430,7 +437,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: RADII.pill,
-    borderWidth: StyleSheet.hairlineWidth,
     marginTop: 4,
   },
   errorBtnLabel: {
@@ -440,9 +446,9 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  footerColumn: { gap: 8 },
   footerMeta: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -451,18 +457,15 @@ const styles = StyleSheet.create({
   },
   footerCount: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontSize: 12,
   },
   footerDate: {
     fontFamily: 'Geist Mono',
-    fontSize: 10.5,
-    letterSpacing: 0.4,
+    fontSize: 12,
   },
   footerError: {
     fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.4,
+    fontSize: 12,
   },
   saveBtn: {
     paddingVertical: 12,

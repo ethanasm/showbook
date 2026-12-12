@@ -47,6 +47,12 @@ export const ROTATION_CASES: RotationCase[] = [
   rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
   rotationCase('rotation-show-detail-sheet', 'show-detail', openSheet('More actions')),
   rotationCase('rotation-discover-sheet', 'discover', openSheet('More actions for The Midnight')),
+  // Task 4.6: Add is two columns on tablet (form + preview). Add a blank
+  // lineup row and open its More sheet.
+  rotationCase('rotation-add-lineup-sheet', 'add', async (page) => {
+    await page.getByTestId('lineup-editor-add').click();
+    await openSheet('More actions for this artist')(page);
+  }),
 ];
 
 /** Poll until the box passes `check`, and return it. */
