@@ -61,7 +61,7 @@ const ROUTES: RouteSpec[] = [
   {
     name: '01b-home-populated',
     path: '/',
-    ready: /Good (morning|afternoon|evening|Up late)/i,
+    ready: /recently attended/i,
     trpcStubs: {
       'shows.list': [
         {

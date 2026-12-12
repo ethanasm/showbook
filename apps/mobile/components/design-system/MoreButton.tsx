@@ -12,7 +12,7 @@
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { MoreHorizontal } from 'lucide-react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
@@ -24,9 +24,11 @@ export interface MoreButtonProps {
   onPress: () => void;
   /**
    * `plain` (default) sits on a row surface with no fill. `filled` adds the
-   * raised-surface disc, for use on a bare background.
+   * raised-surface disc, for use on a bare background. `onAccent` is for the
+   * accent-filled Ticket: `accentText` glyph on a translucent `accentText`
+   * disc, so it reads on the yellow in both themes.
    */
-  tone?: 'plain' | 'filled';
+  tone?: 'plain' | 'filled' | 'onAccent';
   /** `md` (default) is 44pt; `compact` is 36pt plus 4pt hitSlop, for compact rows. */
   size?: 'md' | 'compact';
   testID?: string;
@@ -50,6 +52,7 @@ export function MoreButton({
   style,
 }: MoreButtonProps): React.JSX.Element {
   const compact = size === 'compact';
+  const onAccent = tone === 'onAccent';
   const { tokens } = useTheme();
   const { colors } = tokens;
   return (
@@ -70,11 +73,28 @@ export function MoreButton({
         styles.base,
         compact && styles.compact,
         tone === 'filled' && { backgroundColor: colors.surfaceRaised },
-        pressed && { backgroundColor: colors.surfaceHover },
+        pressed && !onAccent && { backgroundColor: colors.surfaceHover },
         style,
       ]}
     >
-      <MoreHorizontal size={20} color={colors.muted} strokeWidth={2.6} />
+      {({ pressed }) => (
+        <>
+          {onAccent ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.accentDisc,
+                { backgroundColor: colors.accentText, opacity: pressed ? 0.2 : 0.1 },
+              ]}
+            />
+          ) : null}
+          <MoreHorizontal
+            size={20}
+            color={onAccent ? colors.accentText : colors.muted}
+            strokeWidth={2.6}
+          />
+        </>
+      )}
     </Pressable>
   );
 }
@@ -89,6 +109,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+  },
+  accentDisc: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: RADII.pill,
   },
   compact: {
     width: MORE_BUTTON_COMPACT_SIZE,

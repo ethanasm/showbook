@@ -44,6 +44,7 @@ export const openSheet = (buttonName: string) => async (page: Page) => {
 
 export const ROTATION_CASES: RotationCase[] = [
   rotationCase('rotation-show-action-sheet', 'shows', openSheet('More actions for The Midnight')),
+  rotationCase('rotation-home-action-sheet', 'home', openSheet('More actions for The Midnight')),
 ];
 
 /** Poll until the box passes `check`, and return it. */

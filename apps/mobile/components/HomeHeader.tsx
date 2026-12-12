@@ -1,18 +1,21 @@
 /**
- * HomeHeader — top-of-Home brand block.
+ * HomeHeader — the Datebook Home header row.
  *
- * Renders the gold-ticket `BrandMark` next to the `showbook` wordmark
- * and a small stat strip ("3 on deck · 18 shows this year"). Replaces
- * the old generic "Good morning, Ethan / Home" header — the brand is
- * the anchor on the most-visited screen instead of a salutation that
- * was repeated identically on every cold start.
+ * The gold-ticket `BrandMark` and the `showbook` wordmark at the screen
+ * title size, the stat line under it ("3 on deck · 18 shows this year"),
+ * and the header actions on the right, each in a 44pt filled disc (the
+ * mockup's search and Me buttons). The mockup draws a greeting where the
+ * wordmark sits; the wordmark stays, as on web Home, so the visible label
+ * and the specs that look for it don't change.
  *
- * `formatStatStrip` stays exported (and pure) for unit testing.
+ * The stat text comes from `formatStatStrip` in lib/home-format.ts.
  */
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useTheme } from '@/lib/theme';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { formatStatStrip } from '@/lib/home-format';
 import { BrandMark } from './BrandMark';
 
 export interface HomeHeaderProps {
@@ -20,80 +23,82 @@ export interface HomeHeaderProps {
   upcomingCount: number;
   /** Count of past shows whose date falls in the current calendar year. */
   thisYearCount: number;
-  rightAction?: React.ReactNode;
-}
-
-export function formatStatStrip(upcomingCount: number, thisYearCount: number): string {
-  const parts: string[] = [];
-  if (upcomingCount > 0) {
-    parts.push(`${upcomingCount} on deck`);
-  }
-  if (thisYearCount > 0) {
-    parts.push(
-      `${thisYearCount} show${thisYearCount === 1 ? '' : 's'} this year`,
-    );
-  }
-  return parts.join('  ·  ');
+  /** Header actions; each is centred in a filled 44pt disc. */
+  actions?: React.ReactNode[];
 }
 
 export function HomeHeader({
   upcomingCount,
   thisYearCount,
-  rightAction,
+  actions = [],
 }: HomeHeaderProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const stat = formatStatStrip(upcomingCount, thisYearCount);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <View style={styles.row}>
+    <View style={styles.row}>
+      <View style={styles.titleBlock}>
         <View style={styles.brandGroup}>
-          <BrandMark size={32} />
-          <Text style={[styles.wordmark, { color: colors.ink }]} numberOfLines={1}>
+          <BrandMark size={30} />
+          <Text
+            accessibilityRole="header"
+            style={[styles.wordmark, { color: colors.ink }]}
+            numberOfLines={1}
+          >
             showbook
           </Text>
         </View>
-        {rightAction ? <View>{rightAction}</View> : null}
+        {stat ? (
+          <Text style={[styles.stat, { color: colors.muted }]} numberOfLines={1}>
+            {stat}
+          </Text>
+        ) : null}
       </View>
-      {stat ? (
-        <Text style={[styles.stat, { color: colors.muted }]} numberOfLines={1}>
-          {stat}
-        </Text>
-      ) : null}
+      {actions.map((action, i) => (
+        <View key={i} style={[styles.disc, { backgroundColor: colors.surfaceRaised }]}>
+          {action}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    paddingTop: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 8,
+  },
+  titleBlock: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   brandGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
+    gap: 8,
   },
   wordmark: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 22,
-    letterSpacing: -0.5,
-    lineHeight: 26,
+    fontFamily: TYPE_RAMP.screenTitle.fontFamily,
+    fontSize: TYPE_RAMP.screenTitle.fontSize,
+    lineHeight: TYPE_RAMP.screenTitle.lineHeight,
+    letterSpacing: TYPE_RAMP.screenTitle.fontSize * -0.035,
+    flexShrink: 1,
   },
   stat: {
-    fontFamily: 'Geist Mono',
-    fontSize: 11,
-    letterSpacing: 0.4,
-    marginTop: 10,
+    fontFamily: 'Geist Sans 400',
+    fontSize: 14,
+    lineHeight: 19,
+    fontVariant: ['tabular-nums'],
+  },
+  disc: {
+    width: 44,
+    height: 44,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 });
