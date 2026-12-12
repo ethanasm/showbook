@@ -1,10 +1,10 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 
-// Coverage for the operator-only ADMIN section on the Me screen
-// (components/AdminSection.tsx). The section is gated by the
-// `admin.amIAdmin` tRPC query, so these tests stub the tRPC batch
-// endpoint — `isAdmin: true` makes the section render, `false` keeps
-// it hidden. The eight rows + the confirm/cancel sheet are the thing
+// Coverage for the operator-only Admin screen (app/admin.tsx, rendering
+// components/AdminSection.tsx), reached from the Admin row on Me. Both
+// are gated by the `admin.amIAdmin` tRPC query, so these tests stub the
+// tRPC batch endpoint — `isAdmin: true` shows the row and the section,
+// `false` hides them. The job rows + the confirm/cancel sheet are the thing
 // under test; the real upstream jobs are exercised by the admin-router
 // integration tests on the web app.
 
@@ -68,7 +68,7 @@ async function mockTrpc(
 }
 
 test.describe('mobile web — Me admin section', () => {
-  test('an admin sees the ADMIN section and can open + confirm a job', async ({
+  test('an admin opens Admin from Me and can open + confirm a job', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -79,8 +79,10 @@ test.describe('mobile web — Me admin section', () => {
     await page.goto('/me');
     await page.waitForLoadState('networkidle');
 
-    // Section header + a sampling of the eight job rows.
-    await expect(page.getByText('ADMIN', { exact: true })).toBeVisible({
+    // The Admin row on Me opens the Admin screen: grouped sections + a
+    // sampling of the job rows.
+    await page.getByTestId('me-admin-row').click({ timeout: 15_000 });
+    await expect(page.getByText('Venue maintenance', { exact: true })).toBeVisible({
       timeout: 15_000,
     });
     await expect(
@@ -120,18 +122,22 @@ test.describe('mobile web — Me admin section', () => {
     ).toEqual([]);
   });
 
-  test('a non-admin does not see the ADMIN section', async ({ page }) => {
+  test('a non-admin sees no Admin row and no admin section', async ({ page }) => {
     await seedSession(page);
     await mockTrpc(page, { isAdmin: false });
     await page.goto('/me');
     await page.waitForLoadState('networkidle');
 
-    // The Me screen rendered — "Sign out" is the ACCOUNT row that sits
-    // directly above where the admin section would be.
+    // The Me screen rendered — "Sign out" shares the Account section the
+    // Admin row would sit in.
     await expect(page.getByText('Sign out')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('me-admin-row')).toHaveCount(0);
 
-    // ...but the operator section is absent for a non-admin.
-    await expect(page.getByText('ADMIN', { exact: true })).toHaveCount(0);
+    // A deep link to /admin renders no jobs for a non-admin.
+    await page.goto('/admin');
+    await expect(page.getByText(/only available to operators/)).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(
       page.getByTestId('admin-row-venue-coordinates'),
     ).toHaveCount(0);

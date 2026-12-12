@@ -2,7 +2,8 @@
  * PendingWritesDrawer — bottom sheet listing the offline outbox.
  *
  * Read-only consumer of `lib/cache/outbox.ts`. Each row shows the mutation
- * label + a relative timestamp + the last error (if any). The Retry
+ * label + a relative timestamp + the last error (if any), and a labelled
+ * Discard button (Datebook: no bare icon buttons on rows). The Retry
  * button kicks the parent-supplied `onRetry` (which calls into
  * `replayOutboxOnce`); Discard drops the row from the outbox.
  *
@@ -13,13 +14,14 @@
  */
 
 import React from 'react';
-import { Alert, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Inbox, RefreshCw, Trash2 } from 'lucide-react-native';
+import { Alert, View, Text, StyleSheet } from 'react-native';
+import { Inbox, RefreshCw } from 'lucide-react-native';
 
 import { Sheet } from './Sheet';
 import { EmptyState } from './EmptyState';
+import { Button } from './design-system';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import type { PendingWrite, PendingMutation } from '@/lib/network';
 
 export interface PendingWritesDrawerProps {
@@ -78,29 +80,26 @@ export function PendingWritesDrawer({
   const retryDisabled = !online || syncing || entries.length === 0;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['60%', '85%']}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={entries.length === 0 ? 280 : 80 + entries.length * 72}
+    >
       <View style={styles.header}>
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: colors.ink }]}>Pending changes</Text>
           <Text style={[styles.subtitle, { color: colors.muted }]}>{headerSubtitle}</Text>
         </View>
-        <Pressable
+        <Button
+          label={syncing ? 'Syncing…' : 'Retry all'}
+          size="sm"
           onPress={onRetry}
           disabled={retryDisabled}
-          accessibilityRole="button"
+          leftIcon={<RefreshCw size={14} color={colors.accentText} strokeWidth={2} />}
           accessibilityLabel="Retry pending changes"
-          style={({ pressed }) => [
-            styles.retryAll,
-            { backgroundColor: colors.accent },
-            (retryDisabled || pressed) && styles.pressed,
-            retryDisabled && { opacity: 0.4 },
-          ]}
-        >
-          <RefreshCw size={14} color={colors.accentText} strokeWidth={2} />
-          <Text style={[styles.retryAllLabel, { color: colors.accentText }]}>
-            {syncing ? 'Syncing…' : 'Retry all'}
-          </Text>
-        </Pressable>
+          testID="pending-retry-all"
+        />
       </View>
 
       {entries.length === 0 ? (
@@ -112,7 +111,7 @@ export function PendingWritesDrawer({
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.scroll}>
           {entries.map((entry) => (
             <PendingRow
               key={entry.id}
@@ -120,7 +119,7 @@ export function PendingWritesDrawer({
               onDiscard={() => confirmDiscard(entry, onDiscard)}
             />
           ))}
-        </ScrollView>
+        </View>
       )}
     </Sheet>
   );
@@ -163,7 +162,7 @@ function PendingRow({
     <View
       style={[
         styles.row,
-        { backgroundColor: colors.surface, borderColor: colors.rule },
+        { backgroundColor: colors.surface },
       ]}
     >
       <View style={styles.rowText}>
@@ -183,15 +182,14 @@ function PendingRow({
           </Text>
         ) : null}
       </View>
-      <Pressable
+      <Button
+        label="Discard"
+        variant="ghost"
+        size="sm"
+        danger
         onPress={onDiscard}
-        accessibilityRole="button"
         accessibilityLabel="Discard pending change"
-        hitSlop={8}
-        style={({ pressed }) => [styles.discardBtn, pressed && styles.pressed]}
-      >
-        <Trash2 size={16} color={colors.danger} strokeWidth={2} />
-      </Pressable>
+      />
     </View>
   );
 }
@@ -222,25 +220,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 18,
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   subtitle: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 12,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
-  },
-  retryAll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: RADII.pill,
-  },
-  retryAllLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 13,
   },
   scroll: {
     paddingHorizontal: 16,
@@ -254,9 +241,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 12,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
+    paddingVertical: 10,
+    paddingLeft: 16,
+    paddingRight: 8,
+    borderRadius: RADII.md,
   },
   rowText: {
     flex: 1,
@@ -264,22 +252,16 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     fontFamily: 'Geist Sans 600',
-    fontSize: 14,
+    fontSize: TYPE_RAMP.body.fontSize,
   },
   rowMeta: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 11,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 2,
   },
   rowError: {
     fontFamily: 'Geist Sans 500',
-    fontSize: 11,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     marginTop: 4,
-  },
-  discardBtn: {
-    padding: 8,
-  },
-  pressed: {
-    opacity: 0.85,
   },
 });

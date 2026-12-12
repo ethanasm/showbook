@@ -1,72 +1,58 @@
 /**
- * Me tab v2 — account, integrations, region, density/theme, activity, sign-out.
+ * Me — account, appearance, integrations, connected apps, library,
+ * regions, sync and sign-out. Datebook layout (plan Task 4.7, mockup
+ * `C-Mobile-Me`): a yellow profile card, then sentence-case sections of
+ * filled rows built from `components/settings/SettingsList`.
  *
- * Layout follows docs/design/hifi/prefs.jsx (PrefsMobile) within the limits of
- * what M2 actually exposes:
- *   - User card row (avatar circle + name + signed-in email)
- *   - INTEGRATIONS section: Gmail / Ticketmaster / Google Places.
- *     Tapping a row pushes /integrations/[id]. Ticketmaster + Google
- *     Places resolve to the "built-in" detail screen (app-wide API keys,
- *     always-on), Gmail falls back to the "manage from web" placeholder
- *     until a mobile OAuth bridge lands. See `useIntegrationStatus` below
- *     for the row-status branch.
- *   - CONNECTED APPS section: MCP clients (Claude etc.) the user approved
- *     on the web consent page, with Disconnect. See ConnectedAppsSection.
- *   - REGION section: tappable row that pushes /regions, which lists the
- *     full set of saved regions and exposes the same add / remove /
- *     toggle controls as web Preferences (capped at 5 per user via
- *     `preferences.addRegion`).
- *   - APPEARANCE section: Theme (Light / Dark / System) + Density
- *     (Comfortable / Compact). Theme is a device-local preference;
- *     Density writes the server-synced `preferences.compactMode` (the
- *     same field web's Preferences toggle uses) so the row-density
- *     choice follows the user across web + mobile and the Shows
- *     timeline honours it.
- *   - ACCOUNT section: Sign out (destructive).
- *   - ADMIN section: operator-only, rendered only when `admin.amIAdmin`
- *     returns true. Mirrors the web /admin page — the section + its
- *     confirmation sheet live in components/AdminSection.tsx.
- *   - SHOWBOOK · vX footer (version read from expoConfig).
+ *   - Appearance: Theme (Light / Dark / System, device-local) and Density
+ *     (Comfortable / Compact). Density writes the server-synced
+ *     `preferences.compactMode` (the field web's Preferences toggle uses)
+ *     through the offline outbox.
+ *   - Integrations: Spotify and Gmail, per account. Built-in
+ *     integrations: Ticketmaster, Google Places and Wikidata, app-wide.
+ *     Every row pushes `/integrations/[id]`.
+ *   - Connected apps: MCP clients approved on the web consent page.
+ *   - Library: Venues and Artists (mobile has no top-level tabs for them).
+ *   - Region: pushes `/regions`.
+ *   - Sync: the pending-writes drawer and the offline cache warm-up.
+ *   - Account: Admin (operator-only, pushes `/admin`, the mirror of web
+ *     /admin) and Sign out.
  *
- * Sign-out: confirmation Alert before clearing the SecureStore session.
- * After signOut(), `useAuth().user` is null, which makes app/index.tsx
- * redirect to /(auth)/signin on the next render. The shared
- * `signOutAndRedirect` helper (lib/auth.ts) also calls
- * router.replace('/(auth)/signin') explicitly so the screen swaps even
- * if the index gate doesn't re-mount immediately.
+ * Column: full width on phone, 640 and centred on medium and tablet.
+ * Sign-out asks first, then `signOutAndRedirect` swaps to sign-in.
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  Alert,
-  StyleSheet,
-} from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import {
+  Clock,
+  Crosshair,
+  Globe,
+  List,
+  LogOut,
   Mail,
-  Ticket,
   MapPin,
-  ChevronLeft,
-  ChevronRight,
-  CloudUpload,
   Music,
   RefreshCw,
-  Building2,
-  MicVocal,
-  Library,
+  Shield,
+  Sun,
+  Ticket,
+  UserRound,
 } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { ScreenWrapper } from '../components/ScreenWrapper';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { AdminSection } from '../components/AdminSection';
 import { ConnectedAppsSection } from '../components/ConnectedAppsSection';
+import {
+  SettingsRow,
+  SettingsScreen,
+  SettingsSection,
+  SettingsTag,
+  type SettingsIcon,
+} from '../components/settings/SettingsList';
 import { useTheme, type ThemePreference, type Density } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
 import { trpc } from '@/lib/trpc';
 import { useNetwork, useOfflineSync } from '@/lib/network';
@@ -74,36 +60,43 @@ import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
+import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import {
-  readLastWarmup,
-  warmCacheForOfflineUse,
-} from '@/lib/cache/warmup';
+  integrationStatus,
+  pendingDetail,
+  pendingLabel,
+  profileInitials,
+  profileSubtitle,
+  regionSummary,
+  syncDetail,
+  type IntegrationId,
+} from '@/lib/me-settings';
 
 interface IntegrationRow {
-  id: 'gmail' | 'ticketmaster' | 'google-places' | 'spotify' | 'wikidata';
+  id: IntegrationId;
   label: string;
-  icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+  icon: SettingsIcon;
 }
 
-// User integrations: per-account connections the user signs in to. Spotify
-// and Gmail use the user's own OAuth, so their status is account-specific
-// (Spotify is special-cased in `useIntegrationStatus` via the Phase-0
-// `useSpotifyConnection` hook).
+// Per-account connections the user signs in to.
 const USER_INTEGRATIONS: readonly IntegrationRow[] = [
   { id: 'spotify', label: 'Spotify', icon: Music },
   { id: 'gmail', label: 'Gmail', icon: Mail },
-] as const;
+];
 
-// Built-in integrations: enrichment data sources Showbook talks to through
-// shared, app-wide keys (or no key, for Wikidata). They aren't tied to the
-// user's account and need no sign-in — every account uses the same ones.
+// Enrichment sources Showbook reaches through shared, app-wide keys.
 const BUILTIN_INTEGRATIONS: readonly IntegrationRow[] = [
   { id: 'ticketmaster', label: 'Ticketmaster', icon: Ticket },
   { id: 'google-places', label: 'Google Places', icon: MapPin },
-  { id: 'wikidata', label: 'Wikidata', icon: Library },
-] as const;
+  { id: 'wikidata', label: 'Wikidata', icon: Globe },
+];
 
 const APP_VERSION = `v${Constants.expoConfig?.version ?? '0.1.0'}`;
+
+// Segment widths: inline beside the label from about 360pt of card width,
+// wrapped under it below that (SettingsRow `wrap`).
+const THEME_SEGMENT_WIDTH = 196;
+const DENSITY_SEGMENT_WIDTH = 212;
 
 export default function MeScreen(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -114,26 +107,22 @@ export default function MeScreen(): React.JSX.Element {
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast, dismissToast } = useFeedback();
-  const { count: pendingCount, openDrawer: openPendingDrawer, syncing } =
-    useOfflineSync();
+  const spotify = useSpotifyConnection();
+  const { count: pendingCount, openDrawer: openPendingDrawer, syncing } = useOfflineSync();
   const [warming, setWarming] = React.useState(false);
   const [lastWarmupAt, setLastWarmupAt] = React.useState<number | null>(() =>
     readLastWarmup(queryClient),
   );
 
+  const prefsQuery = trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) });
+  const adminQuery = trpc.admin.amIAdmin.useQuery(undefined, { enabled: Boolean(token) });
+
   const runSyncNow = React.useCallback(async () => {
     if (warming || !network.online) return;
     setWarming(true);
-    const startedToast = showToast({
-      kind: 'info',
-      text: 'Syncing offline cache…',
-      durationMs: 0,
-    });
+    const startedToast = showToast({ kind: 'info', text: 'Syncing offline cache…', durationMs: 0 });
     try {
-      const result = await warmCacheForOfflineUse({
-        client: utils.client,
-        queryClient,
-      });
+      const result = await warmCacheForOfflineUse({ client: utils.client, queryClient });
       setLastWarmupAt(result.finishedAt);
       showToast({
         kind: result.failed === 0 ? 'success' : 'info',
@@ -143,24 +132,13 @@ export default function MeScreen(): React.JSX.Element {
             : `Synced with ${result.failed} failure${result.failed === 1 ? '' : 's'}`,
       });
     } catch (err) {
-      showToast({
-        kind: 'error',
-        text: err instanceof Error ? err.message : 'Sync failed',
-      });
+      showToast({ kind: 'error', text: err instanceof Error ? err.message : 'Sync failed' });
     } finally {
       setWarming(false);
-      // The "syncing" toast was sticky (durationMs=0); dismiss it explicitly
-      // so only the success/error toast remains.
+      // The "syncing" toast is sticky; dismiss it so only the result stays.
       dismissToast(startedToast);
     }
   }, [warming, network.online, showToast, dismissToast, utils.client, queryClient]);
-
-  // Only call the prefs query once the user has a session; the query is
-  // protected and would 401 anonymously. The Me tab only renders behind
-  // the auth gate so `token` is normally truthy here.
-  const prefsQuery = trpc.preferences.get.useQuery(undefined, {
-    enabled: Boolean(token),
-  });
 
   const onSignOut = React.useCallback(() => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -175,369 +153,181 @@ export default function MeScreen(): React.JSX.Element {
     ]);
   }, [signOut, router]);
 
-  const initial =
-    user?.name?.[0]?.toUpperCase() ??
-    user?.email?.[0]?.toUpperCase() ??
-    '?';
-  const displayName = user?.name ?? user?.email ?? 'Signed in';
-  const subtitle = user?.email ? `signed in · ${user.email}` : 'signed in';
+  const spotifyStatus =
+    spotify.connection.status === 'connected'
+      ? { status: 'connected' as const, displayName: spotify.connection.displayName }
+      : spotify.connection;
 
-  // Take the first region as the effective default. The prefs router models
-  // regions as an unordered list (no `isDefault` flag) — picking the first
-  // matches the design's single-row "Default region" treatment.
-  const defaultRegion = prefsQuery.data?.regions?.[0];
-
-  const back = (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
+  const regions = prefsQuery.data?.regions ?? [];
+  const regionText = prefsQuery.isLoading ? 'Loading…' : regionSummary(regions);
 
   return (
-    <ScreenWrapper title="Me" eyebrow="ACCOUNT · SETTINGS" leading={back} large>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.userRow}>
-          <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
-            <Text style={[styles.avatarText, { color: colors.accentText }]}>{initial}</Text>
-          </View>
-          <View style={styles.userText}>
-            <Text style={[styles.userName, { color: colors.ink }]} numberOfLines={1}>
-              {displayName}
-            </Text>
-            <Text style={[styles.userSub, { color: colors.muted }]} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          </View>
-        </View>
-
-        {/* INTEGRATIONS (per-account) */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>INTEGRATIONS</Text>
-        <View
-          style={[
-            styles.card,
-            styles.cardNoPad,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          {USER_INTEGRATIONS.map((row, i) => (
-            <IntegrationRowView
-              key={row.id}
-              row={row}
-              isLast={i === USER_INTEGRATIONS.length - 1}
-              onPress={() => router.push(`/integrations/${row.id}`)}
-            />
-          ))}
-        </View>
-
-        {/* BUILT-IN INTEGRATIONS (app-wide, not account-specific) */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>
-          BUILT-IN INTEGRATIONS
-        </Text>
-        <Text style={[styles.sectionCaption, { color: colors.faint }]}>
-          Shared data sources Showbook uses to enrich shows — same for every
-          account, no sign-in needed.
-        </Text>
-        <View
-          style={[
-            styles.card,
-            styles.cardNoPad,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          {BUILTIN_INTEGRATIONS.map((row, i) => (
-            <IntegrationRowView
-              key={row.id}
-              row={row}
-              isLast={i === BUILTIN_INTEGRATIONS.length - 1}
-              onPress={() => router.push(`/integrations/${row.id}`)}
-            />
-          ))}
-        </View>
-
-        {/* CONNECTED APPS — MCP clients approved on the web consent page */}
-        <ConnectedAppsSection />
-
-        {/* LIBRARY — venues + artists collections. Mobile has no top-level
-            Venues / Artists tabs (web does), so these rows are the entry
-            point into the full `/venues` and `/artists` list screens. */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>LIBRARY</Text>
-        <View
-          style={[
-            styles.card,
-            styles.cardNoPad,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          <Pressable
-            onPress={() => router.push('/venues')}
-            accessibilityRole="button"
-            accessibilityLabel="View all venues"
-            testID="me-venues-row"
-            style={({ pressed }) => [
-              styles.row,
-              { borderBottomColor: colors.rule, borderBottomWidth: StyleSheet.hairlineWidth },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Building2 size={18} color={colors.muted} strokeWidth={2} />
-            <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.ink }]}>Venues</Text>
-              <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-                Every stage you have logged or followed
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/artists')}
-            accessibilityRole="button"
-            accessibilityLabel="View all artists"
-            testID="me-artists-row"
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <MicVocal size={18} color={colors.muted} strokeWidth={2} />
-            <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.ink }]}>Artists</Text>
-              <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-                Your full lineup of performers
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-          </Pressable>
-        </View>
-
-        {/* REGION */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>REGION</Text>
-        <View
-          style={[
-            styles.card,
-            styles.cardNoPad,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          <Pressable
-            onPress={() => router.push('/regions')}
-            accessibilityRole="button"
-            accessibilityLabel="Edit regions"
-            testID="me-regions-row"
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <MapPin size={18} color={colors.muted} strokeWidth={2} />
-            <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.ink }]}>Region</Text>
-              <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-                {prefsQuery.isLoading
-                  ? 'Loading…'
-                  : defaultRegion
-                    ? regionRowSubtitle(prefsQuery.data?.regions ?? [], defaultRegion)
-                    : 'Tap to add your first region'}
-              </Text>
-              <Text style={[styles.rowSub, { color: colors.faint, marginTop: 2 }]} numberOfLines={1}>
-                powers your daily email
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-          </Pressable>
-        </View>
-
-        {/* SYNC */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>SYNC</Text>
-        <View
-          style={[
-            styles.card,
-            styles.cardNoPad,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          <Pressable
-            onPress={openPendingDrawer}
-            accessibilityRole="button"
-            accessibilityLabel="Open pending changes"
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <CloudUpload size={18} color={colors.muted} strokeWidth={2} />
-            <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.ink }]}>
-                {pendingCount === 0
-                  ? 'No changes pending'
-                  : `${pendingCount} change${pendingCount === 1 ? '' : 's'} pending`}
-              </Text>
-              <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-                {syncing
-                  ? 'Syncing now…'
-                  : pendingCount === 0
-                    ? 'All caught up'
-                    : 'Tap to review or retry'}
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              void runSyncNow();
-            }}
-            disabled={warming || !network.online}
-            accessibilityRole="button"
-            accessibilityLabel="Sync offline cache"
-            testID="me-sync-now"
-            style={({ pressed }) => [
-              styles.row,
-              {
-                borderTopColor: colors.rule,
-                borderTopWidth: StyleSheet.hairlineWidth,
-                opacity: warming || !network.online ? 0.5 : 1,
-              },
-              pressed && styles.pressed,
-            ]}
-          >
-            <RefreshCw size={18} color={colors.muted} strokeWidth={2} />
-            <View style={styles.rowText}>
-              <Text style={[styles.rowLabel, { color: colors.ink }]}>
-                {warming ? 'Syncing now…' : 'Sync offline cache'}
-              </Text>
-              <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-                {!network.online
-                  ? 'Connect to a network to sync'
-                  : lastWarmupAt
-                    ? `Last synced ${formatRelative(new Date(lastWarmupAt))}`
-                    : 'Never synced'}
-              </Text>
-            </View>
-          </Pressable>
-        </View>
-
-        {/* APPEARANCE */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>APPEARANCE</Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          <Text style={[styles.cardEyebrow, { color: colors.muted }]}>THEME</Text>
-          <ThemePreferenceSelector />
-          <View style={styles.cardSpacer} />
-          <Text style={[styles.cardEyebrow, { color: colors.muted }]}>DENSITY</Text>
-          <DensitySelector />
-        </View>
-
-        {/* ACCOUNT */}
-        <Text style={[styles.sectionLabel, { color: colors.muted }]}>ACCOUNT</Text>
-        <View
-          style={[
-            styles.card,
-            styles.cardNoPad,
-            { backgroundColor: colors.surface, borderColor: colors.rule },
-          ]}
-        >
-          <Pressable
-            onPress={onSignOut}
-            style={({ pressed }) => [styles.signOutRow, pressed && styles.pressed]}
-          >
-            <Text style={[styles.signOutLabel, { color: colors.danger }]}>Sign out</Text>
-          </Pressable>
-        </View>
-
-        {/* ADMIN — operator-only; AdminSection self-gates on admin.amIAdmin
-            and renders nothing for non-admins. */}
-        <AdminSection />
-
-        <Text style={[styles.footer, { color: colors.faint }]}>
-          SHOWBOOK · {APP_VERSION}
-        </Text>
-      </ScrollView>
-    </ScreenWrapper>
-  );
-}
-
-function IntegrationRowView({
-  row,
-  isLast,
-  onPress,
-}: {
-  row: IntegrationRow;
-  isLast: boolean;
-  onPress: () => void;
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  const Icon = row.icon;
-  const status = useIntegrationStatus(row.id);
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`Manage ${row.label} integration`}
-      testID={`integration-row-${row.id}`}
-      style={({ pressed }) => [
-        styles.row,
-        !isLast && { borderBottomColor: colors.rule, borderBottomWidth: StyleSheet.hairlineWidth },
-        pressed && styles.pressed,
-      ]}
+    <SettingsScreen
+      title="Me"
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
     >
-      <Icon size={18} color={colors.muted} strokeWidth={2} />
-      <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, { color: colors.ink }]}>{row.label}</Text>
-        <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-          {status}
-        </Text>
+      <View
+        style={[styles.profile, { backgroundColor: colors.accent }]}
+        testID="me-profile"
+        accessible
+        accessibilityLabel={`${user?.name ?? user?.email ?? 'Signed in'}, ${profileSubtitle(user?.email)}`}
+      >
+        <View style={[styles.avatar, { backgroundColor: colors.accentText }]}>
+          <Text style={[styles.avatarText, { color: colors.accent }]}>{profileInitials(user)}</Text>
+        </View>
+        <View style={styles.profileText}>
+          <Text style={[styles.profileName, { color: colors.accentText }]} numberOfLines={1}>
+            {user?.name ?? user?.email ?? 'Signed in'}
+          </Text>
+          <Text style={[styles.profileSub, { color: colors.accentText }]} numberOfLines={1}>
+            {profileSubtitle(user?.email)}
+          </Text>
+        </View>
       </View>
-      <ChevronRight size={16} color={colors.faint} strokeWidth={2} />
-    </Pressable>
+
+      <SettingsSection title="Appearance">
+        <SettingsRow
+          icon={Sun}
+          label="Theme"
+          wrap
+          accessory={
+            <View style={{ width: THEME_SEGMENT_WIDTH }}>
+              <ThemePreferenceSelector />
+            </View>
+          }
+        />
+        <SettingsRow
+          icon={List}
+          label="Density"
+          wrap
+          accessory={
+            <View style={{ width: DENSITY_SEGMENT_WIDTH }}>
+              <DensitySelector />
+            </View>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Integrations">
+        {USER_INTEGRATIONS.map((row) => (
+          <SettingsRow
+            key={row.id}
+            icon={row.icon}
+            label={row.label}
+            value={integrationStatus(row.id, spotifyStatus)}
+            accessory="chevron"
+            onPress={() => router.push(`/integrations/${row.id}`)}
+            accessibilityLabel={`Manage ${row.label} integration`}
+            testID={`integration-row-${row.id}`}
+          />
+        ))}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Built-in integrations"
+        caption="Shared data sources Showbook uses to enrich shows. Same for every account, no sign-in needed."
+      >
+        {BUILTIN_INTEGRATIONS.map((row) => (
+          <SettingsRow
+            key={row.id}
+            icon={row.icon}
+            label={row.label}
+            accessory={<SettingsTag label="Connected" />}
+            onPress={() => router.push(`/integrations/${row.id}`)}
+            accessibilityLabel={`Manage ${row.label} integration`}
+            testID={`integration-row-${row.id}`}
+          />
+        ))}
+      </SettingsSection>
+
+      <ConnectedAppsSection />
+
+      <SettingsSection title="Library">
+        <SettingsRow
+          icon={MapPin}
+          label="Venues"
+          detail="Every stage you have logged or followed"
+          accessory="chevron"
+          onPress={() => router.push('/venues')}
+          accessibilityLabel="View all venues"
+          testID="me-venues-row"
+        />
+        <SettingsRow
+          icon={UserRound}
+          label="Artists"
+          detail="Your full lineup of performers"
+          accessory="chevron"
+          onPress={() => router.push('/artists')}
+          accessibilityLabel="View all artists"
+          testID="me-artists-row"
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Region">
+        <SettingsRow
+          icon={Crosshair}
+          label="Regions"
+          detail={`${regionText}\nPowers Discover and your daily email`}
+          accessory="chevron"
+          onPress={() => router.push('/regions')}
+          accessibilityLabel="Edit regions"
+          testID="me-regions-row"
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Sync">
+        <SettingsRow
+          icon={Clock}
+          label={pendingLabel(pendingCount)}
+          detail={pendingDetail(pendingCount, syncing)}
+          accessory="chevron"
+          onPress={openPendingDrawer}
+          accessibilityLabel="Open pending changes"
+          testID="me-pending-row"
+        />
+        <SettingsRow
+          icon={RefreshCw}
+          label={warming ? 'Syncing now…' : 'Sync offline cache'}
+          detail={syncDetail(network.online, lastWarmupAt)}
+          onPress={() => {
+            void runSyncNow();
+          }}
+          disabled={warming || !network.online}
+          accessibilityLabel="Sync offline cache"
+          testID="me-sync-now"
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Account">
+        {adminQuery.data?.isAdmin ? (
+          <SettingsRow
+            icon={Shield}
+            label="Admin"
+            detail="Operator jobs and backfills"
+            accessory="chevron"
+            onPress={() => router.push('/admin')}
+            testID="me-admin-row"
+          />
+        ) : null}
+        <SettingsRow
+          icon={LogOut}
+          label="Sign out"
+          destructive
+          onPress={onSignOut}
+          testID="me-sign-out"
+        />
+      </SettingsSection>
+
+      <Text style={[styles.footer, { color: colors.muted }]}>Showbook {APP_VERSION}</Text>
+    </SettingsScreen>
   );
-}
-
-/**
- * Per-row status text.
- *  - Spotify is a per-user OAuth integration with live connection state.
- *  - Ticketmaster + Google Places are app-wide API keys baked into the
- *    Showbook backend (`TICKETMASTER_API_KEY` / `GOOGLE_PLACES_API_KEY`),
- *    so they're effectively always-on for every signed-in user. The
- *    `[id].tsx` detail screen explains this when tapped.
- *  - Gmail isn't a persistent connection — it's a one-time inbox scan
- *    (`integrations/gmail.tsx`) that pulls past tickets into the logbook,
- *    so "Not connected" misreads as a broken integration. Label it for
- *    what it is.
- */
-function useIntegrationStatus(id: IntegrationRow['id']): string {
-  // The hook always renders — we read it unconditionally and ignore the
-  // value for non-Spotify rows. Cheap (cached connectionStatus query).
-  const spotify = useSpotifyConnection();
-  if (id === 'ticketmaster' || id === 'google-places' || id === 'wikidata')
-    return 'Connected · Built-in';
-  if (id === 'gmail') return 'One-time import';
-  if (id !== 'spotify') return 'Not connected';
-  if (spotify.connection.status === 'loading') return 'Checking…';
-  if (spotify.connection.status === 'disconnected') return 'Not connected';
-  return spotify.connection.displayName
-    ? `Connected · ${spotify.connection.displayName}`
-    : 'Connected';
-}
-
-/**
- * Subtitle for the Region row. With one region we show the dot-separated
- * "City · Radius" pattern from the web Preferences page; with multiple
- * we show the default-region detail plus a "+N more" hint so the user
- * knows the row is plural.
- */
-function regionRowSubtitle(
-  regions: readonly { cityName: string; radiusMiles: number }[],
-  primary: { cityName: string; radiusMiles: number },
-): string {
-  const head = `${primary.cityName} · ${primary.radiusMiles}mi`;
-  if (regions.length <= 1) return head;
-  return `${head} · +${regions.length - 1} more`;
 }
 
 function ThemePreferenceSelector(): React.JSX.Element {
   const { preference, setPreference } = useTheme();
   return (
     <SegmentedControl<ThemePreference>
+      testID="me-theme"
       options={[
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
@@ -547,18 +337,6 @@ function ThemePreferenceSelector(): React.JSX.Element {
       onChange={setPreference}
     />
   );
-}
-
-function formatRelative(d: Date): string {
-  const diffMs = Date.now() - d.getTime();
-  if (!Number.isFinite(diffMs) || diffMs < 0) return 'just now';
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
 }
 
 /**
@@ -659,6 +437,7 @@ function DensitySelector(): React.JSX.Element {
 
   return (
     <SegmentedControl<Density>
+      testID="me-density"
       options={[
         { value: 'comfortable', label: 'Comfortable' },
         { value: 'compact', label: 'Compact' },
@@ -670,116 +449,40 @@ function DensitySelector(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingBottom: 48,
-  },
-  userRow: {
+  profile: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 4,
+    gap: 14,
+    borderRadius: RADII.lg,
+    padding: 16,
+    marginTop: 8,
   },
   avatar: {
-    width: 56,
-    height: 56,
+    width: 52,
+    height: 52,
     borderRadius: RADII.pill,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarText: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 22,
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.body.fontSize,
   },
-  userText: {
-    flex: 1,
-    minWidth: 0,
+  profileText: { flex: 1, minWidth: 0 },
+  profileName: {
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
-  userName: {
-    fontFamily: 'Geist Sans 700',
-    fontSize: 17,
-  },
-  userSub: {
+  profileSub: {
     fontFamily: 'Geist Sans 400',
-    fontSize: 12,
-    marginTop: 2,
-  },
-  sectionLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
-    textTransform: 'uppercase',
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 8,
-  },
-  sectionCaption: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 12,
-    lineHeight: 16,
-    paddingHorizontal: 20,
-    paddingBottom: 10,
-    marginTop: -4,
-  },
-  card: {
-    marginHorizontal: 16,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 16,
-  },
-  cardNoPad: {
-    padding: 0,
-    overflow: 'hidden',
-  },
-  cardEyebrow: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 11,
-    letterSpacing: 0.88,
-    textTransform: 'uppercase',
-    marginBottom: 8,
-  },
-  cardSpacer: {
-    height: 16,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  rowText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
-  },
-  rowSub: {
-    fontFamily: 'Geist Sans 400',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  signOutRow: {
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  signOutLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
-  },
-  pressed: {
-    opacity: 0.85,
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   footer: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 10.5,
-    letterSpacing: 1.05,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
     textAlign: 'center',
-    paddingTop: 24,
+    paddingTop: 20,
   },
 });
