@@ -320,6 +320,32 @@ test.describe('home layout per width class', () => {
     expect(recent.y).toBeGreaterThan(upcoming.y + upcoming.height - 1);
     expect(upcoming.y).toBeLessThan(ticket.y + ticket.height);
   });
+
+  // Rotating an iPad crosses the 900pt switch (split <-> two up). The open
+  // sheet and the kind filter live above the layout switch, so they survive.
+  test('rotation across 900pt keeps the open sheet and the filter', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await openHome(page);
+    await page.getByTestId('home-kind-option-comedy').click({ timeout: 15_000 });
+    await expect(page.getByText('Wolf Parade')).toHaveCount(0);
+    await page.getByRole('button', { name: 'More actions for Fred Armisen' }).click();
+    await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
+
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(page.getByTestId('content-column')).toBeVisible();
+    await expect(sheet(page)).toBeVisible();
+    await closeSheet(page);
+    await expect(page.getByText('Fred Armisen')).toBeVisible();
+    await expect(page.getByText('Wolf Parade')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'More actions for Fred Armisen' }).click();
+    await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(page.getByTestId('content-column')).toHaveCount(0);
+    await expect(sheet(page)).toBeVisible();
+    await closeSheet(page);
+    await expect(page.getByText('Wolf Parade')).toHaveCount(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
