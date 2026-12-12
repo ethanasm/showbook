@@ -19,16 +19,17 @@
  *
  * Datebook layout per width class (lib/responsive.ts):
  *   - phone: one column, as drawn.
- *   - medium: the whole screen sits in a 720pt column; the calendar grid
- *     is capped at 640 and stats tiles go four up.
- *   - tablet: Timeline is a two-pane split (SplitViewLayout) — the list
- *     becomes a sidebar and the selected show's detail renders in place.
- *     Calendar and Stats use the full width instead: the grid and the day
- *     list side by side, stats cards in two columns; their rows push
- *     /show/[id] like phone rows do.
+ *   - medium: the screen sits in a centred ContentColumn, 720pt for
+ *     Timeline and 640pt for Calendar and Stats (plan §3.2); stats tiles
+ *     go four up.
+ *   - tablet: every mode is a two-pane split (SplitViewLayout). The list,
+ *     calendar or stats becomes the sidebar, and a tapped show's detail
+ *     renders in place beside it.
  *
- * Screen state (bucket, mode, kind filter, search) lives in ShowsScreen so
- * switching between the split and the full-width layout keeps it.
+ * Screen state (bucket, mode, kind filter, search, and the open action
+ * sheet) lives in ShowsScreen, so crossing between medium and tablet,
+ * which re-parents the pane into the split, keeps it: a sheet open while
+ * the iPad rotates stays open.
  */
 
 import React from 'react';
@@ -78,7 +79,8 @@ import { MarkTicketedSheet } from '../../components/MarkTicketedSheet';
 import { SplitViewLayout, useSelectedShow } from '../../components/SplitViewLayout';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
-import { contentMaxWidth, useLayout, type Breakpoint } from '@/lib/responsive';
+import { useLayout } from '@/lib/responsive';
+import { ContentColumn } from '../../components/design-system/ContentColumn';
 import {
   buildTimelineSections,
   dayHeading,
@@ -114,16 +116,10 @@ const MONTH_LONG = [
 ];
 const DOW_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-/** Full-width Calendar / Stats on tablet stop growing past this. */
-const WIDE_CONTENT_MAX = 1120;
-/** The calendar grid's cap on medium. */
-const CALENDAR_MAX = 640;
-/** The day list beside the grid on tablet. */
-const DAY_LIST_WIDTH = 380;
 const PAD = 20;
 
-/** phone / medium / tablet-split (Timeline sidebar) / tablet-wide (Calendar, Stats). */
-type PaneLayout = 'phone' | 'medium' | 'split' | 'wide';
+/** phone / medium (capped column) / tablet split sidebar. */
+type PaneLayout = 'phone' | 'medium' | 'split';
 
 interface ShowRow {
   id: string;
@@ -241,6 +237,17 @@ interface ShowsScreenState {
   setKindFilter: (k: KindFilterValue) => void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
+  actionSheetFor: ActionSheetTarget | null;
+  setActionSheetFor: (t: ActionSheetTarget | null) => void;
+  markTicketedForId: string | null;
+  setMarkTicketedForId: (id: string | null) => void;
+}
+
+interface ActionSheetTarget {
+  id: string;
+  state: ShowState;
+  ticketUrl: string | null;
+  header: ShowActionSheetHeader;
 }
 
 function useShowsScreenState(): ShowsScreenState {
@@ -266,6 +273,10 @@ function useShowsScreenState(): ShowsScreenState {
   // every mode (timeline / calendar / stats) since they all derive from `rows`.
   const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
   const [searchQuery, setSearchQuery] = React.useState('');
+  // The open sheets live here, not in the pane: crossing medium -> tablet
+  // re-parents the pane into SplitViewLayout, which remounts it.
+  const [actionSheetFor, setActionSheetFor] = React.useState<ActionSheetTarget | null>(null);
+  const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
 
   // Stats only makes sense for Past; landing on Upcoming with stats
   // selected forces back to timeline.
@@ -282,13 +293,17 @@ function useShowsScreenState(): ShowsScreenState {
     setKindFilter,
     searchQuery,
     setSearchQuery,
+    actionSheetFor,
+    setActionSheetFor,
+    markTicketedForId,
+    setMarkTicketedForId,
   };
 }
 
 export default function ShowsScreen(): React.JSX.Element {
   const { breakpoint } = useLayout();
   const state = useShowsScreenState();
-  if (breakpoint === 'tablet' && state.mode === 'timeline') {
+  if (breakpoint === 'tablet') {
     return (
       <SplitViewLayout
         list={<ShowsListPane state={state} layout="split" />}
@@ -296,12 +311,7 @@ export default function ShowsScreen(): React.JSX.Element {
       />
     );
   }
-  return <ShowsListPane state={state} layout={paneLayoutFor(breakpoint)} />;
-}
-
-function paneLayoutFor(bp: Breakpoint): PaneLayout {
-  if (bp === 'tablet') return 'wide';
-  return bp === 'medium' ? 'medium' : 'phone';
+  return <ShowsListPane state={state} layout={breakpoint === 'medium' ? 'medium' : 'phone'} />;
 }
 
 function ShowsDetailPane(): React.JSX.Element {
@@ -342,14 +352,11 @@ function ShowsListPane({
     setKindFilter,
     searchQuery,
     setSearchQuery,
+    actionSheetFor,
+    setActionSheetFor,
+    markTicketedForId,
+    setMarkTicketedForId,
   } = state;
-  const [actionSheetFor, setActionSheetFor] = React.useState<{
-    id: string;
-    state: ShowState;
-    ticketUrl: string | null;
-    header: ShowActionSheetHeader;
-  } | null>(null);
-  const [markTicketedForId, setMarkTicketedForId] = React.useState<string | null>(null);
 
   const showsQuery = useCachedQuery<ShowsListItem[]>({
     queryKey: ['mobile', 'shows.list'],
@@ -436,7 +443,7 @@ function ShowsListPane({
       ticketUrl: row.ticketUrl,
       header: sheetHeaderFor(row),
     });
-  }, []);
+  }, [setActionSheetFor]);
 
   // In the tablet split view a tap selects the row into the detail pane
   // via the SelectedShow context; on phone we fall back to the existing
@@ -444,16 +451,9 @@ function ShowsListPane({
   // the same TimelineView / CalendarView code works in both layouts.
   const { showId: selectedShowId, setShowId, isSplitView } = useSelectedShow();
 
-  const columnMax =
-    layout === 'medium'
-      ? contentMaxWidth('medium', 'list')
-      : layout === 'wide'
-        ? WIDE_CONTENT_MAX
-        : undefined;
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
-     <View style={[styles.column, { maxWidth: columnMax }]} testID="shows-column">
+     <ContentColumn kind={mode === 'timeline' ? 'list' : 'form'} style={styles.column}>
       <TopBar
         title="Shows"
         subtitle={summary}
@@ -598,7 +598,7 @@ function ShowsListPane({
       ) : (
         <StatsView rows={rows} refreshControl={refreshControl} layout={layout} />
       )}
-     </View>
+     </ContentColumn>
 
       {actionSheetFor ? (
         <ShowActionSheet
@@ -1053,7 +1053,6 @@ function CalendarView({
     return true;
   };
 
-  const wide = layout === 'wide';
   const yearColumns = layout === 'phone' || layout === 'split' ? 3 : 4;
 
   const navButton = (
@@ -1079,7 +1078,7 @@ function CalendarView({
   );
 
   const gridBlock = (
-    <View style={[styles.calendarMain, { maxWidth: wide ? undefined : CALENDAR_MAX }]}>
+    <View style={styles.calendarMain}>
       <SegmentedControl<CalendarMode>
         value={calendarMode}
         onChange={(v) => {
@@ -1169,7 +1168,7 @@ function CalendarView({
   const listBlock =
     calendarMode === 'month' ? (
       <View
-        style={[styles.dayList, wide && { width: DAY_LIST_WIDTH }]}
+        style={styles.dayList}
         testID="calendar-day-list"
       >
         <Text
@@ -1205,17 +1204,10 @@ function CalendarView({
       contentContainerStyle={{ paddingHorizontal: PAD, paddingBottom: 32 }}
       refreshControl={refreshControl}
     >
-      {wide ? (
-        <View style={styles.calendarWide}>
-          {gridBlock}
-          {listBlock}
-        </View>
-      ) : (
-        <View style={styles.calendarStack}>
-          {gridBlock}
-          {listBlock}
-        </View>
-      )}
+      <View style={styles.calendarStack}>
+        {gridBlock}
+        {listBlock}
+      </View>
     </ScrollView>
   );
 }
@@ -1332,8 +1324,7 @@ function StatsView({
   }, [filteredRows]);
   const scope = selectedYear === null ? 'all time' : `in ${selectedYear}`;
   const avg = stats.total > 0 ? Math.round(stats.spent / stats.total) : 0;
-  const tilesFourUp = layout === 'medium' || layout === 'wide';
-  const twoColumns = layout === 'wide';
+  const tilesFourUp = layout === 'medium';
 
   const rankRow = (
     key: string,
@@ -1497,25 +1488,10 @@ function StatsView({
           />
           <StatTile label="Artists" value={String(stats.artistCount)} sub="headliners" fourUp={tilesFourUp} />
         </View>
-        {twoColumns ? (
-          <>
-            <View style={styles.cardPair}>
-              <View style={styles.cardCell}>{byMonthCard}</View>
-              <View style={styles.cardCell}>{byKindCard}</View>
-            </View>
-            <View style={styles.cardPair}>
-              <View style={styles.cardCell}>{seenCard}</View>
-              <View style={styles.cardCell}>{venuesCard}</View>
-            </View>
-          </>
-        ) : (
-          <>
-            {byMonthCard}
-            {byKindCard}
-            {seenCard}
-            {venuesCard}
-          </>
-        )}
+        {byMonthCard}
+        {byKindCard}
+        {seenCard}
+        {venuesCard}
       </ScrollView>
     </View>
   );
@@ -1678,11 +1654,6 @@ const styles = StyleSheet.create({
     gap: 16,
     alignItems: 'center',
   },
-  calendarWide: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 24,
-  },
   calendarMain: {
     flex: 1,
     width: '100%',
@@ -1767,15 +1738,6 @@ const styles = StyleSheet.create({
   },
   statSub: {
     ...TYPE_RAMP.bodySmall,
-  },
-  cardPair: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'stretch',
-  },
-  cardCell: {
-    flex: 1,
-    minWidth: 0,
   },
   card: {
     flexGrow: 1,

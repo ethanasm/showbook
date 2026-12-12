@@ -386,14 +386,20 @@ test.describe('Shows layout per class', () => {
     expect(Math.abs(row.x + row.width / 2 - 410)).toBeLessThan(2);
   });
 
-  test('medium: the calendar grid is capped at 640', async ({ page }) => {
+  test('medium: calendar and stats sit in a 640 column, centred', async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await seed(page);
-    await openShows(page, 'upcoming');
+    await openShows(page, 'past');
     await button(page, 'Calendar').click();
     await expect(page.getByTestId('calendar-grid')).toBeVisible();
-    const grid = (await page.getByTestId('calendar-grid').boundingBox())!;
-    expect(grid.width).toBeLessThanOrEqual(640);
+    const column = page.getByTestId('content-column');
+    let box = (await column.boundingBox())!;
+    expect(Math.abs(box.width - 640)).toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - 410)).toBeLessThan(2);
+    await button(page, 'Stats').click();
+    await expect(page.getByTestId('stats-card-by-kind')).toBeVisible();
+    box = (await column.boundingBox())!;
+    expect(Math.abs(box.width - 640)).toBeLessThan(2);
   });
 
   test('tablet: timeline keeps the list / detail split; a row selects in place', async ({ page }) => {
@@ -406,30 +412,74 @@ test.describe('Shows layout per class', () => {
     await expect(page).not.toHaveURL(/\/show\//);
   });
 
-  test('tablet: calendar puts the grid and the day list side by side', async ({ page }) => {
+  test('tablet: calendar stays in the sidebar; a day row selects in place', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 1024 });
     await seed(page);
     await openShows(page, 'upcoming');
     await button(page, 'Calendar').click();
     await expect(page.getByTestId('calendar-day-list')).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.getByText('Select a show')).toBeVisible();
     const grid = (await page.getByTestId('calendar-grid').boundingBox())!;
-    const list = (await page.getByTestId('calendar-day-list').boundingBox())!;
-    expect(list.x).toBeGreaterThan(grid.x + grid.width - 1);
-    await expect(page.getByText('Select a show')).toHaveCount(0);
+    expect(grid.x + grid.width).toBeLessThanOrEqual(1366 * 0.5);
+    const arcuri = new Date();
+    arcuri.setDate(arcuri.getDate() + 9);
+    if (arcuri.getMonth() !== new Date().getMonth()) await button(page, 'Next month').click();
+    await page.getByTestId('calendar-day-list').getByText('Jeff Arcuri').first().click();
+    await expect(page.getByTestId('show-detail-tabs-root')).toBeVisible({ timeout: 10_000 });
+    await expect(page).not.toHaveURL(/\/show\//);
   });
 
-  test('tablet: stats cards sit in two columns', async ({ page }) => {
+  test('tablet: stats stays in the sidebar, cards stacked', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 1024 });
     await seed(page);
     await openShows(page, 'past');
     await button(page, 'Stats').click();
     await expect(page.getByRole('link', { name: 'Open Nate Bargatze' })).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.getByText('Select a show')).toBeVisible();
     const seen = (await page.getByTestId('stats-card-most-seen').boundingBox())!;
     const venues = (await page.getByTestId('stats-card-most-frequented').boundingBox())!;
-    expect(Math.abs(seen.y - venues.y)).toBeLessThan(2);
-    expect(venues.x).toBeGreaterThan(seen.x + seen.width - 1);
+    expect(venues.y).toBeGreaterThan(seen.y + seen.height - 1);
+  });
+
+  // ContentColumn is a plain View: the Shows pane passes it flex: 1, so the
+  // lists inside still get a bounded height and scroll. A column without
+  // flex would let the list grow to its content and never scroll.
+  for (const vp of [
+    { name: 'medium', width: 820, height: 640 },
+    { name: 'tablet', width: 1180, height: 640 },
+  ]) {
+    test(`${vp.name}: timeline, calendar and stats scroll inside the column`, async ({ page }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await seed(page);
+      await openShows(page, 'past');
+      const scrolls = async (inner: string): Promise<void> => {
+        await expect(page.getByText(inner).first()).toBeVisible();
+        const moved = await page.evaluate(() => {
+          const els = [...document.querySelectorAll<HTMLElement>('[data-testid="content-column"] *')];
+          const el = els.find((e) => e.scrollHeight > e.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(e).overflowY));
+          if (!el) return -1;
+          el.scrollTop = 200;
+          return el.scrollTop;
+        });
+        expect(moved, `${inner}: a scroller inside the column moves`).toBeGreaterThan(0);
+      };
+      await scrolls('Fred Armisen');
+      await button(page, 'Calendar').click();
+      await scrolls('Month');
+      await button(page, 'Stats').click();
+      await scrolls('Most frequented');
+    });
+  }
+
+  test('a sheet open at medium survives crossing into the tablet split', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await seed(page);
+    await openShows(page, 'upcoming');
+    await button(page, 'More actions for Jeff Arcuri').click();
+    await expect(page.getByTestId('show-action-sheet-title')).toBeVisible();
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(page.getByText('Select a show')).toBeVisible();
+    await expect(page.getByTestId('show-action-sheet-title')).toHaveText(/Jeff Arcuri/);
   });
 });
 
