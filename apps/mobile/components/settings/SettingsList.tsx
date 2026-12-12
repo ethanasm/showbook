@@ -133,13 +133,13 @@ export function SettingsScreen({
           contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + insets.bottom }]}
           keyboardShouldPersistTaps={scrollProps?.keyboardShouldPersistTaps}
         >
-          <ContentColumn kind="form" style={styles.column}>
+          <ContentColumn kind="form" style={styles.column} testID="content-column">
             {header}
             {children}
           </ContentColumn>
         </ScrollView>
       ) : (
-        <ContentColumn kind="form" style={[styles.column, styles.fill]}>
+        <ContentColumn kind="form" style={[styles.column, styles.fill]} testID="content-column">
           {header}
           <View style={styles.fill}>{children}</View>
         </ContentColumn>
@@ -151,7 +151,7 @@ export function SettingsScreen({
             { borderTopColor: colors.rule, paddingBottom: 12 + insets.bottom },
           ]}
         >
-          <ContentColumn kind="form" style={styles.column}>
+          <ContentColumn kind="form" style={styles.column} testID="content-column-footer">
             {footer}
           </ContentColumn>
         </View>
@@ -444,7 +444,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  rowLeadWrap: { minWidth: 120 },
+  rowLeadWrap: { minWidth: 88 },
   rowText: { flex: 1, minWidth: 0 },
   rowLabel: {
     fontFamily: 'Geist Sans 600',

@@ -1,43 +1,41 @@
 /**
  * Regions editor — the mobile counterpart to the web Preferences "Regions"
- * section. Renders the user's saved regions and lets them add / remove /
- * toggle exactly as web does:
+ * section. Datebook layout (plan Task 4.7, mockup `C-Mobile-Regions`):
  *
- *   - list every region with its city + radius, and an active / inactive
- *     state pill that toggles on tap
- *   - swipe-free remove via an explicit "Remove" button per row
+ *   - each region is a row: city, radius and state, an Active switch, and
+ *     a More button. Datebook allows one icon button on a row, the More
+ *     button, so Remove (and Pause / Resume, for parity with the switch)
+ *     sit in the row's action sheet.
  *   - inline "Add a region" form below the list — city search hits the
- *     same `enrichment.searchPlaces` / `enrichment.placeDetails`
- *     procedures the web picker uses
+ *     same `enrichment.searchPlaces` / `enrichment.placeDetails` procedures
+ *     the web picker uses (`AddRegionSheetBody`, shared with Discover).
  *   - hard cap of MAX_REGIONS (5) enforced both on the client (button
- *     disable + helper copy) and on the server (`preferences.addRegion`).
+ *     replaced by the cap hint) and on the server (`preferences.addRegion`).
  *
  * All three mutations route through `runOptimisticMutation` so they
  * persist into the `pending_writes` outbox and survive offline / kill.
- * The OfflineBridge dispatcher in `_layout.tsx` already handles every
- * `preferences.*` payload — no new outbox case needed.
  */
 
 import React from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  ActivityIndicator,
-  StyleSheet,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, MapPin, Plus, X, Check } from 'lucide-react-native';
-import { ScreenWrapper } from '../components/ScreenWrapper';
+import { MapPin, Pause, Play, Plus, Trash2 } from 'lucide-react-native';
 import { AddRegionSheetBody } from '../components/discover/AddRegionSheetBody';
+import { Sheet } from '../components/Sheet';
+import { Button, MoreButton } from '../components/design-system';
+import {
+  SettingsRow,
+  SettingsScreen,
+  SettingsSection,
+} from '../components/settings/SettingsList';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 import { MAX_REGIONS, canAddRegion } from '@/lib/regions';
+import { regionCounter, regionDetail } from '@/lib/me-settings';
 import { entityLimitReachedHint } from '@showbook/shared';
 
 interface RegionRow {
@@ -144,279 +142,203 @@ export default function RegionsScreen(): React.JSX.Element {
     [refresh, showToast, utils.client.preferences.addRegion],
   );
 
-  const back = (
-    <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/me'))}
-      hitSlop={12}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-    >
-      <ChevronLeft size={24} color={colors.ink} strokeWidth={2} />
-    </Pressable>
-  );
+  const [sheetRegionId, setSheetRegionId] = React.useState<string | null>(null);
+  const sheetRegion = regions.find((r) => r.id === sheetRegionId) ?? null;
+  // Keep the last region so the sheet body stays through its close animation.
+  const lastSheetRegion = React.useRef<RegionRow | null>(null);
+  if (sheetRegion) lastSheetRegion.current = sheetRegion;
+  const shown = sheetRegion ?? lastSheetRegion.current;
 
   return (
-    <ScreenWrapper
+    <SettingsScreen
       title="Regions"
-      eyebrow="PREFERENCES"
-      leading={back}
-      large
+      subtitle="Where Discover and your daily email look for shows"
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/me'))}
+      scrollProps={{ keyboardShouldPersistTaps: 'handled' }}
     >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={[styles.intro, { color: colors.muted }]}>
-          Where to look for nearby shows. Active regions power your Discover
-          feed and the daily email digest.
+      <View style={styles.counterRow}>
+        <Text style={[styles.counter, { color: atCap ? colors.danger : colors.muted }]}>
+          {regionCounter(regions.length, MAX_REGIONS)}
         </Text>
+      </View>
 
-        <View style={styles.counterRow}>
-          <Text
-            style={[
-              styles.counter,
-              { color: atCap ? colors.danger : colors.muted },
-            ]}
-          >
-            {regions.length} / {MAX_REGIONS} regions
-          </Text>
-        </View>
-
+      <SettingsSection title="Your regions" style={styles.firstSection}>
         {prefsQuery.isLoading ? (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
-            <ActivityIndicator color={colors.accentStrong} />
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.muted} />
           </View>
         ) : regions.length === 0 ? (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.rule }]}>
-            <Text style={[styles.emptyText, { color: colors.faint }]}>
-              No regions yet — add one below to start seeing nearby shows.
-            </Text>
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.card,
-              styles.cardNoPad,
-              { backgroundColor: colors.surface, borderColor: colors.rule },
-            ]}
-          >
-            {regions.map((region, i) => (
-              <RegionRowView
-                key={region.id}
-                region={region}
-                isLast={i === regions.length - 1}
-                disabled={pendingId !== null}
-                pending={pendingId === region.id}
-                onToggle={() => void onToggle(region)}
-                onRemove={() => void onRemove(region)}
-              />
-            ))}
-          </View>
-        )}
-
-        {atCap ? (
-          <Text style={[styles.helper, { color: colors.faint }]}>
-            {entityLimitReachedHint('regions')}
-          </Text>
-        ) : adding ? (
-          <AddRegionSheetBody
-            onCancel={() => setAdding(false)}
-            onSubmit={onAdd}
+          <SettingsRow
+            icon={MapPin}
+            label="No regions yet"
+            detail="Add one below to start seeing nearby shows."
           />
         ) : (
-          <Pressable
-            onPress={() => setAdding(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Add a region"
-            testID="regions-add-button"
-            style={({ pressed }) => [
-              styles.addButton,
-              { borderColor: colors.rule, backgroundColor: colors.surface },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Plus size={14} color={colors.accentStrong} strokeWidth={2} />
-            <Text style={[styles.addButtonLabel, { color: colors.accentStrong }]}>
-              Add a region
-            </Text>
-          </Pressable>
+          regions.map((region) => (
+            <SettingsRow
+              key={region.id}
+              label={region.cityName}
+              detail={regionDetail(region)}
+              accessory={
+                <View style={styles.rowControls}>
+                  {pendingId === region.id ? (
+                    <ActivityIndicator size="small" color={colors.muted} />
+                  ) : null}
+                  {/* The Pressable is the 44pt target and carries the switch
+                      semantics; the Switch inside only draws the state. */}
+                  <Pressable
+                    onPress={() => void onToggle(region)}
+                    disabled={pendingId !== null}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: region.active, disabled: pendingId !== null }}
+                    accessibilityLabel={`${region.active ? 'Deactivate' : 'Activate'} ${region.cityName}`}
+                    testID={`region-toggle-${region.id}`}
+                    style={styles.switchHit}
+                  >
+                    <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+                      <Switch
+                        value={region.active}
+                        disabled={pendingId !== null}
+                        trackColor={{ false: colors.ruleStrong, true: colors.positive }}
+                        thumbColor={colors.bg}
+                        accessibilityElementsHidden
+                      />
+                    </View>
+                  </Pressable>
+                  <MoreButton
+                    label={region.cityName}
+                    onPress={() => setSheetRegionId(region.id)}
+                    testID={`region-more-${region.id}`}
+                  />
+                </View>
+              }
+            />
+          ))
         )}
-      </ScrollView>
-    </ScreenWrapper>
-  );
-}
+      </SettingsSection>
+      <Text style={[styles.helper, { color: colors.muted }]}>
+        Paused regions keep their settings and stay out of Discover and the daily email.
+      </Text>
 
-function RegionRowView({
-  region,
-  isLast,
-  disabled,
-  pending,
-  onToggle,
-  onRemove,
-}: {
-  region: RegionRow;
-  isLast: boolean;
-  disabled: boolean;
-  pending: boolean;
-  onToggle: () => void;
-  onRemove: () => void;
-}): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
-  return (
-    <View
-      style={[
-        styles.row,
-        !isLast && {
-          borderBottomColor: colors.rule,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
-      <Pressable
-        onPress={onToggle}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={`${region.active ? 'Deactivate' : 'Activate'} ${region.cityName}`}
-        testID={`region-toggle-${region.id}`}
-        style={({ pressed }) => [
-          styles.rowMain,
-          { opacity: disabled ? 0.5 : 1 },
-          pressed && styles.pressed,
-        ]}
-      >
-        <MapPin
-          size={16}
-          color={region.active ? colors.accentStrong : colors.faint}
-          strokeWidth={2}
-        />
-        <View style={styles.rowText}>
-          <Text style={[styles.rowLabel, { color: colors.ink }]} numberOfLines={1}>
-            {region.cityName}
+      {atCap ? (
+        <Text style={[styles.helper, { color: colors.muted }]} testID="regions-cap-hint">
+          {entityLimitReachedHint('regions')}
+        </Text>
+      ) : adding ? (
+        <View style={[styles.addCard, { backgroundColor: colors.surface }]}>
+          <Text accessibilityRole="header" style={[styles.addTitle, { color: colors.ink }]}>
+            Add a region
           </Text>
-          <Text style={[styles.rowSub, { color: colors.muted }]} numberOfLines={1}>
-            {region.radiusMiles}mi radius {region.active ? '· active' : '· paused'}
-          </Text>
+          <AddRegionSheetBody onCancel={() => setAdding(false)} onSubmit={onAdd} />
         </View>
-        {region.active ? <Check size={16} color={colors.accentStrong} strokeWidth={2} /> : null}
-      </Pressable>
-      <Pressable
-        onPress={onRemove}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${region.cityName}`}
-        testID={`region-remove-${region.id}`}
-        hitSlop={10}
-        style={({ pressed }) => [
-          styles.removeButton,
-          { opacity: disabled ? 0.4 : 1 },
-          pressed && styles.pressed,
-        ]}
-      >
-        {pending ? (
-          <ActivityIndicator color={colors.muted} />
-        ) : (
-          <X size={16} color={colors.faint} strokeWidth={2} />
-        )}
-      </Pressable>
-    </View>
+      ) : (
+        <Button
+          label="Add a region"
+          variant="secondary"
+          size="lg"
+          fullWidth
+          leftIcon={<Plus size={18} color={colors.ink} strokeWidth={2} />}
+          onPress={() => setAdding(true)}
+          testID="regions-add-button"
+          style={styles.addButton}
+        />
+      )}
+
+      <Sheet open={sheetRegion !== null} onClose={() => setSheetRegionId(null)} contentHeight={236}>
+        {shown ? (
+          <View style={styles.sheet}>
+            <Text style={[styles.sheetTitle, { color: colors.ink }]} numberOfLines={1}>
+              {shown.cityName}
+            </Text>
+            <Text style={[styles.sheetSub, { color: colors.muted }]}>{regionDetail(shown)}</Text>
+            <Button
+              label={shown.active ? 'Pause region' : 'Resume region'}
+              variant="secondary"
+              fullWidth
+              leftIcon={
+                shown.active ? (
+                  <Pause size={18} color={colors.ink} strokeWidth={2} />
+                ) : (
+                  <Play size={18} color={colors.ink} strokeWidth={2} />
+                )
+              }
+              disabled={pendingId !== null}
+              onPress={() => {
+                setSheetRegionId(null);
+                void onToggle(shown);
+              }}
+              testID="region-sheet-toggle"
+            />
+            <Button
+              label={`Remove ${shown.cityName}`}
+              variant="secondary"
+              danger
+              fullWidth
+              leftIcon={<Trash2 size={18} color={colors.danger} strokeWidth={2} />}
+              disabled={pendingId !== null}
+              onPress={() => {
+                setSheetRegionId(null);
+                void onRemove(shown);
+              }}
+              accessibilityLabel={`Remove ${shown.cityName}`}
+              testID={`region-remove-${shown.id}`}
+            />
+            <Button
+              label="Cancel"
+              variant="ghost"
+              fullWidth
+              onPress={() => setSheetRegionId(null)}
+              testID="region-sheet-cancel"
+            />
+          </View>
+        ) : null}
+      </Sheet>
+    </SettingsScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 48,
-    gap: 12,
-  },
-  intro: {
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    paddingHorizontal: 4,
-    paddingTop: 8,
-    lineHeight: 17,
-  },
   counterRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     paddingHorizontal: 4,
-  },
-  counter: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 11,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  card: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 16,
-  },
-  cardNoPad: {
-    padding: 0,
-    overflow: 'hidden',
-  },
-  emptyText: {
-    fontFamily: 'Geist Sans',
-    fontSize: 12,
-    textAlign: 'center',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  rowMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  rowText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowLabel: {
-    fontFamily: 'Geist Sans 500',
-    fontSize: 14,
-  },
-  rowSub: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  removeButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-  },
-  addButtonLabel: {
-    fontFamily: 'Geist Sans 600',
-    fontSize: 12,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  helper: {
-    fontFamily: 'Geist Sans',
-    fontSize: 11,
-    textAlign: 'center',
-    paddingHorizontal: 12,
     paddingTop: 4,
   },
-  pressed: {
-    opacity: 0.85,
+  counter: {
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+  },
+  firstSection: { marginTop: 4 },
+  loading: { paddingVertical: 20, alignItems: 'center' },
+  rowControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  switchHit: { minWidth: 52, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  helper: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+    paddingHorizontal: 4,
+    paddingTop: 8,
+  },
+  addButton: { marginTop: 20 },
+  addCard: {
+    marginTop: 20,
+    borderRadius: RADII.lg,
+    padding: 16,
+    gap: 8,
+  },
+  addTitle: {
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.body.fontSize,
+  },
+  sheet: { paddingHorizontal: 20, gap: 10 },
+  sheetTitle: {
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
+  },
+  sheetSub: {
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    marginBottom: 6,
   },
 });

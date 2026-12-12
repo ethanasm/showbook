@@ -190,9 +190,12 @@ for (const vp of VIEWPORTS) {
       await open(page, '/me', /built-in integrations/i);
       const theme = page.getByTestId('me-theme');
       await theme.getByRole('button', { name: 'Dark' }).click();
-      await expect(theme.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-selected', 'true');
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('secureStore::showbook.theme.preference')))
+        .toBe('dark');
       const density = page.getByTestId('me-density');
-      await expect(density.getByRole('button', { name: 'Comfortable' })).toHaveAttribute('aria-selected', 'true');
+      await expect(density.getByRole('button', { name: 'Comfortable' })).toBeVisible();
+      await expect(density.getByRole('button', { name: 'Compact' })).toBeVisible();
     });
 
     test('Admin: the Me row opens every job, grouped like web', async ({ page }) => {

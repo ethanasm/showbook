@@ -5,16 +5,19 @@
  * UX (Connect Spotify · Not now). Drives off
  * `apps/mobile/lib/spotify-connection.ts`'s `useSpotifyConnection` hook
  * — render this sheet anywhere a Spotify-using feature is invoked.
+ *
+ * Datebook: sentence-case copy, the Button primitive for both actions.
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Music } from 'lucide-react-native';
 
 import { ExternalSourceDisclaimer } from './ExternalSourceDisclaimer';
 import { Sheet } from './Sheet';
+import { Button } from './design-system';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 
 export interface SpotifyConnectSheetProps {
   open: boolean;
@@ -43,57 +46,39 @@ export function SpotifyConnectSheet({
     <Sheet open={open} onClose={onClose} snapPoints={['72%']}>
       <View style={styles.container}>
         <View style={styles.iconRow}>
-          <Music size={18} color={colors.ink} />
-          <Text style={[styles.title, { color: colors.ink, fontFamily: 'Geist Mono' }]}>
-            CONNECT SPOTIFY
-          </Text>
+          <Music size={20} color={colors.ink} />
+          <Text style={[styles.title, { color: colors.ink }]}>Connect Spotify</Text>
         </View>
 
-        <Text style={[styles.body, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
+        <Text style={[styles.body, { color: colors.ink }]}>
           {ctaLabel ??
             "Showbook uses Spotify to make playlists, identify songs, and surface stats about your shows. Connect once and we'll handle the rest."}
         </Text>
 
         <ExternalSourceDisclaimer source="spotify" />
 
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          label={busy ? 'Connecting…' : 'Connect Spotify'}
+          size="lg"
+          fullWidth
           onPress={onConnect}
           disabled={busy}
-          style={({ pressed }) => [
-            styles.primaryButton,
-            { backgroundColor: colors.accent, opacity: busy ? 0.6 : pressed ? 0.85 : 1 },
-          ]}
           testID="spotify-connect-button"
-        >
-          <Text style={[styles.primaryLabel, { color: colors.bg, fontFamily: 'Geist Mono' }]}>
-            {busy ? 'CONNECTING…' : 'CONNECT SPOTIFY'}
-          </Text>
-        </Pressable>
+        />
 
         {error ? (
-          <Text
-            accessibilityRole="alert"
-            style={[styles.error, { color: colors.danger, fontFamily: 'Geist Mono' }]}
-          >
+          <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
             {error}
           </Text>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          label="Not now"
+          variant="ghost"
+          fullWidth
           onPress={onClose}
-          style={styles.secondaryButton}
           testID="spotify-connect-cancel"
-        >
-          <Text style={[styles.secondaryLabel, { color: colors.muted, fontFamily: 'Geist Mono' }]}>
-            NOT NOW
-          </Text>
-        </Pressable>
-
-        {/* Bottom inset so the safe-area edge doesn't crowd the
-            secondary button. The Sheet primitive doesn't add it. */}
-        <View style={{ height: 16 }} />
+        />
       </View>
     </Sheet>
   );
@@ -103,43 +88,22 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 24,
     paddingTop: 12,
+    paddingBottom: 16,
     gap: 14,
   },
-  iconRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: {
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   body: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  primaryButton: {
-    marginTop: 4,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryLabel: {
-    fontSize: 12,
-    letterSpacing: 0.7,
-  },
-  secondaryButton: {
-    paddingVertical: 10,
-    alignSelf: 'center',
-  },
-  secondaryLabel: {
-    fontSize: 11,
-    letterSpacing: 0.7,
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: 21,
   },
   error: {
-    fontSize: 11,
-    letterSpacing: 0.3,
+    fontFamily: 'Geist Sans 500',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
 });

@@ -2,22 +2,18 @@
  * GmailConsentSheet — one-time Groq disclosure (GDPR Art. 6 / Art. 28)
  * shown before the first Gmail scan. Mirrors the web GmailConsentModal
  * in `apps/web/components/shows-list/ShowsListView.tsx`.
+ *
+ * Datebook: sentence-case copy, the Button primitive for both actions.
  */
 
 import React from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ShieldCheck } from 'lucide-react-native';
 
 import { Sheet } from './Sheet';
+import { Button } from './design-system';
 import { useTheme } from '@/lib/theme';
-import { RADII } from '@/lib/theme-utils';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 import { API_URL } from '@/lib/env';
 
 export interface GmailConsentSheetProps {
@@ -40,21 +36,16 @@ export function GmailConsentSheet({
     <Sheet open={open} onClose={onCancel} snapPoints={['62%']}>
       <View style={styles.container}>
         <View style={styles.iconRow}>
-          <ShieldCheck size={18} color={colors.ink} />
-          <Text style={[styles.eyebrow, { color: colors.muted, fontFamily: 'Geist Mono' }]}>
-            BEFORE WE SCAN YOUR EMAIL
-          </Text>
+          <ShieldCheck size={18} color={colors.muted} />
+          <Text style={[styles.eyebrow, { color: colors.muted }]}>Before we scan your email</Text>
         </View>
 
-        <Text style={[styles.title, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
-          Tickets are extracted by AI
-        </Text>
+        <Text style={[styles.title, { color: colors.ink }]}>Tickets are extracted by AI</Text>
 
-        <Text style={[styles.body, { color: colors.ink, fontFamily: 'Geist Sans' }]}>
+        <Text style={[styles.body, { color: colors.ink }]}>
           Showbook sends the matched email subject + body (first 8&nbsp;KB) to{' '}
-          <Text style={styles.strong}>Groq</Text>, a third-party AI provider, to
-          extract ticket details. We don&apos;t store the raw email — only the
-          structured result you save.
+          <Text style={styles.strong}>Groq</Text>, a third-party AI provider, to extract ticket
+          details. We don&apos;t store the raw email, only the structured result you save.
         </Text>
 
         <Pressable
@@ -63,52 +54,27 @@ export function GmailConsentSheet({
             void Linking.openURL(`${API_URL}/privacy`);
           }}
           accessibilityRole="link"
+          style={styles.linkHit}
         >
-          <Text style={[styles.link, { color: colors.accentStrong, fontFamily: 'Geist Mono' }]}>
-            VIEW PRIVACY POLICY →
-          </Text>
+          <Text style={[styles.link, { color: colors.accentStrong }]}>View privacy policy</Text>
         </Pressable>
 
         <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            testID="gmail-consent-cancel"
+          <Button
+            label="Not now"
+            variant="secondary"
             onPress={onCancel}
             disabled={submitting}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              { borderColor: colors.ruleStrong, opacity: submitting ? 0.5 : pressed ? 0.85 : 1 },
-            ]}
-          >
-            <Text style={[styles.secondaryLabel, { color: colors.ink, fontFamily: 'Geist Mono' }]}>
-              NOT NOW
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            testID="gmail-consent-accept"
+            testID="gmail-consent-cancel"
+          />
+          <Button
+            label="Accept and scan"
             onPress={onAccept}
-            disabled={submitting}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              {
-                backgroundColor: colors.accent,
-                opacity: submitting ? 0.6 : pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator size="small" color={colors.accentText} />
-            ) : (
-              <Text style={[styles.primaryLabel, { color: colors.accentText, fontFamily: 'Geist Mono' }]}>
-                ACCEPT AND SCAN
-              </Text>
-            )}
-          </Pressable>
+            loading={submitting}
+            testID="gmail-consent-accept"
+            style={styles.grow}
+          />
         </View>
-
-        <View style={{ height: 16 }} />
       </View>
     </Sheet>
   );
@@ -118,64 +84,30 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 24,
     paddingTop: 12,
+    paddingBottom: 16,
     gap: 12,
   },
-  iconRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
+  iconRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   eyebrow: {
-    fontSize: 10.5,
-    letterSpacing: 0.8,
+    fontFamily: 'Geist Sans 600',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    fontFamily: 'Figtree 800',
+    fontSize: TYPE_RAMP.sectionTitle.fontSize,
+    lineHeight: TYPE_RAMP.sectionTitle.lineHeight,
   },
   body: {
-    fontSize: 14,
+    fontFamily: 'Geist Sans 400',
+    fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
-  strong: {
-    fontWeight: '700',
-  },
+  strong: { fontFamily: 'Geist Sans 700' },
+  linkHit: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: {
-    fontSize: 10.5,
-    letterSpacing: 0.7,
-    marginTop: 2,
+    fontFamily: 'Geist Sans 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
   },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
-    marginTop: 10,
-  },
-  primaryButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 160,
-  },
-  primaryLabel: {
-    fontSize: 11,
-    letterSpacing: 0.7,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryLabel: {
-    fontSize: 11,
-    letterSpacing: 0.7,
-    fontWeight: '600',
-  },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  grow: { flexGrow: 1 },
 });
