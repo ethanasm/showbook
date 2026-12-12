@@ -17,6 +17,8 @@
 import React from 'react';
 import { Stack } from 'expo-router';
 
+import { sideSafeAreaScreenLayout } from '../../components/SideSafeAreaLayout';
+
 export default function ShowStackLayout(): React.JSX.Element {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <Stack screenOptions={{ headerShown: false }} screenLayout={sideSafeAreaScreenLayout} />;
 }

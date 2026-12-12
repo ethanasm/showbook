@@ -122,8 +122,9 @@ export default function TabsLayout(): React.JSX.Element {
   const { breakpoint, width } = useLayout();
   // Tablet: vertical icon rail on the left edge instead of bottom tabs.
   const rail = breakpoint === 'tablet';
-  // Medium: centre the cells in a 560pt column. Phone keeps an 8pt gutter.
-  const sideInset = tabBarSideInset(breakpoint, width);
+  // Medium: centre the cells in a 560pt column, within the side safe areas.
+  // Phone keeps an 8pt gutter.
+  const sideInset = tabBarSideInset(breakpoint, width, insets.left + insets.right);
   const icon = (Icon: IconComponent) => {
     function TabBarIcon({ focused, color }: { focused: boolean; color: ColorValue }) {
       return (
