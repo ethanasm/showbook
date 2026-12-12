@@ -271,6 +271,7 @@ export function ShowFormFields({
           autoCapitalize="none"
           keyboardType="numbers-and-punctuation"
           error={errors?.date}
+          testID="date-input"
         />
         {isFestival ? (
           <FormField
