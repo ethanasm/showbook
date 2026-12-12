@@ -77,40 +77,48 @@ export interface DailyDigestProps {
   physicalAddress?: string;
 }
 
-// Brand palette mirrors apps/web/app/globals.css (dark default).
+// Datebook light tokens (docs/specs/design-system.md). Email has no dark
+// theme. `faint` is 2.9:1 on white, so it is kept for the decorative
+// separator dot only; secondary text uses `muted` (6.0:1).
 const C = {
-  bg: '#0C0C0C',
-  surface: '#141414',
-  ink: '#F5F5F3',
-  muted: 'rgba(245,245,243,0.62)',
-  faint: 'rgba(245,245,243,0.40)',
-  rule: 'rgba(245,245,243,0.10)',
-  ruleStrong: 'rgba(245,245,243,0.22)',
+  bg: '#FFFFFF',
+  surface: '#F6F7F9',
+  ink: '#14151A',
+  muted: '#5E6370',
+  faint: '#9299A6',
+  rule: '#E6E8EC',
+  ruleStrong: '#DDE0E6',
+  accent: '#FFD166',
+  accentText: '#1A1408',
 } as const;
 
-// Archivo is the web app's one family (see apps/web/app/layout.tsx). Mail
-// clients won't fetch a web font, so it heads a stack of grotesques the
-// major clients do have -- the digest lands close to the app rather than on
-// Inter, and the ladder below matches the app's: no uppercase, no tracking
-// above 0, nothing heavier than 600.
+// Datebook radii: cards, rows and chips or buttons.
+const R = {
+  sm: '14px',
+  lg: '24px',
+  pill: '999px',
+} as const;
+
+// Figtree is the app's one family. Mail clients won't fetch a web font, so
+// it heads a system sans stack. The ladder below matches the app's: no
+// uppercase, no tracking above 0, nothing heavier than 600.
 const FONT_STACK =
-  "'Archivo', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+  "'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 
 const styles = {
   body: {
-    backgroundColor: C.bg,
+    backgroundColor: C.surface,
     fontFamily: FONT_STACK,
     color: C.ink,
     margin: 0,
     padding: '32px 0',
   },
   container: {
-    backgroundColor: C.surface,
+    backgroundColor: C.bg,
     maxWidth: '600px',
     margin: '0 auto',
     padding: '0',
-    border: `1px solid ${C.rule}`,
-    borderRadius: '4px',
+    borderRadius: R.lg,
     overflow: 'hidden',
   },
   header: {
@@ -124,7 +132,7 @@ const styles = {
   },
   dateLine: {
     fontSize: '12px',
-    color: C.faint,
+    color: C.muted,
     margin: '4px 0 0',
   },
   headerRule: {
@@ -175,7 +183,7 @@ const styles = {
     margin: '20px 0 0',
     padding: '10px 14px',
     backgroundColor: C.surface,
-    borderLeft: `2px solid ${C.ink}`,
+    borderRadius: R.sm,
     fontSize: '12px',
     color: C.muted,
     lineHeight: '16px',
@@ -197,6 +205,9 @@ const styles = {
     borderLeft: 'none',
     borderRight: 'none',
     margin: '20px 32px 20px',
+    // Hr defaults to width 100%, which with side margins overshoots the
+    // card's right edge. Auto lets the margins inset it on both sides.
+    width: 'auto',
   },
   sectionTitle: {
     fontSize: '11px',
@@ -232,9 +243,9 @@ const styles = {
     padding: '2px 8px',
     fontSize: '10px',
     fontWeight: 600,
-    color: C.bg,
-    backgroundColor: C.ink,
-    borderRadius: '999px',
+    color: C.accentText,
+    backgroundColor: C.accent,
+    borderRadius: R.pill,
     marginLeft: '8px',
     verticalAlign: '2px',
   },
@@ -247,16 +258,16 @@ const styles = {
     padding: '12px 24px',
     fontSize: '13px',
     fontWeight: 600,
-    color: C.bg,
-    backgroundColor: C.ink,
-    borderRadius: '2px',
+    color: C.accentText,
+    backgroundColor: C.accent,
+    borderRadius: R.pill,
     textDecoration: 'none',
   },
   footer: {
     padding: '20px 32px 28px',
     borderTop: `1px solid ${C.rule}`,
     fontSize: '12px',
-    color: C.faint,
+    color: C.muted,
     lineHeight: '18px',
     textAlign: 'center' as const,
   },
@@ -342,7 +353,7 @@ const tileStyles = {
   },
   muted: {
     fontSize: '13px',
-    color: C.faint,
+    color: C.muted,
     margin: '4px 0 0 0',
     lineHeight: 1.4,
     fontStyle: 'italic' as const,
@@ -413,8 +424,8 @@ export function DailyDigest({
   return (
     <Html>
       <Head>
-        <meta name="color-scheme" content="dark" />
-        <meta name="supported-color-schemes" content="dark" />
+        <meta name="color-scheme" content="light" />
+        <meta name="supported-color-schemes" content="light" />
       </Head>
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>
@@ -604,11 +615,11 @@ export function DailyDigest({
                 to focus this digest near you.
               </Text>
             ) : null}
-            <Text style={{ margin: 0, color: C.faint }}>
+            <Text style={{ margin: 0, color: C.muted }}>
               You're receiving this because email notifications are on for your
               Showbook account.
             </Text>
-            <Text style={{ margin: '8px 0 0', color: C.faint }}>
+            <Text style={{ margin: '8px 0 0', color: C.muted }}>
               <Link
                 href={`${appUrl}/preferences`}
                 style={styles.footerLink}
@@ -628,7 +639,7 @@ export function DailyDigest({
               <Text
                 style={{
                   margin: '14px 0 0',
-                  color: C.faint,
+                  color: C.muted,
                   fontSize: '10.5px',
                 }}
               >

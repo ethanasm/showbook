@@ -32,28 +32,45 @@ export interface HealthSummaryProps {
   preamble?: string | null;
 }
 
-// Brand palette mirrors apps/web/app/globals.css (dark default).
+// Datebook light tokens (docs/specs/design-system.md). Email has no dark
+// theme. `faint` (2.9:1 on white) fails body-text contrast, so secondary
+// text uses `muted` (6.0:1) and gold text uses `accentStrong` (5.1:1).
 const C = {
-  bg: '#0C0C0C',
-  surface: '#141414',
-  ink: '#F5F5F3',
-  muted: 'rgba(245,245,243,0.62)',
-  faint: 'rgba(245,245,243,0.40)',
-  rule: 'rgba(245,245,243,0.10)',
-  ruleStrong: 'rgba(245,245,243,0.22)',
+  bg: '#FFFFFF',
+  surface: '#F6F7F9',
+  surfaceHover: '#E6E8EC',
+  ink: '#14151A',
+  muted: '#5E6370',
+  rule: '#E6E8EC',
+  ruleStrong: '#DDE0E6',
   accent: '#FFD166',
-  accentText: '#0C0C0C',
-  ok: '#7BC97B',
-  warn: '#FFD166',
-  fail: '#F47174',
-  unknown: 'rgba(245,245,243,0.40)',
+  accentText: '#1A1408',
+  accentStrong: '#8A6A00',
+  positive: '#17694A',
+  danger: '#A61F2A',
 } as const;
 
+// Datebook radii: cards and chips.
+const R = {
+  lg: '24px',
+  pill: '999px',
+} as const;
+
+// Badge fill and label colour per status. Every pair clears 4.5:1:
+// white on positive 6.7, white on danger 7.4, accentText on accent 12.7,
+// muted on surfaceHover 4.9.
 const STATUS_COLORS: Record<HealthCheckStatus, string> = {
-  ok: C.ok,
-  warn: C.warn,
-  fail: C.fail,
-  unknown: C.unknown,
+  ok: C.positive,
+  warn: C.accent,
+  fail: C.danger,
+  unknown: C.surfaceHover,
+};
+
+const STATUS_TEXT: Record<HealthCheckStatus, string> = {
+  ok: C.bg,
+  warn: C.accentText,
+  fail: C.bg,
+  unknown: C.muted,
 };
 
 const STATUS_LABEL: Record<HealthCheckStatus, string> = {
@@ -64,22 +81,21 @@ const STATUS_LABEL: Record<HealthCheckStatus, string> = {
 };
 
 const FONT_STACK =
-  "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+  "'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 
 const styles = {
   body: {
-    backgroundColor: C.bg,
+    backgroundColor: C.surface,
     fontFamily: FONT_STACK,
     color: C.ink,
     margin: 0,
     padding: '32px 0',
   },
   container: {
-    backgroundColor: C.surface,
+    backgroundColor: C.bg,
     maxWidth: '600px',
     margin: '0 auto',
-    border: `1px solid ${C.rule}`,
-    borderRadius: '4px',
+    borderRadius: R.lg,
     overflow: 'hidden',
   },
   header: {
@@ -88,14 +104,14 @@ const styles = {
   wordmark: {
     fontSize: '12px',
     fontWeight: 700,
-    color: C.accent,
+    color: C.accentStrong,
     letterSpacing: '0.22em',
     textTransform: 'uppercase' as const,
     margin: 0,
   },
   dateLine: {
     fontSize: '12px',
-    color: C.faint,
+    color: C.muted,
     letterSpacing: '0.04em',
     margin: '4px 0 0',
   },
@@ -112,7 +128,7 @@ const styles = {
   heroEyebrow: {
     fontSize: '11px',
     fontWeight: 700,
-    color: C.accent,
+    color: C.accentStrong,
     letterSpacing: '0.16em',
     textTransform: 'uppercase' as const,
     margin: '0 0 8px',
@@ -154,6 +170,9 @@ const styles = {
     borderLeft: 'none',
     borderRight: 'none',
     margin: '20px 32px 20px',
+    // Hr defaults to width 100%, which with side margins overshoots the
+    // card's right edge. Auto lets the margins inset it on both sides.
+    width: 'auto',
   },
   sectionTitle: {
     fontSize: '11px',
@@ -182,7 +201,7 @@ const styles = {
   },
   rowDetail: {
     fontSize: '12px',
-    color: C.faint,
+    color: C.muted,
     lineHeight: '16px',
     margin: '6px 0 0',
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
@@ -197,9 +216,9 @@ const styles = {
       fontWeight: 700,
       letterSpacing: '0.08em',
       textTransform: 'uppercase' as const,
-      color: status === 'warn' ? C.accentText : C.ink,
+      color: STATUS_TEXT[status],
       backgroundColor: STATUS_COLORS[status],
-      borderRadius: '999px',
+      borderRadius: R.pill,
       marginRight: '8px',
       verticalAlign: '2px',
     }) as React.CSSProperties,
@@ -218,7 +237,7 @@ const styles = {
   },
   ciRunMeta: {
     fontSize: '12px',
-    color: C.faint,
+    color: C.muted,
     lineHeight: '16px',
     margin: '4px 0 0',
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
@@ -243,9 +262,9 @@ const styles = {
       fontWeight: 700,
       letterSpacing: '0.06em',
       textTransform: 'uppercase' as const,
-      color: status === 'warn' ? C.accentText : C.ink,
+      color: STATUS_TEXT[status],
       backgroundColor: STATUS_COLORS[status],
-      borderRadius: '999px',
+      borderRadius: R.pill,
       marginRight: '8px',
       verticalAlign: '1px',
     }) as React.CSSProperties,
@@ -253,7 +272,7 @@ const styles = {
     padding: '20px 32px 28px',
     borderTop: `1px solid ${C.rule}`,
     fontSize: '12px',
-    color: C.faint,
+    color: C.muted,
     lineHeight: '18px',
     textAlign: 'center' as const,
   },
@@ -521,8 +540,8 @@ export function HealthSummary({
   return (
     <Html>
       <Head>
-        <meta name="color-scheme" content="dark" />
-        <meta name="supported-color-schemes" content="dark" />
+        <meta name="color-scheme" content="light" />
+        <meta name="supported-color-schemes" content="light" />
       </Head>
       <Preview>{previewText}</Preview>
       <Body style={styles.body}>
@@ -606,10 +625,10 @@ export function HealthSummary({
           ) : null}
 
           <Section style={styles.footer}>
-            <Text style={{ margin: 0, color: C.faint }}>
+            <Text style={{ margin: 0, color: C.muted }}>
               Run at {formatRunAt(runAt)}.
             </Text>
-            <Text style={{ margin: '8px 0 0', color: C.faint }}>
+            <Text style={{ margin: '8px 0 0', color: C.muted }}>
               <Link href={`${appUrl}/admin`} style={styles.footerLink}>
                 Open admin
               </Link>
