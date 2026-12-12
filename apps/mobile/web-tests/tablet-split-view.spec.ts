@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { seedSession, stubTrpc, type TestSession } from './helpers/session';
+import { IPAD_11_LANDSCAPE } from './helpers/viewports';
 
 // Tablet shell regression coverage for the two-pane redesign:
 //
@@ -15,7 +17,7 @@ import { test, expect, type Page } from '@playwright/test';
 // 1180×820 viewport approximates an 11" iPad in landscape, which is
 // comfortably past the 900pt TABLET_MIN_WIDTH breakpoint.
 
-const TEST_SESSION = {
+const TEST_SESSION: TestSession = {
   token: 'tablet-split-token',
   user: {
     id: 'tablet-split-user',
@@ -94,66 +96,22 @@ const TRPC_STUBS: Record<string, unknown> = {
       headlinerName: 'The Midnight',
     },
   ],
-  // Must be listed before the feed-shaped `discover.*` fallback below:
-  // the map screen builds `new Set(watchedQuery.data)` from this, and a
-  // non-array crashes the whole route into the error boundary.
+  // Must be stubbed: the feed-shaped `discover.*` fallback in stubTrpc
+  // is not an array, the map screen builds `new Set(watchedQuery.data)`
+  // from this, and a non-array crashes the whole route into the error boundary.
   'discover.watchedAnnouncementIds': [],
 };
 
 async function seedAndStub(page: Page): Promise<void> {
-  await page.addInitScript(
-    ({ token, userJson }) => {
-      window.localStorage.setItem('secureStore::showbook.auth.token', token);
-      window.localStorage.setItem('secureStore::showbook.auth.user', userJson);
-      window.localStorage.setItem(
-        'secureStore::showbook.auth.firstRunComplete',
-        'true',
-      );
-    },
-    { token: TEST_SESSION.token, userJson: JSON.stringify(TEST_SESSION.user) },
-  );
-
+  await seedSession(page, TEST_SESSION);
   // Same stub strategy as pr-screenshots.spec.ts: named procedures get
   // payloads, everything else falls back to an empty/null shape so the
   // screen renders its empty branch instead of erroring.
-  await page.route('**/api/trpc/**', async (route) => {
-    const url = new URL(route.request().url());
-    const procedurePath = url.pathname.split('/api/trpc/')[1] ?? '';
-    const baseProcedure = procedurePath.split('?')[0] ?? '';
-    const isBatch = url.searchParams.get('batch') === '1';
-    const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
-
-    const dataFor = (proc: string): unknown => {
-      if (proc in TRPC_STUBS) return TRPC_STUBS[proc];
-      if (proc.startsWith('discover.')) {
-        if (proc === 'discover.mapFeed') return [];
-        return { items: [], hasRegions: false, nextCursor: null };
-      }
-      if (
-        proc === 'performers.list' ||
-        proc === 'performers.followed' ||
-        proc === 'venues.list' ||
-        proc === 'venues.followed'
-      ) {
-        return [];
-      }
-      return null;
-    };
-
-    const results = procedures.map((p) => ({
-      result: { data: { json: dataFor(p) } },
-    }));
-
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(isBatch ? results : results[0]),
-    });
-  });
+  await stubTrpc(page, TRPC_STUBS);
 }
 
 test.describe('tablet shell (1180×820)', () => {
-  test.use({ viewport: { width: 1180, height: 820 } });
+  test.use({ viewport: IPAD_11_LANDSCAPE });
 
   test('tab bar renders as a left rail, not a bottom bar', async ({ page }) => {
     await seedAndStub(page);
