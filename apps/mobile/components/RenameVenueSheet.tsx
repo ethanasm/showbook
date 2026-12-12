@@ -46,6 +46,12 @@ export interface RenameVenueSheetProps {
 
 const MAX_LEN = InputMaxLength.venueName;
 
+// First-frame guess for Sheet `fit` (it measures after): padding 4 + 16,
+// title 24, hint 23, field 69 (label + gap + 48 input), actions 50, and
+// 12pt gaps between them. Each optional text button adds 12 + 44.
+const BASE_BODY_HEIGHT = 4 + 24 + 23 + 69 + 50 + 3 * 12 + 16;
+const OPTIONAL_ROW_HEIGHT = 12 + 44;
+
 export function RenameVenueSheet({
   open,
   onClose,
@@ -199,106 +205,115 @@ export function RenameVenueSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['42%']}>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: colors.ink }]}>Rename venue</Text>
-        <Text style={[styles.hint, { color: colors.muted }]}>
-          Only you will see this name.
-        </Text>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={
+        BASE_BODY_HEIGHT +
+        OPTIONAL_ROW_HEIGHT * ((hasCustomName ? 1 : 0) + (isAdmin ? 1 : 0))
+      }
+      bodyStyle={styles.body}
+      bodyTestID="rename-venue-sheet-body"
+      bodyKeyboardShouldPersistTaps="handled"
+    >
+      <Text style={[styles.title, { color: colors.ink }]}>Rename venue</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>
+        Only you will see this name.
+      </Text>
 
-        <View style={styles.field}>
-          <Text style={[styles.label, { color: colors.muted }]}>NAME</Text>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            autoFocus
-            maxLength={MAX_LEN}
-            placeholder="Venue name"
-            placeholderTextColor={colors.faint}
-            returnKeyType="done"
-            onSubmitEditing={() => void submit()}
-            testID="rename-venue-input"
-            style={[
-              styles.input,
-              {
-                color: colors.ink,
-                backgroundColor: colors.surfaceRaised,
-              },
-            ]}
-          />
-        </View>
-
-        <View style={styles.actionsRow}>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            style={({ pressed }) => [
-              styles.cancelBtn,
-              { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
-            ]}
-          >
-            <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void submit()}
-            disabled={!canSubmit}
-            accessibilityRole="button"
-            accessibilityLabel="Save venue name"
-            testID="rename-venue-save"
-            style={({ pressed }) => [
-              styles.confirmBtn,
-              {
-                backgroundColor: colors.accent,
-                opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.confirmLabel, { color: colors.accentText }]}>
-              {submitting ? 'Saving…' : 'Save'}
-            </Text>
-          </Pressable>
-        </View>
-
-        {hasCustomName && (
-          <Pressable
-            onPress={() => void resetName()}
-            disabled={submitting}
-            accessibilityRole="button"
-            accessibilityLabel="Reset to original venue name"
-            testID="rename-venue-reset"
-            style={({ pressed }) => [
-              styles.resetBtn,
-              { opacity: submitting ? 0.5 : pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text style={[styles.resetLabel, { color: colors.muted }]}>
-              Reset to original ({canonicalName})
-            </Text>
-          </Pressable>
-        )}
-
-        {isAdmin && (
-          <Pressable
-            onPress={() => void submitAdminRename()}
-            disabled={trimmed.length === 0 || submitting}
-            accessibilityRole="button"
-            accessibilityLabel="Rename for everyone (admin)"
-            testID="rename-venue-admin"
-            style={({ pressed }) => [
-              styles.resetBtn,
-              {
-                opacity:
-                  trimmed.length === 0 || submitting ? 0.5 : pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.resetLabel, { color: colors.muted }]}>
-              Admin · rename for everyone
-            </Text>
-          </Pressable>
-        )}
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.muted }]}>NAME</Text>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          autoFocus
+          maxLength={MAX_LEN}
+          placeholder="Venue name"
+          placeholderTextColor={colors.faint}
+          returnKeyType="done"
+          onSubmitEditing={() => void submit()}
+          testID="rename-venue-input"
+          style={[
+            styles.input,
+            {
+              color: colors.ink,
+              backgroundColor: colors.surfaceRaised,
+            },
+          ]}
+        />
       </View>
+
+      <View style={styles.actionsRow}>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel"
+          style={({ pressed }) => [
+            styles.cancelBtn,
+            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+          ]}
+        >
+          <Text style={[styles.cancelLabel, { color: colors.ink }]}>Cancel</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void submit()}
+          disabled={!canSubmit}
+          accessibilityRole="button"
+          accessibilityLabel="Save venue name"
+          testID="rename-venue-save"
+          style={({ pressed }) => [
+            styles.confirmBtn,
+            {
+              backgroundColor: colors.accent,
+              opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.confirmLabel, { color: colors.accentText }]}>
+            {submitting ? 'Saving…' : 'Save'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {hasCustomName && (
+        <Pressable
+          onPress={() => void resetName()}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Reset to original venue name"
+          testID="rename-venue-reset"
+          style={({ pressed }) => [
+            styles.resetBtn,
+            { opacity: submitting ? 0.5 : pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[styles.resetLabel, { color: colors.muted }]}>
+            Reset to original ({canonicalName})
+          </Text>
+        </Pressable>
+      )}
+
+      {isAdmin && (
+        <Pressable
+          onPress={() => void submitAdminRename()}
+          disabled={trimmed.length === 0 || submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Rename for everyone (admin)"
+          testID="rename-venue-admin"
+          style={({ pressed }) => [
+            styles.resetBtn,
+            {
+              opacity:
+                trimmed.length === 0 || submitting ? 0.5 : pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.resetLabel, { color: colors.muted }]}>
+            Admin · rename for everyone
+          </Text>
+        </Pressable>
+      )}
     </Sheet>
   );
 }
@@ -307,6 +322,7 @@ const styles = StyleSheet.create({
   body: {
     paddingHorizontal: 16,
     paddingTop: 4,
+    paddingBottom: 16,
     gap: 12,
   },
   title: {
