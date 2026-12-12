@@ -204,7 +204,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   e2e:
-    name: Playwright E2E (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    name: Playwright E2E (shard ${{ matrix.shard }}/4)
     needs: build
     runs-on: ubuntu-latest
     # 30, not 20: the responsive audit's touch pass made one shard run past
@@ -225,6 +225,9 @@ jobs:
     env:
       DEV_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook
       E2E_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
+      # Keep in step with matrix.shard. Not strategy.job-total, which stops
+      # being the shard count if the matrix gains another dimension.
+      SHARD_TOTAL: 4
       # Stub AES key so the Playwright-owned Next.js dev server can boot
       # any Spotify-touching code without throwing. The connect spec
       # mocks the popup so the real callback never runs; this stub is
@@ -286,8 +289,27 @@ jobs:
         env:
           DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
 
+      # Shards are packed by estimated time, not Playwright's count-based
+      # --shard: test costs vary ~4x between specs, and count-balanced shards
+      # ran up to 2x apart (one hitting the job timeout). Estimates live in
+      # apps/web/tests/shard-timings.json; every matrix job computes the same
+      # plan and runs its own list. See scripts/e2e-shard-plan.mjs.
+      - name: Plan time-balanced shards
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-list.json" \
+            pnpm --filter web exec playwright test --list --reporter=json > /dev/null
+          node scripts/e2e-shard-plan.mjs --list "$RUNNER_TEMP/e2e-list.json" \
+            --shards "$SHARD_TOTAL" --out-dir "$RUNNER_TEMP/e2e-shards"
+          # Re-list this shard through Playwright's own --test-list filter
+          # and fail unless it selects exactly the planned tests.
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/e2e-shard-list.json" \
+            pnpm --filter web exec playwright test --list --reporter=json \
+            --test-list "$RUNNER_TEMP/e2e-shards/shard-${{ matrix.shard }}.txt" > /dev/null
+          node scripts/e2e-shard-plan.mjs --check "$RUNNER_TEMP/e2e-shard-list.json" \
+            --expected "$RUNNER_TEMP/e2e-shards/shard-${{ matrix.shard }}.count"
+
       - name: Run Playwright E2E (shard ${{ matrix.shard }}/4)
-        run: pnpm --filter web exec playwright test --shard=${{ matrix.shard }}/4
+        run: pnpm --filter web exec playwright test --test-list "$RUNNER_TEMP/e2e-shards/shard-${{ matrix.shard }}.txt"
 
       - name: Post failure summary as sticky PR comment
         if: failure() && github.event_name == 'pull_request'
@@ -298,6 +320,15 @@ jobs:
           JOB_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/post-e2e-failure-comment.mjs
         continue-on-error: true
+
+      - name: Upload shard timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-timings-shard-${{ matrix.shard }}
+          path: apps/web/test-results/shard-timings.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Upload Playwright artifacts
         if: failure()
