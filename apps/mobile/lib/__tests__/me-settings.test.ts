@@ -14,6 +14,7 @@ import {
   regionDetail,
   regionSummary,
   syncDetail,
+  settingsRowAccessibilityLabel,
 } from '../me-settings';
 
 const connected = { status: 'connected' as const, displayName: 'ethan' };
@@ -130,5 +131,23 @@ describe('groupAdminActions', () => {
     const groups = groupAdminActions([{ id: 'corpus-fill' }, { id: 'brand-new' }]);
     assert.deepEqual(groups.map((g) => g.title), ['Setlist corpus', 'Other']);
     assert.deepEqual(groups[1]!.actions, [{ id: 'brand-new' }]);
+  });
+});
+
+describe('settingsRowAccessibilityLabel', () => {
+  it('reads the label, then the value and detail', () => {
+    assert.equal(settingsRowAccessibilityLabel('Spotify', 'Connected'), 'Spotify, Connected');
+    assert.equal(
+      settingsRowAccessibilityLabel('3 pending changes', null, 'Waiting for a connection'),
+      '3 pending changes, Waiting for a connection',
+    );
+  });
+
+  it('flattens a two-line detail and skips empty parts', () => {
+    assert.equal(
+      settingsRowAccessibilityLabel('Regions', '', 'Oakland, 25 mi\nPowers Discover'),
+      'Regions, Oakland, 25 mi, Powers Discover',
+    );
+    assert.equal(settingsRowAccessibilityLabel('Venues'), 'Venues');
   });
 });

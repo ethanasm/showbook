@@ -425,12 +425,14 @@ function Hero({
       <Text style={[styles.eyebrow, { color: colors.muted }]}>
         {detailEyebrow('venue', venue.isFollowed)}
       </Text>
+      {/* Not an accessible element: grouping would hide the header and the
+          Rename pill from VoiceOver. Long-press to rename is a sighted
+          shortcut; screen readers get the pill. */}
       <Pressable
         onLongPress={canRename ? openRename : undefined}
         delayLongPress={350}
         disabled={!canRename}
-        accessibilityRole={canRename ? 'button' : undefined}
-        accessibilityLabel={canRename ? `${venue.name}. Long press to rename.` : undefined}
+        accessible={false}
         style={styles.titleRow}
       >
         <Text
