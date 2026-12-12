@@ -33,7 +33,7 @@ export function GmailConsentSheet({
   const { colors } = tokens;
 
   return (
-    <Sheet open={open} onClose={onCancel} snapPoints={['62%']}>
+    <Sheet open={open} onClose={onCancel} fit estimatedContentHeight={400}>
       <View style={styles.container}>
         <View style={styles.iconRow}>
           <ShieldCheck size={18} color={colors.muted} />

@@ -30,7 +30,6 @@ import React from 'react';
 import {
   View,
   Text,
-  ScrollView,
   TextInput,
   ActivityIndicator,
   StyleSheet,
@@ -392,20 +391,21 @@ function AdminActionSheet({
 
   const SheetIcon = action?.icon ?? null;
 
-  // The performer action carries an extra labelled text input, so it
-  // needs more room than the description-only sheets. Two tiers keeps
-  // each sheet close to its content height without a measure pass.
-  const snapPoint = action?.performerInput ? '46%' : '40%';
+  // The performer action carries an extra labelled text input; the
+  // estimate only shapes the first frame before the sheet measures.
+  const estimatedHeight = action?.performerInput ? 330 : 250;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={[snapPoint]}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={estimatedHeight}
+      bodyKeyboardShouldPersistTaps="handled"
+    >
       {action ? (
-        <View style={sheetStyles.root}>
-          <ScrollView
-            style={sheetStyles.scroll}
-            contentContainerStyle={sheetStyles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-          >
+        <View>
+          <View style={sheetStyles.scrollContent}>
             <View style={sheetStyles.titleRow}>
               {SheetIcon ? (
                 <View
@@ -476,7 +476,7 @@ function AdminActionSheet({
                 show the result in a toast.
               </Text>
             ) : null}
-          </ScrollView>
+          </View>
 
           <View
             style={[sheetStyles.footer, { borderTopColor: colors.rule }]}
@@ -505,12 +505,6 @@ function AdminActionSheet({
 }
 
 const sheetStyles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
-  },
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 4,

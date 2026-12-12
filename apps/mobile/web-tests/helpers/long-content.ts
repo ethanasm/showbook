@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { PERFORMER_DETAIL, setlistOf, showRow, venueDetail } from './fixtures';
-=======
 import { ANNOUNCEMENT, IDS, PAST_SHOW, PERFORMER_DETAIL, setlistOf, showRow, venueDetail } from './fixtures';
->>>>>>> origin/datebook/mobile-foundation-fixes
 
 // Long-content records, mocked over tRPC. They mirror the three records the
 // web Task 1.5 audit seeds (apps/web/app/api/test/long-content/route.ts),
@@ -92,8 +88,6 @@ export function longArtistStubs() {
     'performers.upcomingAnnouncements': [],
   };
 }
-<<<<<<< HEAD
-=======
 
 /**
  * Long lists for the list-scroll cases in size-classes.spec.ts: enough rows
@@ -122,4 +116,3 @@ export function longListStubs() {
     'discover.followedArtistsFeed': { items: announcements, nextCursor: null },
   };
 }
->>>>>>> origin/datebook/mobile-foundation-fixes

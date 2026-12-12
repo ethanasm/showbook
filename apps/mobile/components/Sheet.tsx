@@ -109,6 +109,8 @@ export interface SheetProps {
   bodyStyle?: StyleProp<ViewStyle>;
   /** `fit` only: testID of the ScrollView. */
   bodyTestID?: string;
+  /** `fit` only: the ScrollView's `keyboardShouldPersistTaps` (for a sheet with a text field). */
+  bodyKeyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
   children: React.ReactNode;
 }
 
@@ -130,6 +132,7 @@ export function Sheet({
   estimatedContentHeight,
   bodyStyle,
   bodyTestID,
+  bodyKeyboardShouldPersistTaps,
   children,
 }: SheetProps): React.JSX.Element | null {
   const { tokens } = useTheme();
@@ -282,6 +285,7 @@ export function Sheet({
                   setMeasuredHeight((prev) => nextMeasuredHeight(prev, h))
                 }
                 testID={bodyTestID}
+                keyboardShouldPersistTaps={bodyKeyboardShouldPersistTaps}
               >
                 {children}
               </ScrollView>

@@ -244,7 +244,7 @@ export default function RegionsScreen(): React.JSX.Element {
         />
       )}
 
-      <Sheet open={sheetRegion !== null} onClose={() => setSheetRegionId(null)} contentHeight={236}>
+      <Sheet open={sheetRegion !== null} onClose={() => setSheetRegionId(null)} fit estimatedContentHeight={236}>
         {shown ? (
           <View style={styles.sheet}>
             <Text style={[styles.sheetTitle, { color: colors.ink }]} numberOfLines={1}>

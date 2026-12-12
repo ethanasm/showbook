@@ -43,7 +43,7 @@ export function SpotifyConnectSheet({
   const { colors } = tokens;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['72%']}>
+    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={440}>
       <View style={styles.container}>
         <View style={styles.iconRow}>
           <Music size={20} color={colors.ink} />

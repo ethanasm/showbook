@@ -14,7 +14,7 @@
  */
 
 import React from 'react';
-import { Alert, View, Text, ScrollView, StyleSheet } from 'react-native';
+import { Alert, View, Text, StyleSheet } from 'react-native';
 import { Inbox, RefreshCw } from 'lucide-react-native';
 
 import { Sheet } from './Sheet';
@@ -80,7 +80,12 @@ export function PendingWritesDrawer({
   const retryDisabled = !online || syncing || entries.length === 0;
 
   return (
-    <Sheet open={open} onClose={onClose} snapPoints={['60%', '85%']}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      fit
+      estimatedContentHeight={entries.length === 0 ? 280 : 80 + entries.length * 72}
+    >
       <View style={styles.header}>
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: colors.ink }]}>Pending changes</Text>
@@ -106,7 +111,7 @@ export function PendingWritesDrawer({
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.scroll}>
           {entries.map((entry) => (
             <PendingRow
               key={entry.id}
@@ -114,7 +119,7 @@ export function PendingWritesDrawer({
               onDiscard={() => confirmDiscard(entry, onDiscard)}
             />
           ))}
-        </ScrollView>
+        </View>
       )}
     </Sheet>
   );

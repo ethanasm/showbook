@@ -139,7 +139,7 @@ export function SettingsScreen({
           </ContentColumn>
         </ScrollView>
       ) : (
-        <ContentColumn kind="form" style={[styles.column, styles.fill]}>
+        <ContentColumn kind="form" fill style={[styles.column, styles.shrink]}>
           {header}
           <View style={styles.fill}>{children}</View>
         </ContentColumn>
@@ -375,6 +375,7 @@ export function SettingsTextButton({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   fill: { flex: 1, minHeight: 0 },
+  shrink: { minHeight: 0 },
   scrollContent: { flexGrow: 1 },
   column: { paddingHorizontal: 16 },
   header: {
