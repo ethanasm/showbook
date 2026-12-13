@@ -641,9 +641,10 @@ function FutureShowResultRow({
 }
 
 /**
- * The inline "Tickets" capsule on a future-show row, App Store "Get"
- * style: the Ticketmaster mark says where it goes, the arrow that it
- * leaves the app.
+ * The inline Tickets capsule on a future-show row: the Ticketmaster mark
+ * says where it goes, the arrow that it leaves the app. No text label,
+ * so the venue line keeps its city, which is often all that tells one
+ * tour date from the next.
  */
 function TicketsPill({
   title,
@@ -668,9 +669,8 @@ function TicketsPill({
         { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
       ]}
     >
-      <TicketmasterMark size={16} />
-      <Text style={[styles.ticketsPillLabel, { color: colors.ink }]}>Tickets</Text>
-      <ArrowUpRight size={14} color={colors.muted} strokeWidth={2.5} />
+      <TicketmasterMark size={18} />
+      <ArrowUpRight size={16} color={colors.muted} strokeWidth={2.5} />
     </Pressable>
   );
 }
@@ -902,16 +902,11 @@ const styles = StyleSheet.create({
   ticketsPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     paddingLeft: 8,
-    paddingRight: 10,
-    minHeight: 32,
+    paddingRight: 8,
+    minHeight: 36,
     borderRadius: RADII.pill,
-  },
-  ticketsPillLabel: {
-    fontFamily: 'Figtree 700',
-    fontSize: TYPE_RAMP.bodySmall.fontSize,
-    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
   },
   followPill: {
     flexDirection: 'row',
