@@ -192,6 +192,32 @@ describe('operator-controlled access on Postgres', () => {
     assert.ok(clean, 'the race ran once without the count moving');
   });
 
+  it('the switch-on waits for the feature lock, so the count and the write are serialized', async () => {
+    // In-process calls rarely overlap closely enough to show the race, so
+    // this checks the mechanism: while another session holds the lock, the
+    // update does not complete.
+    process.env.SHOWBOOK_SPOTIFY_MAX_USERS = '1000000';
+    await db.update(users).set({ spotifyEnabled: false }).where(eq(users.id, BOB));
+    const holder = await pgClient.reserve();
+    try {
+      await holder`select pg_advisory_lock(hashtext('showbook.feature_limit.spotify'))`;
+      let done = false;
+      const pending = callerFor(ADMIN)
+        .admin.setUserFeature({ userId: BOB, feature: 'spotify', enabled: true })
+        .then(() => {
+          done = true;
+        });
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(done, false, 'the update ran while the lock was held');
+      await holder`select pg_advisory_unlock(hashtext('showbook.feature_limit.spotify'))`;
+      await pending;
+      assert.equal(done, true);
+      assert.equal(await userHasFeature(BOB, 'spotify'), true);
+    } finally {
+      holder.release();
+    }
+  });
+
   it('refuses to switch a feature on past its limit, and counts what is on', async () => {
     const admin = callerFor(ADMIN);
     const setSpotify = (userId: string, enabled: boolean) =>
