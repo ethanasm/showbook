@@ -47,10 +47,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .nx/cache
-          key: nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          key: nx-${{ runner.os }}-build-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            nx-${{ runner.os }}-
+            nx-${{ runner.os }}-build-${{ hashFiles('pnpm-lock.yaml') }}-
+            nx-${{ runner.os }}-build-
 
       - name: Build web
         run: pnpm build
@@ -59,26 +59,32 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: web-next-build
-          path: apps/web/.next
+          # E2E runs `next start` against .next; the standalone copy (used
+          # only by the prod image) would add ~70 MB to every shard's download.
+          path: |
+            apps/web/.next
+            !apps/web/.next/standalone
           if-no-files-found: error
           retention-days: 1
           include-hidden-files: true
 
-  verify-coverage:
-    name: Verify + Coverage
-    needs: build
+  # verify:coverage is split into parallel jobs so the CI critical path is
+  # the slowest slice (the api integration suite, ~3 min) instead of the
+  # serial sum (~9 min). Each job runs one slice of scripts/verify-coverage.sh
+  # via its SKIP_* / INTEGRATION_PROJECTS flags and uploads its coverage and
+  # .verify-logs; the "Verify + Coverage" job merges them, enforces the 80%
+  # threshold and posts the sticky failure comment. None of these jobs need
+  # the build job: `next build` already type-checks the web app there, and
+  # lint / typecheck / tests don't read apps/web/.next.
+  verify-static:
+    name: Lint + Typecheck
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: write
+    timeout-minutes: 20
     env:
-      DEV_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook
-      E2E_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
-      # The build job already ran `next build` (which also type-checks).
-      # Lint + tests don't need apps/web/.next, so we skip the duplicate
-      # build here via SKIP_BUILD (handled by scripts/verify-coverage.sh).
       SKIP_BUILD: "1"
+      SKIP_UNIT: "1"
+      SKIP_INTEGRATION: "1"
+      SKIP_COVERAGE: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -98,34 +104,300 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .nx/cache
-          key: nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          key: nx-${{ runner.os }}-static-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
-            nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            nx-${{ runner.os }}-
+            nx-${{ runner.os }}-static-${{ hashFiles('pnpm-lock.yaml') }}-
+            nx-${{ runner.os }}-static-
+
+      # The integration matrix is a hand-written list; fail loudly if a
+      # project gains (or loses) an integration suite so it can't silently
+      # drop out of CI and the coverage gate. The matrix is read from this
+      # file, so the check can't drift from it.
+      - name: Check integration matrix covers every project
+        run: |
+          set -euo pipefail
+          actual=$(pnpm exec nx show projects --with-target test:integration:coverage | sort | xargs)
+          matrix=$(node scripts/ci-integration-matrix.mjs projects | sort | xargs)
+          if [ "$actual" != "$matrix" ]; then
+            echo "::error::verify-integration matrix ($matrix) does not match projects with test:integration:coverage ($actual). Update ci.yml."
+            exit 1
+          fi
+
+      - name: Lint + typecheck
+        run: pnpm verify:coverage
+
+      - name: Upload verify logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-logs-static
+          path: .verify-logs/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+
+  verify-unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SKIP_BUILD: "1"
+      SKIP_LINT: "1"
+      SKIP_TYPECHECK: "1"
+      SKIP_INTEGRATION: "1"
+      SKIP_COVERAGE: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore Nx cache
+        uses: actions/cache@v6
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-unit-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            nx-${{ runner.os }}-unit-${{ hashFiles('pnpm-lock.yaml') }}-
+            nx-${{ runner.os }}-unit-
+
+      - name: Unit tests + coverage
+        run: pnpm verify:coverage
+
+      # Tar, not a bare upload-artifact path list: upload-artifact roots the
+      # archive at the matched files' common ancestor, which would flatten
+      # packages/api/coverage/unit.info to unit.info when only one project
+      # matches. The gate job untars at the repo root.
+      - name: Pack coverage
+        if: always()
+        run: find apps packages -path '*/node_modules' -prune -o -path '*/coverage/*.info' -print | tar -cf coverage-unit.tar -T -
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-unit
+          path: coverage-unit.tar
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload verify logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-logs-unit
+          path: .verify-logs/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+
+  verify-integration:
+    name: Integration (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One job per project, each with its own Postgres. The suites share
+    # fixture tables and pg-boss queues, which is why the old single job
+    # ran them --parallel=1 against one database.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, project: "@showbook/api" }
+          - { name: jobs, project: "@showbook/jobs" }
+          - { name: mcp, project: "@showbook/mcp" }
+          - { name: web, project: web }
+    env:
+      DEV_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook
+      E2E_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
+      SKIP_BUILD: "1"
+      SKIP_LINT: "1"
+      SKIP_TYPECHECK: "1"
+      SKIP_UNIT: "1"
+      SKIP_COVERAGE: "1"
+      INTEGRATION_PROJECTS: ${{ matrix.project }}
+      # TICKETMASTER_API_KEY is deliberately not passed: without it,
+      # ticketmaster.ts returns empty results and the integration tests
+      # stay hermetic. With the live key, a Ticketmaster 429 on
+      # 2026-12-11 pushed shows.integration past its 60s limit and left
+      # queue rows that broke setlist-retry, failing every PR.
+      # AES key for encrypting persisted Spotify tokens. Unit tests
+      # set their own per-test key (hermetic); this stub keeps the
+      # integration suite + any future test that touches
+      # packages/api/src/crypto.ts at module-load time happy.
+      TOKEN_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore Nx cache
+        uses: actions/cache@v6
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-integration-${{ matrix.name }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            nx-${{ runner.os }}-integration-${{ matrix.name }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            nx-${{ runner.os }}-integration-${{ matrix.name }}-
 
       - name: Start Postgres (with docker pull retry)
         uses: ./.github/actions/start-postgres
 
-      - name: Create showbook_e2e database
-        run: |
-          PGPASSWORD=showbook_dev psql -h localhost -p 5433 -U showbook -d showbook \
-            -tAc "SELECT 1 FROM pg_database WHERE datname = 'showbook_e2e'" \
-            | grep -q 1 || \
-          PGPASSWORD=showbook_dev createdb -h localhost -p 5433 -U showbook showbook_e2e
-
-      - name: Run verify:coverage
-        env:
-          # TICKETMASTER_API_KEY is deliberately not passed: without it,
-          # ticketmaster.ts returns empty results and the integration tests
-          # stay hermetic. With the live key, a Ticketmaster 429 on
-          # 2026-12-11 pushed shows.integration past its 60s limit and left
-          # queue rows that broke setlist-retry, failing every PR.
-          # AES key for encrypting persisted Spotify tokens. Unit tests
-          # set their own per-test key (hermetic); this stub keeps the
-          # integration suite + any future test that touches
-          # packages/api/src/crypto.ts at module-load time happy.
-          TOKEN_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+      - name: Integration tests + coverage (${{ matrix.name }})
         run: pnpm verify:coverage
+
+      - name: Pack coverage
+        if: always()
+        run: find apps packages -path '*/node_modules' -prune -o -path '*/coverage/*.info' -print | tar -cf coverage-integration.tar -T -
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-integration-${{ matrix.name }}
+          path: coverage-integration.tar
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload verify logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-logs-integration-${{ matrix.name }}
+          path: .verify-logs/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+
+  verify-coverage:
+    name: Verify + Coverage
+    needs: [verify-static, verify-unit, verify-integration]
+    # Run even when a slice failed, so the sticky PR comment still gets
+    # posted; skip on cancellation.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download verify logs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: verify-logs-*
+          path: ${{ runner.temp }}/verify-logs
+
+      - name: Download coverage
+        if: needs.verify-unit.result == 'success' && needs.verify-integration.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+          merge-multiple: false
+
+      # Fold every job's .verify-logs into one directory, the layout
+      # post-verify-failure-comment.mjs reads. A slug that ran in several
+      # jobs (integration-tests, db-prepare) gets its logs concatenated and
+      # its status set to the worst of fail > pass > skip.
+      - name: Merge verify logs
+        run: |
+          set -euo pipefail
+          mkdir -p .verify-logs
+          rank() { case "$1" in fail) echo 2 ;; pass) echo 1 ;; *) echo 0 ;; esac; }
+          for dir in "$RUNNER_TEMP"/verify-logs/*/; do
+            [ -d "$dir" ] || continue
+            for status_file in "$dir"*.status; do
+              [ -f "$status_file" ] || continue
+              slug=$(basename "$status_file" .status)
+              new=$(cat "$status_file")
+              old=$(cat ".verify-logs/$slug.status" 2>/dev/null || echo none)
+              if [ "$(rank "$new")" -gt "$(rank "$old")" ]; then
+                echo "$new" > ".verify-logs/$slug.status"
+              fi
+              if [ -f "$dir$slug.log" ]; then
+                cat "$dir$slug.log" >> ".verify-logs/$slug.log"
+              fi
+            done
+          done
+          ls -la .verify-logs
+
+      - name: Coverage threshold (80%)
+        if: needs.verify-unit.result == 'success' && needs.verify-integration.result == 'success'
+        run: |
+          set -uo pipefail
+          # Require every slice's coverage: one unit tarball plus one per
+          # integration matrix entry. A missing one (expired artifact on a
+          # late re-run, failed upload) would otherwise just drop that
+          # project's lines out of the totals instead of failing the gate.
+          missing=""
+          for artifact in coverage-unit $(node scripts/ci-integration-matrix.mjs names | sed 's/^/coverage-integration-/'); do
+            tarball="$RUNNER_TEMP/coverage/$artifact/$( [ "$artifact" = coverage-unit ] && echo coverage-unit.tar || echo coverage-integration.tar )"
+            if [ ! -f "$tarball" ] || [ "$(tar -tf "$tarball" | wc -l)" -eq 0 ]; then
+              missing="$missing $artifact"
+              continue
+            fi
+            tar -xf "$tarball"
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing or empty coverage artifacts:$missing" | tee .verify-logs/coverage-threshold.log
+            echo fail > .verify-logs/coverage-threshold.status
+            exit 1
+          fi
+          node scripts/coverage-report.mjs \
+            --threshold=80 \
+            --write=coverage/lcov.info \
+            --json-out=.verify-logs/coverage.json 2>&1 | tee .verify-logs/coverage-threshold.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -eq 0 ]; then echo pass > .verify-logs/coverage-threshold.status; else echo fail > .verify-logs/coverage-threshold.status; fi
+          exit "$rc"
+
+      - name: Fail if any verify slice failed
+        env:
+          STATIC: ${{ needs.verify-static.result }}
+          UNIT: ${{ needs.verify-unit.result }}
+          INTEGRATION: ${{ needs.verify-integration.result }}
+        run: |
+          failed=""
+          [ "$STATIC" = "success" ] || failed="$failed lint-typecheck-job:$STATIC"
+          [ "$UNIT" = "success" ] || failed="$failed unit-job:$UNIT"
+          [ "$INTEGRATION" = "success" ] || failed="$failed integration-job:$INTEGRATION"
+          [ -z "$failed" ] && exit 0
+          # A slice that died outside verify-coverage.sh (install, Postgres
+          # pull, matrix check, timeout) leaves no failed step status, which
+          # would leave the sticky comment empty. Record the job instead.
+          if ! grep -qx fail .verify-logs/*.status 2>/dev/null; then
+            for entry in $failed; do
+              slug="${entry%%:*}"
+              echo "The ${slug%-job} job finished with '${entry#*:}' before any verify step recorded a failure (setup, Postgres, the matrix check or a timeout). See the job logs." > ".verify-logs/$slug.log"
+              echo fail > ".verify-logs/$slug.status"
+            done
+          fi
+          echo "::error::Verify jobs did not all succeed:$failed"
+          exit 1
 
       - name: Post verify failure summary as sticky PR comment
         if: failure() && github.event_name == 'pull_request'
@@ -143,6 +415,7 @@ jobs:
           name: verify-logs
           path: .verify-logs/
           if-no-files-found: ignore
+          include-hidden-files: true
           retention-days: 7
 
       - name: Upload coverage report

@@ -151,7 +151,9 @@ The deploy is bracketed by guardrails so a bad image or migration can't
 silently take the site down (the Cloudflare Tunnel just points at a dead
 `:3002`):
 
-1. **Capture rollback image** — before `prod:up` pulls the new `:latest`,
+1. **Capture rollback image** — before `prod:up` pulls the new image
+   (pinned to `:<deploy sha>`, which CI pushes alongside `:latest`, so the
+   image always matches the checked-out tree's scripts),
    the currently-running web image id is re-tagged locally as
    `ghcr.io/ethanasm/showbook-web:rollback`.
 2. **Pre-migration backup** (`pnpm prod:db:backup`) — a `pg_dump --format=custom`
@@ -181,6 +183,13 @@ docker compose --env-file .env.prod -f infra/docker-compose.prod.yml \
 docker compose --env-file .env.prod -f infra/docker-compose.prod.yml exec -T db \
   pg_restore --clean --if-exists --no-owner --no-acl -U showbook_prod -d showbook_prod /tmp/restore.dump
 ```
+
+**Images from before 2026-12-12 (PR #852) can't run `pnpm prod:db:migrate`.**
+That script now runs `node migrate/migrate.mjs`, which only exists in the
+slim standalone image. If you roll the web container back to an older
+image with `WEB_IMAGE_TAG=<old sha>` and need to migrate, use the old
+command against it instead:
+`docker compose --env-file .env.prod -f infra/docker-compose.prod.yml exec web pnpm --filter @showbook/db drizzle-kit migrate`.
 
 ### Boot-time environment validation
 

@@ -150,7 +150,8 @@ pnpm lint               # Lint the web app
 pnpm prod:up            # docker compose -f infra/docker-compose.prod.yml up -d --build
 pnpm prod:down          # Stop prod services
 pnpm prod:logs          # Tail prod web container logs
-pnpm prod:db:migrate    # Run drizzle migrations against the prod DB
+pnpm prod:db:migrate    # Run drizzle migrations against the prod DB (bundled migrator inside the web container)
+pnpm prod:tools <cmd>   # Run a one-off workspace script against prod in a locally built full-source container
 pnpm prod:query         # Run a read-only query against prod via /api/admin/sql (see operations.md)
 
 # Verify / test
@@ -172,7 +173,7 @@ pnpm dev:db:studio      # Open Drizzle Studio
 
 ## CI workflows
 
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs `pnpm verify:coverage` on every push and PR to `main`; merges are blocked below the 80% line/branch/function threshold (web scope + `apps/mobile/lib/**` scoped independently).
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs `pnpm verify:coverage` on every push and PR to `main`, split into parallel jobs (lint + typecheck, unit, one integration job per project) that a final `Verify + Coverage` job merges; merges are blocked below the 80% line/branch/function threshold (web scope + `apps/mobile/lib/**` scoped independently).
 - [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — redeploys the prod box on a green `main` via a self-hosted runner. Setup in [`operations.md`](docs/specs/operations.md).
 - [`.github/workflows/mobile-e2e.yml`](.github/workflows/mobile-e2e.yml) — Android Maestro smoke layer on `apps/mobile/**` changes (label-gated on PRs, scheduled on `main`).
 
@@ -212,8 +213,12 @@ leave their photos and videos in R2. To find and queue those for the nightly
 sweep, run once on the prod host (dry run first, then `--apply`):
 
 ```bash
-docker compose --env-file .env.prod -f infra/docker-compose.prod.yml exec web pnpm --filter @showbook/jobs reconcile-orphan-media
+pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media
 ```
+
+The prod web image is Next's standalone output (no pnpm or package scripts),
+so `prod:tools` runs one-off scripts like this in a full-workspace container
+built locally from the Dockerfile's `dev` stage, against the prod DB.
 
 It skips objects modified in the last 24 hours and anything not shaped like a
 media key, and is safe to re-run.

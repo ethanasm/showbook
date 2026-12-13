@@ -129,6 +129,12 @@ jobs:
 
       - name: Pull + start prod containers
         working-directory: ${{ env.PROD_DIR }}
+        # Pin the image to the commit the tree was just reset to (CI pushes
+        # :<sha> alongside :latest). With :latest, overlapping pushes could
+        # pair this tree's package.json scripts (e.g. prod:db:migrate's
+        # `node migrate/migrate.mjs`) with a different commit's image.
+        env:
+          WEB_IMAGE_TAG: ${{ env.DEPLOY_SHA }}
         run: pnpm prod:up
 
       - name: Pre-migration DB backup
@@ -192,10 +198,9 @@ jobs:
           exit 1
 
       # The mobile-e2e backend (infra/docker-compose.e2e.yml) runs the
-      # same :latest image as prod. Refresh it here — while this job's
-      # GHCR login is still valid and right after prod:up updated the
-      # local :latest tag — so the e2e backend's API never drifts from
-      # prod's. The skip is silent ONLY on a host that has never set the
+      # same image as prod. Refresh it here — while this job's GHCR login
+      # is still valid and right after prod:up pulled the :<sha> image — so
+      # the e2e backend's API never drifts from prod's. The skip is silent ONLY on a host that has never set the
       # stack up (no .env.e2e AND no e2e containers); if the stack exists
       # but .env.e2e is gone, this fails the job — prod has already
       # rolled by this point, so failing only surfaces the config rot.
@@ -205,6 +210,8 @@ jobs:
       # backend should fail the mobile-e2e workflow, not prod deploys.
       - name: Refresh e2e backend (if configured)
         working-directory: ${{ env.PROD_DIR }}
+        env:
+          WEB_IMAGE_TAG: ${{ env.DEPLOY_SHA }}
         run: |
           set -uo pipefail
           if [ ! -f .env.e2e ]; then

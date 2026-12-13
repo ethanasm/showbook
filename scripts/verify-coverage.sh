@@ -14,6 +14,11 @@
 #   SKIP_INTEGRATION=1 pnpm verify:coverage   # unit only
 #   SKIP_BUILD=1 pnpm verify:coverage         # iterate faster
 #   THRESHOLD=70 pnpm verify:coverage         # tune locally
+#
+# CI splits this script across parallel jobs with the other SKIP_* flags
+# (SKIP_TYPECHECK, SKIP_UNIT, SKIP_COVERAGE) and INTEGRATION_PROJECTS
+# (an nx --projects value, e.g. "@showbook/api") so each job runs one slice;
+# a final job merges the per-job coverage and runs the threshold gate.
 
 set -o pipefail
 
@@ -26,6 +31,10 @@ THRESHOLD="${THRESHOLD:-80}"
 SKIP_INTEGRATION="${SKIP_INTEGRATION:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 SKIP_LINT="${SKIP_LINT:-0}"
+SKIP_TYPECHECK="${SKIP_TYPECHECK:-0}"
+SKIP_UNIT="${SKIP_UNIT:-0}"
+SKIP_COVERAGE="${SKIP_COVERAGE:-0}"
+INTEGRATION_PROJECTS="${INTEGRATION_PROJECTS:-}"
 
 GREEN=$'\033[0;32m'
 RED=$'\033[0;31m'
@@ -103,10 +112,18 @@ fi
 # dropping StyleSheet.absoluteFillObject, a package type regression) sails
 # through build / lint / unit. Fan `tsc --noEmit` out across every project
 # via `nx run-many -t typecheck`. Lint (above) is likewise comprehensive.
-run_step "Typecheck" typecheck pnpm typecheck
+if [ "$SKIP_TYPECHECK" = "1" ]; then
+  skip_step "Typecheck" typecheck "SKIP_TYPECHECK=1"
+else
+  run_step "Typecheck" typecheck pnpm typecheck
+fi
 
 # ── Unit tests with coverage (Nx caches per-project) ────────────────────
-run_step "Unit tests + coverage" unit-tests pnpm exec nx run-many -t test:coverage
+if [ "$SKIP_UNIT" = "1" ]; then
+  skip_step "Unit tests + coverage" unit-tests "SKIP_UNIT=1"
+else
+  run_step "Unit tests + coverage" unit-tests pnpm exec nx run-many -t test:coverage
+fi
 
 # ── Integration tests with coverage ─────────────────────────────────────
 postgres_available() {
@@ -143,31 +160,39 @@ else
   else
     run_step "DB prepare (e2e)" db-prepare prepare_e2e_db
     export DATABASE_URL="${E2E_DATABASE_URL:-postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e}"
-    run_step "Integration tests + coverage" integration-tests pnpm exec nx run-many -t test:integration:coverage --parallel=1
+    INTEGRATION_ARGS=(-t test:integration:coverage --parallel=1)
+    if [ -n "$INTEGRATION_PROJECTS" ]; then
+      INTEGRATION_ARGS+=("--projects=$INTEGRATION_PROJECTS")
+    fi
+    run_step "Integration tests + coverage" integration-tests pnpm exec nx run-many "${INTEGRATION_ARGS[@]}"
   fi
 fi
 
 # ── Coverage report + threshold gate ────────────────────────────────────
-echo ""
-echo "${PURPLE}${BOLD}━━━ Coverage report (threshold ${THRESHOLD}%) ━━━${NC}"
-COVERAGE_LOG="$LOG_DIR/coverage-threshold.log"
-COVERAGE_STATUS="$LOG_DIR/coverage-threshold.status"
-node "$REPO_ROOT/scripts/coverage-report.mjs" \
-  --threshold="$THRESHOLD" \
-  --write=coverage/lcov.info \
-  --json-out="$LOG_DIR/coverage.json" 2>&1 | tee "$COVERAGE_LOG"
-COVERAGE_RC=${PIPESTATUS[0]}
-if [ "$COVERAGE_RC" -eq 0 ]; then
-  STEP_NAMES+=("Coverage threshold")
-  STEP_RESULTS+=("pass")
-  echo "pass" > "$COVERAGE_STATUS"
-  echo "${GREEN}${CHECK} Coverage at or above ${THRESHOLD}%${NC}"
+if [ "$SKIP_COVERAGE" = "1" ]; then
+  skip_step "Coverage threshold" coverage-threshold "SKIP_COVERAGE=1"
 else
-  STEP_NAMES+=("Coverage threshold")
-  STEP_RESULTS+=("fail")
-  echo "fail" > "$COVERAGE_STATUS"
-  echo "${RED}${CROSS} Coverage below ${THRESHOLD}%${NC}"
-  FAILED=1
+  echo ""
+  echo "${PURPLE}${BOLD}━━━ Coverage report (threshold ${THRESHOLD}%) ━━━${NC}"
+  COVERAGE_LOG="$LOG_DIR/coverage-threshold.log"
+  COVERAGE_STATUS="$LOG_DIR/coverage-threshold.status"
+  node "$REPO_ROOT/scripts/coverage-report.mjs" \
+    --threshold="$THRESHOLD" \
+    --write=coverage/lcov.info \
+    --json-out="$LOG_DIR/coverage.json" 2>&1 | tee "$COVERAGE_LOG"
+  COVERAGE_RC=${PIPESTATUS[0]}
+  if [ "$COVERAGE_RC" -eq 0 ]; then
+    STEP_NAMES+=("Coverage threshold")
+    STEP_RESULTS+=("pass")
+    echo "pass" > "$COVERAGE_STATUS"
+    echo "${GREEN}${CHECK} Coverage at or above ${THRESHOLD}%${NC}"
+  else
+    STEP_NAMES+=("Coverage threshold")
+    STEP_RESULTS+=("fail")
+    echo "fail" > "$COVERAGE_STATUS"
+    echo "${RED}${CROSS} Coverage below ${THRESHOLD}%${NC}"
+    FAILED=1
+  fi
 fi
 
 # ── Summary ─────────────────────────────────────────────────────────────
