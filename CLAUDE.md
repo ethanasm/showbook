@@ -61,6 +61,12 @@ delegates to `pr-screenshots` whenever the diff touches
 branch to see a UI change, and visual diffs in the PR body should be
 **before/after** rather than just "after".
 
+**PR descriptions follow `.github/pull_request_template.md`**, which is shared
+with tiny-transit, showbook and vacation-price-tracker (change it in all three
+together). Fill in every section, including Decisions: what the user decided
+and what the agent decided. `gh pr create --body` skips the template, so write
+those sections yourself.
+
 ## Keep README.md current
 
 `README.md` is the operator-facing front door — env vars, the cron
