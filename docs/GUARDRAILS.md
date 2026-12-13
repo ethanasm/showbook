@@ -194,15 +194,19 @@ counters reset at midnight UTC.
 
 Recommended values for the defaults (25 users, default sub-caps):
 
-| Method (as listed in the console) | Requests per day | How the number is built | Worst case at list price |
-|-----------------------------------|------------------|-------------------------|--------------------------|
-| Autocomplete | 3,000 | 25 users x 100, plus 40 from the nightly job, plus headroom for exempt accounts | $8.49 |
-| Place Details (Get Place) | 2,500 | 25 users x 20 paid, 100 paid from the nightly job, and the nightly photo-name refresh, which is one free IDs-only call per venue that has a place ID | $12.50 if every call were billed Essentials |
-| Place Photo (Get Photo Media) | 600 | 25 users x 20, plus headroom for exempt accounts | $4.20 |
+| Quota (as named in the console) | Requests per day | How the number is built | Worst case at list price |
+|---------------------------------|------------------|-------------------------|--------------------------|
+| `AutocompletePlacesRequest per day` | 3,000 | 25 users x 100, plus 40 from the nightly job, plus headroom for exempt accounts | $8.49 |
+| `GetPlaceRequest per day` | 2,500 | 25 users x 20 paid, 100 paid from the nightly job, and the nightly photo-name refresh, which is one free IDs-only call per venue that has a place ID | $12.50 if every call were billed Essentials |
+| `GetPhotoMediaRequest per day` | 600 | 25 users x 20, plus headroom for exempt accounts | $4.20 |
 
-That bounds Places at about $25 a day even if every in-app limit failed. The
-details number has to grow with the venue table: when the nightly refresh
-logs fewer venues than the table holds, raise it. To stay inside Google's
+That bounds Places at about $25 a day even if every in-app limit failed. With
+fewer accounts than `SHOWBOOK_MAX_USERS` in use, start lower and raise the
+values as accounts are added: a quota below users x sub-cap only means Google
+refuses before the app's own counters do. The details number also has to
+grow with the venue table (one free call per venue with a place ID every
+night): if `venue.photo.failed` starts firing in bulk at the end of the
+nightly run, the quota ran out part-way through it. To stay inside Google's
 monthly free allowance instead (10,000 autocomplete requests, 10,000
 Essentials details calls, 1,000 photos), divide each by 31 as Google's
 documentation suggests: about 320 autocomplete and 32 photos a day, and for
