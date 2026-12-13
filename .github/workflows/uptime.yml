@@ -1,0 +1,47 @@
+name: Uptime
+
+# Outside-in check that prod is reachable. Prod is one self-hosted box behind a
+# Cloudflare Tunnel, and everything else that watches it (container
+# healthchecks, the morning health email) runs on that same box, so none of it
+# can report that the box itself is down. This runs on a GitHub-hosted runner
+# instead. A failed run emails the repo owner through GitHub's own workflow
+# notifications, so there is no alerting service or address to configure here.
+
+on:
+  schedule:
+    # Every 15 minutes. GitHub may start scheduled runs late under load.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  ready:
+    name: Prod readiness
+    # GitHub-hosted on purpose: the self-hosted runner lives on the box being
+    # checked.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # /api/health/ready checks the database as well as the web process.
+      # Override with the UPTIME_URL repository variable if the host changes.
+      UPTIME_URL: ${{ vars.UPTIME_URL || 'https://showbook.ethanasm.me/api/health/ready' }}
+    steps:
+      - name: Check readiness endpoint
+        run: |
+          # 6 tries, 20s apart: about two minutes of grace, which covers a
+          # deploy restarting the web container.
+          for attempt in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$UPTIME_URL" || true)
+            echo "attempt $attempt: HTTP $code"
+            if [ "$code" = "200" ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::$UPTIME_URL did not return 200 after 6 attempts"
+          exit 1
