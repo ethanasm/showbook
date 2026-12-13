@@ -29,7 +29,7 @@ import {
   Plus,
   ListMusic,
   Sparkles,
-} from 'lucide-react-native';
+} from '@/lib/icons';
 import DraggableFlatList, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist';

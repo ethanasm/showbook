@@ -12,7 +12,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Drama, Music, Smile, Tent, X as XIcon, type LucideIcon } from 'lucide-react-native';
+import { Drama, Music, Smile, Tent, X as XIcon, type LucideIcon } from '@/lib/icons';
 
 import { FormField, FormRow } from './FormField';
 import { VenueTypeahead, type VenueSuggestion } from './VenueTypeahead';

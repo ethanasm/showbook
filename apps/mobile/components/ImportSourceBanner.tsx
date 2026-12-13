@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Ticket } from 'lucide-react-native';
+import { Ticket } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';

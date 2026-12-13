@@ -2,7 +2,9 @@ import type { ExpoConfig } from 'expo/config';
 import {
   withAndroidManifest,
   withAppDelegate,
+  withGradleProperties,
   withInfoPlist,
+  withProjectBuildGradle,
   type ConfigPlugin,
 } from 'expo/config-plugins';
 
@@ -233,6 +235,55 @@ const withGwpAsanDisabled: ConfigPlugin = (cfg) =>
     return manifestCfg;
   });
 
+// ── Store-build trims (Android) ──────────────────────────────────────────
+// EAS store builds spent ~20 of their ~22 min in Gradle, mostly compiling
+// the native modules' C++ for four ABIs and running Android lint's
+// release-only "vital" checks. Two trims, applied only when the EAS profile
+// sets SHOWBOOK_ANDROID_STORE_BUILD=1 (preview-store and production in
+// eas.json):
+//
+// - ARM ABIs only. Play serves each phone a single ABI and phones are ARM;
+//   x86 / x86_64 are for emulators and x86 ChromeOS devices (many of which
+//   can still run ARM apps through translation; check Play Console's
+//   "devices no longer supported" count after an upload). The
+//   emulator-facing profiles (preview, e2e) and mobile-e2e's local x86_64
+//   build don't set the flag.
+// - Skip lintVital*. Store builds were the only place Android lint ran
+//   (mobile-e2e already passes `-x lintVital*`), so this is a deliberate
+//   trade: CI's ESLint + tsc gate the code, and after native dependency
+//   bumps run `./gradlew :app:lintRelease` locally from a prebuilt
+//   android/ dir.
+const IS_STORE_BUILD = process.env.SHOWBOOK_ANDROID_STORE_BUILD === '1';
+const STORE_ABIS = 'armeabi-v7a,arm64-v8a';
+const LINT_VITAL_MARKER = '// showbook: skip lintVital on store builds';
+
+const withStoreAbis: ConfigPlugin = (cfg) =>
+  withGradleProperties(cfg, (gradleCfg) => {
+    const props = gradleCfg.modResults;
+    const existing = props.find(
+      (item) => item.type === 'property' && item.key === 'reactNativeArchitectures',
+    );
+    if (existing && existing.type === 'property') {
+      existing.value = STORE_ABIS;
+    } else {
+      props.push({ type: 'property', key: 'reactNativeArchitectures', value: STORE_ABIS });
+    }
+    return gradleCfg;
+  });
+
+const withoutLintVital: ConfigPlugin = (cfg) =>
+  withProjectBuildGradle(cfg, (gradleCfg) => {
+    if (!gradleCfg.modResults.contents.includes(LINT_VITAL_MARKER)) {
+      gradleCfg.modResults.contents += `
+${LINT_VITAL_MARKER}
+subprojects {
+  tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
+`;
+    }
+    return gradleCfg;
+  });
+
 const config: ExpoConfig = {
   name: 'Showbook',
   slug: 'showbook',
@@ -456,8 +507,12 @@ const config: ExpoConfig = {
 // mods are applied to the export directly rather than via the `plugins`
 // array (whose ExpoConfig type models app.json and only admits string /
 // tuple entries). The GWP-ASan and scene life cycle mods apply to every
-// build; the cleartext mod only to e2e builds, so it never exists in a
-// store build's plugin graph.
-const withNativeMods = withIosSceneLifecycle(withGwpAsanDisabled(config));
+// build; the store-build trims only when SHOWBOOK_ANDROID_STORE_BUILD=1;
+// the cleartext mod only to e2e builds, so it never exists in a store
+// build's plugin graph.
+const withPlatformMods = withIosSceneLifecycle(withGwpAsanDisabled(config));
+const withNativeMods = IS_STORE_BUILD
+  ? withoutLintVital(withStoreAbis(withPlatformMods))
+  : withPlatformMods;
 
 export default IS_E2E_BUILD ? withE2EAndroidCleartext(withNativeMods) : withNativeMods;

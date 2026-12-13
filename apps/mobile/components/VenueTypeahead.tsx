@@ -21,7 +21,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { MapPin, Search } from 'lucide-react-native';
+import { MapPin, Search } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useDebouncedValue } from '@showbook/shared/hooks';

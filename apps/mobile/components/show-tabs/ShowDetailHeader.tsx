@@ -19,7 +19,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Check, ChevronLeft, MoreHorizontal, Pencil, Ticket as TicketIcon } from 'lucide-react-native';
+import { Check, ChevronLeft, MoreHorizontal, Pencil, Ticket as TicketIcon } from '@/lib/icons';
 import { getHeadliner, isVenuePlaceholder } from '@showbook/shared';
 
 import { useTheme } from '@/lib/theme';

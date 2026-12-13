@@ -17,7 +17,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Check, GripVertical, Pencil, Search, X } from 'lucide-react-native';
+import { Check, GripVertical, Pencil, Search, X } from '@/lib/icons';
 import DraggableFlatListImport, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist';

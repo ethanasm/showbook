@@ -18,7 +18,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, Library, MapPin, Plug, Ticket } from 'lucide-react-native';
+import { Check, Library, MapPin, Plug, Ticket } from '@/lib/icons';
 import { EmptyState } from '../../components/EmptyState';
 import {
   SettingsRow,

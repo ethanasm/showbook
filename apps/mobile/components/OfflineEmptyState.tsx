@@ -10,7 +10,7 @@
 
 import React from 'react';
 import { Text, View, StyleSheet } from 'react-native';
-import { WifiOff } from 'lucide-react-native';
+import { WifiOff } from '@/lib/icons';
 
 import { EmptyState } from './EmptyState';
 import { useTheme } from '@/lib/theme';

@@ -21,7 +21,7 @@
 
 import React from 'react';
 import { Modal, Pressable, View, Text, StyleSheet } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check } from '@/lib/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';

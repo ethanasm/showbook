@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Music, Drama, Smile, Tent, Film, HelpCircle } from 'lucide-react-native';
+import { Music, Drama, Smile, Tent, Film, HelpCircle } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import type { Kind } from '@/lib/theme';

@@ -34,7 +34,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { ChevronLeft, Tag, AlertCircle } from 'lucide-react-native';
+import { ChevronLeft, Tag, AlertCircle } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';

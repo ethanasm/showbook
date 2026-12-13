@@ -23,7 +23,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { Search } from 'lucide-react-native';
+import { Search } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
 import { useDebouncedValue } from '@showbook/shared/hooks';

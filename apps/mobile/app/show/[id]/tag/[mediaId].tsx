@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, AlertCircle } from 'lucide-react-native';
+import { Check, AlertCircle } from '@/lib/icons';
 
 import { EditorHeader } from '../../../../components/show-tabs/EditorHeader';
 import { ContentColumn } from '../../../../components/design-system/ContentColumn';

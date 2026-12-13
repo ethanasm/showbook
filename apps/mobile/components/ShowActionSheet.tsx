@@ -40,7 +40,7 @@ import {
   Trash2,
   X,
   XOctagon,
-} from 'lucide-react-native';
+} from '@/lib/icons';
 import { DateTile } from './design-system/DateTile';
 
 import { Sheet } from './Sheet';

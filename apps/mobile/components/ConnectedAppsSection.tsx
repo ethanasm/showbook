@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { Alert } from 'react-native';
-import { Link } from 'lucide-react-native';
+import { Link } from '@/lib/icons';
 import { SettingsRow, SettingsSection, SettingsTextButton } from './settings/SettingsList';
 import { trpc } from '@/lib/trpc';
 import { useNetwork } from '@/lib/network';

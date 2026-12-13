@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Check, ChevronRight, Plus, X } from 'lucide-react-native';
+import { Check, ChevronRight, Plus, X } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';

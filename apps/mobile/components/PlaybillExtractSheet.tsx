@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Drama } from 'lucide-react-native';
+import { Drama } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { useTheme } from '@/lib/theme';

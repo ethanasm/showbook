@@ -33,7 +33,7 @@ import {
   Plus,
   Check,
   ChevronRight,
-} from 'lucide-react-native';
+} from '@/lib/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '../components/EmptyState';

@@ -11,7 +11,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Image as ImageIcon } from 'lucide-react-native';
+import { Image as ImageIcon } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { useTheme } from '@/lib/theme';

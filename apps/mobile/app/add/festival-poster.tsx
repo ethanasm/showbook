@@ -27,7 +27,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
-import { ChevronLeft, Image as ImageIcon, RefreshCcw } from 'lucide-react-native';
+import { ChevronLeft, Image as ImageIcon, RefreshCcw } from '@/lib/icons';
 
 import { TopBar } from '../../components/TopBar';
 import { useTheme } from '@/lib/theme';

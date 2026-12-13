@@ -65,7 +65,7 @@ import {
 import { Tabs } from 'expo-router';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, List, Plus, MapPin, Compass } from 'lucide-react-native';
+import { Home, List, Plus, MapPin, Compass } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { tabBarSideInset, useLayout } from '@/lib/responsive';

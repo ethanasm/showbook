@@ -29,11 +29,18 @@ const REPLACEMENTS = new Map([
   ['react-native-reanimated', REANIMATED_STUB],
 ]);
 
+// Components import icons from lib/icons.ts (per-icon deep imports, see
+// that file). Stub the module itself, however it's addressed, so every
+// named icon still renders as an <rn-icon name="..."> host element.
+const ICONS_MODULE = path.resolve(STUB_DIR, '../../lib/icons.ts');
+
 const origResolve = Module._resolveFilename;
 Module._resolveFilename = function patched(request, parent, ...rest) {
   const target = REPLACEMENTS.get(request);
   if (target) return target;
-  return origResolve.call(this, request, parent, ...rest);
+  if (request === '@/lib/icons') return ICON_STUB;
+  const resolved = origResolve.call(this, request, parent, ...rest);
+  return resolved === ICONS_MODULE ? ICON_STUB : resolved;
 };
 
 // Sanity: make sure React is reachable under the stubs so component

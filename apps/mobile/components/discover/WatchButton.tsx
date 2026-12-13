@@ -10,7 +10,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { BookmarkCheck, BookmarkPlus } from 'lucide-react-native';
+import { BookmarkCheck, BookmarkPlus } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';

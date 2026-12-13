@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
-import { MapPin } from 'lucide-react-native';
+import { MapPin } from '@/lib/icons';
 import { FirstRunStep, MapIllustration, StepCard } from './_components';
 import { firstRunStepLabel } from '@/lib/system-states';
 import { useTheme } from '@/lib/theme';

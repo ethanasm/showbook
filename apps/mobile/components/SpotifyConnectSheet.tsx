@@ -11,7 +11,7 @@
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Music } from 'lucide-react-native';
+import { Music } from '@/lib/icons';
 
 import { ExternalSourceDisclaimer } from './ExternalSourceDisclaimer';
 import { Sheet } from './Sheet';

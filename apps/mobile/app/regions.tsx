@@ -19,7 +19,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { MapPin, Pause, Play, Plus, Trash2 } from 'lucide-react-native';
+import { MapPin, Pause, Play, Plus, Trash2 } from '@/lib/icons';
 import { AddRegionSheetBody } from '../components/discover/AddRegionSheetBody';
 import { Sheet } from '../components/Sheet';
 import { Button, MoreButton } from '../components/design-system';

@@ -15,7 +15,7 @@
 
 import React, { useState } from 'react';
 import { Dimensions, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { Image as ImageIcon, Plus } from 'lucide-react-native';
+import { Image as ImageIcon, Plus } from '@/lib/icons';
 import { useRouter } from 'expo-router';
 
 import { MediaTile } from './MediaTile';

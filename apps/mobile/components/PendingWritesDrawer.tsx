@@ -15,7 +15,7 @@
 
 import React from 'react';
 import { Alert, View, Text, StyleSheet } from 'react-native';
-import { Inbox, RefreshCw } from 'lucide-react-native';
+import { Inbox, RefreshCw } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { EmptyState } from './EmptyState';

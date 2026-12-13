@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Database, Shield, Sparkles } from 'lucide-react-native';
+import { Database, Shield, Sparkles } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 

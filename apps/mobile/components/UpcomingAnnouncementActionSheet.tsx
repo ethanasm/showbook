@@ -18,7 +18,7 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BookmarkCheck, BookmarkPlus, Ticket, X } from 'lucide-react-native';
+import { BookmarkCheck, BookmarkPlus, Ticket, X } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { TicketmasterMark } from './BrandIcons';

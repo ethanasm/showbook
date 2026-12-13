@@ -11,7 +11,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from '@/lib/icons';
 
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';

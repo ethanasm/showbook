@@ -12,7 +12,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { Bell, Check } from 'lucide-react-native';
+import { Bell, Check } from '@/lib/icons';
 import { FirstRunStep, StepCard } from './_components';
 import { firstRunStepLabel } from '@/lib/system-states';
 import { useTheme } from '@/lib/theme';

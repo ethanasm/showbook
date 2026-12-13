@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { Pressable } from 'react-native';
-import { Filter } from 'lucide-react-native';
+import { Filter } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { KindFilterMenu, type KindFilterValue } from './KindFilterMenu';
 

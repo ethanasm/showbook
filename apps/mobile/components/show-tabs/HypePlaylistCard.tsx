@@ -15,7 +15,7 @@
 
 import React from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from '@/lib/icons';
 import * as WebBrowser from 'expo-web-browser';
 
 import { useTheme } from '@/lib/theme';
