@@ -213,6 +213,7 @@ pnpm dev:db:studio      # Open Drizzle Studio
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs `pnpm verify:coverage` on every push and PR to `main`, split into parallel jobs (lint + typecheck, unit, one integration job per project) that a final `Verify + Coverage` job merges; merges are blocked below the 80% line/branch/function threshold (web scope + `apps/mobile/lib/**` scoped independently).
 - [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — redeploys the prod box on a green `main` via a self-hosted runner. Setup in [`operations.md`](docs/specs/operations.md).
 - [`.github/workflows/mobile-e2e.yml`](.github/workflows/mobile-e2e.yml) — Android Maestro smoke layer on `apps/mobile/**` changes (label-gated on PRs, scheduled on `main`).
+- [`.github/workflows/uptime.yml`](.github/workflows/uptime.yml) — every 15 minutes, a GitHub-hosted runner requests `/api/health/ready` on the prod hostname and fails if it isn't 200 after two minutes of retries. GitHub emails the failed run to the repo owner, which is the only alert that still works when the prod box itself is down. Override the URL with the `UPTIME_URL` repository variable.
 
 ## Scheduled jobs (cron)
 
