@@ -23,13 +23,13 @@ mock.module('@showbook/observability', {
 
 let searchWikidataPeople: typeof import('../wikidata').searchWikidataPeople;
 let resolveWikidataEntity: typeof import('../wikidata').resolveWikidataEntity;
-let commonsFilePathUrl: typeof import('../wikidata').commonsFilePathUrl;
+let commonsImageUrl: typeof import('../wikidata').commonsImageUrl;
 
 before(async () => {
   const mod = await import('../wikidata');
   searchWikidataPeople = mod.searchWikidataPeople;
   resolveWikidataEntity = mod.resolveWikidataEntity;
-  commonsFilePathUrl = mod.commonsFilePathUrl;
+  commonsImageUrl = mod.commonsImageUrl;
 });
 
 function jsonResponse(body: unknown, ok = true, status = 200) {
@@ -65,11 +65,21 @@ afterEach(() => {
   globalThis.fetch = ORIGINAL_FETCH;
 });
 
-describe('commonsFilePathUrl', () => {
-  it('builds a Special:FilePath URL with underscores + width', () => {
+describe('commonsImageUrl', () => {
+  it('builds a Special:Redirect/file URL with underscores + width', () => {
+    // Special:FilePath now 302s to /w/index.php?title=Special:Redirect/...,
+    // which 301s again; the image proxy follows only one hop, so we store
+    // the Special:Redirect/file form, which 301s straight to the CDN.
     assert.equal(
-      commonsFilePathUrl('Cole Escola 2025.png', 400),
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Cole_Escola_2025.png?width=400',
+      commonsImageUrl('Cole Escola 2025.png', 400),
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/Cole_Escola_2025.png?width=400',
+    );
+  });
+
+  it('percent-encodes characters that are unsafe in a path segment', () => {
+    assert.equal(
+      commonsImageUrl('Bernadette Peters (2012)?.jpg'),
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/Bernadette_Peters_(2012)%3F.jpg?width=600',
     );
   });
 });
@@ -114,7 +124,7 @@ describe('searchWikidataPeople', () => {
       name: 'Cole Escola',
       description: 'American actor',
       imageUrl:
-        'https://commons.wikimedia.org/wiki/Special:FilePath/Cole.png?width=600',
+        'https://commons.wikimedia.org/wiki/Special:Redirect/file/Cole.png?width=600',
       musicbrainzId: 'mb-cole',
     });
   });
@@ -159,7 +169,7 @@ describe('resolveWikidataEntity', () => {
     const data = await resolveWikidataEntity('Q9');
     assert.equal(
       data.imageUrl,
-      'https://commons.wikimedia.org/wiki/Special:FilePath/Pic.jpg?width=600',
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/Pic.jpg?width=600',
     );
     assert.equal(data.musicbrainzId, 'mb-9');
   });

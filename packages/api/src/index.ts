@@ -65,7 +65,7 @@ export type { ResolvePerformerWikidataIdOutcome } from './resolve-performer-wiki
 export {
   searchWikidataPeople,
   resolveWikidataEntity,
-  commonsFilePathUrl,
+  commonsImageUrl,
 } from './wikidata';
 export type { WikidataPerson, WikidataEntityData } from './wikidata';
 export {

@@ -26,10 +26,12 @@
 // input schemas and the proxy fetches.
 //   - Wikimedia Commons (`commons.wikimedia.org`) — written to
 //     performers.imageUrl for theatre cast resolved via Wikidata (P18).
-//     The Special:FilePath URL 302-redirects to the upload.wikimedia.org
-//     CDN, which the one-hop redirect handler below follows. Both hosts
-//     serve only static, publicly-cacheable image bytes — no internal
-//     network reachability — so this does not widen the SSRF surface.
+//     The Special:Redirect/file URL (`commonsImageUrl` in
+//     packages/api/src/wikidata.ts) 301-redirects to the thumb.wikimedia.org
+//     or upload.wikimedia.org CDN, which the one-hop redirect handler below
+//     follows. All three hosts serve only static, publicly-cacheable image
+//     bytes — no internal network reachability — so this does not widen
+//     the SSRF surface.
 export const ALLOWED_PROXY_HOSTS: ReadonlySet<string> = new Set([
   's1.ticketm.net',
   'i.scdn.co',
@@ -56,8 +58,15 @@ export const ALLOWED_REDIRECT_HOSTS: ReadonlySet<string> = new Set([
   // a legitimate artist photo.
   'i.scdn.co',
   'mosaic.scdn.co',
-  // Wikimedia Commons Special:FilePath URLs 302 to this CDN; following the
-  // one hop is how we serve Wikidata-sourced cast headshots.
+  // Wikimedia Commons Special:Redirect/file/<f>?width=N URLs 301 to a
+  // thumbnail on thumb.wikimedia.org, or to the original on
+  // upload.wikimedia.org when the file is narrower than Wikimedia's
+  // thumbnail bucket; a requested width of 600 rounds up to 960 pixels.
+  // Following that one hop is how we serve Wikidata-sourced cast headshots.
+  // commons.wikimedia.org itself is deliberately absent: the legacy
+  // Special:FilePath form now hops within Commons first, and allowing that
+  // would mean following Commons-chosen chains.
+  'thumb.wikimedia.org',
   'upload.wikimedia.org',
 ]);
 
