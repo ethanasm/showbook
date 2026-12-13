@@ -26,6 +26,9 @@ mock.module('@showbook/db', {
         return EXECUTE.results.shift() ?? [];
       },
     },
+    // Imported by health-check/spend.ts for the label lookup; every test
+    // here injects `loadSpend`, so it is never queried.
+    users: {},
   },
 });
 
@@ -56,6 +59,10 @@ const noopPings: ExternalPingFns = {
 
 // By default tests inject a no-op preamble fn so they don't reach Groq.
 const noPreamble = async () => null;
+
+// The spend section has its own tests (health-check-spend.test.ts). Here it
+// is injected so it never draws on the scripted db.execute results.
+const noSpend = async () => null;
 
 interface FakeResend extends ResendLike {
   sendCalls: Array<{ payload: unknown; options: unknown }>;
@@ -121,8 +128,46 @@ beforeEach(() => {
 });
 
 describe('runHealthCheck', () => {
+  it('passes the spend section to the email and returns it', async () => {
+    const spend = {
+      day: '2026-05-02',
+      totalUsd: 1.5,
+      systemUsd: 0.25,
+      capUsd: 2,
+      topUsers: [{ label: 'someone@example.com', spentUsd: 1.25 }],
+      capReached: [],
+    };
+    const asked: Date[] = [];
+    const now = new Date('2026-05-03T11:00:00Z');
+    const result = await runHealthCheck({
+      pings: noopPings,
+      resend: null,
+      generatePreamble: noPreamble,
+      now,
+      loadSpend: async (at) => {
+        asked.push(at);
+        return spend;
+      },
+    });
+    assert.deepEqual(result.spend, spend);
+    assert.deepEqual(asked, [now]);
+  });
+
+  it('drops the spend section when its loader throws, and still completes', async () => {
+    const result = await runHealthCheck({
+      pings: noopPings,
+      resend: null,
+      generatePreamble: noPreamble,
+      loadSpend: async () => {
+        throw new Error('spend read failed');
+      },
+    });
+    assert.equal(result.spend, null);
+    assert.ok(result.checks.length > 0);
+  });
+
   it('runs every check and rolls up status (ok when all clean and Axiom unset)', async () => {
-    const result = await runHealthCheck({ pings: noopPings, resend: null, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: null, generatePreamble: noPreamble });
     // 6 ok (db, queue, freshness, stalled, missed_schedules, external)
     // + 3 unknown (the token-gated checks: failed_jobs, error_volume,
     //   ci_health — Axiom + GitHub tokens are unset in the test env).
@@ -136,13 +181,13 @@ describe('runHealthCheck', () => {
 
   it('skips email when Resend is null', async () => {
     process.env.ADMIN_EMAILS = 'ops@example.com';
-    const result = await runHealthCheck({ pings: noopPings, resend: null, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: null, generatePreamble: noPreamble });
     assert.equal(result.emailSent, false);
   });
 
   it('skips email when ADMIN_EMAILS is unset even with a Resend client', async () => {
     const fake = makeResend();
-    const result = await runHealthCheck({ pings: noopPings, resend: fake, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: fake, generatePreamble: noPreamble });
     assert.equal(result.emailSent, false);
     assert.equal(fake.sendCalls.length, 0);
   });
@@ -150,7 +195,7 @@ describe('runHealthCheck', () => {
   it('sends email to every ADMIN_EMAILS entry when Resend client is set', async () => {
     process.env.ADMIN_EMAILS = 'ops@example.com, oncall@example.com';
     const fake = makeResend();
-    const result = await runHealthCheck({ pings: noopPings, resend: fake, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: fake, generatePreamble: noPreamble });
     assert.equal(result.emailSent, true);
     assert.equal(fake.sendCalls.length, 1);
     const sent = fake.sendCalls[0]!.payload as {
@@ -166,7 +211,7 @@ describe('runHealthCheck', () => {
   it('lower-cases ADMIN_EMAILS entries (matches parseAdminEmails behaviour)', async () => {
     process.env.ADMIN_EMAILS = 'OPS@Example.com';
     const fake = makeResend();
-    await runHealthCheck({ pings: noopPings, resend: fake, generatePreamble: noPreamble });
+    await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: fake, generatePreamble: noPreamble });
     const sent = fake.sendCalls[0]!.payload as { to: string[] };
     assert.deepEqual(sent.to, ['ops@example.com']);
   });
@@ -176,7 +221,7 @@ describe('runHealthCheck', () => {
     const fake = makeResend();
     // 2026-05-05 11:00 UTC is 2026-05-05 07:00 ET — Tuesday morning.
     const now = new Date('2026-05-05T11:00:00Z');
-    await runHealthCheck({
+    await runHealthCheck({ loadSpend: noSpend, 
       pings: noopPings,
       resend: fake,
       generatePreamble: noPreamble,
@@ -200,7 +245,7 @@ describe('runHealthCheck', () => {
       ];
     };
     seedExecute();
-    await runHealthCheck({
+    await runHealthCheck({ loadSpend: noSpend, 
       pings: noopPings,
       resend: fake,
       generatePreamble: noPreamble,
@@ -208,7 +253,7 @@ describe('runHealthCheck', () => {
     });
     seedExecute();
     // Hypothetical pg-boss retry one minute later — same ET day.
-    await runHealthCheck({
+    await runHealthCheck({ loadSpend: noSpend, 
       pings: noopPings,
       resend: fake,
       generatePreamble: noPreamble,
@@ -226,7 +271,7 @@ describe('runHealthCheck', () => {
   it('marks emailSent=false when Resend send throws', async () => {
     process.env.ADMIN_EMAILS = 'ops@example.com';
     const fake = makeResend({ shouldThrow: true });
-    const result = await runHealthCheck({ pings: noopPings, resend: fake, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: fake, generatePreamble: noPreamble });
     assert.equal(result.emailSent, false);
     // Run still produced a summary — we don't throw.
     assert.ok(['ok', 'warn', 'fail', 'unknown'].includes(result.status));
@@ -235,13 +280,13 @@ describe('runHealthCheck', () => {
   it('marks emailSent=false when Resend returns an error envelope', async () => {
     process.env.ADMIN_EMAILS = 'ops@example.com';
     const fake = makeResend({ error: { message: 'rate limited' } });
-    const result = await runHealthCheck({ pings: noopPings, resend: fake, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: fake, generatePreamble: noPreamble });
     assert.equal(result.emailSent, false);
   });
 
   it('rolls up to fail when one check fails', async () => {
     EXECUTE.shouldThrow = new Error('connection refused');
-    const result = await runHealthCheck({ pings: noopPings, resend: null, generatePreamble: noPreamble });
+    const result = await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: null, generatePreamble: noPreamble });
     assert.equal(result.status, 'fail');
     assert.ok(result.failCount >= 1);
   });
@@ -250,7 +295,7 @@ describe('runHealthCheck', () => {
     process.env.ADMIN_EMAILS = 'ops@example.com';
     const fake = makeResend();
     EXECUTE.shouldThrow = new Error('boom');
-    await runHealthCheck({ pings: noopPings, resend: fake, generatePreamble: noPreamble });
+    await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: fake, generatePreamble: noPreamble });
     const sent = fake.sendCalls[0]!.payload as { subject: string };
     assert.match(sent.subject, /FAIL/);
   });
@@ -267,7 +312,7 @@ describe('runHealthCheck', () => {
       capturedCount = input.checks.length;
       return 'shows/nightly is broken — go look.';
     };
-    await runHealthCheck({
+    await runHealthCheck({ loadSpend: noSpend, 
       pings: noopPings,
       resend: fake,
       generatePreamble,
@@ -282,7 +327,7 @@ describe('runHealthCheck', () => {
     const generatePreamble: RunHealthCheckOptions['generatePreamble'] = async () => {
       throw new Error('groq down');
     };
-    const result = await runHealthCheck({
+    const result = await runHealthCheck({ loadSpend: noSpend, 
       pings: noopPings,
       resend: fake,
       generatePreamble,
@@ -300,7 +345,7 @@ describe('checkMissedSchedules SQL', () => {
     // ("operator does not exist: text = record"). The fix renders an
     // explicit `ARRAY[$1, $2, …]` so each name is bound as a text param.
     const { PgDialect } = await import('drizzle-orm/pg-core');
-    await runHealthCheck({ pings: noopPings, resend: null, generatePreamble: noPreamble });
+    await runHealthCheck({ loadSpend: noSpend,  pings: noopPings, resend: null, generatePreamble: noPreamble });
     const dialect = new PgDialect();
     // The 5th db.execute call is checkMissedSchedules (after db ping,
     // pgboss queue, freshness, stalled).

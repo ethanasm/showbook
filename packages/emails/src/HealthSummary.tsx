@@ -21,6 +21,25 @@ export interface HealthCheckSummaryRow {
   detail?: Record<string, unknown>;
 }
 
+/**
+ * Yesterday's paid-API spend (Google Places, Groq) for the operator. Not a
+ * check: it has no pass or fail, it is the daily cost readout.
+ */
+export interface HealthSpendSummary {
+  /** The UTC day the figures cover, `YYYY-MM-DD`. */
+  day: string;
+  /** Every user's spend plus background jobs'. */
+  totalUsd: number;
+  /** The part of the total spent by background jobs. */
+  systemUsd: number;
+  /** The per-user daily cap. */
+  capUsd: number;
+  /** Highest spenders first; the caller sends at most five. */
+  topUsers: ReadonlyArray<{ label: string; spentUsd: number }>;
+  /** Everyone whose spend meter refused a call that day. */
+  capReached: ReadonlyArray<string>;
+}
+
 export interface HealthSummaryProps {
   status: HealthCheckStatus;
   checks: ReadonlyArray<HealthCheckSummaryRow>;
@@ -30,6 +49,12 @@ export interface HealthSummaryProps {
    *  the deterministic count line when null. Paragraphs separated by a
    *  blank line, max 90 words (enforced upstream). */
   preamble?: string | null;
+  /** Yesterday's spend. Omitted or null leaves the section out. */
+  spend?: HealthSpendSummary | null;
+}
+
+function usd(amount: number): string {
+  return '$' + amount.toFixed(2);
 }
 
 // Datebook light tokens (docs/specs/design-system.md). Email has no dark
@@ -664,6 +689,7 @@ export function HealthSummary({
   runAt,
   appUrl,
   preamble,
+  spend,
 }: HealthSummaryProps) {
   const rows = sortRows(checks);
   const problems = rows.filter((r) => r.status === 'fail' || r.status === 'warn');
@@ -749,6 +775,38 @@ export function HealthSummary({
                   {` ${joinAnd(fineItems)}.`}
                 </Text>
               ) : null}
+            </Section>
+          ) : null}
+
+          {spend ? (
+            <Section style={styles.spendWrap}>
+              <Text style={styles.spendHead}>
+                Paid API spend, {spend.day} (UTC)
+              </Text>
+              <Text style={styles.quiet}>
+                <span style={styles.quietLabel}>{usd(spend.totalUsd)} in total</span>
+                {', ' + usd(spend.systemUsd) + ' of it from background jobs. The cap is ' + usd(spend.capUsd) + ' per user per day.'}
+              </Text>
+              {spend.topUsers.length > 0 ? (
+                <Text style={styles.quiet}>
+                  <span style={styles.quietLabel}>Top users:</span>
+                  {spend.topUsers.map((u) => (
+                    <span key={u.label}>
+                      <br />
+                      <span style={styles.spendAmount}>{usd(u.spentUsd)}</span>
+                      {' ' + u.label}
+                    </span>
+                  ))}
+                </Text>
+              ) : (
+                <Text style={styles.quiet}>No user spent anything.</Text>
+              )}
+              <Text style={styles.quiet}>
+                <span style={styles.quietLabel}>Hit the cap:</span>
+                {spend.capReached.length > 0
+                  ? ' ' + joinAnd([...spend.capReached]) + '.'
+                  : ' nobody.'}
+              </Text>
             </Section>
           ) : null}
 
@@ -902,6 +960,21 @@ const styles = {
   quietLabel: {
     color: C.ink,
     fontWeight: 600,
+  },
+  spendWrap: {
+    padding: '14px 28px 0',
+  },
+  spendHead: {
+    fontSize: '14px',
+    lineHeight: '20px',
+    fontWeight: 600,
+    color: C.ink,
+    margin: '0 0 6px',
+  },
+  spendAmount: {
+    fontFamily: MONO_STACK,
+    fontSize: '13px',
+    color: C.ink,
   },
   footer: {
     padding: '16px 28px 32px',

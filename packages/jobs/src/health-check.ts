@@ -6,7 +6,7 @@ import {
   parseAdminEmails,
   generateHealthSummaryPreamble,
 } from '@showbook/api';
-import { renderHealthSummary } from '@showbook/emails';
+import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
 import {
   checkFailedJobs,
@@ -22,6 +22,7 @@ import {
   type CheckStatus,
   type ExternalPingFns,
 } from './health-check/checks';
+import { loadSpendSummary } from './health-check/spend';
 
 const log = child({ component: 'health-check' });
 
@@ -36,6 +37,9 @@ export interface HealthCheckSummary {
    *  when delivery was skipped (no recipient/key configured) or the
    *  Resend call threw — Axiom logs are the source of truth either way. */
   emailSent: boolean;
+  /** Yesterday's paid-API spend as shown in the email; null when it could
+   *  not be read. */
+  spend: HealthSpendSummary | null;
 }
 
 /**
@@ -181,6 +185,9 @@ export interface RunHealthCheckOptions {
    *  Groq-backed `generateHealthSummaryPreamble`. Returns null on any
    *  error so the email still ships with the deterministic check list. */
   generatePreamble?: typeof generateHealthSummaryPreamble;
+  /** Override the spend section's loader for tests. Defaults to
+   *  `loadSpendSummary` (yesterday's counters, UTC day). */
+  loadSpend?: (now: Date) => Promise<HealthSpendSummary | null>;
 }
 
 /**
@@ -213,6 +220,10 @@ export async function runHealthCheck(
   ]);
 
   for (const c of checks) logCheckOutcome(c);
+
+  // Yesterday's paid-API spend. A readout, not a check: it never changes
+  // the status, and a failure to read it only drops the section.
+  const spend = await (opts.loadSpend ?? loadSpendSummary)(now).catch(() => null);
 
   const okCount = checks.filter((c) => c.status === 'ok').length;
   const warnCount = checks.filter((c) => c.status === 'warn').length;
@@ -253,6 +264,7 @@ export async function runHealthCheck(
         runAt: now,
         appUrl: getAppUrl(),
         preamble,
+        spend,
       });
       const subject = formatSubject(status, failCount, warnCount);
       // Belt-and-braces against a pg-boss retry of a failed handler
@@ -295,7 +307,7 @@ export async function runHealthCheck(
     `Health check complete (${status})`,
   );
 
-  return { status, checks, okCount, warnCount, failCount, unknownCount, emailSent };
+  return { status, checks, okCount, warnCount, failCount, unknownCount, emailSent, spend };
 }
 
 function formatSubject(

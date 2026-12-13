@@ -7,7 +7,9 @@
  * a real number once sign-in is open to anyone with a Google account.
  *
  * - An address that already has an account is always admitted. Lowering the
- *   limit never locks out an existing user.
+ *   limit never locks out an existing user. The one exception is an account
+ *   the operator un-approved in the admin page (`users.approved = false`):
+ *   it is refused at sign-in, and it no longer counts toward the limit.
  * - An address on `SHOWBOOK_COST_EXEMPT_EMAILS` is always admitted and does
  *   not count toward the limit (its spend is not capped, so it is outside
  *   the max_users x cap arithmetic anyway).
@@ -35,7 +37,8 @@ export const AT_CAPACITY_REDIRECT = '/signin?error=AtCapacity';
 
 export type Admission =
   | { admitted: true; reason: 'existing' | 'exempt' | 'capacity' }
-  | { admitted: false; users: number; max: number };
+  | { admitted: false; reason: 'at_capacity'; users: number; max: number }
+  | { admitted: false; reason: 'not_approved' };
 
 /**
  * `SHOWBOOK_MAX_USERS`, default 25. Parsed the same way as `maxUsers()` in
@@ -65,24 +68,34 @@ export async function admitSignIn(args: {
 
   if (email) {
     const [existing] = await db
-      .select({ id: users.id })
+      .select({ id: users.id, approved: users.approved })
       .from(users)
       .where(sql`lower(${users.email}) = ${email}`)
       .limit(1);
-    if (existing) return { admitted: true, reason: 'existing' };
+    if (existing) {
+      if (existing.approved === false) {
+        log.info(
+          { event: 'auth.signin_not_approved', userId: existing.id },
+          'Sign-in refused: account is not approved',
+        );
+        return { admitted: false, reason: 'not_approved' };
+      }
+      return { admitted: true, reason: 'existing' };
+    }
     if (exempt.includes(email)) return { admitted: true, reason: 'exempt' };
   }
 
   const max = maxUsersFromEnv();
   // Exempt accounts are left out of the count. `coalesce` keeps rows with a
   // null email in it: `NULL NOT IN (...)` is not true in SQL.
+  // Un-approved accounts are left out too: they cannot spend.
   const counted =
     exempt.length > 0
-      ? sql`coalesce(lower(${users.email}), '') NOT IN (${sql.join(
+      ? sql`${users.approved} AND coalesce(lower(${users.email}), '') NOT IN (${sql.join(
           exempt.map((e) => sql`${e}`),
           sql`, `,
         )})`
-      : sql`true`;
+      : sql`${users.approved}`;
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(users)
@@ -94,7 +107,7 @@ export async function admitSignIn(args: {
     { event: 'auth.signin_at_capacity', users: current, max },
     'First-time sign-in refused: the deployment is at SHOWBOOK_MAX_USERS',
   );
-  return { admitted: false, users: current, max };
+  return { admitted: false, reason: 'at_capacity', users: current, max };
 }
 
 /**
@@ -109,5 +122,8 @@ export async function gateSignIn(
 ): Promise<boolean | string> {
   if (allowlistResult !== true) return allowlistResult;
   const admission = await admit({ email });
-  return admission.admitted ? true : AT_CAPACITY_REDIRECT;
+  if (admission.admitted) return true;
+  // An un-approved account gets NextAuth's plain AccessDenied, the same
+  // answer as an address that is not on the allowlist.
+  return admission.reason === 'not_approved' ? false : AT_CAPACITY_REDIRECT;
 }

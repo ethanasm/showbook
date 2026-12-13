@@ -6,6 +6,7 @@ import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
+import { featureDisabledError, type AccessFeature } from './user-access';
 
 const log = child({ component: 'api.trpc' });
 
@@ -121,19 +122,49 @@ const surfaceDailyLimits = t.middleware(async ({ next }) => {
 // Auth middleware
 // ---------------------------------------------------------------------------
 
+/** The columns both auth middlewares read on every call. */
+const AUTH_USER_COLUMNS = {
+  id: users.id,
+  email: users.email,
+  approved: users.approved,
+  gmailEnabled: users.gmailEnabled,
+  spotifyEnabled: users.spotifyEnabled,
+};
+
+/**
+ * An account the operator un-approved is refused here on its next request,
+ * whatever session it still holds. Same answer as a deleted user, so the
+ * clients sign out. `=== false` because the column is NOT NULL: only an
+ * explicit false is a refusal.
+ */
+function refuseIfUnapproved(user: { id: string; approved: boolean }): void {
+  if (user.approved === false) {
+    log.info(
+      { event: 'auth.session_denied', userId: user.id, reason: 'not_approved' },
+      'Request refused: account is not approved',
+    );
+    throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Account disabled' });
+  }
+}
+
 const enforceAuth = t.middleware(async ({ ctx, next }) => {
   if (!ctx.session?.user) {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
   const [user] = await ctx.db
-    .select({ id: users.id, email: users.email })
+    .select(AUTH_USER_COLUMNS)
     .from(users)
     .where(eq(users.id, ctx.session.user.id))
     .limit(1);
   if (!user) {
     throw new TRPCError({ code: 'UNAUTHORIZED', message: 'User not found' });
   }
+  refuseIfUnapproved(user);
   const session = ctx.session;
+  const access = {
+    gmail: user.gmailEnabled === true,
+    spotify: user.spotifyEnabled === true,
+  };
   // Everything below this point that spends money (Places, Groq) or draws on
   // the Ticketmaster key is charged to this user (cost-actor.ts). The
   // exemption is re-derived from the DB email on every call, like admin.
@@ -142,6 +173,7 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
       ctx: {
         ...ctx,
         session,
+        access,
       },
     }),
   );
@@ -152,6 +184,29 @@ export const protectedProcedure = t.procedure
   .use(surfaceDailyLimits)
   .use(enforceAuth);
 
+/**
+ * A protected procedure that also needs one of the per-user feature
+ * switches (user-access.ts). The clients hide the entry points for an
+ * account without the switch; this is the check that holds when they don't.
+ */
+function requireFeature(feature: AccessFeature) {
+  return protectedProcedure.use(async ({ ctx, next }) => {
+    if (!ctx.access[feature]) {
+      log.info(
+        { event: 'access.feature_denied', userId: ctx.session.user.id, feature },
+        'Request refused: feature is not enabled for this account',
+      );
+      throw featureDisabledError(feature);
+    }
+    return next();
+  });
+}
+
+/** Procedures that read the user's Gmail. */
+export const gmailProcedure = requireFeature('gmail');
+/** Procedures that act on the user's Spotify account. */
+export const spotifyProcedure = requireFeature('spotify');
+
 // Admin gate. Independent of `enforceAuth` so the intent is obvious at the
 // call site. Re-derives admin status from the DB on every call (rather than
 // trusting `session.user.email`), so a deleted/renamed/disabled user can't
@@ -161,13 +216,14 @@ const enforceAdmin = t.middleware(async ({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
   const [user] = await ctx.db
-    .select({ id: users.id, email: users.email })
+    .select(AUTH_USER_COLUMNS)
     .from(users)
     .where(eq(users.id, ctx.session.user.id))
     .limit(1);
   if (!user) {
     throw new TRPCError({ code: 'UNAUTHORIZED', message: 'User not found' });
   }
+  refuseIfUnapproved(user);
   if (!isAdminEmail(user.email)) {
     throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin only' });
   }

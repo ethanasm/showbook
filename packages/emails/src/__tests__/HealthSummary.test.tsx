@@ -16,6 +16,51 @@ const baseProps: HealthSummaryProps = {
   ],
 };
 
+describe('renderHealthSummary spend section', () => {
+  it('is left out when no spend is passed', async () => {
+    const html = await renderHealthSummary(baseProps);
+    assert.ok(!html.includes('Paid API spend'));
+  });
+
+  it('shows the total, the top users and who hit the cap', async () => {
+    const html = await renderHealthSummary({
+      ...baseProps,
+      spend: {
+        day: '2026-05-02',
+        totalUsd: 3.456,
+        systemUsd: 0.2,
+        capUsd: 2,
+        topUsers: [
+          { label: 'alice@example.com', spentUsd: 2 },
+          { label: 'bob@example.com', spentUsd: 1.256 },
+        ],
+        capReached: ['alice@example.com'],
+      },
+    });
+    const text = html.replace(/<!-- -->/g, '');
+    assert.ok(text.includes('Paid API spend, 2026-05-02 (UTC)'));
+    assert.ok(text.includes('$3.46 in total'));
+    assert.ok(text.includes('$0.20 of it from background jobs'));
+    assert.ok(text.includes('The cap is $2.00 per user per day'));
+    assert.ok(text.includes('$2.00'));
+    assert.ok(text.includes('alice@example.com'));
+    assert.ok(text.includes('$1.26'));
+    assert.ok(text.includes('bob@example.com'));
+    assert.ok(/Hit the cap:<\/span>\s*alice@example\.com\./.test(text));
+  });
+
+  it('says so when nobody spent and nobody hit the cap', async () => {
+    const html = await renderHealthSummary({
+      ...baseProps,
+      spend: { day: '2026-05-02', totalUsd: 0, systemUsd: 0, capUsd: 2, topUsers: [], capReached: [] },
+    });
+    const text = html.replace(/<!-- -->/g, '');
+    assert.ok(text.includes('$0.00 in total'));
+    assert.ok(text.includes('No user spent anything.'));
+    assert.ok(/Hit the cap:<\/span>\s*nobody\./.test(text));
+  });
+});
+
 describe('renderHealthSummary', () => {
   it('renders OK summary with passing checks', async () => {
     const html = await renderHealthSummary(baseProps);

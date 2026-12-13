@@ -592,6 +592,10 @@ a.hm-step:hover .hm-step__label {
   .hm-doors--primary {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  /* Two doors when the account has no Spotify switch. */
+  .hm-doors--primary[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .hm-door {
   box-sizing: border-box;

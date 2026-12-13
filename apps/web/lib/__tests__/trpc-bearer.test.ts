@@ -109,6 +109,63 @@ describe('resolveTrpcSession — valid Bearer', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 1b. valid Bearer for an account the operator un-approved → unauthenticated
+// ---------------------------------------------------------------------------
+
+describe('resolveTrpcSession — isUserActive', () => {
+  const base = (tracker: CallTracker) => ({
+    authHeader: 'Bearer valid.jwt.here',
+    secret: SECRET,
+    decode: makeDecoder(tracker, { id: 'user-9', email: 'someone@example.com' }),
+    allowlist: { emails: [], domains: [] },
+    isEmailAllowed,
+    getCookieSession: makeCookieGetter(tracker, { user: { id: 'cookie-user' } }),
+    log: makeLog(tracker),
+  });
+
+  it('returns null when the account is no longer active, without falling back to cookies', async () => {
+    const tracker = makeTracker();
+    const asked: string[] = [];
+    const session = await resolveTrpcSession({
+      ...base(tracker),
+      isUserActive: async (userId) => {
+        asked.push(userId);
+        return false;
+      },
+    });
+    assert.equal(session, null);
+    assert.deepEqual(asked, ['user-9']);
+    assert.equal(tracker.cookieSessionCalls, 0);
+    assert.equal(tracker.allowlistDeniedCalls, 1, 'logged as a denied mobile session');
+  });
+
+  it('returns the session when the account is active', async () => {
+    const tracker = makeTracker();
+    const session = await resolveTrpcSession({
+      ...base(tracker),
+      isUserActive: async () => true,
+    });
+    assert.deepEqual(session, { user: { id: 'user-9' } });
+    assert.equal(tracker.allowlistDeniedCalls, 0);
+  });
+
+  it('does not ask when the bearer is already refused by the allowlist', async () => {
+    const tracker = makeTracker();
+    let asked = 0;
+    const session = await resolveTrpcSession({
+      ...base(tracker),
+      allowlist: { emails: ['other@example.com'], domains: [] },
+      isUserActive: async () => {
+        asked++;
+        return true;
+      },
+    });
+    assert.equal(session, null);
+    assert.equal(asked, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 2. invalid Bearer JWT → unauthenticated, no fallback to cookies
 // ---------------------------------------------------------------------------
 

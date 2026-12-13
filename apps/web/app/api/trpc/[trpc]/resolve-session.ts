@@ -53,6 +53,14 @@ export interface ResolveTrpcSessionArgs {
   ) => boolean;
   getCookieSession: () => Promise<ResolvedSession | null>;
   log: MinimalLogger;
+  /**
+   * Optional: is this account still approved (and still there)? The cookie
+   * path gets this from the jwt callback in `auth.ts`, and the tRPC route
+   * from the auth middleware, so only the REST routes that accept a mobile
+   * bearer (media upload, the image proxies) pass it. A false answer is
+   * treated as unauthenticated.
+   */
+  isUserActive?: (userId: string) => Promise<boolean>;
 }
 
 export async function resolveTrpcSession(
@@ -66,6 +74,7 @@ export async function resolveTrpcSession(
     isEmailAllowed,
     getCookieSession,
     log,
+    isUserActive,
   } = args;
 
   const hasBearer = !!authHeader && authHeader.startsWith('Bearer ');
@@ -90,6 +99,13 @@ export async function resolveTrpcSession(
       log.info(
         { event: 'auth.mobile_session_denied', userId: decoded.id },
         'Mobile bearer session denied by allowlist',
+      );
+      return null;
+    }
+    if (isUserActive && !(await isUserActive(decoded.id))) {
+      log.info(
+        { event: 'auth.mobile_session_denied', userId: decoded.id, reason: 'not_approved' },
+        'Mobile bearer session denied: account is not approved',
       );
       return null;
     }

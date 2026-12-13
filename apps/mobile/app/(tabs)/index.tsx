@@ -49,6 +49,7 @@ import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { LIST_ROW_GAP, TYPE_RAMP } from '@/lib/theme-utils';
 import { applyEffectiveShowState, hasProductionLabel, isNonWatchableKind } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
+import { useAccountAccess } from '@/lib/useAccountAccess';
 import { trpc } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
 import { showSheetHeader } from '@/lib/sheet-headers';
@@ -105,6 +106,10 @@ export default function HomeScreen(): React.JSX.Element {
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
+  // Whether this account gets the Spotify door in Get started.
+  // Home stays mounted under the tabs, so this also keeps the persisted
+  // answer warm for an offline launch.
+  const access = useAccountAccess();
   const utils = trpc.useUtils();
   const router = useRouter();
   const { breakpoint } = useLayout();
@@ -372,7 +377,7 @@ export default function HomeScreen(): React.JSX.Element {
       />
     );
   } else if (sections.total === 0) {
-    body = <GetStartedHub variant="expanded" />;
+    body = <GetStartedHub variant="expanded" access={access} />;
   } else if (layout === 'split') {
     body = (
       <View style={styles.split}>

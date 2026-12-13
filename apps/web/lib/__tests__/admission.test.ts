@@ -87,6 +87,24 @@ describe('admitSignIn', () => {
     assert.equal(selects(), 1);
   });
 
+  it('refuses an existing account the operator un-approved, without counting', async () => {
+    process.env.SHOWBOOK_MAX_USERS = '100';
+    const { db, selects } = fakeDb([[{ id: 'u1', approved: false }]]);
+    assert.deepEqual(await admitSignIn({ db, email: 'blocked@example.com' }), {
+      admitted: false,
+      reason: 'not_approved',
+    });
+    assert.equal(selects(), 1);
+  });
+
+  it('admits an existing approved account', async () => {
+    const { db } = fakeDb([[{ id: 'u1', approved: true }]]);
+    assert.deepEqual(await admitSignIn({ db, email: 'ok@example.com' }), {
+      admitted: true,
+      reason: 'existing',
+    });
+  });
+
   it('admits a new address while the deployment is under SHOWBOOK_MAX_USERS', async () => {
     process.env.SHOWBOOK_MAX_USERS = '3';
     const { db } = fakeDb([[], [{ n: 2 }]]);
@@ -101,6 +119,7 @@ describe('admitSignIn', () => {
     const { db } = fakeDb([[], [{ n: 3 }]]);
     assert.deepEqual(await admitSignIn({ db, email: 'new@example.com' }), {
       admitted: false,
+      reason: 'at_capacity',
       users: 3,
       max: 3,
     });
@@ -112,6 +131,7 @@ describe('admitSignIn', () => {
     const at = fakeDb([[], [{ n: 25 }]]);
     assert.deepEqual(await admitSignIn({ db: at.db, email: 'b@example.com' }), {
       admitted: false,
+      reason: 'at_capacity',
       users: 25,
       max: 25,
     });
@@ -175,8 +195,13 @@ describe('gateSignIn', () => {
   });
 
   it('sends a refused first-time sign-in to the sign-in page with the capacity error', async () => {
-    const { fn } = admit({ admitted: false, users: 25, max: 25 });
+    const { fn } = admit({ admitted: false, reason: 'at_capacity', users: 25, max: 25 });
     assert.equal(await gateSignIn(true, 'new@example.com', fn), AT_CAPACITY_REDIRECT);
     assert.equal(AT_CAPACITY_REDIRECT, '/signin?error=AtCapacity');
+  });
+
+  it('gives an un-approved account the plain access-denied answer', async () => {
+    const { fn } = admit({ admitted: false, reason: 'not_approved' });
+    assert.equal(await gateSignIn(true, 'blocked@example.com', fn), false);
   });
 });

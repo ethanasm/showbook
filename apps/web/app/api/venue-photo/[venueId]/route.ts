@@ -10,6 +10,7 @@ import {
   isDailyLimitError,
   runAsUserId,
   selectBestImage,
+  isUserActive,
 } from '@showbook/api';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
 import { decodeMobileToken } from '@/lib/mobile-token';
@@ -51,6 +52,7 @@ export async function GET(
     authHeader: req.headers.get('authorization'),
     secret: AUTH_SECRET,
     decode: decodeMobileToken,
+    isUserActive,
     allowlist: readAllowlistFromEnv(),
     isEmailAllowed,
     getCookieSession: async () => {

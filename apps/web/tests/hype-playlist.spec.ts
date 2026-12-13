@@ -50,6 +50,11 @@ interface MockOverrides {
   };
   /** When true, return STABLE_PREDICTION for setlistIntel.predictedSetlist. */
   predictionStable?: boolean;
+  /**
+   * The account's per-user switches (`account.access`). Unset, the real
+   * server answers; test users have both switches on.
+   */
+  access?: { gmail: boolean; spotify: boolean };
 }
 
 /**
@@ -127,6 +132,9 @@ function overrideFor(proc: string, overrides: MockOverrides): unknown {
   if (proc === 'spotify.connectionStatus' && overrides.connectionStatus) {
     return wrapResult(overrides.connectionStatus);
   }
+  if (proc === 'account.access' && overrides.access) {
+    return wrapResult(overrides.access);
+  }
   if (proc === 'spotify.existingPlaylist' && overrides.existingPlaylist !== undefined) {
     return wrapResult(overrides.existingPlaylist);
   }
@@ -186,6 +194,24 @@ test.describe('Hype playlist card — pre-show variant', () => {
         .getByText(/Hype playlist/i)
         .first(),
     ).toBeVisible();
+  });
+
+  test('leaves the hype playlist section out without the Spotify switch', async ({ page }) => {
+    await installTrpcMocks(page, {
+      existingPlaylist: null,
+      connectionStatus: { connected: false },
+      predictionStable: true,
+      access: { gmail: true, spotify: false },
+    });
+    const showId = await gotoTicketedConcertSetlistTab(page);
+
+    // The predicted setlist still renders; only the Spotify export is gone.
+    await expect(page.getByTestId(`show-tabs-${showId}`).getByText('Anti-Hero')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('show-section-hype-playlist')).toHaveCount(0);
+    await expect(page.getByTestId('hype-playlist-placeholder')).toHaveCount(0);
+    await expect(page.getByTestId('hype-card-hype-primary')).toHaveCount(0);
   });
 
   test('tapping the card on a fresh account opens the Spotify connect modal', async ({ page }) => {

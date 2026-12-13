@@ -47,6 +47,8 @@ interface FestivalSetlistTabProps {
   entries: FestivalLineupSetlistEntry[];
   predictionsLoading: boolean;
   hypePlaylistEnabled?: boolean;
+  /** The account's Spotify switch; see `SetlistTabProps.spotifyEnabled`. */
+  spotifyEnabled?: boolean;
   badgePayload?: Parameters<typeof SetlistTab>[0]["badgePayload"];
   trackPreviews?: Parameters<typeof SetlistTab>[0]["trackPreviews"];
   onOpenSpoilerSettings?: () => void;
@@ -150,6 +152,7 @@ export function FestivalSetlistTab(
         predictionLoading={props.predictionsLoading}
         actualSongs={selected.actualSongs}
         hypePlaylistEnabled={props.hypePlaylistEnabled}
+        spotifyEnabled={props.spotifyEnabled}
         badgePayload={props.badgePayload}
         trackPreviews={props.trackPreviews}
         onOpenSpoilerSettings={props.onOpenSpoilerSettings}

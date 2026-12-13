@@ -43,6 +43,7 @@ import {
   ticketCountLabel,
 } from '@/lib/show-detail-layout';
 import { trpc } from '@/lib/trpc';
+import { useAccountAccess } from '@/lib/useAccountAccess';
 import { CACHE_DEFAULTS, invalidateAllShowsLists } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
 import { runOptimisticMutation } from '@/lib/mutations';
@@ -218,7 +219,12 @@ export function ShowDetailTabsView({
       },
     );
 
-  const hypePlaylistEnabled = true;
+  // Playlist export (hype before the show, heard after) needs the
+  // per-account Spotify switch. Without it, and until the access answer is
+  // in, the cards and the "I Heard playlist" row are left out. Track
+  // previews and open-in-Spotify links do not depend on it.
+  const access = useAccountAccess();
+  const hypePlaylistEnabled = access.spotify;
 
   const badgeQuery = trpc.shows.songBadges.useQuery(
     { showId: show.id },

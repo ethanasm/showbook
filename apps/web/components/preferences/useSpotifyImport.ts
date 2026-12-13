@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc";
+import {
+  FEATURE_OFF_COPY,
+  NOT_ENABLED_REASON,
+  isFeatureOffError,
+} from "@/lib/account-access";
 
 // Shared with apps/web/app/api/spotify/callback/route.ts — both ends must
 // agree on this key for the localStorage fallback to work.
@@ -15,6 +20,8 @@ function messageForReason(reason: string | null): string {
   switch (reason) {
     case "access_denied":
       return "Spotify connection canceled.";
+    case NOT_ENABLED_REASON:
+      return FEATURE_OFF_COPY.spotify;
     case "session_missing":
       return "Your Showbook session was lost during the Spotify hop. Please sign in again and retry.";
     case "state_mismatch":
@@ -96,7 +103,8 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
         ),
       );
     },
-    onError: (err) => setError(err.message),
+    onError: (err) =>
+      setError(isFeatureOffError(err, "spotify") ? FEATURE_OFF_COPY.spotify : err.message),
   });
 
   const importSelected = trpc.spotifyImport.importSelected.useMutation({
@@ -126,7 +134,8 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
       // so the modal's onClose timeout still runs without remounting.
       router.push("/discover?tab=artists");
     },
-    onError: (err) => setError(err.message),
+    onError: (err) =>
+      setError(isFeatureOffError(err, "spotify") ? FEATURE_OFF_COPY.spotify : err.message),
   });
 
   // Cleanup listeners on unmount

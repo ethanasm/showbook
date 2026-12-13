@@ -35,6 +35,7 @@ import {
   LimitExceeded,
   Scope,
   scopeMap,
+  ttlSeconds,
   Unit,
   usd,
   Window,
@@ -187,6 +188,21 @@ function backstopLimit(): Limit {
   });
 }
 
+/**
+ * One unit per user per day, taken the first time the user's USD meter
+ * refuses a call. It makes `cost.cap.reached` fire once a day per user
+ * instead of once per refused call, and the row it leaves is what the
+ * spend report reads to list who hit the cap.
+ */
+function capHitLimit(): Limit {
+  return new Limit({
+    name: 'user_cap_hit',
+    cap: 1,
+    window: Window.DAY,
+    scope: Scope.USER,
+  });
+}
+
 function subcapLimit(sku: PaidSku): Limit {
   return new Limit({
     name: PAID_SKUS[sku].subcap.name,
@@ -200,7 +216,31 @@ function subcapLimit(sku: PaidSku): Limit {
 // Shared steps
 // ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Note that `userId` hit the $ cap today. Logs `cost.cap.reached` on the
+ * first refusal of the UTC day only. Never throws: the refusal it rides on
+ * must reach the caller either way.
+ */
+async function markCapReached(userId: string, detail: Record<string, unknown>): Promise<void> {
+  try {
+    const now = new Date();
+    const key = counterKey(capHitLimit(), scopeMap({ user: userId }), now);
+    const first = await budgetBackend().consume(key, 1, 1, ttlSeconds(Window.DAY, now));
+    if (first.allowed) {
+      log.info(
+        { event: 'cost.cap.reached', userId, budgetUsd: userDailyBudgetUsd(), ...detail },
+        'User reached the daily spend cap',
+      );
+    }
+  } catch (err) {
+    log.warn({ err, event: 'spend.meter_failed', userId }, 'Recording the cap hit failed');
+  }
+}
+
 function refuse(limit: DailyLimitKind, actor: CostActor, detail: Record<string, unknown>): never {
+  if (limit === 'spend' && actor.kind === 'user') {
+    void markCapReached(actor.userId, detail);
+  }
   log.info(
     {
       event: 'spend.rejected',
@@ -486,6 +526,29 @@ export interface DailyUsage {
   budgetUsd: number;
   /** ISO timestamp of the next reset (UTC midnight). */
   resetsAt: string;
+}
+
+/**
+ * The counter keys for one UTC day, for `spend-report.ts`, which reads the
+ * counter table directly: the backend's `peek` only answers for the window
+ * that is still open, and the report is about yesterday. A per-user key is
+ * `prefix + userId + suffix`.
+ */
+export function spendCounterKeys(day: Date): {
+  userSpend: { prefix: string; suffix: string };
+  capHit: { prefix: string; suffix: string };
+  system: string;
+} {
+  const SENTINEL = 'spendkeyprobe';
+  const parts = (limit: Limit) => {
+    const [prefix, suffix] = counterKey(limit, scopeMap({ user: SENTINEL }), day).split(SENTINEL);
+    return { prefix: prefix ?? '', suffix: suffix ?? '' };
+  };
+  return {
+    userSpend: parts(userSpendLimit()),
+    capHit: parts(capHitLimit()),
+    system: counterKey(systemSpendLimit(), scopeMap({}), day),
+  };
 }
 
 /** A user's spend so far today, for the "daily usage" readout. Read-only. */

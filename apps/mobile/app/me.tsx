@@ -60,6 +60,8 @@ import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
+import { withAccess } from '@/lib/account-access';
+import { useAccountAccess } from '@/lib/useAccountAccess';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import {
   integrationStatus,
@@ -78,7 +80,8 @@ interface IntegrationRow {
   icon: SettingsIcon;
 }
 
-// Per-account connections the user signs in to.
+// Per-account connections the user signs in to. The Spotify row needs the
+// account's Spotify switch (`account.access`) and is left out without it.
 const USER_INTEGRATIONS: readonly IntegrationRow[] = [
   { id: 'spotify', label: 'Spotify', icon: Music },
   { id: 'gmail', label: 'Gmail', icon: Mail },
@@ -108,6 +111,7 @@ export default function MeScreen(): React.JSX.Element {
   const queryClient = useQueryClient();
   const { showToast, dismissToast } = useFeedback();
   const spotify = useSpotifyConnection();
+  const access = useAccountAccess();
   const { count: pendingCount, openDrawer: openPendingDrawer, syncing } = useOfflineSync();
   const [warming, setWarming] = React.useState(false);
   const [lastWarmupAt, setLastWarmupAt] = React.useState<number | null>(() =>
@@ -157,6 +161,12 @@ export default function MeScreen(): React.JSX.Element {
     spotify.connection.status === 'connected'
       ? { status: 'connected' as const, displayName: spotify.connection.displayName }
       : spotify.connection;
+
+  // Spotify is switched on per account. Its row stays out until the access
+  // query answers (or its cached answer is read offline).
+  const userIntegrations = withAccess(USER_INTEGRATIONS, access, (row) =>
+    row.id === 'spotify' ? 'spotify' : null,
+  );
 
   const regions = prefsQuery.data?.regions ?? [];
   const regionText = prefsQuery.isLoading ? 'Loading…' : regionSummary(regions);
@@ -209,7 +219,7 @@ export default function MeScreen(): React.JSX.Element {
       </SettingsSection>
 
       <SettingsSection title="Integrations">
-        {USER_INTEGRATIONS.map((row) => (
+        {userIntegrations.map((row) => (
           <SettingsRow
             key={row.id}
             icon={row.icon}

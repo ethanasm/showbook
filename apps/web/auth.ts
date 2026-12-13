@@ -35,11 +35,20 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
       const userId = typeof token.id === 'string' ? token.id : null;
       if (userId) {
         const [row] = await db
-          .select({ id: users.id })
+          .select({ id: users.id, approved: users.approved })
           .from(users)
           .where(eq(users.id, userId))
           .limit(1);
         if (!row) return null;
+        // The operator un-approved this account (admin page): end the
+        // session on its next request, like a removal from the allowlist.
+        if (row.approved === false) {
+          log.info(
+            { event: 'auth.session_denied', userId, reason: 'not_approved' },
+            'Cookie session ended: account is not approved',
+          );
+          return null;
+        }
       }
       return token;
     },

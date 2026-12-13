@@ -9,6 +9,7 @@ import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import { activityParts, linkedSources, menuShowTargets } from "@/lib/catalog-format";
 import {
   Button,
@@ -79,6 +80,12 @@ const EMPTY_COPY: Record<Scope, { title: string; body: string }> = {
   },
 };
 
+// The same two lines for an account without the Spotify switch.
+const EMPTY_BODY_NO_SPOTIFY: Partial<Record<Scope, string>> = {
+  all: "Artists show up here from the shows you log. Artists you follow from search live in Discover.",
+  following: "Follow artists from Discover to see them here.",
+};
+
 export default function ArtistsView() {
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "lastSeen",
@@ -88,6 +95,7 @@ export default function ArtistsView() {
   const [scope, setScope] = useState<Scope>("all");
   const [currentPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
+  const access = useAccountAccess();
   const PAGE_SIZE = compact ? 12 : 15;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
@@ -319,7 +327,11 @@ export default function ArtistsView() {
           <EmptyState
             kind="artists"
             title={search ? "No artist matches" : EMPTY_COPY[scope].title}
-            body={search ? "Try another spelling or clear the filter." : EMPTY_COPY[scope].body}
+            body={
+              search
+                ? "Try another spelling or clear the filter."
+                : (!access.spotify && EMPTY_BODY_NO_SPOTIFY[scope]) || EMPTY_COPY[scope].body
+            }
             action={search ? undefined : <ArtistsEmptyActions />}
           />
         ) : (

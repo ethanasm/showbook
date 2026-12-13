@@ -166,7 +166,12 @@ export async function POST(req: Request) {
   try {
     const admission = await admitSignIn({ db, email: googlePayload.email });
     if (!admission.admitted) {
-      return NextResponse.json({ error: 'at_capacity' }, { status: 403 });
+      // An account the operator un-approved reads as plain access_denied,
+      // like an address that is not on the allowlist.
+      return NextResponse.json(
+        { error: admission.reason === 'not_approved' ? 'access_denied' : 'at_capacity' },
+        { status: 403 },
+      );
     }
   } catch (err) {
     log.error({ event: 'auth.mobile_admission_error', err }, 'Admission check failed');

@@ -20,6 +20,7 @@
  *     and must not leave a zombie row in the pending-writes drawer.
  */
 
+import { FEATURE_OFF_COPY, isFeatureOffError } from '../account-access';
 import { isUnauthorizedError } from '../refresh-failure';
 import { isTransientTrpcError } from '../trpc-retry';
 
@@ -58,6 +59,12 @@ export function describePlaylistExportFailure(
       message: 'No setlist on file yet — add songs from the Edit panel.',
       keepQueued: false,
     };
+  }
+  if (isFeatureOffError(err, 'spotify')) {
+    // The account's Spotify switch is off. The card is hidden for these
+    // accounts, so this is a tap that raced the switch being turned off,
+    // or a queued export replayed after it. Replaying cannot succeed.
+    return { message: FEATURE_OFF_COPY.spotify, keepQueued: false };
   }
   if (isUnauthorizedError(err)) {
     // Same copy as the global session-expired banner / pull-to-refresh

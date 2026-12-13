@@ -164,11 +164,42 @@ request. The list lives in the deployment's env; do not commit addresses.
 `SHOWBOOK_MAX_USERS` (default 25) is how many accounts the deployment will
 create (`apps/web/lib/admission.ts`, applied in the web sign-in callback and
 in `/api/auth/mobile-token`). An address that already has an account is
-always admitted, an exempt address is always admitted and is not counted, and
-anyone else is admitted only while the count is under the limit. A refused
+always admitted unless the operator un-approved it, an exempt address is
+always admitted and is not counted, and anyone else is admitted only while
+the count of approved accounts is under the limit. A refused
 sign-in sees "not taking new accounts" on web and mobile.
 `AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS` run first and mean what they
 always meant; leave them unset to open sign-in to anyone, up to the limit.
+
+### Approval
+
+Every account has an `approved` flag (`users.approved`, default true). An
+admin can turn it off from the admin page (`admin.setUserApproved`). The flag
+is read again on every request, the same way the allowlist is: the tRPC auth
+middleware answers UNAUTHORIZED, the cookie session is dropped in the NextAuth
+jwt callback, a mobile bearer is refused on the REST routes, and a new sign-in
+is refused. So an un-approved account stops working on its next request, with
+no restart and no token to revoke. Un-approved accounts do not count toward
+`SHOWBOOK_MAX_USERS`. An admin cannot un-approve their own account.
+
+### Spend report
+
+The meter's counters are rows in `mcpbg_counters`, one per user per UTC day,
+and a closed day's rows stay in the table. `dailySpendReport`
+(`packages/api/src/spend-report.ts`) reads them for a given day. Two things
+use it:
+
+- The admin page lists every account with today's spend against the cap,
+  whether it hit the cap, and whether it is exempt (`admin.listUsers`).
+- The morning health email (07:00 ET) has a "Paid API spend" section for the
+  previous UTC day: the total, the part spent by background jobs, the five
+  users who spent the most, and every user who hit the cap
+  (`packages/jobs/src/health-check/spend.ts`).
+
+The first call the dollar cap refuses for a user in a UTC day logs
+`cost.cap.reached` once and writes a marker row, which is how the report
+knows who hit the cap. The health job deletes counter rows that expired more
+than 14 days ago.
 
 ### Deployment backstop
 
@@ -223,7 +254,9 @@ Also restrict the API key itself to Places API (New) under **APIs & Services
 | Gate | Where | Behaviour |
 |------|-------|-----------|
 | Sign-in allowlist | `apps/web/lib/auth-allowlist.ts`, wired in `apps/web/auth.config.ts` | If `AUTH_ALLOWED_EMAILS` and `AUTH_ALLOWED_DOMAINS` are both unset → open sign-up. If either is set → sign-in callback denies anyone not on the list. |
-| Admission gate | `apps/web/lib/admission.ts`, wired in `apps/web/auth.ts` and `apps/web/app/api/auth/mobile-token/route.ts` | Runs after the allowlist. New accounts are created only while fewer than `SHOWBOOK_MAX_USERS` (default 25) exist; existing accounts and `SHOWBOOK_COST_EXEMPT_EMAILS` addresses always pass. See "Admission gate" above. |
+| Admission gate | `apps/web/lib/admission.ts`, wired in `apps/web/auth.ts` and `apps/web/app/api/auth/mobile-token/route.ts` | Runs after the allowlist. New accounts are created only while fewer than `SHOWBOOK_MAX_USERS` (default 25) approved accounts exist; existing approved accounts and `SHOWBOOK_COST_EXEMPT_EMAILS` addresses always pass. An account the operator un-approved is refused. See "Admission gate" above. |
+| Approval | `users.approved`, read in `packages/api/src/trpc.ts`, `apps/web/auth.ts`, `apps/web/app/api/trpc/[trpc]/resolve-session.ts` and the Gmail routes | An admin can un-approve an account. It is refused on its next request on every path (tRPC, cookie session, mobile bearer, sign-in). See "Approval" above. |
+| Gmail and Spotify switches | `packages/api/src/user-access.ts`; `gmailProcedure` / `spotifyProcedure` in `packages/api/src/trpc.ts`; `apps/web/app/api/gmail/*`, `apps/web/app/api/spotify/*`; `packages/api/src/spotify-tokens.ts` | Each account has a Gmail switch (on for a new account) and a Spotify switch (off for a new account). Without the switch the OAuth start and callback routes, the Gmail scan route and the Gmail and Spotify procedures refuse (403 / FORBIDDEN), and the Spotify token helpers answer "not connected", which also covers the crons and mobile playback. See "Gmail and Spotify access" below. |
 | tRPC `protectedProcedure` | `packages/api/src/trpc.ts` | Every mutation/query in the app routers requires a valid session. |
 | tRPC `adminProcedure` | `packages/api/src/trpc.ts`, `packages/api/src/admin.ts` | Operator-only mutations. Requires `ctx.session.user.id` to resolve to a `users.email` listed in `ADMIN_EMAILS` (comma-separated). Closed by default — empty/unset → no admins. Email check is case-insensitive and re-derived from the DB on every call. |
 | `/api/test/*` triple gate | `apps/web/app/api/test/_guard.ts` | Refuses to run unless **all three** are true: `NODE_ENV !== 'production'`, `ENABLE_TEST_ROUTES === '1'`, and the active DB name matches `TEST_DATABASE_NAME` (default `showbook_e2e`). |
@@ -232,6 +265,52 @@ Also restrict the API key itself to Places API (New) under **APIs & Services
 | Gmail scan REST | `apps/web/app/api/gmail/scan/route.ts` | Requires a session. Counts against the daily LLM call quota and runs as the session user, so every message's Groq call is charged to their meter. A scan that hits the cap stops and returns what it found. |
 | Performer / show image proxies | `apps/web/app/api/performer-photo/[performerId]/route.ts`, `apps/web/app/api/show-cover/[showId]/route.ts` | Require a session. Their lazy Ticketmaster lookups run as the session user and draw on that user's daily Ticketmaster share; a lookup that finds nothing is not repeated for 24 hours. |
 | MCP bearer tokens | `packages/mcp/src/http.ts`, `packages/mcp/src/oauth/store.ts` | `/api/mcp` requires an OAuth access token minted through the `/oauth/authorize` consent page (Google session + the same allowlist). Every request re-checks token expiry, grant revocation and the allowlist. Tool calls run as that user through `appRouter.createCaller`, so `protectedProcedure` and every per-procedure limit below still apply. A reused authorization code or refresh token revokes the whole grant. |
+
+---
+
+## Gmail and Spotify access
+
+Two integrations are limited by the provider, not by cost, so each has a
+per-account switch the operator controls (limits checked 2026-12-12):
+
+| Feature | Provider limit | Showbook limit |
+|---------|----------------|----------------|
+| Spotify (connect, import followed artists, export playlists, playback) | An app in Spotify's development mode works for at most 5 users in total, each added by hand in the Spotify developer dashboard, and the app owner needs Premium. Extended quota is only granted to organisations with 250,000 monthly active users. | `SHOWBOOK_SPOTIFY_MAX_USERS`, default 5 |
+| Gmail scan (`gmail.readonly`, a restricted scope) | Google caps an app at 100 users until it passes restricted-scope verification, which includes a yearly CASA security assessment. | `SHOWBOOK_GMAIL_MAX_USERS`, default 100 |
+
+- The switches are `users.spotify_enabled` and `users.gmail_enabled`.
+- Spotify is off for a new account, because 5 is far below the number of
+  accounts a deployment admits. The operator picks who gets it. Migration
+  0069 turned it on for every account that existed when it ran, so nobody
+  lost a connection they had.
+- Gmail is on for a new account. `SHOWBOOK_MAX_USERS` defaults to 25, well
+  under Google's 100, so the admission gate already keeps the count inside
+  the limit and no per-account step is needed. The switch is there to turn
+  Gmail off for one account, and the admin page shows the count against 100.
+  A deployment that raises `SHOWBOOK_MAX_USERS` above
+  `SHOWBOOK_GMAIL_MAX_USERS` has no automatic stop at 100: get the app
+  verified first, or keep the account limit at or under it.
+- An admin sets them on the admin page (`admin.setUserFeature`), which shows
+  how many accounts have each one against its limit. Turning a switch on past
+  the limit is refused (CONFLICT); the count and the update are one SQL
+  statement, so two admins cannot both take the last place. Turning one off
+  always works. The Spotify backfill can leave more accounts on than the
+  limit allows; nothing is switched off automatically, the admin page shows
+  the overshoot.
+- Enforcement is on the server: `/api/gmail`, `/api/gmail/callback`,
+  `/api/gmail/scan`, `/api/spotify`, `/api/spotify/callback`, the four Gmail
+  procedures on the enrichment router, the Spotify import and playlist
+  procedures, and the Spotify token helpers. The clients hide the Spotify
+  entry points that need the user's Spotify authorisation for an account
+  without the switch (`account.access`, `spotify.connectionStatus.enabled`),
+  which is a convenience and not the gate. The Gmail entry points are not
+  hidden; an account whose Gmail switch an admin turned off gets the refusal
+  message.
+- A switch that is turned off leaves the stored Spotify tokens in place and
+  unused. Turning it back on restores the connection.
+- The switch is Showbook's side only. For Spotify the operator also has to
+  add the person's Spotify account under User Management in the Spotify
+  developer dashboard, or Spotify itself refuses them.
 
 ---
 
@@ -370,8 +449,18 @@ shared upstream API budgets:
 | `admin.backfillVenueCoordinates` | Geocodes every venue with a known city but missing lat/lng/stateRegion. | Google Places (charged to the admin's meter), Nominatim |
 | `admin.backfillVenueTicketmaster` | Looks up a Ticketmaster venue id for every venue without one. | Ticketmaster Discovery |
 
+Three more admin procedures manage accounts. They touch no upstream API and
+have no hourly limit:
+
+| Procedure | Effect |
+|-----------|--------|
+| `admin.listUsers` | Every account with its approved state, its Gmail and Spotify switches, today's spend against the cap, and the feature counts against their limits. |
+| `admin.setUserApproved` | Approve or un-approve an account. Refuses the admin's own account. |
+| `admin.setUserFeature` | Turn the Gmail or Spotify switch on or off for an account. Refuses to go past the feature's limit. |
+
 Triggered from the in-app `/admin` page, which `notFound()`s for
-non-admins (server-side check via `admin.amIAdmin`).
+non-admins (server-side check via `admin.amIAdmin`), and from the admin
+section of the mobile app.
 
 ---
 
@@ -400,7 +489,9 @@ Coverage for the cost-bearing guardrails lives in:
 - `packages/api/src/__tests__/spend.integration.test.ts` — the same cap against real Postgres, under concurrency.
 - `packages/api/src/__tests__/google-places.test.ts`, `geocode.test.ts`, `venue-places.test.ts` — the pinned details field mask, session tokens, refusal before any request is sent, fallback to Nominatim, and when a stored venue may be looked up again.
 - `packages/api/src/__tests__/cost-plumbing.test.ts` — the cost actor, the daily-limit error shape, and the tRPC middleware that sets one and surfaces the other.
-- `apps/web/lib/__tests__/admission.test.ts` — the admission gate.
+- `apps/web/lib/__tests__/admission.test.ts` — the admission gate, including the refusal of an un-approved account.
+- `packages/api/src/__tests__/user-access.test.ts` and `user-access.integration.test.ts` — approval and the Gmail and Spotify switches: every gated procedure refuses without the switch, an un-approved account is refused on its next request, a switch cannot be turned on past its limit, the admin procedures refuse non-admins, and the spend report reads a closed day's counters and lists who hit the cap.
+- `packages/jobs/src/__tests__/health-check-spend.test.ts`, `packages/emails/src/__tests__/HealthSummary.test.tsx` — the spend section of the morning health email.
 - `packages/api/src/__tests__/llm-quota.test.ts` — defaults, env overrides, throw shape, per-user separation for `enforceLLMQuota` and `enforceBulkScanRateLimit`.
 - `packages/api/src/__tests__/enrichment-router-quotas.test.ts` — every rate-limited tRPC procedure on the enrichment router, asserting `TOO_MANY_REQUESTS` once the bucket is exhausted, plus the zod `messageIds.max(50)` cap on `gmailProcessBatch`.
 - `apps/web/lib/__tests__/auth-allowlist.test.ts` — sign-in allowlist matching (open mode, exact email, domain match, case-insensitivity).

@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
+import { featureErrorText } from '../account-access';
 import { trpc } from '../trpc';
 
 export interface SpotifyImportArtist {
@@ -67,7 +68,7 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
       );
       setError(null);
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => setError(featureErrorText(err, 'spotify')),
   });
 
   const importSelected = trpc.spotifyImport.importSelected.useMutation({
@@ -88,7 +89,7 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
         performerIds: data.imported.map((i) => i.performerId),
       });
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => setError(featureErrorText(err, 'spotify')),
   });
 
   const loadArtists = useCallback(() => {

@@ -21,6 +21,7 @@ import { useRouter } from 'expo-router';
 import { Download, Music } from '@/lib/icons';
 
 import { ExternalSourceDisclaimer } from '../../components/ExternalSourceDisclaimer';
+import { FeatureGate } from '../../components/FeatureGate';
 import { SpotifyConnectSheet } from '../../components/SpotifyConnectSheet';
 import { OfflineEmptyState } from '../../components/OfflineEmptyState';
 import { SpotifyImportPicker } from '../../components/spotify-import/SpotifyImportPicker';
@@ -40,7 +41,19 @@ import { useSpotifyImport } from '@/lib/spotify-import/useSpotifyImport';
 import { useFeedback } from '@/lib/feedback';
 import { trpc } from '@/lib/trpc';
 
-export default function SpotifyIntegrationScreen(): React.JSX.Element {
+/**
+ * Route entry. Spotify is a per-account switch: without it the screen shows
+ * one neutral line and the connect / import flow below never mounts.
+ */
+export default function SpotifyIntegrationRoute(): React.JSX.Element {
+  return (
+    <FeatureGate feature="spotify" title="Spotify">
+      <SpotifyIntegrationScreen />
+    </FeatureGate>
+  );
+}
+
+function SpotifyIntegrationScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();

@@ -13,6 +13,7 @@ import {
   enforceLLMQuota,
   isDailyLimitError,
   runAsUserId,
+  getUserAccess,
   type DailyLimitInfo,
   type GmailAttachmentRef,
   type ExtractedTicketInfo,
@@ -253,6 +254,18 @@ export async function POST(request: Request) {
   const userId = session?.userId;
   if (!userId) {
     return new Response('Unauthorized', { status: 401 });
+  }
+
+  // An un-approved account is cut off here like everywhere else, and the
+  // scan needs the per-user Gmail switch (user-access.ts).
+  const access = await getUserAccess(userId);
+  if (!access?.approved) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+  if (!access.gmail) {
+    return new Response('Gmail import is not enabled for this account.', {
+      status: 403,
+    });
   }
 
   if (

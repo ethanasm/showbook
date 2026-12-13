@@ -8,6 +8,7 @@ import {
   searchEvents,
   selectBestImage,
   runAsUserId,
+  isUserActive,
 } from '@showbook/api';
 import { recentlyMissed, rememberMiss } from '@/lib/lazy-miss-cache';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
@@ -79,6 +80,7 @@ export async function GET(
     authHeader: req.headers.get('authorization'),
     secret: AUTH_SECRET,
     decode: decodeMobileToken,
+    isUserActive,
     allowlist: readAllowlistFromEnv(),
     isEmailAllowed,
     getCookieSession: async () => {

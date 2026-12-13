@@ -35,6 +35,13 @@ export interface FakeDbOptions {
    * to test the user-not-found rejection path).
    */
   authUserId?: string | null;
+  /**
+   * Access flags on the row the auth middleware reads (user-access.ts).
+   * Default: an approved account with both feature switches on, which is
+   * what every account that predates the switches has. Override to test a
+   * refusal, e.g. `{ spotifyEnabled: false }` or `{ approved: false }`.
+   */
+  authAccess?: Partial<{ approved: boolean; gmailEnabled: boolean; spotifyEnabled: boolean }>;
 }
 
 export interface FakeDb {
@@ -51,9 +58,21 @@ export interface FakeDb {
 
 export function makeFakeDb(opts: FakeDbOptions = {}): FakeDb {
   const authUserId = opts.authUserId === undefined ? 'test-user' : opts.authUserId;
+  const authAccess = {
+    approved: true,
+    gmailEnabled: true,
+    spotifyEnabled: true,
+    ...opts.authAccess,
+  };
   const selects = [
     ...(authUserId !== null
-      ? [[opts.authEmail === undefined ? { id: authUserId } : { id: authUserId, email: opts.authEmail }]]
+      ? [
+          [
+            opts.authEmail === undefined
+              ? { id: authUserId, ...authAccess }
+              : { id: authUserId, email: opts.authEmail, ...authAccess },
+          ],
+        ]
       : []),
     ...(opts.selectResults ?? []),
   ];

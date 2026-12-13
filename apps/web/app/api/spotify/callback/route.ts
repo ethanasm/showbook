@@ -5,6 +5,7 @@ import {
   getCurrentUser,
   persistInitialToken,
   SpotifyError,
+  userHasFeature,
 } from '@showbook/api';
 import { auth } from '@/auth';
 import {
@@ -114,6 +115,19 @@ export async function GET(req: NextRequest) {
         message:
           'Your Showbook session was lost during the Spotify hop. Please sign in again and retry.',
       },
+    );
+  }
+
+  // Same per-user switch as /api/spotify, checked again so a switch turned
+  // off between the two hops does not persist a token.
+  if (!(await userHasFeature(session.user.id, 'spotify'))) {
+    logger.warn(
+      { event: 'spotify.connect.failed', reason: 'not_enabled', userId: session.user.id },
+      'Spotify callback refused: Spotify is not enabled for this account',
+    );
+    return respond(
+      { type: 'spotify-auth-error', reason: 'not_enabled' },
+      { message: 'Spotify is not enabled for this account.' },
     );
   }
 

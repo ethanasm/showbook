@@ -4,6 +4,8 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/design-system/Button";
 import { Field, FieldInput } from "@/components/design-system/Field";
+import { Toggle } from "@/components/design-system/Toggle";
+import { formatCountOfLimit, formatSpendOfCap, formatUsd } from "@/lib/account-access";
 import "@/components/preferences/settings.css";
 
 interface BackfillCardProps {
@@ -92,6 +94,167 @@ function AdminSection({
   );
 }
 
+type UserControl = "approved" | "gmail" | "spotify";
+
+/**
+ * Accounts, what each has cost today, and the three per-account switches:
+ * Approved, Gmail import, Spotify. Spotify is off for a new account and
+ * Gmail import is on; the platforms cap how many people may authorize the
+ * app (the counts at the top are against those limits).
+ */
+function UsersPanel() {
+  const utils = trpc.useUtils();
+  const usersQuery = trpc.admin.listUsers.useQuery();
+  // Errors render in the row they belong to, not as a toast.
+  const setApproved = trpc.admin.setUserApproved.useMutation({
+    meta: { errorToast: false },
+  });
+  const setFeature = trpc.admin.setUserFeature.useMutation({
+    meta: { errorToast: false },
+  });
+  const [pending, setPending] = useState<{ userId: string; control: UserControl } | null>(null);
+  const [rowError, setRowError] = useState<{ userId: string; message: string } | null>(null);
+
+  async function change(userId: string, control: UserControl, next: boolean) {
+    if (pending) return;
+    setRowError(null);
+    setPending({ userId, control });
+    try {
+      if (control === "approved") {
+        await setApproved.mutateAsync({ userId, approved: next });
+      } else {
+        await setFeature.mutateAsync({ userId, feature: control, enabled: next });
+      }
+    } catch (err) {
+      setRowError({
+        userId,
+        message: err instanceof Error && err.message ? err.message : "Could not save the change.",
+      });
+    } finally {
+      // Refetch on failure too: a refused change may mean the list is stale.
+      await utils.admin.listUsers.invalidate();
+      setPending(null);
+    }
+  }
+
+  const data = usersQuery.data;
+
+  return (
+    <section className="set-section" data-testid="admin-users">
+      <div className="set-section__head">
+        <h2 className="set-section__title">Users</h2>
+        <p className="set-section__sub">
+          Approve accounts and turn on Gmail import and Spotify per account
+        </p>
+      </div>
+      <section className="dbk-card set-card">
+        {usersQuery.isLoading && <p className="set-note">Loading users…</p>}
+        {usersQuery.error && <p className="set-error">{usersQuery.error.message}</p>}
+        {data && (
+          <>
+            <dl className="set-user-counts" data-testid="admin-user-counts">
+              <div>
+                <dt>Approved accounts</dt>
+                <dd>{formatCountOfLimit(data.approvedUsers, data.maxUsers)}</dd>
+              </div>
+              <div>
+                <dt>Gmail import</dt>
+                <dd>{formatCountOfLimit(data.counts.gmail.enabled, data.counts.gmail.limit)}</dd>
+              </div>
+              <div>
+                <dt>Spotify</dt>
+                <dd>{formatCountOfLimit(data.counts.spotify.enabled, data.counts.spotify.limit)}</dd>
+              </div>
+            </dl>
+            <p className="set-note">
+              Spend is for {data.day} (UTC), against a cap of {formatUsd(data.capUsd)} per
+              account per day. The Gmail import and Spotify limits are set by Google and Spotify.
+            </p>
+            {data.users.length === 0 ? (
+              <p className="set-empty">No accounts yet.</p>
+            ) : (
+              <ul className="set-list set-users">
+                {data.users.map((user) => {
+                  const label = user.name ?? user.email ?? "Unnamed account";
+                  const busy = pending?.userId === user.id;
+                  return (
+                    <li key={user.id} className="set-user" data-testid={`admin-user-${user.id}`}>
+                      <div className="set-item__text">
+                        <span className="set-item__name">
+                          {label}
+                          {user.isSelf && " (you)"}
+                          {user.isAdmin && " · admin"}
+                        </span>
+                        {user.name && user.email && (
+                          <span className="set-item__meta">{user.email}</span>
+                        )}
+                        <span className="set-item__meta">
+                          {formatSpendOfCap(user.spentTodayUsd, data.capUsd)} today
+                          {user.capReachedToday && (
+                            <>
+                              {" · "}
+                              <span className="set-foot__over">Cap reached</span>
+                            </>
+                          )}
+                          {user.exempt && " · Not capped"}
+                        </span>
+                      </div>
+                      <div className="set-user__switches">
+                        <span className="set-switch">
+                          <Toggle
+                            checked={user.approved}
+                            onChange={(next) => {
+                              if (
+                                !next &&
+                                !window.confirm(
+                                  `Un-approve ${label}? They are signed out on their next request. Nothing is deleted.`,
+                                )
+                              ) {
+                                return;
+                              }
+                              void change(user.id, "approved", next);
+                            }}
+                            disabled={user.isSelf || busy}
+                            ariaLabel={`Approved: ${label}`}
+                          />
+                          Approved
+                        </span>
+                        <span className="set-switch">
+                          <Toggle
+                            checked={user.gmailEnabled}
+                            onChange={(next) => void change(user.id, "gmail", next)}
+                            disabled={busy}
+                            ariaLabel={`Gmail import: ${label}`}
+                          />
+                          Gmail import
+                        </span>
+                        <span className="set-switch">
+                          <Toggle
+                            checked={user.spotifyEnabled}
+                            onChange={(next) => void change(user.id, "spotify", next)}
+                            disabled={busy}
+                            ariaLabel={`Spotify: ${label}`}
+                          />
+                          Spotify
+                        </span>
+                      </div>
+                      {rowError?.userId === user.id && (
+                        <p className="set-error set-user__error" role="alert">
+                          {rowError.message}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+    </section>
+  );
+}
+
 export default function AdminView() {
   const coordsMutation = trpc.admin.backfillVenueCoordinates.useMutation();
   const tmMutation = trpc.admin.backfillVenueTicketmaster.useMutation();
@@ -171,6 +334,7 @@ export default function AdminView() {
           spends operator API budget — be deliberate.
         </p>
       </header>
+      <UsersPanel />
       <AdminSection
         title="Venue maintenance"
         sub="Fill in missing data on every venue row"

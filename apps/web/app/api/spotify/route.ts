@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { randomBytes } from 'node:crypto';
-import { SPOTIFY_SCOPE_STRING } from '@showbook/api';
+import { SPOTIFY_SCOPE_STRING, userHasFeature } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { auth } from '@/auth';
 import {
@@ -70,6 +70,23 @@ export async function GET(req: NextRequest) {
         message:
           'Your Showbook session was lost. Please sign in again and retry.',
         status: 401,
+      },
+    );
+  }
+
+  // Spotify development mode allows 5 users per app, so connecting is a
+  // per-user switch the operator turns on (user-access.ts). Refuse before
+  // the Spotify consent screen.
+  if (!(await userHasFeature(session.user.id, 'spotify'))) {
+    logger.warn(
+      { event: 'spotify.authorize.not_enabled', userId: session.user.id, mode },
+      'Spotify connect refused: Spotify is not enabled for this account',
+    );
+    return earlyError(
+      { type: 'spotify-auth-error', reason: 'not_enabled' },
+      {
+        message: 'Spotify is not enabled for this account.',
+        status: 403,
       },
     );
   }

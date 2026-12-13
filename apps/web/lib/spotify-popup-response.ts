@@ -24,6 +24,8 @@ export const MOBILE_REDIRECT_OK = 'showbook://spotify/connected';
 // input never flows into the `<script>` block — even encoded as JSON.
 export const POPUP_ERROR_REASONS = [
   'access_denied',
+  // The per-user Spotify switch is off for this account (user-access.ts).
+  'not_enabled',
   'session_missing',
   'state_mismatch',
   'token_exchange_failed',

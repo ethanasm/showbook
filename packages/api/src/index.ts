@@ -425,3 +425,18 @@ export {
   resolveShowSetlistsMap,
   normalizePerformerSetlistsMap,
 } from './queries/setlist-normalize';
+export {
+  dailySpendReport,
+  pruneOldSpendCounters,
+  SPEND_COUNTER_RETENTION_DAYS,
+} from './spend-report';
+export type { DailySpendReport, UserSpend } from './spend-report';
+export {
+  ACCESS_FEATURES,
+  featureCounts,
+  featureUserLimit,
+  getUserAccess,
+  isUserActive,
+  userHasFeature,
+} from './user-access';
+export type { AccessFeature, FeatureCount, UserAccess } from './user-access';

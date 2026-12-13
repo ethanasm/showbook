@@ -7,6 +7,10 @@
  * revoked admin loses the section on the next load. Non-admins (and
  * the loading / error states) render nothing.
  *
+ * The Users panel (`AdminUsersSection`: approve accounts, per-account
+ * Gmail import and Spotify switches, spend against the daily cap) comes
+ * first, as on the web page.
+ *
  * Rows are grouped like the web page (Venue maintenance, Performer
  * enrichment, Setlist corpus; `groupAdminActions` in lib/me-settings.ts).
  * The section lives on its own `/admin` screen, reached from the Admin row
@@ -48,6 +52,7 @@ import {
   Drama,
 } from '@/lib/icons';
 
+import { AdminUsersSection } from './AdminUsersSection';
 import { Sheet } from './Sheet';
 import { Button } from './design-system';
 import { SettingsRow, SettingsSection } from './settings/SettingsList';
@@ -318,6 +323,7 @@ export function AdminSection(): React.JSX.Element | null {
   return (
     <>
       <View testID="admin-section">
+        <AdminUsersSection />
         {groupAdminActions(actions).map((group) => (
           <SettingsSection key={group.title} title={group.title}>
             {group.actions.map((action) => (

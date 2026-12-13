@@ -17,6 +17,7 @@ import { VenueFollowModal } from "@/components/preferences/VenueFollowModal";
 import { ArtistFollowModal } from "@/components/preferences/ArtistFollowModal";
 import { ConnectedApps } from "@/components/preferences/ConnectedApps";
 import { setlistSpoilersConverter, themeConverter } from "@/lib/enum-converters";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   entityLimit,
   canAddEntity,
@@ -42,6 +43,8 @@ export default function PreferencesView() {
   const { theme: currentTheme, setTheme } = useTheme();
   const { data: session } = useSession();
   const utils = trpc.useUtils();
+  // The Followed artists card mentions Spotify only when the account has it.
+  const access = useAccountAccess();
   const [venuePage, setVenuePage] = useState(0);
   const [artistPage, setArtistPage] = useState(0);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -292,7 +295,11 @@ export default function PreferencesView() {
           {/* ── Followed artists, with Spotify import ── */}
           <SettingsCard
             title="Followed artists"
-            sub="import from Spotify or follow individual artists"
+            sub={
+              access.spotify
+                ? "import from Spotify or follow individual artists"
+                : "follow individual artists"
+            }
           >
             <SpotifyImport />
             {followedArtists.length > 0 ? (

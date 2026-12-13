@@ -30,6 +30,7 @@ import {
   Music,
   Plus,
 } from '@/lib/icons';
+import { withAccess, type AccessFeature } from '@/lib/account-access';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 
@@ -71,6 +72,8 @@ interface Door {
   icon: React.ReactNode;
   primary?: boolean;
   href: string;
+  /** The per-account switch this door needs, if any. */
+  feature?: AccessFeature;
 }
 
 /**
@@ -89,17 +92,23 @@ export function GetStartedHub({
   variant,
   onDismiss,
   steps,
+  access = { gmail: false, spotify: false },
 }: {
   variant: Variant;
   onDismiss?: () => void;
   /** Checklist rows for the card variant; ignored by `expanded`. */
   steps?: GetStartedStep[];
+  /**
+   * The account's per-user switches; ignored by `card`. The Spotify door
+   * is left out without the Spotify switch, and until the caller knows.
+   */
+  access?: Record<AccessFeature, boolean>;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const router = useRouter();
 
-  const doors: Door[] = [
+  const allDoors: Door[] = [
     {
       id: 'add',
       title: 'Add a show',
@@ -124,12 +133,14 @@ export function GetStartedHub({
     },
     {
       id: 'spotify',
+      feature: 'spotify',
       title: 'Follow your Spotify artists',
       subtitle: "Seeds Discover with their announcements — it won't add shows. Manage from the web app.",
       icon: <Music size={18} color={colors.muted} />,
       href: '/integrations/spotify',
     },
   ];
+  const doors = withAccess(allDoors, access, (d) => d.feature ?? null);
 
   if (variant === 'card') {
     const checklist = steps ?? [];

@@ -17,6 +17,7 @@ import { toDateParts } from "@/lib/date-parts";
 import { countdownText } from "@/lib/countdown";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import { groupMonthLabels } from "@/lib/home-format";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   getHeadliner,
   getHeadlinerId,
@@ -65,6 +66,8 @@ export default function HomeView() {
   const { data: followedVenues } = trpc.venues.followed.useQuery();
   const { data: prefs } = trpc.preferences.get.useQuery();
   const { dismissed, dismiss } = useGetStartedDismissed();
+  // Which Get started doors this account may use (Gmail import, Spotify).
+  const access = useAccountAccess();
   const { buildMenuItems, portal: showMenuPortal } =
     useShowContextMenu<ShowForContextMenu>();
 
@@ -169,7 +172,7 @@ export default function HomeView() {
   if (noShows) {
     return (
       <div data-testid="home-empty-state">
-        <GetStartedHub variant="expanded" />
+        <GetStartedHub variant="expanded" access={access} />
       </div>
     );
   }

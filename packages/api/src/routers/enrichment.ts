@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
-import { router, protectedProcedure } from '../trpc';
+import { router, protectedProcedure, gmailProcedure } from '../trpc';
 import { enforceRateLimit } from '../rate-limit';
 import {
   enforceLLMQuota,
@@ -695,7 +695,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // scanGmailForShow — search Gmail for a specific show's tickets
   // ---------------------------------------------------------------------------
-  scanGmailForShow: protectedProcedure
+  scanGmailForShow: gmailProcedure
     .input(
       z.object({
         accessToken: z.string().min(1),
@@ -751,7 +751,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // bulkScanGmail — scan all ticket emails with pagination
   // ---------------------------------------------------------------------------
-  bulkScanGmail: protectedProcedure
+  bulkScanGmail: gmailProcedure
     .input(
       z.object({
         accessToken: z.string().min(1),
@@ -920,7 +920,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // gmailCollectMessages — fetch all ticket email IDs (fast step)
   // ---------------------------------------------------------------------------
-  gmailCollectMessages: protectedProcedure
+  gmailCollectMessages: gmailProcedure
     .input(z.object({ accessToken: z.string().min(1) }))
     .mutation(async ({ input, ctx }) => {
       await enforceBulkScanRateLimit(ctx.session.user.id);
@@ -950,7 +950,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // gmailProcessBatch — process a batch of message IDs with LLM (slow step)
   // ---------------------------------------------------------------------------
-  gmailProcessBatch: protectedProcedure
+  gmailProcessBatch: gmailProcedure
     .input(z.object({
       accessToken: z.string().min(1),
       messageIds: z.array(z.string()).max(50),

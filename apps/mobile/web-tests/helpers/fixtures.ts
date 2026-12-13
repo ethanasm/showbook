@@ -256,7 +256,10 @@ export const AUDIT_STUBS: Record<string, unknown> = {
   'performers.followed': [],
   'songs.byId': SONG_DETAIL,
   'preferences.get': PREFERENCES,
-  'spotify.connectionStatus': { connected: false },
+  'spotify.connectionStatus': { connected: false, enabled: true },
+  // Both per-account switches on, so the Spotify integration screen and
+  // the Me row render (they are left out without the Spotify switch).
+  'account.access': { gmail: true, spotify: true },
   'admin.amIAdmin': false,
   'discover.watchedAnnouncementIds': [],
   'discover.followedFeed': { items: [ANNOUNCEMENT], nextCursor: null },

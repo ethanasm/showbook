@@ -17,18 +17,22 @@ interface Script {
   selectResults: unknown[][];
   updateCalls: { set: Record<string, unknown> }[];
   refreshHandler: ((refreshToken: string) => Promise<unknown>) | null;
+  /** The per-user Spotify switch (user-access.ts), as the token layer sees it. */
+  spotifyEnabled: boolean;
 }
 
 const SCRIPT: Script = {
   selectResults: [],
   updateCalls: [],
   refreshHandler: null,
+  spotifyEnabled: true,
 };
 
 function reset() {
   SCRIPT.selectResults = [];
   SCRIPT.updateCalls = [];
   SCRIPT.refreshHandler = null;
+  SCRIPT.spotifyEnabled = true;
 }
 
 function mkChain(getResult: () => unknown) {
@@ -135,6 +139,15 @@ mock.module('../spotify.js', {
   },
 });
 
+// The switch is read through user-access.ts. Stubbed here so the scripted
+// select results below stay about the token row.
+mock.module('../user-access.js', {
+  namedExports: {
+    userHasFeature: async (_userId: string, feature: string) =>
+      feature === 'spotify' && SCRIPT.spotifyEnabled,
+  },
+});
+
 let mod: typeof import('../spotify-tokens');
 let origKey: string | undefined;
 
@@ -179,6 +192,31 @@ function tokenRow(opts: { expiresAt: Date; revokedAt?: Date | null }) {
     updatedAt: new Date(),
   };
 }
+
+describe('per-user Spotify switch off', () => {
+  // A live token row exists in every case; the switch alone decides.
+  it('ensureFreshUserToken returns null and never touches the token row', async () => {
+    SCRIPT.spotifyEnabled = false;
+    SCRIPT.selectResults = [
+      [tokenRow({ expiresAt: new Date(Date.now() + 60 * 60 * 1000) })],
+    ];
+    assert.equal(await mod.ensureFreshUserToken('user-1'), null);
+    assert.equal(SCRIPT.selectResults.length, 1, 'token row was not read');
+    assert.equal(SCRIPT.updateCalls.length, 0);
+  });
+
+  it('isSpotifyConnected answers false', async () => {
+    SCRIPT.spotifyEnabled = false;
+    SCRIPT.selectResults = [[{ userId: 'user-1' }]];
+    assert.equal(await mod.isSpotifyConnected('user-1'), false);
+  });
+
+  it('getConnectionStatus answers disconnected', async () => {
+    SCRIPT.spotifyEnabled = false;
+    SCRIPT.selectResults = [[{ displayName: 'Someone', revokedAt: null }]];
+    assert.deepEqual(await mod.getConnectionStatus('user-1'), { connected: false });
+  });
+});
 
 describe('ensureFreshUserToken', () => {
   it('returns null when there is no row for the user', async () => {

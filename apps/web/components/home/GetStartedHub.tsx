@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Check, ChevronRight, Compass, ListMusic, Music, Plus } from "lucide-react";
 import { useDismissableFlag } from "@/lib/dismissable-flag";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
+import { withAccess, type AccessFeature } from "@/lib/account-access";
 import "./home.css";
 
 const STORAGE_KEY = "showbook:get-started-dismissed";
@@ -36,13 +37,17 @@ interface Door {
   primary?: boolean;
   href?: string;
   onClick?: () => void;
+  /** The per-account switch this door needs, if any. */
+  feature?: AccessFeature;
 }
 
 /**
  * The Get started surfaces on Home (mockup C-Welcome).
  *
- * - `expanded`: the whole page for a user with no shows. Three primary
- *   doors (imports and Spotify), then two secondary ones.
+ * - `expanded`: the whole page for a user with no shows. Up to three
+ *   primary doors (imports and Spotify), then two secondary ones. The
+ *   Spotify door needs the account's Spotify switch (`access.spotify`);
+ *   without it, or before the caller knows, it is left out.
  * - `card`: the checklist above the dashboard once a show exists, until
  *   every step is done or it is dismissed.
  */
@@ -50,11 +55,17 @@ export function GetStartedHub({
   variant,
   onDismiss,
   steps,
+  access = { gmail: false, spotify: false },
 }: {
   variant: Variant;
   onDismiss?: () => void;
   /** Checklist rows for the card variant; ignored by `expanded`. */
   steps?: GetStartedStep[];
+  /**
+   * The account's per-user switches; ignored by `card`. Only the Spotify
+   * door is gated on it.
+   */
+  access?: Record<AccessFeature, boolean>;
 }) {
   const [spotifyOpen, setSpotifyOpen] = useState(false);
 
@@ -129,7 +140,7 @@ export function GetStartedHub({
     );
   }
 
-  const doors: Door[] = [
+  const allDoors: Door[] = [
     {
       id: "gmail",
       icon: <Image src="/google-g.svg" alt="" width={22} height={22} />,
@@ -148,6 +159,7 @@ export function GetStartedHub({
     },
     {
       id: "spotify",
+      feature: "spotify",
       icon: <Music size={24} aria-hidden="true" />,
       title: "Follow your Spotify artists",
       subtitle: "Seeds Discover with their announcements. It won't add shows.",
@@ -169,6 +181,9 @@ export function GetStartedHub({
       href: "/add",
     },
   ];
+
+  const doors = withAccess(allDoors, access, (d) => d.feature ?? null);
+  const primaryDoors = doors.filter((d) => d.primary);
 
   const renderDoor = (d: Door) => {
     const cls = `hm-door${d.primary ? "" : " hm-door--row"}`;
@@ -217,8 +232,8 @@ export function GetStartedHub({
           Pick a door. You can always come back to add more later.
         </p>
       </header>
-      <div className="hm-doors hm-doors--primary">
-        {doors.filter((d) => d.primary).map(renderDoor)}
+      <div className="hm-doors hm-doors--primary" data-count={primaryDoors.length}>
+        {primaryDoors.map(renderDoor)}
       </div>
       <div className="hm-doors hm-doors--secondary">
         {doors.filter((d) => !d.primary).map(renderDoor)}

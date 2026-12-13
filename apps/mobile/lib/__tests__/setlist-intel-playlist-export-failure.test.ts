@@ -44,6 +44,18 @@ describe('describePlaylistExportFailure', () => {
     }
   });
 
+  it('drops the row with the switch line when the Spotify switch is off', () => {
+    const err = trpcError('Spotify is not enabled for this account.', {
+      code: 'FORBIDDEN',
+      httpStatus: 403,
+    });
+    for (const online of [true, false]) {
+      const plan = describePlaylistExportFailure(err, online);
+      assert.equal(plan.message, "Spotify isn't available on this account.");
+      assert.equal(plan.keepQueued, false);
+    }
+  });
+
   it('classifies UNAUTHORIZED while online as session-expired, not offline-queued', () => {
     const err = trpcError('UNAUTHORIZED', { code: 'UNAUTHORIZED', httpStatus: 401 });
     const plan = describePlaylistExportFailure(err, true);
