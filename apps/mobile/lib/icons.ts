@@ -2,11 +2,16 @@
 //
 // Metro doesn't tree-shake, so `import { X } from 'lucide-react-native'`
 // ships the package's whole icon set (~2 MB, about 30% of the JS bundle
-// before this module). Import icons from here instead; ESLint blocks value
-// imports from the barrel. To add an icon, find its file under
+// before this module). Import icons from here instead; ESLint blocks any
+// other lucide-react-native import. To add an icon, find its file under
 // node_modules/lucide-react-native/dist/esm/icons/ (the barrel's export
 // table in dist/esm/lucide-react-native.mjs maps legacy names like `Home`
 // to their current file) and add a line below.
+//
+// Lucide sometimes renames icon files in minor releases, keeping the old
+// name only as a barrel alias. If a lucide bump breaks typecheck here,
+// look the export name up in that table again and point the line at the
+// new file.
 
 export type { LucideIcon, LucideProps } from 'lucide-react-native';
 

@@ -243,11 +243,16 @@ const withGwpAsanDisabled: ConfigPlugin = (cfg) =>
 // eas.json):
 //
 // - ARM ABIs only. Play serves each phone a single ABI and phones are ARM;
-//   x86 / x86_64 are for emulators (and a sliver of x86 ChromeOS devices,
-//   which lose the install). The emulator-facing profiles (preview, e2e)
-//   and mobile-e2e's local x86_64 build don't set the flag.
-// - Skip lintVital*. CI's ESLint + tsc gate the code, and mobile-e2e's
-//   local release build still runs Android lint as a safety net.
+//   x86 / x86_64 are for emulators and x86 ChromeOS devices (many of which
+//   can still run ARM apps through translation; check Play Console's
+//   "devices no longer supported" count after an upload). The
+//   emulator-facing profiles (preview, e2e) and mobile-e2e's local x86_64
+//   build don't set the flag.
+// - Skip lintVital*. Store builds were the only place Android lint ran
+//   (mobile-e2e already passes `-x lintVital*`), so this is a deliberate
+//   trade: CI's ESLint + tsc gate the code, and after native dependency
+//   bumps run `./gradlew :app:lintRelease` locally from a prebuilt
+//   android/ dir.
 const IS_STORE_BUILD = process.env.SHOWBOOK_ANDROID_STORE_BUILD === '1';
 const STORE_ABIS = 'armeabi-v7a,arm64-v8a';
 const LINT_VITAL_MARKER = '// showbook: skip lintVital on store builds';

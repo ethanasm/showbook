@@ -371,7 +371,19 @@ jobs:
           # Encode the bearer INSIDE the web container: its next-auth +
           # AUTH_SECRET + salt are exactly what the tRPC bearer path decodes
           # with, so the round-trip can't drift.
-          TOKEN=$(docker exec -e USERID="$USERID" -e EMAIL="$EMAIL" showbook-e2e-web node -e '
+          # The e2e web image is Next's standalone output: next-auth is
+          # bundled into server chunks, not installed as a package, so
+          # `node -e` inside the container can't import it. Mint on the
+          # runner instead, from apps/web (workspace deps come from the
+          # "Install dependencies" step), signed with the container's
+          # AUTH_SECRET so the backend accepts it.
+          E2E_AUTH_SECRET=$(docker exec showbook-e2e-web printenv AUTH_SECRET)
+          if [ -z "$E2E_AUTH_SECRET" ]; then
+            echo "::error::AUTH_SECRET is not set in showbook-e2e-web"
+            exit 1
+          fi
+          echo "::add-mask::$E2E_AUTH_SECRET"
+          TOKEN=$(cd apps/web && AUTH_SECRET="$E2E_AUTH_SECRET" USERID="$USERID" EMAIL="$EMAIL" node -e '
             import("next-auth/jwt").then(async ({ encode }) => {
               const t = await encode({
                 token: { sub: process.env.USERID, id: process.env.USERID, email: process.env.EMAIL, name: "Maestro E2E", picture: null },
@@ -383,7 +395,7 @@ jobs:
             }).catch((e) => { console.error(e.message); process.exit(1); });
           ')
           if [ -z "${TOKEN:-}" ]; then
-            echo "::error::failed to mint e2e token from showbook-e2e-web"
+            echo "::error::failed to mint e2e token for showbook-e2e-web"
             exit 1
           fi
           USERJSON=$(printf '{"id":"%s","email":"%s","name":"Maestro E2E","image":null}' "$USERID" "$EMAIL")
@@ -540,8 +552,8 @@ jobs:
           # x86 native compiles (~4x less C++ across expo-modules-core,
           # worklets, reanimated, and the app CMake targets). Command-line
           # -P overrides the prebuild-generated gradle.properties. Store
-          # builds (mobile-deploy.yml / EAS) don't pass this and keep all
-          # ABIs. COUPLING: this must match the AVD's ABI — if
+          # builds (mobile-deploy.yml / EAS) build ARM ABIs only via
+          # SHOWBOOK_ANDROID_STORE_BUILD (see app.config.ts). COUPLING: this must match the AVD's ABI — if
           # vars.ANDROID_AVD_SYSTEM_IMAGE is ever overridden to an arm64
           # image, update this flag too or `adb install` fails with
           # INSTALL_FAILED_NO_MATCHING_ABIS.

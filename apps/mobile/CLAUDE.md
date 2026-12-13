@@ -296,7 +296,9 @@ meaningfully on a cold offline open. The map screen uses cached
   `SHOWBOOK_ANDROID_STORE_BUILD=1`, which makes `app.config.ts` build
   ARM ABIs only and skip Android `lintVital*` tasks. Emulator-facing
   builds (`preview`, `e2e`, mobile-e2e's local x86_64 build) don't set
-  it, so they keep x86_64 and Android lint.
+  it, so they keep x86_64. No automated build runs Android lint any more
+  (mobile-e2e already skipped it), so after bumping a native dependency
+  run `./gradlew :app:lintRelease` locally from a prebuilt `android/`.
 
 ## Headless web verification (Claude on the web)
 

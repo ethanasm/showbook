@@ -54,8 +54,10 @@ vars from step 3 yet. It (and `production`) also sets
 ABIs only, without the release lint pass (see `app.config.ts`, "Store-build
 trims"). On a local A/B (`bundleRelease`, warm caches) that took Gradle
 from 220 s to 121 s and the AAB from 89 MB to 57 MB; EAS store builds were
-~22 min, ~20 of it Gradle. x86 ChromeOS devices can't install store builds
-as a result.
+~22 min, ~20 of it Gradle. Store builds no longer ship x86 libraries, so
+x86 ChromeOS devices that can't translate ARM apps lose new installs and
+upgrades (Play Console shows the "devices no longer supported" count on
+upload), and no automated build runs Android lint any more.
 
 ```bash
 # Android → Play internal testing
