@@ -40,7 +40,7 @@ import {
   Sun,
   Ticket,
   UserRound,
-} from 'lucide-react-native';
+} from '@/lib/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { ConnectedAppsSection } from '../components/ConnectedAppsSection';

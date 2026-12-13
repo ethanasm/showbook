@@ -21,7 +21,7 @@ import React from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
-import { ChevronRight, MapPin, Music, Ticket } from 'lucide-react-native';
+import { ChevronRight, MapPin, Music, Ticket } from '@/lib/icons';
 import { SpotifyMark } from '../BrandIcons';
 
 import { useTheme } from '@/lib/theme';

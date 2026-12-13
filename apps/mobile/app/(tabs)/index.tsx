@@ -26,7 +26,7 @@ import React from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
-import { Calendar } from 'lucide-react-native';
+import { Calendar } from '@/lib/icons';
 import { HomeHeader } from '../../components/HomeHeader';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';

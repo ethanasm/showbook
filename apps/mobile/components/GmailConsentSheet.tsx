@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ShieldCheck } from 'lucide-react-native';
+import { ShieldCheck } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { Button } from './design-system';

@@ -21,7 +21,7 @@
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { MapPin } from 'lucide-react-native';
+import { MapPin } from '@/lib/icons';
 import MapView, {
   Marker,
   PROVIDER_DEFAULT,

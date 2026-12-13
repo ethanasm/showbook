@@ -46,7 +46,7 @@ import {
   Hash,
   Music,
   Drama,
-} from 'lucide-react-native';
+} from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { Button } from './design-system';

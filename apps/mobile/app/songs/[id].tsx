@@ -17,7 +17,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertCircle, ChevronRight } from 'lucide-react-native';
+import { AlertCircle, ChevronRight } from '@/lib/icons';
 
 import { EmptyState } from '../../components/EmptyState';
 import { QueryBoundary } from '../../components/QueryBoundary';

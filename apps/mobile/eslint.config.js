@@ -18,6 +18,27 @@ module.exports = defineConfig([
     },
   },
   {
+    // Metro doesn't tree-shake, so the lucide barrel ships every icon
+    // (~2 MB of JS). lib/icons.ts deep-imports the ones the app uses.
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "lucide-react-native",
+              message: "Import icons from '@/lib/icons' (add new ones there); the barrel bundles every lucide icon.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["lib/icons.ts"],
+    rules: { "no-restricted-imports": "off" },
+  },
+  {
     ignores: ["dist/*"],
   }
 ]);

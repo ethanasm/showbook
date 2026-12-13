@@ -13,7 +13,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { X } from 'lucide-react-native';
+import { X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { useFeedback } from '@/lib/feedback';
 import { bannerVariantColors } from '@/lib/toast-colors';

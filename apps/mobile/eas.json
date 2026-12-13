@@ -29,6 +29,9 @@
       "extends": "preview",
       "distribution": "store",
       "autoIncrement": true,
+      "env": {
+        "SHOWBOOK_ANDROID_STORE_BUILD": "1"
+      },
       "android": {
         "buildType": "app-bundle"
       }
@@ -36,6 +39,9 @@
     "production": {
       "channel": "production",
       "autoIncrement": true,
+      "env": {
+        "SHOWBOOK_ANDROID_STORE_BUILD": "1"
+      },
       "ios": {
         "image": "macos-tahoe-26.6-xcode-27.2"
       }

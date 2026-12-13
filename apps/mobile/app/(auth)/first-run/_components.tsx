@@ -14,7 +14,7 @@
 import React from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MapPin } from 'lucide-react-native';
+import { MapPin } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { progressSegments } from '@/lib/system-states';

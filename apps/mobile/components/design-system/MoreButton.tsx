@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { MoreHorizontal } from 'lucide-react-native';
+import { MoreHorizontal } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';

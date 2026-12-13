@@ -34,7 +34,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import { MapPin, X, ZoomIn } from 'lucide-react-native';
+import { MapPin, X, ZoomIn } from '@/lib/icons';
 import MapView, {
   Marker,
   PROVIDER_GOOGLE,

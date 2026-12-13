@@ -49,7 +49,13 @@ pnpm mobile:typecheck && pnpm mobile:lint && pnpm mobile:test
 **2 — Beta to testers (no public release).** Uses the `preview-store`
 profile, which inherits `preview.env` — so every `EXPO_PUBLIC_*` (incl. the
 Maps key) is already baked in and you do **not** need the production env
-vars from step 3 yet.
+vars from step 3 yet. It (and `production`) also sets
+`SHOWBOOK_ANDROID_STORE_BUILD=1`, so the Android binary is built for ARM
+ABIs only, without the release lint pass (see `app.config.ts`, "Store-build
+trims"). On a local A/B (`bundleRelease`, warm caches) that took Gradle
+from 220 s to 121 s and the AAB from 89 MB to 57 MB; EAS store builds were
+~22 min, ~20 of it Gradle. x86 ChromeOS devices can't install store builds
+as a result.
 
 ```bash
 # Android → Play internal testing

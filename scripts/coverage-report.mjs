@@ -75,6 +75,8 @@ const EXCLUDE_PATTERNS = [
   /^apps\/web\/app\/api\/auth\//,
   /^apps\/web\/app\/api\/trpc\//,
   /^apps\/mobile\/lib\/index\.ts$/,
+  // Re-export list of per-icon lucide deep imports (see the file header).
+  /^apps\/mobile\/lib\/icons\.ts$/,
   /^apps\/mobile\/lib\/cache\/index\.ts$/,
   /^apps\/mobile\/lib\/media\/index\.ts$/,
   /^apps\/mobile\/lib\/mutations\/index\.ts$/,

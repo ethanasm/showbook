@@ -15,7 +15,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MapPin, Pencil, Trash2, Users } from 'lucide-react-native';
+import { MapPin, Pencil, Trash2, Users } from '@/lib/icons';
 
 import { Sheet } from '../Sheet';
 import { useTheme } from '@/lib/theme';

@@ -12,7 +12,7 @@
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Check, Eye, Bookmark } from 'lucide-react-native';
+import { Check, Eye, Bookmark } from '@/lib/icons';
 import { useTheme, type ColorTokens, type ShowState } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 

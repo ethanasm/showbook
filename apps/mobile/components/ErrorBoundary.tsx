@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { AlertTriangle } from 'lucide-react-native';
+import { AlertTriangle } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { SystemState } from './SystemState';
 import { Button } from './design-system/Button';

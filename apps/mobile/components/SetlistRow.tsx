@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { View, Text, Pressable, TextInput, StyleSheet } from 'react-native';
-import { GripVertical, X } from 'lucide-react-native';
+import { GripVertical, X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 
 export interface SetlistRowProps {

@@ -17,7 +17,7 @@
 
 import React from 'react';
 import { View, TextInput, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Search as SearchIcon, X } from 'lucide-react-native';
+import { Search as SearchIcon, X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 

@@ -12,7 +12,7 @@ import React from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertCircle } from 'lucide-react-native';
+import { AlertCircle } from '@/lib/icons';
 import type { PerformerSetlist } from '@showbook/shared';
 
 import { EmptyState } from '../../components/EmptyState';

@@ -288,6 +288,15 @@ meaningfully on a cold offline open. The map screen uses cached
   `getCacheDatabase()` and `createOutbox(db, { ensureMigrations: true })`.
 - Changing auth? Mirror `lib/__tests__/auth.test.ts` so the
   E2E-bypass guard stays watertight.
+- Need an icon? Import it from `@/lib/icons`, and add it there (one
+  deep import per icon) if it's new. Metro doesn't tree-shake, so the
+  `lucide-react-native` barrel ships every icon (~2 MB, about 30% of the
+  JS bundle before this rule); ESLint rejects barrel imports.
+- Store builds (`preview-store`, `production`) set
+  `SHOWBOOK_ANDROID_STORE_BUILD=1`, which makes `app.config.ts` build
+  ARM ABIs only and skip Android `lintVital*` tasks. Emulator-facing
+  builds (`preview`, `e2e`, mobile-e2e's local x86_64 build) don't set
+  it, so they keep x86_64 and Android lint.
 
 ## Headless web verification (Claude on the web)
 

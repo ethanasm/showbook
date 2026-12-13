@@ -57,7 +57,7 @@ import Animated, {
 import * as SecureStore from 'expo-secure-store';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from '@/lib/icons';
 import { TopBar } from '../../components/TopBar';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
 import { SearchTopBarAction } from '../../components/SearchTopBarAction';

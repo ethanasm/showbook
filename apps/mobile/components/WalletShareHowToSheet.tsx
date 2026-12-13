@@ -18,7 +18,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ticket } from 'lucide-react-native';
+import { Ticket } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { useTheme } from '@/lib/theme';

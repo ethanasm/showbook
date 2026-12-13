@@ -8,7 +8,7 @@
 import React from 'react';
 import { StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Image as ImageIcon } from 'lucide-react-native';
+import { Image as ImageIcon } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { gridColumns, splitSidebarWidth } from '@/lib/responsive';

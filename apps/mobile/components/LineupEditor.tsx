@@ -34,7 +34,7 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { GripVertical, Image as ImageIcon, Plus } from 'lucide-react-native';
+import { GripVertical, Image as ImageIcon, Plus } from '@/lib/icons';
 import NestableDraggableFlatListImport, {
   type RenderItemParams,
 } from 'react-native-draggable-flatlist';

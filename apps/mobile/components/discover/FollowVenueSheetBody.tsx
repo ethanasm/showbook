@@ -21,7 +21,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Plus, Search } from 'lucide-react-native';
+import { Plus, Search } from '@/lib/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';

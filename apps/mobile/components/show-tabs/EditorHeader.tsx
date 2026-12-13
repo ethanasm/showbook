@@ -10,7 +10,7 @@
 
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';

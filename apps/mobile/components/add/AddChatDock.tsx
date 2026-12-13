@@ -27,7 +27,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { ChevronDown, ChevronRight, Image as ImageIcon, Sparkles, Ticket } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Image as ImageIcon, Sparkles, Ticket } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';

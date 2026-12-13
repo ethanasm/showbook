@@ -12,7 +12,7 @@
  */
 
 import React from 'react';
-import { WifiOff, RefreshCw } from 'lucide-react-native';
+import { WifiOff, RefreshCw } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { useNetwork } from '@/lib/network';

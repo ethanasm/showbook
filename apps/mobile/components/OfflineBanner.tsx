@@ -13,7 +13,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WifiOff } from 'lucide-react-native';
+import { WifiOff } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { useNetwork } from '@/lib/network';

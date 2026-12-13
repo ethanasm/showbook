@@ -16,7 +16,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Linking } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { AlertCircle, Check, Plus } from 'lucide-react-native';
+import { AlertCircle, Check, Plus } from '@/lib/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '../EmptyState';
 import { QueryBoundary } from '../QueryBoundary';

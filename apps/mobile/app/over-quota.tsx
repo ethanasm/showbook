@@ -18,7 +18,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, AlertCircle } from 'lucide-react-native';
+import { ChevronLeft, AlertCircle } from '@/lib/icons';
 
 import { TopBar } from '../components/TopBar';
 import { SystemState } from '../components/SystemState';

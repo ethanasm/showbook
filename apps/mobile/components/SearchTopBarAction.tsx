@@ -15,7 +15,7 @@
 import React from 'react';
 import { Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Search } from 'lucide-react-native';
+import { Search } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 
 export function SearchTopBarAction({

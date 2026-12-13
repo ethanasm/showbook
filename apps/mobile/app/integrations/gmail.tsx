@@ -17,7 +17,7 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Mail, RefreshCw } from 'lucide-react-native';
+import { Mail, RefreshCw } from '@/lib/icons';
 
 import { ExternalSourceDisclaimer } from '../../components/ExternalSourceDisclaimer';
 import { GmailConsentSheet } from '../../components/GmailConsentSheet';

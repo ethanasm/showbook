@@ -29,7 +29,7 @@ import {
   Mail,
   Music,
   Plus,
-} from 'lucide-react-native';
+} from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 

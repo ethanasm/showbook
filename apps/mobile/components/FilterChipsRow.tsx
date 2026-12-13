@@ -28,7 +28,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Check, ChevronDown, Plus, Search, Trash2, X } from 'lucide-react-native';
+import { Check, ChevronDown, Plus, Search, Trash2, X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { Sheet } from './Sheet';

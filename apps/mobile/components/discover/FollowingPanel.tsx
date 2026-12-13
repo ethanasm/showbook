@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Plus, Search } from 'lucide-react-native';
+import { Plus, Search } from '@/lib/icons';
 import { matchesSearchQuery } from '@showbook/shared';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';

@@ -18,7 +18,7 @@
 import React from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Download, Music } from 'lucide-react-native';
+import { Download, Music } from '@/lib/icons';
 
 import { ExternalSourceDisclaimer } from '../../components/ExternalSourceDisclaimer';
 import { SpotifyConnectSheet } from '../../components/SpotifyConnectSheet';
