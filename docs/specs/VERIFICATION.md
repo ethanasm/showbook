@@ -108,31 +108,52 @@ Examples:
 
 ### README gallery
 
-The six images at the top of the repo `README.md` live in
-`docs/screenshots/` as WebP. Refresh them after a visible UI change with
-one command, from a clean checkout with the dev Postgres
-(`showbook-dev-db`, port 5433) running:
+The screenshots in the repo `README.md` live in `docs/screenshots/` as
+WebP. Refresh them after a visible UI change with one command, from a
+clean checkout with the dev Postgres (`showbook-dev-db`, port 5433)
+running, port 3003 free, and network access to Wikimedia Commons:
 
 ```bash
 pnpm screenshots:readme
 ```
 
-`scripts/readme-screenshots.sh` resets and migrates `showbook_e2e`,
-builds the web app, and runs `apps/web/tests/readme-screenshots.spec.ts`
-against `next start` on port 3003 (`CI=true`, desktop project). It then
-exports the Expo web bundle and runs
-`apps/mobile/web-tests/readme-screenshots.spec.ts` on port 4391
-(`MOBILE_WEB_PORT`), and converts the PNGs to WebP (quality 80, via the
-`sharp` that ships with Next.js) with `scripts/readme-screenshots-webp.mjs`.
-Both Playwright runs start and stop their own servers.
+`scripts/readme-screenshots.sh` resets and migrates `showbook_e2e` and
+starts one web server on port 3003 (`next dev`, as the local e2e suite
+does, so photos uploaded during the run are served from
+`public/media-uploads`). External API keys are blanked for that server,
+so a run never calls Ticketmaster, setlist.fm, Google Places, Groq or
+Spotify. It then runs `apps/web/tests/readme-screenshots.spec.ts`, which
+seeds the account and captures the web screens, exports the Expo web
+bundle, runs `apps/mobile/web-tests/readme-screenshots.spec.ts` on port
+4391 (`MOBILE_WEB_PORT`), converts the PNGs to WebP (quality 80, via the
+`sharp` that ships with Next.js) with `scripts/readme-screenshots-webp.mjs`,
+and regenerates `docs/screenshots/CREDITS.md`.
 
 Both specs skip unless `README_SCREENSHOTS=1`, so `pnpm test:e2e`,
-`pnpm mobile:web:test` and CI never run them. The data is fixture-only:
-the web spec uses the `/api/test/seed` user plus a year of recent past
-shows it adds through `shows.create`; the mobile spec mocks tRPC with the
-show-detail fixtures and a Bay Area show list. Captures are 2x
-(1440×900 web, 390×844 iPhone, 1180×820 iPad landscape). Look at every
-image before committing, and keep the set under about 1.5 MB.
+`pnpm mobile:web:test` and CI never run them. The account is one made-up
+New Yorker's eighteen months of shows (`apps/web/tests/readme-screenshots/data.ts`).
+Shows go in through `shows.create`, crowd photos through the real media
+upload flow, and what a user can't create from the UI (venue photos,
+follows, setlist.fm history behind the predicted setlist, Discover
+announcements) is written to the database directly. The mobile spec uses
+no mocks: it forwards the bundle's `/api` and `/media-uploads` requests
+to the same web server with the account's session cookie.
+
+Every photo is a Wikimedia Commons file listed in
+`apps/web/tests/readme-screenshots/photos.json`. After editing that list,
+run `node scripts/readme-screenshots-credits.mjs` (the pipeline does too)
+so `CREDITS.md` names every author and license. Stored photo URLs use
+`Special:Redirect/file/<name>`, the form the image proxy can follow in
+production. During a run the spec doesn't send the app to Commons at
+all: it downloads each file once as a 960px thumbnail into the run's
+scratch directory (Commons rate-limits repeated full-size fetches) and
+answers the photo proxy routes from that copy with Playwright
+`page.route`; the mobile spec reuses the same map. A screen still showing
+initials or a broken image is opened up to four times in all, then the run
+fails rather than capture it.
+
+Captures are 2x (1440×900 web, 390×844 iPhone, 1180×820 iPad landscape).
+Look at every image before committing.
 
 ---
 

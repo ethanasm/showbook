@@ -32,6 +32,7 @@ import {
   isProxyableUrl,
   ALLOWED_PROXY_HOSTS,
   ALLOWED_REDIRECT_HOSTS,
+  UPSTREAM_USER_AGENT,
 } from '../image-proxy';
 
 function imageResponse(): Response {
@@ -459,5 +460,26 @@ describe('image-proxy: fetchUpstream — content-type guard', () => {
 
       assert.equal(result.ok, true, `${ct} should be allowed`);
     }
+  });
+});
+
+describe('image-proxy: upstream user agent', () => {
+  it('identifies itself on the first request and the redirect hop', async () => {
+    // Wikimedia 429s generic agents like `node`; both hops must carry ours.
+    const agents: Array<string | undefined> = [];
+    const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      agents.push((init?.headers as Record<string, string> | undefined)?.['User-Agent']);
+      return new URL(url).hostname === 'commons.wikimedia.org'
+        ? redirectResponse('https://upload.wikimedia.org/wikipedia/commons/a/ab/X.jpg', 301)
+        : imageResponse();
+    }) as unknown as typeof fetch;
+    const result = await fetchUpstream(
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/X.jpg',
+      fetchImpl,
+    );
+    assert.equal(result.ok, true);
+    assert.deepEqual(agents, [UPSTREAM_USER_AGENT, UPSTREAM_USER_AGENT]);
+    assert.match(UPSTREAM_USER_AGENT, /^Showbook\//);
   });
 });

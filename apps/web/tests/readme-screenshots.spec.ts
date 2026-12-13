@@ -1,25 +1,50 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import postgres from 'postgres';
+import photos from './readme-screenshots/photos.json';
+import {
+  ANNOUNCEMENTS,
+  FOLLOWED_ARTISTS,
+  FOLLOWED_VENUES,
+  PAST,
+  UPCOMING,
+  USER,
+  VENUES,
+  commonsThumbUrl,
+  commonsUrl,
+  fromNow,
+  mitskiCorpus,
+} from './readme-screenshots/data';
 
 // README gallery capture (web half). Opt-in: skipped unless
 // README_SCREENSHOTS=1, so CI and normal e2e runs never execute it. Run it
-// through `pnpm screenshots:readme`, which prepares the e2e DB, runs this
-// against a production build on port 3003, runs the mobile half and
-// converts the PNGs to WebP in docs/screenshots/.
+// through `pnpm screenshots:readme`, which resets showbook_e2e, starts one
+// `next dev` server for both halves, runs this spec and the mobile spec,
+// and converts the PNGs to WebP in docs/screenshots/.
 //
-// Data is fixture-only: the shared /api/test/seed user, plus a year of
-// recent past shows (added below through shows.create). The seed's past
-// shows stop in early 2025, which leaves Home's "this year" stats and the
-// Stats chart nearly empty.
+// The account is built the way a user would build it: shows go in through
+// shows.create (artist photos and MusicBrainz ids ride along, as they do
+// from Ticketmaster / Wikidata search), and crowd photos go up through the
+// real media upload flow. What a user can't create from the UI (venue
+// photos, follows, setlist.fm history for the predicted setlist, and
+// announcements, which come from the nightly ingest) is written straight to
+// the database. Every photo is a Wikimedia Commons file; see
+// docs/screenshots/CREDITS.md.
 
 const RUN = process.env.README_SCREENSHOTS === '1';
 const OUT_DIR =
   process.env.README_SCREENSHOTS_DIR ??
   path.join(__dirname, '../test-results/readme-screenshots');
+const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? 'postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e';
+// Wikimedia asks automated clients to identify themselves.
+const COMMONS_UA = 'showbook-readme-screenshots/1.0 (https://github.com/ethanasm/showbook)';
 
-// The unworked seed user ("Test User"), so the avatar doesn't read "W0".
-const SEED_EMAIL = 'test@showbook.dev';
+// sharp comes with Next.js; it isn't a direct dependency.
+const sharp = createRequire(path.join(__dirname, '../package.json'))('sharp') as (input: Buffer) => import('sharp').Sharp;
 
 // Dev overlays, focus rings, the caret and toasts have no place in a
 // README image.
@@ -33,155 +58,300 @@ const HIDE_CHROME = `
   *:focus, *:focus-visible { outline: none !important; }
 `;
 
-function fromNow(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
-}
-
-function set(...songs: string[]) {
-  return { sections: [{ kind: 'set' as const, songs: songs.map((title) => ({ title })) }] };
-}
-
-const NYC = { city: 'New York', stateRegion: 'NY', country: 'US' };
-
-// Recent past shows across every kind. Concert headliners carry an inline
-// setlist, which also keeps shows.create from trying a setlist.fm lookup.
-const RECENT_SHOWS = [
-  {
-    kind: 'concert',
-    headliner: {
-      name: 'Fontaines D.C.',
-      setlist: set('Romance', 'Jackie Down the Line', 'Big Shot', 'Boys in the Better Land', 'Favourite', 'Starburster'),
-    },
-    performers: [{ name: 'Been Stellar', role: 'support', sortOrder: 1 }],
-    venue: { name: 'Brooklyn Steel', city: 'Brooklyn', stateRegion: 'NY', country: 'US' },
-    date: fromNow(-12),
-    seat: 'GA',
-    pricePaid: '68.00',
-  },
-  {
-    kind: 'comedy',
-    headliner: { name: 'Sam Morril' },
-    venue: { name: 'The Comedy Cellar', ...NYC },
-    date: fromNow(-26),
-    pricePaid: '30.00',
-  },
-  {
-    kind: 'theatre',
-    headliner: { name: 'Hadestown' },
-    productionName: 'Hadestown',
-    venue: { name: 'Walter Kerr Theatre', ...NYC, lat: 40.7598, lng: -73.9867 },
-    date: fromNow(-41),
-    seat: 'ORCH · M9',
-    pricePaid: '189.00',
-  },
-  {
-    kind: 'concert',
-    headliner: {
-      name: 'Mitski',
-      setlist: set('Bug Like an Angel', 'Everyone', 'Washing Machine Heart', 'My Love Mine All Mine', 'Nobody', 'Two Slow Dancers'),
-    },
-    venue: { name: 'Radio City Music Hall', ...NYC },
-    date: fromNow(-58),
-    seat: 'MEZZ · D4',
-    pricePaid: '140.00',
-  },
-  {
-    kind: 'festival',
-    headliner: { name: 'Governors Ball' },
-    productionName: 'Governors Ball',
-    performers: [
-      { name: 'Olivia Rodrigo', role: 'headliner', sortOrder: 0 },
-      { name: 'Hozier', role: 'support', sortOrder: 1 },
-      { name: 'Wet Leg', role: 'support', sortOrder: 2 },
-    ],
-    venue: { name: 'Flushing Meadows Corona Park', ...NYC, lat: 40.7397, lng: -73.8408 },
-    date: fromNow(-97),
-    endDate: fromNow(-95),
-    seat: 'GA 3-DAY',
-    pricePaid: '375.00',
-  },
-  {
-    kind: 'concert',
-    headliner: {
-      name: 'Vampire Weekend',
-      setlist: set('Ice Cream Piano', 'Holiday', 'Cape Cod Kwassa Kwassa', 'Harmony Hall', 'This Life', 'A-Punk'),
-    },
-    venue: { name: 'Madison Square Garden', ...NYC },
-    date: fromNow(-132),
-    seat: 'SEC 112 · R9',
-    pricePaid: '160.00',
-  },
-  {
-    kind: 'comedy',
-    headliner: { name: 'Nate Bargatze' },
-    venue: { name: 'Radio City Music Hall', ...NYC },
-    date: fromNow(-170),
-    seat: 'ORCH · P11',
-    pricePaid: '95.00',
-  },
-  {
-    kind: 'concert',
-    headliner: {
-      name: 'Wednesday',
-      setlist: set('Got Shocked', 'Bull Believer', 'Chosen to Deserve', 'Quarry', 'Elderberry Wine'),
-    },
-    venue: { name: 'Irving Plaza', ...NYC },
-    date: fromNow(-205),
-    seat: 'GA',
-    pricePaid: '35.00',
-  },
-  {
-    kind: 'theatre',
-    headliner: { name: 'Oh, Mary!' },
-    productionName: 'Oh, Mary!',
-    venue: { name: 'Lyceum Theatre', ...NYC, lat: 40.7574, lng: -73.9843 },
-    date: fromNow(-240),
-    seat: 'ORCH · F7',
-    pricePaid: '159.00',
-  },
-  {
-    kind: 'concert',
-    headliner: {
-      name: 'Khruangbin',
-      setlist: set('Maria También', 'Time (You and I)', "So We Won't Forget", 'White Gloves', 'People Everywhere'),
-    },
-    venue: { name: 'The Beacon Theatre', ...NYC },
-    date: fromNow(-275),
-    seat: 'LOGE · B3',
-    pricePaid: '110.00',
-  },
-  {
-    kind: 'comedy',
-    headliner: { name: 'Atsuko Okatsuka' },
-    venue: { name: 'The Comedy Cellar', ...NYC },
-    date: fromNow(-305),
-    pricePaid: '28.00',
-  },
-  {
-    kind: 'concert',
-    headliner: {
-      name: 'LCD Soundsystem',
-      setlist: set('Oh Baby', 'I Can Change', 'Tribulations', "New York, I Love You but You're Bringing Me Down", 'All My Friends'),
-    },
-    venue: { name: 'Brooklyn Steel', city: 'Brooklyn', stateRegion: 'NY', country: 'US' },
-    date: fromNow(-330),
-    seat: 'GA',
-    pricePaid: '85.00',
-  },
-];
-
-async function trpcMutation(request: APIRequestContext, proc: string, input: unknown) {
-  const res = await request.post(`/api/trpc/${proc}`, { data: { json: input } });
+async function trpcMutation<T = unknown>(request: APIRequestContext, proc: string, input: unknown): Promise<T> {
+  const post = () => request.post(`/api/trpc/${proc}`, { data: { json: input } });
+  // next dev compiles a route on its first request and can drop that
+  // connection; one retry covers it.
+  const res = await post().catch((err: Error) => {
+    if (!/ECONNRESET|socket hang up/.test(err.message)) throw err;
+    return post();
+  });
   expect(res.ok(), `${proc} failed (${res.status()}): ${await res.text()}`).toBeTruthy();
+  const body = (await res.json()) as { result: { data: { json: T } } };
+  return body.result.data.json;
 }
 
 async function login(page: Page) {
-  await page.goto(`/api/test/login?email=${encodeURIComponent(SEED_EMAIL)}`);
+  await page.goto(
+    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}`,
+  );
   await page.waitForURL('**/home');
+}
+
+// Each photo is downloaded once per run, as a 960px thumbnail, and served
+// from disk from then on: Wikimedia rate-limits clients that keep asking for
+// the same files, and a capture shouldn't depend on Commons being quick.
+const PHOTO_DIR = path.join(OUT_DIR, 'photos');
+const photoDownloads = new Map<string, Promise<string>>();
+
+function cachedPhoto(file: string): Promise<string> {
+  let download = photoDownloads.get(file);
+  if (!download) {
+    download = downloadPhoto(file);
+    photoDownloads.set(file, download);
+  }
+  return download;
+}
+
+async function downloadPhoto(file: string): Promise<string> {
+  mkdirSync(PHOTO_DIR, { recursive: true });
+  const ext = path.extname(file).toLowerCase() || '.jpg';
+  const dest = path.join(PHOTO_DIR, createHash('sha1').update(file).digest('hex') + ext);
+  if (existsSync(dest)) return dest;
+  for (let attempt = 0; ; attempt += 1) {
+    const res = await fetch(commonsThumbUrl(file, 960), { headers: { 'User-Agent': COMMONS_UA } });
+    if (res.ok) {
+      writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+      return dest;
+    }
+    if (res.status !== 429 || attempt >= 5) throw new Error(`Commons ${res.status} for ${file}`);
+    await new Promise((resolve) => setTimeout(resolve, 5000 * (attempt + 1)));
+  }
+}
+
+async function fetchCommons(file: string): Promise<Buffer> {
+  return readFileSync(await cachedPhoto(file));
+}
+
+// Mirrors the web uploader (components/media/uploadHelpers.ts): three WebP
+// variants, then PUT each to its upload URL and complete the asset.
+async function uploadPhoto(request: APIRequestContext, showId: string, performerId: string, file: string) {
+  const source = await fetchCommons(file);
+  const sizes = [
+    { name: 'thumb', max: 260, quality: 78 },
+    { name: 'card', max: 760, quality: 82 },
+    { name: 'full', max: 1600, quality: 86 },
+  ];
+  const variants = await Promise.all(
+    sizes.map(async (s) => {
+      const { data, info } = await sharp(source)
+        .rotate()
+        .resize({ width: s.max, height: s.max, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: s.quality })
+        .toBuffer({ resolveWithObject: true });
+      return { name: s.name, data, width: info.width, height: info.height };
+    }),
+  );
+  const full = variants[2]!;
+  const stored = variants.reduce((n, v) => n + v.data.length, 0);
+  const intent = await trpcMutation<{ assetId: string; targets: { name: string; uploadUrl: string }[] }>(
+    request,
+    'media.createUploadIntent',
+    {
+      showId,
+      mediaType: 'photo',
+      mimeType: 'image/webp',
+      sourceBytes: source.length,
+      storedBytes: stored,
+      width: full.width,
+      height: full.height,
+      performerIds: [performerId],
+      variants: variants.map((v) => ({
+        name: v.name,
+        mimeType: 'image/webp',
+        bytes: v.data.length,
+        width: v.width,
+        height: v.height,
+      })),
+    },
+  );
+  for (const target of intent.targets) {
+    const variant = variants.find((v) => v.name === target.name)!;
+    const res = await request.put(target.uploadUrl, {
+      data: variant.data,
+      headers: { 'Content-Type': 'image/webp' },
+    });
+    expect(res.ok(), `upload ${target.name} failed (${res.status()})`).toBeTruthy();
+  }
+  await trpcMutation(request, 'media.completeUpload', { assetId: intent.assetId });
+}
+
+async function seed(page: Page) {
+  const sql = postgres(DATABASE_URL, { max: 2 });
+  try {
+    // The deletes below are global, so refuse anything but the e2e database
+    // (a stale E2E_DATABASE_URL export could point at dev).
+    const [{ db }] = await sql<{ db: string }[]>`SELECT current_database() AS db`;
+    const expected = process.env.TEST_DATABASE_NAME ?? 'showbook_e2e';
+    if (db !== expected) throw new Error(`Refusing to seed ${db}; expected ${expected}`);
+
+    // Re-runnable: the user cascade drops shows, follows, regions and media;
+    // the rest of this run's rows are removed explicitly.
+    await sql`DELETE FROM users WHERE email = ${USER.email}`;
+    await sql`DELETE FROM show_announcement_links`;
+    await sql`DELETE FROM announcements`;
+    await sql`DELETE FROM tour_setlists WHERE setlistfm_id LIKE 'readme-%'`;
+
+    // Venues go in first, already carrying coordinates, a Place ID and a
+    // photo, so shows.create matches them by name and city instead of
+    // geocoding: with the Google key blanked that falls back to the public
+    // Nominatim API, which throttles repeat runs.
+    const venuePhotos: Record<string, string> = photos.venues;
+    await sql`
+      DELETE FROM venues v
+      WHERE v.name IN ${sql(Object.keys(VENUES))}
+        AND NOT EXISTS (SELECT 1 FROM shows s WHERE s.venue_id = v.id)
+        AND NOT EXISTS (SELECT 1 FROM user_venue_follows f WHERE f.venue_id = v.id)
+    `;
+    for (const [name, v] of Object.entries(VENUES)) {
+      const photo = venuePhotos[name] ? commonsUrl(venuePhotos[name]) : null;
+      await sql`
+        INSERT INTO venues (name, city, state_region, country, latitude, longitude, google_place_id, photo_url)
+        VALUES (${name}, ${v.city}, 'NY', 'US', ${v.lat}, ${v.lng}, ${'readme-' + name}, ${photo})
+      `;
+    }
+
+    await login(page);
+    const clientToday = fromNow(0);
+    for (const show of [...PAST, ...UPCOMING]) {
+      await trpcMutation(page.request, 'shows.create', { ...show, clientToday });
+    }
+
+    const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${USER.email}`;
+    const userId = user!.id;
+
+    // Drop the placeholder Place IDs so the venue-photo proxy serves
+    // photo_url rather than asking Google Places.
+    await sql`UPDATE venues SET google_place_id = NULL WHERE google_place_id LIKE 'readme-%'`;
+
+    const venueIds = new Map(
+      (await sql<{ id: string; name: string }[]>`SELECT id, name FROM venues`).map((v) => [v.name, v.id]),
+    );
+    const performerIds = new Map(
+      (await sql<{ id: string; name: string }[]>`SELECT id, name FROM performers`).map((p) => [p.name, p.id]),
+    );
+    const performerId = (name: string) => {
+      const id = performerIds.get(name);
+      if (!id) throw new Error(`performer ${name} was not created`);
+      return id;
+    };
+
+    const venueId = (name: string) => {
+      const id = venueIds.get(name);
+      if (!id) throw new Error(`venue ${name} was not created`);
+      return id;
+    };
+
+    for (const name of FOLLOWED_VENUES) {
+      await sql`INSERT INTO user_venue_follows (user_id, venue_id) VALUES (${userId}, ${venueId(name)})`;
+    }
+    for (const name of FOLLOWED_ARTISTS) {
+      await sql`INSERT INTO user_performer_follows (user_id, performer_id) VALUES (${userId}, ${performerId(name)})`;
+    }
+    await sql`
+      INSERT INTO user_regions (user_id, city_name, latitude, longitude, radius_miles, active)
+      VALUES (${userId}, 'New York', 40.7128, -74.006, 25, true)
+    `;
+
+    // Recent Mitski setlists from setlist.fm drive the predicted setlist.
+    const mitski = performerId('Mitski');
+    for (const [i, night] of mitskiCorpus().entries()) {
+      await sql`
+        INSERT INTO tour_setlists
+          (performer_id, tour_id, tour_name, performance_date, venue_name_raw, city, country_code, setlistfm_id, setlist, song_count)
+        VALUES (
+          ${mitski}, 'mitski__the-land-is-inhospitable-tour', 'The Land Is Inhospitable Tour',
+          ${night.date}, ${night.venue}, ${night.city}, 'US', ${`readme-mitski-${i}`},
+          ${sql.json({
+            sections: [
+              { kind: 'set', songs: night.songs.map((title) => ({ title })) },
+              { kind: 'encore', songs: night.encore.map((title) => ({ title })) },
+            ],
+          })},
+          ${night.songs.length + night.encore.length}
+        )
+      `;
+    }
+
+    for (const a of ANNOUNCEMENTS) {
+      const headlinerId = performerIds.get(a.headliner) ?? null;
+      await sql`
+        INSERT INTO announcements
+          (venue_id, kind, headliner, headliner_performer_id, support, production_name, show_date,
+           run_start_date, run_end_date, on_sale_date, on_sale_status, source, discovered_at)
+        VALUES (
+          ${venueId(a.venue)}, ${a.kind}, ${a.headliner}, ${headlinerId}, ${a.support ?? null},
+          ${a.productionName ?? null}, ${fromNow(a.days)},
+          ${a.runEndDays ? fromNow(a.days) : null}, ${a.runEndDays ? fromNow(a.runEndDays) : null},
+          ${a.onSaleInDays ? new Date(Date.now() + a.onSaleInDays * 86_400_000) : null},
+          ${a.status}, 'ticketmaster', now() - interval '1 day'
+        )
+      `;
+    }
+
+    // Crowd photos from the night, uploaded like the web uploader does.
+    for (const [headliner, files] of Object.entries(photos.media)) {
+      const [show] = await sql<{ id: string }[]>`
+        SELECT s.id FROM shows s
+        JOIN show_performers sp ON sp.show_id = s.id
+        JOIN performers p ON p.id = sp.performer_id
+        WHERE s.user_id = ${userId} AND p.name = ${headliner} AND s.state = 'past' AND s.kind = 'concert'
+        ORDER BY s.date DESC LIMIT 1
+      `;
+      for (const file of files) {
+        await uploadPhoto(page.request, show!.id, performerId(headliner), file);
+      }
+    }
+  } finally {
+    await sql.end();
+  }
+}
+
+// What the browser asks for when it shows a photo, mapped to the cached
+// file: the image-proxy routes for venues, performers and show covers, and
+// the stored Commons URL that next/image is asked to optimize.
+async function photoRoutes(): Promise<Record<string, string>> {
+  const sql = postgres(DATABASE_URL, { max: 1 });
+  const routes: Record<string, string> = {};
+  try {
+    for (const p of await sql<{ id: string; name: string }[]>`SELECT id, name FROM performers`) {
+      const entry = photos.performers[p.name as keyof typeof photos.performers];
+      if (!entry) continue;
+      const local = await cachedPhoto(entry.file);
+      routes[`/api/performer-photo/${p.id}`] = local;
+      routes[commonsUrl(entry.file)] = local;
+    }
+    for (const v of await sql<{ id: string; name: string }[]>`SELECT id, name FROM venues`) {
+      const file = photos.venues[v.name as keyof typeof photos.venues];
+      if (!file) continue;
+      const local = await cachedPhoto(file);
+      routes[`/api/venue-photo/${v.id}`] = local;
+      routes[commonsUrl(file)] = local;
+    }
+    const covers = new Map(Object.values(photos.covers).map((file) => [commonsUrl(file), file]));
+    for (const show of await sql<{ id: string; cover: string | null }[]>`
+      SELECT s.id, s.cover_image_url AS cover FROM shows s JOIN users u ON u.id = s.user_id
+      WHERE u.email = ${USER.email}
+    `) {
+      const file = show.cover ? covers.get(show.cover) : undefined;
+      if (!file) continue;
+      const local = await cachedPhoto(file);
+      routes[`/api/show-cover/${show.id}`] = local;
+      routes[commonsUrl(file)] = local;
+    }
+  } finally {
+    await sql.end();
+  }
+  return routes;
+}
+
+async function showId(headliner: string, state: 'past' | 'upcoming'): Promise<string> {
+  const sql = postgres(DATABASE_URL, { max: 1 });
+  try {
+    const rows = await sql<{ id: string }[]>`
+      SELECT s.id FROM shows s
+      JOIN users u ON u.id = s.user_id
+      JOIN show_performers sp ON sp.show_id = s.id
+      JOIN performers p ON p.id = sp.performer_id
+      WHERE u.email = ${USER.email} AND p.name = ${headliner}
+        AND ${state === 'past' ? sql`s.state = 'past'` : sql`s.state <> 'past'`}
+      ORDER BY s.date DESC LIMIT 1
+    `;
+    expect(rows[0], `${state} ${headliner} show`).toBeTruthy();
+    return rows[0]!.id;
+  } finally {
+    await sql.end();
+  }
 }
 
 test.describe('README screenshots (web)', () => {
@@ -192,25 +362,52 @@ test.describe('README screenshots (web)', () => {
 
   test.beforeAll(async ({ browser }, testInfo) => {
     if (testInfo.project.name !== 'desktop-dark') return;
+    test.setTimeout(600_000);
     mkdirSync(OUT_DIR, { recursive: true });
-    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
-    const page = await context.newPage();
-    // Unworked seed: resets the default user's shows, follows and regions.
-    const seed = await page.request.get('/api/test/seed');
-    expect(seed.ok(), `seed failed: ${seed.status()}`).toBeTruthy();
-    await login(page);
-    const clientToday = fromNow(0);
-    for (const show of RECENT_SHOWS) {
-      await trpcMutation(page.request, 'shows.create', { ...show, clientToday });
-    }
+    const context = await browser.newContext({
+      baseURL: testInfo.project.use.baseURL,
+      ignoreHTTPSErrors: true,
+    });
+    await seed(await context.newPage());
     await context.close();
+    // The mobile half reads the same account through this server and needs
+    // to know which shows to open and where the photos are.
+    writeFileSync(
+      path.join(OUT_DIR, 'readme-fixture.json'),
+      JSON.stringify({
+        ids: {
+          fontainesPast: await showId('Fontaines D.C.', 'past'),
+          mitskiUpcoming: await showId('Mitski', 'upcoming'),
+        },
+        photos: await photoRoutes(),
+      }),
+    );
   });
 
   test.beforeEach(async ({}, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-dark', 'desktop project only');
   });
 
+  let routes: Record<string, string> | null = null;
+  const routed = new WeakSet<Page>();
+
+  // Answer photo requests from the run's cache (see cachedPhoto).
+  async function servePhotosLocally(page: Page) {
+    if (routed.has(page)) return;
+    routed.add(page);
+    routes ??= await photoRoutes();
+    const map = routes;
+    await page.route(/\/(api\/(performer-photo|venue-photo|show-cover)\/|_next\/image\?)/, async (route) => {
+      const url = new URL(route.request().url());
+      const key = url.pathname === '/_next/image' ? (url.searchParams.get('url') ?? '') : url.pathname;
+      const local = map[key];
+      if (!local) return route.continue();
+      await route.fulfill({ path: local });
+    });
+  }
+
   async function openAs(page: Page, theme: 'dark' | 'light', route: string) {
+    await servePhotosLocally(page);
     await login(page);
     // The server-side preference wins over localStorage (PrefsServerSync),
     // so set both before the first render of the captured page.
@@ -221,8 +418,9 @@ test.describe('README screenshots (web)', () => {
     await page.goto(route);
   }
 
-  async function capture(page: Page, name: string) {
-    await page.addStyleTag({ content: HIDE_CHROME });
+  // Photos the page failed to show: broken <img>s, plus RemoteImage
+  // monograms, which is what a failed fetch turns into.
+  async function missingPhotos(page: Page): Promise<string[]> {
     await page.waitForLoadState('networkidle');
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -237,15 +435,38 @@ test.describe('README screenshots (web)', () => {
         ),
       );
     });
-    const broken = await page.evaluate(() =>
-      Array.from(document.images)
-        .filter((img) => img.getBoundingClientRect().width > 0 && img.naturalWidth === 0)
-        .map((img) => img.currentSrc || img.src),
-    );
-    expect(broken, 'broken images on the page').toEqual([]);
+    await page.waitForTimeout(500);
+    return page.evaluate(() => {
+      const visible = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+      };
+      const broken = Array.from(document.images)
+        .filter((img) => visible(img) && img.naturalWidth === 0)
+        .map((img) => img.currentSrc || img.src);
+      const monograms = Array.from(document.querySelectorAll('.monogram-fallback'))
+        .filter(visible)
+        .map((el) => `monogram ${el.textContent}`);
+      return [...broken, ...monograms];
+    });
+  }
+
+  // next/image or a slow first compile can leave a photo unloaded, so a
+  // screen whose photos didn't all arrive is opened again from scratch,
+  // up to four attempts in all.
+  async function shoot(page: Page, name: string, open: () => Promise<void>) {
+    let missing: string[] = [];
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await open();
+      await page.addStyleTag({ content: HIDE_CHROME });
+      missing = await missingPhotos(page);
+      if (missing.length === 0) break;
+      await page.waitForTimeout(3000);
+    }
+    expect(missing, 'photos missing from the page').toEqual([]);
     // Park the pointer in a corner so no hover state is captured.
     await page.mouse.move(1439, 899);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(800);
     await page.screenshot({
       path: path.join(OUT_DIR, `${name}.png`),
       animations: 'disabled',
@@ -253,30 +474,86 @@ test.describe('README screenshots (web)', () => {
     });
   }
 
-  test('web home dark', async ({ page }) => {
-    await openAs(page, 'dark', '/home');
-    await expect(page.getByTestId('home-dashboard')).toBeVisible({ timeout: 20_000 });
-    await capture(page, 'web-home-dark');
+  async function openTab(page: Page, name: RegExp) {
+    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).first().click();
+  }
+
+  test('home', async ({ page }) => {
+    await shoot(page, 'web-home-dark', async () => {
+      await openAs(page, 'dark', '/home');
+      await expect(page.getByTestId('home-dashboard')).toBeVisible({ timeout: 20_000 });
+    });
   });
 
-  test('web shows light', async ({ page }) => {
-    // The Stats view of the logbook: the busiest single screen on the web.
-    await openAs(page, 'light', '/shows?view=past');
-    await expect(page.getByText('Fontaines D.C.').first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Stats', exact: true }).click();
-    await expect(page.getByText(/Shows by month/)).toBeVisible();
-    await capture(page, 'web-shows-light');
+  test('artist', async ({ page }) => {
+    const id = await showId('Fontaines D.C.', 'past');
+    await shoot(page, 'web-artist-dark', async () => {
+      await openAs(page, 'dark', `/shows/${id}`);
+      await page.getByRole('link', { name: 'Fontaines D.C.' }).first().click();
+      await expect(page.getByText(/Songs you.ve heard live/)).toBeVisible({ timeout: 20_000 });
+    });
   });
 
-  test('web show detail dark', async ({ page }) => {
-    await login(page);
-    const res = await page.request.get(
-      `/api/test/show-id?headliner=Radiohead&venueName=${encodeURIComponent('Madison Square Garden')}&state=past`,
-    );
-    const { id } = (await res.json()) as { id: string | null };
-    expect(id, 'seeded Radiohead show id').toBeTruthy();
-    await openAs(page, 'dark', `/shows/${id}`);
-    await expect(page.getByRole('heading', { name: 'Radiohead' }).first()).toBeVisible({ timeout: 20_000 });
-    await capture(page, 'web-show-detail-dark');
+  test('show media', async ({ page }) => {
+    const id = await showId('Fontaines D.C.', 'past');
+    await shoot(page, 'web-show-media-dark', async () => {
+      await openAs(page, 'dark', `/shows/${id}`);
+      await expect(page.getByRole('heading', { name: 'Fontaines D.C.' }).first()).toBeVisible({ timeout: 20_000 });
+      await openTab(page, /^Media/);
+      await expect(page.locator('img[src*="media-uploads"]').first()).toBeVisible({ timeout: 20_000 });
+      // Keep the tabs in frame but give the photo grid the rest of the screen.
+      await page.evaluate(() => window.scrollTo(0, 330));
+    });
+  });
+
+  test('predicted setlist', async ({ page }) => {
+    const id = await showId('Mitski', 'upcoming');
+    await shoot(page, 'web-predicted-setlist-light', async () => {
+      await openAs(page, 'light', `/shows/${id}`);
+      await expect(page.getByRole('heading', { name: 'Mitski' }).first()).toBeVisible({ timeout: 20_000 });
+      await openTab(page, /^Setlist/);
+      // A confident prediction for an active tour starts spoiler-blurred.
+      await page.getByRole('button', { name: 'Show me the show' }).click({ timeout: 20_000 });
+      await expect(page.getByText('My Love Mine All Mine').first()).toBeVisible({ timeout: 20_000 });
+    });
+  });
+
+  test('discover', async ({ page }) => {
+    await shoot(page, 'web-discover-light', async () => {
+      await openAs(page, 'light', '/discover');
+      await expect(page.getByText('Caroline Polachek').first()).toBeVisible({ timeout: 20_000 });
+    });
+  });
+
+  test('map', async ({ page }) => {
+    await shoot(page, 'web-map-dark', async () => {
+      await openAs(page, 'dark', '/map');
+      await expect(page.locator('.leaflet-marker-icon, .leaflet-interactive').first()).toBeVisible({ timeout: 20_000 });
+      // Let the basemap tiles settle.
+      await page.waitForTimeout(2500);
+    });
+  });
+
+  test('stats', async ({ page }) => {
+    await shoot(page, 'web-stats-light', async () => {
+      await openAs(page, 'light', '/shows?view=past');
+      await expect(page.getByText('Fontaines D.C.').first()).toBeVisible({ timeout: 20_000 });
+      await page.getByRole('button', { name: 'Stats', exact: true }).click();
+      await expect(page.getByText(/Shows by month/)).toBeVisible();
+    });
+  });
+
+  test('artists', async ({ page }) => {
+    await shoot(page, 'web-artists-light', async () => {
+      await openAs(page, 'light', '/artists');
+      await expect(page.getByText('Mitski').first()).toBeVisible({ timeout: 20_000 });
+    });
+  });
+
+  test('venues', async ({ page }) => {
+    await shoot(page, 'web-venues-dark', async () => {
+      await openAs(page, 'dark', '/venues');
+      await expect(page.getByText('Webster Hall').first()).toBeVisible({ timeout: 20_000 });
+    });
   });
 });

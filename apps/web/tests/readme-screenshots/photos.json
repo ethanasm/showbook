@@ -1,0 +1,80 @@
+{
+  "_comment": "Wikimedia Commons files used by the README screenshots. Every file is CC0, public domain or CC BY / BY-SA; docs/screenshots/CREDITS.md lists authors and licenses (regenerate with scripts/readme-screenshots-credits.mjs).",
+  "performers": {
+    "Mitski": { "file": "MitskiUnionChap111023 (13 of 30) (53252051563) (cropped).jpg", "mbid": "fa58cf24-0e44-421d-8519-8bf461dcfaa5" },
+    "Phoebe Bridgers": { "file": "BoygeniusKingstonEarly240823 (29 of 45) (53138924957) Cropped.jpg", "mbid": "96855c21-b832-4366-ba12-0d2330c36a86" },
+    "LCD Soundsystem": { "file": "Route du Rock 2007, LCD Soundsystem.jpg", "mbid": "2aaf7396-6ab8-40f3-9776-a41c42c8e26b" },
+    "Vampire Weekend": { "file": "Vampire Weekend Red Rocks 05.20.13.jpg", "mbid": "af37c51c-0790-4a29-b995-456f98a6b8c9" },
+    "Fontaines D.C.": { "file": "Fontaines DC at Loose Ends 2019.jpg", "mbid": "fd87acc7-e0a0-4a45-bc2a-d2ab5c10be68" },
+    "Japanese Breakfast": { "file": "Japanese Breakfast at Day In Day Out Festival 02.jpg", "mbid": "8c529495-91f5-4e2f-b71b-adcb66878d04" },
+    "Khruangbin": { "file": "Khruangbin APEVicPark270518-29 (27746140997).jpg", "mbid": "aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634" },
+    "The National": { "file": "The National at Brooklyn Academy of Music.jpg", "mbid": "664c3e0e-42d8-48c1-b209-1efca19c0325" },
+    "Big Thief": { "file": "Big Thief performing at The National's Homecoming festival in Cincinnati, Ohio - April 29, 2018.jpg", "mbid": "9f81247f-7f57-42f3-a8ba-75bef554e591" },
+    "Hozier": { "file": "Hozier Troubadour West Hollywood.jpg", "mbid": "b4691384-50c3-4afd-9988-51d3ec5db65d" },
+    "Olivia Rodrigo": { "file": "Glasto2025-546 (cropped 2).jpg", "mbid": "6925db17-f35e-42f3-a4eb-84ee6bf5d4b0" },
+    "Wet Leg": { "file": "Wet Leg - Royal Albert Hall - Thursday 13th November 2025.jpg", "mbid": "90744b3e-363a-458e-8da1-e3e392a489c4" },
+    "Waxahatchee": { "file": "Waxahatchee - Way Back When Festival 2017 - Alexander Kellner - 4.jpg", "mbid": "42321e24-42b6-4f08-b0d9-8325ee887a20" },
+    "Jason Isbell": { "file": "Jason Isbell - Cambridge Folk Festival 50th Anniversary.jpg", "mbid": "4c501a41-5f23-41c9-a36a-5b86e894e08d" },
+    "Lucy Dacus": { "file": "Lucy Dacus (46148688861) (cropped).jpg", "mbid": "dbe7fdf7-81b2-418b-b3f6-81ae71532f40" },
+    "Julien Baker": { "file": "Julien Baker (41096346594).jpg", "mbid": "e3bda984-f349-4924-b4b8-f72478bbb3f3" },
+    "Clairo": { "file": "Clairo - Sabrina Carpenter at BST Hyde Park - 20250706 - 100 (cropped).jpg", "mbid": "d786f59b-1836-4ddb-8393-ab753edbe984" },
+    "Caroline Polachek": { "file": "Caroline Polachek of Chairlift, 2016.jpg", "mbid": "d8f43dc5-4613-48ac-8c23-a62b82f8c67a" },
+    "The War on Drugs": { "file": "The War on Drugs 2014 Zurich 1.jpg", "mbid": "87b9b3b8-ab93-426c-a200-4012d667a626" },
+    "Bon Iver": { "file": "Bon Iver.jpg", "mbid": "437a0e49-c6ae-42f6-a6c1-84f25ed366bc" },
+    "John Mulaney": { "file": "John Mulaney PaleyFest crop.jpg", "mbid": null },
+    "Ali Wong": { "file": "Ali Wong, 2013 (cropped).jpg", "mbid": null },
+    "Nate Bargatze": { "file": "Nate Bargatze.jpg", "mbid": null },
+    "Atsuko Okatsuka": { "file": "Atsuko Okatsuka 2023.png", "mbid": null },
+    "Sam Morril": { "file": "Sam Morril.jpg", "mbid": null }
+  },
+  "venues": {
+    "Radio City Music Hall": "Radio City Music Hall (51395756913).jpg",
+    "Madison Square Garden": "Madison Square Garden (MSG) - Full (48124330357).jpg",
+    "Beacon Theatre": "Beacon Theater NYC 2003.jpg",
+    "Webster Hall": "Webster Hall October 2010.jpg",
+    "Forest Hills Stadium": "Forest Hills Stadium Dartmouth St jeh.jpg",
+    "Comedy Cellar": "Comedy Cellar cp 2023 jeh.jpg",
+    "Walter Kerr Theatre": "Walter Kerr Theatre - Hadestown (48295952136).jpg",
+    "Lyceum Theatre": "Lyceum Theatre NYC Feb 2025 10.jpg",
+    "Gershwin Theatre": "Gershwin2022.jpg",
+    "Richard Rodgers Theatre": "Rodgers Theater - Hamilton (48193460677).jpg",
+    "Belasco Theatre": "Belasco Theatre May 2025 30.jpg",
+    "Irving Plaza": "Irving Plaza (51710280855).jpg",
+    "Brooklyn Paramount": "Paramount Dekalb Flatbush Avs rainy jeh.jpg",
+    "Music Hall of Williamsburg": "Williamsburg 66 n6 2013-07-14 jeh.jpg",
+    "Flushing Meadows Corona Park": "Unisfera Flushing.jpg",
+    "Bowery Ballroom": "WTM tony 0084.jpg",
+    "Apollo Theater": "Harlem - Apollo Theater (48555309512).jpg"
+  },
+  "covers": {
+    "Hadestown": "Walter Kerr Theatre - Hadestown (48295952136).jpg",
+    "Hamilton": "Rodgers Theater - Hamilton (48193460677).jpg",
+    "Oh, Mary!": "Oh, Mary! - Lyceum Theatre - New York City, September 26th, 2025.jpg",
+    "Maybe Happy Ending": "Belasco Theatre May 2025 30.jpg",
+    "Wicked": "Gershwin2022.jpg",
+    "Governors Ball": "Unisfera Flushing.jpg"
+  },
+  "media": {
+    "Fontaines D.C.": [
+      "Fontaines D.C. (49135060726).jpg",
+      "Fontaines D.C. (49135254872).jpg",
+      "Fontaines D.C. (49134571703).jpg",
+      "Fontaines D.C. (49135254432).jpg",
+      "Fontaines D.C. (49135254417).jpg"
+    ],
+    "Khruangbin": [
+      "Khruangbin APEVicPark270518-11 (27746142387).jpg",
+      "Khruangbin APEVicPark270518-20 (28741369428).jpg",
+      "Khruangbin APEVicPark270518-16 (27746142007).jpg"
+    ],
+    "Vampire Weekend": [
+      "Vampire Weekend 2025 1.jpg",
+      "Vampire Weekend 2025 2.jpg",
+      "Vampire Weekend Red Rocks e1.jpg"
+    ],
+    "Hozier": [
+      "Hozier at the Troubadour in West Hollywood (14239967244).jpg",
+      "Hozier at the Troubadour in West Hollywood (14240259825).jpg"
+    ]
+  }
+}

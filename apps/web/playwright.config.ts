@@ -72,7 +72,9 @@ export default defineConfig({
       ? 'MEDIA_STORAGE_MODE=local pnpm start:e2e'
       : 'MEDIA_STORAGE_MODE=local pnpm dev:e2e',
     port,
-    reuseExistingServer: false,
+    // The README screenshot script starts one server for the web and mobile
+    // captures and opts in here; every other run gets a fresh server.
+    reuseExistingServer: process.env.PLAYWRIGHT_REUSE_SERVER === '1',
     // The first request after `next start` boots needs ~5–10s in CI, so
     // give the server room before Playwright opens its first page.
     timeout: 120_000,
