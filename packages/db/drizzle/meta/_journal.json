@@ -470,6 +470,13 @@
       "when": 1795969200000,
       "tag": "0066_commons_redirect_image_urls",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795969320000,
+      "tag": "0067_email_forwarding",
+      "breakpoints": true
     }
   ]
 }

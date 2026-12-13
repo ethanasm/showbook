@@ -53,6 +53,7 @@ bound one user's share; this bounds the operator's bill.
 | iCal feed authorization | `apps/web/app/api/shows/[id]/ical/route.ts`, `apps/web/app/api/announcements/[id]/ical/route.ts` | Show feeds require the requesting user to own the show. Announcement feeds require an active follow on the linked venue or performer. |
 | Venue-photo proxy | `apps/web/app/api/venue-photo/[venueId]/route.ts` | Requires a session. Without it Google Places photo enumeration would burn the operator's API quota anonymously. |
 | Gmail scan REST | `apps/web/app/api/gmail/scan/route.ts` | Requires a session. |
+| Inbound email | `apps/web/lib/inbound-email.ts` (route `/api/inbound-email`), `packages/api/src/inbound-email/signature.ts` | No session: called by the Cloudflare Email Worker. 404 unless `INBOUND_EMAIL_DOMAIN` and `INBOUND_EMAIL_SECRET` are set. Every request must carry an HMAC-SHA256 over timestamp, envelope recipient and body hash, within five minutes; anything else is a 401. The headers are checked before any of the body is read (present, timestamp in the window, signature shaped like one), and reading stops at the size cap. The user is resolved from the unguessable token in the recipient address; an unknown or rotated address gets the same 200 as a real one, so addresses cannot be probed. |
 | MCP bearer tokens | `packages/mcp/src/http.ts`, `packages/mcp/src/oauth/store.ts` | `/api/mcp` requires an OAuth access token minted through the `/oauth/authorize` consent page (Google session + the same allowlist). Every request re-checks token expiry, grant revocation and the allowlist. Tool calls run as that user through `appRouter.createCaller`, so `protectedProcedure` and every per-procedure limit below still apply. A reused authorization code or refresh token revokes the whole grant. |
 
 ---
@@ -88,6 +89,16 @@ Implemented via `enforceRateLimit(key, { max, windowMs })` from
 | `enrichment.bulkScanGmail` (tRPC) | 5 / hr | `SHOWBOOK_BULK_SCAN_PER_HOUR` |
 | `enrichment.gmailCollectMessages` | 5 / hr | same env, shared bucket (`bulk-scan:<userId>`) |
 
+### Per-day (forwarded emails)
+
+| Limit | Default | Env override | Source |
+|-------|---------|--------------|--------|
+| Forwarded messages processed per user per UTC day (every recorded message counts, ticket or not; messages still being processed count too, so a burst sent at once cannot pass the cap) | 25 | `SHOWBOOK_INBOUND_EMAILS_PER_DAY` | `packages/api/src/inbound-email/process.ts` |
+| Forwarding-address rotations | 10 / hr | hard-coded | `packages/api/src/routers/email-forwarding.ts` |
+
+Over the cap, the message is bounced with a reason. Duplicates (same
+Message-ID) and mail that fails the ticket heuristic never reach Groq.
+
 ### Per-day (LLM calls)
 
 A single per-user budget shared across every user-initiated Groq call. Each
@@ -102,6 +113,7 @@ invoking the model.
 | `enrichment.scanGmailForShow` | same |
 | `enrichment.bulkScanGmail` | same |
 | `enrichment.gmailProcessBatch` | same |
+| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's budget or the deployment-wide LLM budget is spent is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503 and not recorded either, so the sending server delivers the message again. |
 
 | Limit | Env override |
 |-------|--------------|
@@ -121,6 +133,10 @@ calls.
 | `gmailProcessBatch` `messageIds[]` length | 50 | hard-coded zod `.max(50)` | `packages/api/src/routers/enrichment.ts` |
 | Email body fed to Groq | 8 000 chars | hard-coded `.slice(0, 8000)` | `packages/api/src/groq.ts` |
 | PDF text fed to Groq | 8 000 chars | hard-coded | same |
+| Forwarded email size | 5 MiB | `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` (app, read as a capped stream) and `MAX_BYTES` (Worker) | `packages/api/src/inbound-email/config.ts`, `infra/email-worker/wrangler.jsonc` |
+| PDF attachments per forwarded email | 3 kept, 2 MiB each, only the first is read | hard-coded | `packages/api/src/inbound-email/mime.ts` |
+| Groq calls per forwarded email | 2 (body, then one PDF) | hard-coded | `packages/api/src/inbound-email/process.ts` |
+| MIME nesting / parts / header size | 20 / 100 / 256 KiB | hard-coded | `packages/api/src/inbound-email/mime.ts` |
 
 ---
 
@@ -214,6 +230,7 @@ Coverage for the cost-bearing guardrails lives in:
 
 - `packages/api/src/__tests__/llm-quota.test.ts` — defaults, env overrides, throw shape, per-user separation for `enforceLLMQuota` and `enforceBulkScanRateLimit`.
 - `packages/api/src/__tests__/enrichment-router-quotas.test.ts` — every rate-limited tRPC procedure on the enrichment router, asserting `TOO_MANY_REQUESTS` once the bucket is exhausted, plus the zod `messageIds.max(50)` cap on `gmailProcessBatch`.
+- `packages/api/src/__tests__/inbound-email.test.ts`, `inbound-extract.test.ts`, `email-forwarding.integration.test.ts`, `inbound-email-worker.test.ts` and `apps/web/lib/__tests__/inbound-email.test.ts` — the inbound-email signature (including the Worker's signer against the endpoint's verifier), headers checked before the body is read, the size cap, the daily message cap (also against a burst), the LLM-budget bounce, the retry on a Groq outage, dedup, importing a ticket once under concurrent calls, and address rotation.
 - `apps/web/lib/__tests__/auth-allowlist.test.ts` — sign-in allowlist matching (open mode, exact email, domain match, case-insensitivity).
 
 Run the whole unit suite with `pnpm test:unit`; for just the new

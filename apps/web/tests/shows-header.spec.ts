@@ -24,6 +24,10 @@ test.describe('Shows header', () => {
     await expect(menu.getByRole('menuitem')).toHaveCount(2);
     await expect(menu.getByRole('menuitem', { name: /Gmail/ })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /setlist\.fm/ })).toBeVisible();
+    // Email forwarding is a third entry only on a server with an inbound
+    // mail domain (INBOUND_EMAIL_DOMAIN). The e2e server has none, and the
+    // entry must not show there: the Preferences card it links to is hidden.
+    await expect(page.getByTestId('import-email')).toHaveCount(0);
 
     // Keyboard: focus starts on the first item, arrows move, Escape closes
     // and hands focus back to the trigger.

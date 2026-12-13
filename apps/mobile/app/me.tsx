@@ -32,6 +32,7 @@ import {
   Globe,
   List,
   LogOut,
+  Inbox,
   Mail,
   MapPin,
   Music,
@@ -61,6 +62,7 @@ import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
+import { forwardingRowStatus } from '@/lib/email-forwarding';
 import {
   integrationStatus,
   pendingDetail,
@@ -116,6 +118,18 @@ export default function MeScreen(): React.JSX.Element {
 
   const prefsQuery = trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) });
   const adminQuery = trpc.admin.amIAdmin.useQuery(undefined, { enabled: Boolean(token) });
+  const forwardingQuery = trpc.emailForwarding.status.useQuery(undefined, {
+    enabled: Boolean(token) && network.online,
+    staleTime: 60_000,
+  });
+  const forwardedPendingQuery = trpc.emailForwarding.pendingCount.useQuery(undefined, {
+    enabled: Boolean(token) && network.online,
+    staleTime: 60_000,
+  });
+  // Null hides the row: the server has no inbound mail domain.
+  const emailForwardingStatus = network.online
+    ? forwardingRowStatus(forwardingQuery.data, forwardedPendingQuery.data?.count ?? 0)
+    : 'Available when online';
 
   const runSyncNow = React.useCallback(async () => {
     if (warming || !network.online) return;
@@ -221,6 +235,17 @@ export default function MeScreen(): React.JSX.Element {
             testID={`integration-row-${row.id}`}
           />
         ))}
+        {emailForwardingStatus !== null ? (
+          <SettingsRow
+            icon={Inbox}
+            label="Email forwarding"
+            value={emailForwardingStatus}
+            accessory="chevron"
+            onPress={() => router.push('/integrations/email')}
+            accessibilityHint="Manage email forwarding"
+            testID="integration-row-email"
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection

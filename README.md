@@ -63,7 +63,7 @@ The native app for iPhone, iPad and Android has the same features and works offl
 - **Background Jobs:** pg-boss
 - **LLM:** Groq (chat-mode Add, playbill cast extraction)
 - **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places
-- **Imports:** Spotify (followed artists), Gmail bulk scan, setlist.fm attended (past shows)
+- **Imports:** Spotify (followed artists), Gmail bulk scan, ticket emails forwarded to a private address, setlist.fm attended (past shows)
 - **Auth:** Google OAuth (Auth.js)
 - **Media:** Cloudflare R2
 - **Monorepo:** Nx + pnpm
@@ -132,8 +132,9 @@ defaults and inline notes. The required groups are:
 - **Email (Resend)** — `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery)
 - **Legal (optional)** — `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address
 - **Health-check cron (optional)** — `AXIOM_QUERY_TOKEN` (Axiom Personal Access Token with Query capability on `showbook-prod`; unset → axiom-backed checks report "unknown" instead of "ok"). The cron reads from the same dataset prod ships to (`AXIOM_DATASET`, default `showbook-prod` — see [`docs/specs/operations/axiom-map-fields.md`](./docs/specs/operations/axiom-map-fields.md)). The morning summary email is sent to every address in `ADMIN_EMAILS` (the same allowlist that gates the in-app Admin tab); empty/unset → cron still runs and logs to Axiom but no email is sent. Both are optional in dev — the cron no-ops the relevant pieces gracefully.
-- **Observability (optional)** — Langfuse and Axiom keys
-- **Per-user guardrails (optional overrides)** — `SHOWBOOK_LLM_CALLS_PER_DAY` (default 50), `SHOWBOOK_BULK_SCAN_PER_HOUR` (default 5), `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` (default 200). See [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md) for the full list.
+- **Observability (optional)** — Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`).
+- **Email forwarding (optional)** — `INBOUND_EMAIL_DOMAIN` (the domain or subdomain that receives forwarded ticket mail) and `INBOUND_EMAIL_SECRET` (32+ characters, shared with the Cloudflare Email Worker in `infra/email-worker`). Both unset → the feature is off: `/api/inbound-email` answers 404 and the settings card is hidden. `INBOUND_EMAIL_ADDRESS_MODE` (`subaddress` default, or `catchall` for an apex domain) and `INBOUND_EMAIL_MAILBOX` (default `tickets`) pick the address shape. Setup, including the Cloudflare Email Routing steps: [`docs/specs/operations/email-forwarding.md`](./docs/specs/operations/email-forwarding.md).
+- **Per-user guardrails (optional overrides)** — `SHOWBOOK_LLM_CALLS_PER_DAY` (default 50), `SHOWBOOK_BULK_SCAN_PER_HOUR` (default 5), `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` (default 200), `SHOWBOOK_INBOUND_EMAILS_PER_DAY` (default 25 forwarded emails processed per user per day), `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` (default 5 MiB per forwarded email). See [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md) for the full list.
 - **Operator-wide LLM spend ceiling** — `SHOWBOOK_LLM_DAILY_BUDGET_USD` (default 5): every Groq call is priced at Groq's per-Mtok rates and metered against this daily all-users budget; once crossed, LLM calls (user-facing and background jobs) are shed until midnight UTC. `SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE` (default 20) is the deployment-wide iTunes guard matching Apple's per-IP limit. These durable counters live in the `mcpbg_counters` table (auto-created; from `mcp-budget-governor`) and survive restarts — unlike the per-minute rate-limit buckets, which are in-process.
 
 ## Project Structure

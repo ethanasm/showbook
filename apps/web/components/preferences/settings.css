@@ -1056,3 +1056,79 @@
 .set-chev {
   color: var(--muted);
 }
+
+/* ── Email forwarding card ── */
+.set-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface2);
+}
+.set-address__value {
+  /* Wide enough for the whole address on one line; the Copy button drops
+     below it when the card is narrower than both. On a phone the address
+     breaks after the "+" or the "@" (the <wbr>s) before anywhere else. */
+  flex: 1 1 22.5rem;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.set-howto {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.set-howtos {
+  display: flex;
+  flex-direction: column;
+}
+.set-howto summary {
+  padding: 8px 0;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.set-howto p,
+.set-howto ol {
+  margin: 4px 0 8px;
+}
+.set-howto ol {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-howto code {
+  overflow-wrap: anywhere;
+}
+.set-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.set-callout__title {
+  margin: 0;
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.set-callout__code {
+  align-self: flex-start;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--fs-section, 1.25rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+.set-card .set-note a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

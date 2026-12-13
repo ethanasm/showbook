@@ -382,3 +382,18 @@ export {
   resolveShowSetlistsMap,
   normalizePerformerSetlistsMap,
 } from './queries/setlist-normalize';
+export { processInboundEmail, type InboundOutcome, type InboundResult } from './inbound-email/process';
+export { InboundRetryError } from './inbound-email/extract';
+export {
+  inboundEmailConfig,
+  inboundEmailMaxBytes,
+  inboundEmailsPerDay,
+} from './inbound-email/config';
+export {
+  checkInboundHeaders,
+  verifyInboundSignature,
+  signInboundEmail,
+  SIGNATURE_HEADER,
+  TIMESTAMP_HEADER,
+  RECIPIENT_HEADER,
+} from './inbound-email/signature';
