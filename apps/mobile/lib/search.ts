@@ -48,6 +48,8 @@ export interface FutureShow {
   venueName: string;
   venueCity: string | null;
   performers: { name: string; tmAttractionId: string; imageUrl: string | null }[];
+  /** The event's Ticketmaster page; null when TM had no primary link. */
+  ticketUrl: string | null;
 }
 
 /**

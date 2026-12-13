@@ -19,6 +19,7 @@ import {
   extractFestivalName,
   TM_INTERACTIVE,
   isTmRateLimited,
+  isPrimaryEventUrl,
   type TMEvent,
 } from '../ticketmaster';
 
@@ -79,6 +80,11 @@ export type FutureShowResult = {
    * first entry is the headliner; for festivals it's the lineup.
    */
   performers: { name: string; tmAttractionId: string; imageUrl: string | null }[];
+  /**
+   * The event's Ticketmaster page, or null when TM only returned the bare
+   * resale-marketplace URL (which renders "Page Not Found" outside that flow).
+   */
+  ticketUrl: string | null;
 };
 
 /**
@@ -114,6 +120,7 @@ function mapTmEventToFutureShow(event: TMEvent): FutureShowResult | null {
     venueName,
     venueCity: venue?.city?.name ?? null,
     performers,
+    ticketUrl: isPrimaryEventUrl(event.url) ? event.url : null,
   };
 }
 

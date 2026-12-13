@@ -12,19 +12,25 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Search as SearchIcon, X, MapPin, User } from "lucide-react";
+import { Search as SearchIcon, X, MapPin, User, ArrowUpRight } from "lucide-react";
 import { Kind } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { DateTile } from "@/components/design-system/DateTile";
+import { TicketmasterMark } from "@/components/BrandIcons";
 import "./design-system/datebook.css";
 import "./GlobalSearch.css";
 
-type FlatItem = { href: string };
+/** `ticketUrl`: a future show's Ticketmaster page, opened by ⌘↵. */
+type FlatItem = { href: string; ticketUrl?: string | null };
 
 const KINDS = new Set<string>(Object.values(Kind));
 function asKind(kind: string | null | undefined): Kind {
   return kind && KINDS.has(kind) ? (kind as Kind) : "unknown";
+}
+
+function openTickets(url: string) {
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 function formatShortDate(dateStr: string | null): string {
@@ -33,8 +39,10 @@ function formatShortDate(dateStr: string | null): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+// `a[href]` skips tabIndex -1 links: the rows' Tickets links are
+// mouse-only, and counting them would make the last one the trap's end.
 const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 let openGlobalSearchFn: (() => void) | null = null;
 export function openGlobalSearch() { openGlobalSearchFn?.(); }
@@ -44,6 +52,8 @@ export function openGlobalSearch() { openGlobalSearchFn?.(); }
  * panel (560 in medium, 640 from 900) otherwise. The input is a combobox
  * over a listbox of results; arrow keys move the highlight, Enter opens
  * it, Escape closes and hands focus back to whatever opened the palette.
+ * A future show also opens on Ticketmaster: its row's Tickets button
+ * (shown on hover and on the highlighted row), or ⌘↵ / Ctrl+↵.
  */
 export function GlobalSearch() {
   const router = useRouter();
@@ -93,6 +103,7 @@ export function GlobalSearch() {
     items.push(
       ...(futureShowsQuery.data ?? []).map((f) => ({
         href: `/add?tmEventId=${encodeURIComponent(f.tmEventId)}`,
+        ticketUrl: f.ticketUrl,
       })),
     );
     return items;
@@ -194,10 +205,16 @@ export function GlobalSearch() {
       !e.nativeEvent.isComposing
     ) {
       const item = flatItems[activeIndex];
-      if (item) {
-        e.preventDefault();
-        navigate(item.href);
+      if (!item) return;
+      e.preventDefault();
+      // ⌘↵ / Ctrl+↵ opens tickets where a row has them; anywhere else the
+      // modifier is ignored and the row opens as usual.
+      if ((e.metaKey || e.ctrlKey) && item.ticketUrl) {
+        openTickets(item.ticketUrl);
+        closeAndReset();
+        return;
       }
+      navigate(item.href);
     }
   }
 
@@ -221,6 +238,8 @@ export function GlobalSearch() {
   const isSearching =
     (isFetching || futureShowsQuery.isFetching) && flatItems.length === 0;
   const hasResults = debouncedQuery.length >= 2 && !isSearching && flatItems.length > 0;
+  const activeTicketUrl = hasResults ? flatItems[activeIndex]?.ticketUrl : null;
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
   let status: string | null = null;
   if (debouncedQuery.length < 2) status = "Type at least 2 characters to search";
@@ -389,6 +408,34 @@ export function GlobalSearch() {
                           primary={f.title}
                           secondary={`${f.venueName}${f.venueCity ? ` · ${f.venueCity}` : ""}`}
                           meta={formatShortDate(f.date)}
+                          action={
+                            f.ticketUrl ? (
+                              <a
+                                href={f.ticketUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                // Out of the tab order: in a listbox the
+                                // keyboard path is ⌘↵ on the highlighted row.
+                                tabIndex={-1}
+                                // An option's children are presentational, so
+                                // screen readers get the shortcut instead
+                                // (aria-keyshortcuts on the row).
+                                aria-hidden="true"
+                                title="Buy tickets on Ticketmaster"
+                                className="global-search__tickets"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  closeAndReset();
+                                }}
+                                data-testid="global-search-future-show-tickets"
+                              >
+                                <TicketmasterMark size={16} />
+                                Tickets
+                                <ArrowUpRight size={14} aria-hidden="true" />
+                              </a>
+                            ) : undefined
+                          }
+                          keyShortcuts={f.ticketUrl ? "Meta+Enter Control+Enter" : undefined}
                           dataTestId="global-search-result-future-show"
                         />
                       );
@@ -403,6 +450,11 @@ export function GlobalSearch() {
         <div className="global-search__footer" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
           <span><kbd>↵</kbd> open</span>
+          {activeTicketUrl ? (
+            <span data-testid="global-search-tickets-hint">
+              <kbd>{isMac ? "⌘" : "Ctrl"}</kbd><kbd>↵</kbd> tickets
+            </span>
+          ) : null}
           <span><kbd>Esc</kbd> close</span>
         </div>
       </div>
@@ -436,6 +488,8 @@ function Row({
   primary,
   secondary,
   meta,
+  action,
+  keyShortcuts,
   dataTestId,
 }: {
   id: string;
@@ -446,6 +500,10 @@ function Row({
   primary: string;
   secondary: string;
   meta?: string;
+  /** A trailing control, shown while the row is hovered or highlighted. */
+  action?: ReactNode;
+  /** `aria-keyshortcuts` for the row's secondary action (⌘↵ tickets). */
+  keyShortcuts?: string;
   dataTestId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -463,7 +521,10 @@ function Row({
       tabIndex={-1}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
-      className={`global-search__row${active ? " global-search__row--active" : ""}`}
+      aria-keyshortcuts={keyShortcuts}
+      className={`global-search__row${active ? " global-search__row--active" : ""}${
+        action ? " global-search__row--has-action" : ""
+      }`}
       data-testid={dataTestId}
     >
       <span className="global-search__row-icon" aria-hidden="true">
@@ -474,6 +535,7 @@ function Row({
         {secondary && <span className="global-search__row-secondary">{secondary}</span>}
       </span>
       {meta && <span className="global-search__row-meta">{meta}</span>}
+      {action}
     </div>
   );
 }
