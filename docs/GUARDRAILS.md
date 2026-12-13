@@ -205,8 +205,9 @@ fewer accounts than `SHOWBOOK_MAX_USERS` in use, start lower and raise the
 values as accounts are added: a quota below users x sub-cap only means Google
 refuses before the app's own counters do. The details number also has to
 grow with the venue table (one free call per venue with a place ID every
-night): if `venue.photo.failed` starts firing in bulk at the end of the
-nightly run, the quota ran out part-way through it. To stay inside Google's
+night): a refused call reads as "no photo", so if `missing` in the nightly
+`venue.photo.done` summary jumps toward `total`, the quota ran out part-way
+through the run. To stay inside Google's
 monthly free allowance instead (10,000 autocomplete requests, 10,000
 Essentials details calls, 1,000 photos), divide each by 31 as Google's
 documentation suggests: about 320 autocomplete and 32 photos a day, and for
