@@ -130,7 +130,7 @@ defaults and inline notes. The required groups are:
 - **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Google Places and Groq are the two paid APIs; every call to either is charged at list price to the calling user's daily meter (next bullet). Places details calls request Essentials fields only ($5 / 1,000) and the nightly photo refresh uses the free IDs-only SKU — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers. Set a per-day quota on each Places method in the Google Cloud console as the outside hard stop; recommended numbers are in [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
 - **Media (Cloudflare R2)** — `R2_*` plus `MEDIA_*` quotas/limits
 - **Email (Resend)** — `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery)
-- **Legal (optional)** — `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; unset → a `@showbook.app` placeholder
+- **Legal (optional)** — `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address
 - **Health-check cron (optional)** — `AXIOM_QUERY_TOKEN` (Axiom Personal Access Token with Query capability on `showbook-prod`; unset → axiom-backed checks report "unknown" instead of "ok"). The cron reads from the same dataset prod ships to (`AXIOM_DATASET`, default `showbook-prod` — see [`docs/specs/operations/axiom-map-fields.md`](./docs/specs/operations/axiom-map-fields.md)). The morning summary email is sent to every address in `ADMIN_EMAILS` (the same allowlist that gates the in-app Admin tab); empty/unset → cron still runs and logs to Axiom but no email is sent. Both are optional in dev — the cron no-ops the relevant pieces gracefully.
 - **Observability (optional)** — Langfuse and Axiom keys
 - **Per-user guardrails (optional overrides)** — `SHOWBOOK_LLM_CALLS_PER_DAY` (default 50), `SHOWBOOK_BULK_SCAN_PER_HOUR` (default 5), `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` (default 200). See [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md) for the full list.
@@ -378,7 +378,7 @@ Public legal pages ship with the web app under `apps/web/app/(public)/` — thes
 - `/terms` — terms of service
 - `/account-deletion` — data-deletion instructions (**required** by Google Play)
 
-Contact address and governing law are env-driven (`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW`); set them in `.env.prod` or the pages fall back to a `@showbook.app` placeholder.
+Contact address and governing law are env-driven (`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW`); set them in `.env.prod` (read per request; restart the web container after a change) or the pages fall back to generic wording with no address.
 
 ## License
 

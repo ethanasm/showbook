@@ -272,6 +272,7 @@ const futureShows = [
     venueName: 'The Fillmore',
     venueCity: 'San Francisco',
     performers: [{ name: 'Wolf Parade', tmAttractionId: 'att-1', imageUrl: null }],
+    ticketUrl: 'https://www.ticketmaster.com/wolf-parade-san-francisco/event/1C00TM',
   },
 ];
 

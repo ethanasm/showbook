@@ -24,7 +24,12 @@ import {
   ActivityIndicator,
   ScrollView,
   Image,
+  Linking,
 } from 'react-native';
+import ReanimatedSwipeable, {
+  SwipeDirection,
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRouter, Link, Stack } from 'expo-router';
 import {
   Search as SearchIcon,
@@ -33,6 +38,7 @@ import {
   Plus,
   Check,
   ChevronRight,
+  ArrowUpRight,
 } from '@/lib/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -40,12 +46,14 @@ import { EmptyState } from '../components/EmptyState';
 import { OfflineEmptyState } from '../components/OfflineEmptyState';
 import { ContentColumn, DateTile } from '../components/design-system';
 import { BackPill, CatalogSection } from '../components/catalog/CatalogParts';
+import { TicketmasterMark } from '../components/BrandIcons';
 import { useTheme, type Kind } from '@/lib/theme';
 import { LIST_ROW_GAP, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { initials, pluralShows } from '@/lib/catalog-display';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
+import { hapticSelection } from '@/lib/haptics';
 import { trpc } from '@/lib/trpc';
 import { invalidateDiscoverFeeds } from '@/lib/cache';
 import { useDebouncedValue } from '@showbook/shared/hooks';
@@ -67,6 +75,10 @@ import {
 } from '@/lib/search';
 
 const SEARCH_DEBOUNCE_MS = 250;
+
+/** Ticketmaster's brand blue, the fill behind the swipe-left Tickets action. */
+const TICKETMASTER_BLUE = '#026CDF';
+const TICKETS_ACTION_WIDTH = 96;
 
 // Hoisted so the `options` reference passed to `<Stack.Screen>` is
 // stable across renders. See the same constant in `apps/mobile/app/add/form.tsx`
@@ -188,6 +200,23 @@ export default function SearchScreen(): React.JSX.Element {
     ? followAttraction.variables?.tmAttractionId
     : undefined;
 
+  // Future-show rows swipe open like Mail: only one stays open, and
+  // scrolling the results closes it.
+  // Rows report their own ref object, which is stable for the row's life
+  // (the methods object inside it is rebuilt on re-renders).
+  const openRowRef = React.useRef<SwipeRowRef | null>(null);
+  const onRowWillOpen = React.useCallback((row: SwipeRowRef) => {
+    if (openRowRef.current && openRowRef.current !== row) openRowRef.current.current?.close();
+    openRowRef.current = row;
+  }, []);
+  const onRowClosed = React.useCallback((row: SwipeRowRef) => {
+    if (openRowRef.current === row) openRowRef.current = null;
+  }, []);
+  const closeOpenRow = React.useCallback(() => {
+    openRowRef.current?.current?.close();
+    openRowRef.current = null;
+  }, []);
+
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
   return (
@@ -231,6 +260,7 @@ export default function SearchScreen(): React.JSX.Element {
         <ScrollView
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 64 }]}
           keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={closeOpenRow}
         >
           <ContentColumn kind="form" style={[styles.column, styles.results]}>
             {!network.online ? (
@@ -299,7 +329,13 @@ export default function SearchScreen(): React.JSX.Element {
                 {futureShows.length > 0 ? (
                   <Group title="Future shows" count={futureShows.length}>
                     {futureShows.map((s) => (
-                      <FutureShowResultRow key={s.tmEventId} show={s} query={trimmed} />
+                      <FutureShowResultRow
+                        key={s.tmEventId}
+                        show={s}
+                        query={trimmed}
+                        onWillOpen={onRowWillOpen}
+                        onClosed={onRowClosed}
+                      />
                     ))}
                   </Group>
                 ) : null}
@@ -469,27 +505,197 @@ function VenueResultRow({ venue, query }: { venue: SearchVenue; query: string })
   );
 }
 
+const TICKETS_ACTION = { name: 'tickets', label: 'Buy tickets on Ticketmaster' };
+
+type SwipeRowRef = React.RefObject<SwipeableMethods | null>;
+
+/**
+ * An upcoming Ticketmaster show. Tapping the row opens the Add form
+ * prefilled with it, and the trailing `+` says so; the round Ticketmaster
+ * button beside it opens the event on Ticketmaster (its app when
+ * installed, the browser otherwise).
+ *
+ * The row also swipes: right past half its width adds it (the panel
+ * fills as you drag, like Mail), left reveals a Tickets button. Tickets
+ * never fires on a full swipe, so a sloppy gesture can't throw the user
+ * out of the app. Rows without a primary Ticketmaster link show only the
+ * `+` and only swipe right.
+ */
 function FutureShowResultRow({
   show,
   query,
+  onWillOpen,
+  onClosed,
 }: {
   show: FutureShow;
   query: string;
+  onWillOpen: (row: SwipeRowRef) => void;
+  onClosed: (row: SwipeRowRef) => void;
 }): React.JSX.Element {
   const { tokens } = useTheme();
+  const { colors } = tokens;
+  const router = useRouter();
+  const { showToast } = useFeedback();
+  const swipeRef = React.useRef<SwipeableMethods | null>(null);
+  // True from the start of a swipe until the row settles open or shut, so
+  // releasing a drag never also counts as a tap on the row. Native cancels
+  // that press on its own; react-native-web fires it on mouseup.
+  const swipingRef = React.useRef(false);
+  // True while the Tickets action is revealed: a tap on the row then shuts
+  // it rather than adding (react-native-web lets that tap through).
+  const ticketsOpenRef = React.useRef(false);
+  // A row unmounted by a new query must not stay the screen's open row.
+  React.useEffect(() => () => onClosed(swipeRef), [onClosed]);
   const venueLabel = [show.venueName, show.venueCity].filter(Boolean).join(', ');
+  const addHref = { pathname: '/add/form', params: futureShowToFormParams(show) } as const;
+  const ticketUrl = show.ticketUrl;
+
+  const openTickets = (): void => {
+    if (!ticketUrl) return;
+    void hapticSelection();
+    swipeRef.current?.close();
+    Linking.openURL(ticketUrl).catch(() => {
+      showToast({ kind: 'error', text: "Couldn't open Ticketmaster." });
+    });
+  };
+
   return (
-    <Link href={{ pathname: '/add/form', params: futureShowToFormParams(show) }} asChild>
+    <ReanimatedSwipeable
+      ref={swipeRef}
+      friction={1.5}
+      overshootLeft={false}
+      overshootRight={false}
+      rightThreshold={TICKETS_ACTION_WIDTH / 2}
+      containerStyle={styles.swipeContainer}
+      renderLeftActions={() => (
+        <View
+          style={[styles.addAction, { backgroundColor: colors.accent }]}
+          // Screen readers add through the row itself.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Plus size={20} color={colors.accentText} strokeWidth={2.5} />
+          <Text style={[styles.swipeActionLabel, { color: colors.accentText }]}>Add</Text>
+        </View>
+      )}
+      renderRightActions={
+        ticketUrl
+          ? () => (
+              <Pressable
+                onPress={openTickets}
+                // Drawn under the row even when shut; screen readers reach
+                // tickets through the row's accessibility action instead.
+                accessible={false}
+                focusable={false}
+                tabIndex={-1}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                testID={`search-future-show-swipe-tickets-${show.tmEventId}`}
+                style={styles.ticketsAction}
+              >
+                <ArrowUpRight size={20} color="#fff" strokeWidth={2.5} />
+                <Text style={[styles.swipeActionLabel, { color: '#fff' }]}>Tickets</Text>
+              </Pressable>
+            )
+          : undefined
+      }
+      onSwipeableOpenStartDrag={() => {
+        swipingRef.current = true;
+      }}
+      onSwipeableCloseStartDrag={() => {
+        swipingRef.current = true;
+      }}
+      onSwipeableWillOpen={() => {
+        void hapticSelection();
+        onWillOpen(swipeRef);
+      }}
+      onSwipeableOpen={(direction) => {
+        swipingRef.current = false;
+        // RIGHT: the row moved right, i.e. the Add panel filled the row.
+        if (direction !== SwipeDirection.RIGHT) {
+          ticketsOpenRef.current = true;
+          return;
+        }
+        swipeRef.current?.close();
+        router.push(addHref);
+      }}
+      onSwipeableClose={() => {
+        swipingRef.current = false;
+        ticketsOpenRef.current = false;
+        onClosed(swipeRef);
+      }}
+    >
+      {/* Not a <Link>: on web that renders an anchor, and a click on the
+          pill would bubble into it and open the Add form as well. */}
       <ResultRow
+        onPress={() => {
+          if (swipingRef.current) return;
+          if (ticketsOpenRef.current) {
+            swipeRef.current?.close();
+            return;
+          }
+          router.push(addHref);
+        }}
         leading={<DateTile date={show.date} kind={show.kind as Kind} size="sm" />}
         title={show.title}
         subtitle={venueLabel}
         query={query}
-        trailing={<Plus size={20} color={tokens.colors.muted} strokeWidth={2} />}
+        trailing={
+          <View style={styles.futureTrailing}>
+            {ticketUrl ? (
+              <TicketsPill
+                title={show.title}
+                onPress={openTickets}
+                testID={`search-future-show-tickets-${show.tmEventId}`}
+              />
+            ) : null}
+            <Plus size={20} color={colors.muted} strokeWidth={2} />
+          </View>
+        }
         accessibilityRole="button"
         accessibilityLabel={`Add ${show.title} to your log`}
+        // The Ticketmaster button is inside the row's single accessible
+        // element, so screen readers get it as an action instead.
+        accessibilityActions={ticketUrl ? [TICKETS_ACTION] : undefined}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === TICKETS_ACTION.name) openTickets();
+        }}
+        testID={`search-future-show-${show.tmEventId}`}
       />
-    </Link>
+    </ReanimatedSwipeable>
+  );
+}
+
+/**
+ * The round Ticketmaster button on a future-show row, beside the row's
+ * `+` (add). Just the mark, no label, so the venue line keeps its city,
+ * which is often all that tells one tour date from the next.
+ */
+function TicketsPill({
+  title,
+  onPress,
+  testID,
+}: {
+  title: string;
+  onPress: () => void;
+  testID?: string;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="link"
+      accessibilityLabel={`Buy tickets for ${title} on Ticketmaster`}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.ticketsPill,
+        { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+      ]}
+    >
+      <TicketmasterMark size={20} />
+    </Pressable>
   );
 }
 
@@ -687,6 +893,47 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderStyle: 'dashed',
+  },
+  swipeContainer: {
+    borderRadius: RADII.md,
+    overflow: 'hidden',
+  },
+  addAction: {
+    // Fills the row, so the open point (and the add threshold, half of
+    // it) is the row's own width: a deliberate, Mail-style full swipe.
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+  },
+  ticketsAction: {
+    // Reaches under the row's rounded right edge so no background shows
+    // through the corners while the action is revealed.
+    width: TICKETS_ACTION_WIDTH + RADII.md,
+    marginLeft: -RADII.md,
+    paddingLeft: RADII.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    backgroundColor: TICKETMASTER_BLUE,
+  },
+  swipeActionLabel: {
+    fontFamily: 'Figtree 700',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: TYPE_RAMP.bodySmall.lineHeight,
+  },
+  futureTrailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ticketsPill: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: RADII.pill,
   },
   followPill: {
     flexDirection: 'row',

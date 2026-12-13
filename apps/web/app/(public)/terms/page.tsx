@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 
+import { GOVERNING_LAW_FALLBACK, readLegalSettings } from "@/lib/legal";
+import { ContactEmail } from "../contact-email";
+
 export const metadata: Metadata = {
   title: "Terms · Showbook",
   description: "The agreement between you and Showbook.",
@@ -9,11 +12,12 @@ export const metadata: Metadata = {
 // impose (Ticketmaster, setlist.fm, Spotify, Google, Esri) plus the standard service / liability /
 // governing-law clauses. Specifics that vary by deployment are
 // env-driven.
-const CONTACT_EMAIL = process.env.LEGAL_CONTACT_EMAIL ?? "hello@showbook.app";
-const GOVERNING_LAW =
-  process.env.LEGAL_GOVERNING_LAW ?? "the State of New York, USA";
+
+// Rendered per request so LEGAL_* from .env.prod reach the page (see lib/legal.ts).
+export const dynamic = "force-dynamic";
 
 export default function TermsPage() {
+  const { contactEmail, governingLaw } = readLegalSettings();
   return (
     <article className="legal-doc">
       <p className="legal-doc__updated">Last updated: 2026-12-11</p>
@@ -153,13 +157,13 @@ export default function TermsPage() {
 
       <h2>Governing law</h2>
       <p>
-        These terms are governed by the laws of {GOVERNING_LAW}, without
+        These terms are governed by the laws of {governingLaw ?? GOVERNING_LAW_FALLBACK}, without
         regard to conflict-of-law principles.
       </p>
 
       <h2>Contact</h2>
       <p>
-        Questions: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        Questions: <ContactEmail email={contactEmail} />.
       </p>
     </article>
   );
