@@ -662,8 +662,8 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
       `/privacy`, `/terms`, and `/account-deletion` (Google Play *requires*
       the data-deletion URL). They live under `apps/web/app/(public)/`; the
       contact address is env-driven — set `LEGAL_CONTACT_EMAIL` (and
-      `LEGAL_GOVERNING_LAW`) in `.env.prod` so the pages don't show the
-      `@showbook.app` placeholder. Apple also wants a support URL.
+      `LEGAL_GOVERNING_LAW`) in `.env.prod` so the pages show a real inbox
+      instead of generic wording. Apple also wants a support URL.
 - [ ] App Store Connect + Play Console app records created with bundle
       ID `me.ethanasm.showbook`.
 - [ ] Demo Google account ready to hand to Apple's reviewer.
