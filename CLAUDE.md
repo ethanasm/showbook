@@ -67,13 +67,20 @@ together). Fill in every section, including Decisions: what the user decided
 and what the agent decided. `gh pr create --body`, the API and the GitHub MCP
 tool all skip the template, so write those sections yourself.
 
-**Review gate before merging.** A fresh subagent posts a comment starting
-`## Peer review` with findings under P0, P1, P2 and Nits; the PR's author
-fixes what it accepts and posts a `## Review response` marking every finding
-Addressed or Rejected with a reason. No merge before that response, and no
-merge over a rejected P0 or P1 until Ethan agrees. This holds for merges done
-outside the `creating-prs` skill too. Details in the workspace `CLAUDE.md`
-(Merging PRs → Review gate).
+**Review gate before merging.** A fresh subagent that did not write the change
+posts one comment starting `## Peer review`: a one-line verdict, then findings
+under P0, P1, P2 and Nits, each with `file:line` and a fix ("None" under an
+empty heading). The PR's author fixes what it accepts, pushes, and posts one
+`## Review response` comment that names the head commit it covers and marks
+every finding Addressed (with the commit) or Rejected (with a reason). Merge
+only when that response exists, the PR's head (`gh pr view N --json
+headRefOid`) is that commit or that commit plus a clean merge of `main`, and
+checks pass. Anything else pushed after the response, CI fixes included, needs
+another round. A rejected P0 or P1 blocks the merge until Ethan agrees; on an
+unattended run, leave the PR open and say so. For a PR with no agent author
+(Dependabot's, Ethan's own, an outside contributor's), the agent that will
+merge it starts the review and writes the response. This holds for merges done
+outside the `creating-prs` skill too.
 
 ## Keep README.md current
 

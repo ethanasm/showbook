@@ -74,13 +74,14 @@ Use `mcp__github__create_pull_request`. Constraints:
   → major, mapped to minor pre-1.0. Full case table in repo-root
   `CLAUDE.md` → "Commit and PR hygiene"; scheme rationale in
   `docs/specs/decisions.md` D25.
-- Body fills in every section of `.github/pull_request_template.md` (Summary, Why,
-  Before and after, Decisions split into what the user decided and what the
-  agent decided, Scope, Checks run, Not verified). Write "None" rather than
-  dropping a section. The template is shared with tiny-transit, showbook and
-  vacation-price-tracker; change it in all three together. No `https://claude.ai/code/session_…` footer, no
-  `Co-authored-by: Claude` trailer, no "Generated with Claude Code"
-  line — see repo-root `CLAUDE.md` → "Commit and PR hygiene".
+- Body fills in every section of `.github/pull_request_template.md` (Summary,
+  Why, Before and after, Decisions split into what the user decided and what
+  the agent decided, Scope, Checks run, Not verified). Write "None" rather
+  than dropping a section. The template is shared with tiny-transit, showbook
+  and vacation-price-tracker; change it in all three together. No
+  `https://claude.ai/code/session_…` footer, no `Co-authored-by: Claude`
+  trailer, no "Generated with Claude Code" line — see repo-root `CLAUDE.md` →
+  "Commit and PR hygiene".
 
 Tell the user the PR URL as soon as it's created.
 
@@ -119,8 +120,9 @@ Give the subagent:
   test coverage of the key invariants) — correctness and robustness,
   not style nits;
 - the deliverable: a structured verdict (approve / approve-with-nits /
-  request-changes) plus findings grouped under P0 / P1 / P2 / Nits ("None" under an empty one),
-  each with a `file:line` reference and a concrete recommendation;
+  request-changes) plus findings grouped under P0 / P1 / P2 / Nits ("None"
+  under an empty one), each with a `file:line` reference and a concrete
+  recommendation;
 - instructions to **post the review as ONE consolidated comment** via
   `mcp__github__add_issue_comment` (starting with `## Peer review`),
   to **not** post multiple comments, and to **not**
@@ -130,13 +132,14 @@ Give the subagent:
 
 When it returns, **you (the main agent) own the findings**. Fix every P0 and
 P1, fix P2s and nits at your discretion, re-run the relevant gate and push.
-Then post ONE comment headed `## Review response` that lists every finding as
-**Addressed** (with the commit) or **Rejected** (with the reason). A rejected P0
-or P1 blocks the merge until the user agrees. **The PR may not merge until that response
-is posted and covers every finding** (workspace `CLAUDE.md` → Merging PRs →
-Review gate).
-If you push more than review fixes or a clean merge of `main` afterwards,
-review again.
+Then post ONE comment headed `## Review response` that names the head commit
+it covers and lists every finding as **Addressed** (with the commit) or
+**Rejected** (with the reason). A rejected P0 or P1 blocks the merge until
+Ethan agrees. **The PR may not merge until that response is posted, covers
+every finding, and the PR's head is that commit (or that commit plus a clean
+merge of `main`).** Anything else pushed after the response, CI fixes from
+step 7 included, needs another review round. Full rule: repo-root `CLAUDE.md`
+→ Review gate before merging.
 
 ### 6. Subscribe to CI activity
 
