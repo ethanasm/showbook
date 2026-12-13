@@ -9,6 +9,7 @@ import {
   getVenue,
   isDailyLimitError,
   runAsUserId,
+  UnknownCostActorError,
   selectBestImage,
   isUserActive,
 } from '@showbook/api';
@@ -116,7 +117,10 @@ export async function GET(
   // call on every request.
   if (!photoName && venue.ticketmasterVenueId) {
     try {
-      const tmImage = await lookupTmVenueImage(venue.ticketmasterVenueId);
+      // As the requesting user, so the call comes out of their daily
+      // Ticketmaster share and not the reserve the nightly crons run on.
+      const tmVenueId = venue.ticketmasterVenueId;
+      const tmImage = await runAsUserId(session.user.id, () => lookupTmVenueImage(tmVenueId));
       if (tmImage) {
         photoName = tmImage;
         photoNameWasFresh = true;
@@ -184,6 +188,10 @@ export async function GET(
     try {
       await runAsUserId(session.user.id, () => chargePaidCall('places.photo'));
     } catch (err) {
+      // The account was deleted after the session check above.
+      if (err instanceof UnknownCostActorError) {
+        return new NextResponse('Unauthorized', { status: 401 });
+      }
       if (!isDailyLimitError(err)) throw err;
       return NextResponse.json(
         { error: err.message, dailyLimit: err.toInfo() },

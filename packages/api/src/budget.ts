@@ -119,11 +119,25 @@ function makeBackend(): Backend {
   });
 }
 
-const backend = makeBackend();
+let backend = makeBackend();
 
 /** The process backend, for `spend.ts` (releasing a sub-cap unit by key). */
 export function budgetBackend(): Backend {
   return backend;
+}
+
+/**
+ * Test hook: swap the process backend (a throwing one, to prove the spend
+ * limits fail closed). Returns a function that restores the previous one.
+ */
+export function _setBudgetBackendForTests(next: Backend): () => void {
+  const previous = backend;
+  backend = next;
+  schemaReady = null;
+  return () => {
+    backend = previous;
+    schemaReady = null;
+  };
 }
 
 /**
@@ -137,19 +151,28 @@ export async function _resetBudgetCountersForTests(): Promise<void> {
   await backend.close();
 }
 
-/** Idempotent, awaited once per process before the first counter touch. */
-let schemaReady: Promise<void> | null = null;
-export function ensureReady(): Promise<void> {
+/**
+ * Idempotent, awaited once per process before the first counter touch.
+ * Resolves to whether the counter store is usable. It never rejects: the
+ * count-based limiters below fail open on a broken store by design, so they
+ * ignore the answer. The spend meter (`spend.ts`) does the opposite and
+ * refuses a paid call when this is false.
+ */
+let schemaReady: Promise<boolean> | null = null;
+export function ensureReady(): Promise<boolean> {
   if (!schemaReady) {
     schemaReady =
       backend instanceof PostgresBackend
-        ? backend.ensureSchema().catch((err: unknown) => {
-            // Don't cache a failed boot: clear so the next call retries, and
-            // let the caller's operation surface (and fail open) on its own.
-            schemaReady = null;
-            log.warn({ err, event: 'budget.schema_init_failed' }, 'mcpbg schema init failed');
-          })
-        : Promise.resolve();
+        ? backend.ensureSchema().then(
+            () => true,
+            (err: unknown) => {
+              // Don't cache a failed boot: clear so the next call retries.
+              schemaReady = null;
+              log.warn({ err, event: 'budget.schema_init_failed' }, 'mcpbg schema init failed');
+              return false;
+            },
+          )
+        : Promise.resolve(true);
   }
   return schemaReady;
 }
@@ -162,10 +185,17 @@ const governorLogger = {
 export function governorFor(...limits: Limit[]): Governor {
   // Per-call policies, because the caps are env-derived at call time (tests
   // override them per test). A few small frozen objects per call.
+  //
+  // No local fallback: the library's fallback counter lives on the Governor,
+  // and this builds a new one per call, so it would be an empty counter
+  // every time and admit everything. A fail-open limit with a broken store
+  // is waved through (and logged); a fail-closed one throws
+  // `BackendUnavailable`.
   return new Governor(Policy.of(...limits), {
     backend,
     prices: GROQ_PRICES,
     logger: governorLogger,
+    localFallback: false,
   });
 }
 

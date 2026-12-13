@@ -96,6 +96,7 @@ skip_step() {
 # block in package.json, so the exception is recorded rather than tolerated.
 run_step "Build"      build      pnpm build
 run_step "Lint"       lint       pnpm lint
+run_step "Migration journal" migration-journal node scripts/check-migration-journal.mjs
 run_step "Typecheck"  typecheck  pnpm typecheck
 run_step "Unit tests" unit-tests pnpm exec nx run-many -t test
 run_step "Audit"      audit      pnpm audit --prod

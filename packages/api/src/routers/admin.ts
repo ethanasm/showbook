@@ -675,7 +675,9 @@ export const adminRouter = router({
       totalUsd: report.totalUsd,
       systemUsd: report.systemUsd,
       maxUsers: maxUsers(),
-      approvedUsers: rows.filter((r) => r.approved).length,
+      // Counted the way the admission gate counts against
+      // SHOWBOOK_MAX_USERS: approved, exempt accounts left out.
+      approvedUsers: rows.filter((r) => r.approved && !isCostExemptEmail(r.email)).length,
       counts,
       users: rows.map((r) => ({
         ...r,
@@ -728,8 +730,10 @@ export const adminRouter = router({
    * Turn the Gmail-import or Spotify switch on or off for one account.
    * Turning one on is refused once the platform limit is reached
    * (`SHOWBOOK_SPOTIFY_MAX_USERS`, default 5; `SHOWBOOK_GMAIL_MAX_USERS`,
-   * default 100). The count and the write are one statement, so two admins
-   * cannot both take the last place.
+   * default 100). The count and the write run under a per-feature advisory
+   * lock: one statement alone is not enough, because under READ COMMITTED
+   * two concurrent updates each count the rows as they were before the
+   * other committed, and both take the last place.
    */
   setUserFeature: adminProcedure
     .input(
@@ -747,19 +751,24 @@ export const adminRouter = router({
             input.feature === 'gmail' ? 'gmail_enabled' : 'spotify_enabled',
           )}) < ${limit})`
         : sql`true`;
-      const [updated] = await ctx.db
-        .update(users)
-        .set(
-          input.feature === 'gmail'
-            ? { gmailEnabled: input.enabled }
-            : { spotifyEnabled: input.enabled },
-        )
-        .where(and(eq(users.id, input.userId), underLimit))
-        .returning({
-          id: users.id,
-          gmailEnabled: users.gmailEnabled,
-          spotifyEnabled: users.spotifyEnabled,
-        });
+      const [updated] = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`showbook.feature_limit.${input.feature}`}))`,
+        );
+        return tx
+          .update(users)
+          .set(
+            input.feature === 'gmail'
+              ? { gmailEnabled: input.enabled }
+              : { spotifyEnabled: input.enabled },
+          )
+          .where(and(eq(users.id, input.userId), underLimit))
+          .returning({
+            id: users.id,
+            gmailEnabled: users.gmailEnabled,
+            spotifyEnabled: users.spotifyEnabled,
+          });
+      });
       if (!updated) {
         const [exists] = await ctx.db
           .select({ id: users.id })

@@ -452,6 +452,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       predictionsLoading={festivalPredictionsQuery.isLoading}
       hypePlaylistEnabled={hypePlaylistEnabled}
       spotifyEnabled={access.spotify}
+      spotifyPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
     />
@@ -470,6 +471,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       actualSongs={actualSongs}
       hypePlaylistEnabled={hypePlaylistEnabled}
       spotifyEnabled={access.spotify}
+      spotifyPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
     />

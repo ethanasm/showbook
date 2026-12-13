@@ -270,4 +270,32 @@ describe('SetlistTab — SI-05 hide rule for HypePlaylistCard (pre-show)', () =>
     assert.equal(queryByText(/Spotify/), null);
     cleanup();
   });
+
+  it('while the switch is still loading it keeps two columns and shows nothing Spotify', () => {
+    const { SetlistTab } = SetlistTabMod;
+    const { PreviewPlayerProvider } = PreviewPlayerMod;
+    const { container, queryByTestId, queryByText } = render(
+      <PreviewPlayerProvider>
+        <SetlistTab
+          showId="show-1"
+          performerId="performer-1"
+          isPast={false}
+          artistName={ARTIST}
+          prediction={stablePrediction()}
+          predictionLoading={false}
+          hypePlaylistEnabled={false}
+          spotifyEnabled={false}
+          spotifyPending
+        />
+      </PreviewPlayerProvider>,
+    );
+    // The second column is held open (so the page does not collapse and
+    // re-expand for an account that has Spotify) but stays empty.
+    assert.ok(container.querySelector('.sd-cols'));
+    assert.ok(queryByTestId('setlist-spotify-pending'));
+    assert.equal(queryByTestId('hype-card-stub'), null);
+    assert.equal(queryByTestId('hype-playlist-placeholder'), null);
+    assert.equal(queryByText(/Spotify/), null);
+    cleanup();
+  });
 });

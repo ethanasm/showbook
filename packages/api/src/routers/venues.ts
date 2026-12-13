@@ -423,7 +423,9 @@ export const venuesRouter = router({
         .limit(1);
       if (known && known.latitude != null && known.longitude != null) return known;
 
-      const name = recallPlaceName(input.placeId) ?? input.name?.trim() ?? known?.name;
+      // A row that already exists keeps its name ahead of anything the
+      // client sends: venues are shared rows.
+      const name = recallPlaceName(input.placeId) ?? known?.name ?? input.name?.trim();
       if (!name) {
         throw new TRPCError({
           code: 'BAD_REQUEST',

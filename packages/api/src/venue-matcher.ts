@@ -6,6 +6,7 @@ import { isUniqueViolation } from './pg-errors';
 import { needsPlacesLookup, venuePatchFromGeocode } from './venue-places';
 import { searchVenues } from './ticketmaster';
 import { child } from '@showbook/observability';
+import { currentCostActor } from './cost-actor';
 
 const log = child({ component: 'api.venue-matcher' });
 
@@ -29,6 +30,21 @@ export interface VenueInput {
    * knows about them.
    */
   googleCoords?: boolean;
+  /**
+   * Set by the Discover ingest. When the ingest was triggered by a user
+   * (a region pick, a follow, a Spotify import) the venue is saved without
+   * asking Google Places, and `places_lookup_at` stays null so the nightly
+   * venue job looks it up on the system allowance. Without this, an ingest
+   * the user never sees spends their Places budget (20 details calls a day)
+   * on Ticketmaster venues, and their own venue search is refused until
+   * midnight UTC. A system-run ingest (the nightly cron) is not affected.
+   */
+  deferPlacesForUser?: boolean;
+}
+
+/** True when this venue's Places lookup is left for the nightly venue job. */
+function placesDeferred(input: VenueInput): boolean {
+  return input.deferPlacesForUser === true && currentCostActor().kind === 'user';
 }
 
 export interface VenueMatchResult {
@@ -175,7 +191,7 @@ export async function matchOrCreateVenue(
   const now = new Date();
   let googleCoordsAt: Date | null = input.googleCoords && lat != null ? now : null;
   let placesLookupAt: Date | null = googlePlaceId ? now : null;
-  if ((lat == null || googlePlaceId == null) && input.name && input.city) {
+  if ((lat == null || googlePlaceId == null) && input.name && input.city && !placesDeferred(input)) {
     try {
       const outcome = await geocodeVenueDetailed(input.name, input.city, stateRegion);
       if (!outcome.placesRefused) placesLookupAt = now;
@@ -500,7 +516,12 @@ async function maybeUpdate(
   // Missing coordinates and the caller has none: ask a geocoder, but only if
   // Places has not already been asked about this venue recently (shared row,
   // one lookup serves everyone; see venue-places.ts).
-  if (existing.latitude == null && input.lat == null && needsPlacesLookup(existing)) {
+  if (
+    existing.latitude == null &&
+    input.lat == null &&
+    needsPlacesLookup(existing) &&
+    !placesDeferred(input)
+  ) {
     try {
       const outcome = await geocodeVenueDetailed(
         existing.name,

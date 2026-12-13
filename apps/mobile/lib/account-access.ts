@@ -25,6 +25,12 @@ export interface AccountAccess {
    * from disk. Both flags are false then.
    */
   loaded: boolean;
+  /**
+   * True when `account.access` failed and there is no answer to fall back
+   * on, cached or live. Set by `useAccountAccess`; the gate shows a retry
+   * instead of waiting on a request that is not coming.
+   */
+  failed?: boolean;
 }
 
 /**
@@ -103,7 +109,20 @@ export function withAccess<T>(
   });
 }
 
-export type FeatureGateState = 'on' | 'off' | 'loading' | 'offline';
+export type FeatureGateState = 'on' | 'off' | 'loading' | 'offline' | 'error';
+
+/** The line the gate shows when the switch could not be read. */
+export const FEATURE_CHECK_FAILED_COPY = "Couldn't check this account. Try again.";
+
+/**
+ * `useAccountAccess`'s result from the query's state. `failed` is only
+ * true when there is no answer at all: a failed refetch over a cached
+ * answer keeps showing the cached one.
+ */
+export function accessFromQuery(query: { data: unknown; isError: boolean }): AccountAccess {
+  const access = resolveAccountAccess(query.data);
+  return access.loaded || !query.isError ? access : { ...access, failed: true };
+}
 
 /**
  * What a screen reached by a direct route (the Spotify integration screen)
@@ -113,6 +132,8 @@ export type FeatureGateState = 'on' | 'off' | 'loading' | 'offline';
  *  - `offline`: no answer cached and no connection to ask. The flow needs a
  *    connection anyway, so the screen shows its own offline state, which
  *    has no connect or import control on it.
+ *  - `error`: online, asked, and the request failed with nothing cached.
+ *    One line and a retry; without this the gate would spin forever.
  *  - `loading`: asking.
  */
 export function featureGateState(
@@ -122,7 +143,8 @@ export function featureGateState(
 ): FeatureGateState {
   if (access[feature]) return 'on';
   if (access.loaded) return 'off';
-  return online ? 'loading' : 'offline';
+  if (!online) return 'offline';
+  return access.failed ? 'error' : 'loading';
 }
 
 export type SpotifyRedirectResult =

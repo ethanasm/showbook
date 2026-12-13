@@ -80,6 +80,13 @@ interface SetlistTabProps {
    * The page passes it; left out, the placeholder keeps rendering.
    */
   spotifyEnabled?: boolean;
+  /**
+   * True while `account.access` has not answered. The two-column layout is
+   * kept with the Spotify column empty, so the page does not collapse to
+   * one column and re-expand for an account that has Spotify. Nothing
+   * Spotify renders (and no Spotify query runs) until the answer is in.
+   */
+  spotifyPending?: boolean;
   /** Phase 9 — cached preview/URI map for the row play buttons. */
   trackPreviews?: SetlistTrackPreviewMap | null;
 }
@@ -128,7 +135,8 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
     hypePlaylistEnabled,
     trackPreviews,
   } = props;
-  const spotifyOff = props.spotifyEnabled === false;
+  const spotifyPending = props.spotifyPending === true;
+  const spotifyOff = props.spotifyEnabled === false && !spotifyPending;
   const [spoilerShown, setSpoilerShown] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -308,13 +316,14 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
         </SectionFrame>
 
         <p className="sd-footnote">
-          {spotifyOff
+          {props.spotifyEnabled === false
             ? "The setlist locks in after the show. We\u2019ll pull the actual songs from setlist.fm."
             : "The setlist locks in after the show. We\u2019ll pull the actual songs from setlist.fm and offer to save tonight to Spotify."}
         </p>
       </div>
 
-      {!spotifyOff && (
+      {spotifyPending && <div className="sd-stack" data-testid="setlist-spotify-pending" />}
+      {!spotifyOff && !spotifyPending && (
         <SectionFrame title="Hype playlist" bare>
           {hypePlaylistEnabled ? (
             <HypePlaylistCard
@@ -481,10 +490,11 @@ function SetlistTabPast({
   badgePayload,
   trackPreviews,
   spotifyEnabled,
+  spotifyPending = false,
 }: SetlistTabProps) {
   // Without the Spotify switch the second column (playlist export and the
   // save-to-library rail) has nothing to show, so the setlist takes the row.
-  const spotifyOff = spotifyEnabled === false;
+  const spotifyOff = spotifyEnabled === false && !spotifyPending;
   const mainSet = actualSongs.filter((s) => !s.isEncore);
   const encore = actualSongs.filter((s) => s.isEncore);
   const total = actualSongs.length;
@@ -549,7 +559,8 @@ function SetlistTabPast({
           </div>
         </SectionFrame>
       </div>
-      {!spotifyOff && (
+      {spotifyPending && <div className="sd-stack" data-testid="setlist-spotify-pending" />}
+      {!spotifyOff && !spotifyPending && (
         <div className="sd-stack">
           {hypePlaylistEnabled && (
             <SectionFrame title={`I Heard ${artistName}`} bare>

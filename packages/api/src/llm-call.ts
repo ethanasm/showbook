@@ -102,9 +102,9 @@ export interface WithLlmRetryOptions<T> {
   run: () => Promise<GroqLikeCompletion>;
   /** Zod schema the parsed JSON must satisfy. */
   schema: z.ZodSchema<T>;
-  /** Maximum number of 429-induced retries. The total attempt count is
-   *  `retries + 1`. Non-429 errors are not retried — they throw
-   *  `LlmCallError` immediately. Default: 0 (single attempt). */
+  /** Maximum number of 429-induced retries. Default: 0. A 5xx answer or a
+   *  connection that never opened is retried separately, up to
+   *  `UNBILLED_RETRIES` times (see below). A timeout is never retried. */
   retries?: number;
   /** Upper bound on this call's prompt tokens, when the caller can state
    *  one (see `promptTokenBound`). Shrinks the spend reservation from a
@@ -133,6 +133,44 @@ export function promptTokenBound(messages: ReadonlyArray<{ content: string }>): 
 }
 
 /**
+ * Retries for a failure Groq cannot have billed: a 5xx answer, or a
+ * connection that never opened. The Groq clients are built with
+ * `maxRetries: 0`, so this is the only retry there is, and every attempt
+ * sits under the one worst-case reservation taken below. That is sound
+ * because at most one attempt can produce a completion: an attempt is only
+ * repeated after an error answer, which bills nothing.
+ */
+const UNBILLED_RETRIES = 2;
+
+function errorName(err: unknown): string {
+  return typeof err === 'object' && err !== null && 'name' in err
+    ? String((err as { name: unknown }).name)
+    : '';
+}
+
+/**
+ * True when the request may have reached Groq and been billed although no
+ * response came back: the client gave up waiting. Never retried, and charged
+ * at the worst case.
+ */
+export function isLlmTimeout(err: unknown): boolean {
+  const name = errorName(err);
+  if (name === 'APIConnectionTimeoutError' || name === 'TimeoutError' || name === 'AbortError') {
+    return true;
+  }
+  const cause = (err as { cause?: unknown } | null)?.cause;
+  return cause !== undefined && cause !== err && isLlmTimeout(cause);
+}
+
+/** True for a failure that bills nothing and is worth another attempt. */
+function isUnbilledTransient(err: unknown): boolean {
+  if (isLlmTimeout(err)) return false;
+  const status = (err as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') return status >= 500;
+  return errorName(err) === 'APIConnectionError';
+}
+
+/**
  * Execute a Groq call, retrying on 429 with `Retry-After` honoured.
  * On success: returns the Zod-validated payload. On any failure:
  * throws one of the error classes above so the caller can branch on
@@ -152,8 +190,10 @@ export async function withLlmRetry<T>(opts: WithLlmRetryOptions<T>): Promise<T> 
 
   const retries = opts.retries ?? 0;
   let lastError: unknown = null;
+  let rateLimitRetries = 0;
+  let unbilledRetries = 0;
 
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     let result: GroqLikeCompletion;
     try {
       result = await traceLLM({
@@ -169,25 +209,40 @@ export async function withLlmRetry<T>(opts: WithLlmRetryOptions<T>): Promise<T> 
     } catch (err) {
       lastError = err;
       const e = err as { status?: number; headers?: { get?: (k: string) => string | null } };
-      if (e.status === 429 && attempt < retries) {
+      if (e.status === 429 && rateLimitRetries < retries) {
+        rateLimitRetries++;
         const retryAfter = e.headers?.get?.('retry-after');
         const waitMs = retryAfter ? Math.ceil(parseFloat(retryAfter) * 1000) : 300;
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
-      // No completion came back, so nothing is charged and the reservation
-      // is returned. (A request Groq billed but we never saw the response
-      // to, e.g. a client-side timeout mid-generation, goes unmetered here;
-      // the alternative, keeping the worst case on every failure, would let
-      // a Groq outage eat a user's whole day.)
-      await charge.settle(null);
+      if (isUnbilledTransient(err) && unbilledRetries < UNBILLED_RETRIES) {
+        unbilledRetries++;
+        await new Promise((r) => setTimeout(r, 250 * unbilledRetries));
+        continue;
+      }
+      if (isLlmTimeout(err)) {
+        // The client stopped waiting, but Groq may have generated (and
+        // billed) the completion. The cost is unknowable, so the whole
+        // reservation stays charged. Strict on purpose: the cap is a bound
+        // on the bill, and an unmetered timeout would be a hole in it.
+        await charge.keepWorstCase();
+      } else {
+        // Groq answered with an error (or was never reached): no completion,
+        // nothing billed, the reservation is returned.
+        await charge.settle(null);
+      }
       throw new LlmCallError(`Groq call failed (${opts.name})`, err);
     }
 
     // Settle to the real cost while the usage is in hand. Never throws: the
     // spend already happened, and a metering failure must not fail a
     // successful completion (it logs, and the reservation stays charged).
-    await charge.settle(groqUsage(result) ?? {});
+    // A completion with no usage block cannot be priced, so it is charged
+    // at the worst case instead of zero.
+    const usage = groqUsage(result);
+    if (usage) await charge.settle(usage);
+    else await charge.keepWorstCase();
 
     const content = pickContent(result);
     if (!content) {

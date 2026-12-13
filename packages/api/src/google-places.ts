@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
-import { chargePaidCall } from './spend';
+import { chargePaidCall, type PaidSku } from './spend';
 
 const log = child({ component: 'api.google-places' });
 
@@ -20,14 +20,23 @@ function sleep(ms: number) {
 // this and are handled by each caller's `res.ok` check. A non-transient throw
 // (or a transient one that survives every attempt — i.e. a real Google Places
 // outage) propagates so it still surfaces under the `error_volume` health gauge.
+//
+// `sku` is the billable SKU of the request, or null for the free photo-name
+// lookup. The caller charges the first attempt before calling this. A retry
+// is a second request, and the first one may have reached Google and been
+// billed before the connection dropped or the deadline passed, so every
+// retry is charged again first. If the actor cannot pay for it, the charge
+// throws `DailyLimitError` and the retry is not sent.
 async function fetchWithRetry(
   url: string,
   init: RequestInit,
   call: string,
+  sku: PaidSku | null,
   attempts = 3,
 ): Promise<Response> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1 && sku) await chargePaidCall(sku);
     try {
       // Each attempt gets its own 8s deadline on a fresh connection.
       return await fetch(url, { ...init, signal: AbortSignal.timeout(8_000) });
@@ -187,6 +196,7 @@ export async function autocomplete(
       body: JSON.stringify(body),
     },
     'autocomplete',
+    'places.autocomplete',
   );
 
   if (!res.ok) {
@@ -256,6 +266,7 @@ export async function getPlaceDetails(
       },
     },
     'getPlaceDetails',
+    'places.details',
   );
 
   if (!res.ok) return null;
@@ -312,6 +323,7 @@ export async function getPlaceLocation(
     `${BASE_URL}/places/${encodeURIComponent(placeId)}`,
     { headers: { 'X-Goog-Api-Key': API_KEY, 'X-Goog-FieldMask': 'location' } },
     'getPlaceLocation',
+    'places.details',
   );
   if (!res.ok) return null;
 
@@ -352,6 +364,7 @@ export async function getPlacePhotoName(placeId: string): Promise<string | null>
       },
     },
     'getPlacePhotoName',
+    null,
   );
 
   if (!res.ok) return null;

@@ -284,10 +284,26 @@ describe('runAsUserId', () => {
     }
   });
 
-  it('a user id with no row falls back to the system allowance, not to an unmetered path', async () => {
+  it('refuses a user id with no row: a request path does not spend for a missing account', async () => {
     SCRIPT.selectResults = [[]];
-    assert.deepEqual(await actorDb.runAsUserId('deleted', async () => actor.currentCostActor()), {
-      kind: 'system',
-    });
+    let ran = false;
+    await assert.rejects(
+      () =>
+        actorDb.runAsUserId('deleted', async () => {
+          ran = true;
+        }),
+      (err) => err instanceof actorDb.UnknownCostActorError,
+    );
+    assert.equal(ran, false);
+  });
+
+  it('a queued job whose user was deleted opts in to the system allowance', async () => {
+    SCRIPT.selectResults = [[]];
+    assert.deepEqual(
+      await actorDb.runAsUserId('deleted', async () => actor.currentCostActor(), {
+        onMissing: 'system',
+      }),
+      { kind: 'system' },
+    );
   });
 });

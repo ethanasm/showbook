@@ -14,7 +14,7 @@
 
 import { useAuth } from './auth';
 import { CACHE_DEFAULTS } from './cache/useCachedQuery';
-import { resolveAccountAccess, type AccountAccess } from './account-access';
+import { accessFromQuery, type AccountAccess } from './account-access';
 import { trpc } from './trpc';
 
 export function useAccountAccess(): AccountAccess {
@@ -24,5 +24,5 @@ export function useAccountAccess(): AccountAccess {
     staleTime: 60_000,
     gcTime: CACHE_DEFAULTS.gcTime,
   });
-  return resolveAccountAccess(query.data);
+  return accessFromQuery(query);
 }

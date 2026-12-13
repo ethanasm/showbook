@@ -149,6 +149,9 @@ async function normalizeTmEvent(
       lng: tmVenue.location?.longitude
         ? parseFloat(tmVenue.location.longitude)
         : undefined,
+      // A user-triggered ingest must not spend that user's Places budget on
+      // venues they never searched for; the nightly venue job looks them up.
+      deferPlacesForUser: true,
     });
     venueId = venue.id;
   }

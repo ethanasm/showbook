@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {
   FEATURE_OFF_COPY,
   NO_ACCESS,
+  accessFromQuery,
   NOT_ENABLED_REASON,
   describeSpotifyRedirectError,
   featureErrorText,
@@ -133,6 +134,31 @@ describe('featureGateState', () => {
   it('is loading while asking and offline when nothing is cached', () => {
     assert.equal(featureGateState(NO_ACCESS, 'gmail', true), 'loading');
     assert.equal(featureGateState(NO_ACCESS, 'gmail', false), 'offline');
+  });
+
+  it('is an error, not an endless spinner, when the request failed with nothing cached', () => {
+    const failed = accessFromQuery({ data: undefined, isError: true });
+    assert.equal(featureGateState(failed, 'spotify', true), 'error');
+    // Offline still wins: the screen shows its own offline state.
+    assert.equal(featureGateState(failed, 'spotify', false), 'offline');
+  });
+});
+
+describe('accessFromQuery', () => {
+  it('marks a failure only when there is no answer at all', () => {
+    assert.deepEqual(accessFromQuery({ data: undefined, isError: false }), NO_ACCESS);
+    assert.deepEqual(accessFromQuery({ data: undefined, isError: true }), {
+      ...NO_ACCESS,
+      failed: true,
+    });
+  });
+
+  it('keeps a cached answer when a refetch fails', () => {
+    assert.deepEqual(accessFromQuery({ data: { gmail: true, spotify: true }, isError: true }), {
+      gmail: true,
+      spotify: true,
+      loaded: true,
+    });
   });
 });
 

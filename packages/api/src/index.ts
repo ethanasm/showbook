@@ -82,7 +82,7 @@ export {
   getPlaceLocation,
 } from './google-places';
 export { runAsUser, runAsSystem, currentCostActor, isCostExemptEmail } from './cost-actor';
-export { runAsUserId } from './cost-actor-db';
+export { runAsUserId, UnknownCostActorError } from './cost-actor-db';
 export {
   DailyLimitError,
   isDailyLimitError,

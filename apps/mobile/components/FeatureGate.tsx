@@ -14,17 +14,19 @@
  */
 
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { SettingsScreen } from './settings/SettingsList';
 import {
+  FEATURE_CHECK_FAILED_COPY,
   FEATURE_OFF_COPY,
   featureGateState,
   type AccessFeature,
 } from '@/lib/account-access';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
+import { trpc } from '@/lib/trpc';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { useAccountAccess } from '@/lib/useAccountAccess';
 
@@ -40,6 +42,7 @@ export function FeatureGate({ feature, title, children }: FeatureGateProps): Rea
   const router = useRouter();
   const network = useNetwork();
   const access = useAccountAccess();
+  const utils = trpc.useUtils();
   const state = featureGateState(access, feature, network.online);
 
   if (state === 'on' || state === 'offline') return <>{children}</>;
@@ -54,6 +57,20 @@ export function FeatureGate({ feature, title, children }: FeatureGateProps): Rea
           <Text style={[styles.text, { color: tokens.colors.muted }]}>
             {FEATURE_OFF_COPY[feature]}
           </Text>
+        ) : state === 'error' ? (
+          <>
+            <Text style={[styles.text, { color: tokens.colors.muted }]}>
+              {FEATURE_CHECK_FAILED_COPY}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void utils.account.access.invalidate()}
+              style={styles.retry}
+              testID={`feature-gate-${feature}-retry`}
+            >
+              <Text style={[styles.text, { color: tokens.colors.ink }]}>Try again</Text>
+            </Pressable>
+          </>
         ) : (
           <ActivityIndicator color={tokens.colors.muted} />
         )}
@@ -68,6 +85,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
+  },
+  retry: {
+    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   text: {
     fontFamily: 'Figtree 400',

@@ -13,6 +13,7 @@ import {
   enforceLLMQuota,
   isDailyLimitError,
   runAsUserId,
+  UnknownCostActorError,
   getUserAccess,
   type DailyLimitInfo,
   type GmailAttachmentRef,
@@ -285,6 +286,8 @@ export async function POST(request: Request) {
     await runAsUserId(userId, () => enforceLLMQuota(userId));
   } catch (err) {
     if (isDailyLimitError(err)) return dailyLimitResponse(err.toInfo());
+    // The account was deleted after the session check above.
+    if (err instanceof UnknownCostActorError) return new Response('Unauthorized', { status: 401 });
     throw err;
   }
 

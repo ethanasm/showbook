@@ -64,6 +64,23 @@ $2 = $52 at the defaults. Implementation: `packages/api/src/spend.ts`.
   completion when the prompt is an image), then settles to the real token
   cost. Nothing is admitted on a promise to count it later, so concurrent
   requests cannot overshoot.
+- **The meter fails closed.** If the counter store cannot be read or written
+  (Postgres down, the `mcpbg_*` functions missing, a statement timeout), a
+  paid call from a capped user or from the system is refused with the
+  `deployment` daily-limit error and `spend.meter_unavailable` is logged at
+  error level. The library default is the opposite (admit the call and count
+  it in process memory), which for a money limit means unlimited spend
+  during an outage, so every spend limit sets `failMode: CLOSED` and the
+  governor is built without its in-memory fallback. Exempt accounts are not
+  stopped. The count-based limiters (the AI call quota, the bulk-scan and
+  search rate limits) still fail open: they bound abuse, and the dollar
+  meter behind them is what bounds cost.
+- **A retry is charged again.** The Places client retries a dropped
+  connection, and the first request may already have been billed, so each
+  retry takes a new charge first and is not sent if the charge is refused.
+- **A request path never spends for an account that does not exist.**
+  `runAsUserId` throws for a user id with no row. Only a queued job whose
+  user was deleted before it ran falls back to the system allowance.
 - **A refusal is one error shape.** `DailyLimitError` (tRPC
   `TOO_MANY_REQUESTS`, HTTP 429) with `error.data.dailyLimit = { limit,
   resetsAt }`, where `limit` is `spend`, `places`, `ai`, `ticketmaster` or
@@ -137,13 +154,27 @@ and health-check preambles, and the venue scraper. The 50-calls-a-day quota
 (`SHOWBOOK_LLM_CALLS_PER_DAY`) still applies to user-initiated calls; it is a
 count, and the dollar meter is what bounds cost.
 
-A call that fails without a completion is charged nothing.
+What a call that does not end in a priced completion is charged:
+
+- Groq answered with an error (4xx, 5xx, 429), or the connection never
+  opened: nothing. No completion was produced, so nothing was billed.
+- The client gave up waiting (timeout or abort): the whole worst-case
+  reservation. Groq may have generated the completion anyway, and the cost
+  cannot be known.
+- A completion came back without a `usage` block: the whole worst-case
+  reservation, for the same reason.
+
+The Groq SDK clients are built with `maxRetries: 0`. The SDK would resend a
+request that timed out, which can bill twice for one reservation.
+`withLlmRetry` does the retrying instead: a 429 as often as the caller asks,
+a 5xx or a refused connection up to twice, a timeout never. Only one attempt
+can produce a completion, so one reservation covers them all.
 
 ### System allowance
 
 Work with no user behind it (the nightly venue job's Places calls, the venue
 scraper, the digest and health-check preambles, Places lookups for venues
-created by Ticketmaster ingest) draws on a fixed daily allowance,
+created by the nightly Ticketmaster ingest) draws on a fixed daily allowance,
 `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter.
 When it is used up those jobs stop for the day: the scraper and the venue job
 stop with one warn, and the preambles fall back to their static text. The
@@ -281,8 +312,9 @@ per-account switch the operator controls (limits checked 2026-12-12):
 - The switches are `users.spotify_enabled` and `users.gmail_enabled`.
 - Spotify is off for a new account, because 5 is far below the number of
   accounts a deployment admits. The operator picks who gets it. Migration
-  0069 turned it on for every account that existed when it ran, so nobody
-  lost a connection they had.
+  0069 turned it on for the accounts that had connected Spotify when it ran
+  (a row in `user_spotify_tokens`), so nobody lost a connection they had and
+  accounts that never connected do not take a slot.
 - Gmail is on for a new account. `SHOWBOOK_MAX_USERS` defaults to 25, well
   under Google's 100, so the admission gate already keeps the count inside
   the limit and no per-account step is needed. The switch is there to turn
@@ -487,6 +519,9 @@ Coverage for the cost-bearing guardrails lives in:
 - `packages/api/src/__tests__/cost-cap-procedures.test.ts` — the proof that a user cannot cost more than $2 a day. Drives the real tRPC procedures with only Google and Groq stubbed, in random mixes, and adds up the bill from what reached the stubs. Also the exempt list.
 - `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the backstop, the Ticketmaster share.
 - `packages/api/src/__tests__/spend.integration.test.ts` — the same cap against real Postgres, under concurrency.
+- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is not stopped, and a store that recovers is used again.
+- `packages/api/src/__tests__/llm-call-metering.test.ts` — what `withLlmRetry` charges for a 4xx, a timeout, a completion with no usage, and a retried 5xx.
+- `scripts/check-migration-journal.test.mjs` — the migration journal order check that CI and `pnpm verify` run.
 - `packages/api/src/__tests__/google-places.test.ts`, `geocode.test.ts`, `venue-places.test.ts` — the pinned details field mask, session tokens, refusal before any request is sent, fallback to Nominatim, and when a stored venue may be looked up again.
 - `packages/api/src/__tests__/cost-plumbing.test.ts` — the cost actor, the daily-limit error shape, and the tRPC middleware that sets one and surfaces the other.
 - `apps/web/lib/__tests__/admission.test.ts` — the admission gate, including the refusal of an un-approved account.

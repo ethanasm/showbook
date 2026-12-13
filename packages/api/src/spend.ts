@@ -31,6 +31,7 @@
 import {
   BudgetExceeded,
   counterKey,
+  FailMode,
   Limit,
   LimitExceeded,
   Scope,
@@ -163,6 +164,9 @@ function userSpendLimit(): Limit {
     window: Window.DAY,
     scope: Scope.USER,
     unit: Unit.USD_MICROS,
+    // The library's default is fail-open. A money limit must not be: if the
+    // counter store errors, the call is refused (see `meterUnavailable`).
+    failMode: FailMode.CLOSED,
   });
 }
 
@@ -173,6 +177,7 @@ function systemSpendLimit(): Limit {
     window: Window.DAY,
     scope: Scope.GLOBAL,
     unit: Unit.USD_MICROS,
+    failMode: FailMode.CLOSED,
   });
 }
 
@@ -185,6 +190,7 @@ function backstopLimit(): Limit {
     unit: Unit.USD_MICROS,
     breaker: true,
     gated: false, // spend already admitted by a gate above is always recorded
+    failMode: FailMode.CLOSED,
   });
 }
 
@@ -209,6 +215,7 @@ function subcapLimit(sku: PaidSku): Limit {
     cap: placesSubcap(sku),
     window: Window.DAY,
     scope: Scope.USER,
+    failMode: FailMode.CLOSED,
   });
 }
 
@@ -254,11 +261,52 @@ function refuse(limit: DailyLimitKind, actor: CostActor, detail: Record<string, 
   throw new DailyLimitError(limit);
 }
 
+/**
+ * The counter store could not be read or written, so nothing is known about
+ * what the actor has spent. A paid call is refused in that state: fail
+ * closed. It surfaces as the `deployment` daily-limit kind so every caller's
+ * existing handling applies (the venue field falls back to manual entry, a
+ * job degrades), and logs at error level because the cause is an outage, not
+ * a user at their cap.
+ */
+function meterUnavailable(
+  actor: CostActor,
+  detail: Record<string, unknown>,
+  err: unknown,
+): never {
+  log.error(
+    {
+      err,
+      event: 'spend.meter_unavailable',
+      userId: actor.kind === 'user' ? actor.userId : null,
+      actor: actor.kind,
+      ...detail,
+    },
+    'Spend meter unavailable; paid call refused',
+  );
+  throw new DailyLimitError('deployment');
+}
+
+/**
+ * Before a capped actor spends: the counter store has to be usable. An
+ * exempt account is metered on a best-effort basis and is not stopped.
+ */
+async function assertMeterReady(actor: CostActor, detail: Record<string, unknown>): Promise<void> {
+  const ready = await ensureReady();
+  if (!ready && !isExempt(actor)) {
+    meterUnavailable(actor, detail, new Error('budget counter schema is not ready'));
+  }
+}
+
 /** Refuse when the deployment-wide backstop has tripped. */
 async function assertBackstopIntact(actor: CostActor, detail: Record<string, unknown>): Promise<void> {
-  if (await governorFor(backstopLimit()).isTripped(SPEND_LIMITS.backstop)) {
-    refuse('deployment', actor, detail);
+  let tripped: boolean;
+  try {
+    tripped = await governorFor(backstopLimit()).isTripped(SPEND_LIMITS.backstop);
+  } catch (err) {
+    meterUnavailable(actor, detail, err);
   }
+  if (tripped) refuse('deployment', actor, detail);
 }
 
 /** Record capped spend on the backstop. Never throws; logs the trip once. */
@@ -315,7 +363,10 @@ async function reserveFromActor(
       // tell, and callers on system paths catch and degrade.
       refuse(actor.kind === 'user' ? 'spend' : 'deployment', actor, detail);
     }
-    throw err;
+    // Anything else means the reservation was not taken (the store errored;
+    // the limit is fail-closed so the library raises `BackendUnavailable`).
+    // No reservation, no call.
+    meterUnavailable(actor, detail, err);
   }
 }
 
@@ -336,9 +387,9 @@ function isExempt(actor: CostActor): actor is { kind: 'user'; userId: string; ex
  * reached Google may have been billed, and over-counting is the safe side.
  */
 export async function chargePaidCall(sku: PaidSku): Promise<void> {
-  await ensureReady();
   const actor = currentCostActor();
   const price = skuPriceMicros(sku);
+  await assertMeterReady(actor, { sku });
 
   if (isExempt(actor)) {
     await recordExempt(actor.userId, price);
@@ -350,10 +401,18 @@ export async function chargePaidCall(sku: PaidSku): Promise<void> {
 
   if (actor.kind === 'user') {
     const subcap = subcapLimit(sku);
-    const decision = await governorFor(subcap).check({ user: actor.userId });
-    if (!decision.allowed) {
-      // Give the dollars back: the call is not going to happen.
-      await governorFor(limit).settle(reservation, 0);
+    // Give the dollars back when the call is not going to happen. Best
+    // effort: if this fails too, the user is over-counted, never under.
+    const giveBack = () => governorFor(limit).settle(reservation, 0).catch(() => undefined);
+    let allowed: boolean;
+    try {
+      allowed = (await governorFor(subcap).check({ user: actor.userId })).allowed;
+    } catch (err) {
+      await giveBack();
+      meterUnavailable(actor, { sku }, err);
+    }
+    if (!allowed) {
+      await giveBack();
       refuse('places', actor, { sku });
     }
   }
@@ -373,10 +432,17 @@ export interface LlmUsage {
 export interface LlmCharge {
   /**
    * Reconcile the reservation to the real cost. Pass the usage Groq returned,
-   * or `null` when the call failed before producing a completion (charged as
-   * zero). Idempotent, never throws.
+   * or `null` when Groq answered with an error and so billed nothing
+   * (charged as zero). Idempotent, never throws.
    */
   settle(usage: LlmUsage | null): Promise<void>;
+  /**
+   * Close the charge at the full worst-case reservation. For a call whose
+   * real cost cannot be known: a completion with no usage block, or a
+   * request that timed out after Groq may have started generating.
+   * Idempotent, never throws.
+   */
+  keepWorstCase(): Promise<void>;
 }
 
 export interface LlmCallBounds {
@@ -416,9 +482,9 @@ export async function reserveLlmSpend(
   model: string,
   bounds: LlmCallBounds = {},
 ): Promise<LlmCharge> {
-  await ensureReady();
   const actor = currentCostActor();
   const worstCase = llmWorstCaseMicros(model, bounds);
+  await assertMeterReady(actor, { model });
   const actualCost = (usage: LlmUsage | null): number =>
     usage
       ? GROQ_PRICES.cost(model, {
@@ -435,15 +501,28 @@ export async function reserveLlmSpend(
         settled = true;
         await recordExempt(actor.userId, actualCost(usage));
       },
+      async keepWorstCase() {
+        if (settled) return;
+        settled = true;
+        await recordExempt(actor.userId, worstCase);
+      },
     };
   }
 
   await assertBackstopIntact(actor, { model });
   const { reservation, limit } = await reserveFromActor(actor, worstCase, { model });
+  // Set by `keepWorstCase`: the reservation is left consumed at its full
+  // amount, which is what "charged at the worst case" means on the meter.
+  let kept = false;
 
   return {
+    async keepWorstCase() {
+      if (kept || reservation.settled) return;
+      kept = true;
+      await recordOnBackstop(worstCase);
+    },
     async settle(usage) {
-      if (reservation.settled) return;
+      if (kept || reservation.settled) return;
       const actual = actualCost(usage);
       if (actual > worstCase) {
         // Cannot happen while GROQ_MODELS matches Groq's published limits and

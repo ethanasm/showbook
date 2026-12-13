@@ -199,7 +199,9 @@ function runAsTrigger<T>(
   userId: string | undefined,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return userId ? runAsUserId(userId, fn) : runAsSystem(fn);
+  // A user deleted between enqueue and run: the job still runs, on the
+  // system allowance. Request paths refuse instead (the default).
+  return userId ? runAsUserId(userId, fn, { onMissing: 'system' }) : runAsSystem(fn);
 }
 
 type IngestSummary = { events: number; rateLimited?: true };

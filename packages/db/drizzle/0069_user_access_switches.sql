@@ -16,9 +16,10 @@
 -- 25, well under that, so a new account starts with Gmail on. The switch is
 -- there so the operator can turn it off for one account.
 --
--- Backfill: every account that exists when this runs keeps Spotify, so
--- nobody who already connected it loses it.
+-- Backfill: an account that has connected Spotify keeps it, so nobody
+-- loses a working connection. Accounts that never connected stay off and
+-- do not take one of the 5 slots.
 ALTER TABLE "users" ADD COLUMN "approved" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "gmail_enabled" boolean DEFAULT true NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN "spotify_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-UPDATE "users" SET "spotify_enabled" = true;
+UPDATE "users" SET "spotify_enabled" = true WHERE "id" IN (SELECT "user_id" FROM "user_spotify_tokens");

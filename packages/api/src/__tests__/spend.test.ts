@@ -16,7 +16,9 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { _resetBudgetCountersForTests, GROQ_MODELS } from '../budget';
+import type { Backend } from 'mcp-budget-governor';
+
+import { _resetBudgetCountersForTests, _setBudgetBackendForTests, GROQ_MODELS } from '../budget';
 import { runAsSystem, runAsUser } from '../cost-actor';
 import { DailyLimitError, isDailyLimitError } from '../daily-limit';
 import {
@@ -440,5 +442,140 @@ describe('Ticketmaster per-user daily share', () => {
       process.env.SHOWBOOK_MAX_USERS = String(users);
       assert.ok(users * tmUserDailyShare() <= 5000 - 2000);
     }
+  });
+});
+
+// The counter store errors on every operation: Postgres is down, the
+// `mcpbg_*` functions are missing, a statement timed out. The library's
+// default for that is to admit the call. A money limit has to refuse it.
+describe('the meter fails closed', () => {
+  const down = (): never => {
+    throw new Error('counter store unavailable');
+  };
+  const throwingBackend: Backend = {
+    consume: async () => down(),
+    accumulate: async () => down(),
+    release: async () => down(),
+    peek: async () => down(),
+    close: async () => undefined,
+  };
+
+  async function withBrokenStore<T>(fn: () => Promise<T>): Promise<T> {
+    const restore = _setBudgetBackendForTests(throwingBackend);
+    try {
+      return await fn();
+    } finally {
+      restore();
+    }
+  }
+
+  it('refuses every paid call from a capped user, however many are tried', async () => {
+    await withBrokenStore(async () => {
+      const user = freshUser('store-down');
+      let admitted = 0;
+      for (let i = 0; i < 100; i++) {
+        const refused = await refusedWith(() => asUser(user, () => reserveLlmSpend(VISION)));
+        if (refused === null) admitted += 1;
+        else assert.equal(refused, 'deployment');
+      }
+      assert.equal(admitted, 0);
+      for (const sku of SKUS) {
+        assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall(sku))), 'deployment');
+      }
+    });
+  });
+
+  it('refuses system work too: a cron must not spend unmetered', async () => {
+    await withBrokenStore(async () => {
+      assert.equal(await refusedWith(() => runAsSystem(() => reserveLlmSpend(TEXT))), 'deployment');
+      assert.equal(
+        await refusedWith(() => runAsSystem(() => chargePaidCall('places.details'))),
+        'deployment',
+      );
+    });
+  });
+
+  it('refuses with the daily-limit error shape, so callers degrade the way they do at a cap', async () => {
+    await withBrokenStore(async () => {
+      const user = freshUser('store-down-shape');
+      await assert.rejects(
+        () => asUser(user, () => chargePaidCall('places.autocomplete')),
+        (err) => err instanceof DailyLimitError && err.code === 'TOO_MANY_REQUESTS',
+      );
+    });
+  });
+
+  it('leaves an exempt account open: its metering is best effort', async () => {
+    await withBrokenStore(async () => {
+      const owner = freshUser('store-down-exempt');
+      await runAsUser({ userId: owner, exempt: true }, async () => {
+        await chargePaidCall('places.details');
+        const charge = await reserveLlmSpend(TEXT);
+        await charge.settle({ promptTokens: 10, completionTokens: 10 });
+        await charge.keepWorstCase();
+      });
+    });
+  });
+
+  it('a store that recovers is used again', async () => {
+    const user = freshUser('store-recovers');
+    await withBrokenStore(async () => {
+      assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall('places.details'))), 'deployment');
+    });
+    await asUser(user, () => chargePaidCall('places.details'));
+    assert.equal(
+      Math.round((await userDailyUsage(user)).spentUsd * 1e6),
+      skuPriceMicros('places.details'),
+    );
+  });
+
+  it('a sub-cap that cannot be read refuses and gives the dollars back', async () => {
+    // The dollar reservation succeeds, then the store fails on the sub-cap.
+    const user = freshUser('subcap-down');
+    const real = await import('../budget');
+    const inner = real.budgetBackend();
+    let consumes = 0;
+    const flaky: Backend = {
+      consume: async (...args) => {
+        consumes += 1;
+        if (consumes === 2) down();
+        return inner.consume(...args);
+      },
+      accumulate: (...args) => inner.accumulate(...args),
+      release: (...args) => inner.release(...args),
+      peek: (...args) => inner.peek(...args),
+      close: async () => undefined,
+    };
+    const restore = _setBudgetBackendForTests(flaky);
+    try {
+      assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall('places.details'))), 'deployment');
+    } finally {
+      restore();
+    }
+    assert.equal((await userDailyUsage(user)).spentUsd, 0);
+  });
+});
+
+describe('an LLM call whose cost cannot be known', () => {
+  it('keepWorstCase leaves the whole reservation charged', async () => {
+    const user = freshUser('keep-worst');
+    const bounds = { maxInputTokens: 2_000, maxOutputTokens: 500 };
+    const charge = await asUser(user, () => reserveLlmSpend(TEXT, bounds));
+    await charge.keepWorstCase();
+    // A later settle (or a second keep) changes nothing.
+    await charge.settle(null);
+    await charge.keepWorstCase();
+    assert.equal(
+      Math.round((await userDailyUsage(user)).spentUsd * 1e6),
+      llmWorstCaseMicros(TEXT, bounds),
+    );
+  });
+
+  it('a charge already settled is not re-opened by keepWorstCase', async () => {
+    const user = freshUser('settled-then-keep');
+    const charge = await asUser(user, () => reserveLlmSpend(TEXT));
+    await charge.settle(null);
+    await charge.keepWorstCase();
+    assert.equal((await userDailyUsage(user)).spentUsd, 0);
   });
 });

@@ -119,8 +119,9 @@ the cause is on the backend:
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)
 redeploys the prod box every time CI passes on `main`. It runs on a
 **self-hosted GitHub Actions runner** installed on the prod machine,
-fetches the deploy SHA into a fixed prod tree, and runs `pnpm prod:up
-&& pnpm prod:db:migrate`. No inbound ports are required — the runner
+fetches the deploy SHA into a fixed prod tree, pulls the new image,
+migrates with it, and then swaps the running container (`pnpm prod:pull`,
+`pnpm prod:db:migrate:pre`, `pnpm prod:up`). No inbound ports are required — the runner
 connects out to GitHub, so this works behind Cloudflare Tunnel.
 
 One-time setup on the prod host:
@@ -151,7 +152,7 @@ The deploy is bracketed by guardrails so a bad image or migration can't
 silently take the site down (the Cloudflare Tunnel just points at a dead
 `:3002`):
 
-1. **Capture rollback image** — before `prod:up` pulls the new image
+1. **Capture rollback image** — before `prod:pull` pulls the new image
    (pinned to `:<deploy sha>`, which CI pushes alongside `:latest`, so the
    image always matches the checked-out tree's scripts),
    the currently-running web image id is re-tagged locally as
@@ -163,7 +164,16 @@ silently take the site down (the Cloudflare Tunnel just points at a dead
    backup (`scripts/backup-postgres.mjs`, see
    [`operations/backups.md`](operations/backups.md)). A failed backup is
    fatal and blocks the migration.
-3. **Migrate** (`pnpm prod:db:migrate`), then **health gate**
+3. **Migrate, then swap.** `pnpm prod:db:migrate:pre` runs the new
+   image's migrator in a one-off container while the previous web
+   container keeps serving; only then does `pnpm prod:up` start the new
+   one. The new image reads columns its own migrations add, so the other
+   order fails every request until the migration lands. This order leaves
+   the previous image running against the new schema for a few seconds,
+   which is safe only for additive migrations (new tables, new columns
+   with defaults). A migration that drops or renames something the
+   previous image reads must be split across two deploys. A failed
+   migration leaves prod on the previous image. Then the **health gate**
    (`pnpm prod:health:ready`) — `curl` of `/api/health/ready` (which returns
    503 until Postgres is reachable *and* pg-boss is `started`), retried
    across the boot window.

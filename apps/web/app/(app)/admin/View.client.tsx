@@ -132,7 +132,13 @@ function UsersPanel() {
       });
     } finally {
       // Refetch on failure too: a refused change may mean the list is stale.
-      await utils.admin.listUsers.invalidate();
+      // The admin's own switches feed the rest of the app (`account.access`
+      // hides the Spotify entry points), so those are re-read as well.
+      await Promise.all([
+        utils.admin.listUsers.invalidate(),
+        utils.account.access.invalidate(),
+        utils.spotify.connectionStatus.invalidate(),
+      ]);
       setPending(null);
     }
   }

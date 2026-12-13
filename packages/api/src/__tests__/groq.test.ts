@@ -7,6 +7,7 @@
 
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { _resetBudgetCountersForTests } from '../budget';
 import {
   parseShowInput,
   formatRecentShowsContext,
@@ -32,9 +33,12 @@ function makeClient(impl: () => Promise<FakeCompletion>) {
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   __test.setClient(null);
   process.env.GROQ_API_KEY = 'test-key';
+  // The fake completions here carry no `usage`, which is charged at the
+  // call's worst case, so the in-process system allowance is reset per test.
+  await _resetBudgetCountersForTests();
 });
 
 describe('parseShowInput', () => {

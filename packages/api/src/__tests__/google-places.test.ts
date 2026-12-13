@@ -15,6 +15,7 @@ import {
 } from '../google-places';
 import { runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
+import { skuPriceMicros, userDailyUsage } from '../spend';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const ORIGINAL_KEY = process.env.GOOGLE_PLACES_API_KEY;
@@ -608,4 +609,56 @@ test('getPlaceLocation: null without a key, on a non-OK response, a bad shape or
 
   stubFetch(async () => jsonResponse({}));
   assert.equal(await getPlaceLocation('place-l'), null);
+});
+
+// A retry is a second request, and the first may have reached Google and
+// been billed before the connection dropped.
+test('every retried Places request is charged, not only the first', async () => {
+  let calls = 0;
+  stubFetch(async () => {
+    calls++;
+    if (calls < 3) throw transientError('ECONNRESET');
+    return jsonResponse({ addressComponents: [{ types: ['locality'], longText: 'City' }] });
+  });
+  const userId = `places-retry-${Math.random()}`;
+  await runAsUser({ userId }, () => getPlaceDetails('place-flaky'));
+  assert.equal(calls, 3);
+  assert.equal(
+    Math.round((await userDailyUsage(userId)).spentUsd * 1e6),
+    3 * skuPriceMicros('places.details'),
+  );
+});
+
+test('a retry the user cannot pay for is not sent', async () => {
+  const saved = process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1';
+  let calls = 0;
+  stubFetch(async () => {
+    calls++;
+    throw transientError('ECONNRESET');
+  });
+  const userId = `places-retry-cap-${Math.random()}`;
+  try {
+    await assert.rejects(
+      () => runAsUser({ userId }, () => getPlaceDetails('place-down')),
+      (err) => isDailyLimitError(err) && err.limit === 'places',
+    );
+    assert.equal(calls, 1);
+  } finally {
+    if (saved === undefined) delete process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = saved;
+  }
+});
+
+test('retries of the free photo-name lookup stay free', async () => {
+  let calls = 0;
+  stubFetch(async () => {
+    calls++;
+    if (calls < 2) throw transientError('ECONNRESET');
+    return jsonResponse({ photos: [] });
+  });
+  const userId = `places-retry-free-${Math.random()}`;
+  await runAsUser({ userId }, () => getPlacePhotoName('place-photo'));
+  assert.equal(calls, 2);
+  assert.equal((await userDailyUsage(userId)).spentUsd, 0);
 });

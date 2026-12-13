@@ -17,7 +17,7 @@ export const users = pgTable('users', {
   // authorize the app: Spotify development mode allows 5 users, and Google
   // allows 100 users of the restricted gmail.readonly scope until the app
   // passes restricted-scope verification. Spotify is off for a new account
-  // (migration 0069 turned it on for every account that existed). Gmail is
+  // (migration 0069 turned it on for accounts that had connected it). Gmail is
   // on for a new account: the account limit is well under Google's 100.
   approved: boolean('approved').notNull().default(true),
   gmailEnabled: boolean('gmail_enabled').notNull().default(true),
