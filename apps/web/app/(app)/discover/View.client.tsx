@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ChevronDown, Music, RefreshCw, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useWidthClass } from "@/lib/useWidthClass";
-import { matchesSearchQuery } from "@showbook/shared";
+import { canAddEntity, matchesSearchQuery } from "@showbook/shared";
 import { EmptyState } from "@/components/design-system";
 import { Button } from "@/components/design-system/Button";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
@@ -30,6 +30,11 @@ import {
   matchesFilter,
   paramForFilter,
   reasonsForFilter,
+  countByRegion,
+  regionsByAnnouncement,
+  regionFromParam,
+  regionLabels,
+  regionsOf,
 } from "./feed";
 import { IngestStatusPoller } from "./IngestStatusPoller";
 import { AnnouncementRow } from "./AnnouncementRow";
@@ -39,6 +44,7 @@ import {
   type FollowingSection,
 } from "./FollowingPanel";
 import { DayStrip, addDays } from "./DayStrip";
+import { RegionPicker, type RegionOption } from "./RegionPicker";
 import "./discover.css";
 
 const DIGEST_COPY = "daily digest · 08:00 ET";
@@ -113,23 +119,49 @@ export default function DiscoverView({ today }: { today: string }) {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const widthClass = useWidthClass();
+  const regionParam = searchParams.get("region");
   const [filter, setFilter] = useState<FeedFilter>(() => filterFromParam(tabParam));
+  // The region Near you is narrowed to, as asked for. Only a followed
+  // region under Near you takes effect (see `region` below).
+  const [requestedRegion, setRequestedRegion] = useState<string | null>(regionParam);
   // Follow the URL while mounted: the Spotify importer soft-navigates to
   // /discover?tab=artists after an import, which reuses this view.
   useEffect(() => {
     setFilter(filterFromParam(tabParam));
-  }, [tabParam]);
+    setRequestedRegion(regionParam);
+  }, [tabParam, regionParam]);
 
-  const selectFilter = useCallback((next: FeedFilter) => {
-    setFilter(next);
-    // Keep ?tab= in step so the view is linkable. replaceState (not
-    // router.replace) so a chip click doesn't re-run the server prefetch.
+  // Keep ?tab= and ?region= in step so the view is linkable. replaceState
+  // (not router.replace) so a chip click doesn't re-run the server prefetch.
+  const writeUrl = useCallback((nextFilter: FeedFilter, nextRegion: string | null) => {
     const url = new URL(window.location.href);
-    const param = paramForFilter(next);
+    const param = paramForFilter(nextFilter);
     if (param) url.searchParams.set("tab", param);
     else url.searchParams.delete("tab");
+    if (nextRegion && nextFilter === "near-you") url.searchParams.set("region", nextRegion);
+    else url.searchParams.delete("region");
     window.history.replaceState(window.history.state, "", url);
   }, []);
+
+  // A region choice belongs to Near you: any filter chip, Near you
+  // included, starts again from all regions, so the chips always mean
+  // what they show.
+  const selectFilter = useCallback(
+    (next: FeedFilter) => {
+      setFilter(next);
+      setRequestedRegion(null);
+      writeUrl(next, null);
+    },
+    [writeUrl],
+  );
+
+  const selectRegion = useCallback(
+    (next: string | null) => {
+      setRequestedRegion(next);
+      writeUrl("near-you", next);
+    },
+    [writeUrl],
+  );
 
   const watchedAnnouncementIds = trpc.discover.watchedAnnouncementIds.useQuery(
     undefined,
@@ -240,6 +272,27 @@ export default function DiscoverView({ today }: { today: string }) {
     () => preferences.data?.regions?.filter((r) => r.active) ?? [],
     [preferences.data],
   );
+  // The picker shows under Near you once there are two regions to choose
+  // between. An unfollowed or unknown region falls back to all of them.
+  const showRegionPicker = filter === "near-you" && activeRegions.length > 1;
+  const region = showRegionPicker
+    ? regionFromParam(
+        requestedRegion,
+        activeRegions.map((r) => r.id),
+      )
+    : null;
+  const regionOptions = useMemo<RegionOption[]>(() => {
+    const labels = regionLabels(activeRegions);
+    return activeRegions.map((r) => ({
+      id: r.id,
+      label: labels.get(r.id) ?? r.cityName,
+      cityName: r.cityName,
+      radiusMiles: r.radiusMiles,
+    }));
+  }, [activeRegions]);
+  const regionName = region
+    ? regionOptions.find((r) => r.id === region)?.label ?? null
+    : null;
 
   const refreshNow = trpc.discover.refreshNow.useMutation({
     meta: { errorToast: false },
@@ -364,12 +417,25 @@ export default function DiscoverView({ today }: { today: string }) {
 
   const filterCounts = useMemo(() => countByFilter(searchedFeed), [searchedFeed]);
 
+  const regionMemberships = useMemo(
+    () => regionsByAnnouncement(regionItems, activeRegions),
+    [regionItems, activeRegions],
+  );
+  const regionCounts = useMemo(
+    () => countByRegion(searchedFeed, regionMemberships),
+    [searchedFeed, regionMemberships],
+  );
+
   const visibleItems = useMemo(
     () =>
       searchedFeed
-        .filter((entry) => matchesFilter(entry, filter))
+        .filter(
+          (entry) =>
+            matchesFilter(entry, filter) &&
+            (region === null || regionsOf(entry, regionMemberships).includes(region)),
+        )
         .sort((a, b) => compareAnnouncements(a, b, sort, today)),
-    [searchedFeed, filter, sort, today],
+    [searchedFeed, filter, region, regionMemberships, sort, today],
   );
 
   // Sorted by show date, the list falls into one section per day. Any
@@ -452,7 +518,7 @@ export default function DiscoverView({ today }: { today: string }) {
     }
     setJumpMessage(null);
     setSelectedDay(null);
-  }, [filter, searchQuery]);
+  }, [filter, region, searchQuery]);
 
   const followedVenueCount = followedVenuesList.data?.length ?? 0;
   const followedArtistCount = followedArtistsList.data?.length ?? 0;
@@ -528,12 +594,23 @@ export default function DiscoverView({ today }: { today: string }) {
 
   function renderEmpty() {
     const query = searchQuery.trim();
+    const allRegionsButton = (label: string) => (
+      <Button variant="soft" onClick={() => selectRegion(null)}>
+        {label}
+      </Button>
+    );
     if (query !== "") {
-      return {
-        title: "No matches",
-        body: `No announcements match “${query}”`,
-        action: null,
-      };
+      return regionName
+        ? {
+            title: "No matches",
+            body: `Nothing near ${regionName} matches “${query}”`,
+            action: allRegionsButton("Search all regions"),
+          }
+        : {
+            title: "No matches",
+            body: `No announcements match “${query}”`,
+            action: null,
+          };
     }
     const openPanelButton = (label: string, section: FollowingSection = "venues") => (
       <Button
@@ -604,6 +681,19 @@ export default function DiscoverView({ today }: { today: string }) {
               action: null,
             };
       case "near-you":
+        if (region && regionName) {
+          return pendingIngest.regionIds.has(region)
+            ? {
+                title: `Loading shows near ${regionName}`,
+                body: "Shows for this region are still coming in. They appear here as they load.",
+                action: allRegionsButton("Show all regions"),
+              }
+            : {
+                title: `Nothing near ${regionName} yet`,
+                body: `No upcoming shows in this region. ${NEXT_DIGEST_COPY}`,
+                action: allRegionsButton("Show all regions"),
+              };
+        }
         return activeRegions.length === 0
           ? {
               title: "Set your radius",
@@ -813,6 +903,25 @@ export default function DiscoverView({ today }: { today: string }) {
                   </button>
                 ))}
               </div>
+              {showRegionPicker && (
+                <RegionPicker
+                  regions={regionOptions}
+                  counts={regionCounts}
+                  total={filterCounts["near-you"]}
+                  selected={region}
+                  pendingIds={pendingIngest.regionIds}
+                  showCounts={!isLoading}
+                  onSelect={selectRegion}
+                  onAddRegion={
+                    canAddEntity("regions", preferences.data?.regions?.length ?? 0)
+                      ? () => {
+                          setPanelSection("regions");
+                          setPanelOpen(true);
+                        }
+                      : undefined
+                  }
+                />
+              )}
               <div className="discover-controls__row">
                 <label className="discover-search">
                   <Search aria-hidden="true" className="discover-search__icon" />

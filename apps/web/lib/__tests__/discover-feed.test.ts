@@ -15,6 +15,11 @@ import {
   matchesFilter,
   paramForFilter,
   reasonsForFilter,
+  regionsByAnnouncement,
+  regionsOf,
+  countByRegion,
+  regionLabels,
+  regionFromParam,
   FEED_FILTERS,
 } from '@/app/(app)/discover/feed';
 import {
@@ -212,4 +217,78 @@ test('rows past the cutoff are dropped from every source', () => {
   );
   // No cutoff keeps everything.
   assert.equal(buildDiscoverFeed({ venue, region, digest }, TODAY).length, 5);
+});
+
+// New York (30 mi) holds Brooklyn (10 mi), as in the e2e seed.
+const NYC = { id: 'nyc', latitude: 40.7128, longitude: -74.006, radiusMiles: 30 };
+const BKLYN = { id: 'bk', latitude: 40.6782, longitude: -73.9442, radiusMiles: 10 };
+const at = (latitude: number | null, longitude: number | null) => ({ venue: { latitude, longitude } });
+
+test('regionsByAnnouncement puts a row in every region that holds its venue', () => {
+  const map = regionsByAnnouncement(
+    [
+      // Irving Plaza: inside both circles. The server files it under the
+      // smaller one only; the picker must show it under New York too.
+      { id: 'irving', regionId: 'bk', ...at(40.7349, -73.9883) },
+      // Randalls Island: New York only.
+      { id: 'randalls', regionId: 'nyc', ...at(40.8932, -73.9212) },
+      // No coordinates: keeps the server's region.
+      { id: 'nocoords', regionId: 'bk', ...at(null, null) },
+      { id: 'novenue', regionId: 'nyc' },
+      // Nowhere and untagged: left out.
+      { id: 'far', regionId: null, ...at(34.05, -118.24) },
+    ],
+    [NYC, BKLYN],
+  );
+  assert.deepEqual(map.get('irving'), ['nyc', 'bk']);
+  assert.deepEqual(map.get('randalls'), ['nyc']);
+  assert.deepEqual(map.get('nocoords'), ['bk']);
+  assert.deepEqual(map.get('novenue'), ['nyc']);
+  assert.equal(map.has('far'), false);
+  assert.equal(regionsByAnnouncement(undefined, [NYC]).size, 0);
+});
+
+test('regionsOf prefers the nearby feed, then the row, then nothing', () => {
+  const map = new Map([['a', ['nyc', 'bk']]]);
+  // An artist row deduped ahead of its nearby twin has no regionId of its own.
+  assert.deepEqual(regionsOf({ id: 'a' }, map), ['nyc', 'bk']);
+  // A digest-only row keeps the region it was announced under.
+  assert.deepEqual(regionsOf({ id: 'x', regionId: 'bk' }, map), ['bk']);
+  assert.deepEqual(regionsOf({ id: 'y' }, map), []);
+});
+
+test('countByRegion counts only Near you rows, once per region they are in', () => {
+  const map = new Map([
+    ['a', ['nyc', 'bk']],
+    ['b', ['nyc']],
+  ]);
+  const counts = countByRegion(
+    [
+      { id: 'a', reasons: ['region'] },
+      { id: 'b', reasons: ['artist', 'region'] },
+      { id: 'c', reasons: ['region'], regionId: 'bk' },
+      { id: 'd', reasons: ['venue'], regionId: 'nyc' },
+      { id: 'e', reasons: ['region'] },
+    ],
+    map,
+  );
+  assert.deepEqual(Object.fromEntries(counts), { nyc: 2, bk: 2 });
+});
+
+test('regionLabels adds the radius only when two regions share a city', () => {
+  const labels = regionLabels([
+    { id: '1', cityName: 'Los Angeles', radiusMiles: 10 },
+    { id: '2', cityName: 'los angeles ', radiusMiles: 50 },
+    { id: '3', cityName: 'San Francisco', radiusMiles: 25 },
+  ]);
+  assert.equal(labels.get('1'), 'Los Angeles · 10 mi');
+  assert.equal(labels.get('2'), 'los angeles · 50 mi');
+  assert.equal(labels.get('3'), 'San Francisco');
+});
+
+test('regionFromParam keeps only a followed region', () => {
+  assert.equal(regionFromParam('la', ['la', 'sf']), 'la');
+  assert.equal(regionFromParam('gone', ['la', 'sf']), null);
+  assert.equal(regionFromParam(null, ['la']), null);
+  assert.equal(regionFromParam('', ['la']), null);
 });

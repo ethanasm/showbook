@@ -43,6 +43,10 @@ export type Announcement = {
     id: string;
     name: string;
     city: string;
+    // Present on Near you rows, which carry the whole venue; the region
+    // picker places a row in every followed region that holds it.
+    latitude?: number | null;
+    longitude?: number | null;
   };
   // Digest-feed rows only: the snapshot bucket ("venue" | "artist" |
   // "region"), used as the row's reason when it isn't in any live feed.
