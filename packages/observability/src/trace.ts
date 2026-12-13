@@ -1,10 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getLangfuse } from './langfuse';
+import { isContentMasked, maskContent, maskedErrorLabel } from './content-policy';
 
 type TraceClient = ReturnType<NonNullable<ReturnType<typeof getLangfuse>>['trace']>;
 
 interface TraceContext {
   trace: TraceClient;
+  /** True when this trace's content must not reach Langfuse (see content-policy.ts). */
+  masked: boolean;
 }
 
 const als = new AsyncLocalStorage<TraceContext>();
@@ -19,6 +22,10 @@ export interface TraceAttrs {
 /**
  * Run `fn` inside a Langfuse trace. If Langfuse is not configured, runs `fn`
  * unchanged. Any `traceLLM` calls inside `fn` auto-nest under this trace.
+ *
+ * A trace named in `content-policy.ts` (the email-extraction ones) records
+ * that it ran and whether it failed, but not its output, and every generation
+ * nested under it is masked too.
  */
 export async function withTrace<T>(
   name: string,
@@ -28,19 +35,21 @@ export async function withTrace<T>(
   const client = getLangfuse();
   if (!client) return fn();
 
+  const masked = isContentMasked(name);
+  const metadata = masked ? { ...attrs.metadata, contentMasked: true } : attrs.metadata;
   const trace = client.trace({
     name,
     userId: attrs.userId,
     sessionId: attrs.sessionId,
-    metadata: attrs.metadata,
+    metadata,
     tags: attrs.tags,
   });
 
-  return als.run({ trace }, async () => {
+  return als.run({ trace, masked }, async () => {
     try {
       const out = await fn();
       try {
-        trace.update({ output: summarize(out) });
+        trace.update({ output: masked ? maskContent(out) : summarize(out) });
       } catch {
         // ignore
       }
@@ -48,8 +57,14 @@ export async function withTrace<T>(
     } catch (err) {
       try {
         trace.update({
-          output: { error: err instanceof Error ? err.message : String(err) },
-          metadata: { ...attrs.metadata, errored: true },
+          output: {
+            error: masked
+              ? maskedErrorLabel(err)
+              : err instanceof Error
+                ? err.message
+                : String(err),
+          },
+          metadata: { ...metadata, errored: true },
         });
       } catch {
         // ignore
@@ -80,26 +95,26 @@ export async function traceLLM<TIn, TOut>(args: TraceLLMArgs<TIn, TOut>): Promis
   const ctx = als.getStore();
   const parent = ctx?.trace;
 
+  // Masked by its own name, or because it runs under a masked trace. Model,
+  // parameters, usage (which is what Langfuse prices) and the error level
+  // are still recorded; the prompt and the completion are not.
+  const masked = isContentMasked(args.name) || ctx?.masked === true;
+  const generationArgs = {
+    name: args.name,
+    model: args.model,
+    input: masked ? maskContent(args.input) : args.input,
+    modelParameters: args.modelParameters as Record<string, string | number | boolean | string[] | null> | undefined,
+    metadata: masked ? { ...args.metadata, contentMasked: true } : args.metadata,
+  };
   const generation = parent
-    ? parent.generation({
-        name: args.name,
-        model: args.model,
-        input: args.input,
-        modelParameters: args.modelParameters as Record<string, string | number | boolean | string[] | null> | undefined,
-        metadata: args.metadata,
-      })
-    : client.generation({
-        name: args.name,
-        model: args.model,
-        input: args.input,
-        modelParameters: args.modelParameters as Record<string, string | number | boolean | string[] | null> | undefined,
-        metadata: args.metadata,
-      });
+    ? parent.generation(generationArgs)
+    : client.generation(generationArgs);
 
   try {
     const out = await args.run();
     const usage = args.extractUsage?.(out);
-    const output = args.extractOutput ? args.extractOutput(out) : summarize(out);
+    const rawOutput = args.extractOutput ? args.extractOutput(out) : summarize(out);
+    const output = masked ? maskContent(rawOutput) : rawOutput;
     try {
       generation.end({
         output,
@@ -119,7 +134,11 @@ export async function traceLLM<TIn, TOut>(args: TraceLLMArgs<TIn, TOut>): Promis
     try {
       generation.end({
         level: 'ERROR',
-        statusMessage: err instanceof Error ? err.message : String(err),
+        statusMessage: masked
+          ? maskedErrorLabel(err)
+          : err instanceof Error
+            ? err.message
+            : String(err),
       });
     } catch {
       // ignore

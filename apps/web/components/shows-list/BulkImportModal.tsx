@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, Loader2 } from "lucide-react";
-import { Button, Field, FieldInput, Modal, Tag } from "@/components/design-system";
+import { Loader2 } from "lucide-react";
+import { Button, Field, FieldInput, Modal } from "@/components/design-system";
 import { ExternalSourceDisclaimer } from "@/components/external-connection/ExternalSourceDisclaimer";
-import { toDateParts } from "./helpers";
+import { ImportTicketRow } from "./ImportTicketRow";
 import type { BulkImportScanApi, BulkResult } from "./useBulkImportScan";
 import "./shows-list.css";
 
@@ -11,12 +11,6 @@ interface BulkImportModalProps {
   scan: BulkImportScanApi;
   isDuplicate: (ticket: { headliner: string; date: string | null }) => boolean;
   gmailScanAccepted: boolean;
-}
-
-function ticketDate(date: string | null): string | null {
-  if (!date) return null;
-  const p = toDateParts(date);
-  return p.year ? `${p.month} ${p.day}, ${p.year}` : date;
 }
 
 /**
@@ -196,58 +190,15 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
       {results.length > 0 && (
         <>
           <div className="sl-imp__list" role="group" aria-label="Tickets found">
-            {results.map((ticket: BulkResult, i: number) => {
-              const dup = isDuplicate(ticket);
-              const name = ticket.production_name ?? ticket.headliner;
-              const date = ticketDate(ticket.date);
-              const meta = [
-                ticket.venue_name,
-                ticket.venue_city,
-                ticket.seat,
-                ticket.kind_hint,
-              ].filter(Boolean);
-              return (
-                <label
-                  key={`${ticket.gmailMessageId}-${i}`}
-                  className={`sl-imp__row${dup ? " sl-imp__row--dup" : ""}`}
-                >
-                  <span className="sl-imp__check">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(i)}
-                      onChange={() => toggleSelected(i)}
-                    />
-                    <Check size={14} strokeWidth={3} aria-hidden="true" />
-                  </span>
-                  {date && <span className="sl-imp__date">{date}</span>}
-                  <span className="sl-imp__main">
-                    <span className="sl-imp__name">
-                      {name}
-                      {dup && <Tag>Already added</Tag>}
-                    </span>
-                    {(meta.length > 0 || date) && (
-                      <span className="sl-imp__meta">
-                        {meta.join(", ")}
-                        {date && (
-                          <span className="sl-imp__meta-date">
-                            {meta.length > 0 ? ", " : ""}
-                            {date}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                  {ticket.price && (
-                    <span className="sl-imp__price">
-                      ${ticket.price}
-                      {ticket.ticket_count && ticket.ticket_count > 1
-                        ? ` (${ticket.ticket_count} tix)`
-                        : ""}
-                    </span>
-                  )}
-                </label>
-              );
-            })}
+            {results.map((ticket: BulkResult, i: number) => (
+              <ImportTicketRow
+                key={`${ticket.gmailMessageId}-${i}`}
+                ticket={ticket}
+                checked={selected.has(i)}
+                onToggle={() => toggleSelected(i)}
+                duplicate={isDuplicate(ticket)}
+              />
+            ))}
           </div>
           <div className="sl-imp__actions sl-imp__actions--end">
             {addedCount > 0 && !adding && (

@@ -22,7 +22,7 @@ const CONTACT_EMAIL =
 export default function PrivacyPage() {
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-11</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-12</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
@@ -41,7 +41,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Show data you create</strong> — the concerts, plays,
           comedy sets, and festivals you add (by typing, from a Gmail
-          import, Spotify import, an Apple Wallet pass, a PDF ticket,
+          import, a forwarded ticket email, Spotify import, an Apple
+          Wallet pass, a PDF ticket,
           or a photo of a playbill or festival poster), plus any notes,
           photos, videos, and setlists you attach.
         </li>
@@ -64,6 +65,19 @@ export default function PrivacyPage() {
           one-time access token and don&apos;t persist it. When you
           connect an AI assistant (see below), we store only hashes of
           the tokens we issue it, plus the name it registered with.
+        </li>
+        <li>
+          <strong>Email forwarding (optional)</strong> — if you turn on
+          email forwarding, we create a private address for you and
+          store it. When mail arrives there we keep the ticket details
+          found in it (artist, venue, date, seat, price) until you add
+          or dismiss them, and a record that the message was handled:
+          a one-way fingerprint of its ID, the time, and the outcome,
+          so a repeat is skipped and the daily limit can be counted. If
+          Gmail sends a forwarding confirmation to the address, we keep
+          its code and link until you dismiss them. We do not keep the
+          email itself, its subject, or its sender. Turning forwarding
+          off deletes the address.
         </li>
         <li>
           <strong>Operational logs</strong> — error and event logs,
@@ -98,6 +112,13 @@ export default function PrivacyPage() {
               each time you connect a new Gmail account.
             </li>
             <li>
+              Email forwarding: the same parts of each email you
+              forward to your Showbook address (subject, sender, date,
+              body, or the text of an attached PDF ticket), to extract
+              ticket details. You consent to this when you turn
+              forwarding on.
+            </li>
+            <li>
               Adding a show by typing or chat: your message, plus a
               short list of your recent shows so follow-ups like
               &quot;the same venue&quot; make sense.
@@ -118,9 +139,15 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Langfuse (AI debugging)</strong> — each Groq request
-          and response above, including the content sent, is recorded
-          in Langfuse so we can debug extraction mistakes and watch AI
-          costs. Langfuse is not used for anything else.
+          above is recorded in Langfuse so we can debug mistakes and
+          watch AI costs. For email and PDF tickets (Gmail import,
+          forwarded email, an uploaded PDF ticket) the record holds
+          only the model, token counts, cost, and whether the request
+          worked: the email or ticket text and the extracted details
+          are not sent to Langfuse. For the other uses (typed or chat
+          messages, playbill and poster photos, generated messages)
+          the content sent and the response are recorded. Langfuse is
+          not used for anything else.
         </li>
         <li>
           <strong>Spotify</strong> — playlist generation, in-app
@@ -157,8 +184,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Cloudflare</strong> — fronts the app via Cloudflare
-          Tunnel for HTTPS termination and DDoS protection, and stores
-          the photos and videos you upload (Cloudflare R2).
+          Tunnel for HTTPS termination and DDoS protection, stores
+          the photos and videos you upload (Cloudflare R2), and
+          receives mail sent to email-forwarding addresses, which it
+          hands to Showbook (Cloudflare Email Routing).
         </li>
         <li>
           <strong>Axiom</strong> — operational log ingest. No email
@@ -204,6 +233,12 @@ export default function PrivacyPage() {
           long as they&apos;re useful for debugging, then deleted.
         </li>
         <li>
+          <strong>Email forwarding</strong> — ticket details wait
+          until you add or dismiss them, then they are cleared. The
+          record that a message was handled (fingerprint, time,
+          outcome) is kept until you delete your account.
+        </li>
+        <li>
           <strong>Completed background jobs</strong> — archived for 24
           h, deleted after 7 days.
         </li>
@@ -232,8 +267,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Integration revoke</strong> — disconnect Spotify,
-          Gmail, or any connected AI assistant any time from
-          Preferences.
+          Gmail, or any connected AI assistant, or turn off email
+          forwarding, any time from Preferences.
         </li>
       </ul>
       <p>

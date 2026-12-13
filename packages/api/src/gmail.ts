@@ -292,7 +292,8 @@ function decodeBase64Url(encoded: string): string {
   return Buffer.from(base64, 'base64').toString('utf-8');
 }
 
-function stripHtml(html: string): string {
+/** HTML mail body to plain text. Exported for the forwarded-mail parser. */
+export function stripHtml(html: string): string {
   // Iteratively strip <script>/<style> blocks until stable; a single pass can
   // leave fragments behind for malformed/nested inputs like `<scr<script>ipt>`.
   // The `(?:<\/tag\b[^>]*>|$)` tail consumes through end-of-input when the

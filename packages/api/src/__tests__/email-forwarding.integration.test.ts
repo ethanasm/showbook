@@ -1,0 +1,849 @@
+/**
+ * Ticket import by email forwarding, end to end against Postgres: the inbound
+ * pipeline (`processInboundEmail`, with the Groq and PDF steps injected) and
+ * the `emailForwarding` router the settings screens call.
+ *
+ * Run with:
+ *   DATABASE_URL=postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e \
+ *     pnpm --filter @showbook/api exec node --import tsx --test \
+ *     src/__tests__/email-forwarding.integration.test.ts
+ */
+
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { TRPCError } from '@trpc/server';
+import { and, eq, like } from 'drizzle-orm';
+import {
+  db,
+  emailForwardingAddresses,
+  emailImports,
+  shows,
+  users,
+  type EmailImportTicket,
+} from '@showbook/db';
+import { processInboundEmail, type InboundDeps } from '../inbound-email/process';
+import { ticketToShowInput } from '../routers/email-forwarding';
+import {
+  callerFor,
+  cleanupByPrefix,
+  createTestUser,
+  createTestVenue,
+  fakeUuid,
+} from './_test-helpers';
+
+const PREFIX = 'ef670001';
+const DOMAIN = 'in.example.test';
+const VENUE = fakeUuid(PREFIX, 'venue');
+const VENUE_NAME = `${PREFIX} Hall`;
+
+const user = (name: string) => `${PREFIX}-${name}`;
+
+const TICKET: EmailImportTicket = {
+  headliner: `${PREFIX} Radiohead`,
+  production_name: null,
+  venue_name: VENUE_NAME,
+  venue_city: 'NYC',
+  venue_state: 'NY',
+  date: '2022-07-04',
+  seat: null,
+  price: null,
+  ticket_count: null,
+  kind_hint: 'concert',
+  confidence: 'high',
+};
+
+const TICKET_BODY = [
+  'Your order confirmation. You have 2 tickets for the show.',
+  'Sat, Aug 16, 2025. Doors open 7pm. Venue: Example Arena.',
+  'Section 104, Row 5, Seat 3. Total $95.00',
+].join('\n');
+
+let messageSeq = 0;
+
+function message(opts: {
+  from?: string;
+  subject?: string;
+  body?: string;
+  date?: string | null;
+  messageId?: string | null;
+  pdf?: boolean;
+}): Uint8Array {
+  messageSeq += 1;
+  const headers = [
+    `From: ${opts.from ?? 'Ticketmaster <orders@ticketmaster.test>'}`,
+    'To: someone@example.test',
+    `Subject: ${opts.subject ?? 'Your order confirmation'}`,
+  ];
+  if (opts.date !== null) headers.push(`Date: ${opts.date ?? 'Tue, 04 Mar 2025 10:12:00 +0000'}`);
+  if (opts.messageId !== null) {
+    headers.push(`Message-ID: ${opts.messageId ?? `<${PREFIX}-${messageSeq}@example.test>`}`);
+  }
+  headers.push('MIME-Version: 1.0');
+  const body = opts.body ?? TICKET_BODY;
+  const lines = opts.pdf
+    ? [
+        ...headers,
+        'Content-Type: multipart/mixed; boundary="b"',
+        '',
+        '--b',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        body,
+        '--b',
+        'Content-Type: application/pdf; name="tickets.pdf"',
+        'Content-Transfer-Encoding: base64',
+        'Content-Disposition: attachment; filename="tickets.pdf"',
+        '',
+        Buffer.from('%PDF-1.4 fake').toString('base64'),
+        '--b--',
+        '',
+      ]
+    : [...headers, 'Content-Type: text/plain; charset=utf-8', '', body];
+  return new TextEncoder().encode(lines.join('\r\n'));
+}
+
+interface Calls {
+  email: Array<{ subject: string; body: string; from: string; date?: string }>;
+  pdfText: string[];
+  pdfBytes: number;
+}
+
+/** Extraction steps that never reach Groq, recording what they were given. */
+function fakeDeps(
+  overrides: {
+    email?: EmailImportTicket | null | Error;
+    pdf?: EmailImportTicket | null | Error;
+    pdfText?: string | Error;
+    now?: Date;
+  } = {},
+): { deps: InboundDeps; calls: Calls } {
+  const calls: Calls = { email: [], pdfText: [], pdfBytes: 0 };
+  const give = <T,>(value: T | Error): T => {
+    if (value instanceof Error) throw value;
+    return value;
+  };
+  const deps: InboundDeps = {
+    extractFromEmail: async (subject, body, from, date) => {
+      calls.email.push({ subject, body, from, date });
+      return give('email' in overrides ? overrides.email! : { ...TICKET });
+    },
+    extractFromPdfText: async (text) => {
+      calls.pdfText.push(text);
+      return give('pdf' in overrides ? overrides.pdf! : { ...TICKET });
+    },
+    pdfToText: async (bytes) => {
+      calls.pdfBytes += bytes.byteLength;
+      return give(overrides.pdfText ?? 'pdf text');
+    },
+  };
+  if (overrides.now) deps.now = () => overrides.now!;
+  return { deps, calls };
+}
+
+/**
+ * Users first: `shows.create` gives shows random ids, so the shared helper
+ * (which deletes venues before users) cannot find them by prefix. Deleting
+ * the users cascades their shows, imports and addresses.
+ */
+async function cleanup(): Promise<void> {
+  await db.delete(users).where(like(users.id, `${PREFIX}%`));
+  await cleanupByPrefix(PREFIX);
+}
+
+async function enable(userId: string): Promise<string> {
+  await createTestUser(userId);
+  const { address } = await callerFor(userId).emailForwarding.enable();
+  return address;
+}
+
+async function importsOf(userId: string) {
+  return db
+    .select()
+    .from(emailImports)
+    .where(eq(emailImports.userId, userId))
+    .orderBy(emailImports.receivedAt);
+}
+
+describe('email forwarding', () => {
+  before(async () => {
+    process.env.INBOUND_EMAIL_DOMAIN = DOMAIN;
+    process.env.INBOUND_EMAIL_SECRET = 's'.repeat(40);
+    delete process.env.INBOUND_EMAIL_ADDRESS_MODE;
+    delete process.env.INBOUND_EMAIL_MAILBOX;
+    delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
+    await cleanup();
+    await createTestVenue({
+      id: VENUE,
+      name: VENUE_NAME,
+      city: 'NYC',
+      latitude: 40.7,
+      longitude: -74,
+      stateRegion: 'NY',
+    });
+  });
+
+  after(async () => {
+    await cleanup();
+    delete process.env.INBOUND_EMAIL_DOMAIN;
+    delete process.env.INBOUND_EMAIL_SECRET;
+    delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
+  });
+
+  describe('inbound pipeline', () => {
+    it('drops mail for an address nobody has, without calling Groq', async () => {
+      const { deps, calls } = fakeDeps();
+      for (const recipient of [
+        `tickets+abcdefghijklmnopqrstuvwx@${DOMAIN}`,
+        `tickets@${DOMAIN}`,
+        'tickets+abcdefghijklmnopqrstuvwx@elsewhere.test',
+      ]) {
+        const result = await processInboundEmail({ recipient, raw: message({}) }, deps);
+        assert.deepEqual(result, { outcome: 'unknown_recipient' });
+      }
+      assert.equal(calls.email.length, 0);
+    });
+
+    it('drops everything while the feature is not configured', async () => {
+      const address = await enable(user('unconfigured'));
+      delete process.env.INBOUND_EMAIL_DOMAIN;
+      try {
+        const { deps } = fakeDeps();
+        const result = await processInboundEmail({ recipient: address, raw: message({}) }, deps);
+        assert.deepEqual(result, { outcome: 'unknown_recipient' });
+      } finally {
+        process.env.INBOUND_EMAIL_DOMAIN = DOMAIN;
+      }
+    });
+
+    it('stores a ticket as pending, keeping only the structured result', async () => {
+      const userId = user('ticket');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps({ email: { ...TICKET, date: '2019-07-04' } });
+
+      const raw = message({ subject: 'Your order confirmation SECRET-SUBJECT' });
+      const result = await processInboundEmail({ recipient: address, raw }, deps);
+      assert.deepEqual(result, { outcome: 'pending' });
+      assert.equal(calls.email.length, 1);
+      assert.equal(calls.email[0]!.from, 'Ticketmaster <orders@ticketmaster.test>');
+      assert.ok(calls.email[0]!.date);
+
+      const rows = await importsOf(userId);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0]!.status, 'pending');
+      // Sent in March 2025, so a July 2019 extraction is a slipped year.
+      assert.equal(rows[0]!.ticket?.date, '2025-07-04');
+      assert.equal(rows[0]!.confirmation, null);
+      assert.match(rows[0]!.messageKey, /^[0-9a-f]{64}$/);
+      // Nothing from the message itself is kept.
+      assert.ok(!JSON.stringify(rows[0]).includes('SECRET-SUBJECT'));
+      assert.ok(!JSON.stringify(rows[0]).includes('ticketmaster.test'));
+
+      // A redelivery of the same message costs no second Groq call.
+      const again = await processInboundEmail({ recipient: address, raw }, deps);
+      assert.deepEqual(again, { outcome: 'duplicate' });
+      assert.equal(calls.email.length, 1);
+      assert.equal((await importsOf(userId)).length, 1);
+    });
+
+    it('dedups a message with no Message-ID by its bytes', async () => {
+      const userId = user('nomid');
+      const address = await enable(userId);
+      const { deps } = fakeDeps();
+      const raw = message({ messageId: null });
+      assert.equal((await processInboundEmail({ recipient: address, raw }, deps)).outcome, 'pending');
+      assert.equal((await processInboundEmail({ recipient: address, raw }, deps)).outcome, 'duplicate');
+    });
+
+    it('unwraps a hand-forwarded message and leaves the year alone', async () => {
+      const userId = user('forwarded');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps({ email: { ...TICKET, date: '2019-07-04' } });
+      const raw = message({
+        from: 'Me <me@example.test>',
+        subject: 'Fwd: Your order confirmation',
+        date: 'Sat, 12 Dec 2026 09:00:00 +0000',
+        body: [
+          'old one for the archive',
+          '',
+          '---------- Forwarded message ---------',
+          'From: Ticketmaster <orders@ticketmaster.test>',
+          'Subject: Your order confirmation',
+          'To: <me@example.test>',
+          '',
+          TICKET_BODY,
+        ].join('\n'),
+      });
+      assert.equal((await processInboundEmail({ recipient: address, raw }, deps)).outcome, 'pending');
+      assert.deepEqual(calls.email[0], {
+        subject: 'Your order confirmation',
+        body: TICKET_BODY,
+        from: 'Ticketmaster <orders@ticketmaster.test>',
+        // The forward block had no date, and the forward's own date says
+        // nothing about when the ticket was bought.
+        date: undefined,
+      });
+      const [row] = await importsOf(userId);
+      assert.equal(row!.ticket?.date, '2019-07-04');
+    });
+
+    it('records non-ticket mail without calling Groq', async () => {
+      const userId = user('noise');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps();
+      const raw = message({
+        from: 'Friend <friend@example.test>',
+        subject: 'lunch?',
+        body: 'Are you around on Thursday',
+      });
+      assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), {
+        outcome: 'not_ticket',
+      });
+      assert.equal(calls.email.length, 0);
+      const [row] = await importsOf(userId);
+      assert.equal(row!.status, 'not_ticket');
+      assert.equal(row!.ticket, null);
+    });
+
+    it('records mail Groq finds no ticket in, or is unsure about', async () => {
+      const userId = user('unsure');
+      const address = await enable(userId);
+      const none = fakeDeps({ email: null });
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, none.deps)).outcome,
+        'not_ticket',
+      );
+      const low = fakeDeps({ email: { ...TICKET, confidence: 'low' } });
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, low.deps)).outcome,
+        'not_ticket',
+      );
+      assert.deepEqual(
+        (await importsOf(userId)).map((r) => [r.status, r.ticket]),
+        [
+          ['not_ticket', null],
+          ['not_ticket', null],
+        ],
+      );
+    });
+
+    it('reads a PDF attachment when the body is not ticket-shaped', async () => {
+      const userId = user('pdfonly');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps();
+      const raw = message({
+        from: 'Friend <friend@example.test>',
+        subject: 'for you',
+        body: 'see attached',
+        pdf: true,
+      });
+      assert.equal((await processInboundEmail({ recipient: address, raw }, deps)).outcome, 'pending');
+      assert.equal(calls.email.length, 0);
+      assert.deepEqual(calls.pdfText, ['pdf text']);
+      assert.equal(calls.pdfBytes, '%PDF-1.4 fake'.length);
+    });
+
+    it('falls back to the PDF when the body yields nothing', async () => {
+      const userId = user('pdffallback');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps({ email: null });
+      const result = await processInboundEmail({ recipient: address, raw: message({ pdf: true }) }, deps);
+      assert.equal(result.outcome, 'pending');
+      assert.equal(calls.email.length, 1);
+      assert.equal(calls.pdfText.length, 1);
+    });
+
+    it('treats an unreadable, empty or unextractable PDF as no ticket', async () => {
+      const userId = user('pdfbad');
+      const address = await enable(userId);
+      const variants = [
+        fakeDeps({ email: null, pdfText: new Error('bad pdf') }),
+        fakeDeps({ email: null, pdfText: '' }),
+        fakeDeps({ email: null, pdf: new Error('groq down') }),
+        fakeDeps({ email: null, pdf: null }),
+      ];
+      for (const { deps } of variants) {
+        const result = await processInboundEmail({ recipient: address, raw: message({ pdf: true }) }, deps);
+        assert.equal(result.outcome, 'not_ticket');
+      }
+      assert.equal(variants[1]!.calls.pdfText.length, 0);
+    });
+
+    it('folds a second email about the same show into the pending one', async () => {
+      const userId = user('merge');
+      const address = await enable(userId);
+      const first = fakeDeps({ email: { ...TICKET, date: '2025-07-04', seat: 'GA' } });
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, first.deps)).outcome,
+        'pending',
+      );
+      const second = fakeDeps({
+        email: { ...TICKET, date: '2025-07-04', seat: 'Section 104', price: '95.00', ticket_count: 2 },
+      });
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, second.deps)).outcome,
+        'merged',
+      );
+      const other = fakeDeps({ email: { ...TICKET, headliner: `${PREFIX} Wilco`, date: '2025-07-04' } });
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, other.deps)).outcome,
+        'pending',
+      );
+
+      const rows = await importsOf(userId);
+      assert.deepEqual(rows.map((r) => r.status).sort(), ['merged', 'pending', 'pending']);
+      const merged = rows.find((r) => r.ticket?.headliner === TICKET.headliner);
+      assert.equal(merged?.ticket?.seat, 'GA');
+      assert.equal(merged?.ticket?.price, '95.00');
+      assert.equal(merged?.ticket?.ticket_count, 2);
+      assert.equal(rows.find((r) => r.status === 'merged')?.ticket, null);
+    });
+
+    it('catches Gmail’s forwarding confirmation and keeps only the newest', async () => {
+      const userId = user('confirm');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps();
+      const confirmation = (code: string) =>
+        message({
+          from: 'Gmail Team <forwarding-noreply@google.com>',
+          subject: `(#${code}) Gmail Forwarding Confirmation - Receive Mail from someone@gmail.test`,
+          body: [
+            'someone@gmail.test has requested to automatically forward mail to your email address.',
+            `Confirmation code: ${code}`,
+            `https://mail-settings.google.com/mail/vf-${code}-abc`,
+          ].join('\n'),
+        });
+
+      assert.deepEqual(await processInboundEmail({ recipient: address, raw: confirmation('111111111') }, deps), {
+        outcome: 'confirmation',
+      });
+      assert.deepEqual(await processInboundEmail({ recipient: address, raw: confirmation('222222222') }, deps), {
+        outcome: 'confirmation',
+      });
+      assert.equal(calls.email.length, 0);
+
+      const rows = await importsOf(userId);
+      assert.deepEqual(
+        rows.map((r) => [r.status, r.confirmation?.code ?? null]),
+        [
+          ['confirmation_done', null],
+          ['confirmation', '222222222'],
+        ],
+      );
+      assert.deepEqual(rows[1]!.confirmation, {
+        code: '222222222',
+        url: 'https://mail-settings.google.com/mail/vf-222222222-abc',
+        requester: 'someone@gmail.test',
+      });
+
+      const pending = await callerFor(userId).emailForwarding.pending();
+      assert.equal(pending.confirmation?.code, '222222222');
+      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 1 });
+      assert.deepEqual(
+        await callerFor(userId).emailForwarding.dismissConfirmation({ id: pending.confirmation!.id }),
+        { dismissed: true },
+      );
+      assert.deepEqual(
+        await callerFor(userId).emailForwarding.dismissConfirmation({ id: pending.confirmation!.id }),
+        { dismissed: false },
+      );
+      assert.equal((await callerFor(userId).emailForwarding.pending()).confirmation, null);
+      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0 });
+    });
+
+    it('stops showing a confirmation after a week', async () => {
+      const userId = user('oldconfirm');
+      await enable(userId);
+      await db.insert(emailImports).values({
+        userId,
+        messageKey: 'old-confirmation',
+        status: 'confirmation',
+        confirmation: { code: '1', url: null, requester: null },
+        receivedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+      });
+      assert.equal((await callerFor(userId).emailForwarding.pending()).confirmation, null);
+      assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0 });
+    });
+
+    it('bounces mail past the daily cap, and counts by UTC day', async () => {
+      const userId = user('cap');
+      const address = await enable(userId);
+      process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY = '2';
+      try {
+        const day1 = new Date('2026-03-01T12:00:00Z');
+        const { deps, calls } = fakeDeps({ now: day1 });
+        for (let i = 0; i < 2; i++) {
+          const result = await processInboundEmail({ recipient: address, raw: message({}) }, deps);
+          assert.notEqual(result.outcome, 'daily_limit');
+        }
+        const over = await processInboundEmail({ recipient: address, raw: message({}) }, deps);
+        assert.equal(over.outcome, 'daily_limit');
+        assert.match(over.reject ?? '', /daily limit/);
+        assert.equal(calls.email.length, 2);
+        assert.equal((await importsOf(userId)).length, 2);
+
+        const day2 = fakeDeps({ now: new Date('2026-03-02T00:00:01Z') });
+        const next = await processInboundEmail({ recipient: address, raw: message({}) }, day2.deps);
+        assert.notEqual(next.outcome, 'daily_limit');
+      } finally {
+        delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
+      }
+    });
+
+    it('bounces without a row when the user is out of LLM budget', async () => {
+      const userId = user('budget');
+      const address = await enable(userId);
+      const limit = new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Daily limit reached' });
+
+      const raw = message({});
+      const body = await processInboundEmail({ recipient: address, raw }, fakeDeps({ email: limit }).deps);
+      assert.equal(body.outcome, 'llm_limit');
+      assert.match(body.reject ?? '', /daily limit/);
+      const pdf = await processInboundEmail(
+        { recipient: address, raw: message({ pdf: true }) },
+        fakeDeps({ email: null, pdf: limit }).deps,
+      );
+      assert.equal(pdf.outcome, 'llm_limit');
+      assert.equal((await importsOf(userId)).length, 0);
+
+      // So the same message forwarded again tomorrow is looked at.
+      const retry = await processInboundEmail({ recipient: address, raw }, fakeDeps().deps);
+      assert.equal(retry.outcome, 'pending');
+    });
+
+    it('records a failed extraction so it is not retried forever', async () => {
+      const userId = user('failed');
+      const address = await enable(userId);
+      const raw = message({});
+      const { deps } = fakeDeps({ email: new Error('groq exploded') });
+      assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), { outcome: 'failed' });
+      assert.equal((await importsOf(userId))[0]!.status, 'failed');
+      assert.equal((await processInboundEmail({ recipient: address, raw }, deps)).outcome, 'duplicate');
+    });
+
+    it('records a message it cannot parse', async () => {
+      const userId = user('unparsable');
+      const address = await enable(userId);
+      // Headers past the parser's limit.
+      const raw = new TextEncoder().encode(`X-Junk: ${'a'.repeat(300 * 1024)}\r\n\r\nbody`);
+      const { deps, calls } = fakeDeps();
+      assert.deepEqual(await processInboundEmail({ recipient: address, raw }, deps), { outcome: 'failed' });
+      assert.equal(calls.email.length, 0);
+      assert.equal((await importsOf(userId))[0]!.status, 'failed');
+    });
+  });
+
+  describe('router', () => {
+    it('reports the feature as unavailable when the server has no inbound domain', async () => {
+      const userId = user('off');
+      await createTestUser(userId);
+      delete process.env.INBOUND_EMAIL_DOMAIN;
+      try {
+        const status = await callerFor(userId).emailForwarding.status();
+        assert.equal(status.configured, false);
+        assert.equal(status.address, null);
+        await assert.rejects(
+          callerFor(userId).emailForwarding.enable(),
+          (err: unknown) => err instanceof TRPCError && err.code === 'PRECONDITION_FAILED',
+        );
+        await assert.rejects(
+          callerFor(userId).emailForwarding.rotate(),
+          (err: unknown) => err instanceof TRPCError && err.code === 'PRECONDITION_FAILED',
+        );
+      } finally {
+        process.env.INBOUND_EMAIL_DOMAIN = DOMAIN;
+      }
+    });
+
+    it('has no address until the user turns forwarding on', async () => {
+      const userId = user('lifecycle');
+      await createTestUser(userId);
+      const caller = callerFor(userId);
+
+      const before = await caller.emailForwarding.status();
+      assert.deepEqual(before, {
+        configured: true,
+        address: null,
+        dailyCap: 25,
+        receivedToday: 0,
+        lastReceivedAt: null,
+        lastStatus: null,
+      });
+      await assert.rejects(
+        caller.emailForwarding.rotate(),
+        (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
+      );
+
+      const { address } = await caller.emailForwarding.enable();
+      assert.match(address, new RegExp(`^tickets\\+[a-z2-7]{24}@${DOMAIN.replaceAll('.', '\\.')}$`));
+      // Pressing it twice does not move the address.
+      assert.equal((await caller.emailForwarding.enable()).address, address);
+
+      const { deps } = fakeDeps();
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, deps)).outcome,
+        'pending',
+      );
+      const status = await caller.emailForwarding.status();
+      assert.equal(status.address, address);
+      assert.equal(status.receivedToday, 1);
+      assert.equal(status.lastStatus, 'pending');
+      assert.ok(status.lastReceivedAt instanceof Date);
+
+      const rotated = await caller.emailForwarding.rotate();
+      assert.notEqual(rotated.address, address);
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, deps)).outcome,
+        'unknown_recipient',
+      );
+      assert.equal(
+        (await processInboundEmail({ recipient: rotated.address, raw: message({}) }, deps)).outcome,
+        'merged',
+      );
+
+      assert.deepEqual(await caller.emailForwarding.disable(), { disabled: true });
+      assert.equal((await caller.emailForwarding.status()).address, null);
+      assert.equal(
+        (await processInboundEmail({ recipient: rotated.address, raw: message({}) }, deps)).outcome,
+        'unknown_recipient',
+      );
+      // What was already waiting is still there to review.
+      assert.equal((await caller.emailForwarding.pending()).tickets.length, 1);
+    });
+
+    it('uses the catch-all address shape when the server is set to it', async () => {
+      const userId = user('catchall');
+      process.env.INBOUND_EMAIL_ADDRESS_MODE = 'catchall';
+      try {
+        const address = await enable(userId);
+        assert.match(address, /^tix-[a-z2-7]{24}@/);
+        const { deps } = fakeDeps();
+        assert.equal(
+          (await processInboundEmail({ recipient: address, raw: message({}) }, deps)).outcome,
+          'pending',
+        );
+      } finally {
+        delete process.env.INBOUND_EMAIL_ADDRESS_MODE;
+      }
+    });
+
+    it('lists pending tickets, flags ones already added, and imports the chosen ones', async () => {
+      const userId = user('review');
+      const address = await enable(userId);
+      const caller = callerFor(userId);
+
+      await caller.shows.create({
+        kind: 'concert',
+        headliner: { name: `${PREFIX} Already Seen` },
+        venue: { name: VENUE_NAME, city: 'NYC', country: 'US' },
+        date: '2021-05-05',
+        ticketCount: 1,
+      });
+      await caller.shows.create({
+        kind: 'theatre',
+        headliner: { name: `${PREFIX} Some Actor` },
+        productionName: `${PREFIX} The Musical`,
+        venue: { name: VENUE_NAME, city: 'NYC', country: 'US' },
+        date: '2021-06-06',
+        ticketCount: 1,
+      });
+
+      const tickets: EmailImportTicket[] = [
+        { ...TICKET, headliner: `${PREFIX} New Band`, date: '2022-07-04', seat: 'GA', price: '40.00', ticket_count: 2 },
+        { ...TICKET, headliner: `${PREFIX} already seen`, date: '2021-05-05' },
+        {
+          ...TICKET,
+          headliner: `${PREFIX} Touring Cast`,
+          production_name: `${PREFIX} The Musical`,
+          kind_hint: 'theatre',
+          date: '2021-06-06',
+        },
+        { ...TICKET, headliner: `${PREFIX} No Date`, date: null },
+        { ...TICKET, headliner: `${PREFIX} Bad Date`, date: 'next friday' },
+      ];
+      for (const ticket of tickets) {
+        const { deps } = fakeDeps({ email: ticket });
+        const result = await processInboundEmail(
+          { recipient: address, raw: message({ date: null }) },
+          deps,
+        );
+        assert.equal(result.outcome, 'pending');
+      }
+
+      // A row `shows.create` will refuse (no headliner) and whose date is
+      // not a day: the list must still load, and importing it fails on its
+      // own without taking the rest down.
+      const [broken] = await db
+        .insert(emailImports)
+        .values({
+          userId,
+          messageKey: 'broken-row',
+          status: 'pending',
+          ticket: { ...TICKET, headliner: '', production_name: `${PREFIX} Broken`, date: '2022-13-45' },
+        })
+        .returning({ id: emailImports.id });
+      // A date the model made up is stored as unknown.
+      const stored = await importsOf(userId);
+      assert.equal(stored.find((r) => r.ticket?.headliner === `${PREFIX} Bad Date`)?.ticket?.date, null);
+
+      const pending = await caller.emailForwarding.pending();
+      assert.equal(pending.confirmation, null);
+      const byName = new Map(
+        pending.tickets.map((t) => [(t.headliner || 'Broken').replace(`${PREFIX} `, ''), t]),
+      );
+      assert.equal(byName.size, 6);
+      assert.equal(byName.get('Broken')!.duplicate, false);
+      assert.equal(byName.get('New Band')!.duplicate, false);
+      assert.equal(byName.get('already seen')!.duplicate, true);
+      assert.equal(byName.get('Touring Cast')!.duplicate, true);
+      assert.equal(byName.get('No Date')!.duplicate, false);
+      assert.equal(byName.get('New Band')!.seat, 'GA');
+      assert.ok(byName.get('New Band')!.receivedAt instanceof Date);
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6 });
+
+      // Another user cannot see, import or dismiss these.
+      const stranger = user('stranger');
+      await createTestUser(stranger);
+      const newBandId = byName.get('New Band')!.id;
+      assert.deepEqual(await callerFor(stranger).emailForwarding.pending(), {
+        tickets: [],
+        confirmation: null,
+      });
+      assert.deepEqual(await callerFor(stranger).emailForwarding.importTickets({ ids: [newBandId] }), {
+        imported: 0,
+        failed: 0,
+        missing: 1,
+      });
+      assert.deepEqual(await callerFor(stranger).emailForwarding.dismiss({ ids: [newBandId] }), {
+        dismissed: 0,
+      });
+
+      const result = await caller.emailForwarding.importTickets({
+        ids: [newBandId, broken!.id, fakeUuid(PREFIX, 'nosuchimport')],
+        clientToday: '2026-12-12',
+      });
+      assert.deepEqual(result, { imported: 1, failed: 1, missing: 1 });
+
+      const [row] = await db.select().from(emailImports).where(eq(emailImports.id, newBandId));
+      assert.equal(row!.status, 'imported');
+      assert.equal(row!.ticket, null);
+      assert.ok(row!.resolvedAt);
+      assert.ok(row!.showId);
+      const [show] = await db.select().from(shows).where(eq(shows.id, row!.showId!));
+      assert.equal(show!.userId, userId);
+      assert.equal(show!.date, '2022-07-04');
+      assert.equal(show!.seat, 'GA');
+      assert.equal(show!.ticketCount, 2);
+      assert.equal((show!.sourceRefs as Record<string, unknown>).emailImportId, newBandId);
+
+      // Importing it again from a second device is a no-op.
+      assert.deepEqual(await caller.emailForwarding.importTickets({ ids: [newBandId] }), {
+        imported: 0,
+        failed: 0,
+        missing: 1,
+      });
+
+      const dismissed = await caller.emailForwarding.dismiss({
+        ids: [byName.get('already seen')!.id, broken!.id, newBandId],
+      });
+      assert.deepEqual(dismissed, { dismissed: 2 });
+      const gone = await db
+        .select()
+        .from(emailImports)
+        .where(and(eq(emailImports.userId, userId), eq(emailImports.status, 'dismissed')));
+      assert.equal(gone.length, 2);
+      assert.ok(gone.every((r) => r.ticket === null && r.resolvedAt));
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 3 });
+
+      // Deleting the show keeps the import row, minus the link.
+      await db.delete(shows).where(eq(shows.id, row!.showId!));
+      const [unlinked] = await db.select().from(emailImports).where(eq(emailImports.id, newBandId));
+      assert.equal(unlinked!.showId, null);
+    });
+
+    it('removes the address and every import when the account is deleted', async () => {
+      const userId = user('deleted');
+      const address = await enable(userId);
+      const { deps } = fakeDeps();
+      await processInboundEmail({ recipient: address, raw: message({}) }, deps);
+      assert.equal((await importsOf(userId)).length, 1);
+
+      await db.delete(users).where(eq(users.id, userId));
+
+      const addresses = await db
+        .select()
+        .from(emailForwardingAddresses)
+        .where(eq(emailForwardingAddresses.userId, userId));
+      assert.equal(addresses.length, 0);
+      assert.equal((await importsOf(userId)).length, 0);
+      assert.equal(
+        (await processInboundEmail({ recipient: address, raw: message({}) }, deps)).outcome,
+        'unknown_recipient',
+      );
+    });
+  });
+
+  describe('ticketToShowInput', () => {
+    it('maps a full ticket', () => {
+      const input = ticketToShowInput(
+        {
+          ...TICKET,
+          production_name: 'Tour',
+          seat: 'GA',
+          price: '40.00',
+          ticket_count: 2,
+          kind_hint: 'comedy',
+        },
+        'import-id',
+        '2026-12-12',
+      );
+      assert.equal(input.kind, 'comedy');
+      assert.deepEqual(input.headliner, { name: TICKET.headliner });
+      assert.deepEqual(input.venue, { name: VENUE_NAME, city: 'NYC', stateRegion: 'NY' });
+      assert.equal(input.date, '2022-07-04');
+      assert.equal(input.seat, 'GA');
+      assert.equal(input.pricePaid, '40.00');
+      assert.equal(input.ticketCount, 2);
+      assert.equal(input.productionName, 'Tour');
+      assert.equal(input.sourceRefs.email, true);
+      assert.equal(input.sourceRefs.emailImportId, 'import-id');
+    });
+
+    it('fills defaults and clamps what the model over-produced', () => {
+      const input = ticketToShowInput(
+        {
+          ...TICKET,
+          headliner: 'h'.repeat(5000),
+          venue_name: null,
+          venue_city: null,
+          venue_state: null,
+          date: null,
+          seat: 's'.repeat(5000),
+          ticket_count: 0,
+          kind_hint: null,
+        },
+        'import-id',
+        '2026-12-12',
+      );
+      assert.equal(input.kind, 'concert');
+      assert.ok(input.headliner.name.length < 5000);
+      assert.deepEqual(input.venue, { name: 'Unknown Venue', city: 'Unknown', stateRegion: undefined });
+      assert.equal(input.date, '2026-12-12');
+      assert.ok(input.seat!.length < 5000);
+      assert.equal(input.pricePaid, undefined);
+      assert.equal(input.ticketCount, 1);
+      assert.equal(input.productionName, undefined);
+    });
+
+    it('keeps only values the show columns can take', () => {
+      const map = (patch: Partial<EmailImportTicket>) =>
+        ticketToShowInput({ ...TICKET, ...patch }, 'import-id', '2026-12-12');
+      assert.equal(map({ price: '$1,095.50' }).pricePaid, '1095.50');
+      assert.equal(map({ price: '95' }).pricePaid, '95');
+      assert.equal(map({ price: 'about forty dollars' }).pricePaid, undefined);
+      assert.equal(map({ ticket_count: 2.5 }).ticketCount, 1);
+      assert.equal(map({ ticket_count: -3 }).ticketCount, 1);
+      assert.equal(map({ date: 'next friday' }).date, '2026-12-12');
+      assert.equal(map({ date: '2025-02-30' }).date, '2026-12-12');
+    });
+  });
+});

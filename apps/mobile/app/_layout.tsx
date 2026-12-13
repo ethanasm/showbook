@@ -61,6 +61,7 @@ import {
 import { ToastHost } from '../components/Toast';
 import { BannerHost } from '../components/Banner';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { ForwardedTicketsBanner } from '../components/ForwardedTicketsBanner';
 import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PendingWritesDrawer } from '../components/PendingWritesDrawer';
@@ -134,6 +135,7 @@ export default function RootLayout(): React.JSX.Element {
                           <SpotifySdkMount />
                           <BannerHost />
                           <OfflineBanner />
+                          <ForwardedTicketsBanner />
                           <WalletShareBridge />
                           {/*
                            * Root <Stack>: see RootStack below.

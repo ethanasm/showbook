@@ -1,0 +1,190 @@
+# Email forwarding (inbound mail)
+
+Operator runbook for ticket import by email forwarding. The app side ships
+dark: until the two env vars below are set, the endpoint answers 404 and the
+settings card is hidden. Everything in this file is a manual step for the
+operator; nothing here is done by a deploy.
+
+## How it fits together
+
+```
+sender's mail server
+  -> Cloudflare Email Routing (MX on the inbound domain)
+  -> Email Worker (infra/email-worker): signs and POSTs the raw message
+  -> POST https://<app host>/api/inbound-email
+  -> packages/api/src/inbound-email/process.ts
+  -> email_imports row (pending) -> the user reviews it in Preferences / the app
+```
+
+Each user who turns the feature on gets a private address. The token in it
+is the only secret, and it is looked up in `email_forwarding_addresses`.
+
+| Mode | Address shape | Cloudflare setup | When |
+|:--|:--|:--|:--|
+| `subaddress` (default) | `tickets+<token>@<inbound domain>` | One custom-address rule for `tickets@<inbound domain>` plus the subaddressing setting | A subdomain, which is the plan |
+| `catchall` | `tix-<token>@<inbound domain>` | The catch-all rule | Only an apex domain |
+
+Cloudflare's catch-all rule is only available on the apex domain, not on a
+subdomain. That is why the default is plus-addressing: one literal rule
+covers every user and works on a subdomain.
+
+## One-time setup
+
+Placeholders: `<zone>` is the Cloudflare zone (the apex domain),
+`<inbound domain>` is the subdomain that will receive mail, `<app host>` is
+the public hostname of the prod web app.
+
+### 1. Pick the inbound subdomain
+
+Use a subdomain that receives no other mail. Email Routing takes over its MX
+records, so do not use a name that already has mail service.
+
+### 2. Turn on Email Routing for the subdomain
+
+Cloudflare dashboard, zone `<zone>`:
+
+1. Compute & AI > Email Service > Email Routing. If Email Routing has never been
+   enabled on the zone, enable it first (Cloudflare adds the MX and SPF
+   records for the apex; if the apex already has another mail provider, stop
+   and read Cloudflare's note about existing MX records before continuing).
+2. Email Routing > Settings > Subdomains: add `<inbound domain>`. Cloudflare
+   adds its MX and TXT records automatically. Wait for the records to show
+   as active.
+3. Email Routing > Settings: turn on subaddressing (plus addressing), so
+   `tickets+<token>@...` is delivered to the `tickets@...` rule with the
+   `+<token>` part kept in the envelope recipient.
+
+### 3. Generate the shared secret
+
+```bash
+openssl rand -hex 32
+```
+
+Keep it for steps 4 and 6. It must be at least 32 characters. It is not
+committed anywhere.
+
+### 4. Deploy the Worker
+
+```bash
+cd infra/email-worker
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put INBOUND_URL      # https://<app host>/api/inbound-email
+npx wrangler secret put INBOUND_SECRET   # the value from step 3
+```
+
+`wrangler.jsonc` holds no domain. `MAX_BYTES` there (5 MiB) must stay at or
+below the app's `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES`.
+
+### 5. Route the mailbox to the Worker
+
+Email Routing > Routing rules > Create address:
+
+- Custom address: `tickets@<inbound domain>` (the local part must match the
+  app's `INBOUND_EMAIL_MAILBOX`, default `tickets`)
+- Action: Send to a Worker > `showbook-inbound-email`
+
+Leave the catch-all rule for the zone as it is.
+
+### 6. Configure the app
+
+In `.env.prod` on the prod box:
+
+```bash
+INBOUND_EMAIL_DOMAIN=<inbound domain>
+INBOUND_EMAIL_SECRET=<the value from step 3>
+# Optional, defaults shown:
+# INBOUND_EMAIL_ADDRESS_MODE=subaddress
+# INBOUND_EMAIL_MAILBOX=tickets
+# SHOWBOOK_INBOUND_EMAILS_PER_DAY=25
+# SHOWBOOK_INBOUND_EMAIL_MAX_BYTES=5242880
+```
+
+Then apply the migration and restart:
+
+```bash
+pnpm prod:db:migrate
+pnpm prod:up
+```
+
+The endpoint must be reachable from Cloudflare at
+`https://<app host>/api/inbound-email`. It goes through the existing tunnel;
+no new ingress is needed. If a Cloudflare Access policy or WAF rule sits in
+front of the app, allow `POST /api/inbound-email` through it (the request is
+authenticated by its signature).
+
+### 7. Verify
+
+1. Sign in, open Preferences > Forward tickets by email, press Turn on, and
+   copy the address.
+2. From a normal mailbox, forward a real ticket confirmation to it.
+3. Within a minute the ticket should be listed on that card. In Axiom:
+   `['showbook-prod'] | where event startswith "inbound_email." | order by _time desc`
+   should show `inbound_email.processed` with `outcome: "pending"`.
+4. Check the Worker's logs (Workers & Pages > showbook-inbound-email > Logs)
+   for `inbound.accepted`.
+
+This test also settles the one thing Cloudflare's docs do not state outright:
+that subaddressing applies to a subdomain's custom address and that the
+`+<token>` survives in the recipient the Worker sees. If the Worker never
+runs, or the app logs nothing for the message, see "If plus-addressing does
+not work on the subdomain" below.
+
+5. Gmail auto-forwarding: in Gmail, add the address under Settings >
+   Forwarding and POP/IMAP. The confirmation code should appear on the card
+   within a minute.
+
+## Limits and what they protect
+
+| Limit | Default | Where |
+|:--|:--|:--|
+| Messages processed per address per day (UTC) | 25 | `SHOWBOOK_INBOUND_EMAILS_PER_DAY` |
+| Message size | 5 MiB | Worker `MAX_BYTES`, app `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` |
+| PDF attachments read | first 1 of at most 3 kept, 2 MiB each | `packages/api/src/inbound-email/mime.ts` |
+| Groq calls per message | at most 2 (body, then one PDF) | `process.ts` |
+| LLM budget | the forwarding user's own daily quota | `inbound-email/charge.ts` |
+| Address rotation | 10 per hour per user | `routers/email-forwarding.ts` |
+
+A message over the daily cap or the user's LLM budget is bounced with a
+reason, so someone forwarding by hand finds out. Mail to an unknown or
+rotated address is accepted and dropped, so addresses cannot be probed.
+Duplicates (same Message-ID) are dropped before any Groq call.
+
+## What is stored
+
+Only the extraction result. `email_imports` holds a hash of the Message-ID,
+a status, the structured ticket while it waits for review, and Gmail's
+confirmation code and link while unanswered. No subject, sender or body is
+stored or logged, and Langfuse receives no email content (see the event
+catalog in the root `CLAUDE.md`).
+
+## Operations
+
+- **Rotate the shared secret.** Generate a new one, `wrangler secret put
+  INBOUND_SECRET`, update `INBOUND_EMAIL_SECRET` in `.env.prod`, restart.
+  Mail that arrives between the two changes gets a 401, which the Worker
+  turns into a temporary failure, so senders retry and nothing is lost.
+- **Turn the feature off.** Unset `INBOUND_EMAIL_DOMAIN` and restart. The
+  endpoint answers 404 and the Worker reports a temporary failure, so
+  senders retry for a while and then bounce. To stop accepting mail at all,
+  disable the routing rule in Cloudflare.
+- **A user's address leaked.** They press New address in Preferences. The
+  old address stops working at once.
+- **Signature failures.** `inbound_email.unauthorized` in Axiom carries
+  `reason`: `mismatch` means the two secrets differ, `stale` means clock
+  skew over five minutes or a replay, `missing` means something other than
+  the Worker is calling the endpoint.
+
+## If plus-addressing does not work on the subdomain
+
+Fallback, in order of preference:
+
+1. Use an apex domain that receives no other mail (a spare domain) with the
+   catch-all rule pointed at the Worker, and set
+   `INBOUND_EMAIL_ADDRESS_MODE=catchall`. Addresses become
+   `tix-<token>@<inbound domain>`. Users who already enabled forwarding keep
+   working after the switch: both shapes are accepted for the configured
+   domain.
+2. Switch provider. The endpoint only needs the raw MIME message, the
+   envelope recipient and the HMAC headers, so any inbound-mail service that
+   can run a small script or webhook adapter can replace the Worker.
