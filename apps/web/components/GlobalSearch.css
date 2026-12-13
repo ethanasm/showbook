@@ -208,6 +208,51 @@
   color: var(--muted);
 }
 
+/* A future show's Ticketmaster link. It appears on hover or on the
+   highlighted row, like a desktop row's hover actions; touch screens
+   can't hover, so there it stays visible. */
+.global-search__tickets {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface3);
+  color: var(--ink);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.global-search__tickets:hover {
+  background: var(--rule-strong);
+}
+
+.global-search__tickets svg:last-child {
+  color: var(--muted);
+}
+
+.global-search__row:hover .global-search__tickets,
+.global-search__row--active .global-search__tickets {
+  display: inline-flex;
+}
+
+/* While it shows, it takes the date's place: the tile carries the date. */
+.global-search__row:hover:has(.global-search__tickets) .global-search__row-meta,
+.global-search__row--active:has(.global-search__tickets) .global-search__row-meta {
+  display: none;
+}
+
+@media (hover: none) {
+  .global-search__tickets {
+    display: inline-flex;
+    background: var(--surface2);
+  }
+}
+
 /* The date tile already carries the date under 600; keep the row to one
    line of meta-free text there. */
 @media (max-width: 599px) {

@@ -7,7 +7,9 @@ import { test, expect } from '@playwright/test';
 //   - `discover.searchArtists` (Ticketmaster) and `venues.search`
 //     (catalog) results render in decorated "to follow" sections,
 //     deduped against the user's own log results;
-//   - following an artist inline flips the row to its "Following" state.
+//   - following an artist inline flips the row to its "Following" state;
+//   - a Future show opens on Ticketmaster from its Tickets pill or a
+//     swipe-left Tickets action, while a tap on the row still adds it.
 //
 // tRPC is mocked statefully so the inline follow mutation resolves like
 // the real backend would.
@@ -44,6 +46,31 @@ const CATALOG_VENUE = {
   futureShowsCount: 0,
 };
 
+const TICKET_URL = 'https://www.ticketmaster.com/phoenix-brooklyn-ny-03-14-2099/event/1C00PHX';
+
+const FUTURE_SHOWS = [
+  {
+    tmEventId: 'tm-evt-linked',
+    title: 'Phoenix',
+    date: '2099-03-14',
+    kind: 'concert',
+    venueName: 'Brooklyn Steel',
+    venueCity: 'Brooklyn',
+    performers: [{ name: 'Phoenix', tmAttractionId: 'tm-phoenix', imageUrl: null }],
+    ticketUrl: TICKET_URL,
+  },
+  {
+    tmEventId: 'tm-evt-unlinked',
+    title: 'Phoenix Rising',
+    date: '2099-04-02',
+    kind: 'concert',
+    venueName: 'Webster Hall',
+    venueCity: 'New York',
+    performers: [],
+    ticketUrl: null,
+  },
+];
+
 async function seedSession(page: import('@playwright/test').Page): Promise<void> {
   await page.addInitScript(
     ({ token, userJson }) => {
@@ -68,7 +95,7 @@ async function installMocks(page: import('@playwright/test').Page): Promise<void
       if (proc === 'search.global') {
         return { shows: [], performers: [OWNED_ARTIST], venues: [] };
       }
-      if (proc === 'search.futureShows') return [];
+      if (proc === 'search.futureShows') return FUTURE_SHOWS;
       if (proc === 'discover.searchArtists') return TM_ARTISTS;
       if (proc === 'venues.search') return [CATALOG_VENUE];
       if (proc === 'performers.followAttraction') {
@@ -140,5 +167,81 @@ test.describe('mobile web — global search surfaces entities to follow', () => 
 
     // Row flips to its followed state (label + pill both read "Following").
     await expect(page.getByLabel('Following Muna')).toBeVisible({ timeout: 5_000 });
+  });
+
+  test.describe('Future shows open on Ticketmaster', () => {
+    test.beforeEach(async ({ page }) => {
+      // RN-web's Linking.openURL is window.open; record instead of opening.
+      await page.addInitScript(() => {
+        const w = window as unknown as { __opened: string[] };
+        w.__opened = [];
+        window.open = ((url?: string | URL) => {
+          w.__opened.push(String(url));
+          return null;
+        }) as typeof window.open;
+      });
+      await page.goto('/(tabs)');
+      await page.waitForLoadState('networkidle');
+      await page.getByTestId('search-button').first().click();
+      const input = page.getByLabel('Search query');
+      await expect(input).toBeVisible({ timeout: 5_000 });
+      await input.fill('Phoenix');
+      await expect(page.getByTestId('search-future-show-tm-evt-linked')).toBeVisible({
+        timeout: 5_000,
+      });
+    });
+
+    const opened = (page: import('@playwright/test').Page) =>
+      page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
+
+    test('the Tickets pill opens the event and does not add the show', async ({ page }) => {
+      await page.getByTestId('search-future-show-tickets-tm-evt-linked').click();
+      await expect.poll(() => opened(page)).toEqual([TICKET_URL]);
+      expect(page.url()).not.toContain('/add/form');
+    });
+
+    test('a show without a primary Ticketmaster link has no pill', async ({ page }) => {
+      await expect(page.getByTestId('search-future-show-tm-evt-unlinked')).toBeVisible();
+      await expect(page.getByTestId('search-future-show-tickets-tm-evt-unlinked')).toHaveCount(0);
+    });
+
+    test('swiping left reveals a Tickets action', async ({ page }) => {
+      const box = await page.getByTestId('search-future-show-tm-evt-linked').boundingBox();
+      if (!box) throw new Error('row has no box');
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width - 140, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 15; i++) await page.mouse.move(box.x + box.width - 140 - i * 10, y);
+      await page.mouse.up();
+
+      // Releasing the drag must not count as a tap on the row.
+      expect(page.url()).not.toContain('/add/form');
+      const action = page.getByTestId('search-future-show-swipe-tickets-tm-evt-linked');
+      await expect(action).toBeInViewport({ timeout: 2_000 });
+      await action.click();
+      await expect.poll(() => opened(page)).toEqual([TICKET_URL]);
+    });
+
+    test('swiping right past half the row opens the prefilled Add form', async ({ page }) => {
+      const box = await page.getByTestId('search-future-show-tm-evt-linked').boundingBox();
+      if (!box) throw new Error('row has no box');
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 40, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 20; i++) await page.mouse.move(box.x + 40 + i * 14, y);
+      await page.mouse.up();
+
+      await expect.poll(() => page.url()).toContain('/add/form');
+      expect(page.url()).toContain('headliner=Phoenix');
+      expect(await opened(page)).toEqual([]);
+    });
+
+    test('tapping the row still opens the prefilled Add form', async ({ page }) => {
+      await page
+        .getByTestId('search-future-show-tm-evt-linked')
+        .click({ position: { x: 80, y: 20 } });
+      await expect.poll(() => page.url()).toContain('/add/form');
+      expect(await opened(page)).toEqual([]);
+    });
   });
 });

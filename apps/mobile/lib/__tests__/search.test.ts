@@ -257,6 +257,7 @@ describe('futureShowToFormParams', () => {
     date: '2099-08-15',
     venueName: 'The Greek',
     venueCity: 'Berkeley',
+    ticketUrl: null,
   };
 
   it('maps a concert: title is the headliner, rest become support', () => {

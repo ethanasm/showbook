@@ -19,6 +19,7 @@ interface FakeTMAttraction {
 interface FakeTMEvent {
   id: string;
   name: string;
+  url?: string;
   classifications?: unknown[];
   dates: { start: { localDate: string } };
   _embedded?: { venues?: unknown[]; attractions?: FakeTMAttraction[] };
@@ -33,6 +34,8 @@ mock.module('../ticketmaster.js', {
   namedExports: {
     TM_INTERACTIVE: FAKE_TM_INTERACTIVE,
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
+    isPrimaryEventUrl: (url: string | null | undefined) =>
+      !!url && /:\/\/[^/]+\/[^/]+\/event\//.test(url),
     searchEvents: async (_params: unknown, opts?: unknown) => {
       lastSearchOpts = opts;
       if (mockShouldThrow) throw new Error('Ticketmaster unavailable');
@@ -157,6 +160,32 @@ describe('searchRouter.futureShows (unit)', () => {
     const result = await caller().futureShows({ query: 'thing' });
     assert.equal(result.length, 1);
     assert.equal(result[0]!.title, 'Real Concert');
+  });
+
+  it('passes through the primary Ticketmaster event URL as ticketUrl', async () => {
+    mockEvents = [
+      ev({
+        name: 'Linked Show',
+        url: 'https://www.ticketmaster.com/empress-of-san-francisco-02-18-2027/event/1C00',
+      }),
+    ];
+    const [show] = await caller().futureShows({ query: 'linked' });
+    assert.equal(
+      show!.ticketUrl,
+      'https://www.ticketmaster.com/empress-of-san-francisco-02-18-2027/event/1C00',
+    );
+  });
+
+  it('nulls ticketUrl for the bare resale URL or a missing one', async () => {
+    mockEvents = [
+      ev({ name: 'Resale Show', url: 'https://www.ticketmaster.com/event/Z7r9' }),
+      ev({ name: 'Unlinked Show' }),
+    ];
+    const result = await caller().futureShows({ query: 'show' });
+    assert.deepEqual(
+      result.map((s) => s.ticketUrl),
+      [null, null],
+    );
   });
 
   it('drops events with no venue', async () => {

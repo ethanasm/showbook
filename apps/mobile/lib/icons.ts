@@ -18,6 +18,7 @@ export type { LucideIcon, LucideProps } from 'lucide-react-native';
 export { default as AlertCircle } from 'lucide-react-native/icons/circle-exclamation-point';
 export { default as AlertTriangle } from 'lucide-react-native/icons/triangle-exclamation-point';
 export { default as ArrowRight } from 'lucide-react-native/icons/arrow-right';
+export { default as ArrowUpRight } from 'lucide-react-native/icons/arrow-up-right';
 export { default as Ban } from 'lucide-react-native/icons/ban';
 export { default as Bell } from 'lucide-react-native/icons/bell';
 export { default as Bookmark } from 'lucide-react-native/icons/bookmark';
