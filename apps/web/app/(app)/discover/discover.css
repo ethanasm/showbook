@@ -372,6 +372,53 @@ button.discover-day:hover {
   gap: 8px;
 }
 
+/* Near you, by region: a smaller row of chips on its own line right under
+   the filters, so it reads as a refinement of Near you. */
+.discover-regions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.discover-regions__icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  color: var(--muted);
+  flex: none;
+}
+
+.discover-region {
+  min-height: 36px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: var(--fs-body);
+}
+
+/* Smaller to the eye, not to the finger. */
+@media (pointer: coarse) {
+  .discover-region {
+    min-height: 44px;
+  }
+}
+
+.discover-region--add {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--surface3);
+  color: var(--muted);
+}
+.discover-region--add:hover {
+  background: var(--surface2);
+  color: var(--ink);
+}
+
+.discover-region__plus {
+  width: 14px;
+  height: 14px;
+}
+
 .discover-controls__row {
   display: flex;
   flex: 1 1 360px;
@@ -1176,6 +1223,21 @@ button.discover-day:hover {
     display: none;
   }
   .discover-filter {
+    flex: none;
+  }
+  /* Region chips scroll sideways too. */
+  .discover-regions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px;
+    scrollbar-width: none;
+    width: calc(100% + 32px);
+  }
+  .discover-regions::-webkit-scrollbar {
+    display: none;
+  }
+  .discover-region {
     flex: none;
   }
   /* Search gets its own line so the placeholder isn't cut short; the

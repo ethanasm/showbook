@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
 // Datebook Discover (Task 2.2): the row layout at each width, and every
@@ -308,5 +308,109 @@ test.describe('Discover on touch', () => {
     const sheet = page.getByRole('dialog', { name: 'Bon Iver' });
     await expect(sheet.getByRole('menuitem', { name: /Add to calendar/ })).toBeVisible();
     await expect(sheet.getByRole('menuitem', { name: /Go to venue/ })).toBeVisible();
+  });
+});
+
+// Near you, by region. The seed follows New York (30 mi) and Brooklyn
+// (10 mi), which sits inside it, so New York holds every nearby row and
+// Brooklyn a subset: a region chip means "shows in this region", overlaps
+// included.
+async function chipCount(chip: Locator): Promise<number> {
+  return Number(await chip.locator('.dbk-chip__count').innerText());
+}
+
+test.describe('Discover region picker', () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAndSeedAsWorker(page);
+  });
+
+  for (const width of WIDTHS) {
+    test(`narrows Near you to one region at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openDiscover(page);
+      const picker = page.getByTestId('discover-regions');
+
+      // Only under Near you.
+      await expect(picker).toHaveCount(0);
+      await page.getByTestId('discover-filter-near-you').click();
+      await expect(picker).toBeVisible();
+      await expect(picker.getByTestId('discover-region-add')).toBeVisible();
+
+      const all = picker.getByTestId('discover-region-all');
+      const brooklyn = picker.getByRole('button', { name: /^Brooklyn/ });
+      const newYork = picker.getByRole('button', { name: /^New York/ });
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+      await expect(all.locator('.dbk-chip__count')).toBeVisible();
+      const total = await chipCount(all);
+      const inBrooklyn = await chipCount(brooklyn);
+      const inNewYork = await chipCount(newYork);
+      expect(total).toBeGreaterThan(0);
+      expect(inNewYork).toBe(total);
+      expect(inBrooklyn).toBeLessThanOrEqual(total);
+      await page.screenshot({ path: `test-results/discover-regions-${width}.png` });
+
+      // One region: the list and the header count follow it.
+      const [busy, busyCount] = inBrooklyn > 0 ? [brooklyn, inBrooklyn] : [newYork, inNewYork];
+      const busyName = inBrooklyn > 0 ? 'Brooklyn' : 'New York';
+      expect(busyCount).toBeGreaterThan(0);
+      await busy.click();
+      await expect(busy).toHaveAttribute('aria-pressed', 'true');
+      await expect(all).toHaveAttribute('aria-pressed', 'false');
+      await expect(page).toHaveURL(/[?&]region=/);
+      await expect(page.locator('.discover-row')).toHaveCount(busyCount);
+      await expect(page.locator('.discover-header__subtitle')).toContainText(`${busyCount} upcoming`);
+      await page.screenshot({ path: `test-results/discover-regions-picked-${width}.png` });
+
+      // A search with no hits in this region offers to widen it.
+      await page.getByTestId('discover-search-input').fill('zzz-no-such-show');
+      await expect(page.getByText(`Nothing near ${busyName} matches`)).toBeVisible();
+      await page.screenshot({ path: `test-results/discover-regions-empty-${width}.png` });
+      await page.getByRole('button', { name: 'Search all regions' }).click();
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).not.toHaveURL(/[?&]region=/);
+      await page.getByTestId('discover-search-input-clear').click();
+      await expect(page.locator('.discover-row')).toHaveCount(total);
+
+      // Pressing the chosen region again goes back to all of them.
+      await busy.click();
+      await busy.click();
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+
+      // Another filter drops the region.
+      await busy.click();
+      await page.getByTestId('discover-filter-all').click();
+      await expect(picker).toHaveCount(0);
+      await expect(page).not.toHaveURL(/[?&]region=/);
+      await page.getByTestId('discover-filter-near-you').click();
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+    });
+  }
+
+  test('a ?region= link opens on that region', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openDiscover(page);
+    await page.getByTestId('discover-filter-near-you').click();
+    const chip = page.getByTestId('discover-regions').getByRole('button', { name: /^Brooklyn/ });
+    await expect(chip.locator('.dbk-chip__count')).toBeVisible();
+    const count = await chipCount(chip);
+    const regionId = (await chip.getAttribute('data-testid'))!.replace('discover-region-', '');
+
+    await page.goto(`/discover?tab=near-you&region=${regionId}`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId(`discover-region-${regionId}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.discover-header__subtitle')).toContainText(`${count} upcoming`);
+
+    // A region the user no longer follows falls back to all of them.
+    await page.goto('/discover?tab=near-you&region=not-a-region');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByTestId('discover-region-all')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Add region opens Following on Regions', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await openDiscover(page);
+    await page.getByTestId('discover-filter-near-you').click();
+    await page.getByTestId('discover-region-add').click();
+    await expect(page.getByTestId('following-regions')).toBeVisible();
   });
 });

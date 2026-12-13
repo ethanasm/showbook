@@ -8,6 +8,8 @@
  * free of React so it can be unit-tested under node:test.
  */
 
+import { isPointInRegion } from "@showbook/shared";
+
 export type FeedReason = "venue" | "artist" | "region";
 
 /** Display order, and the order a multi-reason row picks its label from. */
@@ -242,4 +244,95 @@ export function countByFilter(
     }
   }
   return counts;
+}
+
+// ── Near you, one region at a time ──
+
+type RegionTagged = { id: string; regionId?: string | null };
+type NearbyRow = RegionTagged & {
+  venue?: { latitude?: number | null; longitude?: number | null } | null;
+};
+type FollowedRegion = { id: string; latitude: number; longitude: number; radiusMiles: number };
+
+/**
+ * Announcement id → every followed region its venue falls in, with the same
+ * box the server uses to build Near you. Regions overlap (Brooklyn sits
+ * inside New York), and a region chip means "shows in this region", so a
+ * row belongs to each region that holds it. The server's own `regionId`
+ * picks just one (the smallest, for paging), and is the fallback for a row
+ * whose venue has no coordinates.
+ *
+ * Keyed by id because a deduped feed entry keeps the fields of whichever
+ * source added it first: a row also from a followed artist has the artist
+ * feed's venue, without coordinates.
+ */
+export function regionsByAnnouncement(
+  items: readonly NearbyRow[] | undefined,
+  regions: readonly FollowedRegion[],
+): Map<string, string[]> {
+  const byId = new Map<string, string[]>();
+  for (const item of items ?? []) {
+    const lat = item.venue?.latitude;
+    const lng = item.venue?.longitude;
+    const ids =
+      lat != null && lng != null
+        ? regions.filter((r) => isPointInRegion(lat, lng, r)).map((r) => r.id)
+        : [];
+    if (ids.length === 0 && item.regionId) ids.push(item.regionId);
+    if (ids.length > 0) byId.set(item.id, ids);
+  }
+  return byId;
+}
+
+/** The regions a Near you row is in; a digest-only row falls back to its own field. */
+export function regionsOf(
+  entry: RegionTagged,
+  memberships: ReadonlyMap<string, readonly string[]>,
+): readonly string[] {
+  return memberships.get(entry.id) ?? (entry.regionId ? [entry.regionId] : []);
+}
+
+/** Near you rows per region id. Overlapping regions both count a shared row. */
+export function countByRegion(
+  entries: readonly (RegionTagged & { reasons: FeedReason[] })[],
+  memberships: ReadonlyMap<string, readonly string[]>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    if (!entry.reasons.includes("region")) continue;
+    for (const regionId of regionsOf(entry, memberships)) {
+      counts.set(regionId, (counts.get(regionId) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
+ * Chip labels: the city name, plus the radius when two followed regions
+ * share a city (a 10 mi and a 50 mi circle round the same place).
+ */
+export function regionLabels(
+  regions: readonly { id: string; cityName: string; radiusMiles: number }[],
+): Map<string, string> {
+  const perCity = new Map<string, number>();
+  for (const r of regions) {
+    const key = r.cityName.trim().toLowerCase();
+    perCity.set(key, (perCity.get(key) ?? 0) + 1);
+  }
+  return new Map(
+    regions.map((r) => [
+      r.id,
+      (perCity.get(r.cityName.trim().toLowerCase()) ?? 0) > 1
+        ? `${r.cityName.trim()} · ${r.radiusMiles} mi`
+        : r.cityName.trim(),
+    ]),
+  );
+}
+
+/** A `?region=` value, kept only when it names a followed region. */
+export function regionFromParam(
+  param: string | null,
+  regionIds: readonly string[],
+): string | null {
+  return param && regionIds.includes(param) ? param : null;
 }
