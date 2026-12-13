@@ -193,13 +193,16 @@ before + after) in one `--dir`, or previously-embedded images 404.
 
 Read the current body via `mcp__github__pull_request_read`. The PR
 template already has a `## Before and after` section: replace that
-section's contents (everything from the heading up to the next `##`),
+section's contents (everything from the heading up to the next `## `
+heading, so its `### Web` and `### Mobile` subsections are replaced too),
 never add a second one. Do the same on re-runs. Label every image:
 
 ```
 ## Before and after
 
-Web, home (seed data):
+### Web
+
+Home (seed data):
 
 **Before**
 ![home before](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/home-before.png)
