@@ -241,8 +241,8 @@
 }
 
 /* While it shows, it takes the date's place: the tile carries the date. */
-.global-search__row:hover:has(.global-search__tickets) .global-search__row-meta,
-.global-search__row--active:has(.global-search__tickets) .global-search__row-meta {
+.global-search__row--has-action:hover .global-search__row-meta,
+.global-search__row--active.global-search__row--has-action .global-search__row-meta {
   display: none;
 }
 
@@ -250,6 +250,9 @@
   .global-search__tickets {
     display: inline-flex;
     background: var(--surface2);
+  }
+  .global-search__row--has-action .global-search__row-meta {
+    display: none;
   }
 }
 

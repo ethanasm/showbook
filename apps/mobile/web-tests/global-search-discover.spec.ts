@@ -194,46 +194,102 @@ test.describe('mobile web — global search surfaces entities to follow', () => 
     const opened = (page: import('@playwright/test').Page) =>
       page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
 
-    test('the Tickets pill opens the event and does not add the show', async ({ page }) => {
+    // Give a stray router.push time to land before asserting it didn't.
+    const settle = (page: import('@playwright/test').Page) => page.waitForTimeout(600);
+
+    const swipe = async (
+      page: import('@playwright/test').Page,
+      fromRight: boolean,
+      distance: number,
+    ) => {
+      const box = await page.getByTestId('search-future-show-tm-evt-linked').boundingBox();
+      if (!box) throw new Error('row has no box');
+      const y = box.y + box.height / 2;
+      const startX = fromRight ? box.x + box.width / 2 + 40 : box.x + 40;
+      const dir = fromRight ? -1 : 1;
+      await page.mouse.move(startX, y);
+      await page.mouse.down();
+      const steps = 20;
+      for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(startX + dir * (distance * i) / steps, y);
+      }
+      await page.mouse.up();
+    };
+
+    test('the Ticketmaster button opens the event and does not add the show', async ({
+      page,
+    }) => {
       await page.getByTestId('search-future-show-tickets-tm-evt-linked').click();
       await expect.poll(() => opened(page)).toEqual([TICKET_URL]);
+      await settle(page);
       expect(page.url()).not.toContain('/add/form');
     });
 
-    test('a show without a primary Ticketmaster link has no pill', async ({ page }) => {
+    test('a show without a primary Ticketmaster link has no Ticketmaster button', async ({
+      page,
+    }) => {
       await expect(page.getByTestId('search-future-show-tm-evt-unlinked')).toBeVisible();
       await expect(page.getByTestId('search-future-show-tickets-tm-evt-unlinked')).toHaveCount(0);
     });
 
+    // The Tickets action is always drawn under the row, so "revealed" is
+    // the row sliding left by the action's width, not the action's box.
+    const rowX = async (page: import('@playwright/test').Page) =>
+      (await page.getByTestId('search-future-show-tm-evt-linked').boundingBox())?.x ?? NaN;
+
     test('swiping left reveals a Tickets action', async ({ page }) => {
-      const box = await page.getByTestId('search-future-show-tm-evt-linked').boundingBox();
-      if (!box) throw new Error('row has no box');
-      const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + box.width - 140, y);
-      await page.mouse.down();
-      for (let i = 1; i <= 15; i++) await page.mouse.move(box.x + box.width - 140 - i * 10, y);
-      await page.mouse.up();
+      const restX = await rowX(page);
+      await swipe(page, true, 150);
+      await expect.poll(() => rowX(page)).toBeLessThan(restX - 80);
 
       // Releasing the drag must not count as a tap on the row.
+      await settle(page);
       expect(page.url()).not.toContain('/add/form');
-      const action = page.getByTestId('search-future-show-swipe-tickets-tm-evt-linked');
-      await expect(action).toBeInViewport({ timeout: 2_000 });
-      await action.click();
+      await page.getByTestId('search-future-show-swipe-tickets-tm-evt-linked').click();
       await expect.poll(() => opened(page)).toEqual([TICKET_URL]);
     });
 
+    test('tapping the row while Tickets is revealed closes it instead of adding', async ({
+      page,
+    }) => {
+      const restX = await rowX(page);
+      await swipe(page, true, 150);
+      await expect.poll(() => rowX(page)).toBeLessThan(restX - 80);
+      await page.waitForTimeout(600);
+
+      // The row has slid left by the action's width; tap its visible middle.
+      await page
+        .getByTestId('search-future-show-tm-evt-linked')
+        .click({ position: { x: 160, y: 20 } });
+      await expect.poll(() => rowX(page)).toBe(restX);
+      await settle(page);
+      expect(page.url()).not.toContain('/add/form');
+      expect(await opened(page)).toEqual([]);
+    });
+
+    test('the hidden Tickets action is not a keyboard stop', async ({ page }) => {
+      await expect(
+        page.getByTestId('search-future-show-swipe-tickets-tm-evt-linked'),
+      ).toHaveAttribute('tabindex', '-1');
+    });
+
     test('swiping right past half the row opens the prefilled Add form', async ({ page }) => {
-      const box = await page.getByTestId('search-future-show-tm-evt-linked').boundingBox();
-      if (!box) throw new Error('row has no box');
-      const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + 40, y);
-      await page.mouse.down();
-      for (let i = 1; i <= 20; i++) await page.mouse.move(box.x + 40 + i * 14, y);
-      await page.mouse.up();
+      await swipe(page, false, 320);
 
       await expect.poll(() => page.url()).toContain('/add/form');
       expect(page.url()).toContain('headliner=Phoenix');
       expect(await opened(page)).toEqual([]);
+    });
+
+    test('a short swipe right snaps back, and the next tap still adds', async ({ page }) => {
+      await swipe(page, false, 80);
+      await settle(page);
+      expect(page.url()).not.toContain('/add/form');
+
+      await page
+        .getByTestId('search-future-show-tm-evt-linked')
+        .click({ position: { x: 80, y: 20 } });
+      await expect.poll(() => page.url()).toContain('/add/form');
     });
 
     test('tapping the row still opens the prefilled Add form', async ({ page }) => {

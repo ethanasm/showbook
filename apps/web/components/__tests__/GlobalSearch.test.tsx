@@ -96,7 +96,28 @@ describe('GlobalSearch future shows on Ticketmaster', () => {
     assert.equal(links[0]!.href, TICKET_URL);
     assert.equal(links[0]!.target, '_blank');
     assert.equal(links[0]!.rel, 'noopener noreferrer');
-    assert.equal(links[0]!.getAttribute('aria-label'), 'Buy tickets for Phoenix on Ticketmaster');
+    // Mouse-only: screen readers get the row's shortcut instead.
+    assert.equal(links[0]!.getAttribute('aria-hidden'), 'true');
+    assert.equal(links[0]!.tabIndex, -1);
+  });
+
+  it('announces ⌘↵ only on rows that have tickets', () => {
+    const { getAllByTestId } = openAndSearch();
+    const rows = getAllByTestId('global-search-result-future-show');
+    assert.equal(rows[0]!.getAttribute('aria-keyshortcuts'), 'Meta+Enter Control+Enter');
+    assert.equal(rows[1]!.getAttribute('aria-keyshortcuts'), null);
+  });
+
+  it('keeps Tab inside the dialog when Tickets links are rendered', () => {
+    const { input, getByRole } = openAndSearch();
+    const close = getByRole('button', { name: 'Close' });
+    close.focus();
+    fireEvent.keyDown(close, { key: 'Tab' });
+    assert.equal(document.activeElement, input);
+
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Tab', shiftKey: true });
+    assert.equal(document.activeElement, close);
   });
 
   it('clicking Tickets does not also open the Add form', () => {
@@ -119,14 +140,13 @@ describe('GlobalSearch future shows on Ticketmaster', () => {
     assert.deepEqual(pushed, ['/add?tmEventId=tm-linked']);
   });
 
-  it('Ctrl+↵ does nothing on a show without a link, and hides the hint', () => {
+  it('on a row without tickets, Ctrl+↵ opens the row like Enter and the hint hides', () => {
     const { input, queryByTestId } = openAndSearch();
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     assert.equal(queryByTestId('global-search-tickets-hint'), null);
 
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
     assert.deepEqual(opened, []);
-    assert.deepEqual(pushed, []);
-    assert.ok(queryByTestId('global-search-panel'));
+    assert.deepEqual(pushed, ['/add?tmEventId=tm-unlinked']);
   });
 });
