@@ -15,6 +15,13 @@
 .env.production.*
 .env.development
 .env.development.*
+.env.e2e
+**/.env*
+!**/.env.example
+
+# Pre-migration pg_dumps written by `pnpm prod:db:backup` into the prod
+# tree. `pnpm prod:tools` builds from that tree, so keep them out.
+backups/
 
 # Local TLS dev certs. Never bake into prod images:
 #   - infra/certs (mkcert root for the loopback hostname; bind-mounted

@@ -91,6 +91,10 @@ export async function register() {
         logger.error({ event: 'pgboss.shutdown.failed', err }, 'pg-boss shutdown failed');
       }
       await flushObservability();
+      // The prod image sets NEXT_MANUAL_SIG_HANDLE, so Next's server.js
+      // leaves signals to us and its listening socket would otherwise keep
+      // the process alive until docker's SIGKILL at stop_grace_period.
+      process.exit(0);
     };
 
     process.once('SIGTERM', () => void shutdown('SIGTERM'));

@@ -10,11 +10,12 @@
  *
  * Usage (prod, from the repo root on the host):
  *
- *   docker compose --env-file .env.prod -f infra/docker-compose.prod.yml \
- *     exec web pnpm --filter @showbook/jobs reconcile-orphan-media
+ *   pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media
  *   # check the counts and sample keys, then:
- *   docker compose --env-file .env.prod -f infra/docker-compose.prod.yml \
- *     exec web pnpm --filter @showbook/jobs reconcile-orphan-media --apply
+ *   pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media --apply
+ *
+ * (The prod web image is Next's standalone output with no pnpm; prod:tools
+ * runs this in a full-workspace container against the prod DB.)
  *
  * Objects modified in the last 24 hours are never touched (could be an
  * upload in flight). Only keys shaped like

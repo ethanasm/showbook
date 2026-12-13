@@ -218,7 +218,7 @@ pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media
 
 The prod web image is Next's standalone output (no pnpm or package scripts),
 so `prod:tools` runs one-off scripts like this in a full-workspace container
-built locally from the Dockerfile's `build` stage, against the prod DB.
+built locally from the Dockerfile's `dev` stage, against the prod DB.
 
 It skips objects modified in the last 24 hours and anything not shaped like a
 media key, and is safe to re-run.

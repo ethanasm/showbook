@@ -120,7 +120,8 @@ services:
   # One-off operator scripts (e.g. `pnpm --filter @showbook/jobs
   # reconcile-orphan-media`). The web image is Next's standalone output with
   # no pnpm, tsx or package scripts, so these run in a full-workspace image
-  # built locally from the Dockerfile's `build` stage instead. Behind the
+  # built locally from the Dockerfile's `dev` stage (source + deps, no
+  # `next build`) instead. Behind the
   # `tools` profile so `pnpm prod:up` never starts it. Usage:
   #   pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media
   # The first build runs a full pnpm install on this host, so expect a few
@@ -130,7 +131,7 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
-      target: build
+      target: dev
     env_file:
       - path: ../.env.prod
         required: true

@@ -9,7 +9,7 @@ ENV PNPM_HOME="/pnpm"
 ENV PNPM_CONFIG_STORE_DIR="/pnpm/store"
 WORKDIR /app
 
-# ---------- deps: install pnpm workspace deps once, reused by dev + prod ----------
+# ---------- deps: install pnpm workspace deps once, reused by dev + build ----------
 FROM base AS deps
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY apps/web/package.json apps/web/
@@ -30,15 +30,15 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --filter web...
 
 # ---------- dev: source bind-mounted at runtime; server.mjs runs `next dev` ----------
+# Also the `tools` service in infra/docker-compose.prod.yml: a full workspace
+# (pnpm, tsx, every package's scripts) for one-off operator scripts that the
+# slim prod image can't run.
 FROM deps AS dev
 COPY . .
 EXPOSE 3001
 CMD ["node", "apps/web/server.mjs"]
 
 # ---------- build: full source + `next build` ----------
-# Also the `tools` target in infra/docker-compose.prod.yml: a full workspace
-# (pnpm, tsx, every package's scripts) for one-off operator scripts that the
-# slim prod image can't run.
 FROM deps AS build
 COPY . .
 # The turbopack cache under .next/cache is ~170 MB and never reused (this
@@ -61,6 +61,10 @@ ENV NODE_ENV=production
 # it to all interfaces for the published port and the healthcheck.
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3001
+# Without this, standalone server.js installs its own SIGTERM handler that
+# calls process.exit(143) right away, cutting off instrumentation.ts's
+# graceful pg-boss stop + log flush. server.mjs never installed one.
+ENV NEXT_MANUAL_SIG_HANDLE=true
 COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build /app/apps/web/public ./apps/web/public

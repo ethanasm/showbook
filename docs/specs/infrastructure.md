@@ -174,17 +174,22 @@ Stages, all on `node:22-alpine`:
 - `deps` — `pnpm install --frozen-lockfile --filter web...` with the pnpm
   store on a BuildKit cache mount.
 - `dev` — `deps` + source; `server.mjs` runs `next dev` (HTTPS when
-  `/app/certs` is mounted). Used by `infra/docker-compose.yml`.
+  `/app/certs` is mounted). Used by `infra/docker-compose.yml`, and by the
+  `tools` service in `infra/docker-compose.prod.yml` for one-off workspace
+  scripts against prod (`pnpm prod:tools …`).
 - `build` — `deps` + source, `next build` (with `.next/cache` deleted) and
   the bundled migrator (`packages/db/src/migrate.ts` → `dist/migrate.mjs`).
-  Also the `tools` service in `infra/docker-compose.prod.yml`, for one-off
-  workspace scripts against prod (`pnpm prod:tools …`).
 - `prod` — a fresh base with only `.next/standalone` (Next's traced server
   plus the node_modules files it imports), `.next/static`, `public`, and
   `migrate/` (bundled migrator + `packages/db/drizzle`). Runs the stock
   standalone `apps/web/server.js` on port 3001. ~85 MB on top of the base
   image, versus ~1.5 GB when the prod image was the full workspace install.
   `pnpm prod:db:migrate` runs `node migrate/migrate.mjs` inside it.
+  `NEXT_MANUAL_SIG_HANDLE=true` keeps server.js from exiting on SIGTERM
+  before instrumentation's graceful pg-boss stop finishes. server.js
+  chdirs to `apps/web`, so the process cwd is `/app/apps/web` (it was
+  `/app` under `server.mjs`); that only moves the default local media root,
+  and prod uses R2.
 
 Tracing gotcha: a `fs` call on a runtime-computed path makes Turbopack
 trace the whole repo into the standalone output. Scope the path or mark it

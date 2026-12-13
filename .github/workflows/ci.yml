@@ -59,7 +59,11 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: web-next-build
-          path: apps/web/.next
+          # E2E runs `next start` against .next; the standalone copy (used
+          # only by the prod image) would add ~70 MB to every shard's download.
+          path: |
+            apps/web/.next
+            !apps/web/.next/standalone
           if-no-files-found: error
           retention-days: 1
           include-hidden-files: true
@@ -81,8 +85,6 @@ jobs:
       SKIP_UNIT: "1"
       SKIP_INTEGRATION: "1"
       SKIP_COVERAGE: "1"
-      # Keep in step with the verify-integration matrix below.
-      INTEGRATION_MATRIX: "@showbook/api @showbook/jobs @showbook/mcp web"
     steps:
       - uses: actions/checkout@v7
 
@@ -109,13 +111,15 @@ jobs:
 
       # The integration matrix is a hand-written list; fail loudly if a
       # project gains (or loses) an integration suite so it can't silently
-      # drop out of CI and the coverage gate.
+      # drop out of CI and the coverage gate. The matrix is read from this
+      # file, so the check can't drift from it.
       - name: Check integration matrix covers every project
         run: |
+          set -euo pipefail
           actual=$(pnpm exec nx show projects --with-target test:integration:coverage | sort | xargs)
-          expected=$(echo "$INTEGRATION_MATRIX" | tr ' ' '\n' | sort | xargs)
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::verify-integration matrix ($expected) does not match projects with test:integration:coverage ($actual). Update ci.yml."
+          matrix=$(node scripts/ci-integration-matrix.mjs projects | sort | xargs)
+          if [ "$actual" != "$matrix" ]; then
+            echo "::error::verify-integration matrix ($matrix) does not match projects with test:integration:coverage ($actual). Update ci.yml."
             exit 1
           fi
 
@@ -184,7 +188,7 @@ jobs:
           name: coverage-unit
           path: coverage-unit.tar
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7
 
       - name: Upload verify logs
         if: always()
@@ -271,7 +275,7 @@ jobs:
           name: coverage-integration-${{ matrix.name }}
           path: coverage-integration.tar
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 7
 
       - name: Upload verify logs
         if: always()
@@ -345,9 +349,24 @@ jobs:
         if: needs.verify-unit.result == 'success' && needs.verify-integration.result == 'success'
         run: |
           set -uo pipefail
-          for tarball in "$RUNNER_TEMP"/coverage/*/*.tar; do
+          # Require every slice's coverage: one unit tarball plus one per
+          # integration matrix entry. A missing one (expired artifact on a
+          # late re-run, failed upload) would otherwise just drop that
+          # project's lines out of the totals instead of failing the gate.
+          missing=""
+          for artifact in coverage-unit $(node scripts/ci-integration-matrix.mjs names | sed 's/^/coverage-integration-/'); do
+            tarball="$RUNNER_TEMP/coverage/$artifact/$( [ "$artifact" = coverage-unit ] && echo coverage-unit.tar || echo coverage-integration.tar )"
+            if [ ! -f "$tarball" ] || [ "$(tar -tf "$tarball" | wc -l)" -eq 0 ]; then
+              missing="$missing $artifact"
+              continue
+            fi
             tar -xf "$tarball"
           done
+          if [ -n "$missing" ]; then
+            echo "Missing or empty coverage artifacts:$missing" | tee .verify-logs/coverage-threshold.log
+            echo fail > .verify-logs/coverage-threshold.status
+            exit 1
+          fi
           node scripts/coverage-report.mjs \
             --threshold=80 \
             --write=coverage/lcov.info \
@@ -358,14 +377,27 @@ jobs:
 
       - name: Fail if any verify slice failed
         env:
-          RESULTS: ${{ needs.verify-static.result }} ${{ needs.verify-unit.result }} ${{ needs.verify-integration.result }}
+          STATIC: ${{ needs.verify-static.result }}
+          UNIT: ${{ needs.verify-unit.result }}
+          INTEGRATION: ${{ needs.verify-integration.result }}
         run: |
-          for r in $RESULTS; do
-            if [ "$r" != "success" ]; then
-              echo "::error::A verify job finished with '$r' (static / unit / integration: $RESULTS)"
-              exit 1
-            fi
-          done
+          failed=""
+          [ "$STATIC" = "success" ] || failed="$failed lint-typecheck-job:$STATIC"
+          [ "$UNIT" = "success" ] || failed="$failed unit-job:$UNIT"
+          [ "$INTEGRATION" = "success" ] || failed="$failed integration-job:$INTEGRATION"
+          [ -z "$failed" ] && exit 0
+          # A slice that died outside verify-coverage.sh (install, Postgres
+          # pull, matrix check, timeout) leaves no failed step status, which
+          # would leave the sticky comment empty. Record the job instead.
+          if ! grep -qx fail .verify-logs/*.status 2>/dev/null; then
+            for entry in $failed; do
+              slug="${entry%%:*}"
+              echo "The ${slug%-job} job finished with '${entry#*:}' before any verify step recorded a failure (setup, Postgres, the matrix check or a timeout). See the job logs." > ".verify-logs/$slug.log"
+              echo fail > ".verify-logs/$slug.status"
+            done
+          fi
+          echo "::error::Verify jobs did not all succeed:$failed"
+          exit 1
 
       - name: Post verify failure summary as sticky PR comment
         if: failure() && github.event_name == 'pull_request'
