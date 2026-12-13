@@ -382,7 +382,7 @@ describe('image-proxy: upstream user agent', () => {
     const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString();
       agents.push((init?.headers as Record<string, string> | undefined)?.['User-Agent']);
-      return url.includes('commons.wikimedia.org')
+      return new URL(url).hostname === 'commons.wikimedia.org'
         ? redirectResponse('https://upload.wikimedia.org/wikipedia/commons/a/ab/X.jpg', 301)
         : imageResponse();
     }) as unknown as typeof fetch;

@@ -9,10 +9,7 @@ interface MediaTabProps {
   isPast: boolean;
   /** Mounted children: the upload-aware `<MediaSection>`. */
   mediaSection: ReactNode;
-  /**
-   * Kept for the caller's contract. The count shows in the media
-   * section's own heading, which owns the photos query.
-   */
+  /** Unused here: the tab strip badge reads the same count from the parent. */
   mediaCount?: number;
 }
 

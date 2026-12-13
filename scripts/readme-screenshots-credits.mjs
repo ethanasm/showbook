@@ -27,7 +27,15 @@ for (const [name, files] of Object.entries(manifest.media)) {
   for (const file of files) use(file, `${name} (show photo)`);
 }
 
-const strip = (v) => (v?.value ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const strip = (v) => {
+  let s = v?.value ?? '';
+  // Repeat until stable so nested or broken markup can't leave a tag behind.
+  for (let prev = null; prev !== s; ) {
+    prev = s;
+    s = s.replace(/<[^>]*>/g, '');
+  }
+  return s.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+};
 const files = [...uses.keys()];
 const meta = new Map();
 for (let i = 0; i < files.length; i += 40) {
@@ -55,7 +63,7 @@ const rows = files
     if (!m) throw new Error(`Missing metadata for ${file}`);
     const page = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}`;
     const license = m.licenseUrl ? `[${m.license}](${m.licenseUrl})` : m.license;
-    const cell = (s) => s.replace(/\|/g, '\\|');
+    const cell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
     return `| ${cell(uses.get(file).join(', '))} | [${cell(file)}](${page}) | ${cell(m.author)} | ${license} |`;
   })
   .sort();

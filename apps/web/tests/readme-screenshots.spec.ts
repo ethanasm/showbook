@@ -22,7 +22,7 @@ import {
 // README gallery capture (web half). Opt-in: skipped unless
 // README_SCREENSHOTS=1, so CI and normal e2e runs never execute it. Run it
 // through `pnpm screenshots:readme`, which resets showbook_e2e, starts one
-// production server for both halves, runs this spec and the mobile spec,
+// `next dev` server for both halves, runs this spec and the mobile spec,
 // and converts the PNGs to WebP in docs/screenshots/.
 //
 // The account is built the way a user would build it: shows go in through
@@ -169,17 +169,30 @@ async function uploadPhoto(request: APIRequestContext, showId: string, performer
 async function seed(page: Page) {
   const sql = postgres(DATABASE_URL, { max: 2 });
   try {
-    // Re-runnable: the user cascade drops shows, follows, regions and media.
+    // The deletes below are global, so refuse anything but the e2e database
+    // (a stale E2E_DATABASE_URL export could point at dev).
+    const [{ db }] = await sql<{ db: string }[]>`SELECT current_database() AS db`;
+    const expected = process.env.TEST_DATABASE_NAME ?? 'showbook_e2e';
+    if (db !== expected) throw new Error(`Refusing to seed ${db}; expected ${expected}`);
+
+    // Re-runnable: the user cascade drops shows, follows, regions and media;
+    // the rest of this run's rows are removed explicitly.
     await sql`DELETE FROM users WHERE email = ${USER.email}`;
     await sql`DELETE FROM show_announcement_links`;
     await sql`DELETE FROM announcements`;
+    await sql`DELETE FROM tour_setlists WHERE setlistfm_id LIKE 'readme-%'`;
 
     // Venues go in first, already carrying coordinates, a Place ID and a
     // photo, so shows.create matches them by name and city instead of
     // geocoding: with the Google key blanked that falls back to the public
     // Nominatim API, which throttles repeat runs.
     const venuePhotos: Record<string, string> = photos.venues;
-    await sql`DELETE FROM venues WHERE google_place_id LIKE 'readme-%'`;
+    await sql`
+      DELETE FROM venues v
+      WHERE v.name IN ${sql(Object.keys(VENUES))}
+        AND NOT EXISTS (SELECT 1 FROM shows s WHERE s.venue_id = v.id)
+        AND NOT EXISTS (SELECT 1 FROM user_venue_follows f WHERE f.venue_id = v.id)
+    `;
     for (const [name, v] of Object.entries(VENUES)) {
       const photo = venuePhotos[name] ? commonsUrl(venuePhotos[name]) : null;
       await sql`
@@ -438,8 +451,9 @@ test.describe('README screenshots (web)', () => {
     });
   }
 
-  // Wikimedia occasionally refuses or times out a server-side fetch, so a
-  // screen whose photos didn't all arrive is opened again from scratch.
+  // next/image or a slow first compile can leave a photo unloaded, so a
+  // screen whose photos didn't all arrive is opened again from scratch,
+  // up to four attempts in all.
   async function shoot(page: Page, name: string, open: () => Promise<void>) {
     let missing: string[] = [];
     for (let attempt = 0; attempt < 4; attempt += 1) {

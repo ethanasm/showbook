@@ -141,7 +141,7 @@ export function RemoteImage({
           <Rect width="100%" height="100%" fill="url(#monoGrad)" />
         </Svg>
         {showFallback ? (
-          <View style={StyleSheet.absoluteFill}>
+          <View style={StyleSheet.absoluteFill} testID="remote-image-monogram">
             <View style={styles.monogramCenter}>
               <Text
                 style={[

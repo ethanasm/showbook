@@ -39,7 +39,10 @@ async function signIn(): Promise<string> {
     `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}`,
     { maxRedirects: 0 },
   );
-  const setCookie = res.headersArray().find((h) => h.name.toLowerCase() === 'set-cookie')?.value ?? '';
+  const setCookie =
+    res
+      .headersArray()
+      .find((h) => h.name.toLowerCase() === 'set-cookie' && h.value.includes('session-token='))?.value ?? '';
   await api.dispose();
   const pair = setCookie.split(';')[0] ?? '';
   expect(pair, 'session cookie from /api/test/login').toContain('session-token=');
@@ -96,6 +99,12 @@ async function capture(page: Page, name: string): Promise<void> {
       .map((img) => img.currentSrc || img.src),
   );
   expect(broken, 'broken images on the page').toEqual([]);
+  // A missing photo falls back to an initials monogram rather than a broken
+  // image, so check for those too (the web half does the same).
+  const monograms = await page
+    .locator('[data-testid="remote-image-monogram"]')
+    .evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.textContent));
+  expect(monograms, 'initials fallbacks on the page').toEqual([]);
   const vp = page.viewportSize();
   if (vp) await page.mouse.move(vp.width - 1, vp.height - 1);
   await page.waitForTimeout(800);

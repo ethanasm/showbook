@@ -43,13 +43,15 @@ export TEST_DATABASE_NAME=showbook_e2e
 export README_SCREENSHOTS=1
 export README_SCREENSHOTS_DIR="$RAW_DIR"
 
-if curl -sk -o /dev/null "https://localhost:$PORT"; then
+if lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Port $PORT is already in use; stop that server first." >&2
   exit 1
 fi
 
 echo "==> Preparing the showbook_e2e database"
 pnpm dev:db:prepare:e2e
+# Local-mode media uploads from earlier runs (and from any local-mode e2e or
+# dev session) are cleared so the gallery only holds this run's photos.
 rm -rf apps/web/public/media-uploads/showbook
 
 echo "==> Starting the web server on :$PORT"
@@ -63,10 +65,11 @@ echo "==> Starting the web server on :$PORT"
 ) >"$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 90); do
-  curl -sk -o /dev/null "https://localhost:$PORT/api/health" && break
+  curl -skf -o /dev/null "https://localhost:$PORT/api/health/live" && break
+  kill -0 "$SERVER_PID" 2>/dev/null || break
   sleep 2
 done
-curl -sk -o /dev/null "https://localhost:$PORT/api/health" || {
+curl -skf -o /dev/null "https://localhost:$PORT/api/health/live" || {
   echo "Web server did not come up; last log lines:" >&2
   tail -40 "$SERVER_LOG" >&2
   exit 1

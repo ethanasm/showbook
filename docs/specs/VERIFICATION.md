@@ -149,7 +149,7 @@ all: it downloads each file once as a 960px thumbnail into the run's
 scratch directory (Commons rate-limits repeated full-size fetches) and
 answers the photo proxy routes from that copy with Playwright
 `page.route`; the mobile spec reuses the same map. A screen still showing
-initials or a broken image is reopened up to four times, then the run
+initials or a broken image is opened up to four times in all, then the run
 fails rather than capture it.
 
 Captures are 2x (1440×900 web, 390×844 iPhone, 1180×820 iPad landscape).
