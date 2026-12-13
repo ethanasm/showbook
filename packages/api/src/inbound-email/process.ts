@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ne, sql } from 'drizzle-orm';
 import {
   db as defaultDb,
   emailForwardingAddresses,
@@ -27,10 +27,11 @@ import {
 } from '@showbook/db';
 import { child, withTrace } from '@showbook/observability';
 import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic';
-import { extractShowFromEmail, extractShowFromPdfText } from '../groq';
+import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
-import { chargeToUser, isDailyLimit } from './charge';
+import { chargeExtraCall, chargeToUser } from './charge';
 import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './config';
+import { InboundRetryError, classifyLlmFailure, extractTicketFromEmail } from './extract';
 import { unwrapForwardedEmail } from './forwarded';
 import { detectGmailForwardingConfirmation } from './gmail-confirmation';
 import { parseInboundMime, type InboundPdf, type ParsedInboundEmail } from './mime';
@@ -64,17 +65,58 @@ export interface InboundResult {
 
 export interface InboundDeps {
   db?: Database;
-  extractFromEmail?: typeof extractShowFromEmail;
+  /** Throws on a failed call; see `classifyLlmFailure`. */
+  extractFromEmail?: (
+    subject: string,
+    body: string,
+    from: string,
+    date?: string,
+  ) => Promise<ExtractedTicketInfo | null>;
   extractFromPdfText?: typeof extractShowFromPdfText;
   pdfToText?: (bytes: Uint8Array) => Promise<string>;
   now?: () => Date;
 }
 
+const PDF_PARSE_TIMEOUT_MS = 15_000;
+
 async function defaultPdfToText(bytes: Uint8Array): Promise<string> {
-  const { extractText, getDocumentProxy } = await import('unpdf');
-  const pdf = await getDocumentProxy(bytes);
-  const result = await extractText(pdf, { mergePages: true });
-  return result.text.trim();
+  const parse = async () => {
+    const { extractText, getDocumentProxy } = await import('unpdf');
+    const pdf = await getDocumentProxy(bytes);
+    const result = await extractText(pdf, { mergePages: true });
+    return result.text.trim();
+  };
+  // The attachment is untrusted. A parse that never settles must not hold
+  // the request open until the platform kills it.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('PDF parse timed out')), PDF_PARSE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([parse(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Messages being processed right now, per user. The daily cap counts rows,
+ * and a row is only written once extraction is done, so without this a burst
+ * of messages sent at the same moment would all pass the count. One process
+ * serves the app, so a map is enough.
+ */
+const inFlight = new Map<string, number>();
+
+function holdSlot(userId: string): () => void {
+  inFlight.set(userId, (inFlight.get(userId) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (inFlight.get(userId) ?? 1) - 1;
+    if (left > 0) inFlight.set(userId, left);
+    else inFlight.delete(userId);
+  };
 }
 
 function sha256(value: string | Uint8Array): string {
@@ -102,18 +144,22 @@ function usable(ticket: EmailImportTicket | null): ticket is EmailImportTicket {
 }
 
 const headlinerKey = (t: EmailImportTicket) => t.headliner.toLowerCase().trim();
+const venueKey = (t: EmailImportTicket) => t.venue_name?.toLowerCase().trim() || null;
 const monthDay = (date: string) => date.slice(5);
 
 /**
  * Two emails about one show (the order confirmation, then "your tickets are
- * ready") should be one row to review. Same rule as the Gmail scan's merge:
- * same headliner, and not two different days. A year that differs alone is
- * treated as the same show, since a wrong year is the usual extraction slip.
+ * ready") should be one row to review. Same headliner, and the same day: a
+ * year that differs alone is treated as the same show, since a wrong year is
+ * the usual extraction slip. When one of them has no date, the venue has to
+ * match instead, so an undated ticket does not swallow every later show by
+ * the same artist.
  */
 export function isSameShow(a: EmailImportTicket, b: EmailImportTicket): boolean {
   if (headlinerKey(a) !== headlinerKey(b)) return false;
-  if (!a.date || !b.date) return true;
-  return monthDay(a.date) === monthDay(b.date);
+  if (a.date && b.date) return monthDay(a.date) === monthDay(b.date);
+  const venueA = venueKey(a);
+  return venueA !== null && venueA === venueKey(b);
 }
 
 /** Fill the gaps in `target` from `source`; never overwrites a value. */
@@ -159,19 +205,32 @@ async function extractFromPdfs(
   try {
     return await deps.extractFromPdfText(text);
   } catch (err) {
-    if (isDailyLimit(err)) throw err;
+    // A limit or an outage is the whole message's problem, not this
+    // attachment's: let the caller bounce or ask for a retry.
+    if (classifyLlmFailure(err) !== 'unreadable') throw err;
+    // The error's name only: a parse error quotes the model's answer.
     log.warn(
-      { err, event: 'inbound_email.attachment.llm_failed', userId },
-      'Forwarded PDF extraction failed',
+      { event: 'inbound_email.attachment.llm_failed', userId, reason: errorName(err) },
+      'Forwarded PDF extraction gave nothing usable',
     );
     return null;
   }
 }
 
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : 'unknown';
+}
+
+function errorStatus(err: unknown): number | undefined {
+  const cause = (err as { underlyingCause?: { status?: unknown } } | null)?.underlyingCause;
+  return typeof cause?.status === 'number' ? cause.status : undefined;
+}
+
 /**
  * Process one inbound message. Never throws for a bad message: every path
- * ends in an `InboundResult`. It throws only when the database does, so the
- * caller can answer 5xx and let the sending server retry.
+ * ends in an `InboundResult`. It throws when the database does, and
+ * `InboundRetryError` when the LLM provider is down, so the caller can answer
+ * 5xx and let the sending server deliver it again.
  */
 export async function processInboundEmail(
   args: { recipient: string; raw: Uint8Array },
@@ -192,6 +251,27 @@ export async function processInboundEmail(
     .limit(1);
   if (!address) return { outcome: 'unknown_recipient' };
   const userId = address.userId;
+
+  const slot: { release?: () => void } = {};
+  try {
+    return await processForUser({ ...args, userId, startedAt, slot }, { db, now, deps });
+  } finally {
+    slot.release?.();
+  }
+}
+
+async function processForUser(
+  args: {
+    recipient: string;
+    raw: Uint8Array;
+    userId: string;
+    startedAt: number;
+    slot: { release?: () => void };
+  },
+  ctx: { db: Database; now: () => Date; deps: InboundDeps },
+): Promise<InboundResult> {
+  const { userId, startedAt } = args;
+  const { db, now, deps } = ctx;
 
   let parsed: ParsedInboundEmail | null = null;
   try {
@@ -228,11 +308,14 @@ export async function processInboundEmail(
     .limit(1);
   if (seen) return finish('duplicate');
 
+  // Take a slot before counting, so messages arriving together see each
+  // other. This can turn one away a moment early, never let one through late.
+  args.slot.release = holdSlot(userId);
   const [{ count: receivedToday } = { count: 0 }] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(emailImports)
     .where(and(eq(emailImports.userId, userId), gte(emailImports.receivedAt, utcMidnight(now()))));
-  if (receivedToday >= inboundEmailsPerDay()) {
+  if (receivedToday + (inFlight.get(userId) ?? 1) > inboundEmailsPerDay()) {
     return {
       ...finish('daily_limit'),
       reject: 'This Showbook address has reached its daily limit. Forward it again tomorrow.',
@@ -258,14 +341,22 @@ export async function processInboundEmail(
 
   const confirmation = detectGmailForwardingConfirmation(parsed);
   if (confirmation) {
+    const recorded = await record({ status: 'confirmation', confirmation });
+    if (!recorded) return finish('duplicate');
     // Only the newest confirmation is worth showing: a second request to
-    // Gmail invalidates the first code.
+    // Gmail invalidates the first code. Retire the older ones only now that
+    // this one is stored, so a lost race cannot leave none.
     await db
       .update(emailImports)
       .set({ status: 'confirmation_done', confirmation: null, resolvedAt: now() })
-      .where(and(eq(emailImports.userId, userId), eq(emailImports.status, 'confirmation')));
-    const recorded = await record({ status: 'confirmation', confirmation });
-    return finish(recorded ? 'confirmation' : 'duplicate');
+      .where(
+        and(
+          eq(emailImports.userId, userId),
+          eq(emailImports.status, 'confirmation'),
+          ne(emailImports.messageKey, messageKey),
+        ),
+      );
+    return finish('confirmation');
   }
 
   const email = unwrapForwardedEmail(parsed);
@@ -282,7 +373,7 @@ export async function processInboundEmail(
     return finish(recorded ? 'not_ticket' : 'duplicate', { reason: 'heuristic' });
   }
 
-  const extractFromEmail = deps.extractFromEmail ?? extractShowFromEmail;
+  const extractFromEmail = deps.extractFromEmail ?? extractTicketFromEmail;
   const pdfDeps = {
     extractFromPdfText: deps.extractFromPdfText ?? extractShowFromPdfText,
     pdfToText: deps.pdfToText ?? defaultPdfToText,
@@ -295,15 +386,28 @@ export async function processInboundEmail(
       withTrace(
         'inbound_email.extract',
         async () => {
-          let found: EmailImportTicket | null = bodyLooksLikeTicket
-            ? await extractFromEmail(
+          let found: EmailImportTicket | null = null;
+          if (bodyLooksLikeTicket) {
+            try {
+              found = await extractFromEmail(
                 email.subject,
                 email.body,
                 email.from,
                 email.date ?? undefined,
-              )
-            : null;
+              );
+            } catch (err) {
+              // An unusable answer is "no ticket in the body"; the PDF may
+              // still have one. Anything else ends the message below.
+              if (classifyLlmFailure(err) !== 'unreadable') throw err;
+              log.warn(
+                { event: 'inbound_email.extract_unreadable', userId, reason: errorName(err) },
+                'Forwarded mail extraction gave nothing usable',
+              );
+            }
+          }
           if (!usable(found) && parsed.pdfs.length > 0) {
+            // A second Groq call is a second unit of the user's quota.
+            if (bodyLooksLikeTicket) await chargeExtraCall(userId);
             found = await extractFromPdfs(parsed.pdfs, pdfDeps, userId);
             usedPdf = usable(found);
           }
@@ -313,7 +417,8 @@ export async function processInboundEmail(
       ),
     );
   } catch (err) {
-    if (isDailyLimit(err)) {
+    const failure = classifyLlmFailure(err);
+    if (failure === 'limit') {
       // No row: the message was not looked at, so forwarding it again
       // tomorrow must not be mistaken for a duplicate.
       return {
@@ -321,7 +426,26 @@ export async function processInboundEmail(
         reject: 'Your Showbook daily limit is used up. Forward it again tomorrow.',
       };
     }
-    log.error({ err, event: 'inbound_email.extract_failed', userId }, 'Forwarded mail extraction failed');
+    if (failure === 'retry') {
+      // The provider is down or rate limited. No row either: the sending
+      // server delivers the message again and it gets a real attempt then.
+      log.warn(
+        {
+          event: 'inbound_email.extract_retry',
+          userId,
+          reason: errorName(err),
+          durationMs: Date.now() - startedAt,
+        },
+        'Forwarded mail could not be read right now; asking the sender to retry',
+      );
+      throw new InboundRetryError('LLM provider unavailable');
+    }
+    // Name and status only. A provider's 4xx can quote the model's answer
+    // back (Groq's `failed_generation`), which is the email's content.
+    log.error(
+      { event: 'inbound_email.extract_failed', userId, reason: errorName(err), status: errorStatus(err) },
+      'Forwarded mail extraction failed',
+    );
     await record({ status: 'failed' });
     return finish('failed', { reason: 'extract' });
   }

@@ -18,7 +18,8 @@ import {
   parseRecipientToken,
   type InboundEmailConfig,
 } from '../inbound-email/config';
-import { signInboundEmail, verifyInboundSignature } from '../inbound-email/signature';
+import { checkInboundHeaders, signInboundEmail, verifyInboundSignature } from '../inbound-email/signature';
+import { LlmCallError } from '../llm-call';
 import { parseInboundMime, pickBody, INBOUND_MAX_PDFS, INBOUND_PDF_MAX_BYTES } from '../inbound-email/mime';
 import { unwrapForwardedEmail } from '../inbound-email/forwarded';
 import { detectGmailForwardingConfirmation } from '../inbound-email/gmail-confirmation';
@@ -186,6 +187,22 @@ describe('inbound signature', () => {
       verifyInboundSignature({ ...base, body: new TextEncoder().encode('other') }),
       'mismatch',
     );
+  });
+
+  it('checks the headers on their own, before there is a body', () => {
+    const now = 1_800_000_000;
+    const ok = { timestamp: String(now), recipient: 'tickets+x@in.example.test', signature: 'a'.repeat(64) };
+    assert.equal(checkInboundHeaders({ ...ok, nowMs: now * 1000 }), null);
+    assert.equal(checkInboundHeaders({ ...ok, signature: ` ${'A'.repeat(64)} `, nowMs: now * 1000 }), null);
+    assert.equal(checkInboundHeaders({ ...ok, signature: null, nowMs: now * 1000 }), 'missing');
+    assert.equal(checkInboundHeaders({ ...ok, recipient: null, nowMs: now * 1000 }), 'missing');
+    assert.equal(checkInboundHeaders({ ...ok, timestamp: null, nowMs: now * 1000 }), 'missing');
+    assert.equal(checkInboundHeaders({ ...ok, timestamp: 'soon', nowMs: now * 1000 }), 'stale');
+    assert.equal(checkInboundHeaders({ ...ok, nowMs: (now + 301) * 1000 }), 'stale');
+    // Not a SHA-256 in hex: no point reading the body to find that out.
+    assert.equal(checkInboundHeaders({ ...ok, signature: 'abc', nowMs: now * 1000 }), 'mismatch');
+    assert.equal(checkInboundHeaders({ ...ok, signature: 'z'.repeat(64), nowMs: now * 1000 }), 'mismatch');
+    assert.equal(checkInboundHeaders(ok), 'stale');
   });
 
   it('uses the clock when no time is given', () => {
@@ -547,9 +564,19 @@ describe('pipeline helpers', () => {
     assert.equal(isSameShow(ticket, { ...ticket, headliner: ' radiohead ' }), true);
     // A year that differs alone is the usual extraction slip.
     assert.equal(isSameShow(ticket, { ...ticket, date: '2026-07-04' }), true);
-    assert.equal(isSameShow(ticket, { ...ticket, date: null }), true);
     assert.equal(isSameShow(ticket, { ...ticket, date: '2025-07-05' }), false);
     assert.equal(isSameShow(ticket, { ...ticket, headliner: 'Wilco' }), false);
+  });
+
+  it('needs a matching venue to merge a ticket that has no date', () => {
+    const atMsg = { ...ticket, venue_name: 'Madison Square Garden' };
+    assert.equal(isSameShow(atMsg, { ...atMsg, date: null, venue_name: ' madison square garden ' }), true);
+    assert.equal(isSameShow({ ...atMsg, date: null }, atMsg), true);
+    // An undated ticket must not swallow every other show by the artist.
+    assert.equal(isSameShow(atMsg, { ...atMsg, date: null, venue_name: 'The Forum' }), false);
+    assert.equal(isSameShow(atMsg, { ...atMsg, date: null, venue_name: null }), false);
+    assert.equal(isSameShow(ticket, { ...ticket, date: null }), false);
+    assert.equal(isSameShow({ ...ticket, date: null }, { ...ticket, date: null, venue_name: '  ' }), false);
   });
 
   it('fills gaps when merging and never overwrites', () => {
@@ -593,5 +620,10 @@ describe('pipeline helpers', () => {
     assert.equal(isDailyLimit(new TRPCError({ code: 'TOO_MANY_REQUESTS' })), true);
     assert.equal(isDailyLimit(new TRPCError({ code: 'BAD_REQUEST' })), false);
     assert.equal(isDailyLimit(new Error('TOO_MANY_REQUESTS')), false);
+    assert.equal(isDailyLimit(null), false);
+    // The global budget gate reaches callers wrapped by `withLlmRetry`.
+    const wrapped = new LlmCallError('budget', new TRPCError({ code: 'TOO_MANY_REQUESTS' }));
+    assert.equal(isDailyLimit(wrapped), true);
+    assert.equal(isDailyLimit(new LlmCallError('down', { status: 503 })), false);
   });
 });

@@ -20,6 +20,7 @@
 import React from 'react';
 import { Alert, Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { EMAIL_IMPORT_BATCH_SIZE, chunk } from '@showbook/shared';
 import { Inbox, Mail } from '@/lib/icons';
 
 import { GmailImportPicker } from '../../components/gmail-import/GmailImportPicker';
@@ -63,7 +64,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
   const configured = status.data?.configured === true;
   const address = status.data?.address ?? null;
   const pending = trpc.emailForwarding.pending.useQuery(undefined, {
-    enabled: network.online && configured,
+    enabled: network.online && status.data !== undefined,
     refetchInterval: address ? POLL_MS : false,
   });
 
@@ -99,24 +100,54 @@ export default function EmailForwardingScreen(): React.JSX.Element {
     },
     onError,
   });
+  // A selection larger than one call goes in batches: the batches still to
+  // send, and the running totals for the one toast at the end.
+  const importQueue = React.useRef<string[][]>([]);
+  const importTotals = React.useRef({ imported: 0, failed: 0 });
+  const dismissQueue = React.useRef<string[][]>([]);
+
   const importTickets = trpc.emailForwarding.importTickets.useMutation({
     onSuccess: (result) => {
-      const toast = importToast(result);
+      importTotals.current.imported += result.imported;
+      importTotals.current.failed += result.failed;
+      const next = importQueue.current.shift();
+      if (next) {
+        importTickets.mutate({ ids: next, clientToday: localDay() });
+        return;
+      }
+      const toast = importToast(importTotals.current);
+      importTotals.current = { imported: 0, failed: 0 };
       if (toast) showToast(toast);
       setOverrides({});
       setReviewing(false);
       void refresh();
       void utils.shows.invalidate();
     },
-    onError,
+    onError: (err) => {
+      // Earlier batches may have gone through: show what is left.
+      importQueue.current = [];
+      importTotals.current = { imported: 0, failed: 0 };
+      onError(err);
+      void refresh();
+      void utils.shows.invalidate();
+    },
   });
   const dismiss = trpc.emailForwarding.dismiss.useMutation({
     onSuccess: () => {
+      const next = dismissQueue.current.shift();
+      if (next) {
+        dismiss.mutate({ ids: next });
+        return;
+      }
       setOverrides({});
       setReviewing(false);
       void refresh();
     },
-    onError,
+    onError: (err) => {
+      dismissQueue.current = [];
+      onError(err);
+      void refresh();
+    },
   });
   const dismissConfirmation = trpc.emailForwarding.dismissConfirmation.useMutation({
     onSuccess: () => void refresh(),
@@ -124,14 +155,31 @@ export default function EmailForwardingScreen(): React.JSX.Element {
   });
 
   const tickets = React.useMemo(() => pending.data?.tickets ?? [], [pending.data]);
-  const confirmation = pending.data?.confirmation ?? null;
+  const confirmation = configured ? (pending.data?.confirmation ?? null) : null;
   const flow = React.useMemo(
     () => buildPickerFlow(tickets, overrides, setOverrides),
     [tickets, overrides],
   );
   const selected = [...flow.selected];
   const busy = importTickets.isPending || dismiss.isPending;
-  const picking = network.online && reviewing && tickets.length > 0;
+  // On a server that has lost its inbound domain the review list is all
+  // that is left of the screen, so it opens straight away.
+  const stranded = status.data !== undefined && !configured && tickets.length > 0;
+  const picking = network.online && tickets.length > 0 && (reviewing || stranded);
+
+  const importSelected = () => {
+    const [first, ...rest] = chunk(selected, EMAIL_IMPORT_BATCH_SIZE);
+    if (!first) return;
+    importQueue.current = rest;
+    importTotals.current = { imported: 0, failed: 0 };
+    importTickets.mutate({ ids: first, clientToday: localDay() });
+  };
+  const dismissSelected = () => {
+    const [first, ...rest] = chunk(selected, EMAIL_IMPORT_BATCH_SIZE);
+    if (!first) return;
+    dismissQueue.current = rest;
+    dismiss.mutate({ ids: first });
+  };
 
   const confirmRotate = () => {
     Alert.alert(
@@ -177,7 +225,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
       );
     }
 
-    if (status.data && !configured) {
+    if (status.data && !configured && tickets.length === 0) {
       return (
         <SettingsSection style={styles.first}>
           <View style={styles.cardBody}>
@@ -201,12 +249,14 @@ export default function EmailForwardingScreen(): React.JSX.Element {
                 {tickets.length} found · uncheck what you don&apos;t want
               </Text>
             </View>
-            <SettingsTextButton
-              label="Back"
-              onPress={() => setReviewing(false)}
-              disabled={busy}
-              accessibilityLabel="Back to email forwarding"
-            />
+            {stranded ? null : (
+              <SettingsTextButton
+                label="Back"
+                onPress={() => setReviewing(false)}
+                disabled={busy}
+                accessibilityLabel="Back to email forwarding"
+              />
+            )}
           </View>
           <GmailImportPicker flow={flow} />
         </View>
@@ -363,7 +413,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
         label="Dismiss"
         variant="secondary"
         disabled={selected.length === 0 || busy}
-        onPress={() => dismiss.mutate({ ids: selected })}
+        onPress={dismissSelected}
         testID="forwarding-dismiss"
       />
       <Button
@@ -371,7 +421,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
         size="lg"
         loading={importTickets.isPending}
         disabled={selected.length === 0 || busy}
-        onPress={() => importTickets.mutate({ ids: selected, clientToday: localDay() })}
+        onPress={importSelected}
         accessibilityLabel="Import selected"
         testID="forwarding-import"
         style={styles.grow}

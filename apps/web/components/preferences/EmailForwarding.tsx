@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
-import { localIsoDate } from "@showbook/shared";
+import { EMAIL_IMPORT_BATCH_SIZE, chunk, localIsoDate } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Button } from "@/components/design-system";
@@ -26,7 +26,8 @@ const GMAIL_FILTER_EXAMPLE =
  * with nobody signed in, so results wait here (and behind the notice on the
  * Shows page) until the user adds or dismisses them.
  *
- * Renders nothing on a server with no inbound mail domain configured.
+ * Renders nothing on a server with no inbound mail domain configured, unless
+ * tickets are still waiting from when it had one: those stay reviewable.
  */
 export function EmailForwardingCard() {
   const utils = trpc.useUtils();
@@ -35,7 +36,7 @@ export function EmailForwardingCard() {
   const configured = status.data?.configured === true;
   const address = status.data?.address ?? null;
   const pending = trpc.emailForwarding.pending.useQuery(undefined, {
-    enabled: configured,
+    enabled: status.data !== undefined,
     refetchInterval: address ? POLL_MS : false,
   });
 
@@ -71,40 +72,88 @@ export function EmailForwardingCard() {
     },
     onError,
   });
+  // A selection larger than one call goes in batches: the batches still to
+  // send, and the running totals for the one toast at the end.
+  const importQueue = useRef<string[][]>([]);
+  const importTotals = useRef({ imported: 0, failed: 0 });
+  const dismissQueue = useRef<string[][]>([]);
+
   const importTickets = trpc.emailForwarding.importTickets.useMutation({
     onSuccess: (result) => {
-      if (result.imported > 0) {
-        toast.success(`${result.imported} show${result.imported === 1 ? "" : "s"} added`);
+      importTotals.current.imported += result.imported;
+      importTotals.current.failed += result.failed;
+      const next = importQueue.current.shift();
+      if (next) {
+        importTickets.mutate({ ids: next, clientToday: localIsoDate() });
+        return;
       }
-      if (result.failed > 0) {
-        toast.error(`${result.failed} could not be added. Try again, or dismiss.`);
+      const { imported, failed } = importTotals.current;
+      importTotals.current = { imported: 0, failed: 0 };
+      if (imported > 0) {
+        toast.success(`${imported} show${imported === 1 ? "" : "s"} added`);
+      }
+      if (failed > 0) {
+        toast.error(`${failed} could not be added. Try again, or dismiss.`);
       }
       setOverrides({});
       void refresh();
       void utils.shows.invalidate();
       void invalidateSidebarCounts();
     },
-    onError,
+    onError: (err) => {
+      // Earlier batches may have gone through: show what is left.
+      importQueue.current = [];
+      importTotals.current = { imported: 0, failed: 0 };
+      onError(err);
+      void refresh();
+      void utils.shows.invalidate();
+      void invalidateSidebarCounts();
+    },
   });
   const dismiss = trpc.emailForwarding.dismiss.useMutation({
     onSuccess: () => {
+      const next = dismissQueue.current.shift();
+      if (next) {
+        dismiss.mutate({ ids: next });
+        return;
+      }
       setOverrides({});
       void refresh();
     },
-    onError,
+    onError: (err) => {
+      dismissQueue.current = [];
+      onError(err);
+      void refresh();
+    },
   });
   const dismissConfirmation = trpc.emailForwarding.dismissConfirmation.useMutation({
     onSuccess: () => void refresh(),
     onError,
   });
 
-  if (!status.data || !configured) return null;
+  if (!status.data) return null;
 
   const tickets = pending.data?.tickets ?? [];
-  const confirmation = pending.data?.confirmation ?? null;
+  const confirmation = configured ? (pending.data?.confirmation ?? null) : null;
+  if (!configured && tickets.length === 0) return null;
   const isSelected = (t: { id: string; duplicate: boolean }) => overrides[t.id] ?? !t.duplicate;
   const selectedIds = tickets.filter(isSelected).map((t) => t.id);
   const busy = importTickets.isPending || dismiss.isPending;
+
+  function addSelected() {
+    const [first, ...rest] = chunk(selectedIds, EMAIL_IMPORT_BATCH_SIZE);
+    if (!first) return;
+    importQueue.current = rest;
+    importTotals.current = { imported: 0, failed: 0 };
+    importTickets.mutate({ ids: first, clientToday: localIsoDate() });
+  }
+
+  function dismissSelected() {
+    const [first, ...rest] = chunk(selectedIds, EMAIL_IMPORT_BATCH_SIZE);
+    if (!first) return;
+    dismissQueue.current = rest;
+    dismiss.mutate({ ids: first });
+  }
 
   async function copyAddress() {
     if (!address) return;
@@ -148,6 +197,11 @@ export function EmailForwardingCard() {
             address to yourself: anyone who has it can send tickets to your review list.
           </p>
         </>
+      ) : !configured ? (
+        <p className="set-note">
+          Email forwarding is not set up on this server any more. These tickets arrived while it
+          was.
+        </p>
       ) : (
         <>
           <p className="set-note">
@@ -223,16 +277,14 @@ export function EmailForwardingCard() {
             <Button
               variant="soft"
               disabled={selectedIds.length === 0 || busy}
-              onClick={() => dismiss.mutate({ ids: selectedIds })}
+              onClick={dismissSelected}
             >
               Dismiss
             </Button>
             <Button
               variant="ink"
               disabled={selectedIds.length === 0 || busy}
-              onClick={() =>
-                importTickets.mutate({ ids: selectedIds, clientToday: localIsoDate() })
-              }
+              onClick={addSelected}
             >
               {importTickets.isPending ? "Adding…" : `Add selected (${selectedIds.length})`}
             </Button>

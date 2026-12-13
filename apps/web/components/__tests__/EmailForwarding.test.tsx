@@ -196,10 +196,24 @@ describe('EmailForwardingCard', () => {
     state.status = undefined;
     const { container, rerender } = render(<Mod.EmailForwardingCard />);
     assert.equal(container.innerHTML, '');
+    assert.equal(state.pendingOptions?.enabled, false);
     state.status = { ...off, configured: false };
     rerender(<Mod.EmailForwardingCard />);
     assert.equal(container.innerHTML, '');
-    assert.equal(state.pendingOptions?.enabled, false);
+  });
+
+  it('keeps tickets reviewable on a server that lost its inbound domain', () => {
+    state.status = { ...off, configured: false };
+    state.tickets = [ticket('a')];
+    state.confirmation = { id: 'c1', receivedAt: new Date(), code: '123', url: null, requester: null };
+    const { getByTestId, getByText, queryByTestId } = render(<Mod.EmailForwardingCard />);
+    assert.ok(getByTestId('forwarding-pending'));
+    assert.ok(getByText(/not set up on this server any more/));
+    // Nothing that needs the server configured.
+    assert.equal(queryByTestId('forwarding-enable'), null);
+    assert.equal(queryByTestId('forwarding-confirmation'), null);
+    fireEvent.click(getByText('Add selected (1)'));
+    assert.equal(state.calls[0]![0], 'importTickets');
   });
 
   it('asks before creating an address, naming Groq', () => {
@@ -330,6 +344,66 @@ describe('EmailForwardingCard', () => {
     state.toasts = [];
     options.importTickets!.onSuccess?.({ imported: 0, failed: 0, missing: 2 } as never);
     assert.deepEqual(state.toasts, []);
+  });
+
+  it('adds a selection larger than one call in batches, with one toast', () => {
+    state.tickets = Array.from({ length: 120 }, (_, i) => ticket(`t${i}`));
+    const { getByText } = render(<Mod.EmailForwardingCard />);
+    fireEvent.click(getByText('Add selected (120)'));
+    const sizes = () => state.calls.map(([, input]) => (input as { ids: string[] }).ids.length);
+    assert.deepEqual(sizes(), [50]);
+
+    options.importTickets!.onSuccess?.({ imported: 49, failed: 1, missing: 0 } as never);
+    assert.deepEqual(sizes(), [50, 50]);
+    assert.deepEqual(state.toasts, []);
+    options.importTickets!.onSuccess?.({ imported: 50, failed: 0, missing: 0 } as never);
+    assert.deepEqual(sizes(), [50, 50, 20]);
+    assert.equal(state.invalidated.includes('shows'), false);
+    options.importTickets!.onSuccess?.({ imported: 20, failed: 0, missing: 0 } as never);
+
+    assert.deepEqual(sizes(), [50, 50, 20]);
+    const sent = state.calls.flatMap(([, input]) => (input as { ids: string[] }).ids);
+    assert.deepEqual(sent, state.tickets.map((t) => t.id));
+    assert.deepEqual(state.toasts, [
+      ['success', '119 shows added'],
+      ['error', '1 could not be added. Try again, or dismiss.'],
+    ]);
+    assert.ok(state.invalidated.includes('shows'));
+  });
+
+  it('stops a batched add on an error and shows what is left', () => {
+    state.tickets = Array.from({ length: 60 }, (_, i) => ticket(`t${i}`));
+    const { getByText } = render(<Mod.EmailForwardingCard />);
+    fireEvent.click(getByText('Add selected (60)'));
+    options.importTickets!.onError?.({ message: 'Too many requests' });
+    assert.deepEqual(state.toasts, [['error', 'Too many requests']]);
+    assert.ok(state.invalidated.includes('pending'));
+    // The batch that was waiting is dropped, and the totals start over.
+    state.toasts = [];
+    options.importTickets!.onSuccess?.({ imported: 2, failed: 0, missing: 0 } as never);
+    assert.equal(state.calls.length, 1);
+    assert.deepEqual(state.toasts, [['success', '2 shows added']]);
+  });
+
+  it('dismisses a large selection in batches', () => {
+    state.tickets = Array.from({ length: 70 }, (_, i) => ticket(`t${i}`));
+    const { getByText } = render(<Mod.EmailForwardingCard />);
+    fireEvent.click(getByText('Dismiss'));
+    const sizes = () => state.calls.map(([, input]) => (input as { ids: string[] }).ids.length);
+    assert.deepEqual(sizes(), [50]);
+    options.dismiss!.onSuccess?.(undefined as never);
+    assert.deepEqual(sizes(), [50, 20]);
+    assert.equal(state.invalidated.includes('pendingCount'), false);
+    options.dismiss!.onSuccess?.(undefined as never);
+    assert.ok(state.invalidated.includes('pendingCount'));
+
+    state.calls = [];
+    state.invalidated = [];
+    fireEvent.click(getByText('Dismiss'));
+    options.dismiss!.onError?.({ message: 'Nope' });
+    assert.deepEqual(state.toasts.at(-1), ['error', 'Nope']);
+    options.dismiss!.onSuccess?.(undefined as never);
+    assert.equal(state.calls.length, 1);
   });
 
   it('dismisses the ticked tickets, and disables the actions with nothing ticked', () => {

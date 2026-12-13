@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
-import { InputMaxLength } from '@showbook/shared';
+import { EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
 import {
   emailForwardingAddresses,
   emailImports,
@@ -26,7 +26,7 @@ const log = child({ component: 'api.email_forwarding' });
 
 /** Gmail's confirmation codes stop working after a while; stop showing them. */
 const CONFIRMATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_IDS = 50;
+const MAX_IDS = EMAIL_IMPORT_BATCH_SIZE;
 
 const idsInput = z.object({ ids: z.array(z.string().uuid()).min(1).max(MAX_IDS) });
 
@@ -319,20 +319,44 @@ export const emailForwardingRouter = router({
       const createShow = showsRouter.createCaller(ctx).create;
       let imported = 0;
       let failed = 0;
+      let claimedElsewhere = 0;
       for (const row of rows) {
         if (!row.ticket) continue;
+        // Claim the row before creating its show. A double tap, or the web
+        // and the phone at once, both read it as pending above; only one
+        // UPDATE finds it still pending, so only one show is created.
+        const [claimed] = await ctx.db
+          .update(emailImports)
+          .set({ status: 'imported', resolvedAt: new Date() })
+          .where(
+            and(
+              eq(emailImports.id, row.id),
+              eq(emailImports.userId, userId),
+              eq(emailImports.status, 'pending'),
+            ),
+          )
+          .returning({ id: emailImports.id, ticket: emailImports.ticket });
+        if (!claimed?.ticket) {
+          claimedElsewhere += 1;
+          continue;
+        }
         try {
           const show = await createShow({
-            ...ticketToShowInput(row.ticket, row.id, today),
+            ...ticketToShowInput(claimed.ticket, row.id, today),
             clientToday: input.clientToday,
           });
           await ctx.db
             .update(emailImports)
-            .set({ status: 'imported', showId: show?.id ?? null, ticket: null, resolvedAt: new Date() })
+            .set({ showId: show?.id ?? null, ticket: null })
             .where(eq(emailImports.id, row.id));
           imported += 1;
         } catch (err) {
           failed += 1;
+          // Hand it back so it is still there to try again or dismiss.
+          await ctx.db
+            .update(emailImports)
+            .set({ status: 'pending', resolvedAt: null })
+            .where(and(eq(emailImports.id, row.id), eq(emailImports.status, 'imported')));
           log.warn(
             { err, event: 'email_forwarding.import_failed', userId, importId: row.id },
             'Forwarded ticket could not be added',
@@ -340,7 +364,7 @@ export const emailForwardingRouter = router({
         }
       }
       // Ids that were not pending any more (imported from another device).
-      const missing = input.ids.length - rows.length;
+      const missing = input.ids.length - rows.length + claimedElsewhere;
       log.info(
         { event: 'email_forwarding.imported', userId, imported, failed, missing },
         'Forwarded tickets imported',

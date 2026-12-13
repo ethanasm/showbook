@@ -34,13 +34,16 @@ export function signInboundEmail(args: {
 
 export type SignatureFailure = 'missing' | 'stale' | 'mismatch';
 
-/** Returns null when the signature is valid, else why it is not. */
-export function verifyInboundSignature(args: {
-  secret: string;
+/**
+ * The checks that need no body: all three headers present, the timestamp
+ * inside the window, the signature shaped like one. The endpoint runs this
+ * before reading a byte, so a request that was never going to verify does
+ * not get megabytes of it buffered first.
+ */
+export function checkInboundHeaders(args: {
   timestamp: string | null;
   recipient: string | null;
   signature: string | null;
-  body: Uint8Array;
   nowMs?: number;
 }): SignatureFailure | null {
   const { timestamp, recipient, signature } = args;
@@ -50,6 +53,23 @@ export function verifyInboundSignature(args: {
   if (!Number.isFinite(seconds)) return 'stale';
   const now = (args.nowMs ?? Date.now()) / 1000;
   if (Math.abs(now - seconds) > MAX_SKEW_SECONDS) return 'stale';
+
+  return /^[0-9a-f]{64}$/i.test(signature.trim()) ? null : 'mismatch';
+}
+
+/** Returns null when the signature is valid, else why it is not. */
+export function verifyInboundSignature(args: {
+  secret: string;
+  timestamp: string | null;
+  recipient: string | null;
+  signature: string | null;
+  body: Uint8Array;
+  nowMs?: number;
+}): SignatureFailure | null {
+  const headerFailure = checkInboundHeaders(args);
+  if (headerFailure) return headerFailure;
+  const { timestamp, recipient, signature } = args;
+  if (!timestamp || !recipient || !signature) return 'missing';
 
   const expected = Buffer.from(
     signInboundEmail({ secret: args.secret, timestamp, recipient, body: args.body }),

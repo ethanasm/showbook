@@ -1,4 +1,6 @@
 import {
+  InboundRetryError,
+  checkInboundHeaders,
   inboundEmailConfig,
   inboundEmailMaxBytes,
   processInboundEmail,
@@ -32,6 +34,7 @@ function json(body: unknown, status: number): Response {
  *   real address that is over a daily limit, so a person forwarding by hand
  *   finds out why nothing arrived.
  * - 413: the message is over the size cap; the Worker bounces it.
+ * - 503: the LLM provider is down; nothing was recorded, deliver it again.
  * - 401 / 404 / 5xx: the Worker raises, the sending server gets a
  *   temporary failure and retries later.
  *
@@ -49,8 +52,22 @@ export async function handleInboundEmail(
     return json({ error: 'Not found' }, 404);
   }
 
+  // Headers first. A request with no signature, or a stale one, is turned
+  // away before any of its body is read.
+  const recipient = request.headers.get(RECIPIENT_HEADER);
+  const timestamp = request.headers.get(TIMESTAMP_HEADER);
+  const signature = request.headers.get(SIGNATURE_HEADER);
+  const headerFailure = checkInboundHeaders({ timestamp, recipient, signature });
+  if (headerFailure || !recipient) {
+    log.warn(
+      { event: 'inbound_email.unauthorized', reason: headerFailure ?? 'missing' },
+      'Inbound email signature rejected',
+    );
+    return json({ error: 'Unauthorized' }, 401);
+  }
+
   const maxBytes = inboundEmailMaxBytes();
-  const drained = await drainCapped(request.body, maxBytes);
+  const drained = await drainCapped(request.body, maxBytes, { stopOnOverflow: true });
   if (drained.readFailed) {
     log.warn(
       { event: 'inbound_email.read_failed', err: drained.readFailed },
@@ -63,17 +80,16 @@ export async function handleInboundEmail(
     return json({ error: 'Message too large' }, 413);
   }
 
-  const recipient = request.headers.get(RECIPIENT_HEADER);
   const failure = verifyInboundSignature({
     secret: config.secret,
-    timestamp: request.headers.get(TIMESTAMP_HEADER),
+    timestamp,
     recipient,
-    signature: request.headers.get(SIGNATURE_HEADER),
+    signature,
     body: drained.body,
   });
-  if (failure || !recipient) {
+  if (failure) {
     log.warn(
-      { event: 'inbound_email.unauthorized', reason: failure ?? 'missing' },
+      { event: 'inbound_email.unauthorized', reason: failure },
       'Inbound email signature rejected',
     );
     return json({ error: 'Unauthorized' }, 401);
@@ -89,6 +105,13 @@ export async function handleInboundEmail(
       ? json({ action: 'reject', reason: result.reject }, 200)
       : json({ action: 'accept' }, 200);
   } catch (err) {
+    if (err instanceof InboundRetryError) {
+      // Already logged where it happened (`inbound_email.extract_retry`).
+      return Response.json(
+        { error: 'Try again later' },
+        { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '300' } },
+      );
+    }
     log.error({ event: 'inbound_email.failed', err }, 'Inbound email processing failed');
     return json({ error: 'Processing failed' }, 500);
   }

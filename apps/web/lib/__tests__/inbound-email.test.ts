@@ -153,20 +153,77 @@ describe('handleInboundEmail', () => {
     assert.equal(calls.length, 0);
   });
 
+  /** A request whose headers pass the pre-check, with a body of the test's choosing. */
+  function streamedRequest(body: ReadableStream<Uint8Array>, headers: Record<string, string> = {}): Request {
+    return new Request('http://localhost/api/inbound-email', {
+      method: 'POST',
+      headers: {
+        [TIMESTAMP_HEADER]: String(Math.floor(Date.now() / 1000)),
+        [RECIPIENT_HEADER]: RECIPIENT,
+        [SIGNATURE_HEADER]: 'a'.repeat(64),
+        ...headers,
+      },
+      body,
+      // @ts-expect-error -- Node needs `duplex` for a streamed request body.
+      duplex: 'half',
+    });
+  }
+
   it('is a 400 when the body stream breaks', async () => {
     const broken = new ReadableStream<Uint8Array>({
       pull(controller) {
         controller.error(new Error('socket reset'));
       },
     });
-    const request = new Request('http://localhost/api/inbound-email', {
-      method: 'POST',
-      body: broken,
-      // @ts-expect-error -- Node needs `duplex` for a streamed request body.
-      duplex: 'half',
-    });
-    const res = await handleInboundEmail(request, recorder({ outcome: 'pending' }).process);
+    const res = await handleInboundEmail(streamedRequest(broken), recorder({ outcome: 'pending' }).process);
     assert.equal(res.status, 400);
+  });
+
+  it('turns away unsigned, stale or malformed requests without reading the body', async () => {
+    const stale = String(Math.floor(Date.now() / 1000) - 3600);
+    const bad: Array<Record<string, string>> = [
+      { [SIGNATURE_HEADER]: '' },
+      { [RECIPIENT_HEADER]: '' },
+      { [TIMESTAMP_HEADER]: stale },
+      { [SIGNATURE_HEADER]: 'not-a-signature' },
+    ];
+    for (const headers of bad) {
+      let pulled = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += 1;
+          controller.enqueue(new Uint8Array(1024));
+        },
+      });
+      const { calls, process: run } = recorder({ outcome: 'pending' });
+      const res = await handleInboundEmail(streamedRequest(body, headers), run);
+      assert.equal(res.status, 401);
+      // At most what the stream buffers ahead by itself; never the megabytes.
+      assert.ok(pulled <= 1, `pulled ${pulled} chunks`);
+      assert.equal(calls.length, 0);
+    }
+  });
+
+  it('stops reading a body that is over the cap', async () => {
+    process.env.SHOWBOOK_INBOUND_EMAIL_MAX_BYTES = '2048';
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    const res = await handleInboundEmail(streamedRequest(endless), recorder({ outcome: 'pending' }).process);
+    assert.equal(res.status, 413);
+    assert.ok(pulled <= 5, `pulled ${pulled} chunks of an endless body`);
+  });
+
+  it('is a 503 when the LLM provider is down, so the sender retries later', async () => {
+    const { process: run } = recorder(new api.InboundRetryError('LLM provider unavailable'));
+    const res = await handleInboundEmail(signedRequest('raw message'), run);
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('retry-after'), '300');
+    assert.deepEqual(await res.json(), { error: 'Try again later' });
   });
 
   it('is a 500 when the pipeline throws, so the sender retries', async () => {

@@ -22,10 +22,22 @@ export async function chargeToUser<T>(userId: string, fn: () => Promise<T>): Pro
 }
 
 /**
+ * One more unit of the same quota, for the second Groq call a message can
+ * make (the PDF, after the body gave nothing), so a message that costs two
+ * calls counts as two.
+ */
+export async function chargeExtraCall(userId: string): Promise<void> {
+  await enforceLLMQuota(userId);
+}
+
+/**
  * True for "this user is out of budget for today", whichever limit said so.
  * Every daily-limit refusal in the API is a `TRPCError` with
  * TOO_MANY_REQUESTS, so this needs no import from the limit modules.
  */
 export function isDailyLimit(err: unknown): boolean {
-  return err instanceof TRPCError && err.code === 'TOO_MANY_REQUESTS';
+  if (err instanceof TRPCError && err.code === 'TOO_MANY_REQUESTS') return true;
+  // `withLlmRetry` wraps a budget refusal in `LlmCallError`; look inside.
+  const cause = (err as { underlyingCause?: unknown } | null)?.underlyingCause;
+  return cause instanceof TRPCError && cause.code === 'TOO_MANY_REQUESTS';
 }

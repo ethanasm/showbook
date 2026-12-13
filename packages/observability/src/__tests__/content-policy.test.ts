@@ -237,6 +237,34 @@ describe('withTrace masking', () => {
     assert.deepEqual(generations[0]?.usage, { input: 120, output: 30, total: 150 });
   });
 
+  it('keeps a trace opened inside a masked one masked', async () => {
+    const { fake, traces, generations } = makeFakeLangfuse();
+    langfuseTest.set(fake);
+    await withTrace('inbound_email.extract', async () => {
+      // Neither name is on the list: both are masked through the parent.
+      return withTrace('helper.lookupVenue', async () => {
+        await traceLLM({
+          name: 'groq.someFutureHelper',
+          model: 'm',
+          input: messages,
+          run: async () => completion,
+          extractUsage: groqUsage,
+        });
+        return { headliner: 'Radiohead', venue_name: 'Madison Square Garden' };
+      });
+    });
+
+    assert.equal(traces.length, 2);
+    assert.deepEqual(traces[1]?.metadata, { contentMasked: true });
+    assert.deepEqual(traces[1]?.output, { masked: true, reason: 'email-content' });
+    assertNoEmailText(generations[0]?.input);
+    assertNoEmailText(generations[0]?.output);
+
+    // And the mask ends with the masked trace.
+    await withTrace('helper.lookupVenue', async () => 'plain');
+    assert.equal(traces[2]?.output, 'plain');
+  });
+
   it('masks the error of a failed email trace', async () => {
     const { fake, traces } = makeFakeLangfuse();
     langfuseTest.set(fake);

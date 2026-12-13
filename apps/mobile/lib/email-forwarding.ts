@@ -39,14 +39,17 @@ export const GMAIL_AUTO_FORWARD_STEPS: readonly string[] = [
 export const GROQ_DISCLOSURE =
   'Turning this on gives you a private address. Mail you forward to it is sent to Groq, a third-party AI provider, to pull out the ticket details. Showbook keeps the details it finds, not the email.';
 
-/** Trailing text on the Me row. Null hides the row (server has no inbound domain). */
+/**
+ * Trailing text on the Me row. Null hides the row: the server has no inbound
+ * domain and nothing is waiting from when it had one.
+ */
 export function forwardingRowStatus(
   status: { configured: boolean; address: string | null } | undefined,
   pendingCount: number,
 ): string | null {
   if (!status) return 'Checking…';
-  if (!status.configured) return null;
   if (pendingCount > 0) return `${pendingCount} to review`;
+  if (!status.configured) return null;
   return status.address ? 'On' : 'Off';
 }
 

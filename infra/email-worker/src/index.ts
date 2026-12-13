@@ -116,6 +116,13 @@ export async function handleEmail(message: InboundMessage, env: Env): Promise<vo
     console.log(JSON.stringify({ event: 'inbound.rejected', bytes: body.byteLength }));
     return;
   }
+  if (answer?.action !== 'accept') {
+    // A 200 that is not the app's answer: INBOUND_URL points at something
+    // else (a login page, a proxy's error page). Treating it as accepted
+    // would lose the message without a trace, so have the sender retry.
+    console.log(JSON.stringify({ event: 'inbound.bad_answer', status: response.status, bytes: body.byteLength }));
+    throw new Error('Showbook gave an answer this Worker does not understand');
+  }
   console.log(JSON.stringify({ event: 'inbound.accepted', bytes: body.byteLength }));
 }
 

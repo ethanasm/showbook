@@ -57,7 +57,9 @@ describe('email forwarding copy', () => {
 
   it('describes the Me row', () => {
     assert.equal(forwardingRowStatus(undefined, 0), 'Checking…');
-    assert.equal(forwardingRowStatus({ configured: false, address: null }, 3), null);
+    assert.equal(forwardingRowStatus({ configured: false, address: null }, 0), null);
+    // Tickets from before the server lost its inbound domain stay reachable.
+    assert.equal(forwardingRowStatus({ configured: false, address: null }, 3), '3 to review');
     assert.equal(forwardingRowStatus({ configured: true, address: null }, 0), 'Off');
     assert.equal(forwardingRowStatus({ configured: true, address: 'a@b.test' }, 0), 'On');
     assert.equal(forwardingRowStatus({ configured: true, address: 'a@b.test' }, 2), '2 to review');

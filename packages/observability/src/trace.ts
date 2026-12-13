@@ -35,7 +35,9 @@ export async function withTrace<T>(
   const client = getLangfuse();
   if (!client) return fn();
 
-  const masked = isContentMasked(name);
+  // Masked by its own name, or because it runs inside a masked trace: a
+  // helper that opens its own trace under the Gmail scan must not unmask it.
+  const masked = isContentMasked(name) || als.getStore()?.masked === true;
   const metadata = masked ? { ...attrs.metadata, contentMasked: true } : attrs.metadata;
   const trace = client.trace({
     name,

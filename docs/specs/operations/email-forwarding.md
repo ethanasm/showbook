@@ -150,6 +150,40 @@ reason, so someone forwarding by hand finds out. Mail to an unknown or
 rotated address is accepted and dropped, so addresses cannot be probed.
 Duplicates (same Message-ID) are dropped before any Groq call.
 
+The daily cap counts messages still being processed as well as recorded
+ones, so a burst sent at the same moment cannot pass it. That count lives in
+the web process's memory, which is correct while one web container serves
+prod. If prod ever runs more than one, move it to Postgres.
+
+## When Groq is down
+
+The app answers 503 and records nothing. The Worker raises, Cloudflare
+reports a temporary failure to the sending server, and that server delivers
+the message again later (Gmail keeps trying for days). Because nothing was
+recorded, the redelivery is treated as a first attempt, not a duplicate. In
+Axiom this is `inbound_email.extract_retry`; in the Worker's logs,
+`inbound.retry` with `status: 503`.
+
+One thing here is not verified, because it needs the deployed Worker: that
+Cloudflare Email Routing turns a Worker exception into a temporary (4xx)
+SMTP failure and not a permanent bounce. To check it after deploying: stop
+the prod web container, forward a ticket, and confirm the sender gets no
+bounce. Start the container again and confirm the ticket arrives once the
+sender retries. If the sender got a bounce, the Worker's `throw` paths need
+to become `message.setReject` with a "try again later" text, and a Groq
+outage then costs the user a manual re-forward.
+
+## A known limit: Gmail's confirmation mail can be imitated
+
+The card shows the newest forwarding confirmation only, and it recognises
+one by its sender (`forwarding-noreply@google.com`) and its link host.
+Someone who knows a user's address could send a look-alike and replace the
+real code on the card. The link is only kept when it points at a Google mail
+host, and the card shows which Gmail account asked, so the worst case is a
+code that does not work and a user who has to ask Gmail to send it again.
+Whether Email Routing already rejects mail that fails DMARC for `google.com`
+(which would close this) is not verified.
+
 ## What is stored
 
 Only the extraction result. `email_imports` holds a hash of the Message-ID,
@@ -170,6 +204,11 @@ catalog in the root `CLAUDE.md`).
   disable the routing rule in Cloudflare.
 - **A user's address leaked.** They press New address in Preferences. The
   old address stops working at once.
+- **The Worker logs `inbound.bad_answer`.** The app URL answered 200 with
+  something that is not the endpoint's JSON, which means `INBOUND_URL` points
+  at the wrong place (a login page, a proxy's error page). The Worker treats
+  that as a temporary failure so mail is retried, not lost. Fix the URL with
+  `wrangler secret put INBOUND_URL`.
 - **Signature failures.** `inbound_email.unauthorized` in Axiom carries
   `reason`: `mismatch` means the two secrets differ, `stale` means clock
   skew over five minutes or a replay, `missing` means something other than

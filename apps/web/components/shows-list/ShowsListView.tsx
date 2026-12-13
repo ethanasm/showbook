@@ -159,6 +159,11 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   // finds out some are waiting. Zero on servers without email forwarding.
   const forwardedPending =
     trpc.emailForwarding.pendingCount.useQuery(undefined, { staleTime: 60_000 }).data?.count ?? 0;
+  // The Import menu offers forwarding only where the server has an inbound
+  // mail domain; elsewhere the Preferences card it links to does not exist.
+  const forwardingAvailable =
+    trpc.emailForwarding.status.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.configured ===
+    true;
 
   const isDuplicate = useCallback(
     (ticket: { headliner: string; date: string | null }) => {
@@ -346,6 +351,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                         </span>
                       </button>
                     ))}
+                    {forwardingAvailable && (
                       <Link
                         role="menuitem"
                         href="/preferences#email-forwarding"
@@ -361,6 +367,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                           <span className="sl-import__desc">Forward ticket emails to a private address</span>
                         </span>
                       </Link>
+                    )}
                     </div>
                     {/* Touch sheet only (hidden from 600 up, where Escape and
                         clicking outside close the dropdown). */}

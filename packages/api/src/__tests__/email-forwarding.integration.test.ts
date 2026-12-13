@@ -22,6 +22,8 @@ import {
   type EmailImportTicket,
 } from '@showbook/db';
 import { processInboundEmail, type InboundDeps } from '../inbound-email/process';
+import { InboundRetryError } from '../inbound-email/extract';
+import { LlmCallError, LlmParseError, LlmValidationError } from '../llm-call';
 import { ticketToShowInput } from '../routers/email-forwarding';
 import {
   callerFor,
@@ -358,7 +360,7 @@ describe('email forwarding', () => {
       const variants = [
         fakeDeps({ email: null, pdfText: new Error('bad pdf') }),
         fakeDeps({ email: null, pdfText: '' }),
-        fakeDeps({ email: null, pdf: new Error('groq down') }),
+        fakeDeps({ email: null, pdf: new LlmValidationError('not a ticket shape') }),
         fakeDeps({ email: null, pdf: null }),
       ];
       for (const { deps } of variants) {
@@ -366,6 +368,68 @@ describe('email forwarding', () => {
         assert.equal(result.outcome, 'not_ticket');
       }
       assert.equal(variants[1]!.calls.pdfText.length, 0);
+    });
+
+    it('reads the PDF when the model’s answer about the body is unusable', async () => {
+      const userId = user('unreadable');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps({ email: new LlmParseError('Failed to parse: {"headl') });
+      const withPdf = await processInboundEmail({ recipient: address, raw: message({ pdf: true }) }, deps);
+      assert.equal(withPdf.outcome, 'pending');
+      assert.equal(calls.pdfText.length, 1);
+      // With no attachment to fall back on, it is simply not a ticket.
+      const bodyOnly = await processInboundEmail({ recipient: address, raw: message({}) }, deps);
+      assert.equal(bodyOnly.outcome, 'not_ticket');
+    });
+
+    it('asks the sender to retry when Groq is down, and keeps no row', async () => {
+      const userId = user('outage');
+      const address = await enable(userId);
+      const outages = [
+        new LlmCallError('Groq call failed', { status: 503 }),
+        new LlmCallError('Groq call failed', { status: 429 }),
+        new LlmCallError('Groq call failed', new TypeError('fetch failed')),
+      ];
+      const raw = message({});
+      for (const outage of outages) {
+        await assert.rejects(
+          processInboundEmail({ recipient: address, raw }, fakeDeps({ email: outage }).deps),
+          InboundRetryError,
+        );
+      }
+      // The PDF step failing the same way is the whole message's problem too.
+      const pdfRaw = message({ pdf: true });
+      await assert.rejects(
+        processInboundEmail({ recipient: address, raw: pdfRaw }, fakeDeps({ email: null, pdf: outages[0] }).deps),
+        InboundRetryError,
+      );
+      assert.equal((await importsOf(userId)).length, 0);
+
+      // So the redelivery is a first attempt, not a duplicate.
+      const retry = await processInboundEmail({ recipient: address, raw }, fakeDeps().deps);
+      assert.equal(retry.outcome, 'pending');
+      const pdfRetry = await processInboundEmail(
+        { recipient: address, raw: pdfRaw },
+        fakeDeps({ email: null, pdf: { ...TICKET, headliner: `${PREFIX} Wilco` } }).deps,
+      );
+      assert.equal(pdfRetry.outcome, 'pending');
+    });
+
+    it('bounces when the deployment-wide LLM budget is spent', async () => {
+      const userId = user('globalbudget');
+      const address = await enable(userId);
+      // How `withLlmRetry` reports the global gate: wrapped, not bare.
+      const spent = new LlmCallError(
+        'LLM daily budget exhausted',
+        new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Daily AI budget exhausted' }),
+      );
+      const result = await processInboundEmail(
+        { recipient: address, raw: message({}) },
+        fakeDeps({ email: spent }).deps,
+      );
+      assert.equal(result.outcome, 'llm_limit');
+      assert.match(result.reject ?? '', /daily limit/);
+      assert.equal((await importsOf(userId)).length, 0);
     });
 
     it('folds a second email about the same show into the pending one', async () => {
@@ -450,6 +514,25 @@ describe('email forwarding', () => {
       assert.deepEqual(await callerFor(userId).emailForwarding.pendingCount(), { count: 0 });
     });
 
+    it('keeps one confirmation when the same one is delivered twice at once', async () => {
+      const userId = user('confirmrace');
+      const address = await enable(userId);
+      const raw = message({
+        from: 'Gmail Team <forwarding-noreply@google.com>',
+        subject: '(#333333333) Gmail Forwarding Confirmation - Receive Mail from someone@gmail.test',
+        body: 'Confirmation code: 333333333\nhttps://mail-settings.google.com/mail/vf-333333333-abc',
+      });
+      const results = await Promise.all(
+        [1, 2, 3].map(() => processInboundEmail({ recipient: address, raw }, fakeDeps().deps)),
+      );
+      assert.deepEqual(results.map((r) => r.outcome).sort(), ['confirmation', 'duplicate', 'duplicate']);
+      // The losers of the race must not retire the one that was stored.
+      const rows = await importsOf(userId);
+      assert.deepEqual(rows.map((r) => [r.status, r.confirmation?.code ?? null]), [
+        ['confirmation', '333333333'],
+      ]);
+    });
+
     it('stops showing a confirmation after a week', async () => {
       const userId = user('oldconfirm');
       await enable(userId);
@@ -484,6 +567,40 @@ describe('email forwarding', () => {
         const day2 = fakeDeps({ now: new Date('2026-03-02T00:00:01Z') });
         const next = await processInboundEmail({ recipient: address, raw: message({}) }, day2.deps);
         assert.notEqual(next.outcome, 'daily_limit');
+      } finally {
+        delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
+      }
+    });
+
+    it('holds the daily cap against messages that arrive together', async () => {
+      const userId = user('capburst');
+      const address = await enable(userId);
+      process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY = '2';
+      try {
+        // Slow extraction: every message is past the count before any row exists.
+        let extractions = 0;
+        const slow: InboundDeps = {
+          extractFromEmail: async () => {
+            extractions += 1;
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            return { ...TICKET, headliner: `${PREFIX} Burst ${extractions}` };
+          },
+        };
+        const results = await Promise.all(
+          Array.from({ length: 6 }, () =>
+            processInboundEmail({ recipient: address, raw: message({}) }, slow),
+          ),
+        );
+        const limited = results.filter((r) => r.outcome === 'daily_limit');
+        assert.equal(limited.length, 4);
+        assert.ok(limited.every((r) => /daily limit/.test(r.reject ?? '')));
+        assert.equal(extractions, 2);
+        assert.equal((await importsOf(userId)).length, 2);
+
+        // The slots are given back: nothing is left counted as in flight.
+        process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY = '3';
+        const next = await processInboundEmail({ recipient: address, raw: message({}) }, slow);
+        assert.equal(next.outcome, 'pending');
       } finally {
         delete process.env.SHOWBOOK_INBOUND_EMAILS_PER_DAY;
       }
@@ -758,6 +875,49 @@ describe('email forwarding', () => {
       await db.delete(shows).where(eq(shows.id, row!.showId!));
       const [unlinked] = await db.select().from(emailImports).where(eq(emailImports.id, newBandId));
       assert.equal(unlinked!.showId, null);
+    });
+
+    it('adds a ticket once when two devices import it at the same moment', async () => {
+      const userId = user('doubletap');
+      const address = await enable(userId);
+      const caller = callerFor(userId);
+      const names = ['One', 'Two', 'Three'];
+      for (const [i, name] of names.entries()) {
+        const { deps } = fakeDeps({
+          email: { ...TICKET, headliner: `${PREFIX} Tap ${name}`, date: `2022-08-0${i + 1}` },
+        });
+        const result = await processInboundEmail({ recipient: address, raw: message({}) }, deps);
+        assert.equal(result.outcome, 'pending');
+      }
+      const ids = (await caller.emailForwarding.pending()).tickets.map((t) => t.id);
+      assert.equal(ids.length, 3);
+
+      const results = await Promise.all(
+        [1, 2, 3].map(() => caller.emailForwarding.importTickets({ ids, clientToday: '2026-12-12' })),
+      );
+      assert.equal(results.reduce((sum, r) => sum + r.imported, 0), 3);
+      assert.equal(results.reduce((sum, r) => sum + r.failed, 0), 0);
+      assert.equal(results.reduce((sum, r) => sum + r.missing, 0), 6);
+
+      const created = await db
+        .select({ id: shows.id })
+        .from(shows)
+        .where(and(eq(shows.userId, userId), eq(shows.venueId, VENUE)));
+      assert.equal(created.length, 3);
+      const rows = await importsOf(userId);
+      assert.ok(rows.every((r) => r.status === 'imported' && r.ticket === null && r.showId));
+      assert.equal(new Set(rows.map((r) => r.showId)).size, 3);
+    });
+
+    it('takes at most one batch of ids per call', async () => {
+      const userId = user('batch');
+      await enable(userId);
+      const caller = callerFor(userId);
+      const ids = Array.from({ length: 51 }, (_, i) => fakeUuid(PREFIX, `batch${i}`));
+      await assert.rejects(caller.emailForwarding.importTickets({ ids }), /BAD_REQUEST|too_big|at most/i);
+      await assert.rejects(caller.emailForwarding.dismiss({ ids }), /BAD_REQUEST|too_big|at most/i);
+      // The clients split a larger selection into calls of this size.
+      assert.deepEqual(await caller.emailForwarding.dismiss({ ids: ids.slice(0, 50) }), { dismissed: 0 });
     });
 
     it('removes the address and every import when the account is deleted', async () => {

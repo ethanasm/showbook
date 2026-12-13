@@ -124,10 +124,14 @@ describe('email Worker', () => {
     }
   });
 
-  it('accepts when the answer is not JSON', async () => {
-    stubFetch(() => new Response('ok'));
-    const { message, rejections } = fakeMessage('raw message');
-    await handleEmail(message, ENV);
-    assert.deepEqual(rejections, []);
+  it('retries when a 200 is not the app’s answer', async () => {
+    // INBOUND_URL pointing at a login page or a proxy's error page answers
+    // 200 too. Reading that as accepted would lose the message.
+    for (const body of ['ok', '<html>Sign in</html>', '{}', '{"action":"maybe"}', 'null']) {
+      stubFetch(() => new Response(body));
+      const { message, rejections } = fakeMessage('raw message');
+      await assert.rejects(handleEmail(message, ENV), /does not understand/, body);
+      assert.deepEqual(rejections, []);
+    }
   });
 });
