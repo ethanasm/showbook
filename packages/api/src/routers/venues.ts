@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { eq, and, asc, desc, gte, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
-import { router, protectedProcedure } from '../trpc';
+import { router, protectedProcedure, adminProcedure } from '../trpc';
 import {
   venues,
   userVenueFollows,
@@ -16,15 +16,17 @@ import {
   type Database,
 } from '@showbook/db';
 import { showMatchesAnnouncement, InputMaxLength } from '@showbook/shared';
-import { getPlaceDetails } from '../google-places';
+import { getPlaceDetails, PLACES_SESSION_TOKEN_PATTERN } from '../google-places';
+import { recallPlaceName } from '../places-suggestions';
+import { backfillVenuePlace } from '../venue-places';
 import { matchOrCreateVenue } from '../venue-matcher';
-import { geocodeVenue } from '../geocode';
-import { enqueueIngestVenue } from '../job-queue';
+import { enqueueIngestVenue, releaseIngestDedupe } from '../job-queue';
 import { scrapeConfigSchema, parseScrapeConfig } from '../scrape-config';
 import { venueScrapeRuns } from '@showbook/db';
 import { computeVenueUnfollowAnnouncementsToDelete } from './preferences';
 import { enforceRateLimit } from '../rate-limit';
 import { assertUnderFollowCap } from '../follow-caps';
+import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { loadVenueNameOverrides } from '../venue-names';
 import { child } from '@showbook/observability';
 
@@ -221,6 +223,7 @@ export const venuesRouter = router({
     .input(z.object({ venueId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`venues.follow:${userId}`, FOLLOW_RATE_LIMIT);
 
       const followed = await ctx.db
         .select({ venueId: userVenueFollows.venueId })
@@ -235,35 +238,14 @@ export const venuesRouter = router({
 
       log.info({ event: 'venue.follow', userId, venueId: input.venueId }, 'Venue followed');
 
-      await enqueueIngestVenue(input.venueId);
+      await enqueueIngestVenue(input.venueId, { userId });
 
-      // Auto-fill googlePlaceId for venues created via TM ingestion (which
-      // skip the venue-matcher geocoding path).
+      // Fill in the Place ID (and with it the photo) for venues created via
+      // TM ingestion. `backfillVenuePlace` asks Places at most once per venue
+      // per 30 days and never for a venue that already has a place ID and
+      // coordinates; the lookup is charged to this user's daily meter.
       try {
-        const [venue] = await ctx.db
-          .select({
-            name: venues.name,
-            city: venues.city,
-            stateRegion: venues.stateRegion,
-            googlePlaceId: venues.googlePlaceId,
-            photoUrl: venues.photoUrl,
-          })
-          .from(venues)
-          .where(eq(venues.id, input.venueId))
-          .limit(1);
-
-        if (venue && (!venue.googlePlaceId || !venue.photoUrl) && venue.name && venue.city) {
-          const geo = await geocodeVenue(venue.name, venue.city, venue.stateRegion ?? null);
-          if (geo?.googlePlaceId || geo?.photoUrl) {
-            const updates: Record<string, unknown> = {};
-            if (geo.googlePlaceId && !venue.googlePlaceId) updates.googlePlaceId = geo.googlePlaceId;
-            if (geo.photoUrl && !venue.photoUrl) updates.photoUrl = geo.photoUrl;
-            await ctx.db
-              .update(venues)
-              .set(updates)
-              .where(eq(venues.id, input.venueId));
-          }
-        }
+        await backfillVenuePlace(ctx.db, input.venueId);
       } catch (err) {
         log.warn({ err, event: 'venue.follow.place_backfill_failed', userId, venueId: input.venueId }, 'googlePlaceId backfill failed');
       }
@@ -343,6 +325,7 @@ export const venuesRouter = router({
     .input(z.object({ venueId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`venues.unfollow:${userId}`, UNFOLLOW_RATE_LIMIT);
 
       await ctx.db
         .delete(userVenueFollows)
@@ -362,6 +345,8 @@ export const venuesRouter = router({
         .limit(1);
 
       if (!stillFollowed) {
+        // The announcements go below, so a re-follow today must ingest again.
+        await releaseIngestDedupe('venue', input.venueId);
         // Selectively delete this venue's announcements: drop only those
         // not preserved by some active region or followed performer.
         // show_announcement_links cascade on announcement delete.
@@ -418,17 +403,47 @@ export const venuesRouter = router({
     }),
 
   createFromPlace: protectedProcedure
-    .input(z.object({ placeId: z.string().min(1) }))
-    .mutation(async ({ input }) => {
-      const details = await getPlaceDetails(input.placeId);
-      if (!details) throw new Error('Place not found');
+    .input(
+      z.object({
+        placeId: z.string().min(1).max(300),
+        // The picked suggestion's name. The server prefers its own memory of
+        // the autocomplete response (venues are shared rows); this is the
+        // fallback when that memory is gone, e.g. after a restart.
+        name: z.string().min(1).max(InputMaxLength.venueName).optional(),
+        // The autocomplete session this pick ends (see enrichment.searchPlaces).
+        sessionToken: z.string().regex(PLACES_SESSION_TOKEN_PATTERN).optional(),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      // Already a venue with coordinates: no Places call at all.
+      const [known] = await ctx.db
+        .select()
+        .from(venues)
+        .where(eq(venues.googlePlaceId, input.placeId))
+        .limit(1);
+      if (known && known.latitude != null && known.longitude != null) return known;
+
+      // A row that already exists keeps its name ahead of anything the
+      // client sends: venues are shared rows.
+      const name = recallPlaceName(input.placeId) ?? known?.name ?? input.name?.trim();
+      if (!name) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Search for the venue again and pick it from the list.',
+        });
+      }
+      const details = await getPlaceDetails(input.placeId, {
+        sessionToken: input.sessionToken,
+      });
+      if (!details) throw new TRPCError({ code: 'NOT_FOUND', message: 'Place not found' });
       const result = await matchOrCreateVenue({
-        name: details.name,
+        name,
         city: details.city,
         stateRegion: details.stateRegion ?? undefined,
         country: details.country,
         lat: details.latitude,
         lng: details.longitude,
+        googleCoords: true,
         googlePlaceId: details.googlePlaceId,
         photoUrl: details.photoUrl ?? undefined,
       });
@@ -511,11 +526,18 @@ export const venuesRouter = router({
 
   /**
    * Save a scrape config (URL + frequency) on a venue. Replaces any existing
-   * config. Pass `null` to remove. Visible to anyone who follows the venue.
+   * config. Pass `null` to remove.
+   *
+   * Admin only. The server fetches this URL on a schedule and hands the page
+   * to the LLM, so whoever can set it can point a recurring fetch and a
+   * recurring paid LLM call at a URL of their choosing. That used to be any
+   * user who followed the venue. Reading the config and the last run
+   * (`scrapeStatus`) is still open to anyone with access to the venue.
+   *
    * Note: the system prompt is built server-side at scrape time using the
-   * venue's name/city/kind history — users do not supply prompt text.
+   * venue's name/city/kind history — nobody supplies prompt text.
    */
-  saveScrapeConfig: protectedProcedure
+  saveScrapeConfig: adminProcedure
     .input(
       z.object({
         venueId: z.string().uuid(),
@@ -534,12 +556,16 @@ export const venuesRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await assertVenueAccess(ctx.db, ctx.session.user.id, input.venueId);
+      const userId = ctx.session.user.id;
       if (input.config === null) {
         await ctx.db
           .update(venues)
           .set({ scrapeConfig: null })
           .where(eq(venues.id, input.venueId));
+        log.info(
+          { event: 'admin.venue.scrape_config', userId, venueId: input.venueId, cleared: true },
+          'Venue scrape config cleared',
+        );
         return { success: true };
       }
       const config = scrapeConfigSchema.parse({
@@ -551,6 +577,17 @@ export const venuesRouter = router({
         .update(venues)
         .set({ scrapeConfig: config })
         .where(eq(venues.id, input.venueId));
+      log.info(
+        {
+          event: 'admin.venue.scrape_config',
+          userId,
+          venueId: input.venueId,
+          cleared: false,
+          host: new URL(config.url).host,
+          frequencyDays: config.frequencyDays,
+        },
+        'Venue scrape config saved',
+      );
       return { success: true };
     }),
 

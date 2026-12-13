@@ -67,3 +67,98 @@ export function formatCorpusFill(
     ? head
     : `${head} — no MBID on file, the job will short-circuit`;
 }
+
+// ---------------------------------------------------------------------------
+// Users panel (admin.listUsers). Wording matches the web /admin page.
+// ---------------------------------------------------------------------------
+
+/** "$0.42". Negative or non-finite amounts read as zero. */
+export function formatUsd(amount: number): string {
+  const safe = Number.isFinite(amount) && amount > 0 ? amount : 0;
+  return `$${safe.toFixed(2)}`;
+}
+
+/** "$0.42 of $2.00": today's spend against the per-user daily cap. */
+export function formatSpendOfCap(spentUsd: number, capUsd: number): string {
+  return `${formatUsd(spentUsd)} of ${formatUsd(capUsd)}`;
+}
+
+/** "3 of 5": accounts using a feature against its limit. */
+export function formatCountOfLimit(count: number, limit: number): string {
+  return `${count} of ${limit}`;
+}
+
+export interface AdminUserCounts {
+  approvedUsers: number;
+  maxUsers: number;
+  counts: {
+    gmail: { enabled: number; limit: number };
+    spotify: { enabled: number; limit: number };
+  };
+}
+
+/** The three count lines above the user list. */
+export function adminUserCountRows(data: AdminUserCounts): { label: string; value: string }[] {
+  return [
+    { label: 'Approved accounts', value: formatCountOfLimit(data.approvedUsers, data.maxUsers) },
+    {
+      label: 'Gmail import',
+      value: formatCountOfLimit(data.counts.gmail.enabled, data.counts.gmail.limit),
+    },
+    {
+      label: 'Spotify',
+      value: formatCountOfLimit(data.counts.spotify.enabled, data.counts.spotify.limit),
+    },
+  ];
+}
+
+/** The note under the counts: which day the spend is for, and the cap. */
+export function adminSpendNote(day: string, capUsd: number): string {
+  return `Spend is for ${day} (UTC), against a cap of ${formatUsd(capUsd)} per account per day. The Gmail import and Spotify limits are set by Google and Spotify.`;
+}
+
+export interface AdminUserRow {
+  name: string | null;
+  email: string | null;
+  isSelf: boolean;
+  isAdmin: boolean;
+  exempt: boolean;
+  spentTodayUsd: number;
+  capReachedToday: boolean;
+}
+
+/** What to call an account in labels and confirmations. */
+export function adminUserName(user: Pick<AdminUserRow, 'name' | 'email'>): string {
+  return user.name ?? user.email ?? 'Unnamed account';
+}
+
+/** Row title: the name, marked "(you)" for the signed-in admin and " · admin". */
+export function adminUserTitle(user: AdminUserRow): string {
+  return `${adminUserName(user)}${user.isSelf ? ' (you)' : ''}${user.isAdmin ? ' · admin' : ''}`;
+}
+
+/** The email line, only when the title is not already the email. */
+export function adminUserEmailLine(user: Pick<AdminUserRow, 'name' | 'email'>): string | null {
+  return user.name && user.email ? user.email : null;
+}
+
+/**
+ * "$0.42 of $2.00 today", then "Cap reached" when the account hit its cap
+ * today and "Not capped" for an exempt account (metered, never refused).
+ */
+export function adminUserSpendLine(user: AdminUserRow, capUsd: number): string {
+  const parts = [`${formatSpendOfCap(user.spentTodayUsd, capUsd)} today`];
+  if (user.capReachedToday) parts.push('Cap reached');
+  if (user.exempt) parts.push('Not capped');
+  return parts.join(' · ');
+}
+
+/** Toast text for a failed approve / feature change (the server's message). */
+export function adminUserChangeError(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : 'Could not save the change.';
+}
+
+/** Body of the confirmation shown before un-approving an account. */
+export function unapproveConfirmText(name: string): string {
+  return `${name} is signed out on their next request. Nothing is deleted.`;
+}

@@ -9,6 +9,9 @@ import {
 
 const STORAGE_KEY = 'showbook:get-started-dismissed';
 
+// An account with both per-user switches on.
+const ALL_ACCESS = { gmail: true, spotify: true };
+
 const STEPS: GetStartedStep[] = [
   { id: 'add', label: 'Add your first show', done: true, href: '/add' },
   { id: 'follow', label: 'Follow an artist or venue', done: false, href: '/discover' },
@@ -25,15 +28,38 @@ describe('GetStartedHub', () => {
   });
 
   it('expanded variant renders all four doors', () => {
-    const { getByTestId } = render(<GetStartedHub variant="expanded" />);
+    const { getByTestId } = render(<GetStartedHub variant="expanded" access={ALL_ACCESS} />);
     assert.ok(getByTestId('get-started-door-gmail'));
     assert.ok(getByTestId('get-started-door-discover'));
     assert.ok(getByTestId('get-started-door-spotify'));
     assert.ok(getByTestId('get-started-door-add'));
   });
 
+  it('expanded variant leaves out the Spotify door without the Spotify switch', () => {
+    // No `access` prop is the loading state: the door must not flash.
+    for (const access of [undefined, { gmail: true, spotify: false }]) {
+      const { getByTestId, queryByTestId } = render(
+        <GetStartedHub variant="expanded" access={access} />,
+      );
+      assert.equal(queryByTestId('get-started-door-spotify'), null);
+      assert.ok(getByTestId('get-started-door-gmail'));
+      assert.ok(getByTestId('get-started-door-setlistfm'));
+      assert.ok(getByTestId('get-started-door-discover'));
+      assert.ok(getByTestId('get-started-door-add'));
+      cleanup();
+    }
+  });
+
+  it('expanded variant keeps the Gmail door whatever the Gmail switch says', () => {
+    const { getByTestId } = render(
+      <GetStartedHub variant="expanded" access={{ gmail: false, spotify: true }} />,
+    );
+    assert.ok(getByTestId('get-started-door-gmail'));
+    assert.ok(getByTestId('get-started-door-spotify'));
+  });
+
   it('expanded variant labels Spotify door so users know it powers Discover, not shows', () => {
-    const { getByText } = render(<GetStartedHub variant="expanded" />);
+    const { getByText } = render(<GetStartedHub variant="expanded" access={ALL_ACCESS} />);
     assert.ok(
       getByText(/Follow your Spotify artists/i),
       'Spotify door title must lead with following artists',

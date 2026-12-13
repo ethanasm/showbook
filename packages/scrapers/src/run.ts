@@ -9,6 +9,7 @@ import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import {
   assertPublicHttpUrl,
   BlockedUrlError,
+  isDailyLimitError,
   matchOrCreatePerformer,
   parseScrapeConfig,
 } from '@showbook/api';
@@ -157,6 +158,16 @@ export async function runScrapers(): Promise<{
         })
         .where(eq(venueScrapeRuns.id, run!.id));
       failed++;
+      if (isDailyLimitError(err)) {
+        // The system's daily allowance for paid calls is used up. Every
+        // remaining venue would be refused the same way, so stop here with
+        // one warn instead of an error per venue; tomorrow's run resumes.
+        venueLog.warn(
+          { event: 'scrape.daily_limit', limit: err.limit, attempted },
+          'Scrape run stopped at the daily system allowance',
+        );
+        break;
+      }
       venueLog.error({ err, event: 'scrape.venue.failed', durationMs: Date.now() - startedAt }, 'Scrape failed');
     }
   }

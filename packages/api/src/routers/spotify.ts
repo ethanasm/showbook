@@ -20,7 +20,7 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
-import { router, protectedProcedure } from '../trpc';
+import { router, protectedProcedure, spotifyProcedure } from '../trpc';
 import {
   disconnectSpotify,
   ensureFreshUserToken,
@@ -56,7 +56,11 @@ export const spotifyRouter = router({
    * "Disconnect Spotify" preferences row.
    */
   connectionStatus: protectedProcedure.query(async ({ ctx }) => {
-    return getConnectionStatus(ctx.session.user.id);
+    // `enabled` is the per-user Spotify switch (user-access.ts). With it off
+    // the account reads as not connected and the clients hide the connect
+    // and export entry points.
+    const status = await getConnectionStatus(ctx.session.user.id);
+    return { ...status, enabled: ctx.access.spotify };
   }),
 
   /**
@@ -106,7 +110,7 @@ export const spotifyRouter = router({
    * playlist, and adds tracks in setlist order. Idempotent —
    * re-tapping returns the previously persisted row.
    */
-  createHypePlaylist: protectedProcedure
+  createHypePlaylist: spotifyProcedure
     .input(playlistMutationInput)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
@@ -173,7 +177,7 @@ export const spotifyRouter = router({
    * Post-show counterpart of `createHypePlaylist`. Uses the actual
    * setlist rather than the prediction.
    */
-  createHeardPlaylist: protectedProcedure
+  createHeardPlaylist: spotifyProcedure
     .input(playlistMutationInput)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;

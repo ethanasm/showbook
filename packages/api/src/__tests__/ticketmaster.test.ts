@@ -680,3 +680,47 @@ test('tmFetch: TMError carries status and detail (response body)', async () => {
 // re-run the constant initializer in-process. The branch is covered
 // indirectly: any caller in a deployment without the env var would hit
 // it, and unit-level coverage of the logic is not load-bearing.
+
+// ── Per-user daily share of the key ─────────────────────────────────────
+
+test('a user past their daily Ticketmaster share is refused before any request is sent', async () => {
+  const { runAsUser, runAsSystem } = await import('../cost-actor');
+  const mod = (await import('../ticketmaster?bust=primary' as string)) as typeof import('../ticketmaster');
+  const saved = process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY;
+  process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = '2';
+  let fetches = 0;
+  stubFetch(async () => {
+    fetches++;
+    return jsonResponse({ _embedded: { attractions: [] } });
+  });
+  const userId = `tm-share-${Math.random()}`;
+  try {
+    await runAsUser({ userId }, async () => {
+      await searchAttractions('one');
+      await searchAttractions('two');
+      await assert.rejects(searchAttractions('three'), (err: unknown) => {
+        // A TMError(429), so every caller that already degrades on a
+        // Ticketmaster rate limit degrades the same way.
+        assert.ok(err instanceof TMError);
+        assert.equal((err as TMErrorClass).status, 429);
+        assert.equal((err as Error).name, 'TmDailyShareError');
+        assert.equal(mod.isTmRateLimited(err), true);
+        return true;
+      });
+    });
+    assert.equal(fetches, 2);
+
+    // Per user: someone else, the nightly crons (system) and an exempt
+    // account are not held back by this user's share.
+    await runAsUser({ userId: `${userId}-other` }, () => searchAttractions('four'));
+    await runAsSystem(() => searchAttractions('five'));
+    await searchAttractions('six');
+    await runAsUser({ userId: `${userId}-exempt`, exempt: true }, async () => {
+      for (let i = 0; i < 5; i++) await searchAttractions(`exempt ${i}`);
+    });
+    assert.equal(fetches, 10);
+  } finally {
+    if (saved === undefined) delete process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY;
+    else process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = saved;
+  }
+});

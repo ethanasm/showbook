@@ -18,6 +18,7 @@ import { Check, Search, X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import type { GmailImportFlow } from '@/lib/gmail-import/useGmailImport';
+import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 import type { GmailTicket } from '@/lib/gmail-import/types';
 
 /**
@@ -36,7 +37,10 @@ export type ImportPickerFlow = Pick<
   | 'selectAll'
   | 'deselectAll'
   | 'truncated'
->;
+> &
+  // Only the Gmail scan can stop at the daily cost cap; forwarded tickets
+  // were already extracted when they arrived.
+  Partial<Pick<GmailImportFlow, 'dailyLimit'>>;
 
 interface GmailImportPickerProps {
   flow: ImportPickerFlow;
@@ -129,12 +133,24 @@ export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.E
       </View>
 
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+        {flow.dailyLimit ? (
+          <DailyLimitNotice
+            compact
+            limit={flow.dailyLimit}
+            hint={
+              flow.counts.total > 0
+                ? 'The tickets found so far are listed below.'
+                : undefined
+            }
+            style={styles.limitNotice}
+          />
+        ) : null}
         {flow.truncated ? (
           <Text style={[styles.truncated, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
             Showing first 300 emails — narrow your inbox if you don&apos;t see a ticket.
           </Text>
         ) : null}
-        {filtered.length === 0 ? (
+        {filtered.length === 0 && flow.dailyLimit && !trimmed ? null : filtered.length === 0 ? (
           <Text style={[styles.empty, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
             {trimmed
               ? 'No tickets match your filter.'
@@ -345,6 +361,10 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  limitNotice: {
+    marginHorizontal: 16,
+    marginTop: 10,
   },
   truncated: {
     fontSize: 12,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { router, protectedProcedure } from '../trpc';
+import { router, spotifyProcedure } from '../trpc';
 import { getFollowedArtists, SpotifyError } from '../spotify';
 import { ensureFreshUserToken } from '../spotify-tokens';
 import {
@@ -22,7 +22,7 @@ export const spotifyImportRouter = router({
    * Modeled as a mutation because it makes paged external API calls and
    * we don't want react-query auto-refetching on focus.
    */
-  listFollowed: protectedProcedure
+  listFollowed: spotifyProcedure
     .input(z.object({}).optional())
     .mutation(async ({ ctx }) => {
       const userId = ctx.session.user.id;
@@ -102,7 +102,7 @@ export const spotifyImportRouter = router({
    *
    * Returns per-artist outcomes so the UI can show a summary.
    */
-  importSelected: protectedProcedure
+  importSelected: spotifyProcedure
     .input(
       z.object({
         artists: z

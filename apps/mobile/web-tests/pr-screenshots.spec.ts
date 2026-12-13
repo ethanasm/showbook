@@ -293,10 +293,13 @@ const ROUTES: RouteSpec[] = [
     trpcStubs: {
       'spotify.connectionStatus': {
         connected: true,
+        enabled: true,
         displayName: 'Screenshot Shim',
         product: 'premium',
         spotifyUserId: 'shim',
       },
+      // The screen needs the account's Spotify switch.
+      'account.access': { gmail: true, spotify: true },
     },
   },
   // Me tab — covers the Recent-Activity-removal + version-footer cleanup.
@@ -313,7 +316,8 @@ const ROUTES: RouteSpec[] = [
         notifications: { email: false, push: false },
         emailDigest: { enabled: false },
       },
-      'spotify.connectionStatus': { connected: false },
+      'spotify.connectionStatus': { connected: false, enabled: true },
+      'account.access': { gmail: true, spotify: true },
     },
   },
   // First-run Gmail step — covers the "Connect Gmail → Got it" rewrite

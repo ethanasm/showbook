@@ -129,24 +129,51 @@ export async function headFromR2(
 }
 
 // ---------------------------------------------------------------------------
-// Generate presigned upload URL (for direct client uploads, future use)
+// Generate presigned upload URL (direct client uploads)
 // ---------------------------------------------------------------------------
 
+/**
+ * A presigned PUT for one object of exactly `contentLength` bytes.
+ *
+ * The size is bound into the signature: the URL carries `content-length` in
+ * `X-Amz-SignedHeaders`, the client must send exactly that many bytes, and
+ * R2 rejects anything else with a 403 (SignatureDoesNotMatch). A presigned
+ * PUT without it accepts a body of any size, so a URL handed out against a
+ * reserved quota of N bytes would take a multi-gigabyte upload. That is why
+ * the size is required here.
+ *
+ * It is the exact size, not a ceiling: SigV4 signs a header value, and there
+ * is no "at most" form of a presigned PUT. A caller that only knows an upper
+ * bound has to have the client declare the exact size first.
+ *
+ * Media uploads do not use this today: `getMediaUploadUrl` routes every
+ * client through `PUT /api/media/upload`, which enforces the reserved size
+ * itself. The only caller is the admin R2 self-test.
+ */
 export async function getPresignedUploadUrl(
   key: string,
   contentType: string,
-  expiresIn = 3600
+  contentLength: number,
+  expiresIn = 3600,
 ): Promise<string> {
+  if (!Number.isSafeInteger(contentLength) || contentLength <= 0) {
+    throw new Error('getPresignedUploadUrl: contentLength must be a positive integer');
+  }
   const s3 = getR2Client();
   const bucket = process.env.R2_BUCKET_NAME ?? 'showbook';
-
   const command = new PutObjectCommand({
     Bucket: bucket,
     Key: key,
     ContentType: contentType,
+    ContentLength: contentLength,
   });
-
-  return getSignedUrl(s3, command, { expiresIn });
+  // The presigner (3.1181) already signs content-length once the command
+  // carries it. Naming it in `signableHeaders` keeps that true if a later SDK
+  // moves the header onto its unsigned list; r2.test.ts asserts the result.
+  return getSignedUrl(s3, command, {
+    expiresIn,
+    signableHeaders: new Set(['content-length']),
+  });
 }
 
 // ---------------------------------------------------------------------------

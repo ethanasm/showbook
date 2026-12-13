@@ -36,7 +36,10 @@ export function SpotifySdkMount(): null {
 
   React.useEffect(() => {
     if (!player) return;
-    if (!status.data?.connected) return;
+    // `connected` is false whenever the account's Spotify switch is off;
+    // `enabled` is checked as well so a stale cached status cannot mount
+    // the driver.
+    if (!status.data?.connected || status.data.enabled !== true) return;
     if (status.data.product !== 'premium') return;
 
     let cancelled = false;

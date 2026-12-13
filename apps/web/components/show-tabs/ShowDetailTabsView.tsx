@@ -9,6 +9,7 @@ import {
   usePreviewPlayer,
 } from "@/lib/preview-player";
 import { initFullTrackDriver } from "@/lib/spotify-playback";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   formatDateRangeLong,
   formatDateMedium,
@@ -98,6 +99,8 @@ export function ShowDetailTabsView(props: ShowDetailTabsViewProps) {
 }
 
 function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
+  // The Spotify export cards and library stats need the account's switch.
+  const access = useAccountAccess();
   const router = useRouter();
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
@@ -394,7 +397,10 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   // VibeRadar placeholder is gone (Phase 8 deferred — Spotify
   // audio-features probe returned 403 on 2026-05-17).
   // FanLoyaltyRing owns its own loading/empty/disconnected states.
-  const musicLayerPlaceholder = isPast ? <FanLoyaltyRing showId={show.id} /> : null;
+  // The ring compares the setlist with the user's Spotify library, so an
+  // account without the Spotify switch gets no slot (and no connect prompt).
+  const musicLayerPlaceholder =
+    isPast && access.spotify ? <FanLoyaltyRing showId={show.id} /> : null;
 
   const showLikeForGate: ShowLike = show;
   const isUnsupportedKind =
@@ -416,6 +422,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   const hypePlaylistEnabled = isHypePlaylistVisible({
     isPast,
     setlistStyle,
+    spotifyEnabled: access.spotify,
   });
 
   // Phase 6 — theatrical + improvised join rotating as styles that
@@ -444,6 +451,8 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       entries={festivalLineupSetlists}
       predictionsLoading={festivalPredictionsQuery.isLoading}
       hypePlaylistEnabled={hypePlaylistEnabled}
+      spotifyEnabled={access.spotify}
+      spotifyPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
     />
@@ -461,6 +470,8 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       predictionLoading={predictionQuery.isLoading}
       actualSongs={actualSongs}
       hypePlaylistEnabled={hypePlaylistEnabled}
+      spotifyEnabled={access.spotify}
+      spotifyPending={!access.loaded}
       badgePayload={badgeQuery.data ?? null}
       trackPreviews={previewsQuery.data?.previews ?? null}
     />

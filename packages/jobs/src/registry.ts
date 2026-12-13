@@ -27,7 +27,7 @@ import {
   topFollowedPerformers,
   type CorpusFillMode,
 } from './setlist-corpus-fill';
-import { runSongIndexRebuild } from '@showbook/api';
+import { runAsSystem, runAsUserId, runSongIndexRebuild } from '@showbook/api';
 import { runDailyBacktest } from './prediction-eval';
 import { runSetlistStyleRefresh } from './setlist-style-refresh';
 import { runSpotifyRecentlyPlayed } from './spotify-recently-played';
@@ -109,7 +109,9 @@ type QueueOptions = {
 // Fast user-triggered ingests (Spotify import, follow, refresh-now). A
 // killed handler should recover within minutes, not 15+. Default
 // 'standard' policy — multiple in-flight jobs for different IDs are
-// expected and desirable.
+// expected and desirable. The same target is not queued twice: the send
+// side dedupes per target per UTC day with a singleton key (job-queue.ts in
+// @showbook/api), which works on a standard-policy queue.
 const FAST_INGEST: QueueOptions = {
   expireInSeconds: 300,
   retryLimit: 3,
@@ -182,6 +184,27 @@ async function runJob<T = unknown>(
     await flushObservability();
   }
 }
+
+/**
+ * Run a user-triggered ingest as the user who triggered it.
+ *
+ * The enqueue side (`@showbook/api` job-queue.ts) puts the triggering user's
+ * id on the job. Running the ingest under that user's cost actor means its
+ * Ticketmaster calls come out of the user's daily share and any paid lookup
+ * (a venue geocode) out of their daily meter. Without it the job has no
+ * actor, counts as the system, and the queue becomes a way around both caps.
+ * A job with no `userId` was not caused by a user and runs as the system.
+ */
+function runAsTrigger<T>(
+  userId: string | undefined,
+  fn: () => Promise<T>,
+): Promise<T> {
+  // A user deleted between enqueue and run: the job still runs, on the
+  // system allowance. Request paths refuse instead (the default).
+  return userId ? runAsUserId(userId, fn, { onMissing: 'system' }) : runAsSystem(fn);
+}
+
+type IngestSummary = { events: number; rateLimited?: true };
 
 // Summary log payload returned by a handler's `summary` callback.
 // `event` + `msg` map onto pino's structured-fields + message-string
@@ -978,51 +1001,50 @@ const JOBS_TABLE: JobEntry[] = [
   {
     name: JOBS.DISCOVER_INGEST_VENUE,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ venueId: string }, { events: number }>({
+    handler: defineJobHandler<{ venueId: string; userId?: string }, IngestSummary>({
       name: JOBS.DISCOVER_INGEST_VENUE,
       skipWhen: (job) => !job.data?.venueId,
-      run: async (job) => {
-        const { events } = await ingestVenue(job.data.venueId);
-        return { events };
-      },
+      run: (job) =>
+        runAsTrigger(job.data.userId, () => ingestVenue(job.data.venueId)),
       summary: (r) => ({
         event: 'discover.ingest.venue.complete',
         msg: 'Venue ingest complete',
         events: r.events,
+        rateLimited: r.rateLimited === true,
       }),
     }),
   },
   {
     name: JOBS.DISCOVER_INGEST_PERFORMER,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ performerId: string }, { events: number }>({
+    handler: defineJobHandler<{ performerId: string; userId?: string }, IngestSummary>({
       name: JOBS.DISCOVER_INGEST_PERFORMER,
       skipWhen: (job) => !job.data?.performerId,
-      run: async (job) => {
-        const { events } = await ingestPerformer(job.data.performerId);
-        return { events };
-      },
+      run: (job) =>
+        runAsTrigger(job.data.userId, () =>
+          ingestPerformer(job.data.performerId),
+        ),
       summary: (r) => ({
         event: 'discover.ingest.performer.complete',
         msg: 'Performer ingest complete',
         events: r.events,
+        rateLimited: r.rateLimited === true,
       }),
     }),
   },
   {
     name: JOBS.DISCOVER_INGEST_REGION,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ regionId: string }, { events: number }>({
+    handler: defineJobHandler<{ regionId: string; userId?: string }, IngestSummary>({
       name: JOBS.DISCOVER_INGEST_REGION,
       skipWhen: (job) => !job.data?.regionId,
-      run: async (job) => {
-        const { events } = await ingestRegion(job.data.regionId);
-        return { events };
-      },
+      run: (job) =>
+        runAsTrigger(job.data.userId, () => ingestRegion(job.data.regionId)),
       summary: (r) => ({
         event: 'discover.ingest.region.complete',
         msg: 'Region ingest complete',
         events: r.events,
+        rateLimited: r.rateLimited === true,
       }),
     }),
   },

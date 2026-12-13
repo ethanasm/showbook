@@ -23,6 +23,16 @@ const log = child({ component: 'api.account' });
  */
 export const accountRouter = router({
   /**
+   * The per-user feature switches (user-access.ts), for the clients to hide
+   * the Gmail-import and Spotify entry points on an account that does not
+   * have them. The server-side checks do not depend on this query.
+   */
+  access: protectedProcedure.query(({ ctx }) => ({
+    gmail: ctx.access.gmail,
+    spotify: ctx.access.spotify,
+  })),
+
+  /**
    * Permanently delete the calling user's account and all owned data
    * (shows, setlists, media metadata, follows, integrations).
    *

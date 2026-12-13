@@ -72,6 +72,10 @@ mock.module('../geocode.js', {
   namedExports: {
     geocodeVenue: async (name: string, city: string, stateRegion?: string | null) =>
       SCRIPT.geocode ? SCRIPT.geocode(name, city, stateRegion) : null,
+    geocodeVenueDetailed: async (name: string, city: string, stateRegion?: string | null) => ({
+      result: SCRIPT.geocode ? await SCRIPT.geocode(name, city, stateRegion) : null,
+      placesRefused: false,
+    }),
   },
 });
 
@@ -265,6 +269,46 @@ describe('matchOrCreateVenue (mocked db)', () => {
     });
     assert.equal(result.created, true);
     assert.equal(result.venue.id, 'new');
+  });
+
+  it('an ingest a user triggered saves the venue without asking Places', async () => {
+    const { runAsUser, runAsSystem } = await import('../cost-actor');
+    const created = { id: 'ingest-venue', name: 'TM Hall', city: 'NYC' };
+    let geocodes = 0;
+    const input = {
+      name: 'TM Hall',
+      city: 'NYC',
+      tmVenueId: 'tm-9',
+      lat: 40,
+      lng: -74,
+      deferPlacesForUser: true,
+    };
+    const script = () =>
+      reset({
+        selectResults: [[], [], []], // TM id miss, name+city miss, recheck in tx
+        insertResults: [[created]],
+        geocode: async () => {
+          geocodes += 1;
+          return null;
+        },
+      });
+
+    script();
+    const asUser = await runAsUser({ userId: 'u-ingest' }, () => mod.matchOrCreateVenue(input));
+    assert.equal(asUser.created, true);
+    assert.equal(geocodes, 0);
+
+    // The same ingest run by the nightly cron (the system) still asks.
+    script();
+    await runAsSystem(() => mod.matchOrCreateVenue(input));
+    assert.equal(geocodes, 1);
+
+    // And a venue a user adds themselves is looked up as before.
+    script();
+    await runAsUser({ userId: 'u-ingest' }, () =>
+      mod.matchOrCreateVenue({ ...input, deferPlacesForUser: undefined }),
+    );
+    assert.equal(geocodes, 2);
   });
 
   it('uses Ticketmaster canonical name when input name is verbose', async () => {

@@ -23,6 +23,17 @@ export const venues = pgTable(
     ticketmasterVenueId: text('ticketmaster_venue_id'),
     googlePlaceId: text('google_place_id'),
     photoUrl: text('photo_url'),
+    // When `latitude`/`longitude` were last written from a Google Places
+    // response; null when they came from Ticketmaster, Nominatim or an
+    // operator. Google's Places policies allow caching coordinates for 30
+    // consecutive calendar days (a place ID may be kept indefinitely), so the
+    // nightly venue job re-fetches coordinates stamped longer ago than that.
+    googleCoordsAt: timestamp('google_coords_at', { withTimezone: true }),
+    // When a Google Places lookup was last attempted for this venue, hit or
+    // miss. Venues are shared rows, so one lookup serves every user, and a
+    // venue Google cannot resolve is not asked about again on every follow or
+    // show save (see `venue-places.ts`).
+    placesLookupAt: timestamp('places_lookup_at', { withTimezone: true }),
     scrapeConfig: jsonb('scrape_config'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },

@@ -272,7 +272,7 @@ Event-driven (triggered on write, not scheduled):
 ## LLM: Groq
 
 **Text prompts (chat-mode Add, email/PDF extraction, scrapers, digest + health preambles):** `openai/gpt-oss-120b` with `reasoning_effort: 'low'`. Cheaper input/output than `llama-3.3-70b-versatile` ($0.15 / $0.60 vs $0.59 / $0.79 per Mtok) and produces noticeably more specific outputs on the digest/health prompts. `reasoning_effort: 'low'` is required — the default ('medium') burns 4–10× more completion tokens for our JSON-shaped prompts without quality gains.
-**Playbill cast extraction (and festival-poster lineup):** `qwen/qwen3.6-27b` (vision-capable Qwen3.6 27B) reads photos, extracts cast / lineup. Native multimodal, accepts the OpenAI-style image_url data-URL shape + `response_format: json_object`. User confirms before saving. (Migrated off Llama 4 Scout, which Groq deprecated 2026-06-17 / decommissions 2026-07-17. An interim hop to Llama 4 Maverick failed — Groq had already removed it from the catalog, so every vision call 404'd and, because both image callers swallow Groq errors into an empty result, the breakage surfaced only as a user report. Groq's emailed text replacements (`gpt-oss-120b` / the text-only `qwen/qwen3-32b`) can't read images; `qwen/qwen3.6-27b` is the distinct vision Qwen and the durable replacement.)
+**Playbill cast extraction (and festival-poster lineup):** `qwen/qwen3.8-27b` (vision-capable Qwen3.8 27B, $0.80 in / $4.00 out per 1M tokens) reads photos, extracts cast / lineup. Native multimodal, accepts the OpenAI-style image_url data-URL shape + `response_format: json_object`. User confirms before saving. (Migrated off Llama 4 Scout, which Groq deprecated 2026-06-17 / decommissions 2026-07-17. An interim hop to Llama 4 Maverick failed — Groq had already removed it from the catalog, so every vision call 404'd and, because both image callers swallow Groq errors into an empty result, the breakage surfaced only as a user report. Groq's emailed text replacements (`gpt-oss-120b` / the text-only `qwen/qwen3-32b`) can't read images; `qwen/qwen3.6-27b` was the distinct vision Qwen chosen then. Groq shut it down on 2026-09-14; `qwen/qwen3.8-27b` replaced it on 2026-12-12, the same message shape.)
 
 
 ```typescript
@@ -335,7 +335,8 @@ showbook/
 | Cloudflare Tunnel | $0 |
 | Cloudflare R2 | $0 (free: 10GB, 10M reads/mo) |
 | Expo EAS | $0 (free: 30 builds/mo) |
-| Ticketmaster / setlist.fm / Google / Groq | $0 (all free tier) |
+| Ticketmaster / setlist.fm | $0 (free tier) |
+| Google Places / Groq | Paid per call. Capped at $2 per user per day, $52 a day for the deployment at the defaults (`docs/GUARDRAILS.md`) |
 | Domain (example.com) | already owned |
 | Electricity | ~$5–15/mo |
 | **Total** | **~$5–15/mo** |

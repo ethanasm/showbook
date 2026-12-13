@@ -3,10 +3,15 @@ import { auth } from '@/auth';
 import { db, eq, venues } from '@showbook/db';
 import { child } from '@showbook/observability';
 import {
+  chargePaidCall,
   getPlacePhotoMediaUrl,
   getPlacePhotoName,
   getVenue,
+  isDailyLimitError,
+  runAsUserId,
+  UnknownCostActorError,
   selectBestImage,
+  isUserActive,
 } from '@showbook/api';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
 import { decodeMobileToken } from '@/lib/mobile-token';
@@ -48,6 +53,7 @@ export async function GET(
     authHeader: req.headers.get('authorization'),
     secret: AUTH_SECRET,
     decode: decodeMobileToken,
+    isUserActive,
     allowlist: readAllowlistFromEnv(),
     isEmailAllowed,
     getCookieSession: async () => {
@@ -111,7 +117,10 @@ export async function GET(
   // call on every request.
   if (!photoName && venue.ticketmasterVenueId) {
     try {
-      const tmImage = await lookupTmVenueImage(venue.ticketmasterVenueId);
+      // As the requesting user, so the call comes out of their daily
+      // Ticketmaster share and not the reserve the nightly crons run on.
+      const tmVenueId = venue.ticketmasterVenueId;
+      const tmImage = await runAsUserId(session.user.id, () => lookupTmVenueImage(tmVenueId));
       if (tmImage) {
         photoName = tmImage;
         photoNameWasFresh = true;
@@ -167,6 +176,28 @@ export async function GET(
       status: 503,
       headers: { 'Cache-Control': 'no-store' },
     });
+  }
+
+  // A Google Places photo fetch is a billable call ($7/1k), and nothing but
+  // the browser/CDN caches the bytes. Charge it to the requesting user's
+  // daily meter and photo sub-cap before fetching; past either, answer 429
+  // and let the client fall back to its placeholder. Ticketmaster-hosted
+  // images are free and skip this. Charged once per request: the stale-name
+  // retry below re-fetches only after the first fetch failed.
+  if (!isAbsoluteUrl) {
+    try {
+      await runAsUserId(session.user.id, () => chargePaidCall('places.photo'));
+    } catch (err) {
+      // The account was deleted after the session check above.
+      if (err instanceof UnknownCostActorError) {
+        return new NextResponse('Unauthorized', { status: 401 });
+      }
+      if (!isDailyLimitError(err)) throw err;
+      return NextResponse.json(
+        { error: err.message, dailyLimit: err.toInfo() },
+        { status: 429, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
   }
 
   let { upstream, contentType, ok, refusedRedirectHost } =

@@ -26,6 +26,7 @@ import {
   LlmEmptyResponseError,
   LlmParseError,
   LlmValidationError,
+  promptTokenBound,
   withLlmRetry,
 } from '../llm-call';
 import { EXTRACT_SHOW_FROM_EMAIL_PROMPT } from '../llm-prompts';
@@ -34,6 +35,10 @@ import { isDailyLimit } from './charge';
 export const INBOUND_MODEL = 'openai/gpt-oss-120b';
 const REASONING_EFFORT = 'low' as const;
 const BODY_CHARS = 8000;
+// Same as the Gmail scan's `MAX_OUT_SMALL` in ../groq.ts: sent as
+// `max_completion_tokens` and used as the output half of the spend
+// reservation, so the two must stay one number.
+const MAX_OUTPUT_TOKENS = 4096;
 
 const ticketSchema = z.object({
   headliner: z.string(),
@@ -57,7 +62,9 @@ function groq(): Groq {
     // there when it is: an error with no status classifies as "retry".
     throw new LlmCallError('GROQ_API_KEY is not set');
   }
-  client = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  // No SDK retries (see ../groq.ts): `withLlmRetry` retries under one
+  // spend reservation, and a resent timed-out request can bill twice.
+  client = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
   return client;
 }
 
@@ -97,10 +104,15 @@ export async function extractTicketFromEmail(
         model: INBOUND_MODEL,
         messages,
         response_format: { type: 'json_object' },
+        max_completion_tokens: MAX_OUTPUT_TOKENS,
         reasoning_effort: REASONING_EFFORT,
       }),
     schema: ticketSchema,
     retries: 3,
+    // Text only, so the prompt's byte length bounds its tokens and the
+    // spend reservation is not a full context window.
+    maxInputTokens: promptTokenBound(messages),
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
   });
 }
 

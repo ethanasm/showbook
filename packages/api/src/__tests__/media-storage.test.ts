@@ -186,7 +186,7 @@ test('local mode: stores a file, heads its size, reads the body, deletes it', as
 
 test('getMediaUploadUrl: returns local proxy URL in local mode', async () => {
   useLocalTempRoot();
-  const url = await getMediaUploadUrl('showbook/users/u1/x.jpg', 'image/jpeg');
+  const url = await getMediaUploadUrl('showbook/users/u1/x.jpg', 'image/jpeg', 1024);
   assert.equal(url, `/api/media/upload?key=${encodeURIComponent('showbook/users/u1/x.jpg')}`);
 });
 
@@ -203,7 +203,7 @@ test('getMediaUploadUrl: returns proxy URL in r2 mode', async () => {
   process.env.R2_SECRET_ACCESS_KEY = 'SK';
   process.env.R2_BUCKET_NAME = 'showbook';
   process.env.NEXTAUTH_URL = 'https://showbook.example.com';
-  const url = await getMediaUploadUrl('showbook/x.jpg', 'image/jpeg');
+  const url = await getMediaUploadUrl('showbook/x.jpg', 'image/jpeg', 1024);
   // r2 mode now routes through our own `/api/media/upload` endpoint
   // instead of handing the mobile a presigned R2 URL — see the
   // PR description for why (R2 PUTs were silently 403ing every
@@ -222,7 +222,7 @@ test('getMediaUploadUrl: r2 mode strips trailing slash from NEXTAUTH_URL', async
   process.env.R2_SECRET_ACCESS_KEY = 'SK';
   process.env.R2_BUCKET_NAME = 'showbook';
   process.env.NEXTAUTH_URL = 'https://showbook.example.com/';
-  const url = await getMediaUploadUrl('showbook/y.jpg', 'image/jpeg');
+  const url = await getMediaUploadUrl('showbook/y.jpg', 'image/jpeg', 1024);
   assert.equal(
     url,
     'https://showbook.example.com/api/media/upload?key=showbook%2Fy.jpg',

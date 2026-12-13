@@ -50,6 +50,7 @@ import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
 import { loadAppFonts } from '@/lib/fonts';
 import { FeedbackProvider, useFeedback } from '@/lib/feedback';
+import { dailyLimitToastText } from '@/lib/daily-limit';
 import {
   NetworkProvider,
   OfflineSyncProvider,
@@ -433,8 +434,23 @@ function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.E
   // The onUnauthorized hook routes through a ref so the once-created
   // client always reaches the current banner wiring below.
   const onUnauthorizedRef = React.useRef<() => void>(() => undefined);
+  // A mutation refused by a daily limit, with no notice of its own at the
+  // call site, gets one toast (deduped inside `createQueryClient`).
+  const { showToast } = useFeedback();
+  const showToastRef = React.useRef(showToast);
+  React.useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
   const [queryClient] = React.useState(() =>
-    createQueryClient({ onUnauthorized: () => onUnauthorizedRef.current() }),
+    createQueryClient({
+      onUnauthorized: () => onUnauthorizedRef.current(),
+      onDailyLimit: (limit) =>
+        showToastRef.current({
+          kind: 'info',
+          text: dailyLimitToastText(limit),
+          durationMs: 6000,
+        }),
+    }),
   );
   const [trpcClient] = React.useState(() =>
     createTrpcClient(() => tokenRef.current),

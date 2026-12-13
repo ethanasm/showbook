@@ -70,10 +70,22 @@ mock.module('@showbook/db', {
   },
 });
 
+// refreshNow's enqueues, with what they were told about who triggered them.
+// An id in `dedupedTargets` answers null, as the queue does for a target
+// that already had an ingest today.
+const enqueuedIngests: { id: string; trigger: unknown }[] = [];
+const dedupedTargets = new Set<string>();
+
 mock.module('../job-queue.js', {
   namedExports: {
-    enqueueIngestVenue: async () => 'job-1',
-    enqueueIngestPerformer: async () => 'job-2',
+    enqueueIngestVenue: async (id: string, trigger?: unknown) => {
+      enqueuedIngests.push({ id, trigger });
+      return dedupedTargets.has(id) ? null : 'job-1';
+    },
+    enqueueIngestPerformer: async (id: string, trigger?: unknown) => {
+      enqueuedIngests.push({ id, trigger });
+      return dedupedTargets.has(id) ? null : 'job-2';
+    },
     enqueueIngestRegion: async () => 'job-3',
     isRegionIngestPending: async () => false,
     getPendingIngests: async () => ({ venues: [], performers: [], regions: [] }),
@@ -495,6 +507,42 @@ describe('discoverRouter (with mocked db)', () => {
       const result = await caller(userId).call((c) => c.refreshNow());
       assert.equal(result.enqueuedVenues, 2);
       assert.equal(result.enqueuedPerformers, 1);
+    });
+
+    it('enqueues as the calling user, so the jobs draw on their Ticketmaster share', async () => {
+      enqueuedIngests.length = 0;
+      reset({
+        selectResults: [[{ venueId: 'v1' }], [{ performerId: 'p1' }]],
+      });
+      const userId = `refresh-actor-${Math.random()}`;
+      await caller(userId).call((c) => c.refreshNow());
+      assert.deepEqual(enqueuedIngests, [
+        { id: 'v1', trigger: { userId } },
+        { id: 'p1', trigger: { userId } },
+      ]);
+    });
+
+    it('reports only the targets actually queued, not the ones deduped today', async () => {
+      dedupedTargets.add('v2');
+      dedupedTargets.add('p1');
+      try {
+        reset({
+          selectResults: [
+            [{ venueId: 'v1' }, { venueId: 'v2' }, { venueId: 'v3' }],
+            [{ performerId: 'p1' }, { performerId: 'p2' }],
+          ],
+        });
+        const userId = `refresh-dedupe-${Math.random()}`;
+        const result = await caller(userId).call((c) => c.refreshNow());
+        assert.deepEqual(result, {
+          enqueuedVenues: 2,
+          enqueuedPerformers: 1,
+          venueIds: ['v1', 'v3'],
+          performerIds: ['p2'],
+        });
+      } finally {
+        dedupedTargets.clear();
+      }
     });
 
     it('throws TOO_MANY_REQUESTS when called twice in cooldown', async () => {

@@ -63,6 +63,24 @@ describe('shouldRetryQuery', () => {
     assert.equal(shouldRetryQuery(0, trpcErr(401, 'UNAUTHORIZED')), false);
     assert.equal(shouldRetryQuery(0, trpcErr(404, 'NOT_FOUND')), false);
   });
+
+  it('never retries a daily-limit refusal, though a plain 429 still retries', () => {
+    const dailyLimit = Object.assign(new Error('Daily limit reached.'), {
+      data: {
+        httpStatus: 429,
+        code: 'TOO_MANY_REQUESTS',
+        dailyLimit: { limit: 'places', resetsAt: '2026-12-13T00:00:00.000Z' },
+      },
+    });
+    assert.equal(shouldRetryQuery(0, dailyLimit), false);
+    // Still "transient" for the log level: an expected refusal, not an app error.
+    assert.equal(isTransientTrpcError(dailyLimit), true);
+
+    const rateLimited = Object.assign(new Error('Too many requests'), {
+      data: { httpStatus: 429, code: 'TOO_MANY_REQUESTS', dailyLimit: null },
+    });
+    assert.equal(shouldRetryQuery(0, rateLimited), true);
+  });
 });
 
 describe('trpcRetryDelay', () => {

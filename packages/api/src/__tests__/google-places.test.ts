@@ -8,10 +8,14 @@ import assert from 'node:assert/strict';
 import {
   autocomplete,
   getPlaceDetails,
+  getPlaceLocation,
   getPlacePhotoMediaUrl,
   getPlacePhotoName,
   pickBestPhotoName,
 } from '../google-places';
+import { runAsUser } from '../cost-actor';
+import { isDailyLimitError } from '../daily-limit';
+import { skuPriceMicros, userDailyUsage } from '../spend';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const ORIGINAL_KEY = process.env.GOOGLE_PLACES_API_KEY;
@@ -189,9 +193,11 @@ test('getPlaceDetails: parses location, address components, photos', async () =>
     urlSeen = String(url);
     const headers = init?.headers as Record<string, string>;
     assert.equal(headers['X-Goog-Api-Key'], 'test-key');
-    assert.ok(headers['X-Goog-FieldMask']);
+    // Pinned: every field is Essentials or IDs-only. Adding a Pro field
+    // (displayName, primaryType, ...) re-prices the call from $5 to $17 per
+    // 1,000 and the spend meter would under-count.
+    assert.equal(headers['X-Goog-FieldMask'], 'location,addressComponents,photos');
     return jsonResponse({
-      displayName: { text: 'The Fillmore' },
       location: { latitude: 37.784, longitude: -122.433 },
       addressComponents: [
         { types: ['locality'], longText: 'San Francisco' },
@@ -205,8 +211,8 @@ test('getPlaceDetails: parses location, address components, photos', async () =>
   const result = await getPlaceDetails('place-fillmore');
   assert.ok(urlSeen.includes('/places/place-fillmore'));
   assert.ok(urlSeen.includes('languageCode=en'));
+  assert.ok(!urlSeen.includes('sessionToken'));
   assert.deepEqual(result, {
-    name: 'The Fillmore',
     city: 'San Francisco',
     stateRegion: 'California',
     country: 'United States',
@@ -226,7 +232,6 @@ test('getPlaceDetails: falls back to admin_area_level_2 for city, default countr
     }),
   );
   const result = await getPlaceDetails('place-2');
-  assert.equal(result?.name, '');
   assert.equal(result?.city, 'Some County');
   assert.equal(result?.stateRegion, null);
   assert.equal(result?.country, 'US');
@@ -249,7 +254,6 @@ test('getPlaceDetails: handles fully empty body', async () => {
   stubFetch(async () => jsonResponse({}));
   const result = await getPlaceDetails('place-4');
   assert.deepEqual(result, {
-    name: '',
     city: '',
     stateRegion: null,
     country: 'US',
@@ -341,11 +345,11 @@ test('getPlaceDetails: retries on a transient ECONNRESET then succeeds', async (
   stubFetch(async () => {
     calls++;
     if (calls < 3) throw transientError('ECONNRESET');
-    return jsonResponse({ displayName: { text: 'Recovered Venue' } });
+    return jsonResponse({ addressComponents: [{ types: ['locality'], longText: 'Recovered City' }] });
   });
   const result = await getPlaceDetails('place-flaky');
   assert.equal(calls, 3);
-  assert.equal(result?.name, 'Recovered Venue');
+  assert.equal(result?.city, 'Recovered City');
 });
 
 test('getPlaceDetails: propagates a transient error that survives every attempt', async () => {
@@ -463,4 +467,198 @@ test('pickBestPhotoName: skips entries missing dimensions but still returns phot
     { name: 'p/good', widthPx: 3000, heightPx: 1800 },
   ];
   assert.equal(pickBestPhotoName(photos), 'p/good');
+});
+
+
+// ── Session tokens, charging, and the coordinate refresh ────────────────
+
+test('autocomplete + getPlaceDetails: carry the session token Google bills a session by', async () => {
+  const token = '2f1c7a0e-7c0b-4d57-9a55-0f6f5e6f2b11';
+  let autocompleteBody: Record<string, unknown> = {};
+  let detailsUrl = '';
+  stubFetch(async (url, init) => {
+    const u = String(url);
+    if (u.includes('places:autocomplete')) {
+      autocompleteBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return jsonResponse({ suggestions: [] });
+    }
+    detailsUrl = u;
+    return jsonResponse({});
+  });
+
+  await autocomplete('fillmore', undefined, { sessionToken: token });
+  await getPlaceDetails('place-s', { sessionToken: token });
+  assert.equal(autocompleteBody.sessionToken, token);
+  assert.equal(new URL(detailsUrl).searchParams.get('sessionToken'), token);
+});
+
+test('autocomplete: sends no sessionToken field when none is given', async () => {
+  let body: Record<string, unknown> = {};
+  stubFetch(async (_url, init) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return jsonResponse({ suggestions: [] });
+  });
+  await autocomplete('fillmore');
+  assert.equal('sessionToken' in body, false);
+});
+
+test('getPlaceDetails: url-encodes the place id', async () => {
+  let urlSeen = '';
+  stubFetch(async (url) => {
+    urlSeen = String(url);
+    return jsonResponse({});
+  });
+  await getPlaceDetails('a/b?c');
+  assert.ok(urlSeen.includes('/places/a%2Fb%3Fc?'));
+});
+
+test('a user past their Places sub-cap is refused before any request is sent', async () => {
+  const saved = {
+    details: process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY,
+    auto: process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY,
+  };
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '2';
+  process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY = '3';
+  let fetches = 0;
+  stubFetch(async (url) => {
+    fetches++;
+    return String(url).includes('places:autocomplete')
+      ? jsonResponse({ suggestions: [] })
+      : jsonResponse({});
+  });
+  const userId = `places-cap-${Math.random()}`;
+  try {
+    await runAsUser({ userId }, async () => {
+      await getPlaceDetails('p1');
+      await getPlaceLocation('p2');
+      // Details and the coordinate refresh draw on the same sub-cap.
+      await assert.rejects(() => getPlaceDetails('p3'), (err) => isDailyLimitError(err) && err.limit === 'places');
+      await assert.rejects(() => getPlaceLocation('p4'), (err) => isDailyLimitError(err));
+      assert.equal(fetches, 2);
+
+      for (let i = 0; i < 3; i++) await autocomplete('query');
+      await assert.rejects(() => autocomplete('query'), (err) => isDailyLimitError(err) && err.limit === 'places');
+      assert.equal(fetches, 5);
+    });
+    // Another user is unaffected: there is no shared pool.
+    await runAsUser({ userId: `${userId}-other` }, () => getPlaceDetails('p5'));
+    assert.equal(fetches, 6);
+  } finally {
+    if (saved.details === undefined) delete process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = saved.details;
+    if (saved.auto === undefined) delete process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY = saved.auto;
+  }
+});
+
+test('an exempt account is never refused by the Places sub-caps', async () => {
+  const saved = process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1';
+  let fetches = 0;
+  stubFetch(async () => {
+    fetches++;
+    return jsonResponse({});
+  });
+  try {
+    await runAsUser({ userId: `places-exempt-${Math.random()}`, exempt: true }, async () => {
+      for (let i = 0; i < 5; i++) await getPlaceDetails(`p${i}`);
+    });
+    assert.equal(fetches, 5);
+  } finally {
+    if (saved === undefined) delete process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = saved;
+  }
+});
+
+test('getPlacePhotoName is not charged: the IDs-only SKU is free', async () => {
+  const saved = process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1';
+  stubFetch(async () => jsonResponse({ photos: [{ name: 'places/x/photos/y' }] }));
+  try {
+    await runAsUser({ userId: `places-photo-${Math.random()}` }, async () => {
+      for (let i = 0; i < 4; i++) {
+        assert.equal(await getPlacePhotoName('p'), 'places/x/photos/y');
+      }
+    });
+  } finally {
+    if (saved === undefined) delete process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = saved;
+  }
+});
+
+test('getPlaceLocation: asks for coordinates only and parses them', async () => {
+  let mask: string | undefined;
+  stubFetch(async (_url, init) => {
+    mask = (init?.headers as Record<string, string>)['X-Goog-FieldMask'];
+    return jsonResponse({ location: { latitude: 51.5, longitude: -0.12 } });
+  });
+  assert.deepEqual(await getPlaceLocation('place-l'), { latitude: 51.5, longitude: -0.12 });
+  assert.equal(mask, 'location');
+});
+
+test('getPlaceLocation: null without a key, on a non-OK response, a bad shape or no location', async () => {
+  delete process.env.GOOGLE_PLACES_API_KEY;
+  assert.equal(await getPlaceLocation('place-l'), null);
+  process.env.GOOGLE_PLACES_API_KEY = 'test-key';
+
+  stubFetch(async () => new Response('gone', { status: 404 }));
+  assert.equal(await getPlaceLocation('place-l'), null);
+
+  stubFetch(async () => jsonResponse({ location: 'nowhere' }));
+  assert.equal(await getPlaceLocation('place-l'), null);
+
+  stubFetch(async () => jsonResponse({}));
+  assert.equal(await getPlaceLocation('place-l'), null);
+});
+
+// A retry is a second request, and the first may have reached Google and
+// been billed before the connection dropped.
+test('every retried Places request is charged, not only the first', async () => {
+  let calls = 0;
+  stubFetch(async () => {
+    calls++;
+    if (calls < 3) throw transientError('ECONNRESET');
+    return jsonResponse({ addressComponents: [{ types: ['locality'], longText: 'City' }] });
+  });
+  const userId = `places-retry-${Math.random()}`;
+  await runAsUser({ userId }, () => getPlaceDetails('place-flaky'));
+  assert.equal(calls, 3);
+  assert.equal(
+    Math.round((await userDailyUsage(userId)).spentUsd * 1e6),
+    3 * skuPriceMicros('places.details'),
+  );
+});
+
+test('a retry the user cannot pay for is not sent', async () => {
+  const saved = process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1';
+  let calls = 0;
+  stubFetch(async () => {
+    calls++;
+    throw transientError('ECONNRESET');
+  });
+  const userId = `places-retry-cap-${Math.random()}`;
+  try {
+    await assert.rejects(
+      () => runAsUser({ userId }, () => getPlaceDetails('place-down')),
+      (err) => isDailyLimitError(err) && err.limit === 'places',
+    );
+    assert.equal(calls, 1);
+  } finally {
+    if (saved === undefined) delete process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = saved;
+  }
+});
+
+test('retries of the free photo-name lookup stay free', async () => {
+  let calls = 0;
+  stubFetch(async () => {
+    calls++;
+    if (calls < 2) throw transientError('ECONNRESET');
+    return jsonResponse({ photos: [] });
+  });
+  const userId = `places-retry-free-${Math.random()}`;
+  await runAsUser({ userId }, () => getPlacePhotoName('place-photo'));
+  assert.equal(calls, 2);
+  assert.equal((await userDailyUsage(userId)).spentUsd, 0);
 });

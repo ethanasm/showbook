@@ -79,7 +79,7 @@ before(async () => {
   await withTimeout(45_000, async () => {
     await db
       .insert(users)
-      .values({ id: USER_ID, email: `${USER_ID}@test.local` })
+      .values({ id: USER_ID, email: `${USER_ID}@test.local`, spotifyEnabled: true })
       .onConflictDoNothing();
     await db
       .insert(venues)

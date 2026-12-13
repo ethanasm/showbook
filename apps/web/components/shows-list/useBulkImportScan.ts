@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { parseDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useRouter } from "next/navigation";
 import type { PerformerSetlist } from "@showbook/shared";
@@ -90,17 +91,32 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
   const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(null);
   const [setlistfmUsername, setSetlistfmUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Set when the scan was refused, or stopped part-way, by a daily limit.
+  // Tickets extracted before the stop stay in `results`.
+  const [dailyLimit, setDailyLimit] = useState<DailyLimitInfo | null>(null);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
 
   const startGmailScan = useCallback(async (token: string) => {
     setLoading(true);
     setProgress(null);
+    setDailyLimit(null);
     try {
       const res = await fetch("/api/gmail/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accessToken: token }),
       });
+      if (res.status === 429) {
+        // A daily-limit refusal answers 429 with `{ error, dailyLimit }`;
+        // the plain per-minute limit has no JSON body.
+        const body: unknown = await res.json().catch(() => null);
+        const limit = parseDailyLimit((body as { dailyLimit?: unknown } | null)?.dailyLimit);
+        if (limit) {
+          setDailyLimit(limit);
+          return;
+        }
+        throw new Error("Too many Gmail scans. Try again in a few minutes.");
+      }
       if (!res.ok || !res.body) throw new Error("Scan request failed");
 
       const reader = res.body.getReader();
@@ -126,6 +142,10 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
               setProgress(data);
             } else if (eventType === "done") {
               finalTickets = data.tickets;
+              // The scan stopped at a daily limit part-way: the tickets
+              // extracted so far still come back, with the limit.
+              const limit = parseDailyLimit(data.dailyLimit);
+              if (limit) setDailyLimit(limit);
             } else if (eventType === "error") {
               throw new Error(data.message);
             }
@@ -190,6 +210,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     setGmailAccessToken(null);
     setSetlistfmUsername("");
     setError(null);
+    setDailyLimit(null);
     setProgress(null);
     setOauthConsentStarted(false);
     // OAuth popup does NOT open here — the modal first renders a
@@ -316,7 +337,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     oauthConsentStarted,
     pendingGmailToken, setPendingGmailToken,
     // scan state
-    loading, results, selected, error, progress,
+    loading, results, selected, error, dailyLimit, progress,
     gmailAccessToken,
     setlistfmUsername, setSetlistfmUsername,
     // add-selected state

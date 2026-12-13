@@ -21,6 +21,8 @@ export const MOBILE_REDIRECT_BASE = 'showbook://gmail/connected';
 
 export const MOBILE_ERROR_REASONS = [
   'access_denied',
+  // The per-user Gmail switch is off for this account (user-access.ts).
+  'not_enabled',
   'session_missing',
   'state_mismatch',
   'token_exchange_failed',

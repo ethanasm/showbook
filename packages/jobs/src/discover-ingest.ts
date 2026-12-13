@@ -20,6 +20,7 @@ import {
   isPrimaryEventUrl,
   type TMEvent,
   isTmRateLimited,
+  TmDailyShareError,
 } from '@showbook/api';
 import {
   dedupeTierVariants,
@@ -148,6 +149,9 @@ async function normalizeTmEvent(
       lng: tmVenue.location?.longitude
         ? parseFloat(tmVenue.location.longitude)
         : undefined,
+      // A user-triggered ingest must not spend that user's Places budget on
+      // venues they never searched for; the nightly venue job looks them up.
+      deferPlacesForUser: true,
     });
     venueId = venue.id;
   }
@@ -827,11 +831,57 @@ async function loadExistingSourceIds(): Promise<Set<string>> {
 
 const INGEST_HORIZON_MONTHS = 12;
 
+export type TargetedIngestResult = {
+  events: number;
+  /** Ticketmaster refused the fetch, so nothing was ingested this run. */
+  rateLimited?: true;
+};
+
+/**
+ * The Ticketmaster fetch for one targeted ingest. Returns null when
+ * Ticketmaster is rate limited, either the key itself (the call spent its 429
+ * retries) or the daily share of the user the job runs as (`runAsUserId` in
+ * the registry). The caller then ends the job with nothing ingested.
+ *
+ * It must not throw for that: these queues retry a thrown job three times,
+ * and a retry spends more calls against a limit that has not lifted. The
+ * nightly discover run, which runs as the system, picks the target up.
+ */
+async function fetchTargetedEvents(
+  params: Parameters<typeof searchEvents>[0],
+  target: { venueId: string } | { performerId: string } | { regionId: string },
+): Promise<TMEvent[] | null> {
+  try {
+    return await fetchAllEvents({
+      ...params,
+      startDateTime: nowISO(),
+      endDateTime: futureISO(INGEST_HORIZON_MONTHS),
+    });
+  } catch (err) {
+    if (!isTmRateLimited(err)) throw err;
+    // A user at their share is the cap doing its job, and a large import can
+    // queue hundreds of these, so it logs at info. The key's own 429 is the
+    // same warn the nightly run logs.
+    const dailyShare = err instanceof TmDailyShareError;
+    log[dailyShare ? 'info' : 'warn'](
+      {
+        event: 'discover.ingest.targeted.rate_limited',
+        reason: dailyShare ? 'daily_share' : 'tm_429',
+        ...target,
+      },
+      dailyShare
+        ? 'Triggering user is out of Ticketmaster share for today; targeted ingest skipped'
+        : 'Ticketmaster rate limit exhausted; targeted ingest skipped',
+    );
+    return null;
+  }
+}
+
 /**
  * Run Phase 1 for a single venue (when a user follows a venue). The TM
  * venue id is required — venues without one yield no announcements.
  */
-export async function ingestVenue(venueId: string): Promise<{ events: number }> {
+export async function ingestVenue(venueId: string): Promise<TargetedIngestResult> {
   const [venue] = await db
     .select({ id: venues.id, tmVenueId: venues.ticketmasterVenueId })
     .from(venues)
@@ -840,12 +890,9 @@ export async function ingestVenue(venueId: string): Promise<{ events: number }> 
 
   if (!venue || !venue.tmVenueId) return { events: 0 };
 
+  const events = await fetchTargetedEvents({ venueId: venue.tmVenueId }, { venueId });
+  if (!events) return { events: 0, rateLimited: true };
   const existingSourceIds = await loadExistingSourceIds();
-  const events = await fetchAllEvents({
-    venueId: venue.tmVenueId,
-    startDateTime: nowISO(),
-    endDateTime: futureISO(INGEST_HORIZON_MONTHS),
-  });
   const created = await ingestTmEvents(events, existingSourceIds, venue.id);
   // Heal any scattered single-night rows at this venue (e.g. a comedian's
   // multi-night stand whose nights were ingested across separate passes) into
@@ -876,7 +923,7 @@ export async function ingestVenue(venueId: string): Promise<{ events: number }> 
  * Uses TM's native latlong+radius query and skips events at venues the user
  * already follows so Phase 1 stays the source of truth for those.
  */
-export async function ingestRegion(regionId: string): Promise<{ events: number }> {
+export async function ingestRegion(regionId: string): Promise<TargetedIngestResult> {
   const [region] = await db
     .select({
       id: userRegions.id,
@@ -890,6 +937,16 @@ export async function ingestRegion(regionId: string): Promise<{ events: number }
     .limit(1);
 
   if (!region || !region.active) return { events: 0 };
+
+  const events = await fetchTargetedEvents(
+    {
+      latlong: `${region.latitude},${region.longitude}`,
+      radius: region.radiusMiles,
+      unit: 'miles',
+    },
+    { regionId },
+  );
+  if (!events) return { events: 0, rateLimited: true };
 
   const followedVenueRows = await db
     .selectDistinctOn([userVenueFollows.venueId], {
@@ -905,13 +962,6 @@ export async function ingestRegion(regionId: string): Promise<{ events: number }
   );
 
   const existingSourceIds = await loadExistingSourceIds();
-  const events = await fetchAllEvents({
-    latlong: `${region.latitude},${region.longitude}`,
-    radius: region.radiusMiles,
-    unit: 'miles',
-    startDateTime: nowISO(),
-    endDateTime: futureISO(INGEST_HORIZON_MONTHS),
-  });
   const filtered = events.filter((e) => {
     const tmVenue = e._embedded?.venues?.[0];
     return !(tmVenue?.id && followedTmVenueIds.has(tmVenue.id));
@@ -937,7 +987,7 @@ export async function ingestRegion(regionId: string): Promise<{ events: number }
  */
 export async function ingestPerformer(
   performerId: string,
-): Promise<{ events: number }> {
+): Promise<TargetedIngestResult> {
   const [performer] = await db
     .select({ id: performers.id, tmAttractionId: performers.ticketmasterAttractionId })
     .from(performers)
@@ -946,12 +996,12 @@ export async function ingestPerformer(
 
   if (!performer || !performer.tmAttractionId) return { events: 0 };
 
+  const events = await fetchTargetedEvents(
+    { attractionId: performer.tmAttractionId },
+    { performerId },
+  );
+  if (!events) return { events: 0, rateLimited: true };
   const existingSourceIds = await loadExistingSourceIds();
-  const events = await fetchAllEvents({
-    attractionId: performer.tmAttractionId,
-    startDateTime: nowISO(),
-    endDateTime: futureISO(INGEST_HORIZON_MONTHS),
-  });
   const created = await ingestTmEvents(events, existingSourceIds);
   log.info(
     {

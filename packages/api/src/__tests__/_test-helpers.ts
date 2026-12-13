@@ -33,8 +33,23 @@ export function callerFor(userId: string) {
   return appRouter.createCaller(createContext({ session: { user: { id: userId } } }));
 }
 
-export async function createTestUser(id: string): Promise<void> {
-  await db.insert(users).values({ id, email: `${id}@test.local` }).onConflictDoNothing();
+/**
+ * Insert a test user. Like any new account it starts with Gmail on and
+ * Spotify off (user-access.ts); pass `features` to change either.
+ */
+export async function createTestUser(
+  id: string,
+  features: { gmail?: boolean; spotify?: boolean } = {},
+): Promise<void> {
+  await db
+    .insert(users)
+    .values({
+      id,
+      email: `${id}@test.local`,
+      gmailEnabled: features.gmail !== false,
+      spotifyEnabled: features.spotify === true,
+    })
+    .onConflictDoNothing();
 }
 
 export async function createTestVenue(opts: {

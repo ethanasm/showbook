@@ -1,12 +1,14 @@
 import Groq from 'groq-sdk';
 import { z } from 'zod';
-import { traceLLM, groqUsage, child } from '@showbook/observability';
+import { child } from '@showbook/observability';
+import { isDailyLimitError } from './daily-limit';
 import {
   LlmCallError,
   LlmEmptyResponseError,
   LlmParseError,
   LlmValidationError,
   withLlmRetry,
+  promptTokenBound,
 } from './llm-call';
 import {
   EXTRACT_CAST_PROMPT,
@@ -178,7 +180,11 @@ function groq(): Groq {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('GROQ_API_KEY is not set — cannot use Groq features.');
   }
-  _groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  // No SDK retries: the SDK would resend a request that timed out, and a
+  // timed-out request may already have been billed. `withLlmRetry` retries
+  // the failures that cannot have been (5xx, 429, connection refused) under
+  // one spend reservation.
+  _groq = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
   return _groq;
 }
 
@@ -199,31 +205,33 @@ export async function pingGroq(): Promise<{ models: number }> {
   return { models: list.data.length };
 }
 
-// Text model: openai/gpt-oss-120b on Groq. Cheaper ($0.15/$0.60 vs $0.59/$0.79
-// per Mtok input/output) and produces noticeably more specific outputs on the
-// digest/health summary prompts than llama-3.3-70b-versatile. We pin
-// `reasoning_effort: 'low'` because the default ('medium') burns 4–10× more
-// completion tokens for our JSON-shaped prompts without quality gains.
+// Text model: openai/gpt-oss-120b on Groq. Produces noticeably more specific
+// outputs on the digest/health summary prompts than llama-3.3-70b-versatile.
+// We pin `reasoning_effort: 'low'` because the default ('medium') burns 4–10×
+// more completion tokens for our JSON-shaped prompts without quality gains.
+// Prices and token limits live in `GROQ_MODELS` (budget.ts), which is what the
+// spend meter charges from; a model named here without an entry there fails
+// on its first call.
 const MODEL_TEXT = 'openai/gpt-oss-120b';
 const TEXT_REASONING_EFFORT = 'low' as const;
-// Vision model: Qwen3.6 27B on Groq — used by the two image paths (playbill
-// cast extraction + festival-poster lineup). Migrated off Llama 4 Scout
-// (`meta-llama/llama-4-scout-17b-16e-instruct`), which Groq deprecated 2026-06-17
-// and decommissions 2026-07-17. The first migration target, Llama 4 Maverick,
-// was already removed from Groq's catalog — every vision call 404'd and, because
-// both image callers swallow Groq errors into an empty result, the breakage
-// surfaced only as a user report ("no artists found"), not an exception. Groq's
-// emailed text replacements (gpt-oss-120b / "Qwen3 32B" = `qwen/qwen3-32b`) are
-// text-only; `qwen/qwen3.6-27b` is the distinct vision-capable Qwen and is the
-// durable multimodal model still supported. It accepts the same OpenAI-style
-// image_url data-URL message shape and `response_format: json_object` (verified
-// against real posters + a playbill before this migration landed).
-const MODEL_VISION = 'qwen/qwen3.6-27b';
+// Vision model: Qwen3.8 27B on Groq, used by the two image paths (playbill
+// cast extraction + festival-poster lineup). History, because both image
+// callers swallow some Groq errors into an empty result and a dead model has
+// twice surfaced only as a user report: Llama 4 Scout was decommissioned
+// 2026-07-17, its first replacement (Llama 4 Maverick) had already left the
+// catalog, and `qwen/qwen3.6-27b` was shut down 2026-09-14 with
+// `qwen/qwen3.8-27b` named as its replacement on Groq's deprecations page.
+// Same OpenAI-style image_url data-URL message shape and
+// `response_format: json_object`.
+const MODEL_VISION = 'qwen/qwen3.8-27b';
 
-
-function pickContent(result: { choices: Array<{ message: { content: string | null } }> }): string | null {
-  return result.choices[0]?.message?.content ?? null;
-}
+// `max_completion_tokens` for each call shape. Sent to Groq and passed to
+// `withLlmRetry` as `maxOutputTokens`, so the spend reservation for a call is
+// bounded by what the call is allowed to produce. Generous against what the
+// prompts actually return (a few hundred tokens for the small JSON objects).
+const MAX_OUT_SMALL = 4_096;
+const MAX_OUT_CAST = 8_192;
+const MAX_OUT_LINEUP = 16_384;
 
 // ---------------------------------------------------------------------------
 // parseShowInput — free-text → structured show fields
@@ -310,8 +318,11 @@ export async function parseShowInput(
         model: MODEL_TEXT,
         messages,
         response_format: { type: 'json_object' },
+        max_completion_tokens: MAX_OUT_SMALL,
         reasoning_effort: TEXT_REASONING_EFFORT,
       }),
+    maxInputTokens: promptTokenBound(messages),
+    maxOutputTokens: MAX_OUT_SMALL,
     schema: parsedShowInputSchema,
   });
 }
@@ -351,12 +362,19 @@ export async function extractShowFromEmail(
           model: MODEL_TEXT,
           messages,
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_SMALL,
           reasoning_effort: TEXT_REASONING_EFFORT,
         }),
+      maxInputTokens: promptTokenBound(messages),
+      maxOutputTokens: MAX_OUT_SMALL,
       schema: extractedTicketInfoSchema,
       retries,
     });
-  } catch {
+  } catch (err) {
+    // The one failure that must not collapse to "no ticket in this email":
+    // the caller is out of budget for the day, and every further message
+    // would be refused the same way. Let the scan stop and say so.
+    if (isDailyLimitError(err)) throw err;
     return null;
   }
   if (!data.headliner || data.confidence === 'low') return null;
@@ -366,6 +384,8 @@ export async function extractShowFromEmail(
 // ---------------------------------------------------------------------------
 // validateAndDedupTickets — LLM pass to clean up extracted results
 // ---------------------------------------------------------------------------
+
+const dedupResponseSchema = z.object({ tickets: z.array(z.unknown()).optional() }).passthrough();
 
 export async function validateAndDedupTickets<T extends ExtractedTicketInfo>(
   tickets: T[],
@@ -387,30 +407,34 @@ export async function validateAndDedupTickets<T extends ExtractedTicketInfo>(
     { role: 'user' as const, content: JSON.stringify(tickets) },
   ];
 
-  const result = await traceLLM({
-    name: 'groq.validateAndDedupTickets',
-    model: MODEL_TEXT,
-    input: messages,
-    modelParameters: { response_format: 'json_object', reasoning_effort: TEXT_REASONING_EFFORT },
-    metadata: { ticketCount: tickets.length },
-    run: () =>
-      groq().chat.completions.create({
-        model: MODEL_TEXT,
-        messages,
-        response_format: { type: 'json_object' },
-        reasoning_effort: TEXT_REASONING_EFFORT,
-      }),
-    extractUsage: groqUsage,
-    extractOutput: pickContent,
-  });
-
-  const content = pickContent(result);
-  if (!content) return tickets;
-
+  // The cleaned array is about the size of the input, so the output bound
+  // tracks the input bound instead of the small-object constant.
+  const inputBound = promptTokenBound(messages);
+  const maxOut = Math.min(inputBound, 65_536);
   try {
-    const parsed = JSON.parse(content) as { tickets: T[] };
-    return parsed.tickets ?? tickets;
+    const cleaned = await withLlmRetry({
+      name: 'groq.validateAndDedupTickets',
+      model: MODEL_TEXT,
+      tracedInput: messages,
+      modelParameters: { response_format: 'json_object', reasoning_effort: TEXT_REASONING_EFFORT },
+      metadata: { ticketCount: tickets.length },
+      run: () =>
+        groq().chat.completions.create({
+          model: MODEL_TEXT,
+          messages,
+          response_format: { type: 'json_object' },
+          max_completion_tokens: maxOut,
+          reasoning_effort: TEXT_REASONING_EFFORT,
+        }),
+      maxInputTokens: inputBound,
+      maxOutputTokens: maxOut,
+      schema: dedupResponseSchema,
+    });
+    return (cleaned.tickets as T[] | undefined) ?? tickets;
   } catch {
+    // This is a cleanup pass over tickets that are already extracted. Any
+    // failure, including the caller being out of budget for the day, returns
+    // them uncleaned instead of losing the scan.
     return tickets;
   }
 }
@@ -437,8 +461,11 @@ export async function extractShowFromPdfText(
         model: MODEL_TEXT,
         messages,
         response_format: { type: 'json_object' },
+        max_completion_tokens: MAX_OUT_SMALL,
         reasoning_effort: TEXT_REASONING_EFFORT,
       }),
+    maxInputTokens: promptTokenBound(messages),
+    maxOutputTokens: MAX_OUT_SMALL,
     schema: extractedTicketInfoSchema,
   });
 }
@@ -496,7 +523,9 @@ export async function extractCast(
             },
           ],
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_CAST,
         }),
+      maxOutputTokens: MAX_OUT_CAST,
       schema: castResponseSchema,
     });
     return data.cast;
@@ -600,29 +629,25 @@ export async function generateDigestPreamble(
   ];
 
   try {
-    const result = await traceLLM({
+    const data = await withLlmRetry({
       name: 'groq.generateDigestPreamble',
       model: MODEL_TEXT,
-      input: messages,
+      tracedInput: messages,
       modelParameters: { response_format: 'json_object', temperature: 0.7, reasoning_effort: TEXT_REASONING_EFFORT },
       run: () =>
         groq().chat.completions.create({
           model: MODEL_TEXT,
           messages,
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_SMALL,
           temperature: 0.7,
           reasoning_effort: TEXT_REASONING_EFFORT,
         }),
-      extractUsage: groqUsage,
-      extractOutput: pickContent,
+      maxInputTokens: promptTokenBound(messages),
+      maxOutputTokens: MAX_OUT_SMALL,
+      schema: preambleSchema,
     });
-
-    const content = pickContent(result);
-    if (!content) return null;
-    const raw = JSON.parse(content) as unknown;
-    const parsed = preambleSchema.safeParse(raw);
-    if (!parsed.success) return null;
-    const text = parsed.data.preamble.trim();
+    const text = data.preamble.trim();
     return text.length > 0 ? text : null;
   } catch {
     return null;
@@ -692,29 +717,25 @@ export async function generateHealthSummaryPreamble(
   ];
 
   try {
-    const result = await traceLLM({
+    const data = await withLlmRetry({
       name: 'groq.generateHealthSummaryPreamble',
       model: MODEL_TEXT,
-      input: messages,
+      tracedInput: messages,
       modelParameters: { response_format: 'json_object', temperature: 0.4, reasoning_effort: TEXT_REASONING_EFFORT },
       run: () =>
         groq().chat.completions.create({
           model: MODEL_TEXT,
           messages,
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_SMALL,
           temperature: 0.4,
           reasoning_effort: TEXT_REASONING_EFFORT,
         }),
-      extractUsage: groqUsage,
-      extractOutput: pickContent,
+      maxInputTokens: promptTokenBound(messages),
+      maxOutputTokens: MAX_OUT_SMALL,
+      schema: preambleSchema,
     });
-
-    const content = pickContent(result);
-    if (!content) return null;
-    const raw = JSON.parse(content) as unknown;
-    const parsed = preambleSchema.safeParse(raw);
-    if (!parsed.success) return null;
-    const text = parsed.data.preamble.trim();
+    const text = data.preamble.trim();
     return text.length > 0 ? text : null;
   } catch {
     return null;
@@ -776,29 +797,25 @@ export async function summarizeShowSaved(
   ];
 
   try {
-    const result = await traceLLM({
+    const data = await withLlmRetry({
       name: 'groq.summarizeShowSaved',
       model: MODEL_TEXT,
-      input: messages,
+      tracedInput: messages,
       modelParameters: { response_format: 'json_object', temperature: 0.6, reasoning_effort: TEXT_REASONING_EFFORT },
       run: () =>
         groq().chat.completions.create({
           model: MODEL_TEXT,
           messages,
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_SMALL,
           temperature: 0.6,
           reasoning_effort: TEXT_REASONING_EFFORT,
         }),
-      extractUsage: groqUsage,
-      extractOutput: pickContent,
+      maxInputTokens: promptTokenBound(messages),
+      maxOutputTokens: MAX_OUT_SMALL,
+      schema: showSavedSchema,
     });
-
-    const content = pickContent(result);
-    if (!content) return null;
-    const raw = JSON.parse(content) as unknown;
-    const parsed = showSavedSchema.safeParse(raw);
-    if (!parsed.success) return null;
-    const text = parsed.data.message.trim();
+    const text = data.message.trim();
     return text.length > 0 ? text : null;
   } catch {
     return null;
@@ -916,7 +933,9 @@ export async function extractFestivalLineupFromImage(
             },
           ],
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_LINEUP,
         }),
+      maxOutputTokens: MAX_OUT_LINEUP,
       schema: festivalLineupSchema,
     }),
   );
@@ -945,8 +964,11 @@ export async function extractFestivalLineupFromPdfText(
           model: MODEL_TEXT,
           messages,
           response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUT_LINEUP,
           reasoning_effort: TEXT_REASONING_EFFORT,
         }),
+      maxInputTokens: promptTokenBound(messages),
+      maxOutputTokens: MAX_OUT_LINEUP,
       schema: festivalLineupSchema,
     }),
   );

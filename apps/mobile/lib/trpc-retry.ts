@@ -30,7 +30,14 @@
  * This mirrors the outbox's `classifyError` (`lib/network.ts`, "status 0 or
  * >= 500") and the server's `transient-fetch.ts`, keeping one consistent
  * notion of a retryable transport failure across the codebase.
+ *
+ * One 429 is never retried: a per-user daily limit (`data.dailyLimit`, see
+ * `lib/daily-limit.ts`). It stays refused until the reset, so a retry only
+ * delays the "daily limit reached" notice. It still counts as transient
+ * for the log level (an expected refusal, not an app error).
  */
+
+import { getDailyLimit } from './daily-limit';
 
 /** Retryable HTTP statuses where the server *did* respond but a retry can still clear it. */
 const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
@@ -68,8 +75,10 @@ export function isTransientTrpcError(err: unknown): boolean {
  * React Query `retry` predicate for queries. `failureCount` is 0-indexed
  * (query-core checks before incrementing), so `< MAX_QUERY_RETRIES` yields
  * exactly `MAX_QUERY_RETRIES` retries — and only for transient failures.
+ * A daily-limit refusal is never retried.
  */
 export function shouldRetryQuery(failureCount: number, err: unknown): boolean {
+  if (getDailyLimit(err) !== null) return false;
   return failureCount < MAX_QUERY_RETRIES && isTransientTrpcError(err);
 }
 

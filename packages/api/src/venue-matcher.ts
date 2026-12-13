@@ -1,9 +1,12 @@
 import { db } from '@showbook/db';
 import { venues } from '@showbook/db';
 import { eq, and, sql } from 'drizzle-orm';
-import { geocodeVenue } from './geocode';
+import { geocodeVenueDetailed } from './geocode';
+import { isUniqueViolation } from './pg-errors';
+import { needsPlacesLookup, venuePatchFromGeocode } from './venue-places';
 import { searchVenues } from './ticketmaster';
 import { child } from '@showbook/observability';
+import { currentCostActor } from './cost-actor';
 
 const log = child({ component: 'api.venue-matcher' });
 
@@ -21,6 +24,27 @@ export interface VenueInput {
   lng?: number;
   googlePlaceId?: string;
   photoUrl?: string;
+  /**
+   * True when `lat`/`lng` came from a Google Places response (the Add form's
+   * place picker). Stamps `venues.google_coords_at` so the 30-day refresh
+   * knows about them.
+   */
+  googleCoords?: boolean;
+  /**
+   * Set by the Discover ingest. When the ingest was triggered by a user
+   * (a region pick, a follow, a Spotify import) the venue is saved without
+   * asking Google Places, and `places_lookup_at` stays null so the nightly
+   * venue job looks it up on the system allowance. Without this, an ingest
+   * the user never sees spends their Places budget (20 details calls a day)
+   * on Ticketmaster venues, and their own venue search is refused until
+   * midnight UTC. A system-run ingest (the nightly cron) is not affected.
+   */
+  deferPlacesForUser?: boolean;
+}
+
+/** True when this venue's Places lookup is left for the nightly venue job. */
+function placesDeferred(input: VenueInput): boolean {
+  return input.deferPlacesForUser === true && currentCostActor().kind === 'user';
 }
 
 export interface VenueMatchResult {
@@ -159,12 +183,25 @@ export async function matchOrCreateVenue(
   // this, TM-ingested venues are saved with `googlePlaceId = null` and
   // never get a hero photo. We keep TM's lat/lng when present and only
   // adopt Google's lat/lng when ours are null.
-  if ((lat == null || googlePlaceId == null) && input.name && input.city) {
+  //
+  // The lookup is charged to the current cost actor (the user adding the
+  // show, or the system allowance for an ingest job). An actor that is out
+  // of Places budget gets Nominatim coordinates at best; the row is then
+  // left unstamped so the nightly venue job asks Places about it later.
+  const now = new Date();
+  let googleCoordsAt: Date | null = input.googleCoords && lat != null ? now : null;
+  let placesLookupAt: Date | null = googlePlaceId ? now : null;
+  if ((lat == null || googlePlaceId == null) && input.name && input.city && !placesDeferred(input)) {
     try {
-      const geo = await geocodeVenue(input.name, input.city, stateRegion);
+      const outcome = await geocodeVenueDetailed(input.name, input.city, stateRegion);
+      if (!outcome.placesRefused) placesLookupAt = now;
+      const geo = outcome.result;
       if (geo) {
-        if (lat == null) lat = geo.lat;
-        if (lng == null) lng = geo.lng;
+        if (lat == null) {
+          lat = geo.lat;
+          lng = geo.lng;
+          googleCoordsAt = geo.source === 'google' ? now : null;
+        }
         if (!stateRegion && geo.stateRegion) stateRegion = geo.stateRegion;
         if (geo.country) country = geo.country;
         if (!googlePlaceId && geo.googlePlaceId) googlePlaceId = geo.googlePlaceId;
@@ -309,6 +346,8 @@ export async function matchOrCreateVenue(
             longitude: lng,
             googlePlaceId,
             photoUrl,
+            googleCoordsAt,
+            placesLookupAt,
           })
           .returning(),
       );
@@ -342,17 +381,7 @@ export async function matchOrCreateVenue(
   });
 }
 
-export function isUniqueViolation(err: unknown): boolean {
-  // drizzle-orm wraps the underlying postgres error in DrizzleQueryError,
-  // moving the SQLSTATE off `err.code` and onto `err.cause.code`. Walk the
-  // cause chain so callers don't have to care which layer threw.
-  let cur = err;
-  while (cur != null && typeof cur === 'object') {
-    if ((cur as { code?: string }).code === '23505') return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
-}
+export { isUniqueViolation };
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -481,21 +510,26 @@ async function maybeUpdate(
   if (input.lng != null && existing.longitude == null) {
     updates.longitude = input.lng;
   }
-  if (existing.latitude == null && input.lat == null) {
+  if (input.lat != null && existing.latitude == null && input.googleCoords) {
+    updates.googleCoordsAt = new Date();
+  }
+  // Missing coordinates and the caller has none: ask a geocoder, but only if
+  // Places has not already been asked about this venue recently (shared row,
+  // one lookup serves everyone; see venue-places.ts).
+  if (
+    existing.latitude == null &&
+    input.lat == null &&
+    needsPlacesLookup(existing) &&
+    !placesDeferred(input)
+  ) {
     try {
-      const geo = await geocodeVenue(
+      const outcome = await geocodeVenueDetailed(
         existing.name,
         existing.city,
         existing.stateRegion ?? input.stateRegion ?? null,
       );
-      if (geo) {
-        updates.latitude = geo.lat;
-        updates.longitude = geo.lng;
-        if (!existing.stateRegion && geo.stateRegion) updates.stateRegion = geo.stateRegion;
-        if (!existing.country && geo.country) updates.country = geo.country;
-        if (!existing.googlePlaceId && geo.googlePlaceId) updates.googlePlaceId = geo.googlePlaceId;
-        if (!existing.photoUrl && geo.photoUrl) updates.photoUrl = geo.photoUrl;
-      }
+      Object.assign(updates, venuePatchFromGeocode(existing, outcome));
+      if (!existing.country && outcome.result?.country) updates.country = outcome.result.country;
     } catch (err) {
       log.warn(
         {
@@ -534,5 +568,5 @@ async function maybeUpdate(
     .where(eq(venues.id, existing.id))
     .returning();
 
-  return updated;
+  return updated ?? existing;
 }

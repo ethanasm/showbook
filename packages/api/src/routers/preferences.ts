@@ -260,7 +260,7 @@ export const preferencesRouter = router({
         })
         .returning();
 
-      const ingestJobId = await enqueueIngestRegion(region.id);
+      const ingestJobId = await enqueueIngestRegion(region.id, { userId });
 
       return { ...region, ingestJobId };
     }),
@@ -403,7 +403,7 @@ export const preferencesRouter = router({
 
       // Re-activating a region should backfill announcements just like adding.
       if (updated.active && !existing.active) {
-        await enqueueIngestRegion(updated.id);
+        await enqueueIngestRegion(updated.id, { userId });
       }
 
       return updated;

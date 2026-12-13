@@ -26,6 +26,7 @@ export interface SessionData {
  * Throws:
  *   - `invalid_google_token` (401)
  *   - `access_denied` (403, allowlist rejection)
+ *   - `at_capacity` (403, new account refused: the server is at its user limit)
  *   - `server_error_<status>` (any other non-2xx)
  *   - `invalid_response` (malformed body)
  *   - re-raises network errors from `fetch`
@@ -64,7 +65,16 @@ export async function exchangeGoogleIdTokenForSession(args: {
 
 async function sessionFromMobileTokenResponse(res: Response): Promise<SessionData> {
   if (res.status === 401) throw new Error('invalid_google_token');
-  if (res.status === 403) throw new Error('access_denied');
+  if (res.status === 403) {
+    // Two different refusals share the status: the allowlist, and a
+    // deployment that has stopped taking new accounts.
+    const body: unknown = await res.json().catch(() => null);
+    const code =
+      typeof body === 'object' && body !== null
+        ? (body as { error?: unknown }).error
+        : undefined;
+    throw new Error(code === 'at_capacity' ? 'at_capacity' : 'access_denied');
+  }
   if (res.status === 429) throw new Error('rate_limited');
   if (!res.ok) throw new Error(`server_error_${res.status}`);
 
@@ -137,6 +147,8 @@ export function describeSignInError(err: unknown): string {
         return 'Google rejected the sign-in token. Check GOOGLE_OAUTH_MOBILE_AUDIENCES on the web app.';
       case 'access_denied':
         return 'Access denied. Contact the admin to be added to the allowlist.';
+      case 'at_capacity':
+        return "Showbook isn't taking new accounts right now. Every place on this server is taken.";
       case 'invalid_response':
         return "The server's response wasn't what we expected. Try again.";
       case 'oauth_dismissed':

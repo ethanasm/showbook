@@ -70,6 +70,14 @@ export interface VenueTypeaheadProps {
   trailing?: React.ReactNode;
   /** Accent outline, for a field the Add chat just filled. */
   highlighted?: boolean;
+  /**
+   * Shown in the results area while there is text in the box, above any
+   * suggestions and also when there are none: the daily-limit notice
+   * when Google Places search is paused.
+   */
+  notice?: React.ReactNode;
+  /** Fired when the box is emptied, so the caller can end its search session. */
+  onClear?: () => void;
   testID?: string;
 }
 
@@ -86,6 +94,8 @@ export function VenueTypeahead({
   debounceMs = DEFAULT_DEBOUNCE,
   trailing,
   highlighted = false,
+  notice,
+  onClear,
   testID,
 }: VenueTypeaheadProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -128,8 +138,9 @@ export function VenueTypeahead({
     (next: string) => {
       setDismissed(false);
       onChange(next);
+      if (next.trim().length === 0) onClear?.();
     },
-    [onChange],
+    [onChange, onClear],
   );
 
   const handleSelect = React.useCallback(
@@ -186,6 +197,8 @@ export function VenueTypeahead({
         ) : null}
         {trailing}
       </View>
+
+      {notice && !dismissed && value.trim().length > 0 ? notice : null}
 
       {showResults && suggestions.length > 0 ? (
         <View style={[styles.list, FLOAT_SHADOW, { borderColor: colors.rule, backgroundColor: colors.float }]}>

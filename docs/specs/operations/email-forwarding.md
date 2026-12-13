@@ -142,7 +142,7 @@ not work on the subdomain" below.
 | Message size | 5 MiB | Worker `MAX_BYTES`, app `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` |
 | PDF attachments read | first 1 of at most 3 kept, 2 MiB each | `packages/api/src/inbound-email/mime.ts` |
 | Groq calls per message | at most 2 (body, then one PDF) | `process.ts` |
-| LLM budget | the forwarding user's own daily quota | `inbound-email/charge.ts` |
+| LLM budget | the forwarding user's own daily call quota and dollar cap (`SHOWBOOK_USER_DAILY_BUDGET_USD`) | `inbound-email/charge.ts` |
 | Address rotation | 10 per hour per user | `routers/email-forwarding.ts` |
 
 A message over the daily cap or the user's LLM budget is bounced with a

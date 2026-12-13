@@ -84,9 +84,17 @@ function publicBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+/**
+ * `_contentLength` is the exact size the client declared for this variant at
+ * intent time. The proxy route below does not need it in the URL (it reads
+ * the reserved size from the pending `media_assets` row and caps the write
+ * there). It is threaded through so that a return to direct-to-R2 uploads
+ * signs it: `getPresignedUploadUrl(key, contentType, contentLength, ttl)`.
+ */
 export async function getMediaUploadUrl(
   key: string,
   _contentType: string,
+  _contentLength: number,
 ): Promise<string> {
   const config = getMediaConfig();
   if (config.storageMode === 'local') {

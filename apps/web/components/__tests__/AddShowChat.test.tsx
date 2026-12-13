@@ -267,6 +267,62 @@ describe('AddShowChat — Ticketmaster matching', () => {
   });
 });
 
+describe('AddShowChat — daily limit', () => {
+  const limitError = (limit: string) =>
+    Object.assign(new Error('Daily limit reached.'), {
+      data: { dailyLimit: { limit, resetsAt: '2026-12-13T00:00:00.000Z' } },
+    });
+
+  it('shows the daily-limit notice instead of the generic parse failure', async () => {
+    const props = makeProps({ parsed: pastParsed });
+    (props.parseChat as unknown as { mutateAsync: () => Promise<ChatParsedResult> }).mutateAsync =
+      async () => {
+        throw limitError('ai');
+      };
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+    send(view, 'Saw Radiohead at MSG on Jan 1 2000');
+
+    const notice = await view.findByTestId('daily-limit-notice');
+    assert.equal(notice.getAttribute('role'), 'status');
+    assert.match(notice.textContent ?? '', /Daily limit reached/);
+    assert.match(notice.textContent ?? '', /AI-assisted features are paused until/);
+    assert.match(notice.textContent ?? '', /fill in the form by hand/);
+    assert.equal(view.queryByText(/trouble understanding/), null);
+    cleanup();
+  });
+
+  it('keeps the generic message for any other parse failure', async () => {
+    const props = makeProps({ parsed: pastParsed });
+    (props.parseChat as unknown as { mutateAsync: () => Promise<ChatParsedResult> }).mutateAsync =
+      async () => {
+        throw new Error('boom');
+      };
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+    send(view, 'Saw Radiohead at MSG on Jan 1 2000');
+    await view.findByText(/trouble understanding/);
+    assert.equal(view.queryByTestId('daily-limit-notice'), null);
+    cleanup();
+  });
+
+  it('says so when the Ticketmaster lookup is at its limit, with the form still filled', async () => {
+    const view = render(
+      <AddShowChatMod.AddShowChat
+        {...makeProps({
+          parsed: futureParsed,
+          searchTMEvents: async () => {
+            throw limitError('ticketmaster');
+          },
+        })}
+      />,
+    );
+    send(view, 'Going to see Radiohead at MSG on Dec 31 2099');
+    await view.findByText(/Filled in the form/);
+    const notice = await view.findByTestId('daily-limit-notice');
+    assert.match(notice.textContent ?? '', /Ticketmaster lookups are paused until/);
+    cleanup();
+  });
+});
+
 describe('AddShowChat — dock scroll padding', () => {
   it('tracks the dock under 900, falls back to the scroller padding when not docked, and cleans up', () => {
     const scroller = document.createElement('div');

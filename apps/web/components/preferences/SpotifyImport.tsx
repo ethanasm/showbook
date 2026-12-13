@@ -13,6 +13,10 @@ import "./settings.css";
  * The Spotify row of the Followed artists card: connect, refresh the
  * followed-artist list, or disconnect. While picking, the picker renders
  * in place of the row. Renders no card of its own.
+ *
+ * Renders nothing for an account without the Spotify switch
+ * (`connectionStatus.enabled`), and nothing until the status has loaded, so
+ * the row never flashes for an account that cannot use it.
  */
 export function SpotifyImport() {
   const flow = useSpotifyImport();
@@ -25,6 +29,8 @@ export function SpotifyImport() {
       flow.reset();
     },
   });
+
+  if (connection.data?.enabled !== true) return null;
 
   if (flow.phase === "picking" || flow.phase === "importing" || flow.phase === "loading") {
     return <SpotifyImportPicker flow={flow} />;

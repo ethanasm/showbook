@@ -130,4 +130,8 @@ export const USER_SCOPED_AUDIT: readonly string[] = [
   // by listing the table here (no need to enumerate
   // spotifyUserId, accessTokenEnc, etc. individually).
   'user_spotify_tokens',
+  // The operator's per-user Spotify switch (user-access.ts). It says
+  // whether the account may connect at all, so a disconnect leaves it: the
+  // user reconnecting later should not need the operator again.
+  'users.spotify_enabled',
 ];

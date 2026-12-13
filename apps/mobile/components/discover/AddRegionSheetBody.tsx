@@ -31,6 +31,10 @@ import {
   parseRegionInput,
 } from '@/lib/regions';
 import { entityLimitReachedHint, InputMaxLength } from '@showbook/shared';
+import { usePlacesTypeahead } from '@/lib/usePlacesTypeahead';
+import { newPlacesSessionToken } from '@/lib/places-token';
+import { getDailyLimit, type DailyLimitInfo } from '@/lib/daily-limit';
+import { DailyLimitNotice } from '../DailyLimitNotice';
 
 export interface AddRegionInput {
   cityName: string;
@@ -62,8 +66,9 @@ export function AddRegionSheetBody({
   const { colors } = tokens;
   const utils = trpc.useUtils();
 
-  const [query, setQuery] = React.useState('');
-  const [debouncedQuery, setDebouncedQuery] = React.useState('');
+  // Text, debounce, the Places session token and any daily limit.
+  const box = usePlacesTypeahead({ mint: newPlacesSessionToken });
+  const { debouncedQuery } = box;
   const [resolved, setResolved] = React.useState<{
     cityName: string;
     latitude: number;
@@ -72,49 +77,53 @@ export function AddRegionSheetBody({
   const [radius, setRadius] = React.useState<number>(DEFAULT_RADIUS_MILES);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // A daily limit hit by the details call of a pick.
+  const [pickLimit, setPickLimit] = React.useState<DailyLimitInfo | null>(null);
 
-  const debounceTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const { onChangeText, showText, endSession, reportError } = box;
   const onQueryChange = React.useCallback(
     (value: string) => {
-      setQuery(value);
+      onChangeText(value);
       setError(null);
       if (resolved !== null) setResolved(null);
-      if (debounceTimer.current) clearTimeout(debounceTimer.current);
-      if (value.length >= 2) {
-        debounceTimer.current = setTimeout(() => setDebouncedQuery(value), 300);
-      } else {
-        setDebouncedQuery('');
-      }
     },
-    [resolved],
+    [resolved, onChangeText],
   );
 
   const citySearch = trpc.enrichment.searchPlaces.useQuery(
-    { query: debouncedQuery, types: 'city' },
-    { enabled: debouncedQuery.length >= 2 && !resolved, retry: false },
+    { query: debouncedQuery, types: 'city', sessionToken: box.sessionToken },
+    { enabled: box.canSearch && !resolved, retry: false },
   );
+  React.useEffect(() => {
+    reportError(citySearch.error);
+  }, [citySearch.error, reportError]);
+  const dailyLimit = box.dailyLimit ?? pickLimit;
 
   const onPick = React.useCallback(
-    async (placeId: string) => {
+    async (place: { placeId: string; displayName: string }) => {
       setError(null);
+      setPickLimit(null);
       try {
+        // The pick ends the typing session: same token, then never again.
         const details = await utils.client.enrichment.placeDetails.query({
-          placeId,
+          placeId: place.placeId,
+          sessionToken: endSession(),
         });
         if (!details) throw new Error('No details for that place');
-        const cityName = details.city || details.name;
+        const cityName = details.city || details.name || place.displayName;
         setResolved({
           cityName,
           latitude: details.latitude,
           longitude: details.longitude,
         });
-        setQuery(cityName);
+        showText(cityName);
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Could not load city details');
+        const limit = getDailyLimit(e);
+        if (limit) setPickLimit(limit);
+        else setError(e instanceof Error ? e.message : 'Could not load city details');
       }
     },
-    [utils.client.enrichment.placeDetails],
+    [utils.client.enrichment.placeDetails, endSession, showText],
   );
 
   const onSubmitPressed = React.useCallback(async () => {
@@ -152,7 +161,7 @@ export function AddRegionSheetBody({
     >
       <Text style={[styles.formLabel, { color: colors.muted }]}>CITY</Text>
       <TextInput
-        value={query}
+        value={box.text}
         onChangeText={onQueryChange}
         placeholder="e.g. Nashville"
         placeholderTextColor={colors.faint}
@@ -167,7 +176,11 @@ export function AddRegionSheetBody({
         ]}
       />
 
-      {!resolved && debouncedQuery.length >= 2 ? (
+      {!resolved && dailyLimit ? (
+        <DailyLimitNotice compact limit={dailyLimit} style={styles.limitNotice} />
+      ) : null}
+
+      {!resolved && !dailyLimit && debouncedQuery.length >= 2 ? (
         <View style={styles.suggestions}>
           {citySearch.isLoading ? (
             <Text style={[styles.formHint, { color: colors.muted }]}>Searching…</Text>
@@ -180,7 +193,7 @@ export function AddRegionSheetBody({
           {citySearch.data?.slice(0, 5).map((p) => (
             <Pressable
               key={p.placeId}
-              onPress={() => void onPick(p.placeId)}
+              onPress={() => void onPick(p)}
               disabled={submitting}
               accessibilityRole="button"
               testID={`regions-add-suggestion-${p.placeId}`}
@@ -321,6 +334,9 @@ const styles = StyleSheet.create({
   },
   suggestions: {
     gap: 4,
+    marginTop: 4,
+  },
+  limitNotice: {
     marginTop: 4,
   },
   suggestion: {

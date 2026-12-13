@@ -5,6 +5,8 @@
  * missing params, error reasons) without spinning up `expo-web-browser`.
  */
 
+import { FEATURE_OFF_COPY, NOT_ENABLED_REASON } from '../account-access';
+
 export const MOBILE_REDIRECT_SCHEME = 'showbook://gmail/connected';
 
 /**
@@ -78,6 +80,9 @@ export function describeGmailRedirectError(reason: string): string {
       return 'Gmail is not configured on this server.';
     case 'missing_token':
       return "Gmail handshake didn't return a usable token. Try again.";
+    case NOT_ENABLED_REASON:
+      // The account's Gmail import switch is off (an admin turns it on).
+      return FEATURE_OFF_COPY.gmail;
     default:
       return 'Gmail connection failed. Try again.';
   }

@@ -104,6 +104,8 @@ const DEFAULT_STUBS: Stubs = {
   'preferences.get': { preferences: { compactMode: false }, regions: [] },
   'venues.followed': [],
   'performers.followed': [],
+  // The Spotify door in Get started needs the account's Spotify switch.
+  'account.access': { gmail: true, spotify: true },
 };
 
 async function mockTrpc(page: Page, stubs: Stubs, failing: string[] = []) {
@@ -268,6 +270,19 @@ for (const vp of VIEWPORTS) {
       for (const door of ['add', 'discover', 'gmail', 'spotify']) {
         await expect(page.getByTestId(`get-started-door-${door}`)).toBeVisible();
       }
+    });
+
+    test('Get started leaves out the Spotify door without the account switch', async ({ page }) => {
+      await openHome(page, {
+        ...DEFAULT_STUBS,
+        'shows.list': [],
+        'account.access': { gmail: true, spotify: false },
+      });
+      await expect(page.getByText(/Build your\s*showbook/i).first()).toBeVisible({ timeout: 15_000 });
+      for (const door of ['add', 'discover', 'gmail']) {
+        await expect(page.getByTestId(`get-started-door-${door}`)).toBeVisible();
+      }
+      await expect(page.getByTestId('get-started-door-spotify')).toHaveCount(0);
     });
 
     test('a failed load offers a retry', async ({ page }) => {

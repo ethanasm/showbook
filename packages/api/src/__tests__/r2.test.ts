@@ -175,7 +175,7 @@ test('headFromR2: defaults bucket when R2_BUCKET_NAME unset', async () => {
 
 test('getPresignedUploadUrl: returns a signed URL pointing at the bucket+key', async () => {
   const mod = await freshR2('presign-upload');
-  const url = await mod.getPresignedUploadUrl('photos/foo.png', 'image/png', 600);
+  const url = await mod.getPresignedUploadUrl('photos/foo.png', 'image/png', 1024, 600);
   assert.ok(url.startsWith('https://'));
   assert.ok(url.includes('showbook-test'));
   assert.ok(url.includes('photos/foo.png'));
@@ -186,15 +186,69 @@ test('getPresignedUploadUrl: returns a signed URL pointing at the bucket+key', a
 
 test('getPresignedUploadUrl: uses default 3600s expiry when omitted', async () => {
   const mod = await freshR2('presign-upload-default-ttl');
-  const url = await mod.getPresignedUploadUrl('photos/foo.png', 'image/png');
+  const url = await mod.getPresignedUploadUrl('photos/foo.png', 'image/png', 1024);
   assert.ok(url.includes('X-Amz-Expires=3600'));
 });
 
 test('getPresignedUploadUrl: defaults bucket when env unset', async () => {
   delete process.env.R2_BUCKET_NAME;
   const mod = await freshR2('presign-upload-default-bucket');
-  const url = await mod.getPresignedUploadUrl('k', 'text/plain', 60);
+  const url = await mod.getPresignedUploadUrl('k', 'text/plain', 11, 60);
   assert.ok(url.includes('showbook'));
+});
+
+function signedHeaders(url: string): string[] {
+  return (new URL(url).searchParams.get('X-Amz-SignedHeaders') ?? '').split(';');
+}
+
+test('getPresignedUploadUrl: signs content-length', async () => {
+  const mod = await freshR2('presign-upload-length');
+  const url = await mod.getPresignedUploadUrl('photos/foo.webp', 'image/webp', 48_213, 600);
+  // content-length in X-Amz-SignedHeaders is what makes R2 refuse a body of
+  // any other size. It must not be hoisted into the query string instead,
+  // where the client would not have to send a matching header.
+  assert.ok(signedHeaders(url).includes('content-length'), url);
+  assert.ok(signedHeaders(url).includes('host'));
+  assert.equal(new URL(url).searchParams.get('content-length'), null);
+  assert.equal(new URL(url).searchParams.get('Content-Length'), null);
+});
+
+test('getPresignedUploadUrl: the signature depends on the signed size', async () => {
+  const mod = await freshR2('presign-upload-length-sig');
+  // Freeze the clock so X-Amz-Date is identical and only the length differs.
+  const RealDate = Date;
+  const fixed = new RealDate('2026-12-12T00:00:00Z');
+  class FixedDate extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [fixed.getTime()]) as [number]));
+    }
+    static override now() {
+      return fixed.getTime();
+    }
+  }
+  globalThis.Date = FixedDate as DateConstructor;
+  try {
+    const sig = async (bytes: number) =>
+      new URL(
+        await mod.getPresignedUploadUrl('photos/foo.webp', 'image/webp', bytes, 600),
+      ).searchParams.get('X-Amz-Signature');
+    const a = await sig(1000);
+    assert.equal(a, await sig(1000));
+    assert.notEqual(a, await sig(1001));
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
+test('getPresignedUploadUrl: rejects a size that is not a positive integer', async () => {
+  const mod = await freshR2('presign-upload-bad-length');
+  for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    await assert.rejects(
+      () => mod.getPresignedUploadUrl('k', 'image/webp', bad, 60),
+      /contentLength must be a positive integer/,
+      String(bad),
+    );
+  }
 });
 
 // ── getPresignedReadUrl ─────────────────────────────────────────────────

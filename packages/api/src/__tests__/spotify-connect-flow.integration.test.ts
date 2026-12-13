@@ -44,7 +44,7 @@ let origClientSecret: string | undefined;
 
 before(async () => {
   await withTimeout(45_000, async () => {
-    await createTestUser(USER_ID);
+    await createTestUser(USER_ID, { spotify: true });
   });
 });
 

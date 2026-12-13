@@ -19,9 +19,14 @@ export async function GET(req: NextRequest) {
   });
 
   if (!user) {
+    // Test accounts get both feature switches (user-access.ts), like every
+    // account that existed before the switches did; the specs that cover
+    // the off state turn them off themselves.
     const [created] = await db.insert(users).values({
       email,
       name,
+      gmailEnabled: true,
+      spotifyEnabled: true,
     }).returning();
     user = created!;
   }

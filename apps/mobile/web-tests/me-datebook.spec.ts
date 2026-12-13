@@ -36,6 +36,8 @@ interface StubOptions {
   isAdmin?: boolean;
   regions?: typeof REGIONS;
   spotifyConnected?: boolean;
+  /** The account's Spotify switch (`account.access`). Defaults to on. */
+  spotifyEnabled?: boolean;
   connectedApps?: boolean;
 }
 
@@ -50,10 +52,20 @@ function stubs(opts: StubOptions): Record<string, unknown> {
       },
       regions: opts.regions ?? REGIONS,
     },
+    'account.access': { gmail: true, spotify: opts.spotifyEnabled !== false },
     'spotify.connectionStatus':
-      opts.spotifyConnected === false
-        ? { connected: false }
-        : { connected: true, displayName: 'ethan', spotifyUserId: 'ethan', product: 'premium' },
+      opts.spotifyEnabled === false
+        ? // With the switch off the server reads as not connected.
+          { connected: false, enabled: false }
+        : opts.spotifyConnected === false
+          ? { connected: false, enabled: true }
+          : {
+              connected: true,
+              enabled: true,
+              displayName: 'ethan',
+              spotifyUserId: 'ethan',
+              product: 'premium',
+            },
     'mcpConnections.list':
       opts.connectedApps === false
         ? []
@@ -279,6 +291,21 @@ for (const vp of VIEWPORTS) {
       await mockTrpc(page, { spotifyConnected: false });
       await open(page, '/integrations/spotify', /Connect Spotify/);
       await reachable(page, 'spotify-connect-primary');
+    });
+
+    test('Spotify: without the account switch there is no row and no connect', async ({
+      page,
+    }) => {
+      await seedSession(page);
+      await mockTrpc(page, { spotifyEnabled: false });
+      await open(page, '/me', /built-in integrations/i);
+      await expect(page.getByTestId('integration-row-gmail')).toBeVisible();
+      await expect(page.getByTestId('integration-row-spotify')).toHaveCount(0);
+
+      // The screen is still routable: it says one line and offers nothing.
+      await open(page, '/integrations/spotify', /Spotify isn't available on this account\./);
+      await expect(page.getByTestId('spotify-connect-primary')).toHaveCount(0);
+      await expect(page.getByTestId('spotify-import-artists')).toHaveCount(0);
     });
 
     test('Gmail: idle controls', async ({ page }) => {

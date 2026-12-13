@@ -126,8 +126,8 @@ port + volume layout — lives in
 See [`apps/web/.env.example`](apps/web/.env.example) for the full template with
 defaults and inline notes. The required groups are:
 
-- **Auth** — `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Self-hosters should also set `AUTH_ALLOWED_EMAILS` and/or `AUTH_ALLOWED_DOMAINS` (comma-separated) to gate sign-in. Both unset = open sign-up. Optionally set `ADMIN_EMAILS` (comma-separated) to grant access to the in-app Admin tab; closed by default.
-- **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Places usage is designed to stay inside Google's free per-SKU tiers — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers.
+- **Auth** — `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Self-hosters should also set `AUTH_ALLOWED_EMAILS` and/or `AUTH_ALLOWED_DOMAINS` (comma-separated) to gate sign-in. Both unset = open sign-up, up to `SHOWBOOK_MAX_USERS` accounts (default 25; existing accounts always pass). Optionally set `ADMIN_EMAILS` (comma-separated) to grant access to the in-app Admin tab; closed by default.
+- **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Google Places and Groq are the two paid APIs; every call to either is charged at list price to the calling user's daily meter (next bullet). Places details calls request Essentials fields only ($5 / 1,000) and the nightly photo refresh uses the free IDs-only SKU — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers. Set a per-day quota on each Places method in the Google Cloud console as the outside hard stop; recommended numbers are in [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
 - **Media (Cloudflare R2)** — `R2_*` plus `MEDIA_*` quotas/limits
 - **Email (Resend)** — `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery)
 - **Legal (optional)** — `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address
@@ -135,7 +135,9 @@ defaults and inline notes. The required groups are:
 - **Observability (optional)** — Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`).
 - **Email forwarding (optional)** — `INBOUND_EMAIL_DOMAIN` (the domain or subdomain that receives forwarded ticket mail) and `INBOUND_EMAIL_SECRET` (32+ characters, shared with the Cloudflare Email Worker in `infra/email-worker`). Both unset → the feature is off: `/api/inbound-email` answers 404 and the settings card is hidden. `INBOUND_EMAIL_ADDRESS_MODE` (`subaddress` default, or `catchall` for an apex domain) and `INBOUND_EMAIL_MAILBOX` (default `tickets`) pick the address shape. Setup, including the Cloudflare Email Routing steps: [`docs/specs/operations/email-forwarding.md`](./docs/specs/operations/email-forwarding.md).
 - **Per-user guardrails (optional overrides)** — `SHOWBOOK_LLM_CALLS_PER_DAY` (default 50), `SHOWBOOK_BULK_SCAN_PER_HOUR` (default 5), `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` (default 200), `SHOWBOOK_INBOUND_EMAILS_PER_DAY` (default 25 forwarded emails processed per user per day), `SHOWBOOK_INBOUND_EMAIL_MAX_BYTES` (default 5 MiB per forwarded email). See [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md) for the full list.
-- **Operator-wide LLM spend ceiling** — `SHOWBOOK_LLM_DAILY_BUDGET_USD` (default 5): every Groq call is priced at Groq's per-Mtok rates and metered against this daily all-users budget; once crossed, LLM calls (user-facing and background jobs) are shed until midnight UTC. `SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE` (default 20) is the deployment-wide iTunes guard matching Apple's per-IP limit. These durable counters live in the `mcpbg_counters` table (auto-created; from `mcp-budget-governor`) and survive restarts — unlike the per-minute rate-limit buckets, which are in-process.
+- **Cost cap (per user, per day)** — one user can cost the operator at most `SHOWBOOK_USER_DAILY_BUDGET_USD` (default 2) per UTC day across every paid API (Google Places + Groq), with no shared pool; past it every paid path answers "daily limit reached" until midnight UTC. The meter fails closed: if its Postgres counters cannot be read, paid calls are refused, not waved through. `SHOWBOOK_MAX_USERS` (default 25) is how many accounts the deployment admits, so the worst day costs `SHOWBOOK_MAX_USERS` x the per-user cap + `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default 2, the allowance for crons): $52 at the defaults. `SHOWBOOK_COST_EXEMPT_EMAILS` (comma-separated, unset = nobody) lists addresses that skip the daily limits; set it to the operator's own address in the deployment env and never commit it. Places sub-caps per user per day: `SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY` (100), `SHOWBOOK_PLACES_DETAILS_PER_DAY` (20), `SHOWBOOK_PLACES_PHOTOS_PER_DAY` (20). Ticketmaster is free but one key serves everyone: `SHOWBOOK_TM_DAILY_QUOTA` (5000) minus `SHOWBOOK_TM_CRON_RESERVE` (2000) is split evenly across `SHOWBOOK_MAX_USERS` as each user's daily share (`SHOWBOOK_TM_CALLS_PER_USER_PER_DAY` overrides the result). `SHOWBOOK_LLM_DAILY_BUDGET_USD`, the old all-users LLM ceiling, is no longer read. Design and price table: [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
+- **Accounts, Gmail and Spotify access** — an admin (`ADMIN_EMAILS`) manages accounts on the admin page, on web and in the mobile app: approve or un-approve an account (an un-approved account is refused on its next request and no longer counts toward `SHOWBOOK_MAX_USERS`), and switch Spotify and Gmail scan per account. The providers limit how many people an unverified app may serve. Spotify's development mode allows 5 users in total (`SHOWBOOK_SPOTIFY_MAX_USERS`, default 5), so Spotify is **off for every new account** and an admin turns it on; an account that had already connected Spotify when this shipped keeps it. Without the switch the Spotify entry points are hidden and the server refuses them. A self-hoster who is the only user turns Spotify on for their own account once, on the admin page, and adds each person under User Management in the Spotify developer dashboard. Google allows 100 users on the restricted `gmail.readonly` scope until the app passes verification (`SHOWBOOK_GMAIL_MAX_USERS`, default 100); that is above the default account limit, so Gmail scan is on for every new account and the switch only exists to turn it off for one. Keep `SHOWBOOK_MAX_USERS` at or under it. The admin page lists each account's spend today against the cap, and the morning health email reports the previous UTC day's total paid-API spend, the top five users and anyone who hit the cap. Details: [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
+- **Other durable limits** — `SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE` (default 20) is the deployment-wide iTunes guard matching Apple's per-IP limit. All the durable counters (the spend meters included) live in the `mcpbg_counters` table (auto-created; from `mcp-budget-governor`) and survive restarts — unlike the per-minute rate-limit buckets, which are in-process.
 
 ## Project Structure
 
@@ -188,6 +190,8 @@ pnpm prod:up            # docker compose -f infra/docker-compose.prod.yml up -d 
 pnpm prod:down          # Stop prod services
 pnpm prod:logs          # Tail prod web container logs
 pnpm prod:db:migrate    # Run drizzle migrations against the prod DB (bundled migrator inside the web container)
+pnpm prod:pull          # Pull the web image without restarting it (deploy step 1)
+pnpm prod:db:migrate:pre # Run the pulled image's migrator in a one-off container, before `prod:up` swaps the running one
 pnpm prod:tools <cmd>   # Run a one-off workspace script against prod in a locally built full-source container
 pnpm prod:query         # Run a read-only query against prod via /api/admin/sql (see operations.md)
 
@@ -211,7 +215,7 @@ pnpm dev:db:studio      # Open Drizzle Studio
 ## CI workflows
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs `pnpm verify:coverage` on every push and PR to `main`, split into parallel jobs (lint + typecheck, unit, one integration job per project) that a final `Verify + Coverage` job merges; merges are blocked below the 80% line/branch/function threshold (web scope + `apps/mobile/lib/**` scoped independently).
-- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — redeploys the prod box on a green `main` via a self-hosted runner. Setup in [`operations.md`](docs/specs/operations.md).
+- [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — redeploys the prod box on a green `main` via a self-hosted runner. It migrates with the new image before swapping the running container, so migrations must be additive (the previous image runs against the new schema for a few seconds); split a drop or rename across two deploys. Setup in [`operations.md`](docs/specs/operations.md).
 - [`.github/workflows/mobile-e2e.yml`](.github/workflows/mobile-e2e.yml) — Android Maestro smoke layer on `apps/mobile/**` changes (label-gated on PRs, scheduled on `main`).
 - [`.github/workflows/uptime.yml`](.github/workflows/uptime.yml) — every 15 minutes, a GitHub-hosted runner requests `/api/health/ready` on the prod hostname and fails if it isn't 200 after two minutes of retries. GitHub emails the failed run to the repo owner, which is the only alert that still works when the prod box itself is down. Override the URL with the `UPTIME_URL` repository variable.
 
@@ -235,7 +239,7 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `enrichment/setlist-corpus-fill-refresh` | 04:45 | Daily | Refreshes setlist corpus for top-followed + upcoming-show performers; rebuilds song index. |
 | `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4) + scrapers. Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |
 | `backfill/performer-images` | 05:30 | Daily | Backfills performer photos. |
-| `backfill/venue-photos` | 05:45 | Daily | Backfills + refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). |
+| `backfill/venue-photos` | 05:45 | Daily | Refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). Also re-fetches Google coordinates older than 25 days (Google allows 30) and looks up place IDs for venues not asked about in the last 30 days; those two passes are paid calls, capped at 60 and 40 per run and charged to the system allowance. |
 | `backfill/performer-ids` | 06:00 | Daily | Combined performer external-ID sweep, in order: Ticketmaster → Spotify → Wikidata catalog IDs. |
 | `backfill/show-cover-images` | 06:15 | Daily | Backfills show cover images. |
 | `backfill/show-ticket-urls` | 06:45 | Daily | Fills `ticket_url` for future shows imported without a TM link. |
@@ -329,8 +333,9 @@ Operator notes:
   tables (migration 0062).
 - Rate limits are in-process per-minute buckets: 60 tool calls and 10
   writes per user, 10 registrations per IP per hour, 30 token requests
-  per IP per minute. No tool calls Groq, so MCP traffic does not touch
-  `SHOWBOOK_LLM_DAILY_BUDGET_USD`.
+  per IP per minute. Tool calls run through the same tRPC procedures as
+  the apps, so they are charged to the calling user's daily cost cap
+  like any other request.
 - No new env vars.
 
 ## Mobile app

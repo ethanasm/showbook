@@ -183,6 +183,34 @@ describe('exchangeGoogleIdTokenForSession', () => {
     );
   });
 
+  it('403 with at_capacity → throws at_capacity (the server has stopped taking new accounts)', async () => {
+    const fetchImpl = makeFetch(async () =>
+      jsonResponse({ error: 'at_capacity' }, 403),
+    );
+    await assert.rejects(
+      exchangeGoogleIdTokenForSession({
+        idToken: 'x',
+        apiUrl: 'https://e.co',
+        fetchImpl,
+      }),
+      /^Error: at_capacity$/,
+    );
+  });
+
+  it('403 with an unreadable body → still access_denied', async () => {
+    const fetchImpl = makeFetch(
+      async () => new Response('<html>forbidden</html>', { status: 403 }),
+    );
+    await assert.rejects(
+      exchangeGoogleIdTokenForSession({
+        idToken: 'x',
+        apiUrl: 'https://e.co',
+        fetchImpl,
+      }),
+      /access_denied/,
+    );
+  });
+
   it('500 → throws server_error_500', async () => {
     const fetchImpl = makeFetch(async () =>
       jsonResponse({ error: 'server_error' }, 500),
@@ -366,6 +394,12 @@ describe('describeSignInError', () => {
   it('maps access_denied to an allowlist message', () => {
     const msg = describeSignInError(new Error('access_denied'));
     assert.match(msg, /allowlist|admin|denied/i);
+  });
+
+  it('maps at_capacity to a "not taking new accounts" message', () => {
+    const msg = describeSignInError(new Error('at_capacity'));
+    assert.match(msg, /new accounts/i);
+    assert.doesNotMatch(msg, /allowlist/i);
   });
 
   it('maps server_error_500 to a connectivity message', () => {

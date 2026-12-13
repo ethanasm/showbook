@@ -35,6 +35,7 @@ import {
   OfflineSyncProvider,
   useNetwork,
   classifyError,
+  replayOutbox,
   deriveNetworkState,
   __resetReplayInFlightForTest,
   __setNetInfoSourceForTest,
@@ -462,6 +463,87 @@ describe('classifyError', () => {
       });
       assert.equal(classifyError(err).transient, false, `status ${httpStatus}`);
     }
+  });
+
+  it('treats a daily-limit 429 as terminal for now, unlike a plain 429', () => {
+    const dailyLimit = Object.assign(new Error('Daily limit reached.'), {
+      data: {
+        httpStatus: 429,
+        dailyLimit: { limit: 'spend', resetsAt: '2026-12-13T00:00:00.000Z' },
+      },
+    });
+    const cls = classifyError(dailyLimit);
+    assert.equal(cls.status, 429);
+    assert.equal(cls.transient, false);
+    const plain = Object.assign(new Error('Too many requests'), {
+      data: { httpStatus: 429, dailyLimit: null },
+    });
+    assert.equal(classifyError(plain).transient, true);
+  });
+});
+
+describe('replayOutbox with a daily limit', () => {
+  const write = (id: string): PendingWrite => ({
+    id,
+    mutation: 'shows.create',
+    payload: {},
+    createdAt: 0,
+    attempts: 0,
+    lastError: null,
+  });
+
+  it('tries a daily-limited write once, keeps it queued, and moves on', async () => {
+    const outbox = fakeOutbox([write('a'), write('b')]);
+    const attempts: string[] = [];
+    const sleeps: number[] = [];
+    await replayOutbox({
+      outbox,
+      dispatch: async (w) => {
+        attempts.push(w.id);
+        if (w.id === 'a') {
+          throw Object.assign(new Error('Daily limit reached.'), {
+            data: {
+              httpStatus: 429,
+              dailyLimit: { limit: 'spend', resetsAt: '2026-12-13T00:00:00.000Z' },
+            },
+          });
+        }
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    // No backoff loop against the limit: one attempt, no sleeps.
+    assert.deepEqual(attempts, ['a', 'b']);
+    assert.deepEqual(sleeps, []);
+    // The refused write stays queued for a later replay; the other landed.
+    assert.deepEqual(outbox.drops, ['b']);
+    assert.ok(await outbox.get('a'));
+    assert.equal((await outbox.get('a'))?.lastError, 'Daily limit reached.');
+  });
+
+  it('still backs off and retries a plain 429', async () => {
+    const outbox = fakeOutbox([write('a')]);
+    let calls = 0;
+    const sleeps: number[] = [];
+    await replayOutbox({
+      outbox,
+      dispatch: async () => {
+        calls += 1;
+        if (calls === 1) {
+          throw Object.assign(new Error('Too many requests'), {
+            data: { httpStatus: 429, dailyLimit: null },
+          });
+        }
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+      backoffMs: [5],
+    });
+    assert.equal(calls, 2);
+    assert.deepEqual(sleeps, [5]);
+    assert.deepEqual(outbox.drops, ['a']);
   });
 });
 

@@ -10,6 +10,12 @@ import {
   HEURISTIC_THRESHOLD,
   isRateLimited,
   GmailError,
+  enforceLLMQuota,
+  isDailyLimitError,
+  runAsUserId,
+  UnknownCostActorError,
+  getUserAccess,
+  type DailyLimitInfo,
   type GmailAttachmentRef,
   type ExtractedTicketInfo,
 } from '@showbook/api';
@@ -140,6 +146,8 @@ async function tryExtractFromPdf(
   try {
     return await extractShowFromPdfText(text);
   } catch (err) {
+    // The user's daily cap is not a parse failure: let it stop the scan.
+    if (isDailyLimitError(err)) throw err;
     log.warn(
       { err, event: 'gmail.scan.attachment.llm_failed', messageId },
       'PDF LLM extraction failed',
@@ -232,6 +240,13 @@ function mergeTickets(allExtracted: ExtractedTicket[]): ExtractedTicket[] {
   return Array.from(mergeMap.values());
 }
 
+function dailyLimitResponse(info: DailyLimitInfo): Response {
+  return Response.json(
+    { error: 'Daily limit reached', dailyLimit: info },
+    { status: 429, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
 export async function POST(request: Request) {
   // The middleware excludes /api/*; this endpoint drives Groq calls so
   // unauthenticated access would be a direct cost vector. Accepts either
@@ -242,6 +257,18 @@ export async function POST(request: Request) {
     return new Response('Unauthorized', { status: 401 });
   }
 
+  // An un-approved account is cut off here like everywhere else, and the
+  // scan needs the per-user Gmail switch (user-access.ts).
+  const access = await getUserAccess(userId);
+  if (!access?.approved) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+  if (!access.gmail) {
+    return new Response('Gmail import is not enabled for this account.', {
+      status: 403,
+    });
+  }
+
   if (
     isRateLimited(`gmail.scan:${userId}`, {
       max: 5,
@@ -249,6 +276,19 @@ export async function POST(request: Request) {
     })
   ) {
     return new Response('Too Many Requests', { status: 429 });
+  }
+
+  // One scan counts once against the user's daily AI-call quota, the same
+  // as `enrichment.bulkScan`. Each message's Groq call is then charged in
+  // dollars to the user's daily meter by `withLlmRetry` (see the cost
+  // actor below), so the per-message cost is what actually bounds a scan.
+  try {
+    await runAsUserId(userId, () => enforceLLMQuota(userId));
+  } catch (err) {
+    if (isDailyLimitError(err)) return dailyLimitResponse(err.toInfo());
+    // The account was deleted after the session check above.
+    if (err instanceof UnknownCostActorError) return new Response('Unauthorized', { status: 401 });
+    throw err;
   }
 
   const { accessToken: accessTokenRaw } = await request.json();
@@ -284,6 +324,10 @@ export async function POST(request: Request) {
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       }
 
+      // Everything below runs as this user, so every Groq call the scan
+      // makes is charged to their daily meter (or skipped for an exempt
+      // account) instead of to the system allowance.
+      await runAsUserId(userId, async () => {
       try {
         // Step 1: collect message IDs
         send('progress', { phase: 'searching', processed: 0, total: 0, found: 0 });
@@ -358,11 +402,21 @@ export async function POST(request: Request) {
         const allExtracted: ExtractedTicket[] = [];
         let heuristicSkipped = 0;
         let pdfFallbackUsed = 0;
+        // Held in an object because it is written from the per-message catch.
+        const limitHit: { info: DailyLimitInfo | null } = { info: null };
 
         for (let i = 0; i < messagesToProcess.length; i += BATCH_SIZE) {
           const batch = messagesToProcess.slice(i, i + BATCH_SIZE);
           const results = await Promise.all(
-            batch.map((msg) => processMessage(accessToken, msg.id)),
+            batch.map((msg) =>
+              processMessage(accessToken, msg.id).catch((err: unknown) => {
+                // Out of budget for today: keep what the scan already
+                // found and stop, rather than failing the whole scan.
+                if (!isDailyLimitError(err)) throw err;
+                limitHit.info = err.toInfo();
+                return null;
+              }),
+            ),
           );
           for (const result of results) {
             if (!result) continue;
@@ -377,6 +431,19 @@ export async function POST(request: Request) {
             total,
             found: allExtracted.length,
           });
+
+          if (limitHit.info) {
+            log.info(
+              {
+                event: 'gmail.scan.daily_limit',
+                userId,
+                processed: Math.min(i + BATCH_SIZE, total),
+                total,
+              },
+              'Gmail scan stopped at the daily limit',
+            );
+            break;
+          }
         }
 
         if (heuristicSkipped > 0 || pdfFallbackUsed > 0 || dedupSkipped > 0) {
@@ -396,7 +463,11 @@ export async function POST(request: Request) {
 
         // Step 3: merge
         const merged = mergeTickets(allExtracted);
-        send('done', { tickets: merged, truncated });
+        send('done', {
+          tickets: merged,
+          truncated: truncated || limitHit.info !== null,
+          ...(limitHit.info ? { dailyLimit: limitHit.info } : {}),
+        });
       } catch (err) {
         // Tag GmailError separately so we can surface a status-aware
         // hint to the client and so Axiom queries can pivot on the
@@ -425,6 +496,7 @@ export async function POST(request: Request) {
       } finally {
         controller.close();
       }
+      });
     },
   });
 

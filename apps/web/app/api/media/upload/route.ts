@@ -8,6 +8,7 @@ import {
   getMediaConfig,
   storeLocalObject,
   uploadToR2,
+  isUserActive,
 } from "@showbook/api";
 import { and, db, eq, mediaAssets } from "@showbook/db";
 import type { MediaVariant } from "@showbook/db";
@@ -38,6 +39,7 @@ async function resolveUserId(req: Request): Promise<string | null> {
     authHeader: req.headers.get("authorization"),
     secret: AUTH_SECRET,
     decode: decodeMobileToken,
+    isUserActive,
     allowlist: readAllowlistFromEnv(),
     isEmailAllowed,
     getCookieSession: async () => {

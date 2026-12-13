@@ -1,4 +1,4 @@
-import { eq, and, ilike, isNotNull, sql } from 'drizzle-orm';
+import { eq, and, desc, ilike, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { router, protectedProcedure, adminProcedure } from '../trpc';
@@ -13,6 +13,10 @@ import { geocodeVenue } from '../geocode';
 import { isVenuePlaceholder, InputMaxLength } from '@showbook/shared';
 import { enforceRateLimit } from '../rate-limit';
 import { isAdminEmail } from '../admin';
+import { isCostExemptEmail } from '../cost-actor';
+import { maxUsers, userDailyBudgetUsd } from '../spend';
+import { dailySpendReport } from '../spend-report';
+import { featureCounts, featureUserLimit } from '../user-access';
 import {
   enqueuePruneOrphanCatalog,
   enqueueSetlistRetry,
@@ -44,6 +48,10 @@ const BACKFILL_RATE_LIMIT = { max: 4, windowMs: 60 * 60 * 1000 } as const;
 // handful of Gmail-imported venues in one sitting without letting a stuck
 // client hammer the geocoder.
 const LOCATION_EDIT_RATE_LIMIT = { max: 30, windowMs: 60 * 60 * 1000 } as const;
+
+// The Users panel is one unpaginated list. The admission gate keeps the
+// account count far below this.
+const USER_LIST_LIMIT = 500;
 
 export const adminRouter = router({
   /**
@@ -144,6 +152,7 @@ export const adminRouter = router({
         country: string;
         latitude?: number;
         longitude?: number;
+        googleCoordsAt?: Date | null;
       } = { city, stateRegion, country };
 
       // Only reach for the geocoder when we now have a real city but no
@@ -156,6 +165,7 @@ export const adminRouter = router({
           if (geo) {
             updates.latitude = geo.lat;
             updates.longitude = geo.lng;
+            updates.googleCoordsAt = geo.source === 'google' ? new Date() : null;
             if (!stateRegion && geo.stateRegion) {
               updates.stateRegion = geo.stateRegion;
             }
@@ -239,6 +249,7 @@ export const adminRouter = router({
           if (venue.latitude == null) {
             updates.latitude = geo.lat;
             updates.longitude = geo.lng;
+            updates.googleCoordsAt = geo.source === 'google' ? new Date() : null;
           }
           if (!venue.stateRegion && geo.stateRegion) updates.stateRegion = geo.stateRegion;
           if ((!venue.country || venue.country === 'US') && geo.country) updates.country = geo.country;
@@ -629,4 +640,162 @@ export const adminRouter = router({
     );
     return { jobId };
   }),
+
+  /**
+   * Every account with its access state and what it has cost today, for
+   * the Users panel. Also the counts against the two platform limits that
+   * the feature switches exist for (Spotify 5 users, Gmail 100).
+   *
+   * Spend is today's so far (UTC day), read from the same counters the cap
+   * enforces on. Emails are returned because the operator needs to tell
+   * accounts apart; they go to an admin's own screen and are never logged.
+   */
+  listUsers: adminProcedure.query(async ({ ctx }) => {
+    const [rows, report, counts] = await Promise.all([
+      ctx.db
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          createdAt: users.createdAt,
+          approved: users.approved,
+          gmailEnabled: users.gmailEnabled,
+          spotifyEnabled: users.spotifyEnabled,
+        })
+        .from(users)
+        .orderBy(desc(users.createdAt))
+        .limit(USER_LIST_LIMIT),
+      dailySpendReport(),
+      featureCounts(ctx.db),
+    ]);
+    const spendByUser = new Map(report.users.map((u) => [u.userId, u]));
+    return {
+      day: report.day,
+      capUsd: userDailyBudgetUsd(),
+      totalUsd: report.totalUsd,
+      systemUsd: report.systemUsd,
+      maxUsers: maxUsers(),
+      // Counted the way the admission gate counts against
+      // SHOWBOOK_MAX_USERS: approved, exempt accounts left out.
+      approvedUsers: rows.filter((r) => r.approved && !isCostExemptEmail(r.email)).length,
+      counts,
+      users: rows.map((r) => ({
+        ...r,
+        isSelf: r.id === ctx.session.user.id,
+        isAdmin: isAdminEmail(r.email),
+        // Exempt accounts are metered but never refused.
+        exempt: isCostExemptEmail(r.email),
+        spentTodayUsd: spendByUser.get(r.id)?.spentUsd ?? 0,
+        capReachedToday: spendByUser.get(r.id)?.capReached ?? false,
+      })),
+    };
+  }),
+
+  /**
+   * Approve or un-approve an account. Un-approving cuts a live session off
+   * on its next request (tRPC middleware, bearer decode, the cookie jwt
+   * callback all re-read the flag) and refuses the next sign-in. Nothing is
+   * deleted, so approving again restores the account as it was.
+   */
+  setUserApproved: adminProcedure
+    .input(z.object({ userId: z.string().min(1), approved: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.userId === ctx.session.user.id && !input.approved) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'You cannot un-approve your own account.',
+        });
+      }
+      const [updated] = await ctx.db
+        .update(users)
+        .set({ approved: input.approved })
+        .where(eq(users.id, input.userId))
+        .returning({ id: users.id, approved: users.approved });
+      if (!updated) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' });
+      }
+      log.info(
+        {
+          event: 'admin.user.approval',
+          userId: ctx.session.user.id,
+          targetUserId: updated.id,
+          approved: updated.approved,
+        },
+        'Admin changed an account approval',
+      );
+      return updated;
+    }),
+
+  /**
+   * Turn the Gmail-import or Spotify switch on or off for one account.
+   * Turning one on is refused once the platform limit is reached
+   * (`SHOWBOOK_SPOTIFY_MAX_USERS`, default 5; `SHOWBOOK_GMAIL_MAX_USERS`,
+   * default 100). The count and the write run under a per-feature advisory
+   * lock: one statement alone is not enough, because under READ COMMITTED
+   * two concurrent updates each count the rows as they were before the
+   * other committed, and both take the last place.
+   */
+  setUserFeature: adminProcedure
+    .input(
+      z.object({
+        userId: z.string().min(1),
+        feature: z.enum(['gmail', 'spotify']),
+        enabled: z.boolean(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const column = input.feature === 'gmail' ? users.gmailEnabled : users.spotifyEnabled;
+      const limit = featureUserLimit(input.feature);
+      const underLimit = input.enabled
+        ? sql`(${column} OR (SELECT count(*) FROM ${users} u WHERE u.${sql.raw(
+            input.feature === 'gmail' ? 'gmail_enabled' : 'spotify_enabled',
+          )}) < ${limit})`
+        : sql`true`;
+      const [updated] = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`showbook.feature_limit.${input.feature}`}))`,
+        );
+        return tx
+          .update(users)
+          .set(
+            input.feature === 'gmail'
+              ? { gmailEnabled: input.enabled }
+              : { spotifyEnabled: input.enabled },
+          )
+          .where(and(eq(users.id, input.userId), underLimit))
+          .returning({
+            id: users.id,
+            gmailEnabled: users.gmailEnabled,
+            spotifyEnabled: users.spotifyEnabled,
+          });
+      });
+      if (!updated) {
+        const [exists] = await ctx.db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.id, input.userId))
+          .limit(1);
+        if (!exists) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' });
+        }
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            input.feature === 'spotify'
+              ? `Spotify is at its limit of ${limit} users. Turn it off for someone else first.`
+              : `Gmail import is at its limit of ${limit} users. Turn it off for someone else first.`,
+        });
+      }
+      log.info(
+        {
+          event: 'admin.user.feature',
+          userId: ctx.session.user.id,
+          targetUserId: updated.id,
+          feature: input.feature,
+          enabled: input.enabled,
+        },
+        'Admin changed a per-user feature switch',
+      );
+      return updated;
+    }),
 });

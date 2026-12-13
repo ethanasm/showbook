@@ -12,7 +12,18 @@ const state: {
   searching: boolean;
   followed: unknown[];
   created: unknown[];
-} = { venues: [], loading: false, places: [], searching: false, followed: [], created: [] };
+  dailyLimit: { limit: string; resetsAt: string } | null;
+  createError: unknown;
+} = {
+  venues: [],
+  loading: false,
+  places: [],
+  searching: false,
+  followed: [],
+  created: [],
+  dailyLimit: null,
+  createError: null,
+};
 
 type Opts = { onSuccess?: (data: unknown, variables: { venueId: string }) => void };
 let followOpts: Opts = {};
@@ -32,7 +43,11 @@ mock.module('@/lib/trpc', {
         createFromPlace: {
           useMutation: (opts: typeof createOpts) => {
             createOpts = opts;
-            return { isPending: false, mutate: (v: unknown) => state.created.push(v) };
+            return {
+              isPending: false,
+              error: state.createError,
+              mutate: (v: unknown) => state.created.push(v),
+            };
           },
         },
       },
@@ -42,7 +57,12 @@ mock.module('@/lib/trpc', {
 
 mock.module('@/lib/usePlaceSearch', {
   namedExports: {
-    usePlaceSearch: () => ({ results: state.places, isSearching: state.searching }),
+    usePlaceSearch: () => ({
+      results: state.places,
+      isSearching: state.searching,
+      dailyLimit: state.dailyLimit,
+      endSession: () => 'session-token-0001',
+    }),
   },
 });
 
@@ -59,6 +79,8 @@ beforeEach(() => {
   state.searching = false;
   state.followed = [];
   state.created = [];
+  state.dailyLimit = null;
+  state.createError = null;
 });
 
 function open() {
@@ -120,8 +142,43 @@ describe('VenueSearchModal', () => {
     assert.equal(queryByText('From Google Places'), null);
     assert.equal(getByRole('status').textContent, '1 venue found');
     fireEvent.click(getByRole('button', { name: /Webster Hall/ }));
-    assert.deepEqual(state.created, [{ placeId: 'p2' }]);
+    // The pick carries the suggestion's name and ends the Places session.
+    assert.deepEqual(state.created, [
+      { placeId: 'p2', name: 'Webster Hall', sessionToken: 'session-token-0001' },
+    ]);
     createOpts.onSuccess?.({ id: 'v9' });
     assert.deepEqual(state.followed, [{ venueId: 'v9' }]);
+  });
+
+  it('shows the daily-limit notice in the results and keeps known venues followable', () => {
+    state.venues = [
+      { id: 'v1', name: 'Irving Plaza', city: 'New York', stateRegion: 'NY', googlePlaceId: 'p1' },
+    ];
+    state.dailyLimit = { limit: 'places', resetsAt: '2026-12-13T00:00:00.000Z' };
+    const { getByRole, getByTestId } = open();
+    fireEvent.change(getByRole('searchbox'), { target: { value: 'irv' } });
+    const notice = getByTestId('daily-limit-notice');
+    assert.equal(notice.getAttribute('role'), 'status');
+    assert.match(notice.textContent ?? '', /Venue search is paused until/);
+    fireEvent.click(getByRole('button', { name: /Irving Plaza/ }));
+    assert.deepEqual(state.followed, [{ venueId: 'v1' }]);
+  });
+
+  it('shows the notice, not "No venues found", when search is limited and nothing matches', () => {
+    state.dailyLimit = { limit: 'spend', resetsAt: '2026-12-13T00:00:00.000Z' };
+    const { getByRole, getByTestId, queryByText } = open();
+    fireEvent.change(getByRole('searchbox'), { target: { value: 'zz' } });
+    assert.match(getByTestId('daily-limit-notice').textContent ?? '', /today's allowance/);
+    assert.equal(queryByText('No venues found'), null);
+  });
+
+  it('shows the notice when creating the venue hits the limit', () => {
+    state.places = [{ placeId: 'p2', displayName: 'Webster Hall', formattedAddress: '125 E 11th St' }];
+    state.createError = {
+      data: { dailyLimit: { limit: 'places', resetsAt: '2026-12-13T00:00:00.000Z' } },
+    };
+    const { getByRole, getByTestId } = open();
+    fireEvent.change(getByRole('searchbox'), { target: { value: 'web' } });
+    assert.ok(getByTestId('daily-limit-notice'));
   });
 });

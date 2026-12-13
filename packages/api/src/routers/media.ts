@@ -397,7 +397,7 @@ export const mediaRouter = router({
           name,
           key: variant.key,
           mimeType: variant.mimeType,
-          uploadUrl: await getMediaUploadUrl(variant.key, variant.mimeType),
+          uploadUrl: await getMediaUploadUrl(variant.key, variant.mimeType, variant.bytes),
         })),
       );
 

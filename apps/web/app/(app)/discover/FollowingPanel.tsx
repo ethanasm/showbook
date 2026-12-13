@@ -83,8 +83,9 @@ export function FollowingPanel({
   pendingPerformerIds: Set<string>;
   pendingRegionIds: Set<string>;
   /** Opens the Spotify import. The page closes the panel first, so the
-   *  import dialog owns Escape and focus on its own. */
-  onImportSpotify: () => void;
+   *  import dialog owns Escape and focus on its own. Left out for an
+   *  account without the Spotify switch, which hides the button. */
+  onImportSpotify?: () => void;
   /** A follow landed — the page re-polls ingest status. */
   onFollowChanged: () => void;
 }) {
@@ -243,14 +244,16 @@ export function FollowingPanel({
                   onFollowChanged();
                 }}
               />
-              <Button
-                variant="soft"
-                className="discover-rail__follow-link"
-                icon={<Music aria-hidden="true" />}
-                onClick={onImportSpotify}
-              >
-                Import from Spotify
-              </Button>
+              {onImportSpotify && (
+                <Button
+                  variant="soft"
+                  className="discover-rail__follow-link"
+                  icon={<Music aria-hidden="true" />}
+                  onClick={onImportSpotify}
+                >
+                  Import from Spotify
+                </Button>
+              )}
             </div>
           }
           items={artistList}

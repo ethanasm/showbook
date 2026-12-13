@@ -42,6 +42,8 @@ import {
 } from '@/lib/showForm';
 import { isYmd, normalizeDateInput } from '@/lib/dateInput';
 import { useVenueSearch } from '@/lib/useVenueSearch';
+import { newPlacesSessionToken } from '@/lib/places-token';
+import { getDailyLimit } from '@/lib/daily-limit';
 import { newPerformerRowId } from '../../../components/LineupEditor';
 import { FestivalPosterHowToSheet } from '../../../components/FestivalPosterHowToSheet';
 import { PlaybillExtractSheet } from '../../../components/PlaybillExtractSheet';
@@ -111,12 +113,12 @@ export default function EditShowScreen(): React.JSX.Element {
     });
   }, [initial, values]);
 
-  const venueSearch = useVenueSearch(utils.client);
+  const venueSearch = useVenueSearch(utils.client, { mintToken: newPlacesSessionToken });
 
   const onSelectPlace = React.useCallback(
-    async (placeId: string) => {
+    async (placeId: string, suggestion?: { name: string }) => {
       try {
-        const created = await venueSearch.resolvePlace(placeId);
+        const created = await venueSearch.resolvePlace(placeId, suggestion?.name);
         set('venue', {
           id: created.id,
           name: created.name,
@@ -126,6 +128,8 @@ export default function EditShowScreen(): React.JSX.Element {
         });
         set('venueQuery', created.name);
       } catch (err) {
+        // A daily limit shows as the notice under the venue field.
+        if (getDailyLimit(err)) return;
         showToast({
           kind: 'error',
           text: toUserMessage(err, 'Could not load venue details'),
@@ -283,6 +287,8 @@ export default function EditShowScreen(): React.JSX.Element {
               venueSuggestions={venueSearch.suggestions}
               venueLoading={venueSearch.loading}
               onVenueSearch={venueSearch.runSearch}
+              venueDailyLimit={venueSearch.dailyLimit}
+              onVenueSearchCleared={venueSearch.resetSession}
               onSelectPlace={onSelectPlace}
               errors={errors}
               clearError={clearError}

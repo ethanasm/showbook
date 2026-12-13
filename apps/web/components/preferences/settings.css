@@ -285,6 +285,54 @@
   flex: none;
 }
 
+/* ── Admin users list: one account per row, three switches each ── */
+.set-user-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.set-user-counts dt {
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+.set-user-counts dd {
+  margin: 0;
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.set-users {
+  gap: 0;
+}
+.set-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+.set-user > .set-item__text {
+  flex: 1 1 220px;
+}
+.set-user__switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.set-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: var(--fs-body);
+}
+.set-user__error {
+  flex: 1 1 100%;
+}
+
 .set-foot {
   display: flex;
   flex-wrap: wrap;

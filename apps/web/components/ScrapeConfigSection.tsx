@@ -40,9 +40,17 @@ interface ScrapeConfigSectionProps {
 /**
  * Venue detail side card for venues Ticketmaster does not cover: the
  * calendar page to scrape, how often, and the last run.
+ *
+ * Only an admin can set, change or remove the calendar page
+ * (`venues.saveScrapeConfig` is admin only: the server fetches that URL on a
+ * schedule and runs the page through the LLM). Everyone else sees the saved
+ * config and the last run read-only, and nothing at all when no page is set.
  */
 export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionProps) {
   const utils = trpc.useUtils();
+  const isAdmin =
+    trpc.admin.amIAdmin.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.isAdmin ??
+    false;
   const statusQuery = trpc.venues.scrapeStatus.useQuery(
     { venueId },
     { enabled: Boolean(venueId) },
@@ -82,7 +90,7 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
   const config = statusQuery.data?.config;
   const lastRun = statusQuery.data?.lastRun;
   const hasConfig = !!config;
-  const showForm = editing || !hasConfig;
+  const showForm = isAdmin && (editing || !hasConfig);
 
   const lastRunText = lastRun
     ? `Last scrape ${formatRelative(lastRun.completedAt ?? lastRun.startedAt)}: ${
@@ -93,6 +101,9 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
             : "still running"
       }`
     : "No scrape has run yet. The next weekly run will pick this up.";
+
+  // Nothing to read and nothing this user may set.
+  if (!isAdmin && !hasConfig) return null;
 
   return (
     <Card className="cat-card" data-testid="scrape-config">
@@ -114,19 +125,21 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
             {frequencyText(config.frequencyDays)}
           </div>
           <p className="cat-card__text">{lastRunText}</p>
-          <div className="cat-card__actions">
-            <Button variant="soft" size="sm" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={saveMutation.isPending}
-              onClick={() => setConfirmRemove(true)}
-            >
-              Remove
-            </Button>
-          </div>
+          {isAdmin && (
+            <div className="cat-card__actions">
+              <Button variant="soft" size="sm" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={saveMutation.isPending}
+                onClick={() => setConfirmRemove(true)}
+              >
+                Remove
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <form
@@ -189,7 +202,7 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
           </div>
         </form>
       )}
-      {confirmRemove && (
+      {isAdmin && confirmRemove && (
         <Modal title={`Stop scraping ${venueName}?`} onClose={() => setConfirmRemove(false)}>
           <p className="cat-card__text">You can add the calendar page again anytime.</p>
           <div className="cat-card__actions">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { FEATURE_OFF_COPY, isNotEnabledReason } from "@/lib/account-access";
 
 // Shared key with `apps/web/app/api/spotify/callback/route.ts` — must agree
 // for the localStorage fallback to wake the originating tab when mobile
@@ -80,7 +81,7 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
   }, []);
 
   const finishConnect = useCallback(
-    async (kind: "ok" | "error") => {
+    async (kind: "ok" | "error", reason?: unknown) => {
       cleanup();
       setModalOpen(false);
       try {
@@ -89,7 +90,11 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
         // Private-mode quota errors etc. — non-fatal.
       }
       if (kind === "error") {
-        const msg = "Spotify connection failed. Try again.";
+        // `not_enabled`: the per-account Spotify switch is off. Retrying
+        // cannot fix that, so it gets its own line.
+        const msg = isNotEnabledReason(reason)
+          ? FEATURE_OFF_COPY.spotify
+          : "Spotify connection failed. Try again.";
         setError(msg);
         opts.onError?.(msg);
         pendingActionRef.current = null;
@@ -116,13 +121,13 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
   const handlePayload = useCallback(
     (data: unknown): boolean => {
       if (!data || typeof data !== "object") return false;
-      const payload = data as { type?: unknown };
+      const payload = data as { type?: unknown; reason?: unknown };
       if (payload.type === "spotify-connected") {
         void finishConnect("ok");
         return true;
       }
       if (payload.type === "spotify-auth-error") {
-        void finishConnect("error");
+        void finishConnect("error", payload.reason);
         return true;
       }
       return false;

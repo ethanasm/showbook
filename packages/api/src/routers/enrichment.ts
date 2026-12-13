@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
-import { router, protectedProcedure } from '../trpc';
+import { router, protectedProcedure, gmailProcedure } from '../trpc';
 import { enforceRateLimit } from '../rate-limit';
 import {
   enforceLLMQuota,
@@ -30,13 +30,15 @@ import {
   extractFestivalLineupFromPdfText,
   summarizeShowSaved,
 } from '../groq';
-import { eq, and } from 'drizzle-orm';
-import { shows } from '@showbook/db';
+import { eq, and, sql } from 'drizzle-orm';
+import { shows, venues } from '@showbook/db';
 import { searchAttractions, extractMusicbrainzId } from '../ticketmaster';
 import {
   autocomplete as placesAutocomplete,
   getPlaceDetails,
+  PLACES_SESSION_TOKEN_PATTERN,
 } from '../google-places';
+import { rememberPlaceSuggestions, recallPlaceName } from '../places-suggestions';
 import {
   searchMessages,
   getMessageBody,
@@ -393,11 +395,51 @@ export const enrichmentRouter = router({
   geocodeVenue: protectedProcedure
     .input(
       z.object({
-        venueName: z.string().min(1),
-        city: z.string().min(1),
+        venueName: z.string().min(1).max(200),
+        city: z.string().min(1).max(200),
       }),
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
+      // Each call can be one Places autocomplete plus one details call. Those
+      // are charged to the caller's daily meter inside the Places client; a
+      // caller past their Places sub-cap gets Nominatim coordinates instead.
+      // This bucket only stops a burst.
+      enforceRateLimit(`geocodeVenue:${ctx.session.user.id}`, {
+        max: 10,
+        windowMs: 60_000,
+      });
+      // A venue that is already stored with coordinates answers from the
+      // database: shared rows, one lookup serves everyone.
+      const [known] = await ctx.db
+        .select({
+          name: venues.name,
+          latitude: venues.latitude,
+          longitude: venues.longitude,
+          stateRegion: venues.stateRegion,
+          country: venues.country,
+          googlePlaceId: venues.googlePlaceId,
+          photoUrl: venues.photoUrl,
+        })
+        .from(venues)
+        .where(
+          and(
+            sql`lower(${venues.name}) = lower(${input.venueName})`,
+            sql`lower(${venues.city}) = lower(${input.city})`,
+          ),
+        )
+        .limit(1);
+      if (known && known.latitude != null && known.longitude != null) {
+        return {
+          name: known.name,
+          source: 'stored' as const,
+          lat: known.latitude,
+          lng: known.longitude,
+          stateRegion: known.stateRegion ?? undefined,
+          country: known.country ?? undefined,
+          googlePlaceId: known.googlePlaceId ?? undefined,
+          photoUrl: known.photoUrl ?? undefined,
+        };
+      }
       return geocodeVenue(input.venueName, input.city);
     }),
 
@@ -424,10 +466,16 @@ export const enrichmentRouter = router({
 
   searchPlaces: protectedProcedure
     .input(z.object({
-      query: z.string().min(2),
+      query: z.string().min(2).max(200),
       types: z.enum(['venue', 'city']).default('venue'),
+      // One token per search-box session, sent with every keystroke request
+      // and with the details call that ends it, so Google bills the session
+      // as a unit. Optional so older clients keep working.
+      sessionToken: z.string().regex(PLACES_SESSION_TOKEN_PATTERN).optional(),
     }))
     .query(async ({ input, ctx }) => {
+      // Burst guard only. The daily bound is the caller's Places sub-cap and
+      // spend meter, both charged inside the Places client.
       enforceRateLimit(`searchPlaces:${ctx.session.user.id}`, {
         max: 30,
         windowMs: 60_000,
@@ -441,19 +489,59 @@ export const enrichmentRouter = router({
         input.types === 'city'
           ? ['locality', 'administrative_area_level_1']
           : undefined;
-      return placesAutocomplete(input.query, types);
+      const suggestions = await placesAutocomplete(input.query, types, {
+        sessionToken: input.sessionToken,
+      });
+      rememberPlaceSuggestions(suggestions);
+      return suggestions;
     }),
 
   placeDetails: protectedProcedure
-    .input(z.object({ placeId: z.string().min(1) }))
+    .input(z.object({
+      placeId: z.string().min(1).max(300),
+      sessionToken: z.string().regex(PLACES_SESSION_TOKEN_PATTERN).optional(),
+    }))
     .query(async ({ input, ctx }) => {
       enforceRateLimit(`placeDetails:${ctx.session.user.id}`, {
         max: 30,
         windowMs: 60_000,
       });
-      const details = await getPlaceDetails(input.placeId);
+      // `name` is the suggestion the user just picked, remembered from the
+      // autocomplete response; the details call does not ask Google for one
+      // (see PLACE_DETAILS_FIELD_MASK).
+      const name = recallPlaceName(input.placeId);
+      // A place that is already a stored venue with coordinates answers from
+      // the database instead of a paid details call.
+      const [known] = await ctx.db
+        .select({
+          name: venues.name,
+          city: venues.city,
+          stateRegion: venues.stateRegion,
+          country: venues.country,
+          latitude: venues.latitude,
+          longitude: venues.longitude,
+          photoUrl: venues.photoUrl,
+        })
+        .from(venues)
+        .where(eq(venues.googlePlaceId, input.placeId))
+        .limit(1);
+      if (known && known.latitude != null && known.longitude != null) {
+        return {
+          name: name ?? known.name,
+          city: known.city,
+          stateRegion: known.stateRegion,
+          country: known.country,
+          latitude: known.latitude,
+          longitude: known.longitude,
+          googlePlaceId: input.placeId,
+          photoUrl: known.photoUrl,
+        };
+      }
+      const details = await getPlaceDetails(input.placeId, {
+        sessionToken: input.sessionToken,
+      });
       if (!details) throw new TRPCError({ code: 'NOT_FOUND', message: 'Place not found' });
-      return details;
+      return { ...details, name };
     }),
 
   // ---------------------------------------------------------------------------
@@ -607,7 +695,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // scanGmailForShow — search Gmail for a specific show's tickets
   // ---------------------------------------------------------------------------
-  scanGmailForShow: protectedProcedure
+  scanGmailForShow: gmailProcedure
     .input(
       z.object({
         accessToken: z.string().min(1),
@@ -663,7 +751,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // bulkScanGmail — scan all ticket emails with pagination
   // ---------------------------------------------------------------------------
-  bulkScanGmail: protectedProcedure
+  bulkScanGmail: gmailProcedure
     .input(
       z.object({
         accessToken: z.string().min(1),
@@ -832,7 +920,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // gmailCollectMessages — fetch all ticket email IDs (fast step)
   // ---------------------------------------------------------------------------
-  gmailCollectMessages: protectedProcedure
+  gmailCollectMessages: gmailProcedure
     .input(z.object({ accessToken: z.string().min(1) }))
     .mutation(async ({ input, ctx }) => {
       await enforceBulkScanRateLimit(ctx.session.user.id);
@@ -862,7 +950,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // gmailProcessBatch — process a batch of message IDs with LLM (slow step)
   // ---------------------------------------------------------------------------
-  gmailProcessBatch: protectedProcedure
+  gmailProcessBatch: gmailProcedure
     .input(z.object({
       accessToken: z.string().min(1),
       messageIds: z.array(z.string()).max(50),

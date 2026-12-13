@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { child } from '@showbook/observability';
+import { getUserAccess } from '@showbook/api';
 import { auth } from '@/auth';
 import {
   mobileRedirectResponse,
@@ -49,6 +50,28 @@ export async function GET(req: NextRequest) {
   }
 
   const code = req.nextUrl.searchParams.get('code');
+  // Same per-user switch as /api/gmail. Checked again here so a switch
+  // turned off between the two hops does not yield an access token.
+  const access = await getUserAccess(session.user.id);
+  if (!access?.approved || !access.gmail) {
+    logger.warn(
+      { event: 'gmail.callback.not_enabled', userId: session.user.id },
+      'Gmail callback refused: Gmail import is not enabled for this account',
+    );
+    if (isMobile) {
+      return mobileRedirectResponse({
+        payload: { type: 'error', reason: 'not_enabled' },
+        isSecure,
+      });
+    }
+    return clearStateCookie(
+      new NextResponse('Gmail import is not enabled for this account.', {
+        status: 403,
+      }),
+      isSecure,
+    );
+  }
+
   const state = req.nextUrl.searchParams.get('state');
   const expectedState = req.cookies.get(STATE_COOKIE)?.value;
 

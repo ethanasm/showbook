@@ -30,6 +30,10 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useFirstRunFlow } from '@/lib/useFirstRunFlow';
+import { usePlacesTypeahead } from '@/lib/usePlacesTypeahead';
+import { newPlacesSessionToken } from '@/lib/places-token';
+import { getDailyLimit, type DailyLimitInfo } from '@/lib/daily-limit';
+import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 
 type Mode =
   | { kind: 'idle' }
@@ -61,9 +65,11 @@ export default function FirstRunRegion(): React.JSX.Element {
 
   // Picker state — driven by enrichment.searchPlaces / placeDetails so we
   // stay in the same backend infrastructure web Preferences uses.
-  const [pickerQuery, setPickerQuery] = React.useState('');
-  const [debouncedQuery, setDebouncedQuery] = React.useState('');
-  const debounceTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Text, debounce, the Places session token and any daily limit.
+  const box = usePlacesTypeahead({ mint: newPlacesSessionToken, debounceMs: 350 });
+  const { debouncedQuery } = box;
+  // A daily limit hit by the details call of a pick.
+  const [pickLimit, setPickLimit] = React.useState<DailyLimitInfo | null>(null);
 
   const advance = React.useCallback(() => {
     goNext('region');
@@ -129,45 +135,47 @@ export default function FirstRunRegion(): React.JSX.Element {
     setReverseError(null);
   }, []);
 
-  // Debounce city-picker input.
-  const onPickerInput = React.useCallback((value: string) => {
-    setPickerQuery(value);
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    if (value.length >= 2) {
-      debounceTimer.current = setTimeout(() => setDebouncedQuery(value), 350);
-    } else {
-      setDebouncedQuery('');
-    }
-  }, []);
-
+  const { endSession, reportError } = box;
   const citySearch = trpc.enrichment.searchPlaces.useQuery(
-    { query: debouncedQuery, types: 'city' },
-    { enabled: debouncedQuery.length >= 2, retry: false },
+    { query: debouncedQuery, types: 'city', sessionToken: box.sessionToken },
+    { enabled: box.canSearch, retry: false },
   );
+  React.useEffect(() => {
+    reportError(citySearch.error);
+  }, [citySearch.error, reportError]);
+  const dailyLimit = box.dailyLimit ?? pickLimit;
 
   const utils = trpc.useUtils();
 
   const onPickCity = React.useCallback(
-    async (placeId: string) => {
+    async (place: { placeId: string; displayName: string }) => {
       setSubmitError(null);
+      setPickLimit(null);
       try {
+        // The pick ends the typing session: same token, then never again.
         const details = await utils.client.enrichment.placeDetails.query({
-          placeId,
+          placeId: place.placeId,
+          sessionToken: endSession(),
         });
         if (!details) throw new Error('Place lookup returned no details');
         addRegion.mutate({
-          cityName: details.city || details.name,
+          cityName: details.city || details.name || place.displayName,
           latitude: details.latitude,
           longitude: details.longitude,
           radiusMiles: radius,
         });
       } catch (e) {
+        const limit = getDailyLimit(e);
+        if (limit) {
+          setPickLimit(limit);
+          return;
+        }
         setSubmitError(
           e instanceof Error ? e.message : 'Could not load city details',
         );
       }
     },
-    [addRegion, radius, utils.client.enrichment.placeDetails],
+    [addRegion, radius, utils.client.enrichment.placeDetails, endSession],
   );
 
   const radiusRow = (
@@ -235,8 +243,8 @@ export default function FirstRunRegion(): React.JSX.Element {
         {errorLine}
         <TextInput
           style={[styles.pickerInput, { color: colors.ink, backgroundColor: colors.surfaceRaised }]}
-          value={pickerQuery}
-          onChangeText={onPickerInput}
+          value={box.text}
+          onChangeText={box.onChangeText}
           placeholder="e.g. San Francisco"
           placeholderTextColor={colors.faint}
           autoCorrect={false}
@@ -244,15 +252,22 @@ export default function FirstRunRegion(): React.JSX.Element {
           accessibilityLabel="City"
           testID="region-city-input"
         />
+        {dailyLimit ? (
+          <DailyLimitNotice
+            compact
+            limit={dailyLimit}
+            hint="You can skip this and add a region later."
+          />
+        ) : null}
         {citySearch.isLoading && debouncedQuery.length >= 2 ? (
           <Text style={[styles.metaText, { color: colors.muted }]}>Searching…</Text>
         ) : null}
-        {citySearch.data && citySearch.data.length > 0 ? (
+        {!dailyLimit && citySearch.data && citySearch.data.length > 0 ? (
           <View>
             {citySearch.data.slice(0, 5).map((p, i) => (
               <Pressable
                 key={p.placeId}
-                onPress={() => onPickCity(p.placeId)}
+                onPress={() => onPickCity(p)}
                 disabled={addRegion.isPending}
                 accessibilityRole="button"
                 style={({ pressed }) => [
@@ -277,7 +292,7 @@ export default function FirstRunRegion(): React.JSX.Element {
             ))}
           </View>
         ) : null}
-        {citySearch.data?.length === 0 && debouncedQuery.length >= 2 && !citySearch.isLoading ? (
+        {!dailyLimit && citySearch.data?.length === 0 && debouncedQuery.length >= 2 && !citySearch.isLoading ? (
           <Text style={[styles.metaText, { color: colors.muted }]}>No matches</Text>
         ) : null}
         <Text style={[styles.radiusHeading, { color: colors.muted }]}>Radius</Text>

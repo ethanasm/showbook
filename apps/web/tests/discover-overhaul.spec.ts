@@ -95,22 +95,21 @@ test.describe('Venue scrape config UI', () => {
     await loginAsTestUser(page);
   });
 
-  test('venue detail page shows Scrape config section with URL/frequency form', async ({ page }) => {
-    // Navigate to a non-TM venue (Brooklyn Steel has no ticketmasterVenueId
-    // in the seed; TM-linked venues now suppress this section).
+  test('venue detail page offers no scrape-config form to a non-admin', async ({ page }) => {
+    // Setting a calendar page is admin only (venues.saveScrapeConfig), and
+    // the worker user is not an admin. Brooklyn Steel has no
+    // ticketmasterVenueId and no saved config in the seed, so there is
+    // nothing to show read-only either: the section is absent. The admin
+    // form itself is covered by components/__tests__/ScrapeConfigSection.
     await page.goto('/venues');
     await page.waitForLoadState('networkidle');
     await page.getByRole('link', { name: /Brooklyn Steel/i }).first().click();
     await page.waitForURL(/\/venues\/[0-9a-f-]+/);
     await page.waitForLoadState('networkidle');
 
-    // The Scrape config section should be present.
-    await expect(page.getByText(/Scrape config/i).first()).toBeVisible();
-
-    // The URL field should be present (form, no prompt field).
-    await expect(page.locator('input[type="url"]').first()).toBeVisible();
-    // Frequency picker should be present (a segmented "Check every" group).
-    await expect(page.getByRole('group', { name: 'Check every' })).toBeVisible();
+    await expect(page.getByTestId('venue-links')).toBeVisible();
+    await expect(page.getByTestId('scrape-config')).toHaveCount(0);
+    await expect(page.locator('input[type="url"]')).toHaveCount(0);
 
     // CRITICAL: there must NOT be a free-text prompt input (the user
     // explicitly chose backend-built prompts for safety).

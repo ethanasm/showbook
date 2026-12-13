@@ -123,6 +123,16 @@ jobs:
             exit 1
           fi
 
+      # The Drizzle migrator applies only journal entries whose `when` is
+      # later than the newest one already applied, so an entry that lands
+      # with an earlier `when` (two PRs each adding a migration, or a hand
+      # renumber) is skipped in prod without an error.
+      - name: Check migration journal order
+        run: |
+          set -euo pipefail
+          node --test scripts/check-migration-journal.test.mjs
+          node scripts/check-migration-journal.mjs
+
       - name: Lint + typecheck
         run: pnpm verify:coverage
 

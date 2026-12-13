@@ -77,23 +77,124 @@ export const JOB_NAMES = {
 
 export type CorpusFillMode = 'predict' | 'deep' | 'refresh';
 
-export async function enqueueIngestVenue(venueId: string): Promise<void> {
+/**
+ * The user-triggered ingests (follow, add a region, refresh-now, the Spotify
+ * import) are deduped per target, one run per UTC day.
+ *
+ * Mechanism: pg-boss `singletonKey` + `singletonSeconds`. pg-boss stamps the
+ * job with `singleton_on` = the start of the current 86,400s slot (the UTC
+ * day) and a unique index on (name, singleton_on, singleton_key) covers every
+ * state except `cancelled`, on every queue policy. So a second send for the
+ * same target on the same UTC day inserts nothing and `boss.send` resolves
+ * null, whether the first job is still queued, running, or finished. The
+ * slot boundary is UTC midnight, the same instant the per-user Ticketmaster
+ * share (`spend.ts`) resets.
+ *
+ * Without this, each follow / refresh-now of an already-ingested target
+ * spent Ticketmaster calls again, and refresh-now re-ran every target a user
+ * follows on every click.
+ */
+export const INGEST_DEDUPE_SECONDS = 86_400;
+
+export type IngestTarget = 'venue' | 'performer' | 'region';
+
+const INGEST_QUEUE: Record<IngestTarget, string> = {
+  venue: JOB_NAMES.INGEST_VENUE,
+  performer: JOB_NAMES.INGEST_PERFORMER,
+  region: JOB_NAMES.INGEST_REGION,
+};
+
+export function ingestDedupeKey(target: IngestTarget, id: string): string {
+  return `${target}:${id}`;
+}
+
+/**
+ * Who caused an ingest. The job handler runs the ingest as this user
+ * (`runAsUserId`), so its Ticketmaster calls come out of the user's daily
+ * share and any paid lookup out of their daily meter. Omit for work no user
+ * asked for; that runs as the system.
+ */
+export interface IngestTrigger {
+  userId?: string;
+}
+
+async function sendIngest(
+  target: IngestTarget,
+  id: string,
+  data: Record<string, string>,
+  trigger: IngestTrigger,
+): Promise<string | null> {
+  const queue = INGEST_QUEUE[target];
+  const key = ingestDedupeKey(target, id);
+  const boss = await getSender();
+  const jobId = await boss.send(
+    queue,
+    trigger.userId ? { ...data, userId: trigger.userId } : data,
+    { singletonKey: key, singletonSeconds: INGEST_DEDUPE_SECONDS },
+  );
+  if (jobId === null) {
+    log.debug(
+      { event: 'job_queue.enqueue.deduped', queue, key },
+      'Ingest already queued or run for this target today; skipped',
+    );
+  }
+  return jobId;
+}
+
+/**
+ * Returns the job id, or null when nothing was queued: the target already
+ * has an ingest for today (see `INGEST_DEDUPE_SECONDS`) or the queue is down.
+ */
+export async function enqueueIngestVenue(
+  venueId: string,
+  trigger: IngestTrigger = {},
+): Promise<string | null> {
   try {
-    const boss = await getSender();
-    await boss.send(JOB_NAMES.INGEST_VENUE, { venueId });
+    return await sendIngest('venue', venueId, { venueId }, trigger);
   } catch (err) {
     // Don't fail the user-facing follow mutation if the queue is unavailable
     // — the daily discover cron will catch up. Log loudly so we notice.
     log.error({ err, event: 'job_queue.enqueue.failed', queue: JOB_NAMES.INGEST_VENUE, venueId }, 'enqueueIngestVenue failed');
+    return null;
   }
 }
 
-export async function enqueueIngestPerformer(performerId: string): Promise<void> {
+export async function enqueueIngestPerformer(
+  performerId: string,
+  trigger: IngestTrigger = {},
+): Promise<string | null> {
   try {
-    const boss = await getSender();
-    await boss.send(JOB_NAMES.INGEST_PERFORMER, { performerId });
+    return await sendIngest('performer', performerId, { performerId }, trigger);
   } catch (err) {
     log.error({ err, event: 'job_queue.enqueue.failed', queue: JOB_NAMES.INGEST_PERFORMER, performerId }, 'enqueueIngestPerformer failed');
+    return null;
+  }
+}
+
+/**
+ * Let a target be ingested again today. Called when its last follower
+ * leaves: that unfollow deletes the target's announcements, so a re-follow
+ * the same day needs a fresh ingest, which the day's finished job would
+ * otherwise block until the next nightly run.
+ *
+ * Only finished-and-successful jobs are removed. A job still queued or
+ * running will write the announcements anyway, and a failed one is left for
+ * the health check to report.
+ */
+export async function releaseIngestDedupe(
+  target: Exclude<IngestTarget, 'region'>,
+  id: string,
+): Promise<void> {
+  const queue = INGEST_QUEUE[target];
+  const key = ingestDedupeKey(target, id);
+  try {
+    const boss = await getSender();
+    const jobs = await boss.findJobs(queue, { key });
+    const finished = jobs.filter((j) => j.state === 'completed').map((j) => j.id);
+    if (finished.length > 0) await boss.deleteJob(queue, finished);
+  } catch (err) {
+    // Worst case the re-follow waits for the nightly discover run.
+    log.warn({ err, event: 'job_queue.release.failed', queue, key }, 'releaseIngestDedupe failed');
   }
 }
 
@@ -302,10 +403,10 @@ export async function enqueueSetlistCorpusFillRefresh(): Promise<string | null> 
 
 export async function enqueueIngestRegion(
   regionId: string,
+  trigger: IngestTrigger = {},
 ): Promise<string | null> {
   try {
-    const boss = await getSender();
-    return await boss.send(JOB_NAMES.INGEST_REGION, { regionId });
+    return await sendIngest('region', regionId, { regionId }, trigger);
   } catch (err) {
     log.error({ err, event: 'job_queue.enqueue.failed', queue: JOB_NAMES.INGEST_REGION, regionId }, 'enqueueIngestRegion failed');
     return null;

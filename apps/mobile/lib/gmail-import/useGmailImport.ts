@@ -15,6 +15,7 @@ import { API_URL } from '../env';
 import { trpc, type RouterOutput } from '../trpc';
 import { isDuplicateTicket, type DedupShow } from './dedup';
 import { runGmailScan } from './scan';
+import { getDailyLimit, type DailyLimitInfo } from '../daily-limit';
 import type { GmailScanProgress, GmailTicket } from './types';
 
 export type GmailImportPhase =
@@ -52,6 +53,8 @@ export function useGmailImport(
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A daily limit that stopped the scan. Tickets found before it are kept.
+  const [dailyLimit, setDailyLimit] = useState<DailyLimitInfo | null>(null);
   const [importedSummary, setImportedSummary] = useState<ImportedSummary | null>(null);
 
   const existingShows = useMemo<DedupShow[]>(() => {
@@ -82,6 +85,7 @@ export function useGmailImport(
       setPhase('scanning');
       setProgress(null);
       setError(null);
+      setDailyLimit(null);
       setTruncated(false);
       try {
         const result = await runGmailScan({
@@ -93,6 +97,7 @@ export function useGmailImport(
         });
         setTickets(result.tickets);
         setTruncated(result.truncated);
+        setDailyLimit(result.dailyLimit);
         const initialSelected = new Set<string>();
         result.tickets.forEach((t, i) => {
           if (!isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
@@ -100,7 +105,9 @@ export function useGmailImport(
         setSelected(initialSelected);
         setPhase('picking');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gmail scan failed.');
+        const limit = getDailyLimit(err);
+        if (limit) setDailyLimit(limit);
+        else setError(err instanceof Error ? err.message : 'Gmail scan failed.');
         setPhase('idle');
       } finally {
         setProgress(null);
@@ -184,6 +191,7 @@ export function useGmailImport(
     setSelected(new Set());
     setTruncated(false);
     setError(null);
+    setDailyLimit(null);
     setImportedSummary(null);
   }, []);
 
@@ -209,6 +217,7 @@ export function useGmailImport(
     selected,
     truncated,
     error,
+    dailyLimit,
     counts,
     importedSummary,
     ticketKey,

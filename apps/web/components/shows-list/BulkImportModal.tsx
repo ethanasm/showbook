@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { Button, Field, FieldInput, Modal } from "@/components/design-system";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { ExternalSourceDisclaimer } from "@/components/external-connection/ExternalSourceDisclaimer";
 import { ImportTicketRow } from "./ImportTicketRow";
 import type { BulkImportScanApi, BulkResult } from "./useBulkImportScan";
@@ -40,6 +41,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
     gmailAccessToken,
     setlistfmUsername, setSetlistfmUsername,
     error,
+    dailyLimit,
     progress,
     startSetlistfmScan,
     startOauthPopup,
@@ -61,13 +63,15 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
     : error
       ? error
       : results.length > 0
-        ? `${results.length} ticket${results.length !== 1 ? "s" : ""} found, ${selected.size} selected.`
+        ? `${results.length} ticket${results.length !== 1 ? "s" : ""} found${dailyLimit ? " before the scan stopped" : ""}, ${selected.size} selected.`
         : importSource === "gmail"
-          ? gmailAccessToken
-            ? "No tickets found"
-            : oauthConsentStarted
-              ? "Waiting for Gmail authorization..."
-              : "Review what we'll store before connecting"
+          ? dailyLimit
+            ? "The scan stopped before it found any tickets."
+            : gmailAccessToken
+              ? "No tickets found"
+              : oauthConsentStarted
+                ? "Waiting for Gmail authorization..."
+                : "Review what we'll store before connecting"
           : "Enter your setlist.fm username";
 
   const pct =
@@ -106,6 +110,18 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             </span>
           </div>
         </div>
+      )}
+
+      {/* Stopped by a daily limit: say so, and keep what was found. */}
+      {!loading && dailyLimit && (
+        <DailyLimitNotice
+          limit={dailyLimit}
+          hint={
+            results.length > 0
+              ? "The tickets found so far are listed below."
+              : undefined
+          }
+        />
       )}
 
       {/* setlist.fm: a public username lookup, no OAuth. */}
@@ -166,7 +182,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
 
       {/* A finished Gmail scan that found nothing looks like a failure
           unless we say why and what to try. setlist.fm shows its form again. */}
-      {!loading && !error && results.length === 0 && importSource === "gmail" && gmailAccessToken && (
+      {!loading && !error && !dailyLimit && results.length === 0 && importSource === "gmail" && gmailAccessToken && (
         <div className="sl-imp__stack sl-imp__body" data-testid="bulk-import-no-results">
           <p className="sl-imp__text">
             The scan came up empty — it looks for ticket receipts (Ticketmaster, AXS, Dice,

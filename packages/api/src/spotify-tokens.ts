@@ -28,6 +28,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { child } from '@showbook/observability';
 import { db, userSpotifyTokens } from '@showbook/db';
 import { decrypt, encrypt } from './crypto';
+import { userHasFeature } from './user-access';
 import {
   refreshSpotifyToken,
   SpotifyError,
@@ -120,6 +121,10 @@ export async function persistInitialToken(
 export async function ensureFreshUserToken(
   userId: string,
 ): Promise<string | null> {
+  // The per-user Spotify switch (user-access.ts). With it off the account
+  // reads as not connected everywhere a user token would be used: tRPC
+  // procedures, the nightly Spotify crons, the mobile playback token.
+  if (!(await userHasFeature(userId, 'spotify'))) return null;
   const [row] = await db
     .select()
     .from(userSpotifyTokens)
@@ -200,6 +205,7 @@ export async function ensureFreshUserToken(
  * work would be wasted if the answer is "no."
  */
 export async function isSpotifyConnected(userId: string): Promise<boolean> {
+  if (!(await userHasFeature(userId, 'spotify'))) return false;
   const [row] = await db
     .select({ userId: userSpotifyTokens.userId })
     .from(userSpotifyTokens)
@@ -229,6 +235,7 @@ export interface SpotifyConnectionStatus {
 export async function getConnectionStatus(
   userId: string,
 ): Promise<SpotifyConnectionStatus> {
+  if (!(await userHasFeature(userId, 'spotify'))) return { connected: false };
   const [row] = await db
     .select({
       displayName: userSpotifyTokens.displayName,

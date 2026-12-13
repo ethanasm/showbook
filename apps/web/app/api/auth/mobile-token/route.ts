@@ -14,6 +14,7 @@
  *   400 { error: 'bad_request', details: string }    body parse / validation failure
  *   401 { error: 'invalid_token' }                   Google verification failed
  *   403 { error: 'access_denied' }                   email not on allowlist
+ *   403 { error: 'at_capacity' }                     new account, deployment at SHOWBOOK_MAX_USERS
  *   500 { error: 'server_error' }                    missing config / unexpected failure
  */
 
@@ -22,6 +23,7 @@ import { child } from '@showbook/observability';
 import { db } from '@showbook/db';
 import { isRateLimited } from '@showbook/api';
 import { readAllowlistFromEnv, shouldAllowSignIn } from '@/lib/auth-allowlist';
+import { admitSignIn } from '@/lib/admission';
 import {
   verifyGoogleIdToken,
   upsertUserFromGoogle,
@@ -156,6 +158,24 @@ export async function POST(req: Request) {
       'Mobile sign-in denied by allowlist',
     );
     return NextResponse.json({ error: 'access_denied' }, { status: 403 });
+  }
+
+  // Admission gate (same rule as the web sign-in flow): existing accounts
+  // always pass, a new one only while the deployment is under
+  // SHOWBOOK_MAX_USERS.
+  try {
+    const admission = await admitSignIn({ db, email: googlePayload.email });
+    if (!admission.admitted) {
+      // An account the operator un-approved reads as plain access_denied,
+      // like an address that is not on the allowlist.
+      return NextResponse.json(
+        { error: admission.reason === 'not_approved' ? 'access_denied' : 'at_capacity' },
+        { status: 403 },
+      );
+    }
+  } catch (err) {
+    log.error({ event: 'auth.mobile_admission_error', err }, 'Admission check failed');
+    return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
 
   // Upsert user + account

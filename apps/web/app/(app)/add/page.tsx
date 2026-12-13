@@ -19,6 +19,8 @@ import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
 import { FestivalLineupModal } from "@/components/add/FestivalLineupModal";
 import { AddShowChat } from "@/components/add/AddShowChat";
 import { AddShowGmail, useAddShowGmail } from "@/components/add/AddShowGmail";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
+import { getDailyLimit } from "@/lib/daily-limit";
 import { MediaUploadSection } from "@/components/add/MediaUploadSection";
 import "@/components/add/add.css";
 import { useAddShowForm } from "./useAddShowForm";
@@ -56,7 +58,7 @@ export default function AddPage() {
     tmEnriched, selectedTmEvent,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
-    pdfImporting, pdfError, pdfInputRef,
+    pdfImporting, pdfError, pdfLimit, pdfInputRef,
     setlistsByPerformer, setSetlistsByPerformer,
     tourName, setTourName,
     performers, setPerformers,
@@ -72,9 +74,10 @@ export default function AddPage() {
     debouncedPerformerQuery,
     debouncedQuery,
     utils,
-    tmSearch, festivalHeadlinerSearch, performerArtistSearch,
+    tmSearch, tmSearchLimit, festivalHeadlinerSearch, performerArtistSearch,
     fetchTMEvent,
-    venueSearch,
+    venueSearch, localVenueSearch,
+    venueLimit, venueSearchUnavailable, venuePicked,
     setlistQuery,
     createShow, updateShow,
     extractCast,
@@ -98,7 +101,7 @@ export default function AddPage() {
     handlePlaybillUpload,
     handleSelectGmailResult,
     handleFormSave,
-    handleVenueInput, handleSelectPlace,
+    handleVenueInput, handleVenueCityInput, handleSelectPlace, handleSelectLocalVenue,
     handlePerformerSearchInput,
     handleAddPerformer,
     handleSelectArtistAsPerformer,
@@ -181,6 +184,13 @@ export default function AddPage() {
         hidden
       />
       {pdfError && <p className="add-error" role="alert">{pdfError}</p>}
+      {pdfLimit && (
+        <DailyLimitNotice
+          compact
+          limit={pdfLimit}
+          hint="You can still fill in the fields below by hand."
+        />
+      )}
 
       {importUrlOpen && (
         <div className="add-fld">
@@ -207,13 +217,20 @@ export default function AddPage() {
               {fetchTMEvent.isPending ? "Loading..." : "Import"}
             </Button>
           </div>
-          {fetchTMEvent.isError && (
-            <p className="add-error" role="alert">
-              {fetchTMEvent.error?.message?.includes("not found")
-                ? "Event not found. Check the URL and try again."
-                : "Failed to import. Check the URL and try again."}
-            </p>
-          )}
+          {fetchTMEvent.isError &&
+            (getDailyLimit(fetchTMEvent.error) ? (
+              <DailyLimitNotice
+                compact
+                limit={getDailyLimit(fetchTMEvent.error)!}
+                hint="You can still fill in the fields below by hand."
+              />
+            ) : (
+              <p className="add-error" role="alert">
+                {fetchTMEvent.error?.message?.includes("not found")
+                  ? "Event not found. Check the URL and try again."
+                  : "Failed to import. Check the URL and try again."}
+              </p>
+            ))}
         </div>
       )}
 
@@ -263,6 +280,13 @@ export default function AddPage() {
           </>
         ) : (
           <>
+            {tmSearchLimit && (
+              <DailyLimitNotice
+                compact
+                limit={tmSearchLimit}
+                hint="You can still enter the show by hand."
+              />
+            )}
             {tmSearch.isLoading && (
               <div className="add-results__status">Searching upcoming events...</div>
             )}
@@ -467,53 +491,120 @@ export default function AddPage() {
 
   // ── Where / when ──────────────────────────────────────────
 
+  // Venue results: Showbook's own venues first, then Places suggestions
+  // that aren't already one of those.
+  const localVenues = localVenueSearch.data ?? [];
+  const localPlaceIds = new Set(localVenues.map((v) => v.googlePlaceId).filter(Boolean));
+  const venuePlaces = venueSearch.results.filter((p) => !localPlaceIds.has(p.placeId));
+  const venueSearching = venueSearch.isSearching || localVenueSearch.isLoading;
+  // With Places unavailable the dropdown only opens for Showbook's own
+  // matches; it never sits open over the form just to say so.
+  const showVenueResults =
+    debouncedVenueQuery.length >= 2 &&
+    !tmEnriched &&
+    (!venueSearchUnavailable || localVenues.length > 0 || localVenueSearch.isLoading);
+  const showVenueByHand =
+    venueSearchUnavailable && !tmEnriched && !venuePicked && venue.name.length > 0;
+
   const renderVenue = () => (
-    <div className={`add-fld ${filledClass("venue") ?? ""}`} style={{ position: "relative" }}>
-      <div className="add-fld__head">
-        <label className="add-fld__label" htmlFor="add-venue">Venue</label>
-        {(tmEnriched || venue.googlePlaceId) && (
-          <span className="add-fld__hint">
-            {tmEnriched ? "auto · from ticket" : "auto · google places"}
-          </span>
-        )}
-      </div>
-      <div className={`add-in${tmEnriched ? " add-in--readonly" : ""}`}>
-        <MapPin aria-hidden="true" />
-        <input
-          id="add-venue"
-          type="text"
-          className="add-in__control"
-          placeholder="Search for a venue..."
-          value={tmEnriched ? `${venue.name}${venue.city ? ` · ${venue.city}` : ""}` : venueQuery}
-          onChange={(e) => {
-            if (tmEnriched) return;
-            handleVenueInput(e.target.value);
-          }}
-          readOnly={tmEnriched}
-        />
-      </div>
-      {debouncedVenueQuery.length >= 2 && !tmEnriched && (
-        <div className="add-results add-results--overlay">
-          {venueSearch.isLoading && (
-            <div className="add-results__status">Searching venues...</div>
-          )}
-          {venueSearch.data?.map((place) => (
-            <button
-              key={place.placeId}
-              type="button"
-              className="add-result"
-              onClick={() => handleSelectPlace(place.placeId)}
-            >
-              <span className="add-result__text">
-                <span className="add-result__title">{place.displayName}</span>
-                <span className="add-result__sub">{place.formattedAddress}</span>
-              </span>
-            </button>
-          ))}
-          {venueSearch.data && venueSearch.data.length === 0 && (
-            <div className="add-results__status">No venues found</div>
+    <div className={`add-fld ${filledClass("venue") ?? ""}`}>
+      <div className="add-fld" style={{ position: "relative" }}>
+        <div className="add-fld__head">
+          <label className="add-fld__label" htmlFor="add-venue">Venue</label>
+          {(tmEnriched || venue.googlePlaceId) && (
+            <span className="add-fld__hint">
+              {tmEnriched ? "auto · from ticket" : "auto · google places"}
+            </span>
           )}
         </div>
+        <div className={`add-in${tmEnriched ? " add-in--readonly" : ""}`}>
+          <MapPin aria-hidden="true" />
+          <input
+            id="add-venue"
+            type="text"
+            className="add-in__control"
+            placeholder="Search for a venue..."
+            value={tmEnriched ? `${venue.name}${venue.city ? ` · ${venue.city}` : ""}` : venueQuery}
+            onChange={(e) => {
+              if (tmEnriched) return;
+              handleVenueInput(e.target.value);
+            }}
+            readOnly={tmEnriched}
+          />
+        </div>
+        {showVenueResults && (
+          <div className="add-results add-results--overlay" data-testid="add-venue-results">
+            {venueSearching && localVenues.length === 0 && venuePlaces.length === 0 && (
+              <div className="add-results__status">Searching venues...</div>
+            )}
+            {/* Venues Showbook already has: these keep working when Google
+                Places is at its daily limit, and picking one is free. */}
+            {localVenues.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className="add-result"
+                onClick={() => handleSelectLocalVenue(v)}
+              >
+                <span className="add-result__text">
+                  <span className="add-result__title">{v.name}</span>
+                  <span className="add-result__sub">
+                    {[v.city, v.stateRegion].filter(Boolean).join(", ")}
+                  </span>
+                </span>
+              </button>
+            ))}
+            {venuePlaces.map((place) => (
+              <button
+                key={place.placeId}
+                type="button"
+                className="add-result"
+                onClick={() => handleSelectPlace(place)}
+              >
+                <span className="add-result__text">
+                  <span className="add-result__title">{place.displayName}</span>
+                  <span className="add-result__sub">{place.formattedAddress}</span>
+                </span>
+              </button>
+            ))}
+            {!venueSearching &&
+              !venueSearchUnavailable &&
+              localVenues.length === 0 &&
+              venuePlaces.length === 0 && (
+                <div className="add-results__status">No venues found</div>
+              )}
+          </div>
+        )}
+      </div>
+      {/* Venue search can't answer (daily limit, or an outage). Adding the
+          show still works: the notice sits under the field, in the page
+          flow, and a typed venue gets a city field of its own. */}
+      {showVenueByHand && (
+        <>
+          {venueLimit ? (
+            <DailyLimitNotice
+              compact
+              limit={venueLimit}
+              hint="You can still type the venue and its city by hand."
+            />
+          ) : (
+            <p className="add-fld__hint" role="status">
+              Venue search is unavailable. Type the venue and its city by hand.
+            </p>
+          )}
+          <div className="add-in">
+            <input
+              id="add-venue-city"
+              type="text"
+              className="add-in__control"
+              placeholder="City"
+              aria-label="Venue city"
+              value={venue.city}
+              maxLength={InputMaxLength.venueCity}
+              onChange={(e) => handleVenueCityInput(e.target.value)}
+            />
+          </div>
+        </>
       )}
     </div>
   );
@@ -699,9 +790,16 @@ export default function AddPage() {
               />
             </label>
           </div>
-          {extractCast.isError && (
-            <p className="add-error" role="alert">Could not extract cast. Add manually above.</p>
-          )}
+          {extractCast.isError &&
+            (getDailyLimit(extractCast.error) ? (
+              <DailyLimitNotice
+                compact
+                limit={getDailyLimit(extractCast.error)!}
+                hint="You can still add the cast by hand above."
+              />
+            ) : (
+              <p className="add-error" role="alert">Could not extract cast. Add manually above.</p>
+            ))}
           {castMembers.length > 0 && (
             <div className="add-extracted">
               <div className="add-extracted__title">Extracted Cast</div>

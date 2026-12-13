@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { randomBytes } from 'node:crypto';
 import { encode } from 'next-auth/jwt';
+import { getUserAccess } from '@showbook/api';
 import { auth } from '@/auth';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
@@ -64,6 +65,24 @@ export async function GET(req: NextRequest) {
       });
     }
     return new NextResponse('Unauthorized', { status: 401 });
+  }
+
+  // Google caps the restricted gmail.readonly scope at 100 users until the
+  // app is verified, so Gmail import is a per-user switch the operator
+  // turns on (user-access.ts). Refuse before the consent screen: a grant
+  // counts against the cap the moment it is made.
+  const access = await getUserAccess(userId);
+  if (!access?.approved || !access.gmail) {
+    if (mode === OAUTH_MODE_MOBILE) {
+      return mobileRedirectResponse({
+        payload: { type: 'error', reason: 'not_enabled' },
+        isSecure,
+        clearState: false,
+      });
+    }
+    return new NextResponse('Gmail import is not enabled for this account.', {
+      status: 403,
+    });
   }
 
   const state = randomBytes(32).toString('base64url');

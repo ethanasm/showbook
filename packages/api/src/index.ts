@@ -40,6 +40,7 @@ export {
   type TMVenue,
   type TMAttraction,
   TMError,
+  TmDailyShareError,
   isTmRateLimited,
 } from './ticketmaster';
 export {
@@ -74,7 +75,40 @@ export {
   type SongIndexRebuildResult,
   deriveRole,
 } from './song-index-rebuild';
-export { getPlacePhotoMediaUrl, getPlaceDetails, getPlacePhotoName } from './google-places';
+export {
+  getPlacePhotoMediaUrl,
+  getPlaceDetails,
+  getPlacePhotoName,
+  getPlaceLocation,
+} from './google-places';
+export { runAsUser, runAsSystem, currentCostActor, isCostExemptEmail } from './cost-actor';
+export { runAsUserId, UnknownCostActorError } from './cost-actor-db';
+export {
+  DailyLimitError,
+  isDailyLimitError,
+  nextUtcMidnight,
+  type DailyLimitInfo,
+  type DailyLimitKind,
+} from './daily-limit';
+export {
+  chargePaidCall,
+  maxUsers,
+  userDailyBudgetUsd,
+  systemDailyBudgetUsd,
+  backstopBudgetUsd,
+  userDailyUsage,
+  tmUserDailyShare,
+  type PaidSku,
+} from './spend';
+export {
+  needsPlacesLookup,
+  venuePatchFromGeocode,
+  backfillVenuePlace,
+  GOOGLE_COORDS_MAX_AGE_MS,
+  PLACES_LOOKUP_TTL_MS,
+} from './venue-places';
+export { geocodeVenueDetailed } from './geocode';
+export type { GeocodeOutcome } from './geocode';
 export {
   extractShowFromEmail,
   extractShowFromPdfText,
@@ -209,6 +243,15 @@ export {
   listR2Objects,
 } from './r2';
 export { enforceRateLimit, isRateLimited } from './rate-limit';
+export { enforceLLMQuota } from './llm-quota';
+export {
+  withLlmRetry,
+  promptTokenBound,
+  LlmCallError,
+  LlmEmptyResponseError,
+  LlmParseError,
+  LlmValidationError,
+} from './llm-call';
 export { parseAdminEmails, isAdminEmail } from './admin';
 export {
   signUnsubscribeToken,
@@ -382,6 +425,21 @@ export {
   resolveShowSetlistsMap,
   normalizePerformerSetlistsMap,
 } from './queries/setlist-normalize';
+export {
+  dailySpendReport,
+  pruneOldSpendCounters,
+  SPEND_COUNTER_RETENTION_DAYS,
+} from './spend-report';
+export type { DailySpendReport, UserSpend } from './spend-report';
+export {
+  ACCESS_FEATURES,
+  featureCounts,
+  featureUserLimit,
+  getUserAccess,
+  isUserActive,
+  userHasFeature,
+} from './user-access';
+export type { AccessFeature, FeatureCount, UserAccess } from './user-access';
 export { processInboundEmail, type InboundOutcome, type InboundResult } from './inbound-email/process';
 export { InboundRetryError } from './inbound-email/extract';
 export {

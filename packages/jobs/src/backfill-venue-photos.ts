@@ -5,16 +5,38 @@
 import './load-env-local';
 
 import { db, venues } from '@showbook/db';
-import { eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import {
-  geocodeVenue,
+  geocodeVenueDetailed,
+  getPlaceLocation,
   getPlacePhotoName,
+  GOOGLE_COORDS_MAX_AGE_MS,
+  isDailyLimitError,
   isUniqueViolation,
+  PLACES_LOOKUP_TTL_MS,
+  venuePatchFromGeocode,
 } from '@showbook/api';
 import { child, flushObservability } from '@showbook/observability';
 
 const log = child({ component: 'jobs.backfill-venue-photos' });
 const WAIT_MS = 1100;
+
+/**
+ * Paid Places calls this job may make per night. It runs with no user behind
+ * it, so each call draws on the daily system allowance
+ * (`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`, default $2), which the venue scraper
+ * and the digest preambles share. At list price a place-ID lookup is one
+ * autocomplete request plus one Essentials details call ($0.00783) and a
+ * coordinate refresh is one Essentials details call ($0.005), so a full run
+ * is 40 x $0.00783 + 60 x $0.005 = $0.61.
+ *
+ * 60 refreshes a night keeps 1,500 venues inside the 25-day refresh cycle.
+ */
+export const PLACE_ID_LOOKUPS_PER_RUN = 40;
+export const COORD_REFRESHES_PER_RUN = 60;
+
+/** Google's limit on how long coordinates from Places may be kept. */
+const GOOGLE_COORDS_HARD_LIMIT_MS = 30 * 24 * 60 * 60 * 1000;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -29,22 +51,35 @@ export interface BackfillVenuePhotosSummary {
   placeIdMissing: number;
   placeIdFailed: number;
   photoRefreshed: number;
+  coordsRefreshed: number;
+  coordsDropped: number;
+  coordsFailed: number;
 }
 
-async function resolveMissingPlaceIds(): Promise<{
+/**
+ * Ask Places about venues that have no place ID (or no coordinates) and have
+ * not been asked about in the last 30 days, stalest first, up to
+ * `PLACE_ID_LOOKUPS_PER_RUN`. Every attempt is stamped on the row, hit or
+ * miss. Before the stamp existed this pass re-queried every unresolved venue
+ * every night, at two billable calls each.
+ */
+async function resolveMissingPlaceIds(now: Date): Promise<{
   resolved: number;
   missing: number;
   failed: number;
 }> {
+  const staleBefore = new Date(now.getTime() - PLACES_LOOKUP_TTL_MS);
   const rows = await db
-    .select({
-      id: venues.id,
-      name: venues.name,
-      city: venues.city,
-      stateRegion: venues.stateRegion,
-    })
+    .select()
     .from(venues)
-    .where(isNull(venues.googlePlaceId));
+    .where(
+      and(
+        or(isNull(venues.googlePlaceId), isNull(venues.latitude), isNull(venues.longitude)),
+        or(isNull(venues.placesLookupAt), lt(venues.placesLookupAt, staleBefore)),
+      ),
+    )
+    .orderBy(sql`${venues.placesLookupAt} ASC NULLS FIRST`)
+    .limit(PLACE_ID_LOOKUPS_PER_RUN);
 
   let resolved = 0;
   let missing = 0;
@@ -53,13 +88,53 @@ async function resolveMissingPlaceIds(): Promise<{
   for (const [index, venue] of rows.entries()) {
     if (!venue.name || !venue.city) {
       missing++;
+      // Nothing to search on. Stamp it so it leaves the head of the queue.
+      await db.update(venues).set({ placesLookupAt: now }).where(eq(venues.id, venue.id));
       continue;
     }
     if (index > 0) await sleep(WAIT_MS);
 
     try {
-      const geo = await geocodeVenue(venue.name, venue.city, venue.stateRegion);
-      if (!geo?.googlePlaceId) {
+      const outcome = await geocodeVenueDetailed(venue.name, venue.city, venue.stateRegion);
+      const patch = venuePatchFromGeocode(venue, outcome, now);
+      const placeId = patch.googlePlaceId;
+
+      if (Object.keys(patch).length > 0) {
+        try {
+          await db.update(venues).set(patch).where(eq(venues.id, venue.id));
+        } catch (err) {
+          // Another row already owns this Place ID. The partial UNIQUE index
+          // on `google_place_id` enforces global singularity, and the
+          // existing row presumably has the same data. Keep the rest of the
+          // patch so the lookup stamp still lands.
+          if (!isUniqueViolation(err) || !placeId) throw err;
+          const { googlePlaceId: _conflicting, ...rest } = patch;
+          await db.update(venues).set(rest).where(eq(venues.id, venue.id));
+          missing++;
+          log.warn(
+            {
+              event: 'venue.placeid.conflict',
+              venueId: venue.id,
+              venueName: venue.name,
+              googlePlaceId: placeId,
+            },
+            'Place ID already linked to another venue; skipping',
+          );
+          continue;
+        }
+      }
+
+      if (outcome.placesRefused) {
+        // The system allowance for paid calls is used up for today. Every
+        // further lookup would be refused the same way.
+        log.warn(
+          { event: 'venue.placeid.daily_limit', attempted: index + 1, total: rows.length },
+          'Place ID pass stopped at the daily system allowance',
+        );
+        break;
+      }
+
+      if (!placeId) {
         missing++;
         log.info(
           { event: 'venue.placeid.missing', venueId: venue.id, venueName: venue.name },
@@ -68,46 +143,17 @@ async function resolveMissingPlaceIds(): Promise<{
         continue;
       }
 
-      try {
-        await db
-          .update(venues)
-          .set({
-            googlePlaceId: geo.googlePlaceId,
-            // Only persist photo on this pass — leave coordinates alone if
-            // we already have them from Ticketmaster.
-            ...(geo.photoUrl ? { photoUrl: geo.photoUrl } : {}),
-          })
-          .where(eq(venues.id, venue.id));
-        resolved++;
-        log.info(
-          {
-            event: 'venue.placeid.updated',
-            venueId: venue.id,
-            venueName: venue.name,
-            googlePlaceId: geo.googlePlaceId,
-            hadPhoto: Boolean(geo.photoUrl),
-          },
-          'Linked venue to Google Place',
-        );
-      } catch (err) {
-        // Another row already owns this Place ID. Log and move on; the
-        // partial UNIQUE index on `google_place_id` enforces global
-        // singularity, and the existing row presumably has the same data.
-        if (isUniqueViolation(err)) {
-          missing++;
-          log.warn(
-            {
-              event: 'venue.placeid.conflict',
-              venueId: venue.id,
-              venueName: venue.name,
-              googlePlaceId: geo.googlePlaceId,
-            },
-            'Place ID already linked to another venue; skipping',
-          );
-          continue;
-        }
-        throw err;
-      }
+      resolved++;
+      log.info(
+        {
+          event: 'venue.placeid.updated',
+          venueId: venue.id,
+          venueName: venue.name,
+          googlePlaceId: placeId,
+          hadPhoto: Boolean(patch.photoUrl),
+        },
+        'Linked venue to Google Place',
+      );
     } catch (err) {
       failed++;
       log.error(
@@ -120,8 +166,105 @@ async function resolveMissingPlaceIds(): Promise<{
   return { resolved, missing, failed };
 }
 
+/**
+ * Keep stored Google coordinates inside Google's caching terms: coordinates
+ * from Places may be kept for 30 consecutive calendar days, a place ID
+ * indefinitely. Coordinates written more than 25 days ago are re-fetched by
+ * place ID, stalest first, up to `COORD_REFRESHES_PER_RUN`. A venue Google
+ * no longer answers for by the time its coordinates pass 30 days has them
+ * removed; the lookup pass above then resolves it again by name.
+ */
+async function refreshGoogleCoordinates(now: Date): Promise<{
+  refreshed: number;
+  dropped: number;
+  failed: number;
+}> {
+  let refreshed = 0;
+  let dropped = 0;
+  let failed = 0;
+
+  // Without a key every call answers null, which must not read as "Google
+  // no longer knows this place" (dev, tests).
+  if (!process.env.GOOGLE_PLACES_API_KEY) return { refreshed, dropped, failed };
+
+  const dueBefore = new Date(now.getTime() - GOOGLE_COORDS_MAX_AGE_MS);
+  const rows = await db
+    .select({
+      id: venues.id,
+      name: venues.name,
+      googlePlaceId: venues.googlePlaceId,
+      googleCoordsAt: venues.googleCoordsAt,
+    })
+    .from(venues)
+    .where(and(isNotNull(venues.googlePlaceId), lt(venues.googleCoordsAt, dueBefore)))
+    .orderBy(asc(venues.googleCoordsAt))
+    .limit(COORD_REFRESHES_PER_RUN);
+
+  for (const [index, venue] of rows.entries()) {
+    if (!venue.googlePlaceId || !venue.googleCoordsAt) continue;
+    if (index > 0) await sleep(WAIT_MS);
+
+    try {
+      const location = await getPlaceLocation(venue.googlePlaceId);
+      if (location) {
+        await db
+          .update(venues)
+          .set({
+            latitude: location.latitude,
+            longitude: location.longitude,
+            googleCoordsAt: now,
+          })
+          .where(eq(venues.id, venue.id));
+        refreshed++;
+        continue;
+      }
+
+      failed++;
+      const ageMs = now.getTime() - venue.googleCoordsAt.getTime();
+      if (ageMs < GOOGLE_COORDS_HARD_LIMIT_MS) {
+        log.warn(
+          { event: 'venue.coords.refresh_failed', venueId: venue.id, venueName: venue.name },
+          'Google returned no location for a stored place ID; will retry',
+        );
+        continue;
+      }
+      // Past the 30-day limit after several nightly attempts. Remove the
+      // coordinates and clear the lookup stamp so the venue is resolved
+      // again by name on the next run.
+      await db
+        .update(venues)
+        .set({ latitude: null, longitude: null, googleCoordsAt: null, placesLookupAt: null })
+        .where(eq(venues.id, venue.id));
+      dropped++;
+      log.warn(
+        { event: 'venue.coords.dropped', venueId: venue.id, venueName: venue.name },
+        'Removed Google coordinates that could not be refreshed within 30 days',
+      );
+    } catch (err) {
+      if (isDailyLimitError(err)) {
+        log.warn(
+          { event: 'venue.coords.daily_limit', attempted: index, total: rows.length },
+          'Coordinate refresh stopped at the daily system allowance',
+        );
+        break;
+      }
+      failed++;
+      log.error(
+        { err, event: 'venue.coords.failed', venueId: venue.id, venueName: venue.name },
+        'Coordinate refresh failed',
+      );
+    }
+  }
+
+  return { refreshed, dropped, failed };
+}
+
 export async function runBackfillVenuePhotos(): Promise<BackfillVenuePhotosSummary> {
-  const placeIdSummary = await resolveMissingPlaceIds();
+  const now = new Date();
+  // Coordinates first: staying inside the caching terms outranks linking
+  // more venues when the system allowance cannot cover both.
+  const coordsSummary = await refreshGoogleCoordinates(now);
+  const placeIdSummary = await resolveMissingPlaceIds(now);
 
   // Photo pass: every venue with a Place ID. We refresh even rows that
   // already have a photoUrl because Google rotates the per-photo resource
@@ -193,6 +336,9 @@ export async function runBackfillVenuePhotos(): Promise<BackfillVenuePhotosSumma
     placeIdMissing: placeIdSummary.missing,
     placeIdFailed: placeIdSummary.failed,
     photoRefreshed: refreshed,
+    coordsRefreshed: coordsSummary.refreshed,
+    coordsDropped: coordsSummary.dropped,
+    coordsFailed: coordsSummary.failed,
   };
 
   log.info({ event: 'venue.photo.done', ...summary }, 'Backfill complete');

@@ -127,7 +127,15 @@ function fakeCtxFor(userId: string) {
       select: () => ({
         from: () => ({
           where: () => ({
-            limit: async () => [{ email: `${userId}@admin.local` }],
+            limit: async () => [
+              {
+                id: userId,
+                email: `${userId}@admin.local`,
+                approved: true,
+                gmailEnabled: true,
+                spotifyEnabled: true,
+              },
+            ],
           }),
         }),
       }),

@@ -16,6 +16,8 @@ import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { useFeedback } from '@/lib/feedback';
 import { trpc } from '@/lib/trpc';
+import { getDailyLimit, type DailyLimitInfo } from '@/lib/daily-limit';
+import { DailyLimitNotice } from './DailyLimitNotice';
 import { pickFestivalImage } from '@/lib/festival-lineup/pickFestivalImage';
 import {
   castToPerformerRows,
@@ -40,11 +42,16 @@ export function PlaybillExtractSheet({
   const { colors } = tokens;
   const { showToast } = useFeedback();
   const [busy, setBusy] = React.useState(false);
-  const extractCast = trpc.enrichment.extractCast.useMutation();
+  // The sheet shows the daily-limit notice itself.
+  const extractCast = trpc.enrichment.extractCast.useMutation({
+    meta: { dailyLimitToast: false },
+  });
+  const [dailyLimit, setDailyLimit] = React.useState<DailyLimitInfo | null>(null);
 
   const handlePick = React.useCallback(async () => {
     if (busy) return;
     setBusy(true);
+    setDailyLimit(null);
     try {
       const res = await pickFestivalImage();
       if (res.permissionDenied) {
@@ -71,7 +78,12 @@ export function PlaybillExtractSheet({
       onExtracted(rows);
       showToast({ kind: 'success', text: `Added ${rows.length} cast members.` });
       onClose();
-    } catch {
+    } catch (err) {
+      const limit = getDailyLimit(err);
+      if (limit) {
+        setDailyLimit(limit);
+        return;
+      }
       showToast({
         kind: 'error',
         text: "Couldn't read that playbill. Try again or add cast by hand.",
@@ -100,6 +112,10 @@ export function PlaybillExtractSheet({
             we miss, you can add by hand.
           </Text>
         </View>
+
+        {dailyLimit ? (
+          <DailyLimitNotice limit={dailyLimit} hint="You can still add the cast by hand." />
+        ) : null}
 
         <View style={styles.footer}>
           <Pressable

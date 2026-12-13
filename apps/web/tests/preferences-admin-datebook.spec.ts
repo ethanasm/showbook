@@ -155,6 +155,27 @@ for (const w of WIDTHS) {
       await expectReachable(main.getByLabel('Performer name or UUID'), w.width);
     });
 
+    test('Users panel shows the counts and three switches per account', async ({ page }) => {
+      await loginAsWorker(page, { email: E2E_ADMIN_EMAIL });
+      await page.goto('/admin');
+      const users = page.getByTestId('admin-users');
+      const counts = users.getByTestId('admin-user-counts');
+      await expect(counts).toBeVisible();
+      await expect(counts).toContainText('Approved accounts');
+      await expect(counts).toContainText('Gmail import');
+      await expect(counts).toContainText('Spotify');
+      await expectNoHorizontalScroll(page);
+
+      // The admin's own row: marked, with spend against the cap, and
+      // Approved cannot be turned off.
+      const self = users.locator('li', { hasText: '(you)' });
+      await expect(self).toHaveCount(1);
+      await expect(self).toContainText(/\$\d+\.\d\d of \$\d+\.\d\d today/);
+      await expect(self.getByRole('switch', { name: /^Approved:/ })).toBeDisabled();
+      await expectReachable(self.getByRole('switch', { name: /^Gmail import:/ }), w.width);
+      await expectReachable(self.getByRole('switch', { name: /^Spotify:/ }), w.width);
+    });
+
     test('eval page fits and its controls are reachable', async ({ page }) => {
       await loginAsWorker(page, { email: E2E_ADMIN_EMAIL });
       await page.goto('/admin/eval');

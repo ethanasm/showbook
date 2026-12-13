@@ -199,10 +199,12 @@ Canonical venue entity. All shows and announcements reference this by FK.
 | `city` | string | no | TM or user input | |
 | `state_region` | string | yes | TM or user input | |
 | `country` | string | no | TM or user input | |
-| `latitude` | float | yes | TM venue data or Google Geocoding API | Geocoded once at venue creation. Nullable if geocoding fails — venue still works, just won't appear on Map |
-| `longitude` | float | yes | TM venue data or Google Geocoding API | Same as above |
+| `latitude` | float | yes | TM venue data, Google Places or Nominatim | Nullable if geocoding fails — venue still works, just won't appear on Map |
+| `longitude` | float | yes | TM venue data, Google Places or Nominatim | Same as above |
+| `google_coords_at` | timestamp | yes | system | When latitude/longitude were last written from a Google Places response. Null when they came from anywhere else. Google allows caching coordinates for 30 days, so the nightly venue job re-fetches older ones by place ID |
+| `places_lookup_at` | timestamp | yes | system | When Places was last asked about this venue, hit or miss. A venue is not asked about again for 30 days |
 | `ticketmaster_venue_id` | string | yes | Ticketmaster | Primary dedup key. Null for manually-entered venues not on TM |
-| `google_place_id` | string | yes | Google Places | For geocoding fallback. Null if not needed |
+| `google_place_id` | string | yes | Google Places | Dedup key and the handle for photo and coordinate refreshes. Null if Places has no match |
 | `scrape_config` | jsonb | yes | manual setup | For regional theatres / non-TM venues. See below |
 | `created_at` | timestamp | no | system | |
 
@@ -294,6 +296,13 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 | `display_name` | string | no | From Google profile, user can edit |
 | `avatar_url` | string | yes | From Google profile |
 | `created_at` | timestamp | no | |
+| `approved` | boolean | no | Default true. An admin can turn it off; the account is then refused on its next request and does not count toward `SHOWBOOK_MAX_USERS` |
+| `gmail_enabled` | boolean | no | Default true. Per-account switch for Gmail scan; an admin can turn it off. Turning it on is limited to `SHOWBOOK_GMAIL_MAX_USERS` accounts |
+| `spotify_enabled` | boolean | no | Default false. Per-account switch for Spotify, set by an admin, limited to `SHOWBOOK_SPOTIFY_MAX_USERS` accounts |
+
+Migration 0069 added the three flags and turned Spotify on for every
+account that existed then. Design: `docs/GUARDRAILS.md` § "Gmail and Spotify
+access".
 
 ---
 

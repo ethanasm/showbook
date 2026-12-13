@@ -136,9 +136,12 @@ async function presignedPut(key: string): Promise<StepResult> {
     // production uploads OFF, but which we still want a live signal
     // for so we know whether direct-to-R2 starts working again.
     const config = getMediaConfig();
+    // The body size is part of the signature. fetch sends a matching
+    // Content-Length for a Buffer body on its own.
     uploadUrl = await getPresignedUploadUrl(
       key,
       PUT_CONTENT_TYPE,
+      PUT_BODY.byteLength,
       config.uploadUrlTtlSeconds,
     );
   } catch (err) {

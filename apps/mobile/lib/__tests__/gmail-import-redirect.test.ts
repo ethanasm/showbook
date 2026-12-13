@@ -123,6 +123,13 @@ describe('describeGmailRedirectError', () => {
     assert.match(describeGmailRedirectError('missing_token'), /token/i);
   });
 
+  it('maps not_enabled to the Gmail import switch line', () => {
+    assert.equal(
+      describeGmailRedirectError('not_enabled'),
+      'Gmail import is not turned on for this account.',
+    );
+  });
+
   it('falls back for unknown reasons', () => {
     assert.match(describeGmailRedirectError('???'), /failed|try again/i);
   });

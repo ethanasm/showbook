@@ -16,6 +16,7 @@ import { useCallback, useRef, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { trpc } from './trpc';
 import { API_URL } from './env';
+import { describeSpotifyRedirectError, parseSpotifyRedirect } from './account-access';
 
 export type SpotifyConnectionStatus =
   | { status: 'loading' }
@@ -81,10 +82,21 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
           return;
         }
       } else if (result.type !== 'success') {
-        const msg = 'Spotify connection failed. Try again.';
+        const msg = describeSpotifyRedirectError('unknown');
         setError(msg);
         opts.onError?.(msg);
         return;
+      } else {
+        // The callback also redirects here with `status=error&reason=…`
+        // (denied consent, or `not_enabled` when the account's Spotify
+        // switch is off). Say why instead of treating it as connected.
+        const redirect = parseSpotifyRedirect(result.url);
+        if (redirect?.status === 'error') {
+          const msg = describeSpotifyRedirectError(redirect.reason);
+          setError(msg);
+          opts.onError?.(msg);
+          return;
+        }
       }
       await utils.spotify.connectionStatus.invalidate();
       setSheetOpen(false);

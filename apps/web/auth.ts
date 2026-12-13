@@ -5,6 +5,7 @@ import { DrizzleAdapter } from '@auth/drizzle-adapter';
 import { db, users, accounts, sessions, verificationTokens } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { authConfig } from './auth.config';
+import { gateSignIn } from './lib/admission';
 
 const log = child({ component: 'web.auth' });
 
@@ -18,6 +19,13 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
   }),
   callbacks: {
     ...authConfig.callbacks,
+    // The allowlist check in auth.config.ts is Edge-safe and stays there.
+    // The admission gate needs the database, so it is layered on here, in
+    // the Node handler that actually runs the OAuth callback.
+    async signIn(params) {
+      const allowed = await authConfig.callbacks!.signIn!(params);
+      return gateSignIn(allowed, params.user.email);
+    },
     async jwt(params) {
       const token = await authConfig.callbacks!.jwt!(params);
       if (!token) return token;
@@ -27,11 +35,20 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
       const userId = typeof token.id === 'string' ? token.id : null;
       if (userId) {
         const [row] = await db
-          .select({ id: users.id })
+          .select({ id: users.id, approved: users.approved })
           .from(users)
           .where(eq(users.id, userId))
           .limit(1);
         if (!row) return null;
+        // The operator un-approved this account (admin page): end the
+        // session on its next request, like a removal from the allowlist.
+        if (row.approved === false) {
+          log.info(
+            { event: 'auth.session_denied', userId, reason: 'not_approved' },
+            'Cookie session ended: account is not approved',
+          );
+          return null;
+        }
       }
       return token;
     },

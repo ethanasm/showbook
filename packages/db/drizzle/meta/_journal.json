@@ -477,6 +477,20 @@
       "when": 1795969320000,
       "tag": "0067_email_forwarding",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795969380000,
+      "tag": "0068_venue_places_lookup",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795969440000,
+      "tag": "0069_user_access_switches",
+      "breakpoints": true
     }
   ]
 }

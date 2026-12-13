@@ -174,7 +174,12 @@ export async function GET(request: Request) {
     if (!user) {
       const [created] = await db
         .insert(users)
-        .values({ email: TEST_EMAIL, name: TEST_NAME })
+        .values({
+          email: TEST_EMAIL,
+          name: TEST_NAME,
+          gmailEnabled: true,
+          spotifyEnabled: true,
+        })
         .returning();
       user = created!;
     }

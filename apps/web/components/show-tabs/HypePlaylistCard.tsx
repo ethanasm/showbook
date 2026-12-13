@@ -7,6 +7,7 @@ import {
   useSpotifyConnection,
 } from "@/components/spotify";
 import { SpotifyMark } from "@/components/BrandIcons";
+import { FEATURE_OFF_COPY, isFeatureOffError } from "@/lib/account-access";
 import "./show-tabs.css";
 
 interface HypePlaylistCardProps {
@@ -125,6 +126,12 @@ export function HypePlaylistCard({
         );
       }
     } catch (err) {
+      // The per-account Spotify switch was turned off after this card
+      // rendered. Retrying cannot fix that.
+      if (isFeatureOffError(err, "spotify")) {
+        setStatusMsg(FEATURE_OFF_COPY.spotify);
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Failed";
       const scopePrefix = "spotify_scopes_missing:";
       if (msg.includes(scopePrefix)) {

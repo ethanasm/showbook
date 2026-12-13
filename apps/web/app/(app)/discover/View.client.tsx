@@ -11,6 +11,7 @@ import { Button } from "@/components/design-system/Button";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
 import { FollowArtistSearch } from "@/components/discover/FollowArtistSearch";
 import { SpotifyFollowRail } from "@/components/discover/SpotifyFollowRail";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   type Announcement,
   type DiscoverSortConfig,
@@ -186,6 +187,8 @@ export default function DiscoverView({ today }: { today: string }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelSection, setPanelSection] = useState<FollowingSection>("venues");
   const [spotifyModalOpen, setSpotifyModalOpen] = useState(false);
+  // The Spotify import entry points stay out until the access query answers.
+  const access = useAccountAccess();
   const [pendingIngest, setPendingIngest] = useState<{
     venueIds: Set<string>;
     performerIds: Set<string>;
@@ -623,7 +626,8 @@ export default function DiscoverView({ today }: { today: string }) {
         {label}
       </Button>
     );
-    const spotifyButton = (
+    // Spotify import needs the per-account Spotify switch.
+    const spotifyButton = access.spotify ? (
       <Button
         variant="soft"
         icon={<Music aria-hidden="true" />}
@@ -631,7 +635,7 @@ export default function DiscoverView({ today }: { today: string }) {
       >
         Import from Spotify
       </Button>
-    );
+    ) : null;
     if (followsLoaded && followingCount === 0) {
       return {
         title: "Nothing followed yet",
@@ -840,15 +844,17 @@ export default function DiscoverView({ today }: { today: string }) {
                   <span className="dbk-chip__count discover-header__count">{followingCount}</span>
                 )}
               </button>
-              <button
-                type="button"
-                className="dbk-chip discover-header__chip"
-                onClick={() => setSpotifyModalOpen(true)}
-                title="Import the artists you follow on Spotify"
-              >
-                <Music aria-hidden="true" className="discover-header__icon" />
-                Import from Spotify
-              </button>
+              {access.spotify && (
+                <button
+                  type="button"
+                  className="dbk-chip discover-header__chip"
+                  onClick={() => setSpotifyModalOpen(true)}
+                  title="Import the artists you follow on Spotify"
+                >
+                  <Music aria-hidden="true" className="discover-header__icon" />
+                  Import from Spotify
+                </button>
+              )}
               <button
                 type="button"
                 className="dbk-chip discover-header__chip discover-refresh-btn"
@@ -969,7 +975,7 @@ export default function DiscoverView({ today }: { today: string }) {
             </div>
           </div>
 
-          {filter === "artists" && <SpotifyFollowRail />}
+          {filter === "artists" && access.spotify && <SpotifyFollowRail />}
 
           <div className="discover-feed" ref={feedRef}>
             {body}
@@ -995,20 +1001,26 @@ export default function DiscoverView({ today }: { today: string }) {
           pendingVenueIds={pendingIngest.venueIds}
           pendingPerformerIds={pendingIngest.performerIds}
           pendingRegionIds={pendingIngest.regionIds}
-          onImportSpotify={() => {
-            // Close the panel first so the import dialog owns Escape and focus.
-            setPanelOpen(false);
-            setSpotifyModalOpen(true);
-          }}
+          onImportSpotify={
+            access.spotify
+              ? () => {
+                  // Close the panel first so the import dialog owns Escape and focus.
+                  setPanelOpen(false);
+                  setSpotifyModalOpen(true);
+                }
+              : undefined
+          }
           onFollowChanged={handleFollowChanged}
         />
       </div>
 
-      <SpotifyImportModal
-        open={spotifyModalOpen}
-        onClose={() => setSpotifyModalOpen(false)}
-        onImported={handleSpotifyImported}
-      />
+      {access.spotify && (
+        <SpotifyImportModal
+          open={spotifyModalOpen}
+          onClose={() => setSpotifyModalOpen(false)}
+          onImported={handleSpotifyImported}
+        />
+      )}
     </div>
   );
 }

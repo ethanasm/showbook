@@ -12,7 +12,18 @@ name: Web Deploy (prod)
 #   - have docker, docker compose, git, and pnpm on PATH
 #   - have a checked-out prod tree at $PROD_DIR (default /opt/showbook)
 #     containing a populated `.env.prod` file. The deploy fetches + resets
-#     this tree to the deploy SHA, then runs `pnpm prod:up && pnpm prod:db:migrate`.
+#     this tree to the deploy SHA, pulls the new image, migrates with it
+#     (`pnpm prod:pull && pnpm prod:db:migrate:pre`) and only then swaps
+#     the running container (`pnpm prod:up`).
+#
+# Order matters: migrate first, swap second. The new image reads columns
+# its own migrations add, so starting it against the old schema fails
+# every request until the migration lands. Migrating first leaves the OLD
+# image running against the NEW schema for a few seconds instead, which is
+# safe as long as migrations are additive (new tables, new columns with
+# defaults). A migration that drops or renames something the old image
+# still reads has to be split across two deploys: stop reading it in one,
+# drop it in the next.
 #
 # See README.md → "Continuous deployment" for runner install steps.
 
@@ -127,15 +138,17 @@ jobs:
             echo "No running showbook-prod-web container — first deploy, no rollback target"
           fi
 
-      - name: Pull + start prod containers
+      - name: Pull new image, make sure the DB is up
         working-directory: ${{ env.PROD_DIR }}
         # Pin the image to the commit the tree was just reset to (CI pushes
         # :<sha> alongside :latest). With :latest, overlapping pushes could
-        # pair this tree's package.json scripts (e.g. prod:db:migrate's
+        # pair this tree's package.json scripts (e.g. the migrator's
         # `node migrate/migrate.mjs`) with a different commit's image.
+        # The running web container is not touched here: it keeps serving
+        # the previous image until the migration below has finished.
         env:
           WEB_IMAGE_TAG: ${{ env.DEPLOY_SHA }}
-        run: pnpm prod:up
+        run: pnpm prod:pull
 
       - name: Pre-migration DB backup
         working-directory: ${{ env.PROD_DIR }}
@@ -148,9 +161,24 @@ jobs:
         # first deploy still dumps cleanly, so there's no first-deploy carve-out.
         run: pnpm prod:db:backup
 
-      - name: Apply DB migrations
+      - name: Apply DB migrations (new image, before the swap)
         working-directory: ${{ env.PROD_DIR }}
-        run: pnpm prod:db:migrate
+        # Runs the new image's bundled migrator in a one-off container
+        # (`docker compose run`, no published ports, removed afterwards)
+        # while the previous web container keeps serving. If this fails,
+        # prod stays on the previous image and nothing was swapped.
+        env:
+          WEB_IMAGE_TAG: ${{ env.DEPLOY_SHA }}
+        run: pnpm prod:db:migrate:pre
+
+      - name: Start the new web container
+        working-directory: ${{ env.PROD_DIR }}
+        env:
+          WEB_IMAGE_TAG: ${{ env.DEPLOY_SHA }}
+        run: |
+          set -euo pipefail
+          echo "SWAPPED=1" >> "$GITHUB_ENV"
+          pnpm prod:up
 
       - name: Post-deploy health gate
         working-directory: ${{ env.PROD_DIR }}
@@ -163,19 +191,23 @@ jobs:
       - name: Roll back web image on failure
         if: failure()
         working-directory: ${{ env.PROD_DIR }}
-        # Fires when any step above failed — in practice the health gate.
-        # Re-point the web container at the previous image (no pull: the
-        # :rollback tag is local) and re-check. Forward migrations stay
-        # applied; a DB restore is deliberately left manual (auto-restoring
-        # would lose writes between the snapshot and the failure).
+        # Fires when any step above failed. Before the swap (pull, backup or
+        # migration failed) the previous image is still the one running, so
+        # there is nothing to roll back. After it, re-point the web
+        # container at the previous image (no pull: the :rollback tag is
+        # local) and re-check. Forward migrations stay applied; a DB
+        # restore is deliberately left manual (auto-restoring would lose
+        # writes between the snapshot and the failure).
         run: |
           set -uo pipefail
           {
-            echo "### ⚠️ Deploy failed — post-deploy health gate did not pass"
+            echo "### ⚠️ Deploy failed"
             echo ""
             echo "- SHA attempted: \`$DEPLOY_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "${HAVE_ROLLBACK:-0}" = "1" ]; then
+          if [ "${SWAPPED:-0}" != "1" ]; then
+            echo "- Failed before the web container was swapped: prod is still on the previous image." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${HAVE_ROLLBACK:-0}" = "1" ]; then
             echo "Rolling web back to the previously-running image (:rollback)…"
             WEB_IMAGE_TAG=rollback docker compose --env-file .env.prod -f infra/docker-compose.prod.yml up -d web
             if pnpm prod:health:ready; then

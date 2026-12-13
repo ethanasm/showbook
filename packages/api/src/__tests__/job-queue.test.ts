@@ -17,8 +17,12 @@ import assert from 'node:assert/strict';
 // blowing up. We never make real queries — db.execute is patched per test.
 process.env.DATABASE_URL ??= 'postgresql://x:x@127.0.0.1:1/x';
 
+type FakeJob = { id: string; state: string };
+
 type FakeBoss = {
-  send: (queue: string, payload: unknown) => Promise<string | null>;
+  send: (queue: string, payload: unknown, options?: unknown) => Promise<string | null>;
+  findJobs: (queue: string, options: { key?: string }) => Promise<FakeJob[]>;
+  deleteJob: (queue: string, ids: string[]) => Promise<void>;
   start: () => Promise<void>;
 };
 
@@ -30,19 +34,33 @@ type Globals = {
 const globals = globalThis as unknown as Globals;
 
 // Capture sends so we can assert on them.
-let lastSent: { queue: string; payload: unknown } | null = null;
+let lastSent: { queue: string; payload: unknown; options?: unknown } | null = null;
 let nextSendResult: string | null = 'job-id-1';
 let shouldThrow: Error | null = null;
+let storedJobs: FakeJob[] = [];
+let lastFind: { queue: string; key?: string } | null = null;
+let deleted: { queue: string; ids: string[] }[] = [];
 
 function installFakeBoss() {
   lastSent = null;
   nextSendResult = 'job-id-1';
   shouldThrow = null;
+  storedJobs = [];
+  lastFind = null;
+  deleted = [];
   globals.__showbookSender = {
-    async send(queue: string, payload: unknown) {
+    async send(queue: string, payload: unknown, options?: unknown) {
       if (shouldThrow) throw shouldThrow;
-      lastSent = { queue, payload };
+      lastSent = { queue, payload, options };
       return nextSendResult;
+    },
+    async findJobs(queue: string, options: { key?: string }) {
+      if (shouldThrow) throw shouldThrow;
+      lastFind = { queue, key: options.key };
+      return storedJobs;
+    },
+    async deleteJob(queue: string, ids: string[]) {
+      deleted.push({ queue, ids });
     },
     async start() {},
   };
@@ -120,6 +138,98 @@ test('enqueueIngestRegion: returns null on send failure', async () => {
   shouldThrow = new Error('nope');
   const id = await mod.enqueueIngestRegion('region-3');
   assert.equal(id, null);
+});
+
+// ── who triggered it + per-target dedupe ─────────────────────────────
+
+test('ingest enqueues carry the triggering userId in the job payload', async () => {
+  await mod.enqueueIngestVenue('venue-1', { userId: 'user-a' });
+  assert.deepEqual(lastSent?.payload, { venueId: 'venue-1', userId: 'user-a' });
+
+  await mod.enqueueIngestPerformer('perf-1', { userId: 'user-b' });
+  assert.deepEqual(lastSent?.payload, { performerId: 'perf-1', userId: 'user-b' });
+
+  await mod.enqueueIngestRegion('region-1', { userId: 'user-c' });
+  assert.deepEqual(lastSent?.payload, { regionId: 'region-1', userId: 'user-c' });
+});
+
+test('ingest enqueues with no trigger carry no userId (the job runs as system)', async () => {
+  await mod.enqueueIngestVenue('venue-1');
+  assert.deepEqual(lastSent?.payload, { venueId: 'venue-1' });
+  await mod.enqueueIngestPerformer('perf-1', {});
+  assert.deepEqual(lastSent?.payload, { performerId: 'perf-1' });
+});
+
+test('ingest enqueues are deduped per target for one UTC day', async () => {
+  // singletonKey + singletonSeconds is what pg-boss turns into the unique
+  // (name, singleton_on, singleton_key) slot. 86,400s makes the slot the UTC
+  // day. Dropping either option silently turns the dedupe off.
+  assert.equal(mod.INGEST_DEDUPE_SECONDS, 86_400);
+
+  await mod.enqueueIngestVenue('venue-1', { userId: 'user-a' });
+  assert.deepEqual(lastSent?.options, { singletonKey: 'venue:venue-1', singletonSeconds: 86_400 });
+
+  await mod.enqueueIngestPerformer('perf-1');
+  assert.deepEqual(lastSent?.options, { singletonKey: 'performer:perf-1', singletonSeconds: 86_400 });
+
+  await mod.enqueueIngestRegion('region-1');
+  assert.deepEqual(lastSent?.options, { singletonKey: 'region:region-1', singletonSeconds: 86_400 });
+});
+
+test('the dedupe key is the target, not the user: two users share one slot', async () => {
+  await mod.enqueueIngestVenue('venue-1', { userId: 'user-a' });
+  const first = lastSent?.options;
+  await mod.enqueueIngestVenue('venue-1', { userId: 'user-b' });
+  assert.deepEqual(lastSent?.options, first);
+});
+
+test('a deduped enqueue (boss.send resolves null) returns null without throwing', async () => {
+  nextSendResult = null;
+  assert.equal(await mod.enqueueIngestVenue('venue-1', { userId: 'user-a' }), null);
+  assert.equal(await mod.enqueueIngestPerformer('perf-1', { userId: 'user-a' }), null);
+  assert.equal(await mod.enqueueIngestRegion('region-1', { userId: 'user-a' }), null);
+});
+
+test('enqueueIngestVenue / Performer return the job id when a job was queued', async () => {
+  nextSendResult = 'job-9';
+  assert.equal(await mod.enqueueIngestVenue('venue-1'), 'job-9');
+  assert.equal(await mod.enqueueIngestPerformer('perf-1'), 'job-9');
+});
+
+// ── releaseIngestDedupe ───────────────────────────────────────────────
+
+test('releaseIngestDedupe: deletes only the finished jobs holding the target slot', async () => {
+  storedJobs = [
+    { id: 'done-today', state: 'completed' },
+    { id: 'done-yesterday', state: 'completed' },
+    { id: 'running', state: 'active' },
+    { id: 'queued', state: 'created' },
+    { id: 'broke', state: 'failed' },
+  ];
+  await mod.releaseIngestDedupe('venue', 'venue-1');
+  assert.deepEqual(lastFind, { queue: mod.JOB_NAMES.INGEST_VENUE, key: 'venue:venue-1' });
+  assert.deepEqual(deleted, [
+    { queue: mod.JOB_NAMES.INGEST_VENUE, ids: ['done-today', 'done-yesterday'] },
+  ]);
+});
+
+test('releaseIngestDedupe: looks in the performer queue for a performer', async () => {
+  storedJobs = [{ id: 'p-done', state: 'completed' }];
+  await mod.releaseIngestDedupe('performer', 'perf-1');
+  assert.deepEqual(lastFind, { queue: mod.JOB_NAMES.INGEST_PERFORMER, key: 'performer:perf-1' });
+  assert.deepEqual(deleted, [{ queue: mod.JOB_NAMES.INGEST_PERFORMER, ids: ['p-done'] }]);
+});
+
+test('releaseIngestDedupe: deletes nothing when no job has finished', async () => {
+  storedJobs = [{ id: 'running', state: 'active' }];
+  await mod.releaseIngestDedupe('venue', 'venue-1');
+  assert.deepEqual(deleted, []);
+});
+
+test('releaseIngestDedupe: swallows queue errors (the unfollow must not fail)', async () => {
+  shouldThrow = new Error('queue down');
+  await mod.releaseIngestDedupe('venue', 'venue-1');
+  assert.deepEqual(deleted, []);
 });
 
 // ── enqueueSetlistRetry ───────────────────────────────────────────────
@@ -327,6 +437,10 @@ test('getSender: reuses the in-flight starting promise when called twice', async
       calls.push({ queue, payload });
       return 'ok';
     },
+    async findJobs() {
+      return [];
+    },
+    async deleteJob() {},
     async start() {},
   };
 

@@ -964,6 +964,12 @@ export const discoverRouter = router({
     // jobs are visible to ingestStatus before this mutation resolves —
     // the client invalidates ingestStatus on success and needs the jobs
     // to be queryable for the loading indicator to light up immediately.
+    //
+    // The jobs run as this user, so their Ticketmaster calls come out of the
+    // user's daily share. A target that already had an ingest today is
+    // skipped (job-queue.ts dedupes per target per UTC day), so only the
+    // jobs actually queued are reported back: the client seeds its progress
+    // bar from these counts and polls these ids.
     const venueRows = await db
       .select({ venueId: userVenueFollows.venueId })
       .from(userVenueFollows)
@@ -973,18 +979,28 @@ export const discoverRouter = router({
       .from(userPerformerFollows)
       .where(eq(userPerformerFollows.userId, userId));
 
-    await Promise.all([
-      ...venueRows.map((row) => enqueueIngestVenue(row.venueId)),
-      ...performerRows.map((row) =>
-        enqueueIngestPerformer(row.performerId),
+    const [venueJobs, performerJobs] = await Promise.all([
+      Promise.all(
+        venueRows.map((row) => enqueueIngestVenue(row.venueId, { userId })),
+      ),
+      Promise.all(
+        performerRows.map((row) =>
+          enqueueIngestPerformer(row.performerId, { userId }),
+        ),
       ),
     ]);
+    const venueIds = venueRows
+      .filter((_, i) => venueJobs[i] !== null)
+      .map((r) => r.venueId);
+    const performerIds = performerRows
+      .filter((_, i) => performerJobs[i] !== null)
+      .map((r) => r.performerId);
 
     return {
-      enqueuedVenues: venueRows.length,
-      enqueuedPerformers: performerRows.length,
-      venueIds: venueRows.map((r) => r.venueId),
-      performerIds: performerRows.map((r) => r.performerId),
+      enqueuedVenues: venueIds.length,
+      enqueuedPerformers: performerIds.length,
+      venueIds,
+      performerIds,
     };
   }),
 
