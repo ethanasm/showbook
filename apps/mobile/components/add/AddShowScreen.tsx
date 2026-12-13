@@ -424,6 +424,7 @@ export function AddShowScreen({
       bottomInset={
         variant === 'modal' ? insets.bottom : usesNativeTabBar ? 0 : TAB_FAB_CLEARANCE
       }
+      underTabBar={variant === 'tab' && usesNativeTabBar}
       layout={layout === 'tablet' ? 'panel' : 'dock'}
       dockWidth={chatDockWidth(layout, width)}
     />

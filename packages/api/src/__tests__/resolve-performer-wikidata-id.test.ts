@@ -119,7 +119,7 @@ const person = (over: Partial<WikidataPerson> = {}): WikidataPerson => ({
   wikidataQid: 'Q40281836',
   name: 'Cole Escola',
   description: 'American actor',
-  imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Cole.png?width=600',
+  imageUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/Cole.png?width=600',
   musicbrainzId: null,
   ...over,
 });

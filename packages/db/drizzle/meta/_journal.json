@@ -463,6 +463,13 @@
       "when": 1795969140000,
       "tag": "0065_media_blob_deletions",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795969200000,
+      "tag": "0066_commons_redirect_image_urls",
+      "breakpoints": true
     }
   ]
 }
