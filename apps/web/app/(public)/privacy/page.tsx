@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 
+import { readLegalSettings } from "@/lib/legal";
+import { ContactEmail } from "../contact-email";
+
 export const metadata: Metadata = {
   title: "Privacy · Showbook",
   description:
@@ -16,10 +19,12 @@ export const metadata: Metadata = {
 // Specifics that vary by deployment (operator contact, jurisdiction)
 // are env-driven so the operator fills them in once at deploy time
 // without editing TSX.
-const CONTACT_EMAIL =
-  process.env.LEGAL_CONTACT_EMAIL ?? "privacy@showbook.app";
+
+// Rendered per request so LEGAL_* from .env.prod reach the page (see lib/legal.ts).
+export const dynamic = "force-dynamic";
 
 export default function PrivacyPage() {
+  const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
       <p className="legal-doc__updated">Last updated: 2026-12-11</p>
@@ -245,7 +250,7 @@ export default function PrivacyPage() {
       <h2>Contact</h2>
       <p>
         Questions or privacy requests:{" "}
-        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        <ContactEmail email={contactEmail} />.
       </p>
     </article>
   );

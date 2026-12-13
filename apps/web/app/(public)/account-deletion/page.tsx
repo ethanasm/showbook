@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 
+import { readLegalSettings } from "@/lib/legal";
+import { ContactEmail } from "../contact-email";
+
 export const metadata: Metadata = {
   title: "Delete your account · Showbook",
   description:
@@ -10,10 +13,12 @@ export const metadata: Metadata = {
 // the in-app account-erasure flow exposed by `trpc.account.delete`
 // (Postgres FK cascade owned by migration 0022) and the retention
 // commitments already declared in /privacy.
-const CONTACT_EMAIL =
-  process.env.LEGAL_CONTACT_EMAIL ?? "privacy@showbook.app";
+
+// Rendered per request so LEGAL_* from .env.prod reach the page (see lib/legal.ts).
+export const dynamic = "force-dynamic";
 
 export default function AccountDeletionPage() {
+  const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
       <p className="legal-doc__updated">Last updated: 2026-12-11</p>
@@ -53,7 +58,7 @@ export default function AccountDeletionPage() {
       <p>
         If you can&apos;t reach the app — locked out, signed out
         without your password manager, etc. — email{" "}
-        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from
+        <ContactEmail email={contactEmail} /> from
         the Google address tied to your Showbook account. Subject:
         &quot;Delete my Showbook account&quot;. We action requests
         within 30 days; most go through within a few business days.
@@ -133,7 +138,7 @@ export default function AccountDeletionPage() {
       <h2>Contact</h2>
       <p>
         Questions or trouble with a deletion request:{" "}
-        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        <ContactEmail email={contactEmail} />.
       </p>
     </article>
   );
