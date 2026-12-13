@@ -43,12 +43,14 @@ mock.module('../venue-matcher.js', {
   },
 });
 
+const placeDetailsCalls: string[] = [];
 mock.module('../google-places.js', {
   namedExports: {
+    PLACES_SESSION_TOKEN_PATTERN: /^[A-Za-z0-9_-]{16,64}$/,
     getPlaceDetails: async (placeId: string) => {
+      placeDetailsCalls.push(placeId);
       if (placeId === 'missing') return null;
       return {
-        name: 'Greek',
         city: 'Berkeley',
         stateRegion: 'CA',
         country: 'US',
@@ -164,20 +166,58 @@ describe('venuesRouter.follow / createFromPlace (mocked)', () => {
     );
   });
 
-  it('createFromPlace returns the matched venue', async () => {
-    const db = makeFakeDb();
+  it('createFromPlace creates the venue under the name the client picked', async () => {
+    placeDetailsCalls.length = 0;
+    const db = makeFakeDb({ selectResults: [[]] }); // place ID not stored yet
     const result = await venuesRouter
       .createCaller(fakeCtx(db) as never)
-      .createFromPlace({ placeId: 'place-1' });
+      .createFromPlace({ placeId: 'place-1', name: 'Greek Theatre' });
     assert.equal((result as { id: string }).id, 'v1');
+    // The details call no longer returns a name (displayName is a Pro-SKU
+    // field); it comes from the picked suggestion.
+    assert.equal((result as { name: string }).name, 'Greek Theatre');
+    assert.deepEqual(placeDetailsCalls, ['place-1']);
+  });
+
+  it('createFromPlace prefers the name the server saw in the autocomplete response', async () => {
+    const { rememberPlaceSuggestions } = await import('../places-suggestions');
+    rememberPlaceSuggestions([{ placeId: 'place-remembered', displayName: 'Hearst Greek Theatre' }]);
+    const db = makeFakeDb({ selectResults: [[]] });
+    const result = await venuesRouter
+      .createCaller(fakeCtx(db) as never)
+      .createFromPlace({ placeId: 'place-remembered', name: 'Whatever The Client Says' });
+    assert.equal((result as { name: string }).name, 'Hearst Greek Theatre');
+  });
+
+  it('createFromPlace returns a stored venue without calling Places', async () => {
+    placeDetailsCalls.length = 0;
+    const stored = { id: 'v-stored', name: 'Stored', googlePlaceId: 'place-2', latitude: 1, longitude: 2 };
+    const db = makeFakeDb({ selectResults: [[stored]] });
+    const result = await venuesRouter
+      .createCaller(fakeCtx(db) as never)
+      .createFromPlace({ placeId: 'place-2' });
+    assert.equal((result as { id: string }).id, 'v-stored');
+    assert.deepEqual(placeDetailsCalls, []);
+  });
+
+  it('createFromPlace refuses, before any paid call, when there is no name to use', async () => {
+    placeDetailsCalls.length = 0;
+    const db = makeFakeDb({ selectResults: [[]] });
+    await assert.rejects(
+      () => venuesRouter.createCaller(fakeCtx(db) as never).createFromPlace({ placeId: 'place-3' }),
+      (err: unknown) => (err as { code?: string }).code === 'BAD_REQUEST',
+    );
+    assert.deepEqual(placeDetailsCalls, []);
   });
 
   it('createFromPlace throws when place is not found', async () => {
-    const db = makeFakeDb();
-    await assert.rejects(() =>
-      venuesRouter
-        .createCaller(fakeCtx(db) as never)
-        .createFromPlace({ placeId: 'missing' }),
+    const db = makeFakeDb({ selectResults: [[]] });
+    await assert.rejects(
+      () =>
+        venuesRouter
+          .createCaller(fakeCtx(db) as never)
+          .createFromPlace({ placeId: 'missing', name: 'Nowhere' }),
+      (err: unknown) => (err as { code?: string }).code === 'NOT_FOUND',
     );
   });
 });

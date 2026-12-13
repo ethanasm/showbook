@@ -28,7 +28,7 @@ test.describe('Venue detail — improvements', () => {
     });
   });
 
-  test('shows scrape-config section for non-TM venue', async ({ page }) => {
+  test('hides scrape-config section from a non-admin on a non-TM venue with no config', async ({ page }) => {
     await page.goto('/venues');
     await page.waitForSelector('body');
 
@@ -37,8 +37,10 @@ test.describe('Venue detail — improvements', () => {
     await bsLink.click();
     await page.waitForURL(/\/venues\/[0-9a-f-]+/);
 
-    // Scrape config section SHOULD be present for non-TM venue
-    await expect(page.getByText(/Scrape config/i)).toBeVisible();
+    // Only an admin can set a calendar page, and none is saved for this
+    // venue, so the worker user (not an admin) gets no section at all.
+    await expect(page.getByTestId('venue-links')).toBeVisible();
+    await expect(page.getByText(/Scrape config/i)).toHaveCount(0);
   });
 
   test('View on map navigates to /map?venue=<id>', async ({ page }) => {

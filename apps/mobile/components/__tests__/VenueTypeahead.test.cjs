@@ -280,6 +280,32 @@ describe('VenueTypeahead', () => {
     }
   });
 
+  it('shows the notice in the results area while there is text, even with no suggestions', () => {
+    const noticeNode = React.createElement('rn-view', { testID: 'the-notice' });
+    const hasNotice = (r) =>
+      r.root.findAll((n) => n.props && n.props.testID === 'the-notice').length > 0;
+
+    // Nothing typed: no notice.
+    assert.equal(hasNotice(renderTypeahead({ value: '', notice: noticeNode })), false);
+
+    // Text in the box and zero suggestions: the notice still shows, and
+    // does not need the input to be focused.
+    const r = renderTypeahead({ value: 'irving', notice: noticeNode, suggestions: [] });
+    assert.equal(hasNotice(r), true);
+    assert.equal(findSuggestionRows(r).length, 0);
+  });
+
+  it('fires onClear when the box is emptied', () => {
+    let cleared = 0;
+    const r = renderTypeahead({ value: 'irv', onClear: () => { cleared += 1; } });
+    TestRenderer.act(() => findInput(r).props.onChangeText('ir'));
+    assert.equal(cleared, 0);
+    TestRenderer.act(() => findInput(r).props.onChangeText(''));
+    assert.equal(cleared, 1);
+    TestRenderer.act(() => findInput(r).props.onChangeText('   '));
+    assert.equal(cleared, 2);
+  });
+
   it('forwards typed text via onChange', () => {
     const onChange = mock.fn();
     const renderer = renderTypeahead({ onChange });

@@ -1,6 +1,19 @@
 import Groq from 'groq-sdk';
 import { z } from 'zod';
-import { traceLLM, groqUsage, child } from '@showbook/observability';
+import { child } from '@showbook/observability';
+import {
+  LlmCallError,
+  LlmEmptyResponseError,
+  LlmParseError,
+  LlmValidationError,
+  promptTokenBound,
+  withLlmRetry,
+} from '@showbook/api';
+
+const MODEL = 'openai/gpt-oss-120b';
+// Sent as `max_completion_tokens` and used as the output half of the spend
+// reservation, so the two must stay the same number.
+const MAX_OUTPUT_TOKENS = 4000;
 
 let _groq: Pick<Groq, 'chat'> | null = null;
 function groq(): Pick<Groq, 'chat'> {
@@ -93,35 +106,53 @@ export async function extractEventsFromPage(
     { role: 'user' as const, content: userPrompt },
   ];
 
-  const completion = await traceLLM({
-    name: 'scrapers.extractEventsFromPage',
-    model: 'openai/gpt-oss-120b',
-    input: messages,
-    modelParameters: { temperature: 0.1, response_format: 'json_object', max_tokens: 4000, reasoning_effort: 'low' },
-    metadata: { venueName: input.venueName, venueCity: input.venueCity, pageUrl: input.pageUrl },
-    run: () =>
-      groq().chat.completions.create({
-        model: 'openai/gpt-oss-120b',
-        messages,
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        max_tokens: 4000,
-        reasoning_effort: 'low',
-      }),
-    extractUsage: groqUsage,
-    extractOutput: (c) => c.choices[0]?.message?.content ?? null,
-  });
-
-  const tokensUsed = completion.usage?.total_tokens ?? 0;
-  const raw = completion.choices[0]?.message?.content ?? '{}';
-
+  // Through `withLlmRetry` so the call is priced and charged like every
+  // other Groq call. The scraper runs from a cron with no user behind it, so
+  // the charge lands on the fixed daily system allowance; when that is used
+  // up the call is refused with a `DailyLimitError`, which the run loop
+  // treats as "stop for today".
+  let tokensUsed = 0;
   let parsed: { events: ExtractedEvent[] };
   try {
-    const obj = JSON.parse(raw);
-    parsed = responseSchema.parse(obj);
+    parsed = await withLlmRetry({
+      name: 'scrapers.extractEventsFromPage',
+      model: MODEL,
+      tracedInput: messages,
+      modelParameters: {
+        temperature: 0.1,
+        response_format: 'json_object',
+        max_completion_tokens: MAX_OUTPUT_TOKENS,
+        reasoning_effort: 'low',
+      },
+      metadata: { venueName: input.venueName, venueCity: input.venueCity, pageUrl: input.pageUrl },
+      run: async () => {
+        const completion = await groq().chat.completions.create({
+          model: MODEL,
+          messages,
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          max_completion_tokens: MAX_OUTPUT_TOKENS,
+          reasoning_effort: 'low',
+        });
+        tokensUsed = completion.usage?.total_tokens ?? 0;
+        return completion;
+      },
+      maxInputTokens: promptTokenBound(messages),
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      schema: responseSchema,
+    });
   } catch (err) {
-    log.error({ err, event: 'scrapers.llm.schema_invalid', pageUrl: input.pageUrl }, 'Schema validation failed');
-    return { events: [], rejected: [], tokensUsed };
+    // The request itself failed: surface the provider's error, as before.
+    if (err instanceof LlmCallError) throw err.underlyingCause ?? err;
+    if (
+      err instanceof LlmEmptyResponseError ||
+      err instanceof LlmParseError ||
+      err instanceof LlmValidationError
+    ) {
+      log.error({ err, event: 'scrapers.llm.schema_invalid', pageUrl: input.pageUrl }, 'Schema validation failed');
+      return { events: [], rejected: [], tokensUsed };
+    }
+    throw err;
   }
 
   const accepted: ExtractedEvent[] = [];

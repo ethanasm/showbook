@@ -32,6 +32,8 @@ import { ChevronDown, ChevronRight, Image as ImageIcon, Sparkles, Ticket } from 
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+import { getDailyLimit, type DailyLimitInfo } from '@/lib/daily-limit';
+import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 import { toUserMessage } from '@/lib/errors';
 import {
   isUpcomingDateHint,
@@ -60,6 +62,8 @@ interface ChatMessage {
   id: number;
   role: 'user' | 'assistant';
   text: string;
+  /** Set on a reply that is the daily-limit notice rather than a bubble. */
+  dailyLimit?: DailyLimitInfo;
 }
 
 export interface AddChatDockProps {
@@ -108,7 +112,8 @@ export function AddChatDock({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const { height } = useWindowDimensions();
-  const parse = trpc.enrichment.parseChat.useMutation();
+  // The thread shows the daily-limit notice itself.
+  const parse = trpc.enrichment.parseChat.useMutation({ meta: { dailyLimitToast: false } });
   const utils = trpc.useUtils();
 
   const isPanel = layout === 'panel';
@@ -148,6 +153,12 @@ export function AddChatDock({
     setMessages((prev) => [...prev, { id, role, text: body }]);
   }, []);
 
+  const sayLimit = React.useCallback((limit: DailyLimitInfo, hint: string) => {
+    nextId.current += 1;
+    const id = nextId.current;
+    setMessages((prev) => [...prev, { id, role: 'assistant', text: hint, dailyLimit: limit }]);
+  }, []);
+
   const send = React.useCallback(async () => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
@@ -167,7 +178,9 @@ export function AddChatDock({
         recentShows: recentRef.current.length > 0 ? recentRef.current : undefined,
       });
     } catch (err) {
-      say('assistant', toUserMessage(err, PARSE_ERROR));
+      const limit = getDailyLimit(err);
+      if (limit) sayLimit(limit, 'You can still fill in the form by hand.');
+      else say('assistant', toUserMessage(err, PARSE_ERROR));
       return;
     }
 
@@ -200,13 +213,16 @@ export function AddChatDock({
             'I also found these on Ticketmaster. Pick one to fill in the exact venue and lineup.',
           );
         }
-      } catch {
-        // Best-effort: the form is already filled from the parse.
+      } catch (err) {
+        // Best-effort: the form is already filled from the parse. A daily
+        // limit is worth saying, so the missing matches are explained.
+        const limit = getDailyLimit(err);
+        if (limit) sayLimit(limit, 'The form keeps what you told me.');
       } finally {
         setTmSearching(false);
       }
     }
-  }, [text, busy, say, parse, setRecentShows, onParsed, utils]);
+  }, [text, busy, say, sayLimit, parse, setRecentShows, onParsed, utils]);
 
   const pickMatch = React.useCallback(
     (match: TmChatMatch) => {
@@ -291,9 +307,13 @@ export function AddChatDock({
           ))}
         </View>
       ) : null}
-      {messages.map((m) => (
-        <Bubble key={m.id} role={m.role} text={m.text} onPanel={isPanel} />
-      ))}
+      {messages.map((m) =>
+        m.dailyLimit ? (
+          <DailyLimitNotice key={m.id} compact limit={m.dailyLimit} hint={m.text} />
+        ) : (
+          <Bubble key={m.id} role={m.role} text={m.text} onPanel={isPanel} />
+        ),
+      )}
       {busy ? (
         <View style={styles.pending}>
           <ActivityIndicator size="small" color={colors.muted} />

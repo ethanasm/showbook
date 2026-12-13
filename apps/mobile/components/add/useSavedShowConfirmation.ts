@@ -44,7 +44,11 @@ export interface UseSavedShowConfirmation {
 export function useSavedShowConfirmation(
   onRemember: (entry: SessionRecentShow) => void,
 ): UseSavedShowConfirmation {
-  const summarize = trpc.enrichment.summarizeShowSaved.useMutation();
+  // The recap falls back to the plain "Saved." line, so a daily limit on
+  // it needs no toast.
+  const summarize = trpc.enrichment.summarizeShowSaved.useMutation({
+    meta: { dailyLimitToast: false },
+  });
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();

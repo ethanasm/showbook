@@ -13,6 +13,11 @@ import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
 import { performersRouter } from '../routers/performers';
 import { makeFakeDb, fakeCtx, type FakeDb } from './_fake-db';
+import { installFakeSender } from './_fake-sender';
+
+// unfollow's last-follower branch releases the performer's ingest dedupe
+// slot, which goes through the job queue's pg-boss client.
+const sender = installFakeSender();
 
 function caller(db: FakeDb, userId = 'test-user') {
   return performersRouter.createCaller(fakeCtx(db, userId) as never);
@@ -250,10 +255,13 @@ describe('performersRouter (unit)', () => {
       const db = makeFakeDb({
         selectResults: [[{ userId: 'someone-else' }]],
       });
+      const before = sender.found.length;
       const result = await caller(db).unfollow({
         performerId: '77777777-7777-4777-8777-777777777777',
       });
       assert.deepEqual(result, { success: true });
+      // Someone still follows, so the announcements stay and so does the slot.
+      assert.equal(sender.found.length, before);
     });
 
     it('runs the cleanup branch with candidate announcements', async () => {
@@ -274,10 +282,18 @@ describe('performersRouter (unit)', () => {
           [{ performerId: 'p-other' }], // other followed performers
         ],
       });
+      const before = sender.found.length;
       const result = await caller(db).unfollow({
         performerId: '99999999-9999-4999-8999-999999999999',
       });
       assert.deepEqual(result, { success: true });
+      // Last follower gone: the performer may be ingested again today.
+      assert.deepEqual(sender.found.slice(before), [
+        {
+          queue: 'discover/ingest-performer',
+          key: 'performer:99999999-9999-4999-8999-999999999999',
+        },
+      ]);
     });
 
     it('returns success when no candidate announcements', async () => {

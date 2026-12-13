@@ -1,6 +1,7 @@
 // Ticketmaster Discovery API client
 // https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/
 
+import { takeTicketmasterCall } from './spend';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'api.ticketmaster', provider: 'ticketmaster' });
@@ -121,6 +122,20 @@ export class TMError extends Error {
 }
 
 /**
+ * The calling user has used their daily share of the Ticketmaster key
+ * (`spend.ts`: the 5,000/day quota minus a reserve for the nightly crons,
+ * split across the admitted users). A `TMError(429)` so every caller that
+ * already degrades on a Ticketmaster rate limit degrades the same way here;
+ * the tRPC layer turns an uncaught one into the daily-limit response.
+ */
+export class TmDailyShareError extends TMError {
+  constructor() {
+    super('Ticketmaster daily share used up', 429);
+    this.name = 'TmDailyShareError';
+  }
+}
+
+/**
  * True once a call has spent its 429 retry budget. Batch jobs stop on it
  * (one warn, partial counts) instead of logging an error per row against
  * a key that will keep refusing, the same shape as
@@ -206,6 +221,11 @@ async function rateLimitedFetch(
 ): Promise<Response> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const max429Retries = opts.max429Retries ?? DEFAULT_MAX_429_RETRIES;
+  // One unit of the calling user's daily share per logical call (retries of
+  // the same call are not charged again). System work is not limited here.
+  if (attempt === 0 && !(await takeTicketmasterCall())) {
+    throw new TmDailyShareError();
+  }
   await waitForSlot();
 
   const startedAt = Date.now();

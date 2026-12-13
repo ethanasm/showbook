@@ -72,6 +72,8 @@ import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
 import { emptyShowFormValues, serializeShowFormForKind, type ShowFormValues } from '@/lib/showForm';
 import { useVenueSearch } from '@/lib/useVenueSearch';
+import { newPlacesSessionToken } from '@/lib/places-token';
+import { getDailyLimit } from '@/lib/daily-limit';
 import { mergeCastRows } from '@/lib/playbill/castToPerformerRows';
 import { appendRecent, type SessionRecentShow } from '@/lib/conversationMemory';
 import {
@@ -195,11 +197,11 @@ export function AddShowScreen({
   // ---------------------------------------------------------------------------
   // Venue search
   // ---------------------------------------------------------------------------
-  const venueSearch = useVenueSearch(utils.client);
+  const venueSearch = useVenueSearch(utils.client, { mintToken: newPlacesSessionToken });
   const onSelectPlace = React.useCallback(
-    async (placeId: string) => {
+    async (placeId: string, suggestion?: { name: string }) => {
       try {
-        const created = await venueSearch.resolvePlace(placeId);
+        const created = await venueSearch.resolvePlace(placeId, suggestion?.name);
         set('venue', {
           id: created.id,
           name: created.name,
@@ -210,6 +212,8 @@ export function AddShowScreen({
         set('venueQuery', created.name);
         clearError('venue');
       } catch (err) {
+        // A daily limit shows as the notice under the venue field.
+        if (getDailyLimit(err)) return;
         showToast({ kind: 'error', text: toUserMessage(err, 'Could not load venue details') });
       }
     },
@@ -395,6 +399,8 @@ export function AddShowScreen({
         venueSuggestions={venueSearch.suggestions}
         venueLoading={venueSearch.loading}
         onVenueSearch={venueSearch.runSearch}
+        venueDailyLimit={venueSearch.dailyLimit}
+        onVenueSearchCleared={venueSearch.resetSession}
         onSelectPlace={onSelectPlace}
         errors={errors}
         clearError={clearError}

@@ -16,6 +16,8 @@ import { Drama, Music, Smile, Tent, X as XIcon, type LucideIcon } from '@/lib/ic
 
 import { FormField, FormRow } from './FormField';
 import { VenueTypeahead, type VenueSuggestion } from './VenueTypeahead';
+import { DailyLimitNotice } from './DailyLimitNotice';
+import type { DailyLimitInfo } from '@/lib/daily-limit';
 import { LineupEditor } from './LineupEditor';
 import { Collapsible } from './Collapsible';
 import { useTheme } from '@/lib/theme';
@@ -65,6 +67,14 @@ export interface ShowFormFieldsProps {
   venueLoading: boolean;
   onVenueSearch: (q: string) => void;
   /**
+   * Set when Google Places venue search is paused by a daily limit. The
+   * field shows the notice under the input; venues already in Showbook
+   * still come back as suggestions and a hand-typed venue still saves.
+   */
+  venueDailyLimit?: DailyLimitInfo | null;
+  /** Fired when the venue box is emptied (ends the Places search session). */
+  onVenueSearchCleared?: () => void;
+  /**
    * Optional hook for Google Places suggestions (those that carry a
    * `placeId`). The parent screen is responsible for materializing the
    * place into a real venue via `venues.createFromPlace` and then
@@ -110,6 +120,8 @@ export function ShowFormFields({
   venueSuggestions,
   venueLoading,
   onVenueSearch,
+  venueDailyLimit,
+  onVenueSearchCleared,
   onSelectPlace,
   errors,
   clearError,
@@ -238,6 +250,16 @@ export function ShowFormFields({
             clearError?.('venue');
           }}
           onSearch={onVenueSearch}
+          onClear={onVenueSearchCleared}
+          notice={
+            venueDailyLimit && !values.venue ? (
+              <DailyLimitNotice
+                compact
+                limit={venueDailyLimit}
+                hint="You can still type the venue by hand."
+              />
+            ) : null
+          }
           suggestions={venueSuggestions}
           loading={venueLoading}
           placeholder={isFestival ? 'Festival grounds' : 'Search venues'}

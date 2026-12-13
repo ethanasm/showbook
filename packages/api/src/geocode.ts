@@ -17,8 +17,9 @@
  *   (`minInterval`), not a module-level `lastRequestTime` that every caller
  *   shared whether or not it was about to hit Nominatim.
  *
- * The public signature is unchanged: seven call sites depend on
- * `geocodeVenue(name, city, stateRegion?) → GeocodeResult | null`.
+ * `geocodeVenue(name, city, stateRegion?) → GeocodeResult | null` is the
+ * plain form; `geocodeVenueDetailed` also says whether Google was skipped for
+ * budget, which the venue write paths need (`venue-places.ts`).
  */
 
 import {
@@ -34,19 +35,27 @@ import {
   transient,
 } from 'provider-router';
 
+import { randomUUID } from 'node:crypto';
+
 import { autocomplete, getPlaceDetails } from './google-places';
+import { isDailyLimitError } from './daily-limit';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'api.geocode' });
 
 export interface GeocodeResult {
-  // Canonical display name from the upstream provider. Set when Google
-  // Places returns a `displayName`; left undefined for the Nominatim
+  // Canonical display name from the upstream provider: the main text of
+  // Google's top autocomplete suggestion (the details call no longer asks
+  // for `displayName`, a Pro-SKU field). Left undefined for the Nominatim
   // fallback path (OSM doesn't return a clean venue name). Callers that
   // want a "clean" venue name (e.g. matchOrCreateVenue replacing a
   // verbose Gmail-extracted name) should prefer this over the input.
   name?: string;
+  // Which provider the coordinates came from. Google coordinates may only be
+  // cached for 30 days, so callers that store them stamp
+  // `venues.google_coords_at`.
+  source: 'google' | 'nominatim';
   lat: number;
   lng: number;
   stateRegion?: string;
@@ -69,6 +78,8 @@ interface GeocodeQuery {
   venueName: string;
   city: string;
   stateRegion?: string | null;
+  /** Set by the Google provider when it was refused for budget, not asked. */
+  trace: { placesRefused: boolean };
 }
 
 /**
@@ -125,12 +136,29 @@ class GooglePlacesGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
     // No type filter: Places API (New) treats `establishment` as an umbrella
     // that excludes leaves like `performing_arts_theater` / `concert_hall`, so
     // filtering on it drops Broadway theatres and similar venues entirely.
-    const suggestions = await autocomplete(`${query.venueName}, ${query.city}${stateSuffix}`);
-    if (suggestions.length === 0) {
-      throw new GeocodeMiss('no autocomplete suggestions');
+    //
+    // One session token covers the autocomplete request and the details
+    // call, so Google bills them as one session. Both calls charge the
+    // current cost actor; when that actor is out of budget they throw
+    // `DailyLimitError`, which `classify` turns into a terminal failure for
+    // this provider so the router falls over to Nominatim.
+    const sessionToken = randomUUID();
+    let suggestions: Awaited<ReturnType<typeof autocomplete>>;
+    let details: Awaited<ReturnType<typeof getPlaceDetails>>;
+    try {
+      suggestions = await autocomplete(
+        `${query.venueName}, ${query.city}${stateSuffix}`,
+        undefined,
+        { sessionToken },
+      );
+      if (suggestions.length === 0) {
+        throw new GeocodeMiss('no autocomplete suggestions');
+      }
+      details = await getPlaceDetails(suggestions[0].placeId, { sessionToken });
+    } catch (err) {
+      if (isDailyLimitError(err)) query.trace.placesRefused = true;
+      throw err;
     }
-
-    const details = await getPlaceDetails(suggestions[0].placeId);
     if (!details?.latitude || !details.longitude) {
       log.warn(
         {
@@ -146,7 +174,8 @@ class GooglePlacesGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
     }
 
     return {
-      name: details.name || undefined,
+      name: suggestions[0].displayName || undefined,
+      source: 'google',
       lat: details.latitude,
       lng: details.longitude,
       stateRegion: details.stateRegion ?? undefined,
@@ -158,6 +187,9 @@ class GooglePlacesGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
 
   classify(err: unknown): Failure {
     if (err instanceof GeocodeMiss) return terminal(err.message, err);
+    // Out of Places budget for the day: not an outage, and not worth a retry.
+    // Terminal for this provider only, so Nominatim still answers.
+    if (isDailyLimitError(err)) return terminal('places daily limit reached', err);
     return classifyFetchFailure(err, terminal);
   }
 
@@ -229,6 +261,7 @@ class NominatimGeocoder implements Provider<GeocodeQuery, GeocodeResult> {
     const results = (await res.json()) as NominatimResult[];
     if (results.length === 0) return null;
     return {
+      source: 'nominatim',
       lat: parseFloat(results[0].lat),
       lng: parseFloat(results[0].lon),
       stateRegion: results[0].address?.state ?? undefined,
@@ -282,13 +315,32 @@ export function resetGeocodeRouter(): void {
   router = undefined;
 }
 
+export interface GeocodeOutcome {
+  result: GeocodeResult | null;
+  /**
+   * True when Google Places was not asked because the current cost actor is
+   * out of Places budget for the day. Callers that record "Places has been
+   * asked about this venue" must not record it in that case.
+   */
+  placesRefused: boolean;
+}
+
 export async function geocodeVenue(
   venueName: string,
   city: string,
   stateRegion?: string | null,
 ): Promise<GeocodeResult | null> {
+  return (await geocodeVenueDetailed(venueName, city, stateRegion)).result;
+}
+
+export async function geocodeVenueDetailed(
+  venueName: string,
+  city: string,
+  stateRegion?: string | null,
+): Promise<GeocodeOutcome> {
+  const trace = { placesRefused: false };
   try {
-    const route = await geocodeRouter().invoke({ venueName, city, stateRegion });
+    const route = await geocodeRouter().invoke({ venueName, city, stateRegion, trace });
     if (route.degraded) {
       log.warn(
         {
@@ -297,11 +349,12 @@ export async function geocodeVenue(
           name: venueName,
           city,
           stateRegion: stateRegion ?? null,
+          placesRefused: trace.placesRefused,
         },
         'Geocoded without a Place ID or photo; venue dedup and photo backfill will be thinner',
       );
     }
-    return route.value;
+    return { result: route.value, placesRefused: trace.placesRefused };
   } catch (err) {
     if (err instanceof AllProvidersFailed) {
       // Every provider missed. Same `null` the callers have always handled.
@@ -315,7 +368,7 @@ export async function geocodeVenue(
         },
         'No geocoder could resolve this venue',
       );
-      return null;
+      return { result: null, placesRefused: trace.placesRefused };
     }
     throw err;
   }

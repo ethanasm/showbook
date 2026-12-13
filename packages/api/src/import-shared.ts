@@ -189,7 +189,7 @@ export async function importSelectedArtists(
         .insert(userPerformerFollows)
         .values({ userId, performerId: performer.id })
         .onConflictDoNothing();
-      await enqueueIngestPerformer(performer.id);
+      await enqueueIngestPerformer(performer.id, { userId });
       imported.push({ performerId: performer.id, name: performer.name });
     } catch (err) {
       log.warn(

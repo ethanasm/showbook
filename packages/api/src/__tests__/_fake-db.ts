@@ -24,6 +24,11 @@ export interface FakeDbOptions {
   /** Sequential results returned by terminal `insert().returning()` chains. */
   insertResults?: unknown[];
   /**
+   * Email on the user row the auth middleware reads. The middleware derives
+   * the cost exemption (SHOWBOOK_COST_EXEMPT_EMAILS) from it. Default: none.
+   */
+  authEmail?: string | null;
+  /**
    * User id the protectedProcedure auth middleware will look up first.
    * `makeFakeDb` prepends `[{ id: authUserId }]` to selectResults so the
    * auth check passes; set to `null` to script that lookup yourself (e.g.
@@ -47,7 +52,9 @@ export interface FakeDb {
 export function makeFakeDb(opts: FakeDbOptions = {}): FakeDb {
   const authUserId = opts.authUserId === undefined ? 'test-user' : opts.authUserId;
   const selects = [
-    ...(authUserId !== null ? [[{ id: authUserId }]] : []),
+    ...(authUserId !== null
+      ? [[opts.authEmail === undefined ? { id: authUserId } : { id: authUserId, email: opts.authEmail }]]
+      : []),
     ...(opts.selectResults ?? []),
   ];
   const updates = [...(opts.updateResults ?? [])];

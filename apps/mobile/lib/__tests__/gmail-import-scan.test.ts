@@ -12,6 +12,7 @@ import {
   feedSseChunk,
   runGmailScan,
 } from '../gmail-import/scan';
+import { DailyLimitReachedError, getDailyLimit } from '../daily-limit';
 
 describe('feedSseChunk', () => {
   it('returns no events for an empty chunk', () => {
@@ -283,6 +284,64 @@ describe('runGmailScan', () => {
       () => runGmailScan({ ...baseOpts, fetchImpl }),
       /try again/i,
     );
+  });
+
+  it('rejects with the daily limit when the 429 carries one', async () => {
+    const dailyLimit = { limit: 'ai', resetsAt: '2026-12-13T00:00:00.000Z' };
+    const fetchImpl = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: 'Daily limit reached', dailyLimit }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )) as unknown as typeof fetch;
+    await assert.rejects(
+      () => runGmailScan({ ...baseOpts, fetchImpl }),
+      (err: unknown) => {
+        assert.ok(err instanceof DailyLimitReachedError);
+        assert.deepEqual(getDailyLimit(err), dailyLimit);
+        assert.match((err as Error).message, /AI-assisted features are paused until/);
+        return true;
+      },
+    );
+  });
+
+  it('keeps the plain rate-limit message for a 429 whose JSON has no daily limit', async () => {
+    const fetchImpl = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ error: 'slow down' }), { status: 429 }),
+      )) as unknown as typeof fetch;
+    await assert.rejects(
+      () => runGmailScan({ ...baseOpts, fetchImpl }),
+      (err: unknown) => {
+        assert.equal(getDailyLimit(err), null);
+        assert.match((err as Error).message, /try again/i);
+        return true;
+      },
+    );
+  });
+
+  it('keeps the tickets found before a daily limit stopped the scan', async () => {
+    const fetchImpl = (() =>
+      Promise.resolve(
+        makeSseResponse([
+          'event: progress\ndata: {"processed":20,"total":60,"found":1}\n\n',
+          'event: done\ndata: {"tickets":[{"headliner":"Radiohead","gmailMessageId":"m1"}],"truncated":false,"dailyLimit":{"limit":"ai","resetsAt":"2026-12-13T00:00:00.000Z"}}\n\n',
+        ]),
+      )) as unknown as typeof fetch;
+    const result = await runGmailScan({ ...baseOpts, fetchImpl });
+    assert.equal(result.tickets.length, 1);
+    assert.equal(result.tickets[0]?.headliner, 'Radiohead');
+    assert.deepEqual(result.dailyLimit, { limit: 'ai', resetsAt: '2026-12-13T00:00:00.000Z' });
+  });
+
+  it('reports no daily limit for a scan that ran to the end', async () => {
+    const fetchImpl = (() =>
+      Promise.resolve(
+        makeSseResponse(['event: done\ndata: {"tickets":[],"truncated":true}\n\n']),
+      )) as unknown as typeof fetch;
+    const result = await runGmailScan({ ...baseOpts, fetchImpl });
+    assert.deepEqual(result, { tickets: [], truncated: true, dailyLimit: null });
   });
 
   it('rejects on 401 with a sign-in hint', async () => {

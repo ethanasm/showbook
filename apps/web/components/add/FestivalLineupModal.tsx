@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/design-system/Button";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { Modal } from "@/components/design-system/Modal";
 import { FestivalLineupPicker } from "./FestivalLineupPicker";
 import type { FestivalLineupFlow } from "./useFestivalLineup";
@@ -56,9 +57,16 @@ export function FestivalLineupModal({
       )}
       {isError && (
         <div className="add-lineup-modal__state">
-          <p className="add-error" role="alert">
-            {flow.error ?? "Extraction failed."}
-          </p>
+          {flow.dailyLimit ? (
+            <DailyLimitNotice
+              limit={flow.dailyLimit}
+              hint="You can still add the lineup by hand."
+            />
+          ) : (
+            <p className="add-error" role="alert">
+              {flow.error ?? "Extraction failed."}
+            </p>
+          )}
           <Button
             onClick={() => {
               flow.reset();

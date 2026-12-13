@@ -115,9 +115,16 @@ describe('venues router', () => {
     await createTestVenue({
       id: VENUE_FOR_DETAIL,
       name: `${PREFIX} Detail Venue`,
-      city: 'NYC',
-      latitude: 40.7128,
-      longitude: -74.006,
+      city: 'Reykjavik',
+      // Deliberately far from every region any other integration file
+      // creates. Nobody follows this venue, so its announcements are
+      // orphans to the `cleanup_announcements_after_user_regions_delete`
+      // trigger: a file running alongside this one that deletes an NYC
+      // region (user-delete-cascade does) swept them when this venue sat
+      // at NYC coordinates, and `detail` / `upcomingAnnouncements` then
+      // failed depending on timing.
+      latitude: 64.1466,
+      longitude: -21.9426,
     });
     await createTestVenue({
       id: VENUE_UNAUTHORIZED,
@@ -423,10 +430,41 @@ describe('venues router', () => {
   });
 
   describe('saveScrapeConfig + scrapeStatus', () => {
+    // Setting a scrape config is admin only; make USER_A the admin here
+    // (createTestUser gives every test user `<id>@test.local`).
+    let prevAdminEmails: string | undefined;
+    before(() => {
+      prevAdminEmails = process.env.ADMIN_EMAILS;
+      process.env.ADMIN_EMAILS = `${USER_A}@test.local`;
+    });
+    after(() => {
+      if (prevAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+      else process.env.ADMIN_EMAILS = prevAdminEmails;
+    });
+
+    it('rejects a non-admin with FORBIDDEN, even one who follows the venue', async () => {
+      const venueId = fakeUuid(PREFIX, 'vscna');
+      await createTestVenue({ id: venueId, name: `${PREFIX} NonAdminVenue`, city: 'Austin' });
+      await db
+        .insert(userVenueFollows)
+        .values({ userId: USER_B, venueId })
+        .onConflictDoNothing();
+      await assert.rejects(
+        () =>
+          callerFor(USER_B).venues.saveScrapeConfig({
+            venueId,
+            config: { url: 'https://example.com/calendar', frequencyDays: 7 },
+          }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'FORBIDDEN',
+      );
+      const status = await callerFor(USER_B).venues.scrapeStatus({ venueId });
+      assert.equal(status.config, null);
+    });
+
     it('saves a scrape config and reads it back via scrapeStatus', async () => {
       const venueId = fakeUuid(PREFIX, 'vsc');
       await createTestVenue({ id: venueId, name: `${PREFIX} ScrapeVenue`, city: 'Austin' });
-      // Scrape config is gated on follow/ownership — USER_A must follow it.
+      // Reading the status is gated on follow/ownership — USER_A must follow it.
       await db
         .insert(userVenueFollows)
         .values({ userId: USER_A, venueId })

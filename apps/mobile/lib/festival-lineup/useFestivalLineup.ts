@@ -18,6 +18,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { trpc } from '../trpc';
+import { getDailyLimit, type DailyLimitInfo } from '../daily-limit';
 
 export type FestivalArtistTier = 'headliner' | 'support';
 
@@ -81,6 +82,9 @@ function newRowId(): string {
 export function useFestivalLineup(opts: UseFestivalLineupOptions) {
   const [phase, setPhase] = useState<FestivalLineupPhase>('idle');
   const [error, setError] = useState<string | null>(null);
+  // Set when the extraction was refused by a daily limit; the screen
+  // shows the daily-limit notice instead of the generic error.
+  const [dailyLimit, setDailyLimit] = useState<DailyLimitInfo | null>(null);
   const [meta, setMeta] = useState<FestivalLineupMeta | null>(null);
   const [rows, setRows] = useState<FestivalLineupRow[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -89,12 +93,15 @@ export function useFestivalLineup(opts: UseFestivalLineupOptions) {
   >(new Map());
   const [isMatching, setIsMatching] = useState(false);
 
-  const extract = trpc.enrichment.extractFestivalLineup.useMutation();
+  const extract = trpc.enrichment.extractFestivalLineup.useMutation({
+    meta: { dailyLimitToast: false },
+  });
   const matchArtists = trpc.enrichment.matchFestivalArtists.useMutation();
 
   const reset = useCallback(() => {
     setPhase('idle');
     setError(null);
+    setDailyLimit(null);
     setMeta(null);
     setRows([]);
     setSelected(new Set());
@@ -148,6 +155,7 @@ export function useFestivalLineup(opts: UseFestivalLineupOptions) {
     async (source: FestivalSource) => {
       setPhase('extracting');
       setError(null);
+      setDailyLimit(null);
       try {
         const lineup = await extract.mutateAsync(
           source.kind === 'pdf'
@@ -181,6 +189,7 @@ export function useFestivalLineup(opts: UseFestivalLineupOptions) {
           initialRows.map((r) => ({ id: r.id, name: r.name })),
         );
       } catch (err) {
+        setDailyLimit(getDailyLimit(err));
         setError(err instanceof Error ? err.message : 'Extraction failed');
         setPhase('error');
       }
@@ -299,6 +308,7 @@ export function useFestivalLineup(opts: UseFestivalLineupOptions) {
   return {
     phase,
     error,
+    dailyLimit,
     meta,
     rows,
     selected,

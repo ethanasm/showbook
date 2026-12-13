@@ -21,6 +21,11 @@ import { hapticSuccess, hapticWarning } from './haptics';
 import { reportClientEvent, describeError } from './telemetry';
 import { isUnauthorizedError } from './refresh-failure';
 import { isTransientTrpcError, shouldRetryQuery, trpcRetryDelay } from './trpc-retry';
+import {
+  createDailyLimitToastGate,
+  getDailyLimit,
+  type DailyLimitInfo,
+} from './daily-limit';
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -47,6 +52,11 @@ declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
       haptic?: 'success' | 'warning' | false;
+      /**
+       * `false` when the call site shows the daily-limit notice itself
+       * (or has a silent fallback), so the global toast stays quiet.
+       */
+      dailyLimitToast?: false;
     };
   }
 }
@@ -62,9 +72,17 @@ export interface CreateQueryClientOptions {
    * the subscriber's job; this fires once per failed operation.
    */
   onUnauthorized?: (err: unknown) => void;
+  /**
+   * Fired when a mutation is refused by a per-user daily limit and its
+   * call site has not opted out with `meta: { dailyLimitToast: false }`.
+   * The layout wires this to one toast. Already deduped here: at most
+   * once per limit kind per minute, so a burst reads as one notice.
+   */
+  onDailyLimit?: (limit: DailyLimitInfo) => void;
 }
 
 export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryClient {
+  const allowDailyLimitToast = createDailyLimitToastGate();
   return new QueryClient({
     queryCache: new QueryCache({
       onError: (err) => {
@@ -86,6 +104,14 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
         // `haptic: false` silences both cues (background writes).
         if (mutation.meta?.haptic !== false) void hapticWarning();
         if (isUnauthorizedError(err)) opts.onUnauthorized?.(err);
+        const limit = getDailyLimit(err);
+        if (
+          limit &&
+          mutation.meta?.dailyLimitToast !== false &&
+          allowDailyLimitToast(limit.limit)
+        ) {
+          opts.onDailyLimit?.(limit);
+        }
       },
     }),
     defaultOptions: {
@@ -95,7 +121,8 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
         // Retry transient transport/edge blips (connection lost, HTML error
         // page, 5xx/429) a few times with capped backoff so a sub-few-second
         // hiccup recovers on its own instead of surfacing to the user. Real
-        // 4xx rejections aren't retried — see `lib/trpc-retry.ts`.
+        // 4xx rejections and daily-limit refusals aren't retried — see
+        // `lib/trpc-retry.ts`.
         retry: shouldRetryQuery,
         retryDelay: trpcRetryDelay,
       },

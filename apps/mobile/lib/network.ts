@@ -32,6 +32,7 @@ import {
 import { getCacheOutbox } from './cache/db';
 import { useFeedback } from './feedback';
 import { FORCE_OFFLINE } from './env';
+import { getDailyLimit } from './daily-limit';
 
 // ---------------------------------------------------------------------------
 // NetInfo abstraction
@@ -388,6 +389,14 @@ interface ClassifiedError {
  */
 const RETRYABLE_REPLAY_STATUSES = new Set([408, 425, 429]);
 
+/**
+ * A per-user daily limit is also a 429, but it stays refused until the
+ * reset (the next UTC midnight), so backing off and retrying inside the
+ * replay loop only burns attempts. It classifies as non-transient: the
+ * row stays queued and gets one attempt per later replay (foreground,
+ * reconnect) until the limit has reset.
+ */
+
 export function classifyError(err: unknown): ClassifiedError {
   const e = err as {
     data?: { httpStatus?: number };
@@ -402,7 +411,8 @@ export function classifyError(err: unknown): ClassifiedError {
     0;
   // Status 0 = network error (no response at all). Treat as transient.
   const transient =
-    status === 0 || status >= 500 || RETRYABLE_REPLAY_STATUSES.has(status);
+    getDailyLimit(err) === null &&
+    (status === 0 || status >= 500 || RETRYABLE_REPLAY_STATUSES.has(status));
   const message = err instanceof Error ? err.message : String((e?.message ?? err) ?? 'unknown');
   return { status, transient, message };
 }

@@ -9,10 +9,19 @@ import type { ChatParsedResult, TMResult } from "@/app/(app)/add/types";
 import type { ChatFilledField } from "@/app/(app)/add/useAddShowForm";
 import { isUpcomingDateHint, tmDateWindow } from "@/app/(app)/add/chat-tm-match";
 import { describeChatFill, localIsoDate } from "@showbook/shared";
+import { dailyLimitCopy, getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** Set on a reply that reports a daily limit; rendered as the notice. */
+  dailyLimit?: DailyLimitInfo;
+}
+
+/** An assistant reply for a daily-limit refusal (the notice, in the thread). */
+function limitMessage(limit: DailyLimitInfo): ChatMessage {
+  return { role: "assistant", content: dailyLimitCopy(limit).body, dailyLimit: limit };
 }
 
 // Tappable examples that teach the input format by showing it — same
@@ -182,15 +191,18 @@ export function AddShowChat({
     let result: ChatParsedResult;
     try {
       result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate() });
-    } catch {
+    } catch (err) {
       if (seq !== sendSeqRef.current) return;
+      const limit = getDailyLimit(err);
       setChatMessages((prev) => [
         ...prev,
-        {
-          role: "assistant",
-          content:
-            "Sorry, I had trouble understanding that. Could you try again with more details?",
-        },
+        limit
+          ? limitMessage(limit)
+          : {
+              role: "assistant",
+              content:
+                "Sorry, I had trouble understanding that. Could you try again with more details?",
+            },
       ]);
       return;
     }
@@ -226,8 +238,14 @@ export function AddShowChat({
             },
           ]);
         }
-      } catch {
-        // TM lookup is best-effort; the form is already filled.
+      } catch (err) {
+        // TM lookup is best-effort; the form is already filled. A daily
+        // limit is still worth saying, so the missing picker isn't a
+        // silent "no matches".
+        const limit = getDailyLimit(err);
+        if (limit && seq === sendSeqRef.current) {
+          setChatMessages((prev) => [...prev, limitMessage(limit)]);
+        }
       } finally {
         setTmSearching(false);
       }
@@ -312,13 +330,26 @@ export function AddShowChat({
         aria-label="Chat"
         data-testid="add-chat-thread"
       >
-        {chatMessages.map((msg, i) => (
-          <div key={i} className={`add-chat__msg add-chat__msg--${msg.role}`}>
-            {msg.content.split("\n").map((line, j) => (
-              <div key={j}>{line || " "}</div>
-            ))}
-          </div>
-        ))}
+        {chatMessages.map((msg, i) =>
+          msg.dailyLimit ? (
+            <DailyLimitNotice
+              key={i}
+              compact
+              limit={msg.dailyLimit}
+              hint={
+                msg.dailyLimit.limit === "ticketmaster"
+                  ? undefined
+                  : "You can still fill in the form by hand."
+              }
+            />
+          ) : (
+            <div key={i} className={`add-chat__msg add-chat__msg--${msg.role}`}>
+              {msg.content.split("\n").map((line, j) => (
+                <div key={j}>{line || " "}</div>
+              ))}
+            </div>
+          ),
+        )}
         {busy && (
           <div className="add-chat__msg add-chat__msg--assistant add-chat__msg--busy">
             {tmSearching ? "Checking Ticketmaster..." : "Thinking..."}

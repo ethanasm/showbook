@@ -30,6 +30,11 @@ export interface GmailScanProgress {
 export interface GmailScanDone {
   tickets: GmailTicket[];
   truncated: boolean;
+  /**
+   * Set when the scan stopped early because the user hit a daily limit
+   * mid-scan. `tickets` holds what was extracted before that.
+   */
+  dailyLimit?: { limit: string; resetsAt: string };
 }
 
 export interface GmailScanError {

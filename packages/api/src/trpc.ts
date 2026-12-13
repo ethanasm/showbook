@@ -4,6 +4,8 @@ import { eq } from 'drizzle-orm';
 import { db, users } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
+import { isCostExemptEmail, runAsUser } from './cost-actor';
+import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 
 const log = child({ component: 'api.trpc' });
 
@@ -41,6 +43,20 @@ export type Context = ReturnType<typeof createContext>;
 
 const t = initTRPC.context<Context>().create({
   transformer: superjson,
+  /**
+   * Every daily-cap refusal carries `data.dailyLimit` (`{ limit, resetsAt }`)
+   * so the clients can show one "daily limit reached" state without matching
+   * on message text. Null for every other error.
+   */
+  errorFormatter({ shape, error }) {
+    const dailyLimit: DailyLimitInfo | null =
+      error instanceof DailyLimitError
+        ? error.toInfo()
+        : error.cause instanceof DailyLimitError
+          ? error.cause.toInfo()
+          : null;
+    return { ...shape, data: { ...shape.data, dailyLimit } };
+  },
 });
 
 export const router = t.router;
@@ -82,6 +98,25 @@ const logSlowProcedures = t.middleware(async ({ ctx, path, type, next }) => {
 
 export const publicProcedure = t.procedure.use(logSlowProcedures);
 
+/**
+ * A Ticketmaster call refused because the user's daily share of the key is
+ * used up reaches here as a `TmDailyShareError`, either thrown raw or as the
+ * `cause` of a procedure's own TRPCError. Turn it into the daily-limit
+ * response. Procedures that catch Ticketmaster rate limits and degrade
+ * (global search, the import fan-out) never get this far, by design.
+ */
+const surfaceDailyLimits = t.middleware(async ({ next }) => {
+  const result = await next();
+  // Matched by name, not `instanceof`: the class lives in ticketmaster.ts,
+  // and importing it here would make every router test that stubs that
+  // module also stub the class.
+  const cause = result.ok ? undefined : result.error.cause;
+  if (cause instanceof Error && cause.name === 'TmDailyShareError') {
+    throw new DailyLimitError('ticketmaster');
+  }
+  return result;
+});
+
 // ---------------------------------------------------------------------------
 // Auth middleware
 // ---------------------------------------------------------------------------
@@ -91,23 +126,30 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
   const [user] = await ctx.db
-    .select({ id: users.id })
+    .select({ id: users.id, email: users.email })
     .from(users)
     .where(eq(users.id, ctx.session.user.id))
     .limit(1);
   if (!user) {
     throw new TRPCError({ code: 'UNAUTHORIZED', message: 'User not found' });
   }
-  return next({
-    ctx: {
-      ...ctx,
-      session: ctx.session,
-    },
-  });
+  const session = ctx.session;
+  // Everything below this point that spends money (Places, Groq) or draws on
+  // the Ticketmaster key is charged to this user (cost-actor.ts). The
+  // exemption is re-derived from the DB email on every call, like admin.
+  return runAsUser({ userId: user.id, exempt: isCostExemptEmail(user.email) }, () =>
+    next({
+      ctx: {
+        ...ctx,
+        session,
+      },
+    }),
+  );
 });
 
 export const protectedProcedure = t.procedure
   .use(logSlowProcedures)
+  .use(surfaceDailyLimits)
   .use(enforceAuth);
 
 // Admin gate. Independent of `enforceAuth` so the intent is obvious at the
@@ -129,12 +171,16 @@ const enforceAdmin = t.middleware(async ({ ctx, next }) => {
   if (!isAdminEmail(user.email)) {
     throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin only' });
   }
-  return next({
-    ctx: {
-      ...ctx,
-      session: { user: { id: user.id } },
-    },
-  });
+  // Admin work is charged to the admin's own meter like any other user's;
+  // the operator is normally also on the exempt list.
+  return runAsUser({ userId: user.id, exempt: isCostExemptEmail(user.email) }, () =>
+    next({
+      ctx: {
+        ...ctx,
+        session: { user: { id: user.id } },
+      },
+    }),
+  );
 });
 
 export const adminProcedure = t.procedure.use(enforceAdmin);

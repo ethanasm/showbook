@@ -199,10 +199,12 @@ Canonical venue entity. All shows and announcements reference this by FK.
 | `city` | string | no | TM or user input | |
 | `state_region` | string | yes | TM or user input | |
 | `country` | string | no | TM or user input | |
-| `latitude` | float | yes | TM venue data or Google Geocoding API | Geocoded once at venue creation. Nullable if geocoding fails — venue still works, just won't appear on Map |
-| `longitude` | float | yes | TM venue data or Google Geocoding API | Same as above |
+| `latitude` | float | yes | TM venue data, Google Places or Nominatim | Nullable if geocoding fails — venue still works, just won't appear on Map |
+| `longitude` | float | yes | TM venue data, Google Places or Nominatim | Same as above |
+| `google_coords_at` | timestamp | yes | system | When latitude/longitude were last written from a Google Places response. Null when they came from anywhere else. Google allows caching coordinates for 30 days, so the nightly venue job re-fetches older ones by place ID |
+| `places_lookup_at` | timestamp | yes | system | When Places was last asked about this venue, hit or miss. A venue is not asked about again for 30 days |
 | `ticketmaster_venue_id` | string | yes | Ticketmaster | Primary dedup key. Null for manually-entered venues not on TM |
-| `google_place_id` | string | yes | Google Places | For geocoding fallback. Null if not needed |
+| `google_place_id` | string | yes | Google Places | Dedup key and the handle for photo and coordinate refreshes. Null if Places has no match |
 | `scrape_config` | jsonb | yes | manual setup | For regional theatres / non-TM venues. See below |
 | `created_at` | timestamp | no | system | |
 

@@ -144,6 +144,7 @@ export const adminRouter = router({
         country: string;
         latitude?: number;
         longitude?: number;
+        googleCoordsAt?: Date | null;
       } = { city, stateRegion, country };
 
       // Only reach for the geocoder when we now have a real city but no
@@ -156,6 +157,7 @@ export const adminRouter = router({
           if (geo) {
             updates.latitude = geo.lat;
             updates.longitude = geo.lng;
+            updates.googleCoordsAt = geo.source === 'google' ? new Date() : null;
             if (!stateRegion && geo.stateRegion) {
               updates.stateRegion = geo.stateRegion;
             }
@@ -239,6 +241,7 @@ export const adminRouter = router({
           if (venue.latitude == null) {
             updates.latitude = geo.lat;
             updates.longitude = geo.lng;
+            updates.googleCoordsAt = geo.source === 'google' ? new Date() : null;
           }
           if (!venue.stateRegion && geo.stateRegion) updates.stateRegion = geo.stateRegion;
           if ((!venue.country || venue.country === 'US') && geo.country) updates.country = geo.country;

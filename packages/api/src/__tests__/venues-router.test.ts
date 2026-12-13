@@ -6,11 +6,16 @@
  * integration test).
  */
 
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
 import { venuesRouter } from '../routers/venues';
 import { makeFakeDb, fakeCtx, type FakeDb } from './_fake-db';
+import { installFakeSender } from './_fake-sender';
+
+// unfollow's last-follower branch releases the venue's ingest dedupe slot,
+// which goes through the job queue's pg-boss client.
+const sender = installFakeSender();
 
 function caller(db: FakeDb, userId = 'test-user') {
   return venuesRouter.createCaller(fakeCtx(db, userId) as never);
@@ -343,30 +348,80 @@ describe('venuesRouter (unit)', () => {
   });
 
   describe('saveScrapeConfig', () => {
-    it('throws FORBIDDEN when caller has no follow and no show at the venue', async () => {
-      const db = makeFakeDb({ selectResults: [[], []] });
+    // Admin only. adminProcedure looks the caller up itself (id + email), so
+    // these script that lookup instead of the default auth row.
+    const ADMIN_EMAIL = 'admin@example.com';
+    const adminDb = () =>
+      makeFakeDb({
+        authUserId: null,
+        selectResults: [[{ id: 'test-user', email: ADMIN_EMAIL }]],
+      });
+    let prevAdminEmails: string | undefined;
+    before(() => {
+      prevAdminEmails = process.env.ADMIN_EMAILS;
+      process.env.ADMIN_EMAILS = ADMIN_EMAIL;
+    });
+    after(() => {
+      if (prevAdminEmails === undefined) delete process.env.ADMIN_EMAILS;
+      else process.env.ADMIN_EMAILS = prevAdminEmails;
+    });
+
+    it('throws FORBIDDEN for a non-admin, whether saving or clearing', async () => {
+      for (const config of [{ url: 'https://example.com', frequencyDays: 3 }, null]) {
+        // A follow on the venue used to be enough. The fake db has no update
+        // scripted and would not throw on one, so assert nothing was written
+        // by checking the only select consumed is the admin lookup.
+        const db = makeFakeDb({
+          authUserId: null,
+          selectResults: [
+            [{ id: 'test-user', email: 'follower@example.com' }],
+            [{ venueId: VENUE_ID }],
+          ],
+        });
+        await assert.rejects(
+          () => caller(db).saveScrapeConfig({ venueId: VENUE_ID, config }),
+          (err: unknown) => err instanceof TRPCError && err.code === 'FORBIDDEN',
+        );
+        assert.equal(db._remainingSelects(), 1);
+      }
+    });
+
+    it('throws FORBIDDEN when ADMIN_EMAILS is unset (closed by default)', async () => {
+      delete process.env.ADMIN_EMAILS;
+      try {
+        await assert.rejects(
+          () =>
+            caller(adminDb()).saveScrapeConfig({
+              venueId: VENUE_ID,
+              config: { url: 'https://example.com', frequencyDays: 3 },
+            }),
+          (err: unknown) => err instanceof TRPCError && err.code === 'FORBIDDEN',
+        );
+      } finally {
+        process.env.ADMIN_EMAILS = ADMIN_EMAIL;
+      }
+    });
+
+    it('throws UNAUTHORIZED without a session', async () => {
       await assert.rejects(
         () =>
-          caller(db).saveScrapeConfig({
-            venueId: VENUE_ID,
-            config: { url: 'https://example.com', frequencyDays: 3 },
-          }),
-        (err: unknown) => err instanceof TRPCError && err.code === 'FORBIDDEN',
+          venuesRouter
+            .createCaller({ db: makeFakeDb({ authUserId: null }), session: null } as never)
+            .saveScrapeConfig({ venueId: VENUE_ID, config: null }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'UNAUTHORIZED',
       );
     });
 
-    it('clears the config when null is passed', async () => {
-      const db = makeFakeDb({ selectResults: [[{ venueId: VENUE_ID }]] }); // follow exists
-      const result = await caller(db).saveScrapeConfig({
+    it('clears the config for an admin when null is passed', async () => {
+      const result = await caller(adminDb()).saveScrapeConfig({
         venueId: VENUE_ID,
         config: null,
       });
       assert.deepEqual(result, { success: true });
     });
 
-    it('accepts a parsed config', async () => {
-      const db = makeFakeDb({ selectResults: [[{ venueId: VENUE_ID }]] }); // follow exists
-      const result = await caller(db).saveScrapeConfig({
+    it('accepts a parsed config from an admin, with no follow on the venue', async () => {
+      const result = await caller(adminDb()).saveScrapeConfig({
         venueId: VENUE_ID,
         config: { url: 'https://example.com', frequencyDays: 3 },
       });
@@ -374,9 +429,8 @@ describe('venuesRouter (unit)', () => {
     });
 
     it('rejects invalid url', async () => {
-      const db = makeFakeDb();
       await assert.rejects(() =>
-        caller(db).saveScrapeConfig({
+        caller(adminDb()).saveScrapeConfig({
           venueId: VENUE_ID,
           config: { url: 'not-a-url', frequencyDays: 7 },
         }),
@@ -384,8 +438,8 @@ describe('venuesRouter (unit)', () => {
     });
 
     it('rejects SSRF / non-public URLs (file://, localhost, private IP, metadata)', async () => {
-      // Follow exists, so authorization passes — the SSRF guard in the input
-      // schema is what must reject these, not the access gate.
+      // The caller is an admin, so authorization passes — the SSRF guard in
+      // the input schema is what must reject these, not the admin gate.
       for (const url of [
         'file:///etc/passwd',
         'http://localhost:3002/api/admin/sql',
@@ -393,13 +447,13 @@ describe('venuesRouter (unit)', () => {
         'http://169.254.169.254/latest/meta-data/',
         'http://192.168.1.1/',
       ]) {
-        const db = makeFakeDb({ selectResults: [[{ venueId: VENUE_ID }]] });
         await assert.rejects(
           () =>
-            caller(db).saveScrapeConfig({
+            caller(adminDb()).saveScrapeConfig({
               venueId: VENUE_ID,
               config: { url, frequencyDays: 7 },
             }),
+          (err: unknown) => !(err instanceof TRPCError && err.code === 'FORBIDDEN'),
           `${url} should be rejected`,
         );
       }
@@ -452,8 +506,22 @@ describe('venuesRouter (unit)', () => {
           [{ id: VENUE_ID }], // venueStillExists
         ],
       });
+      const before = sender.found.length;
       const result = await caller(db).unfollow({ venueId: VENUE_ID });
       assert.equal(result.success, true);
+      // Last follower gone: the venue may be ingested again today.
+      assert.deepEqual(sender.found.slice(before), [
+        { queue: 'discover/ingest-venue', key: `venue:${VENUE_ID}` },
+      ]);
+    });
+
+    it('keeps the ingest dedupe slot while someone else still follows', async () => {
+      const db = makeFakeDb({
+        selectResults: [[{ userId: 'someone-else' }], [{ id: VENUE_ID }]],
+      });
+      const before = sender.found.length;
+      await caller(db).unfollow({ venueId: VENUE_ID });
+      assert.equal(sender.found.length, before);
     });
   });
 

@@ -15,13 +15,22 @@ type Status = {
 };
 
 const state: {
+  isAdmin: boolean | undefined;
   data: Status | undefined;
   pending: boolean;
   error: { message: string } | null;
   resets: number;
   saved: unknown[];
   invalidated: unknown[];
-} = { data: undefined, pending: false, error: null, resets: 0, saved: [], invalidated: [] };
+} = {
+  isAdmin: true,
+  data: undefined,
+  pending: false,
+  error: null,
+  resets: 0,
+  saved: [],
+  invalidated: [],
+};
 
 let saveOpts: { onSuccess?: () => void } = {};
 
@@ -31,6 +40,13 @@ mock.module('@/lib/trpc', {
       useUtils: () => ({
         venues: { scrapeStatus: { invalidate: (v: unknown) => state.invalidated.push(v) } },
       }),
+      admin: {
+        amIAdmin: {
+          useQuery: () => ({
+            data: state.isAdmin === undefined ? undefined : { isAdmin: state.isAdmin },
+          }),
+        },
+      },
       venues: {
         scrapeStatus: { useQuery: () => ({ data: state.data }) },
         saveScrapeConfig: {
@@ -58,6 +74,7 @@ before(async () => {
 
 beforeEach(() => {
   cleanup();
+  state.isAdmin = true;
   state.data = { config: null, lastRun: null };
   state.pending = false;
   state.error = null;
@@ -173,5 +190,54 @@ describe('ScrapeConfigSection', () => {
     state.data = { config: { url: 'https://x.example', frequencyDays: 7 }, lastRun: null };
     const { getByText } = render(section());
     assert.ok(getByText(/No scrape has run yet/));
+  });
+});
+
+// Setting the calendar page is admin only on the server
+// (venues.saveScrapeConfig), so nobody else is offered the controls.
+describe('ScrapeConfigSection for a non-admin', () => {
+  const savedConfig: Status = {
+    config: { url: 'https://bk.example/cal', frequencyDays: 7 },
+    lastRun: {
+      status: 'success',
+      completedAt: new Date(Date.now() - 2 * 3600_000),
+      startedAt: new Date(),
+      eventsCreated: 2,
+      eventsFound: 9,
+      errorMessage: null,
+    },
+  };
+
+  it('renders nothing when no calendar page is set', () => {
+    state.isAdmin = false;
+    const { container, queryByTestId, queryByRole } = render(section());
+    assert.equal(queryByTestId('scrape-config'), null);
+    assert.equal(queryByRole('textbox'), null);
+    assert.equal(queryByRole('button', { name: 'Save' }), null);
+    assert.equal(container.innerHTML, '');
+  });
+
+  it('shows the saved config and last run read-only, with no Edit or Remove', () => {
+    state.isAdmin = false;
+    state.data = savedConfig;
+    const { getByRole, getByText, queryByRole } = render(section());
+    assert.ok(getByRole('link', { name: 'https://bk.example/cal' }));
+    assert.ok(getByText('every 7 days'));
+    assert.ok(getByText(/2 hours ago: 2 new events, 9 found/));
+    assert.equal(queryByRole('button', { name: 'Edit' }), null);
+    assert.equal(queryByRole('button', { name: 'Remove' }), null);
+    assert.equal(queryByRole('button', { name: 'Save' }), null);
+    assert.equal(queryByRole('textbox'), null);
+    assert.deepEqual(state.saved, []);
+  });
+
+  it('treats an unanswered admin check as not an admin', () => {
+    state.isAdmin = undefined;
+    assert.equal(render(section()).queryByTestId('scrape-config'), null);
+    cleanup();
+    state.data = savedConfig;
+    const { getByTestId, queryByRole } = render(section());
+    assert.ok(getByTestId('scrape-config'));
+    assert.equal(queryByRole('button', { name: 'Edit' }), null);
   });
 });

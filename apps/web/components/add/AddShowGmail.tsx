@@ -4,6 +4,8 @@ import { useCallback, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import "./add.css";
 import type { GmailResult } from "@/app/(app)/add/types";
+import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 
 type ScanGmailMutation = ReturnType<typeof trpc.enrichment.scanGmailForShow.useMutation>;
 
@@ -11,6 +13,8 @@ export interface GmailImportApi {
   scanning: boolean;
   results: GmailResult[];
   showResults: boolean;
+  /** Set when the scan was refused by a daily limit. */
+  dailyLimit?: DailyLimitInfo | null;
   start: () => void;
   hide: () => void;
 }
@@ -35,6 +39,7 @@ export function useAddShowGmail(args: {
   const [scanning, setScanning] = useState(false);
   const [results, setResults] = useState<GmailResult[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [dailyLimit, setDailyLimit] = useState<DailyLimitInfo | null>(null);
 
   const start = useCallback(() => {
     const headlinerName = getHeadlinerName();
@@ -44,6 +49,7 @@ export function useAddShowGmail(args: {
     }
     setScanning(true);
     setShowResults(true);
+    setDailyLimit(null);
 
     const popup = window.open("/api/gmail", "gmail-auth", "width=500,height=600,popup=yes");
 
@@ -58,8 +64,9 @@ export function useAddShowGmail(args: {
             venue: venueName || undefined,
           });
           setResults(next);
-        } catch {
+        } catch (err) {
           setResults([]);
+          setDailyLimit(getDailyLimit(err));
         } finally {
           setScanning(false);
         }
@@ -83,7 +90,7 @@ export function useAddShowGmail(args: {
 
   const hide = useCallback(() => setShowResults(false), []);
 
-  return { scanning, results, showResults, start, hide };
+  return { scanning, results, showResults, dailyLimit, start, hide };
 }
 
 interface AddShowGmailProps {
@@ -101,7 +108,14 @@ export function AddShowGmail({ gmail, headlinerName, onSelect }: AddShowGmailPro
           Scanning Gmail for &ldquo;{headlinerName}&rdquo;...
         </div>
       )}
-      {!gmail.scanning && gmail.results.length === 0 && (
+      {!gmail.scanning && gmail.dailyLimit && (
+        <DailyLimitNotice
+          compact
+          limit={gmail.dailyLimit}
+          hint="You can still fill in the fields below by hand."
+        />
+      )}
+      {!gmail.scanning && !gmail.dailyLimit && gmail.results.length === 0 && (
         <div className="add-gmail__status">
           No ticket emails matched &ldquo;{headlinerName}&rdquo; in that inbox.
           If the receipt lives in another account, scan again and pick it —

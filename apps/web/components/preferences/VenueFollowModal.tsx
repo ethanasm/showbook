@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { usePlaceSearch } from "@/lib/usePlaceSearch";
+import { getDailyLimit } from "@/lib/daily-limit";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { Modal } from "@/components/design-system/Modal";
 import "./settings.css";
 
@@ -14,24 +17,26 @@ interface VenueFollowModalProps {
 export function VenueFollowModal({ onClose, onFollowed }: VenueFollowModalProps) {
   const [query, setQuery] = useState("");
   const searchResults = trpc.venues.search.useQuery({ query }, { enabled: query.length >= 2 });
-  const placesResults = trpc.enrichment.searchPlaces.useQuery(
-    { query, types: "venue" },
-    { enabled: query.length >= 2, retry: false },
-  );
+  // Debounced, with one Places session token per typing session.
+  const placesSearch = usePlaceSearch(query, { types: "venue" });
   const followMutation = trpc.venues.follow.useMutation({
     meta: { successToast: "Following venue" },
     onSuccess: () => { setQuery(""); onFollowed(); },
   });
   const createAndFollow = trpc.venues.createFromPlace.useMutation({
+    // A daily-limit refusal shows inline below, not as a toast.
+    meta: { dailyLimitToast: false },
     onSuccess: (venue) => { followMutation.mutate({ venueId: venue.id }); },
   });
 
   const localVenues = searchResults.data ?? [];
-  const places = placesResults.data ?? [];
+  const places = placesSearch.results;
+  const dailyLimit = placesSearch.dailyLimit ?? getDailyLimit(createAndFollow.error);
   const localIds = new Set(localVenues.map((v) => v.googlePlaceId).filter(Boolean));
   const filteredPlaces = places.filter((p) => !localIds.has(p.placeId));
   const isPending = followMutation.isPending || createAndFollow.isPending;
-  const searching = searchResults.isLoading || placesResults.isLoading;
+  const searching = searchResults.isLoading || placesSearch.isSearching;
+  const placesFailed = placesSearch.isSearchError && !dailyLimit;
 
   return (
     <Modal title="Follow a venue" onClose={onClose}>
@@ -57,12 +62,19 @@ export function VenueFollowModal({ onClose, onFollowed }: VenueFollowModalProps)
         <div className="set-results">
           {query.length < 2 && <p className="set-hint">Type at least 2 characters</p>}
           {searching && <p className="set-hint">Searching...</p>}
-          {placesResults.isError && query.length >= 2 && (
+          {dailyLimit && query.length >= 2 && (
+            <DailyLimitNotice
+              compact
+              limit={dailyLimit}
+              hint="Venues already in Showbook still appear here."
+            />
+          )}
+          {placesFailed && query.length >= 2 && (
             <p className="set-error">
               Google Places search is unavailable. Showing local matches only.
             </p>
           )}
-          {(followMutation.isError || createAndFollow.isError) && (
+          {(followMutation.isError || (createAndFollow.isError && !dailyLimit)) && (
             <p className="set-error" role="alert">Failed to follow venue</p>
           )}
           {localVenues.map((v) => (
@@ -89,7 +101,13 @@ export function VenueFollowModal({ onClose, onFollowed }: VenueFollowModalProps)
               type="button"
               className="set-result"
               disabled={isPending}
-              onClick={() => createAndFollow.mutate({ placeId: p.placeId })}
+              onClick={() =>
+                createAndFollow.mutate({
+                  placeId: p.placeId,
+                  name: p.displayName,
+                  sessionToken: placesSearch.endSession(),
+                })
+              }
             >
               <span className="set-item__name">{p.displayName}</span>
               <span className="set-item__meta">{p.formattedAddress}</span>
@@ -99,7 +117,8 @@ export function VenueFollowModal({ onClose, onFollowed }: VenueFollowModalProps)
             !searching &&
             localVenues.length === 0 &&
             filteredPlaces.length === 0 &&
-            !placesResults.isError && <p className="set-hint">No venues found</p>}
+            !placesSearch.isSearchError &&
+            !dailyLimit && <p className="set-hint">No venues found</p>}
         </div>
       </div>
     </Modal>

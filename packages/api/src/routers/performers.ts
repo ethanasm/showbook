@@ -3,7 +3,7 @@ import { eq, and, or, ne, sql, asc, gte, desc, count, max, min, inArray, arrayOv
 import { TRPCError } from '@trpc/server';
 import { router, protectedProcedure } from '../trpc';
 import { performers, userPerformerFollows, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions } from '@showbook/db';
-import { enqueueIngestPerformer } from '../job-queue';
+import { enqueueIngestPerformer, releaseIngestDedupe } from '../job-queue';
 import { computePerformerAnnouncementsToDelete } from './preferences';
 import { searchAttractions, searchEvents, selectBestImage, extractMusicbrainzId, type TMEvent } from '../ticketmaster';
 import { searchWikidataPeople } from '../wikidata';
@@ -15,6 +15,7 @@ import {
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { enforceRateLimit } from '../rate-limit';
 import { assertUnderFollowCap } from '../follow-caps';
+import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
 import { InputMaxLength } from '@showbook/shared';
 import { child } from '@showbook/observability';
 
@@ -217,6 +218,8 @@ export const performersRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      // One bucket with `follow`: both end in a follow row and an ingest job.
+      enforceRateLimit(`performers.follow:${userId}`, FOLLOW_RATE_LIMIT);
       const { performer } = await matchOrCreatePerformer({
         name: input.name,
         tmAttractionId: input.tmAttractionId,
@@ -235,7 +238,7 @@ export const performersRouter = router({
       // Await so the ingest job is visible to discover.ingestStatus by the
       // time this mutation resolves; the client invalidates that query on
       // success to light up the "ingesting…" indicator instantly.
-      await enqueueIngestPerformer(performer.id);
+      await enqueueIngestPerformer(performer.id, { userId });
       return { performerId: performer.id };
     }),
 
@@ -243,6 +246,7 @@ export const performersRouter = router({
     .input(z.object({ performerId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`performers.follow:${userId}`, FOLLOW_RATE_LIMIT);
 
       const followed = await ctx.db
         .select({ performerId: userPerformerFollows.performerId })
@@ -257,7 +261,7 @@ export const performersRouter = router({
 
       log.info({ event: 'performer.follow', userId, performerId: input.performerId }, 'Performer followed');
 
-      await enqueueIngestPerformer(input.performerId);
+      await enqueueIngestPerformer(input.performerId, { userId });
 
       return { success: true, performerId: input.performerId };
     }),
@@ -266,6 +270,7 @@ export const performersRouter = router({
     .input(z.object({ performerId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`performers.unfollow:${userId}`, UNFOLLOW_RATE_LIMIT);
 
       await ctx.db
         .delete(userPerformerFollows)
@@ -285,6 +290,8 @@ export const performersRouter = router({
         .limit(1);
 
       if (!stillFollowed) {
+        // The announcements go below, so a re-follow today must ingest again.
+        await releaseIngestDedupe('performer', input.performerId);
         // Match the unfollowed performer as either headliner or support
         // act so we consider all announcements that referenced them.
         const candidateRows = await ctx.db

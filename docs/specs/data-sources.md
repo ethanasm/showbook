@@ -465,12 +465,12 @@ Response:
 
 Parse `choices[0].message.content` as JSON → feed into enrichment pipeline.
 
-**Playbill cast extraction — vision** (model: `qwen/qwen3.6-27b`)
+**Playbill cast extraction — vision** (model: `qwen/qwen3.8-27b`)
 
 Request:
 ```json
 {
-  "model": "qwen/qwen3.6-27b",
+  "model": "qwen/qwen3.8-27b",
   "messages": [
     {
       "role": "user",
@@ -530,17 +530,26 @@ Future option: build scrapers per-venue using the config, but this is a maintena
 **Role:** Authentication. Only auth method.
 **What we get:** `google_id`, `email`, `display_name`, `avatar_url`
 
-### Google Maps Geocoding API
+### Google Places API (New)
 
-**Role:** Fallback for venue lat/lng when TM doesn't provide coordinates (rare — TM almost always has them).
+**Role:** Venue search-as-you-type on Add a show and Preferences, the venue's place ID / coordinates / photo, and region setup (type a city, take its center point). Also the geocoder for venues that arrive without coordinates: `geocodeVenue` asks Places first and falls back to Nominatim (free) when Places has no answer or the caller is out of Places budget. The Geocoding API itself is not used.
 
-**When called:** Only when creating a Venue that came from manual entry (no TM venue match) and we need coordinates for the Map page.
+**Auth:** API key (`GOOGLE_PLACES_API_KEY`). Paid, list prices as of 2026-12-12:
 
-**Auth:** API key. Pricing: $5 per 1,000 requests (very low volume for this use case).
+| Call | SKU | Price |
+|------|-----|-------|
+| Autocomplete request | Autocomplete Requests | $2.83 / 1,000 |
+| Place details, mask `location,addressComponents,photos` | Place Details Essentials | $5 / 1,000 |
+| Place details, mask `photos` | Essentials IDs Only | free |
+| Photo media | Place Details Photos | $7 / 1,000 |
 
-### Google Places Autocomplete
+**Rules** (enforced in `packages/api/src/google-places.ts`, `venue-places.ts` and `spend.ts`; the full design is in [`docs/GUARDRAILS.md`](../GUARDRAILS.md)):
 
-**Role:** User region setup. When a user adds a region in Preferences, they type a city name and we autocomplete it, then extract lat/lng for the center point.
+- Every paid call is charged at list price to the calling user's daily meter before it is made, and counted against that user's Places sub-cap. Over either, the call is refused.
+- The details mask is Essentials only. `displayName` is a Pro field ($17 / 1,000 for the whole call); the venue's name comes from the autocomplete suggestion instead.
+- Autocomplete requests carry a session token, and the details call that ends the session carries the same one.
+- A venue that already has a place ID and coordinates is never looked up again. Any lookup, hit or miss, stands for 30 days (`venues.places_lookup_at`).
+- Google's caching terms: place IDs are kept indefinitely; coordinates from Places are dated (`venues.google_coords_at`) and re-fetched by the nightly venue job before they are 30 days old.
 
 ---
 

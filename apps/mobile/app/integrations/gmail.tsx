@@ -33,6 +33,7 @@ import { useAuth } from '@/lib/auth';
 import { useFeedback } from '@/lib/feedback';
 import { useGmailConnection } from '@/lib/gmail-connection';
 import { useGmailImport } from '@/lib/gmail-import/useGmailImport';
+import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -222,6 +223,9 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
             pick which ones to import. Nothing is saved until you tap.
           </Text>
           <ExternalSourceDisclaimer source="gmail" />
+          {importFlow.dailyLimit ? (
+            <DailyLimitNotice limit={importFlow.dailyLimit} style={styles.limitNotice} />
+          ) : null}
           {importFlow.error || gmailConn.error ? (
             <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
               {importFlow.error ?? gmailConn.error}
@@ -310,6 +314,9 @@ const styles = StyleSheet.create({
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     textAlign: 'center',
+  },
+  limitNotice: {
+    alignSelf: 'stretch',
   },
   error: {
     fontFamily: 'Figtree 500',

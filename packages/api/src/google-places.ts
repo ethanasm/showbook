@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
+import { chargePaidCall } from './spend';
 
 const log = child({ component: 'api.google-places' });
 
@@ -49,8 +50,13 @@ export interface PlaceSuggestion {
   formattedAddress: string;
 }
 
+/**
+ * What a details call returns. There is no `name`: Google's `displayName` is
+ * a Pro-SKU field, and one Pro field bills the whole call at $17/1k instead
+ * of $5/1k. Callers take the venue's name from the autocomplete suggestion
+ * the user picked (`PlaceSuggestion.displayName`), which costs nothing extra.
+ */
 export interface PlaceDetails {
-  name: string;
   city: string;
   stateRegion: string | null;
   country: string;
@@ -107,8 +113,6 @@ const PhotoSchema = z
 
 const PlaceDetailsResponseSchema = z
   .object({
-    displayName: z.object({ text: z.string() }).partial().optional(),
-    formattedAddress: z.string().optional(),
     location: z
       .object({ latitude: z.number(), longitude: z.number() })
       .partial()
@@ -124,12 +128,39 @@ const PlacePhotosResponseSchema = z
   })
   .passthrough();
 
+/**
+ * Session tokens are opaque strings Google requires to be URL- and
+ * filename-safe; it recommends a version 4 UUID. The same pattern validates
+ * tokens arriving from the clients.
+ */
+export const PLACES_SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+export interface PlacesSessionOptions {
+  /**
+   * Autocomplete session token. The client makes one per search box session
+   * and sends it with every keystroke request and with the details call that
+   * ends the session. With an Essentials details call ending it, Google bills
+   * the first 12 autocomplete requests of the session and nothing for the
+   * rest; without a token every request is billed.
+   */
+  sessionToken?: string;
+}
+
+/**
+ * COST CONTRACT: every request here is a billable Autocomplete Request
+ * ($2.83/1k) charged to the current cost actor before it is sent, and
+ * refused with `DailyLimitError` once the actor's daily budget or
+ * autocomplete sub-cap is used up.
+ */
 export async function autocomplete(
   input: string,
   types?: string[],
+  opts: PlacesSessionOptions = {},
 ): Promise<PlaceSuggestion[]> {
   const API_KEY = getApiKey();
   if (!API_KEY || input.length < 2) return [];
+
+  await chargePaidCall('places.autocomplete');
 
   // Places API (New): each place has a single primary type from a leaf
   // category (e.g. `performing_arts_theater`, `concert_hall`). Filtering
@@ -140,6 +171,9 @@ export async function autocomplete(
   const body: Record<string, unknown> = { input };
   if (types && types.length > 0) {
     body.includedPrimaryTypes = types;
+  }
+  if (opts.sessionToken) {
+    body.sessionToken = opts.sessionToken;
   }
 
   const res = await fetchWithRetry(
@@ -187,17 +221,38 @@ export async function autocomplete(
   });
 }
 
-export async function getPlaceDetails(placeId: string): Promise<PlaceDetails | null> {
+// Fields a paid details call may request. COST CONTRACT: every field here is
+// in Google's "Place Details Essentials" SKU ($5/1k) or the free IDs-only SKU
+// (`photos`). Google bills a call at the highest SKU among the fields asked
+// for, so adding any Pro field (`displayName`, `primaryType`, `googleMapsUri`,
+// ...) re-prices every call to $17/1k and makes the spend meter, which charges
+// $5/1k, under-count. Verified against Google's Place Details (New) field
+// list on 2026-12-12. A unit test pins this mask.
+export const PLACE_DETAILS_FIELD_MASK = 'location,addressComponents,photos';
+
+/**
+ * Coordinates, address parts and best photo name for a place. A billable
+ * Essentials details call, charged to the current cost actor before it is
+ * sent (`DailyLimitError` when over budget). Pass the autocomplete session's
+ * token so the call closes that session.
+ */
+export async function getPlaceDetails(
+  placeId: string,
+  opts: PlacesSessionOptions = {},
+): Promise<PlaceDetails | null> {
   const API_KEY = getApiKey();
   if (!API_KEY) return null;
 
-  const fieldMask = 'displayName,formattedAddress,location,addressComponents,photos';
+  await chargePaidCall('places.details');
+
+  const query = new URLSearchParams({ languageCode: 'en' });
+  if (opts.sessionToken) query.set('sessionToken', opts.sessionToken);
   const res = await fetchWithRetry(
-    `${BASE_URL}/places/${placeId}?languageCode=en`,
+    `${BASE_URL}/places/${encodeURIComponent(placeId)}?${query.toString()}`,
     {
       headers: {
         'X-Goog-Api-Key': API_KEY,
-        'X-Goog-FieldMask': fieldMask,
+        'X-Goog-FieldMask': PLACE_DETAILS_FIELD_MASK,
       },
     },
     'getPlaceDetails',
@@ -223,7 +278,6 @@ export async function getPlaceDetails(placeId: string): Promise<PlaceDetails | n
   };
 
   return {
-    name: data.displayName?.text ?? '',
     city: find('locality') ?? find('administrative_area_level_2') ?? '',
     stateRegion: find('administrative_area_level_1'),
     country: find('country') ?? 'US',
@@ -234,22 +288,63 @@ export async function getPlaceDetails(placeId: string): Promise<PlaceDetails | n
   };
 }
 
+const PlaceLocationResponseSchema = z
+  .object({
+    location: z.object({ latitude: z.number(), longitude: z.number() }).partial().optional(),
+  })
+  .passthrough();
+
+/**
+ * Coordinates only, for the 30-day refresh of stored Google coordinates
+ * (Google's Places policies allow caching latitude/longitude for 30
+ * consecutive calendar days; a place ID may be kept indefinitely). A billable
+ * Essentials details call ($5/1k), charged like `getPlaceDetails`.
+ */
+export async function getPlaceLocation(
+  placeId: string,
+): Promise<{ latitude: number; longitude: number } | null> {
+  const API_KEY = getApiKey();
+  if (!API_KEY) return null;
+
+  await chargePaidCall('places.details');
+
+  const res = await fetchWithRetry(
+    `${BASE_URL}/places/${encodeURIComponent(placeId)}`,
+    { headers: { 'X-Goog-Api-Key': API_KEY, 'X-Goog-FieldMask': 'location' } },
+    'getPlaceLocation',
+  );
+  if (!res.ok) return null;
+
+  const parsed = PlaceLocationResponseSchema.safeParse(await res.json());
+  if (!parsed.success) {
+    log.error(
+      { event: 'places.details.parse_failed', placeId, call: 'getPlaceLocation', issues: parsed.error.issues.slice(0, 5) },
+      'place location response did not match expected shape',
+    );
+    return null;
+  }
+  const { latitude, longitude } = parsed.data.location ?? {};
+  if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;
+  return { latitude, longitude };
+}
+
 // Photo-name-only Place Details lookup for the nightly venue-photo refresh.
 //
 // COST CONTRACT — the field mask here is what keeps the refresh free. The
 // `photos` field belongs to Google's "Place Details Essentials (IDs Only)"
-// SKU, which is $0 at unlimited volume. The full getPlaceDetails() mask
-// above requests `displayName`, a Pro-SKU field, which bills the *entire*
-// call at Pro rates ($17/1k past 5k calls/month) — that's what turned the
-// full-corpus nightly refresh into ~$10/day in 2026-06. Only IDs-Only
-// fields (id, name, photos, attributions) may ever be added to this mask;
-// anything else silently re-prices every nightly call.
+// SKU, which is $0 at unlimited volume, so this call is not metered. The
+// getPlaceDetails() mask above adds Essentials fields ($5/1k); until
+// 2026-12 it also asked for `displayName`, a Pro field, which billed the
+// entire call at $17/1k — that is what turned the full-corpus nightly
+// refresh into ~$10/day in 2026-06. Only IDs-Only fields (id, name, photos,
+// attributions) may ever be added to this mask; anything else silently
+// re-prices every nightly call.
 export async function getPlacePhotoName(placeId: string): Promise<string | null> {
   const API_KEY = getApiKey();
   if (!API_KEY) return null;
 
   const res = await fetchWithRetry(
-    `${BASE_URL}/places/${placeId}`,
+    `${BASE_URL}/places/${encodeURIComponent(placeId)}`,
     {
       headers: {
         'X-Goog-Api-Key': API_KEY,

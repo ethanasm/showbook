@@ -7,7 +7,9 @@ import {
   searchAttractions,
   selectBestImage,
   resolveWikidataEntity,
+  runAsUserId,
 } from '@showbook/api';
+import { recentlyMissed, rememberMiss } from '@/lib/lazy-miss-cache';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
 import { recoverStaleImage } from '@/lib/performer-photo-recovery';
 import { decodeMobileToken } from '@/lib/mobile-token';
@@ -148,16 +150,20 @@ export async function GET(
       );
     }
   }
-  if (!imageUrl) {
+  const missKey = `performer:${performerId}`;
+  if (!imageUrl && !recentlyMissed(missKey)) {
     try {
-      const resolved = await lookupTmImage(
-        performer.ticketmasterAttractionId,
-        performer.name,
+      // As the signed-in user, so the Ticketmaster calls come out of their
+      // daily share rather than the deployment's unmetered background use.
+      const resolved = await runAsUserId(session.user.id, () =>
+        lookupTmImage(performer.ticketmasterAttractionId, performer.name),
       );
       if (resolved) {
         imageUrl = resolved.imageUrl;
         tmIdToPersist = resolved.tmAttractionId;
         isFresh = true;
+      } else {
+        rememberMiss(missKey);
       }
     } catch (err) {
       log.warn(
@@ -223,7 +229,9 @@ export async function GET(
       resolveWikidataImage: async (qid) =>
         (await resolveWikidataEntity(qid)).imageUrl,
       lookupTmImage: () =>
-        lookupTmImage(performer.ticketmasterAttractionId, performer.name),
+        runAsUserId(session.user.id, () =>
+          lookupTmImage(performer.ticketmasterAttractionId, performer.name),
+        ),
       onSourceError: (source, err) =>
         log.warn(
           { err, event: 'performer.photo.refresh_failed', performerId, source },

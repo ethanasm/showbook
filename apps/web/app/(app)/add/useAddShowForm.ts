@@ -13,6 +13,9 @@ import {
 } from "@showbook/shared";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
 import { trpc } from "@/lib/trpc";
+import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
+import { usePlaceSearch } from "@/lib/usePlaceSearch";
+import { useStickyDailyLimit } from "@/lib/useStickyDailyLimit";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import type { ShowKind } from "@/components/design-system";
 import {
@@ -74,8 +77,16 @@ export function useAddShowForm() {
   const [headliner, setHeadliner] = useState<HeadlinerData>({ name: "" });
   const [venue, setVenue] = useState<VenueData>({ name: "", city: "" });
   const [venueQuery, setVenueQuery] = useState("");
-  const [debouncedVenueQuery, setDebouncedVenueQuery] = useState("");
-  const venueSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // What the venue search box is searching for: the text the user typed
+  // (or the chat filled in), "" once a venue is picked. Kept apart from
+  // `venueQuery` because imports and prefills set the visible text
+  // without wanting a search.
+  const [venueSearchText, setVenueSearchText] = useState("");
+  // True once the venue came from a pick (a Showbook venue or a Places
+  // suggestion) rather than typed text.
+  const [venuePicked, setVenuePicked] = useState(false);
+  // A daily limit hit by the details call for a picked suggestion.
+  const [venuePickLimit, setVenuePickLimit] = useState<DailyLimitInfo | null>(null);
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [tmEnriched, setTmEnriched] = useState(false);
@@ -84,6 +95,7 @@ export function useAddShowForm() {
   const [importUrlValue, setImportUrlValue] = useState("");
   const [pdfImporting, setPdfImporting] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfLimit, setPdfLimit] = useState<DailyLimitInfo | null>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
   // Kind-specific enrichment
@@ -137,10 +149,20 @@ export function useAddShowForm() {
   // theatre / comedy (it auto-fills venue + date from the picked event).
   // Festivals are built up by name + lineup, so picking a one-off TM event
   // is the wrong abstraction — we use the artist search below instead.
+  // Once Ticketmaster lookups hit their daily limit, stop asking until the
+  // reset: the notice stays up while the user types the headliner by hand.
+  const { limit: tmSearchLimit, report: reportTmLimit } = useStickyDailyLimit();
   const tmSearch = trpc.enrichment.searchTM.useQuery(
     { headliner: debouncedQuery },
-    { enabled: debouncedQuery.length >= 2 && kind !== "festival" },
+    {
+      enabled:
+        debouncedQuery.length >= 2 && kind !== "festival" && tmSearchLimit === null,
+    },
   );
+  const tmSearchError = tmSearch.error;
+  useEffect(() => {
+    reportTmLimit(tmSearchError);
+  }, [tmSearchError, reportTmLimit]);
 
   // Artist (TM attraction) search — returns artists, not events. Used for the
   // festival headliner picker and the "+ search artists" lineup add input so
@@ -159,11 +181,25 @@ export function useAddShowForm() {
 
   const fetchTMEvent = trpc.enrichment.fetchTMEventByUrl.useMutation();
 
-  // Places venue search
-  const venueSearch = trpc.enrichment.searchPlaces.useQuery(
-    { query: debouncedVenueQuery, types: "venue" },
+  // Venue search: Google Places (debounced, one session token per typing
+  // session) plus the venues Showbook already has. The second keeps
+  // working when Places is at its daily limit, and picking one costs no
+  // Places call at all.
+  const venueSearch = usePlaceSearch(venueSearchText, {
+    types: "venue",
+    enabled: !tmEnriched,
+  });
+  // The text the dropdown is showing results for; "" hides it.
+  const debouncedVenueQuery =
+    venueSearchText.length >= 2 ? venueSearch.debouncedQuery : "";
+  const localVenueSearch = trpc.venues.search.useQuery(
+    { query: debouncedVenueQuery },
     { enabled: debouncedVenueQuery.length >= 2 && !tmEnriched },
   );
+  const venueLimit = venueSearch.dailyLimit ?? venuePickLimit;
+  // Places can't answer (daily limit, or an outage): the user types the
+  // venue and its city by hand instead.
+  const venueSearchUnavailable = venueLimit !== null || venueSearch.isSearchError;
 
   // Auto-fetch headliner setlist for past concerts
   const isPastConcert = kind === "concert" && classifyShowDate(date) === "past";
@@ -188,9 +224,17 @@ export function useAddShowForm() {
   const [fetchingSetlistFor, setFetchingSetlistFor] = useState<Record<string, boolean>>({});
 
   // Mutations
-  const parseChat = trpc.enrichment.parseChat.useMutation();
-  const extractCast = trpc.enrichment.extractCast.useMutation();
-  const extractFromPdf = trpc.enrichment.extractFromPdf.useMutation();
+  // The AI features show a daily-limit refusal inline (DailyLimitNotice),
+  // so the global toast for it is off; their other errors still toast.
+  const parseChat = trpc.enrichment.parseChat.useMutation({
+    meta: { dailyLimitToast: false },
+  });
+  const extractCast = trpc.enrichment.extractCast.useMutation({
+    meta: { dailyLimitToast: false },
+  });
+  const extractFromPdf = trpc.enrichment.extractFromPdf.useMutation({
+    meta: { dailyLimitToast: false },
+  });
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   // Undo for create reuses the same delete mutation. Silenced so the
   // "Show removed" toast isn't shadowed by the generic "Show deleted"
@@ -270,7 +314,9 @@ export function useAddShowForm() {
   });
 
   // Gmail
-  const scanGmailForShow = trpc.enrichment.scanGmailForShow.useMutation();
+  const scanGmailForShow = trpc.enrichment.scanGmailForShow.useMutation({
+    meta: { dailyLimitToast: false },
+  });
 
   // Count auto-filled fields
   const autoFilledCount = useMemo(() => {
@@ -416,7 +462,9 @@ export function useAddShowForm() {
     fetchTMEvent
       .mutateAsync({ url: tmEventId })
       .then((result) => handleSelectTmResult(result))
-      .catch(() => {
+      .catch((err: unknown) => {
+        // A daily-limit refusal already has its own toast (lib/trpc.tsx).
+        if (getDailyLimit(err)) return;
         toast.error("Couldn't load that event from Ticketmaster");
       });
   }, [tmEventId, isEditMode, fetchTMEvent, handleSelectTmResult]);
@@ -438,6 +486,7 @@ export function useAddShowForm() {
     if (!file) return;
     setPdfImporting(true);
     setPdfError(null);
+    setPdfLimit(null);
 
     try {
       const reader = new FileReader();
@@ -472,7 +521,11 @@ export function useAddShowForm() {
       if (result.production_name) setProductionName(result.production_name);
       if (result.kind_hint) setKind(result.kind_hint);
     } catch (err) {
-      setPdfError(err instanceof Error ? err.message : "Failed to extract from PDF");
+      const limit = getDailyLimit(err);
+      setPdfLimit(limit);
+      if (!limit) {
+        setPdfError(err instanceof Error ? err.message : "Failed to extract from PDF");
+      }
     } finally {
       setPdfImporting(false);
       if (pdfInputRef.current) pdfInputRef.current.value = "";
@@ -807,13 +860,16 @@ export function useAddShowForm() {
     // coordinates, or the save would match the old venue by its IDs while
     // the form shows the new name. The user picks the venue again.
     setVenue({ name: value, city: "" });
+    setVenuePicked(false);
+    setVenuePickLimit(null);
     setTmEnriched(false);
-    if (venueSearchTimerRef.current) clearTimeout(venueSearchTimerRef.current);
-    if (value.length >= 2) {
-      venueSearchTimerRef.current = setTimeout(() => setDebouncedVenueQuery(value), 400);
-    } else {
-      setDebouncedVenueQuery("");
-    }
+    // usePlaceSearch debounces this and runs the search (2+ characters).
+    setVenueSearchText(value);
+  }, []);
+
+  /** City for a venue typed by hand, when venue search can't answer. */
+  const handleVenueCityInput = useCallback((value: string) => {
+    setVenue((prev) => ({ ...prev, city: value }));
   }, []);
 
   const flashFilled = useCallback((fields: ChatFilledField[]) => {
@@ -872,25 +928,71 @@ export function useAddShowForm() {
     [kind, handleHeadlinerInput, handleVenueInput, flashFilled],
   );
 
-  const handleSelectPlace = useCallback(async (placeId: string) => {
-    try {
-      const details = await utils.enrichment.placeDetails.fetch({ placeId });
-      if (details) {
-        setVenue({
-          name: details.name,
-          city: details.city,
-          stateRegion: details.stateRegion ?? undefined,
-          country: details.country,
-          lat: details.latitude,
-          lng: details.longitude,
-          googlePlaceId: details.googlePlaceId,
-          photoUrl: details.photoUrl ?? undefined,
-        });
-        setVenueQuery(details.name);
-        setDebouncedVenueQuery("");
+  const fetchPlaceDetails = venueSearch.fetchPlaceDetails;
+  const handleSelectPlace = useCallback(
+    async (place: { placeId: string; displayName: string }) => {
+      try {
+        // Sends the typing session's token and ends the session.
+        const details = await fetchPlaceDetails(place.placeId);
+        if (details) {
+          // The details call no longer returns a display name; the
+          // suggestion the user picked is the name.
+          const name = details.name ?? place.displayName;
+          setVenue({
+            name,
+            city: details.city,
+            stateRegion: details.stateRegion ?? undefined,
+            country: details.country,
+            lat: details.latitude,
+            lng: details.longitude,
+            googlePlaceId: details.googlePlaceId,
+            photoUrl: details.photoUrl ?? undefined,
+          });
+          setVenueQuery(name);
+          setVenuePicked(true);
+          setVenuePickLimit(null);
+          setVenueSearchText("");
+        }
+      } catch (err) {
+        // Place details failed; the user can enter the venue by hand. A
+        // daily limit says so next to the field.
+        setVenuePickLimit(getDailyLimit(err));
       }
-    } catch { /* place details failed, user can enter manually */ }
-  }, [utils]);
+    },
+    [fetchPlaceDetails],
+  );
+
+  /** Pick a venue Showbook already has: no Places call. */
+  const handleSelectLocalVenue = useCallback(
+    (v: {
+      name: string;
+      city: string;
+      stateRegion: string | null;
+      country: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      ticketmasterVenueId: string | null;
+      googlePlaceId: string | null;
+      photoUrl: string | null;
+    }) => {
+      setVenue({
+        name: v.name,
+        city: v.city,
+        stateRegion: v.stateRegion ?? undefined,
+        country: v.country ?? undefined,
+        tmVenueId: v.ticketmasterVenueId ?? undefined,
+        lat: v.latitude ?? undefined,
+        lng: v.longitude ?? undefined,
+        googlePlaceId: v.googlePlaceId ?? undefined,
+        photoUrl: v.photoUrl ?? undefined,
+      });
+      setVenueQuery(v.name);
+      setVenuePicked(true);
+      setVenuePickLimit(null);
+      setVenueSearchText("");
+    },
+    [],
+  );
 
   const handlePerformerSearchInput = useCallback((value: string) => {
     setPerformerSearchInput(value);
@@ -1038,7 +1140,7 @@ export function useAddShowForm() {
     selectedTmEvent,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
-    pdfImporting, pdfError, pdfInputRef,
+    pdfImporting, pdfError, pdfLimit, pdfInputRef,
 
     setlistsByPerformer, setSetlistsByPerformer,
     tourName, setTourName,
@@ -1059,9 +1161,10 @@ export function useAddShowForm() {
 
     // queries / mutations
     utils,
-    tmSearch, festivalHeadlinerSearch, performerArtistSearch,
+    tmSearch, tmSearchLimit, festivalHeadlinerSearch, performerArtistSearch,
     fetchTMEvent,
-    venueSearch,
+    venueSearch, localVenueSearch,
+    venueLimit, venueSearchUnavailable, venuePicked,
     setlistQuery,
     createShow, updateShow,
     extractCast, extractFromPdf,
@@ -1097,7 +1200,7 @@ export function useAddShowForm() {
     handlePlaybillUpload,
     handleSelectGmailResult,
     handleFormSave,
-    handleVenueInput, handleSelectPlace,
+    handleVenueInput, handleVenueCityInput, handleSelectPlace, handleSelectLocalVenue,
     handlePerformerSearchInput,
     handleAddPerformer,
     handleSelectArtistAsPerformer,

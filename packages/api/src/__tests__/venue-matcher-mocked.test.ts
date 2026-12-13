@@ -72,6 +72,10 @@ mock.module('../geocode.js', {
   namedExports: {
     geocodeVenue: async (name: string, city: string, stateRegion?: string | null) =>
       SCRIPT.geocode ? SCRIPT.geocode(name, city, stateRegion) : null,
+    geocodeVenueDetailed: async (name: string, city: string, stateRegion?: string | null) => ({
+      result: SCRIPT.geocode ? await SCRIPT.geocode(name, city, stateRegion) : null,
+      placesRefused: false,
+    }),
   },
 });
 

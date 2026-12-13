@@ -44,6 +44,18 @@ describe('AddShowGmail', () => {
     assert.match(getByRole('status').textContent ?? '', /Scanning Gmail for .Radiohead./);
   });
 
+  it('shows the daily-limit notice instead of the empty-scan message', () => {
+    const { getByTestId, queryByText } = render(
+      <Mod.AddShowGmail
+        gmail={api({ dailyLimit: { limit: 'ai', resetsAt: '2026-12-13T00:00:00.000Z' } })}
+        headlinerName="Radiohead"
+        onSelect={() => {}}
+      />,
+    );
+    assert.match(getByTestId('daily-limit-notice').textContent ?? '', /AI-assisted features are paused until/);
+    assert.equal(queryByText(/No ticket emails matched/), null);
+  });
+
   it('explains an empty scan', () => {
     const { getByText } = render(<Mod.AddShowGmail gmail={api()} headlinerName="Radiohead" onSelect={() => {}} />);
     assert.ok(getByText(/No ticket emails matched/));
@@ -134,6 +146,27 @@ describe('useAddShowGmail', () => {
     assert.deepEqual(denied.inputs, []);
     failing.popup.closed = true;
     denied.popup.closed = true;
+  });
+
+  it('reports a daily limit from the scan', async () => {
+    const limited = setup('Radiohead', async () => {
+      throw Object.assign(new Error('Daily limit reached.'), {
+        data: { dailyLimit: { limit: 'spend', resetsAt: '2026-12-13T00:00:00.000Z' } },
+      });
+    });
+    act(() => limited.hook.result.current.start());
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'gmail-auth', accessToken: 'tok' } }));
+    });
+    await waitFor(() => assert.equal(limited.hook.result.current.scanning, false));
+    assert.deepEqual(limited.hook.result.current.dailyLimit, {
+      limit: 'spend',
+      resetsAt: '2026-12-13T00:00:00.000Z',
+    });
+    // A new scan clears it.
+    act(() => limited.hook.result.current.start());
+    assert.equal(limited.hook.result.current.dailyLimit, null);
+    limited.popup.closed = true;
   });
 
   it('stops scanning when the popup is closed', async () => {

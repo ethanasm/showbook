@@ -126,15 +126,16 @@ port + volume layout — lives in
 See [`apps/web/.env.example`](apps/web/.env.example) for the full template with
 defaults and inline notes. The required groups are:
 
-- **Auth** — `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Self-hosters should also set `AUTH_ALLOWED_EMAILS` and/or `AUTH_ALLOWED_DOMAINS` (comma-separated) to gate sign-in. Both unset = open sign-up. Optionally set `ADMIN_EMAILS` (comma-separated) to grant access to the in-app Admin tab; closed by default.
-- **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Places usage is designed to stay inside Google's free per-SKU tiers — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers.
+- **Auth** — `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Self-hosters should also set `AUTH_ALLOWED_EMAILS` and/or `AUTH_ALLOWED_DOMAINS` (comma-separated) to gate sign-in. Both unset = open sign-up, up to `SHOWBOOK_MAX_USERS` accounts (default 25; existing accounts always pass). Optionally set `ADMIN_EMAILS` (comma-separated) to grant access to the in-app Admin tab; closed by default.
+- **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Google Places and Groq are the two paid APIs; every call to either is charged at list price to the calling user's daily meter (next bullet). Places details calls request Essentials fields only ($5 / 1,000) and the nightly photo refresh uses the free IDs-only SKU — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers. Set a per-day quota on each Places method in the Google Cloud console as the outside hard stop; recommended numbers are in [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
 - **Media (Cloudflare R2)** — `R2_*` plus `MEDIA_*` quotas/limits
 - **Email (Resend)** — `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery)
 - **Legal (optional)** — `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; unset → a `@showbook.app` placeholder
 - **Health-check cron (optional)** — `AXIOM_QUERY_TOKEN` (Axiom Personal Access Token with Query capability on `showbook-prod`; unset → axiom-backed checks report "unknown" instead of "ok"). The cron reads from the same dataset prod ships to (`AXIOM_DATASET`, default `showbook-prod` — see [`docs/specs/operations/axiom-map-fields.md`](./docs/specs/operations/axiom-map-fields.md)). The morning summary email is sent to every address in `ADMIN_EMAILS` (the same allowlist that gates the in-app Admin tab); empty/unset → cron still runs and logs to Axiom but no email is sent. Both are optional in dev — the cron no-ops the relevant pieces gracefully.
 - **Observability (optional)** — Langfuse and Axiom keys
 - **Per-user guardrails (optional overrides)** — `SHOWBOOK_LLM_CALLS_PER_DAY` (default 50), `SHOWBOOK_BULK_SCAN_PER_HOUR` (default 5), `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` (default 200). See [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md) for the full list.
-- **Operator-wide LLM spend ceiling** — `SHOWBOOK_LLM_DAILY_BUDGET_USD` (default 5): every Groq call is priced at Groq's per-Mtok rates and metered against this daily all-users budget; once crossed, LLM calls (user-facing and background jobs) are shed until midnight UTC. `SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE` (default 20) is the deployment-wide iTunes guard matching Apple's per-IP limit. These durable counters live in the `mcpbg_counters` table (auto-created; from `mcp-budget-governor`) and survive restarts — unlike the per-minute rate-limit buckets, which are in-process.
+- **Cost cap (per user, per day)** — one user can cost the operator at most `SHOWBOOK_USER_DAILY_BUDGET_USD` (default 2) per UTC day across every paid API (Google Places + Groq), with no shared pool; past it every paid path answers "daily limit reached" until midnight UTC. `SHOWBOOK_MAX_USERS` (default 25) is how many accounts the deployment admits, so the worst day costs `SHOWBOOK_MAX_USERS` x the per-user cap + `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default 2, the allowance for crons): $52 at the defaults. `SHOWBOOK_COST_EXEMPT_EMAILS` (comma-separated, unset = nobody) lists addresses that skip the daily limits; set it to the operator's own address in the deployment env and never commit it. Places sub-caps per user per day: `SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY` (100), `SHOWBOOK_PLACES_DETAILS_PER_DAY` (20), `SHOWBOOK_PLACES_PHOTOS_PER_DAY` (20). Ticketmaster is free but one key serves everyone: `SHOWBOOK_TM_DAILY_QUOTA` (5000) minus `SHOWBOOK_TM_CRON_RESERVE` (2000) is split evenly across `SHOWBOOK_MAX_USERS` as each user's daily share (`SHOWBOOK_TM_CALLS_PER_USER_PER_DAY` overrides the result). `SHOWBOOK_LLM_DAILY_BUDGET_USD`, the old all-users LLM ceiling, is no longer read. Design and price table: [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
+- **Other durable limits** — `SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE` (default 20) is the deployment-wide iTunes guard matching Apple's per-IP limit. All the durable counters (the spend meters included) live in the `mcpbg_counters` table (auto-created; from `mcp-budget-governor`) and survive restarts — unlike the per-minute rate-limit buckets, which are in-process.
 
 ## Project Structure
 
@@ -234,7 +235,7 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `enrichment/setlist-corpus-fill-refresh` | 04:45 | Daily | Refreshes setlist corpus for top-followed + upcoming-show performers; rebuilds song index. |
 | `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4) + scrapers. Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |
 | `backfill/performer-images` | 05:30 | Daily | Backfills performer photos. |
-| `backfill/venue-photos` | 05:45 | Daily | Backfills + refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). |
+| `backfill/venue-photos` | 05:45 | Daily | Refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). Also re-fetches Google coordinates older than 25 days (Google allows 30) and looks up place IDs for venues not asked about in the last 30 days; those two passes are paid calls, capped at 60 and 40 per run and charged to the system allowance. |
 | `backfill/performer-ids` | 06:00 | Daily | Combined performer external-ID sweep, in order: Ticketmaster → Spotify → Wikidata catalog IDs. |
 | `backfill/show-cover-images` | 06:15 | Daily | Backfills show cover images. |
 | `backfill/show-ticket-urls` | 06:45 | Daily | Fills `ticket_url` for future shows imported without a TM link. |
@@ -328,8 +329,9 @@ Operator notes:
   tables (migration 0062).
 - Rate limits are in-process per-minute buckets: 60 tool calls and 10
   writes per user, 10 registrations per IP per hour, 30 token requests
-  per IP per minute. No tool calls Groq, so MCP traffic does not touch
-  `SHOWBOOK_LLM_DAILY_BUDGET_USD`.
+  per IP per minute. Tool calls run through the same tRPC procedures as
+  the apps, so they are charged to the calling user's daily cost cap
+  like any other request.
 - No new env vars.
 
 ## Mobile app

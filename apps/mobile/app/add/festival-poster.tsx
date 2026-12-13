@@ -30,6 +30,8 @@ import { Image as ExpoImage } from 'expo-image';
 import { ChevronLeft, Image as ImageIcon, RefreshCcw } from '@/lib/icons';
 
 import { TopBar } from '../../components/TopBar';
+import { DailyLimitNotice } from '../../components/DailyLimitNotice';
+import type { DailyLimitInfo } from '@/lib/daily-limit';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { useFeedback } from '@/lib/feedback';
@@ -168,7 +170,7 @@ export default function FestivalPosterScreen(): React.JSX.Element {
           ) : isExtracting ? (
             <ExtractingState posterUri={poster?.uri ?? null} />
           ) : isError ? (
-            <ErrorState message={flow.error} onRetry={tryAgain} />
+            <ErrorState message={flow.error} dailyLimit={flow.dailyLimit} onRetry={tryAgain} />
           ) : isPicking ? (
             <FestivalLineupPicker flow={flow} />
           ) : null}
@@ -310,21 +312,33 @@ function ExtractingState({ posterUri }: { posterUri: string | null }): React.JSX
 
 function ErrorState({
   message,
+  dailyLimit,
   onRetry,
 }: {
   message: string | null;
+  dailyLimit: DailyLimitInfo | null;
   onRetry: () => void;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   return (
     <View style={styles.error}>
-      <Text style={[styles.errorTitle, { color: colors.ink }]}>
-        Couldn&apos;t read that poster
-      </Text>
-      <Text style={[styles.errorBody, { color: colors.muted }]}>
-        {message ?? 'The extractor returned no usable lineup. Try a sharper image.'}
-      </Text>
+      {dailyLimit ? (
+        <DailyLimitNotice
+          limit={dailyLimit}
+          hint="You can still add the lineup by hand."
+          style={styles.errorNotice}
+        />
+      ) : (
+        <>
+          <Text style={[styles.errorTitle, { color: colors.ink }]}>
+            Couldn&apos;t read that poster
+          </Text>
+          <Text style={[styles.errorBody, { color: colors.muted }]}>
+            {message ?? 'The extractor returned no usable lineup. Try a sharper image.'}
+          </Text>
+        </>
+      )}
       <Pressable
         onPress={onRetry}
         accessibilityRole="button"
@@ -418,6 +432,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
     gap: 10,
+  },
+  errorNotice: {
+    alignSelf: 'stretch',
   },
   errorTitle: {
     fontFamily: 'Figtree 600',

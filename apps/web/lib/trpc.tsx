@@ -6,6 +6,12 @@ import { createTRPCReact } from '@trpc/react-query';
 import { toast } from 'sonner';
 import type { AppRouter } from '@showbook/api';
 import { buildTrpcHttpLink } from './trpc-links';
+import {
+  createDailyLimitToastGate,
+  dailyLimitCopy,
+  getDailyLimit,
+  shouldRetryQuery,
+} from './daily-limit';
 
 export const trpc = createTRPCReact<AppRouter>();
 
@@ -18,14 +24,22 @@ function getBaseUrl() {
 // global toast surface. `successToast` fires a sonner success on resolve;
 // `errorToast` overrides the default error message (set to `false` to
 // silence the global error toast for mutations that handle errors inline).
+// `dailyLimitToast: false` silences only the "daily limit reached" toast,
+// for mutations whose screen shows the DailyLimitNotice itself; their
+// other errors still toast.
 declare module '@tanstack/react-query' {
   interface Register {
     mutationMeta: {
       successToast?: string;
       errorToast?: string | false;
+      dailyLimitToast?: false;
     };
   }
 }
+
+// One daily-limit toast per limit kind per minute, however many refused
+// mutations land in that window.
+const allowDailyLimitToast = createDailyLimitToastGate();
 
 function defaultErrorMessage(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
@@ -49,6 +63,20 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
           onError: (err, _vars, _ctx, mutation) => {
             const override = mutation.meta?.errorToast;
             if (override === false) return;
+            // Safety net for the per-user daily cap: any mutation without
+            // its own inline notice says what is paused and until when,
+            // instead of a generic failure.
+            const dailyLimit = getDailyLimit(err);
+            if (dailyLimit) {
+              if (mutation.meta?.dailyLimitToast === false) return;
+              if (!allowDailyLimitToast(dailyLimit.limit)) return;
+              const copy = dailyLimitCopy(dailyLimit);
+              toast.error(copy.title, {
+                id: `daily-limit-${dailyLimit.limit}`,
+                description: copy.body,
+              });
+              return;
+            }
             const msg = typeof override === 'string' && override.length > 0
               ? override
               : defaultErrorMessage(err);
@@ -59,6 +87,9 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
           queries: {
             staleTime: 30 * 1000,
             refetchOnWindowFocus: false,
+            // A daily-limit refusal can't clear before the reset: never
+            // retry it. Everything else keeps React Query's default.
+            retry: shouldRetryQuery,
           },
         },
       })

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { usePlaceSearch } from "@/lib/usePlaceSearch";
+import { getDailyLimit } from "@/lib/daily-limit";
+import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { Modal } from "@/components/design-system/Modal";
 import "@/components/catalog/catalog.css";
 import "./VenueSearchModal.css";
@@ -36,10 +38,15 @@ export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps)
   });
 
   const createAndFollow = trpc.venues.createFromPlace.useMutation({
+    // A daily-limit refusal shows inline below, not as a toast.
+    meta: { dailyLimitToast: false },
     onSuccess: (venue) => {
       followMutation.mutate({ venueId: venue.id });
     },
   });
+  // Venue search at its limit: your own venues still match and can be
+  // followed, so the notice sits in the list instead of replacing it.
+  const dailyLimit = placesSearch.dailyLimit ?? getDailyLimit(createAndFollow.error);
 
   const localVenues = searchResults.data ?? [];
   const localIds = new Set(localVenues.map((v) => v.googlePlaceId).filter(Boolean));
@@ -65,7 +72,9 @@ export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps)
       <p className="cat-sr" role="status">
         {query.length >= 2 && !searchResults.isLoading && !placesSearch.isSearching
           ? resultCount === 0
-            ? "No venues found"
+            ? dailyLimit
+              ? ""
+              : "No venues found"
             : `${resultCount} ${resultCount === 1 ? "venue" : "venues"} found`
           : ""}
       </p>
@@ -104,7 +113,13 @@ export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps)
             key={place.placeId}
             type="button"
             className="vsm-result"
-            onClick={() => createAndFollow.mutate({ placeId: place.placeId })}
+            onClick={() =>
+              createAndFollow.mutate({
+                placeId: place.placeId,
+                name: place.displayName,
+                sessionToken: placesSearch.endSession(),
+              })
+            }
             disabled={isPending}
           >
             <span className="vsm-result__body">
@@ -117,7 +132,15 @@ export function VenueSearchModal({ onClose, onFollowed }: VenueSearchModalProps)
             </span>
           </button>
         ))}
+        {dailyLimit && query.length >= 2 && (
+          <DailyLimitNotice
+            compact
+            limit={dailyLimit}
+            hint="Venues already in Showbook still appear here."
+          />
+        )}
         {query.length >= 2 &&
+          !dailyLimit &&
           !searchResults.isLoading &&
           !placesSearch.isSearching &&
           localVenues.length === 0 &&

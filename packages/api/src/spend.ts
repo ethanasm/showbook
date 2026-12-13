@@ -1,0 +1,507 @@
+/**
+ * The per-user daily spend cap.
+ *
+ * The rule: one user may cost the operator at most
+ * `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $2) per UTC day, summed across
+ * every paid API. There is no shared pool that users draw down together.
+ *
+ * How it holds:
+ *
+ * - **One durable USD meter per user** (`user_spend`: `Scope.USER`,
+ *   `Unit.USD_MICROS`, daily, in Postgres via `budget.ts`). Every paid call is
+ *   charged to the current cost actor (`cost-actor.ts`) at list price.
+ * - **Charges are taken before the call, gated.** A fixed-price call (Google
+ *   Places) consumes its list price atomically and is refused if it would not
+ *   fit. An LLM call reserves the model's worst case, then settles to the real
+ *   token cost. Either way the meter can never pass the cap: nothing is
+ *   admitted on a promise to count it later.
+ * - **Places sub-caps** sit well under the spend cap: per-user daily counts of
+ *   autocomplete requests, details calls and photo fetches.
+ * - **Exempt accounts** (`SHOWBOOK_COST_EXEMPT_EMAILS`) are metered for
+ *   visibility and never refused.
+ * - **System work** (crons, anything with no user behind it) draws on a fixed
+ *   daily allowance (`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`), not on users.
+ * - **The deployment-wide ceiling is only a backstop.** It sums capped spend
+ *   (users plus system), and its cap is max users x the per-user cap plus the
+ *   system allowance, so it cannot trip unless a gate above it is broken.
+ *
+ * Refusals throw `DailyLimitError` (HTTP 429, `error.data.dailyLimit`).
+ */
+
+import {
+  BudgetExceeded,
+  counterKey,
+  Limit,
+  LimitExceeded,
+  Scope,
+  scopeMap,
+  Unit,
+  usd,
+  Window,
+  type Context,
+  type Reservation,
+} from 'mcp-budget-governor';
+
+import {
+  budgetBackend,
+  budgetLog as log,
+  ensureReady,
+  governorFor,
+  GROQ_MODELS,
+  GROQ_PRICES,
+  readPositiveNumber,
+} from './budget';
+import { currentCostActor, type CostActor } from './cost-actor';
+import { DailyLimitError, nextUtcMidnight, type DailyLimitKind } from './daily-limit';
+
+// ─────────────────────────────────────────────────────────────────────
+// Config
+// ─────────────────────────────────────────────────────────────────────
+
+/** Per-user daily cap in dollars, summed across every paid API. Default $2. */
+export function userDailyBudgetUsd(): number {
+  return readPositiveNumber('SHOWBOOK_USER_DAILY_BUDGET_USD', 2);
+}
+
+/** Daily allowance for work with no user behind it (crons). Default $2. */
+export function systemDailyBudgetUsd(): number {
+  return readPositiveNumber('SHOWBOOK_SYSTEM_DAILY_BUDGET_USD', 2);
+}
+
+/**
+ * How many accounts the deployment admits. The admission gate
+ * (`admission.ts`) stops creating accounts at this count, and the backstop
+ * and the Ticketmaster share are both sized from it. Default 25.
+ */
+export function maxUsers(): number {
+  return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_MAX_USERS', 25)));
+}
+
+/**
+ * The deployment-wide backstop in dollars: every admitted user at their cap
+ * plus the system allowance. Derived, not configured, so it cannot drift away
+ * from the limits it backs.
+ */
+export function backstopBudgetUsd(): number {
+  return maxUsers() * userDailyBudgetUsd() + systemDailyBudgetUsd();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Price table for fixed-price calls
+// ─────────────────────────────────────────────────────────────────────
+
+export type PaidSku = 'places.autocomplete' | 'places.details' | 'places.photo';
+
+interface SkuSpec {
+  /** List price, dollars per 1,000 calls. */
+  usdPer1k: number;
+  /** Per-user daily sub-cap: limit name, env knob, default. */
+  subcap: { name: string; env: string; fallback: number };
+}
+
+/**
+ * Google Places API (New) list prices, read from Google's Maps Platform
+ * pricing page on 2026-12-12 (first paid tier, no free-usage credit applied,
+ * so the meter over-counts while the monthly free caps last):
+ *
+ * - Autocomplete Requests: $2.83 / 1k. Every request is charged, including
+ *   the ones a session token makes free (request 13 onward in a session that
+ *   ends in a details call).
+ * - Place Details Essentials: $5 / 1k. The mask in `google-places.ts` is kept
+ *   to Essentials fields; adding a Pro field (`displayName`) would bill at
+ *   $17 / 1k and this table would under-count.
+ * - Place Details Photos (photo media): $7 / 1k.
+ *
+ * The IDs-only details call (`getPlacePhotoName`) is a $0 SKU and is not
+ * metered.
+ */
+export const PAID_SKUS: Readonly<Record<PaidSku, SkuSpec>> = Object.freeze({
+  'places.autocomplete': {
+    usdPer1k: 2.83,
+    subcap: {
+      name: 'places_autocomplete',
+      env: 'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
+      fallback: 100,
+    },
+  },
+  'places.details': {
+    usdPer1k: 5,
+    subcap: { name: 'places_details', env: 'SHOWBOOK_PLACES_DETAILS_PER_DAY', fallback: 20 },
+  },
+  'places.photo': {
+    usdPer1k: 7,
+    subcap: { name: 'places_photos', env: 'SHOWBOOK_PLACES_PHOTOS_PER_DAY', fallback: 20 },
+  },
+});
+
+/** One call's list price in USD millionths. */
+export function skuPriceMicros(sku: PaidSku): number {
+  return usd(PAID_SKUS[sku].usdPer1k / 1000);
+}
+
+export function placesSubcap(sku: PaidSku): number {
+  const { env, fallback } = PAID_SKUS[sku].subcap;
+  return Math.max(1, Math.floor(readPositiveNumber(env, fallback)));
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Limits
+// ─────────────────────────────────────────────────────────────────────
+
+export const SPEND_LIMITS = {
+  user: 'user_spend',
+  system: 'system_spend',
+  backstop: 'paid_spend',
+  ticketmaster: 'tm_user_daily',
+} as const;
+
+function userSpendLimit(): Limit {
+  return new Limit({
+    name: SPEND_LIMITS.user,
+    cap: usd(userDailyBudgetUsd()),
+    window: Window.DAY,
+    scope: Scope.USER,
+    unit: Unit.USD_MICROS,
+  });
+}
+
+function systemSpendLimit(): Limit {
+  return new Limit({
+    name: SPEND_LIMITS.system,
+    cap: usd(systemDailyBudgetUsd()),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    unit: Unit.USD_MICROS,
+  });
+}
+
+function backstopLimit(): Limit {
+  return new Limit({
+    name: SPEND_LIMITS.backstop,
+    cap: usd(backstopBudgetUsd()),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    unit: Unit.USD_MICROS,
+    breaker: true,
+    gated: false, // spend already admitted by a gate above is always recorded
+  });
+}
+
+function subcapLimit(sku: PaidSku): Limit {
+  return new Limit({
+    name: PAID_SKUS[sku].subcap.name,
+    cap: placesSubcap(sku),
+    window: Window.DAY,
+    scope: Scope.USER,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Shared steps
+// ─────────────────────────────────────────────────────────────────────
+
+function refuse(limit: DailyLimitKind, actor: CostActor, detail: Record<string, unknown>): never {
+  log.info(
+    {
+      event: 'spend.rejected',
+      limit,
+      userId: actor.kind === 'user' ? actor.userId : null,
+      actor: actor.kind,
+      ...detail,
+    },
+    'Paid call refused: daily limit reached',
+  );
+  throw new DailyLimitError(limit);
+}
+
+/** Refuse when the deployment-wide backstop has tripped. */
+async function assertBackstopIntact(actor: CostActor, detail: Record<string, unknown>): Promise<void> {
+  if (await governorFor(backstopLimit()).isTripped(SPEND_LIMITS.backstop)) {
+    refuse('deployment', actor, detail);
+  }
+}
+
+/** Record capped spend on the backstop. Never throws; logs the trip once. */
+async function recordOnBackstop(amountMicros: number): Promise<void> {
+  if (amountMicros <= 0) return;
+  try {
+    const result = await governorFor(backstopLimit()).meter(SPEND_LIMITS.backstop, amountMicros);
+    if (result.crossed) {
+      log.warn(
+        {
+          event: 'spend.backstop.tripped',
+          totalUsdMicros: result.total,
+          budgetUsd: backstopBudgetUsd(),
+        },
+        'Deployment-wide spend backstop crossed; a per-user gate is not holding',
+      );
+    }
+  } catch (err) {
+    log.warn({ err, event: 'spend.meter_failed' }, 'Backstop metering failed');
+  }
+}
+
+/** Record an exempt user's spend on their own meter, ungated. */
+async function recordExempt(userId: string, amountMicros: number): Promise<void> {
+  if (amountMicros <= 0) return;
+  try {
+    await governorFor(userSpendLimit()).meter(SPEND_LIMITS.user, amountMicros, { user: userId });
+  } catch (err) {
+    log.warn({ err, event: 'spend.meter_failed', userId }, 'Exempt-user metering failed');
+  }
+}
+
+function isGovernorRefusal(err: unknown): boolean {
+  return err instanceof LimitExceeded || err instanceof BudgetExceeded;
+}
+
+/**
+ * Take `amountMicros` from the actor's own daily budget, or refuse.
+ * Returns the reservation so the caller can settle it to a real cost.
+ */
+async function reserveFromActor(
+  actor: Exclude<CostActor, { kind: 'user'; exempt: true }>,
+  amountMicros: number,
+  detail: Record<string, unknown>,
+): Promise<{ reservation: Reservation; limit: Limit; context: Context }> {
+  const limit = actor.kind === 'user' ? userSpendLimit() : systemSpendLimit();
+  const context: Context = actor.kind === 'user' ? { user: actor.userId } : {};
+  try {
+    const reservation = await governorFor(limit).reserve(limit.name, amountMicros, context);
+    return { reservation, limit, context };
+  } catch (err) {
+    if (isGovernorRefusal(err)) {
+      // A system refusal surfaces as the deployment kind: there is no user to
+      // tell, and callers on system paths catch and degrade.
+      refuse(actor.kind === 'user' ? 'spend' : 'deployment', actor, detail);
+    }
+    throw err;
+  }
+}
+
+function isExempt(actor: CostActor): actor is { kind: 'user'; userId: string; exempt: true } {
+  return actor.kind === 'user' && actor.exempt;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Fixed-price calls (Google Places)
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Charge one fixed-price call to the current cost actor, before making it.
+ * Throws `DailyLimitError` when the actor's daily budget or the SKU's sub-cap
+ * cannot take it; nothing is charged in that case.
+ *
+ * The charge stands even if the upstream call then fails: a request that
+ * reached Google may have been billed, and over-counting is the safe side.
+ */
+export async function chargePaidCall(sku: PaidSku): Promise<void> {
+  await ensureReady();
+  const actor = currentCostActor();
+  const price = skuPriceMicros(sku);
+
+  if (isExempt(actor)) {
+    await recordExempt(actor.userId, price);
+    return;
+  }
+
+  await assertBackstopIntact(actor, { sku });
+  const { reservation, limit } = await reserveFromActor(actor, price, { sku });
+
+  if (actor.kind === 'user') {
+    const subcap = subcapLimit(sku);
+    const decision = await governorFor(subcap).check({ user: actor.userId });
+    if (!decision.allowed) {
+      // Give the dollars back: the call is not going to happen.
+      await governorFor(limit).settle(reservation, 0);
+      refuse('places', actor, { sku });
+    }
+  }
+
+  await recordOnBackstop(price);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// LLM calls (Groq)
+// ─────────────────────────────────────────────────────────────────────
+
+export interface LlmUsage {
+  promptTokens?: number;
+  completionTokens?: number;
+}
+
+export interface LlmCharge {
+  /**
+   * Reconcile the reservation to the real cost. Pass the usage Groq returned,
+   * or `null` when the call failed before producing a completion (charged as
+   * zero). Idempotent, never throws.
+   */
+  settle(usage: LlmUsage | null): Promise<void>;
+}
+
+export interface LlmCallBounds {
+  /** Upper bound on prompt tokens. Default: the model's context window. */
+  maxInputTokens?: number;
+  /** The call's `max_completion_tokens`. Default: the model's maximum. */
+  maxOutputTokens?: number;
+}
+
+/**
+ * The most one call to `model` can cost, in USD millionths. With no bounds
+ * given that is a full context window of input plus the model's largest
+ * completion; a caller that knows its prompt size and sends a
+ * `max_completion_tokens` passes both to reserve less.
+ */
+export function llmWorstCaseMicros(model: string, bounds: LlmCallBounds = {}): number {
+  const spec = GROQ_MODELS[model];
+  // Unknown model: let the price table raise its own UnknownModel error.
+  if (!spec) return GROQ_PRICES.cost(model, { inputTokens: 0, outputTokens: 0 });
+  const clamp = (given: number | undefined, max: number) =>
+    given && given > 0 ? Math.min(Math.ceil(given), max) : max;
+  return GROQ_PRICES.cost(model, {
+    inputTokens: clamp(bounds.maxInputTokens, spec.contextWindow),
+    outputTokens: clamp(bounds.maxOutputTokens, spec.maxCompletion),
+  });
+}
+
+/**
+ * Admit one LLM call for the current cost actor: reserve the model's worst
+ * case from their daily budget, to be settled to the real token cost.
+ *
+ * Throws `DailyLimitError` when the reservation does not fit, and the price
+ * table's `UnknownModel` when the model has no price (an unpriced model must
+ * not run unmetered).
+ */
+export async function reserveLlmSpend(
+  model: string,
+  bounds: LlmCallBounds = {},
+): Promise<LlmCharge> {
+  await ensureReady();
+  const actor = currentCostActor();
+  const worstCase = llmWorstCaseMicros(model, bounds);
+  const actualCost = (usage: LlmUsage | null): number =>
+    usage
+      ? GROQ_PRICES.cost(model, {
+          inputTokens: usage.promptTokens ?? 0,
+          outputTokens: usage.completionTokens ?? 0,
+        })
+      : 0;
+
+  if (isExempt(actor)) {
+    let settled = false;
+    return {
+      async settle(usage) {
+        if (settled) return;
+        settled = true;
+        await recordExempt(actor.userId, actualCost(usage));
+      },
+    };
+  }
+
+  await assertBackstopIntact(actor, { model });
+  const { reservation, limit } = await reserveFromActor(actor, worstCase, { model });
+
+  return {
+    async settle(usage) {
+      if (reservation.settled) return;
+      const actual = actualCost(usage);
+      if (actual > worstCase) {
+        // Cannot happen while GROQ_MODELS matches Groq's published limits and
+        // the caller's bounds are true bounds. Recorded anyway (settle is
+        // ungated), and loud, because it means the reservation no longer
+        // bounds the call.
+        log.warn(
+          { event: 'spend.overrun', model, actualUsdMicros: actual, reservedUsdMicros: worstCase },
+          'LLM call cost more than its worst-case reservation; check GROQ_MODELS and the caller bounds',
+        );
+      }
+      try {
+        await governorFor(limit).settle(reservation, actual);
+      } catch (err) {
+        // The reservation stays charged at the worst case: over-counted, not lost.
+        log.warn({ err, model, event: 'spend.meter_failed' }, 'LLM spend settle failed');
+      }
+      await recordOnBackstop(actual);
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Ticketmaster (free, but one key with a daily quota)
+// ─────────────────────────────────────────────────────────────────────
+
+/** Ticketmaster's daily call quota for the deployment's one key. */
+export function tmDailyQuota(): number {
+  return Math.floor(readPositiveNumber('SHOWBOOK_TM_DAILY_QUOTA', 5000));
+}
+
+/** Calls per day held back for the nightly crons. */
+export function tmCronReserve(): number {
+  return Math.floor(readPositiveNumber('SHOWBOOK_TM_CRON_RESERVE', 2000));
+}
+
+/**
+ * One user's daily share of the Ticketmaster key: what is left after the cron
+ * reserve, split evenly across the admitted users. Even with every user at
+ * their share, the crons still have their reserve.
+ */
+export function tmUserDailyShare(): number {
+  const explicit = readPositiveNumber('SHOWBOOK_TM_CALLS_PER_USER_PER_DAY', 0);
+  if (explicit > 0) return Math.floor(explicit);
+  return Math.max(1, Math.floor(Math.max(0, tmDailyQuota() - tmCronReserve()) / maxUsers()));
+}
+
+/**
+ * Take one Ticketmaster call from the current user's daily share. Returns
+ * false when the share is used up. System work and exempt users are not
+ * limited here: the reserve exists for the former, and Ticketmaster's own
+ * quota is the stop for both.
+ */
+export async function takeTicketmasterCall(): Promise<boolean> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return true;
+  await ensureReady();
+  const limit = new Limit({
+    name: SPEND_LIMITS.ticketmaster,
+    cap: tmUserDailyShare(),
+    window: Window.DAY,
+    scope: Scope.USER,
+  });
+  const decision = await governorFor(limit).check({ user: actor.userId });
+  if (!decision.allowed) {
+    log.info(
+      { event: 'spend.rejected', limit: 'ticketmaster', userId: actor.userId, actor: 'user' },
+      'Ticketmaster call refused: daily share used',
+    );
+  }
+  return decision.allowed;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Read side
+// ─────────────────────────────────────────────────────────────────────
+
+export interface DailyUsage {
+  spentUsd: number;
+  budgetUsd: number;
+  /** ISO timestamp of the next reset (UTC midnight). */
+  resetsAt: string;
+}
+
+/** A user's spend so far today, for the "daily usage" readout. Read-only. */
+export async function userDailyUsage(userId: string, now: Date = new Date()): Promise<DailyUsage> {
+  await ensureReady();
+  let spentMicros = 0;
+  try {
+    spentMicros = await budgetBackend().peek(
+      counterKey(userSpendLimit(), scopeMap({ user: userId }), now),
+    );
+  } catch (err) {
+    log.warn({ err, event: 'spend.meter_failed', userId }, 'Reading daily usage failed');
+  }
+  return {
+    spentUsd: spentMicros / 1_000_000,
+    budgetUsd: userDailyBudgetUsd(),
+    resetsAt: nextUtcMidnight(now).toISOString(),
+  };
+}

@@ -7,7 +7,9 @@ import {
   searchAttractions,
   searchEvents,
   selectBestImage,
+  runAsUserId,
 } from '@showbook/api';
+import { recentlyMissed, rememberMiss } from '@/lib/lazy-miss-cache';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
@@ -131,17 +133,25 @@ export async function GET(
   // Lazy resolve on first request, before the daily backfill cron.
   // Self-heals theatre/festival shows added before the cover-image
   // pipeline existed (or that missed enrichment at create time).
-  if (!imageUrl) {
+  const missKey = `show:${showId}`;
+  if (!imageUrl && !recentlyMissed(missKey)) {
     try {
-      const resolved = await lookupTmImage({
-        productionName: show.productionName,
-        date: show.date,
-        endDate: show.endDate,
-        tmVenueId: show.tmVenueId,
-      });
+      // As the signed-in user, so the Ticketmaster calls come out of their
+      // daily share rather than the deployment's unmetered background use.
+      const productionName = show.productionName;
+      const resolved = await runAsUserId(session.user.id, () =>
+        lookupTmImage({
+          productionName,
+          date: show.date,
+          endDate: show.endDate,
+          tmVenueId: show.tmVenueId,
+        }),
+      );
       if (resolved) {
         imageUrl = resolved;
         isFresh = true;
+      } else {
+        rememberMiss(missKey);
       }
     } catch (err) {
       log.warn(
@@ -200,12 +210,15 @@ export async function GET(
       'Refreshing stale show cover URL',
     );
     try {
-      const resolved = await lookupTmImage({
-        productionName: show.productionName,
-        date: show.date,
-        endDate: show.endDate,
-        tmVenueId: show.tmVenueId,
-      });
+      const productionName = show.productionName;
+      const resolved = await runAsUserId(session.user.id, () =>
+        lookupTmImage({
+          productionName,
+          date: show.date,
+          endDate: show.endDate,
+          tmVenueId: show.tmVenueId,
+        }),
+      );
       if (resolved && resolved !== imageUrl && isProxyableUrl(resolved)) {
         const retry = await fetchUpstream(resolved);
         if (retry.ok) {

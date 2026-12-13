@@ -1,0 +1,444 @@
+/**
+ * The per-user daily spend cap (`spend.ts`).
+ *
+ * The property under test is the owner's rule: no user can cost more than
+ * the cap in a day through any mix of paid calls, there is no shared pool,
+ * and exempt accounts are never refused. These run without DATABASE_URL, so
+ * the governor sits on the in-process backend; the semantics (gated consume,
+ * reserve/settle) are the same ones the Postgres backend implements, and
+ * `spend.integration.test.ts` repeats the headline property against real
+ * Postgres under concurrency.
+ *
+ * Counters are per (user, UTC day), so every test uses its own user id. The
+ * global counters (system allowance, backstop) are reset between tests.
+ */
+
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { _resetBudgetCountersForTests, GROQ_MODELS } from '../budget';
+import { runAsSystem, runAsUser } from '../cost-actor';
+import { DailyLimitError, isDailyLimitError } from '../daily-limit';
+import {
+  backstopBudgetUsd,
+  chargePaidCall,
+  llmWorstCaseMicros,
+  maxUsers,
+  placesSubcap,
+  reserveLlmSpend,
+  skuPriceMicros,
+  takeTicketmasterCall,
+  tmUserDailyShare,
+  userDailyBudgetUsd,
+  userDailyUsage,
+  type PaidSku,
+} from '../spend';
+
+const ENV_KEYS = [
+  'SHOWBOOK_USER_DAILY_BUDGET_USD',
+  'SHOWBOOK_SYSTEM_DAILY_BUDGET_USD',
+  'SHOWBOOK_MAX_USERS',
+  'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
+  'SHOWBOOK_PLACES_DETAILS_PER_DAY',
+  'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
+  'SHOWBOOK_TM_DAILY_QUOTA',
+  'SHOWBOOK_TM_CRON_RESERVE',
+  'SHOWBOOK_TM_CALLS_PER_USER_PER_DAY',
+];
+
+beforeEach(async () => {
+  for (const key of ENV_KEYS) delete process.env[key];
+  await _resetBudgetCountersForTests();
+});
+
+const TEXT = 'openai/gpt-oss-120b';
+const VISION = 'qwen/qwen3.8-27b';
+const SKUS: PaidSku[] = ['places.autocomplete', 'places.details', 'places.photo'];
+
+let userSeq = 0;
+function freshUser(label: string): string {
+  userSeq += 1;
+  return `spend-test-${label}-${userSeq}`;
+}
+
+function asUser<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+  return runAsUser({ userId }, fn);
+}
+
+async function refusedWith(fn: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await fn();
+    return null;
+  } catch (err) {
+    if (isDailyLimitError(err)) return err.limit;
+    throw err;
+  }
+}
+
+/** Lift the Places sub-caps out of the way so the dollar cap is what binds. */
+function liftPlacesSubcaps(): void {
+  process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY = '1000000';
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1000000';
+  process.env.SHOWBOOK_PLACES_PHOTOS_PER_DAY = '1000000';
+}
+
+/** Deterministic PRNG so a failing mix can be replayed. */
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('config', () => {
+  it('defaults: $2 per user, 25 users, backstop = users x cap + system allowance', () => {
+    assert.equal(userDailyBudgetUsd(), 2);
+    assert.equal(maxUsers(), 25);
+    assert.equal(backstopBudgetUsd(), 25 * 2 + 2);
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1.5';
+    process.env.SHOWBOOK_MAX_USERS = '10';
+    process.env.SHOWBOOK_SYSTEM_DAILY_BUDGET_USD = '3';
+    assert.equal(backstopBudgetUsd(), 10 * 1.5 + 3);
+  });
+
+  it('prices each Places call at list price, in USD millionths', () => {
+    assert.equal(skuPriceMicros('places.autocomplete'), 2_830);
+    assert.equal(skuPriceMicros('places.details'), 5_000);
+    assert.equal(skuPriceMicros('places.photo'), 7_000);
+  });
+
+  it('prices Groq at the 2026-12-12 list prices', () => {
+    assert.deepEqual(
+      [GROQ_MODELS[TEXT].inputPerMtok, GROQ_MODELS[TEXT].outputPerMtok],
+      [0.33, 0.71],
+    );
+    assert.deepEqual(
+      [GROQ_MODELS[VISION].inputPerMtok, GROQ_MODELS[VISION].outputPerMtok],
+      [0.8, 4.0],
+    );
+    // 1M in + 1M out would be $1.04; the worst case is bounded by the model's
+    // context window and completion limit instead.
+    assert.equal(
+      llmWorstCaseMicros(TEXT),
+      Math.ceil((131_072 * 330_000 + 65_536 * 710_000) / 1_000_000),
+    );
+    // Caller bounds shrink it; they never grow it past the model's limits.
+    assert.equal(
+      llmWorstCaseMicros(TEXT, { maxInputTokens: 10_000, maxOutputTokens: 4_096 }),
+      Math.ceil((10_000 * 330_000 + 4_096 * 710_000) / 1_000_000),
+    );
+    assert.equal(
+      llmWorstCaseMicros(TEXT, { maxInputTokens: 10 ** 9, maxOutputTokens: 10 ** 9 }),
+      llmWorstCaseMicros(TEXT),
+    );
+  });
+
+  it('an unpriced model raises instead of running unmetered', async () => {
+    await assert.rejects(() => asUser(freshUser('unpriced'), () => reserveLlmSpend('groq/new-model')));
+  });
+});
+
+describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 20 photos)', () => {
+  for (const sku of SKUS) {
+    it(`${sku}: admits the sub-cap, refuses the next, and costs under the spend cap`, async () => {
+      const user = freshUser(sku);
+      const cap = placesSubcap(sku);
+      for (let i = 0; i < cap; i++) await asUser(user, () => chargePaidCall(sku));
+      assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall(sku))), 'places');
+
+      const usage = await userDailyUsage(user);
+      // The refused call was not charged.
+      assert.equal(Math.round(usage.spentUsd * 1e6), cap * skuPriceMicros(sku));
+      assert.ok(usage.spentUsd < 2);
+    });
+  }
+
+  it('a user who maxes every Places sub-cap has spent about $0.52', async () => {
+    const user = freshUser('all-places');
+    for (const sku of SKUS) {
+      for (let i = 0; i < placesSubcap(sku); i++) await asUser(user, () => chargePaidCall(sku));
+    }
+    const usage = await userDailyUsage(user);
+    assert.equal(Math.round(usage.spentUsd * 1e6), 100 * 2_830 + 20 * 5_000 + 20 * 7_000);
+    for (const sku of SKUS) {
+      assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall(sku))), 'places');
+    }
+  });
+
+  it('sub-caps are env-tunable', async () => {
+    process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '3';
+    const user = freshUser('tuned');
+    for (let i = 0; i < 3; i++) await asUser(user, () => chargePaidCall('places.details'));
+    assert.equal(
+      await refusedWith(() => asUser(user, () => chargePaidCall('places.details'))),
+      'places',
+    );
+  });
+});
+
+describe('the cap: no mix of paid calls takes a user past $2/day', () => {
+  /**
+   * Spend as an adversary would: a random mix of Places calls and LLM calls,
+   * each LLM call settling at the most its reservation allows, until every
+   * kind of call is refused. Returns the user's final meter in micros.
+   */
+  async function spendUntilRefused(user: string, seed: number): Promise<number> {
+    const rand = mulberry32(seed);
+    const refused = new Set<string>();
+    const kinds = [...SKUS, 'llm.text', 'llm.vision'] as const;
+    let guard = 0;
+    while (refused.size < kinds.length) {
+      if (++guard > 200_000) throw new Error('spend loop did not terminate');
+      const kind = kinds[Math.floor(rand() * kinds.length)];
+      try {
+        await asUser(user, async () => {
+          if (kind === 'llm.text' || kind === 'llm.vision') {
+            const model = kind === 'llm.text' ? TEXT : VISION;
+            const spec = GROQ_MODELS[model];
+            // Sometimes a bounded call, sometimes the model's full worst case.
+            const bounded = rand() < 0.7;
+            const maxIn = bounded ? 1_000 + Math.floor(rand() * 20_000) : spec.contextWindow;
+            const maxOut = bounded ? 4_096 : spec.maxCompletion;
+            const charge = await reserveLlmSpend(model, {
+              maxInputTokens: maxIn,
+              maxOutputTokens: maxOut,
+            });
+            // The provider reports the maximum the bounds allow.
+            await charge.settle({ promptTokens: maxIn, completionTokens: maxOut });
+          } else {
+            await chargePaidCall(kind);
+          }
+        });
+      } catch (err) {
+        if (!isDailyLimitError(err)) throw err;
+        assert.equal(err.limit, 'spend');
+        refused.add(kind);
+      }
+    }
+    const usage = await userDailyUsage(user);
+    return Math.round(usage.spentUsd * 1e6);
+  }
+
+  for (const seed of [1, 2, 3, 4, 5]) {
+    it(`random mix, seed ${seed}: the meter stops at or under $2.00`, async () => {
+      liftPlacesSubcaps();
+      const user = freshUser(`mix-${seed}`);
+      const spent = await spendUntilRefused(user, seed);
+      assert.ok(spent <= 2_000_000, `spent ${spent} micros, over the $2 cap`);
+      // And the cap was actually reached, not merely approached: less than
+      // one autocomplete request of headroom is left.
+      assert.ok(spent > 2_000_000 - skuPriceMicros('places.autocomplete'));
+
+      // Everything paid is now refused until the reset.
+      for (const sku of SKUS) {
+        assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall(sku))), 'spend');
+      }
+      assert.equal(await refusedWith(() => asUser(user, () => reserveLlmSpend(TEXT))), 'spend');
+    });
+  }
+
+  it('with default sub-caps, Places alone cannot reach the cap and LLM takes the rest', async () => {
+    const user = freshUser('default-mix');
+    const spent = await spendUntilRefusedDefault(user);
+    assert.ok(spent <= 2_000_000);
+  });
+
+  async function spendUntilRefusedDefault(user: string): Promise<number> {
+    for (const sku of SKUS) {
+      for (;;) {
+        const refusal = await refusedWith(() => asUser(user, () => chargePaidCall(sku)));
+        if (refusal) break;
+      }
+    }
+    for (;;) {
+      const refusal = await refusedWith(() =>
+        asUser(user, async () => {
+          const charge = await reserveLlmSpend(TEXT, { maxInputTokens: 12_000, maxOutputTokens: 4_096 });
+          await charge.settle({ promptTokens: 12_000, completionTokens: 4_096 });
+        }),
+      );
+      if (refusal) {
+        assert.equal(refusal, 'spend');
+        break;
+      }
+    }
+    return Math.round((await userDailyUsage(user)).spentUsd * 1e6);
+  }
+
+  it('concurrent calls cannot overshoot: 2,000 parallel charges stop at the cap', async () => {
+    liftPlacesSubcaps();
+    const user = freshUser('concurrent');
+    const results = await Promise.allSettled(
+      Array.from({ length: 2_000 }, (_, i) =>
+        asUser(user, async () => {
+          if (i % 4 === 0) {
+            const charge = await reserveLlmSpend(TEXT, { maxInputTokens: 8_000, maxOutputTokens: 4_096 });
+            await charge.settle({ promptTokens: 8_000, completionTokens: 4_096 });
+          } else {
+            await chargePaidCall(SKUS[i % 3]);
+          }
+        }),
+      ),
+    );
+    const rejected = results.filter((r) => r.status === 'rejected');
+    assert.ok(rejected.length > 0, 'expected some calls to be refused');
+    for (const r of rejected) {
+      assert.ok((r as PromiseRejectedResult).reason instanceof DailyLimitError);
+    }
+    const spent = Math.round((await userDailyUsage(user)).spentUsd * 1e6);
+    assert.ok(spent <= 2_000_000, `spent ${spent} micros`);
+  });
+
+  it('an in-flight LLM call holds its worst case, so parallel calls cannot share headroom', async () => {
+    const user = freshUser('inflight');
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.10';
+    // One unbounded text call reserves ~$0.09 of the $0.10.
+    const first = await asUser(user, () => reserveLlmSpend(TEXT));
+    assert.equal(await refusedWith(() => asUser(user, () => reserveLlmSpend(TEXT))), 'spend');
+    // It settles small, and the headroom comes back.
+    await first.settle({ promptTokens: 2_000, completionTokens: 300 });
+    const second = await asUser(user, () => reserveLlmSpend(TEXT));
+    await second.settle(null);
+    const spent = Math.round((await userDailyUsage(user)).spentUsd * 1e6);
+    assert.equal(spent, Math.ceil((2_000 * 330_000 + 300 * 710_000) / 1_000_000));
+  });
+
+  it('a failed LLM call (no completion) is charged nothing', async () => {
+    const user = freshUser('failed-llm');
+    const charge = await asUser(user, () => reserveLlmSpend(TEXT));
+    await charge.settle(null);
+    await charge.settle({ promptTokens: 999_999, completionTokens: 999_999 }); // idempotent
+    assert.equal((await userDailyUsage(user)).spentUsd, 0);
+  });
+
+  it('the cap is env-tunable', async () => {
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.01';
+    const user = freshUser('tiny-cap');
+    await asUser(user, () => chargePaidCall('places.details')); // $0.005
+    await asUser(user, () => chargePaidCall('places.details')); // $0.010
+    assert.equal(
+      await refusedWith(() => asUser(user, () => chargePaidCall('places.autocomplete'))),
+      'spend',
+    );
+  });
+});
+
+describe('no shared pool', () => {
+  it('one user at their cap does not affect another user', async () => {
+    liftPlacesSubcaps();
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.05';
+    const heavy = freshUser('heavy');
+    const light = freshUser('light');
+    for (;;) {
+      if (await refusedWith(() => asUser(heavy, () => chargePaidCall('places.photo')))) break;
+    }
+    await asUser(light, () => chargePaidCall('places.photo'));
+    await asUser(light, async () => (await reserveLlmSpend(TEXT, { maxInputTokens: 1_000, maxOutputTokens: 512 })).settle({ promptTokens: 500, completionTokens: 100 }));
+    assert.ok((await userDailyUsage(light)).spentUsd > 0);
+  });
+
+  it('system work draws on its own allowance, not on users, and vice versa', async () => {
+    liftPlacesSubcaps();
+    process.env.SHOWBOOK_SYSTEM_DAILY_BUDGET_USD = '0.02';
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.02';
+    // System exhausts its allowance ($0.02 = 4 details calls).
+    for (let i = 0; i < 4; i++) await runAsSystem(() => chargePaidCall('places.details'));
+    assert.equal(await refusedWith(() => runAsSystem(() => chargePaidCall('places.details'))), 'deployment');
+    // With no actor set at all, the default is the system allowance too.
+    assert.equal(await refusedWith(() => chargePaidCall('places.details')), 'deployment');
+    // A user is unaffected...
+    const user = freshUser('beside-system');
+    for (let i = 0; i < 4; i++) await asUser(user, () => chargePaidCall('places.details'));
+    // ...and the user's own exhaustion is theirs alone.
+    assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall('places.details'))), 'spend');
+  });
+});
+
+describe('exempt accounts', () => {
+  it('are never refused, by the spend cap or the Places sub-caps, and are still metered', async () => {
+    const owner = freshUser('owner');
+    const run = <T>(fn: () => Promise<T>) => runAsUser({ userId: owner, exempt: true }, fn);
+    // 500 photo fetches = $3.50, past both the $2 cap and the 20/day sub-cap.
+    for (let i = 0; i < 500; i++) await run(() => chargePaidCall('places.photo'));
+    const charge = await run(() => reserveLlmSpend(VISION));
+    await charge.settle({ promptTokens: 100_000, completionTokens: 16_000 });
+    const usage = await userDailyUsage(owner);
+    assert.ok(usage.spentUsd > 3.5);
+    // Still not refused afterwards.
+    await run(() => chargePaidCall('places.autocomplete'));
+  });
+
+  it('exempt spend does not count toward the deployment backstop', async () => {
+    liftPlacesSubcaps();
+    process.env.SHOWBOOK_MAX_USERS = '1';
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.01';
+    process.env.SHOWBOOK_SYSTEM_DAILY_BUDGET_USD = '0.01';
+    // Backstop = 1 x $0.01 + $0.01 = $0.02. The owner spends $0.70.
+    const owner = freshUser('owner-backstop');
+    for (let i = 0; i < 100; i++) {
+      await runAsUser({ userId: owner, exempt: true }, () => chargePaidCall('places.photo'));
+    }
+    // A normal user is still served.
+    await asUser(freshUser('normal'), () => chargePaidCall('places.details'));
+  });
+});
+
+describe('deployment backstop', () => {
+  it('trips only when capped spend exceeds users x cap + system allowance, then sheds capped actors', async () => {
+    liftPlacesSubcaps();
+    // Admit "1 user" on paper, then let three users spend: the situation the
+    // backstop exists for (more accounts than the admission gate allows).
+    process.env.SHOWBOOK_MAX_USERS = '1';
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.01';
+    process.env.SHOWBOOK_SYSTEM_DAILY_BUDGET_USD = '0.01';
+    // Backstop = $0.02. Each user can spend $0.01 (2 details calls).
+    for (const label of ['a', 'b']) {
+      const user = freshUser(`backstop-${label}`);
+      for (let i = 0; i < 2; i++) await asUser(user, () => chargePaidCall('places.details'));
+    }
+    // $0.02 spent: at the cap, not over it. One more capped call crosses it...
+    const third = freshUser('backstop-c');
+    await asUser(third, () => chargePaidCall('places.details'));
+    // ...and from then on capped actors are shed, users and system alike.
+    assert.equal(
+      await refusedWith(() => asUser(third, () => chargePaidCall('places.autocomplete'))),
+      'deployment',
+    );
+    assert.equal(await refusedWith(() => runAsSystem(() => reserveLlmSpend(TEXT))), 'deployment');
+    // Exempt accounts are not shed.
+    await runAsUser({ userId: freshUser('backstop-owner'), exempt: true }, () =>
+      chargePaidCall('places.autocomplete'),
+    );
+  });
+});
+
+describe('Ticketmaster per-user daily share', () => {
+  it('defaults to (5000 - 2000 reserve) / 25 users = 120 calls per user per day', () => {
+    assert.equal(tmUserDailyShare(), 120);
+    process.env.SHOWBOOK_MAX_USERS = '10';
+    assert.equal(tmUserDailyShare(), 300);
+    process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = '7';
+    assert.equal(tmUserDailyShare(), 7);
+  });
+
+  it('admits the share, refuses the next call, and leaves other users and system work alone', async () => {
+    process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = '5';
+    const user = freshUser('tm');
+    for (let i = 0; i < 5; i++) assert.equal(await asUser(user, takeTicketmasterCall), true);
+    assert.equal(await asUser(user, takeTicketmasterCall), false);
+    assert.equal(await asUser(freshUser('tm-other'), takeTicketmasterCall), true);
+    assert.equal(await runAsSystem(takeTicketmasterCall), true);
+    assert.equal(await runAsUser({ userId: user, exempt: true }, takeTicketmasterCall), true);
+  });
+
+  it('every admitted user at their share still leaves the cron reserve', () => {
+    for (const users of [1, 7, 25, 40, 100]) {
+      process.env.SHOWBOOK_MAX_USERS = String(users);
+      assert.ok(users * tmUserDailyShare() <= 5000 - 2000);
+    }
+  });
+});

@@ -16,6 +16,8 @@ function errorMessage(error: string | undefined): string | null {
   switch (error) {
     case 'AccessDenied':
       return "This Google account isn't on the allowlist. If you think it should be, reach out to the owner.";
+    case 'AtCapacity':
+      return "Showbook isn't taking new accounts right now. Every place on this server is taken. The code is open source, so you can run your own.";
     case 'Verification':
       return 'Your sign-in link is no longer valid. Please try signing in again.';
     case 'Configuration':

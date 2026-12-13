@@ -31,6 +31,9 @@ import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox, invalidateDiscoverFeeds } from '@/lib/cache';
 import { useVenueSearch } from '@/lib/useVenueSearch';
+import { newPlacesSessionToken } from '@/lib/places-token';
+import { getDailyLimit } from '@/lib/daily-limit';
+import { DailyLimitNotice } from '../DailyLimitNotice';
 import { useDebouncedValue } from '@showbook/shared/hooks';
 import { entityLimitReachedHint } from '@showbook/shared';
 import type { VenueSuggestion } from '../VenueTypeahead';
@@ -56,7 +59,7 @@ export function FollowVenueSheetBody({
   const network = useNetwork();
   const { showToast } = useFeedback();
 
-  const venueSearch = useVenueSearch(utils.client);
+  const venueSearch = useVenueSearch(utils.client, { mintToken: newPlacesSessionToken });
   const [query, setQuery] = React.useState('');
   const debounced = useDebouncedValue(query, 250);
   const [pending, setPending] = React.useState(false);
@@ -68,12 +71,16 @@ export function FollowVenueSheetBody({
   // the effect re-fire after each search, looping runSearch forever
   // (the "Searching… ↔ No venues found" flicker even after the user
   // stopped typing). `runSearch` is memoized on the tRPC client alone.
-  const { runSearch } = venueSearch;
+  const { runSearch, resetSession } = venueSearch;
   React.useEffect(() => {
     const trimmed = debounced.trim();
     if (trimmed.length < 2) return;
     runSearch(trimmed);
   }, [debounced, runSearch]);
+  // An emptied box ends the Places session; the next search starts its own.
+  React.useEffect(() => {
+    if (query.trim().length === 0) resetSession();
+  }, [query, resetSession]);
 
   const localSuggestions = venueSearch.suggestions.filter((s) => !s.placeId);
   const placesSuggestions = venueSearch.suggestions.filter((s) => Boolean(s.placeId));
@@ -137,13 +144,14 @@ export function FollowVenueSheetBody({
           // the createFromPlace mutation (geocode + insert) and the
           // follow that chases it. We surface the error and bail rather
           // than queuing a half-done state.
-          const created = await venueSearch.resolvePlace(suggestion.placeId);
+          const created = await venueSearch.resolvePlace(suggestion.placeId, suggestion.name);
           venueId = created.id;
           displayName = created.name;
         }
         await followVenue(venueId, displayName);
       } catch (err) {
-        if (suggestion.placeId) {
+        // A daily limit shows as the notice in the results, not a toast.
+        if (suggestion.placeId && !getDailyLimit(err)) {
           showToast({
             kind: 'error',
             text: err instanceof Error ? err.message : 'Could not add venue',
@@ -159,6 +167,7 @@ export function FollowVenueSheetBody({
   const tooShort = debounced.trim().length < 2;
   const noResults =
     !tooShort &&
+    !venueSearch.dailyLimit &&
     !venueSearch.loading &&
     localSuggestions.length === 0 &&
     placesSuggestions.length === 0;
@@ -219,6 +228,14 @@ export function FollowVenueSheetBody({
               <ActivityIndicator size="small" color={colors.muted} />
               <Text style={[styles.hint, { color: colors.muted }]}>Searching…</Text>
             </View>
+          ) : null}
+
+          {venueSearch.dailyLimit ? (
+            <DailyLimitNotice
+              compact
+              limit={venueSearch.dailyLimit}
+              hint="Venues already in Showbook still appear here."
+            />
           ) : null}
 
           {localSuggestions.map((s) => (

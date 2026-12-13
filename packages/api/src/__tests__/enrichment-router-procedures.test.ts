@@ -100,7 +100,8 @@ mock.module('../groq.js', {
 
 mock.module('../google-places.js', {
   namedExports: {
-    autocomplete: async () => [{ placeId: 'p1', description: 'X' }],
+    autocomplete: async () => [{ placeId: 'p1', displayName: 'X', description: 'X' }],
+    PLACES_SESSION_TOKEN_PATTERN: /^[A-Za-z0-9_-]{16,64}$/,
     getPlaceDetails: async (id: string) => {
       if (id === 'missing') return null;
       return {
@@ -147,9 +148,9 @@ before(async () => {
 });
 
 const USER_ID = `enrich-${Math.random()}`;
-function caller(userId = USER_ID) {
+function caller(userId = USER_ID, selectResults: unknown[][] = []) {
   return enrichmentRouter.createCaller(
-    fakeCtx(makeFakeDb(), userId) as never,
+    fakeCtx(makeFakeDb({ selectResults }), userId) as never,
   );
 }
 
@@ -237,11 +238,52 @@ describe('enrichmentRouter procedures (mocked)', () => {
     assert.equal(result, null);
   });
 
-  it('geocodeVenue passes through to the geocoder', async () => {
-    const result = await caller().geocodeVenue({
+  it('geocodeVenue passes through to the geocoder when the venue is not stored', async () => {
+    const result = await caller(USER_ID, [[]]).geocodeVenue({
       venueName: 'X',
       city: 'C',
     });
+    assert.deepEqual(result, { lat: 1, lng: 2, stateRegion: 'NY', country: 'US' });
+  });
+
+  it('geocodeVenue answers from a stored venue with coordinates, without geocoding', async () => {
+    const stored = {
+      name: 'The Fillmore',
+      latitude: 37.78,
+      longitude: -122.43,
+      stateRegion: 'CA',
+      country: 'US',
+      googlePlaceId: 'gp-1',
+      photoUrl: null,
+    };
+    const result = await caller(USER_ID, [[stored]]).geocodeVenue({
+      venueName: 'the fillmore',
+      city: 'San Francisco',
+    });
+    // The mocked geocoder answers { lat: 1, lng: 2 }; the stored row wins.
+    assert.deepEqual(result, {
+      name: 'The Fillmore',
+      source: 'stored',
+      lat: 37.78,
+      lng: -122.43,
+      stateRegion: 'CA',
+      country: 'US',
+      googlePlaceId: 'gp-1',
+      photoUrl: undefined,
+    });
+  });
+
+  it('geocodeVenue still geocodes a stored venue that has no coordinates', async () => {
+    const stored = {
+      name: 'X',
+      latitude: null,
+      longitude: null,
+      stateRegion: null,
+      country: null,
+      googlePlaceId: null,
+      photoUrl: null,
+    };
+    const result = await caller(USER_ID, [[stored]]).geocodeVenue({ venueName: 'X', city: 'C' });
     assert.deepEqual(result, { lat: 1, lng: 2, stateRegion: 'NY', country: 'US' });
   });
 
@@ -257,14 +299,59 @@ describe('enrichmentRouter procedures (mocked)', () => {
 
   it('placeDetails throws NOT_FOUND when missing', async () => {
     await assert.rejects(
-      () => caller().placeDetails({ placeId: 'missing' }),
+      () => caller(USER_ID, [[]]).placeDetails({ placeId: 'missing' }),
       (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
     );
   });
 
   it('placeDetails returns details when found', async () => {
-    const result = await caller().placeDetails({ placeId: 'p1' });
+    const result = await caller(USER_ID, [[]]).placeDetails({ placeId: 'p1' });
     assert.equal(result.googlePlaceId, 'p1');
+  });
+
+  it('placeDetails takes the name from the suggestion the search returned', async () => {
+    // searchPlaces remembers the suggestions it handed out; the details
+    // call no longer asks Google for a display name (a Pro-SKU field).
+    await caller().searchPlaces({ query: 'Greek' });
+    const result = await caller(USER_ID, [[]]).placeDetails({ placeId: 'p1' });
+    assert.equal(result.name, 'X');
+  });
+
+  it('placeDetails has no name for a place that was never suggested', async () => {
+    const result = await caller(USER_ID, [[]]).placeDetails({ placeId: 'never-suggested' });
+    assert.equal(result.name, null);
+  });
+
+  it('placeDetails answers from a stored venue without a paid details call', async () => {
+    const stored = {
+      name: 'Stored Hall',
+      city: 'Oakland',
+      stateRegion: 'CA',
+      country: 'US',
+      latitude: 37.8,
+      longitude: -122.27,
+      photoUrl: 'places/x/photos/y',
+    };
+    // The mocked getPlaceDetails returns city 'C' and 0/0 coordinates, so a
+    // result carrying the stored values proves it was not called.
+    const result = await caller(USER_ID, [[stored]]).placeDetails({ placeId: 'stored-place' });
+    assert.deepEqual(result, {
+      name: 'Stored Hall',
+      city: 'Oakland',
+      stateRegion: 'CA',
+      country: 'US',
+      latitude: 37.8,
+      longitude: -122.27,
+      googlePlaceId: 'stored-place',
+      photoUrl: 'places/x/photos/y',
+    });
+  });
+
+  it('rejects a malformed Places session token', async () => {
+    await assert.rejects(
+      () => caller().searchPlaces({ query: 'Greek', sessionToken: 'has spaces!' }),
+      (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+    );
   });
 
   it('parseChat returns the parsed structure (mocked)', async () => {

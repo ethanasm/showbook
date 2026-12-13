@@ -9,6 +9,10 @@
  * - 429/Retry-After retry loop — previously only `extractShowFromEmail`
  *   had this, the other five callers were silently surfacing 429s as
  *   first-attempt failures.
+ * - Spend: the call's worst-case cost is reserved from the current cost
+ *   actor's daily budget before the SDK call and settled to the real token
+ *   cost after (`spend.ts`). Every Groq call in the repo goes through here,
+ *   which is what makes the per-user daily cap cover all of them.
  *
  * Each failure mode throws a distinct Error subclass so callers can
  * decide whether to surface the failure as a thrown error, a `null`
@@ -18,7 +22,7 @@
 
 import type { z } from 'zod';
 import { groqUsage, traceLLM } from '@showbook/observability';
-import { enforceLLMBudget, meterLLMSpend } from './budget';
+import { reserveLlmSpend, type LlmCharge } from './spend';
 
 // ─────────────────────────────────────────────────────────────────────
 // Error taxonomy
@@ -102,6 +106,30 @@ export interface WithLlmRetryOptions<T> {
    *  `retries + 1`. Non-429 errors are not retried — they throw
    *  `LlmCallError` immediately. Default: 0 (single attempt). */
   retries?: number;
+  /** Upper bound on this call's prompt tokens, when the caller can state
+   *  one (see `promptTokenBound`). Shrinks the spend reservation from a
+   *  full context window to what the prompt can actually be. */
+  maxInputTokens?: number;
+  /** The `max_completion_tokens` the call sends. Shrinks the spend
+   *  reservation from the model's maximum completion to this. Must match
+   *  what `run` passes to the SDK, or the reservation is not a bound. */
+  maxOutputTokens?: number;
+}
+
+/**
+ * An upper bound on the prompt tokens a text-only message list can use.
+ *
+ * A BPE token covers at least one byte, so the token count cannot exceed the
+ * UTF-8 byte length of the content; the slack covers the chat template's
+ * per-message framing and anything JSON mode adds. Deliberately loose (real
+ * prompts tokenize at roughly 4 bytes per token): its job is to be an upper
+ * bound for the spend reservation, not an estimate. Not valid for image
+ * inputs, whose token count is unrelated to their byte size.
+ */
+export function promptTokenBound(messages: ReadonlyArray<{ content: string }>): number {
+  let bytes = 0;
+  for (const m of messages) bytes += Buffer.byteLength(m.content, 'utf8');
+  return bytes + 64 * messages.length + 512;
 }
 
 /**
@@ -111,16 +139,16 @@ export interface WithLlmRetryOptions<T> {
  * type instead of error-message string-matching.
  */
 export async function withLlmRetry<T>(opts: WithLlmRetryOptions<T>): Promise<T> {
-  // The global spend gate, here rather than only at the tRPC edges, because
-  // this is the funnel every packages/api Groq call passes through — including
-  // the pg-boss job paths (digest preambles, album fill) that never see
-  // enforceLLMQuota. When the deployment's daily budget is exhausted, shedding
-  // happens before the SDK call, not after the money is spent.
-  try {
-    await enforceLLMBudget();
-  } catch (err) {
-    throw new LlmCallError(`LLM daily budget exhausted (${opts.name})`, err);
-  }
+  // Reserve this call's worst-case cost from whoever is paying (the signed-in
+  // user, or the system allowance for jobs). Here rather than at the tRPC
+  // edges because this is the funnel every Groq call passes through, so a
+  // procedure cannot forget it. A refusal is a `DailyLimitError`, thrown
+  // as-is so the request edge can render the daily-limit state; an unpriced
+  // model raises too, before any money is spent.
+  const charge: LlmCharge = await reserveLlmSpend(opts.model, {
+    maxInputTokens: opts.maxInputTokens,
+    maxOutputTokens: opts.maxOutputTokens,
+  });
 
   const retries = opts.retries ?? 0;
   let lastError: unknown = null;
@@ -147,13 +175,19 @@ export async function withLlmRetry<T>(opts: WithLlmRetryOptions<T>): Promise<T> 
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
+      // No completion came back, so nothing is charged and the reservation
+      // is returned. (A request Groq billed but we never saw the response
+      // to, e.g. a client-side timeout mid-generation, goes unmetered here;
+      // the alternative, keeping the worst case on every failure, would let
+      // a Groq outage eat a user's whole day.)
+      await charge.settle(null);
       throw new LlmCallError(`Groq call failed (${opts.name})`, err);
     }
 
-    // Charge the real cost while the usage is in hand. Deliberately after the
-    // call and never throwing: the spend already happened, and a metering
-    // failure must not fail a successful completion (it logs instead).
-    await meterLLMSpend(opts.model, groqUsage(result));
+    // Settle to the real cost while the usage is in hand. Never throws: the
+    // spend already happened, and a metering failure must not fail a
+    // successful completion (it logs, and the reservation stays charged).
+    await charge.settle(groqUsage(result) ?? {});
 
     const content = pickContent(result);
     if (!content) {

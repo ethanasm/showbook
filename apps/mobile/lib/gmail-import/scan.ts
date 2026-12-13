@@ -9,6 +9,11 @@
  * unit-testable under node:test.
  */
 
+import {
+  DailyLimitReachedError,
+  parseDailyLimit,
+  type DailyLimitInfo,
+} from '../daily-limit';
 import type {
   GmailScanDone,
   GmailScanError,
@@ -119,6 +124,32 @@ export interface ScanRunOptions {
 export interface ScanResult {
   tickets: GmailScanDone['tickets'];
   truncated: boolean;
+  /**
+   * Set when the scan stopped early on a daily limit. `tickets` still
+   * holds everything extracted before that.
+   */
+  dailyLimit: DailyLimitInfo | null;
+}
+
+function toScanResult(done: GmailScanDone): ScanResult {
+  return {
+    tickets: done.tickets,
+    truncated: done.truncated,
+    dailyLimit: parseDailyLimit(done.dailyLimit),
+  };
+}
+
+/**
+ * The daily limit in a 429 body, or null for the plain per-minute rate
+ * limit (which answers with a text body).
+ */
+async function dailyLimitOf(res: Response): Promise<DailyLimitInfo | null> {
+  try {
+    const body = (await res.json()) as { dailyLimit?: unknown } | null;
+    return parseDailyLimit(body?.dailyLimit);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -130,7 +161,10 @@ export interface ScanResult {
  *     with a generic message on transport failure.
  *
  * If the server returns a non-OK status (e.g. 429 rate limit) the
- * promise rejects with the status text so the UI can surface it.
+ * promise rejects with the status text so the UI can surface it. A 429
+ * that carries a daily limit rejects with `DailyLimitReachedError`; a
+ * daily limit hit mid-scan resolves with the tickets found so far and
+ * `dailyLimit` set.
  */
 export async function runGmailScan(opts: ScanRunOptions): Promise<ScanResult> {
   const fetchImpl = opts.fetchImpl ?? fetch;
@@ -146,6 +180,8 @@ export async function runGmailScan(opts: ScanRunOptions): Promise<ScanResult> {
 
   if (!res.ok) {
     if (res.status === 429) {
+      const limit = await dailyLimitOf(res);
+      if (limit) throw new DailyLimitReachedError(limit);
       throw new Error('Too many Gmail scans — try again in a few minutes.');
     }
     if (res.status === 401) {
@@ -199,7 +235,7 @@ async function consumeStream(
       const decoded = decodeScanEvent(ev);
       if (!decoded) continue;
       if (decoded.kind === 'progress') onProgress?.(decoded.payload);
-      else if (decoded.kind === 'done') final = decoded.payload;
+      else if (decoded.kind === 'done') final = toScanResult(decoded.payload);
       else if (decoded.kind === 'error') scanError = scanErrorMessage(decoded.payload);
     }
   }
@@ -210,7 +246,7 @@ async function consumeStream(
     const decoded = decodeScanEvent(ev);
     if (!decoded) continue;
     if (decoded.kind === 'progress') onProgress?.(decoded.payload);
-    else if (decoded.kind === 'done') final = decoded.payload;
+    else if (decoded.kind === 'done') final = toScanResult(decoded.payload);
     else if (decoded.kind === 'error') scanError = scanErrorMessage(decoded.payload);
   }
 
@@ -231,7 +267,7 @@ async function consumeFullBody(
     const decoded = decodeScanEvent(ev);
     if (!decoded) continue;
     if (decoded.kind === 'progress') onProgress?.(decoded.payload);
-    else if (decoded.kind === 'done') final = decoded.payload;
+    else if (decoded.kind === 'done') final = toScanResult(decoded.payload);
     else if (decoded.kind === 'error') scanError = scanErrorMessage(decoded.payload);
   }
   if (scanError) throw new Error(scanError);

@@ -11,10 +11,11 @@
  * - **Per-user daily LLM call quota** and the **bulk-scan hourly quota**, which
  *   previously lived in the in-process Map and reset to zero on every deploy —
  *   a redeploy handed every user a fresh 50-call day.
- * - **A global daily LLM spend ceiling in USD** — previously *nothing*: the
- *   only LLM control was per-user call counts, so N users × 50 calls/day was
- *   unbounded from the operator's wallet, and Langfuse recorded token usage
- *   that nothing read back to enforce.
+ * - **The per-user daily spend cap in USD** (`spend.ts`, built on the governor
+ *   and price tables exported from here): every paid call, Groq and Google
+ *   Places alike, is charged to the user who caused it and refused once that
+ *   user reaches the cap. The deployment-wide ceiling that used to be the only
+ *   dollar limit survives as a backstop sized at max users x the per-user cap.
  * - **The iTunes lookup limit**, which is Apple's ~20/min per *IP* — global for
  *   this deployment — but was enforced per user, so users could collectively
  *   blow through it.
@@ -34,49 +35,66 @@ import {
   PostgresBackend,
   PriceTable,
   Scope,
-  Unit,
   Window,
-  usd,
   type Backend,
   type Context,
-  type MeterResult,
 } from 'mcp-budget-governor';
 import { TRPCError } from '@trpc/server';
 import { pgClient } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { currentCostActor } from './cost-actor';
+import { DailyLimitError } from './daily-limit';
 
-const log = child({ component: 'budget-governor' });
+export const budgetLog = child({ component: 'budget-governor' });
+const log = budgetLog;
 
-function readPositiveNumber(name: string, fallback: number): number {
+export function readPositiveNumber(name: string, fallback: number): number {
   const raw = process.env[name];
   if (!raw) return fallback;
   const parsed = Number.parseFloat(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** The operator-wide daily LLM spend ceiling, in dollars. Default $5/day. */
-export function llmDailyBudgetUsd(): number {
-  return readPositiveNumber('SHOWBOOK_LLM_DAILY_BUDGET_USD', 5);
-}
-
 /**
- * Groq list prices, dollars per Mtok (input, output).
+ * Groq models this app calls: list price in dollars per Mtok (input, output)
+ * and the hard token limits Groq publishes for the model.
  *
- * gpt-oss-120b's figures are documented in `groq.ts` alongside the model
- * choice. The vision model's are a deliberate over-estimate pending
- * verification against Groq's price page — a budget that over-counts trips
- * early, which is the safe direction to be wrong in, and vision calls are a
- * tiny fraction of traffic. An unknown model *raises* rather than pricing at
- * zero, so adding a model to `groq.ts` without pricing it here fails loudly on
- * the first metered call instead of silently uncapping that path.
+ * Read from console.groq.com/docs/models on 2026-12-12. The limits are what
+ * make the per-user cap strict rather than approximate: an LLM call's cost is
+ * unknown until it returns, so `spend.ts` reserves the model's worst case
+ * (a full context window in, the maximum completion out) before the call and
+ * settles to the real figure after. A call can never cost more than was
+ * reserved for it, so a user's meter can never pass the cap.
+ *
+ * An unknown model *raises* rather than pricing at zero, so adding a model to
+ * `groq.ts` without pricing it here fails loudly on the first call instead of
+ * silently uncapping that path.
  */
-const GROQ_PRICES = PriceTable.of({
-  'openai/gpt-oss-120b': [0.15, 0.6],
-  'qwen/qwen3.6-27b': [0.6, 1.2],
+export const GROQ_MODELS: Readonly<
+  Record<
+    string,
+    { inputPerMtok: number; outputPerMtok: number; contextWindow: number; maxCompletion: number }
+  >
+> = Object.freeze({
+  'openai/gpt-oss-120b': {
+    inputPerMtok: 0.33,
+    outputPerMtok: 0.71,
+    contextWindow: 131_072,
+    maxCompletion: 65_536,
+  },
+  'qwen/qwen3.8-27b': {
+    inputPerMtok: 0.8,
+    outputPerMtok: 4.0,
+    contextWindow: 131_072,
+    maxCompletion: 16_384,
+  },
 });
 
-/** The one metric name the spend ceiling meters under. */
-export const LLM_SPEND_LIMIT = 'llm_spend';
+export const GROQ_PRICES = PriceTable.of(
+  Object.fromEntries(
+    Object.entries(GROQ_MODELS).map(([model, m]) => [model, [m.inputPerMtok, m.outputPerMtok]]),
+  ),
+);
 
 const LIMIT_NAMES = {
   llmDaily: 'llm_daily',
@@ -103,6 +121,11 @@ function makeBackend(): Backend {
 
 const backend = makeBackend();
 
+/** The process backend, for `spend.ts` (releasing a sub-cap unit by key). */
+export function budgetBackend(): Backend {
+  return backend;
+}
+
 /**
  * Test hook, following setlistfm.ts's `_resetRateLimitState` precedent: global
  * limits share one counter per window across a whole test file, so tests that
@@ -116,7 +139,7 @@ export async function _resetBudgetCountersForTests(): Promise<void> {
 
 /** Idempotent, awaited once per process before the first counter touch. */
 let schemaReady: Promise<void> | null = null;
-function ensureReady(): Promise<void> {
+export function ensureReady(): Promise<void> {
   if (!schemaReady) {
     schemaReady =
       backend instanceof PostgresBackend
@@ -136,10 +159,10 @@ const governorLogger = {
   warn: (message: string, fields?: Record<string, unknown>) => log.warn(fields ?? {}, message),
 };
 
-function governorFor(limit: Limit): Governor {
-  // Per-call one-limit policies, because the caps are env-derived at call time
-  // (tests override them per test). Two small frozen objects per call.
-  return new Governor(Policy.of(limit), {
+export function governorFor(...limits: Limit[]): Governor {
+  // Per-call policies, because the caps are env-derived at call time (tests
+  // override them per test). A few small frozen objects per call.
+  return new Governor(Policy.of(...limits), {
     backend,
     prices: GROQ_PRICES,
     logger: governorLogger,
@@ -155,18 +178,26 @@ const tooMany = (message: string) =>
  * other limiter in this codebase: a broken database should degrade features,
  * not turn every request into a 500 via its rate limiter.
  */
-async function consumeOrThrow(limit: Limit, context: Context, message: string): Promise<void> {
+async function consumeOrThrow(
+  limit: Limit,
+  context: Context,
+  refusal: string | (() => Error),
+): Promise<void> {
   await ensureReady();
   const decision = await governorFor(limit).check(context);
-  if (!decision.allowed) throw tooMany(message);
+  if (!decision.allowed) throw typeof refusal === 'string' ? tooMany(refusal) : refusal();
 }
 
 /** Per-user daily LLM call quota. Durable: survives redeploys now. */
 export async function enforceLLMCallQuota(userId: string, max: number): Promise<void> {
+  // An exempt account (SHOWBOOK_COST_EXEMPT_EMAILS) skips every daily limit,
+  // not only the dollar one.
+  const actor = currentCostActor();
+  if (actor.kind === 'user' && actor.exempt && actor.userId === userId) return;
   await consumeOrThrow(
     new Limit({ name: LIMIT_NAMES.llmDaily, cap: max, window: Window.DAY, scope: Scope.USER }),
     { user: userId },
-    'Daily AI-assist quota reached; resets at midnight UTC.',
+    () => new DailyLimitError('ai'),
   );
 }
 
@@ -200,68 +231,4 @@ export async function isItunesLookupLimited(): Promise<boolean> {
   });
   const decision = await governorFor(limit).check({});
   return !decision.allowed;
-}
-
-function spendLimit(): Limit {
-  return new Limit({
-    name: LLM_SPEND_LIMIT,
-    cap: usd(llmDailyBudgetUsd()),
-    window: Window.DAY,
-    scope: Scope.GLOBAL,
-    unit: Unit.USD_MICROS,
-    breaker: true,
-    gated: false, // spend already incurred is always recorded
-  });
-}
-
-/**
- * The global spend breaker's read-only gate: cheap to call before any Groq
- * request. Throws when the deployment's daily LLM budget is exhausted. Fails
- * open on backend errors — a store that cannot answer is not evidence of a
- * breach.
- */
-export async function enforceLLMBudget(): Promise<void> {
-  await ensureReady();
-  if (await governorFor(spendLimit()).isTripped(LLM_SPEND_LIMIT)) {
-    log.warn(
-      { event: 'llm.budget.rejected', budgetUsd: llmDailyBudgetUsd() },
-      'LLM call rejected: daily spend budget exhausted',
-    );
-    throw tooMany('Daily AI budget exhausted; resets at midnight UTC.');
-  }
-}
-
-/**
- * Charge one completed Groq call to the global spend ceiling. Never throws —
- * the call already happened and this runs on its success path — and logs
- * `llm.budget.tripped` exactly once per day, on the call that crosses the line.
- */
-export async function meterLLMSpend(
-  model: string,
-  tokens: { promptTokens?: number; completionTokens?: number } | undefined,
-): Promise<MeterResult | null> {
-  try {
-    await ensureReady();
-    const result = await governorFor(spendLimit()).meterTokens(LLM_SPEND_LIMIT, model, {
-      inputTokens: tokens?.promptTokens ?? 0,
-      outputTokens: tokens?.completionTokens ?? 0,
-    });
-    if (result.crossed) {
-      log.warn(
-        {
-          event: 'llm.budget.tripped',
-          totalUsdMicros: result.total,
-          budgetUsd: llmDailyBudgetUsd(),
-        },
-        'Daily LLM spend budget crossed; further calls will be shed',
-      );
-    }
-    return result;
-  } catch (err) {
-    // An unpriced model or a backend blip must not fail the user's request on
-    // its success path — but it must be visible, because unmetered spend is
-    // exactly what this module exists to prevent.
-    log.warn({ err, model, event: 'llm.spend.meter_failed' }, 'LLM spend metering failed');
-    return null;
-  }
 }

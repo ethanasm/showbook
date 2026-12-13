@@ -3,9 +3,12 @@ import { auth } from '@/auth';
 import { db, eq, venues } from '@showbook/db';
 import { child } from '@showbook/observability';
 import {
+  chargePaidCall,
   getPlacePhotoMediaUrl,
   getPlacePhotoName,
   getVenue,
+  isDailyLimitError,
+  runAsUserId,
   selectBestImage,
 } from '@showbook/api';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
@@ -167,6 +170,24 @@ export async function GET(
       status: 503,
       headers: { 'Cache-Control': 'no-store' },
     });
+  }
+
+  // A Google Places photo fetch is a billable call ($7/1k), and nothing but
+  // the browser/CDN caches the bytes. Charge it to the requesting user's
+  // daily meter and photo sub-cap before fetching; past either, answer 429
+  // and let the client fall back to its placeholder. Ticketmaster-hosted
+  // images are free and skip this. Charged once per request: the stale-name
+  // retry below re-fetches only after the first fetch failed.
+  if (!isAbsoluteUrl) {
+    try {
+      await runAsUserId(session.user.id, () => chargePaidCall('places.photo'));
+    } catch (err) {
+      if (!isDailyLimitError(err)) throw err;
+      return NextResponse.json(
+        { error: err.message, dailyLimit: err.toInfo() },
+        { status: 429, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
   }
 
   let { upstream, contentType, ok, refusedRedirectHost } =

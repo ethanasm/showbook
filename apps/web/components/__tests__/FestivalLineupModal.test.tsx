@@ -106,6 +106,21 @@ describe('FestivalLineupModal', () => {
     assert.equal(closed, 1);
   });
 
+  it('shows the daily-limit notice instead of the extraction error', () => {
+    const { flow } = makeFlow({
+      phase: 'error',
+      error: 'Daily limit reached for AI-assisted features. It resets at midnight UTC.',
+      dailyLimit: { limit: 'ai', resetsAt: '2026-12-13T00:00:00.000Z' },
+      meta: null,
+    } as Partial<FestivalLineupFlow>);
+    const { getByTestId, queryByRole, getByRole } = render(
+      <Modal open onClose={() => {}} flow={flow} submitLabel="Add" />,
+    );
+    assert.match(getByTestId('daily-limit-notice').textContent ?? '', /AI-assisted features are paused until/);
+    assert.equal(queryByRole('alert'), null);
+    assert.ok(getByRole('button', { name: 'Close & try again' }));
+  });
+
   it('shows the festival name, dates and venue above the picker', () => {
     const { flow } = makeFlow();
     const { getByText, getByTestId, getAllByTestId } = render(

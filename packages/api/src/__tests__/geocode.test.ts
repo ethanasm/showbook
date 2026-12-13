@@ -6,7 +6,8 @@
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { geocodeVenue, resetGeocodeRouter } from '../geocode';
+import { geocodeVenue, geocodeVenueDetailed, resetGeocodeRouter } from '../geocode';
+import { runAsUser } from '../cost-actor';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const ORIGINAL_KEY = process.env.GOOGLE_PLACES_API_KEY;
@@ -78,22 +79,38 @@ test('geocodeVenue: includes stateRegion in the autocomplete input when provided
   assert.equal(autocompleteInput, 'Warfield, San Francisco, CA');
 });
 
-test('geocodeVenue: returns details from Google Places when available', async () => {
+test('geocodeVenue: one Places session, Essentials-only details, name from the suggestion', async () => {
   process.env.GOOGLE_PLACES_API_KEY = 'gk';
   let calls = 0;
-  stubFetch(async (url) => {
+  let autocompleteToken: unknown;
+  let detailsToken: string | null = null;
+  let detailsMask: string | undefined;
+  stubFetch(async (url, init) => {
     calls++;
     const u = String(url);
     if (u.includes('places:autocomplete')) {
+      autocompleteToken = (JSON.parse(String(init?.body)) as { sessionToken?: string }).sessionToken;
       return jsonResponse({
         suggestions: [
-          { placePrediction: { placeId: 'p-1', text: { text: 'X' } } },
+          {
+            placePrediction: {
+              placeId: 'p-1',
+              text: { text: 'The Fillmore, Geary Boulevard, San Francisco, CA, USA' },
+              structuredFormat: {
+                mainText: { text: 'The Fillmore' },
+                secondaryText: { text: 'Geary Boulevard, San Francisco, CA, USA' },
+              },
+            },
+          },
         ],
       });
     }
     if (u.includes('/places/p-1')) {
+      detailsToken = new URL(u).searchParams.get('sessionToken');
+      detailsMask = (init?.headers as Record<string, string>)['X-Goog-FieldMask'];
+      // No displayName: the mask does not ask for it, so Google does not
+      // send it.
       return jsonResponse({
-        displayName: { text: 'The Fillmore' },
         location: { latitude: 37.78, longitude: -122.43 },
         addressComponents: [
           { types: ['locality'], longText: 'San Francisco' },
@@ -115,8 +132,57 @@ test('geocodeVenue: returns details from Google Places when available', async ()
     country: 'US',
     googlePlaceId: 'p-1',
     photoUrl: 'places/p-1/photos/abc',
+    source: 'google',
   });
   assert.equal(calls, 2);
+  // The same token on both calls is what makes Google bill them as one
+  // session; a UUID satisfies its URL-safe requirement.
+  assert.match(String(autocompleteToken), /^[0-9a-f-]{36}$/);
+  assert.equal(detailsToken, autocompleteToken);
+  assert.equal(detailsMask, 'location,addressComponents,photos');
+});
+
+test('geocodeVenueDetailed: a refused Places charge falls to Nominatim and says so', async () => {
+  process.env.GOOGLE_PLACES_API_KEY = 'gk';
+  const saved = process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+  // A user with no Places budget left: the sub-cap is one details call and
+  // this user has already made it.
+  process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1';
+  const urls: string[] = [];
+  stubFetch(async (url) => {
+    const u = String(url);
+    urls.push(u);
+    if (u.includes('places:autocomplete')) {
+      return jsonResponse({ suggestions: [{ placePrediction: { placeId: 'p-9', text: { text: 'Hall' } } }] });
+    }
+    if (u.includes('/places/p-9')) {
+      return jsonResponse({ location: { latitude: 10, longitude: 20 } });
+    }
+    if (u.includes('nominatim')) return jsonResponse([{ lat: '1.5', lon: '2.5' }]);
+    throw new Error(`unexpected fetch: ${u}`);
+  });
+
+  try {
+    const userId = `geo-refused-${Math.random()}`;
+    const first = await runAsUser({ userId }, () => geocodeVenueDetailed('Hall', 'Town'));
+    assert.equal(first.placesRefused, false);
+    assert.equal(first.result?.source, 'google');
+
+    resetGeocodeRouter();
+    urls.length = 0;
+    const second = await runAsUser({ userId }, () => geocodeVenueDetailed('Other Hall', 'Town'));
+    assert.equal(second.placesRefused, true);
+    assert.equal(second.result?.source, 'nominatim');
+    assert.deepEqual(
+      { lat: second.result?.lat, lng: second.result?.lng },
+      { lat: 1.5, lng: 2.5 },
+    );
+    // The refused details call never reached Google.
+    assert.equal(urls.filter((u) => u.includes('/places/p-9')).length, 0);
+  } finally {
+    if (saved === undefined) delete process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY;
+    else process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = saved;
+  }
 });
 
 test('geocodeVenue: falls through to Nominatim when Google details lat is 0', async () => {
@@ -150,6 +216,7 @@ test('geocodeVenue: falls through to Nominatim when Google details lat is 0', as
     lng: -74.0,
     stateRegion: 'NY',
     country: 'US',
+    source: 'nominatim',
   });
 });
 
@@ -172,6 +239,7 @@ test('geocodeVenue: catches Google Places throw and falls through to Nominatim',
     lng: 2.0,
     stateRegion: undefined,
     country: undefined,
+    source: 'nominatim',
   });
 });
 
@@ -198,6 +266,7 @@ test('geocodeVenue: returns Nominatim result on first query', async () => {
     lng: -122.0,
     stateRegion: 'California',
     country: 'United States',
+    source: 'nominatim',
   });
   assert.ok(urlSeen.includes('nominatim'));
 });
@@ -218,7 +287,7 @@ test('geocodeVenue: tries multiple variants when first returns empty', async () 
   assert.equal(queriesSeen[0], 'The Fillmore, San Francisco, CA');
   assert.equal(queriesSeen[1], 'Fillmore, San Francisco, CA');
   assert.equal(queriesSeen[2], 'The Fillmore San Francisco');
-  assert.deepEqual(result, { lat: 1, lng: 2, stateRegion: undefined, country: undefined });
+  assert.deepEqual(result, { lat: 1, lng: 2, stateRegion: undefined, country: undefined, source: 'nominatim' });
 });
 
 test('geocodeVenue: continues to next query on non-OK Nominatim response', async () => {
@@ -230,7 +299,7 @@ test('geocodeVenue: continues to next query on non-OK Nominatim response', async
   });
 
   const result = await geocodeVenue('Foo', 'Bar');
-  assert.deepEqual(result, { lat: 5, lng: 6, stateRegion: undefined, country: undefined });
+  assert.deepEqual(result, { lat: 5, lng: 6, stateRegion: undefined, country: undefined, source: 'nominatim' });
 });
 
 test('geocodeVenue: continues on fetch throw', async () => {
@@ -242,7 +311,7 @@ test('geocodeVenue: continues on fetch throw', async () => {
   });
 
   const result = await geocodeVenue('Foo', 'Bar');
-  assert.deepEqual(result, { lat: 7, lng: 8, stateRegion: undefined, country: undefined });
+  assert.deepEqual(result, { lat: 7, lng: 8, stateRegion: undefined, country: undefined, source: 'nominatim' });
 });
 
 test('geocodeVenue: returns null when all queries return empty', async () => {
