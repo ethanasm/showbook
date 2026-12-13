@@ -76,10 +76,11 @@ every finding Addressed (with the commit) or Rejected (with a reason). Merge
 only when that response exists, the PR's head (`gh pr view N --json
 headRefOid`) is that commit or that commit plus a clean merge of `main`, and
 checks pass. Anything else pushed after the response, CI fixes included, needs
-another round. A rejected P0 or P1 blocks the merge until Ethan agrees. For a
-PR with no agent author (Dependabot, Ethan's own, an outside contributor), the
-agent that will merge it starts the review and writes the response. This holds
-for merges done outside the `creating-prs` skill too.
+another round. A rejected P0 or P1 blocks the merge until Ethan agrees; on an
+unattended run, leave the PR open and say so. For a PR with no agent author
+(Dependabot's, Ethan's own, an outside contributor's), the agent that will
+merge it starts the review and writes the response. This holds for merges done
+outside the `creating-prs` skill too.
 
 ## Keep README.md current
 
