@@ -74,8 +74,11 @@ Use `mcp__github__create_pull_request`. Constraints:
   → major, mapped to minor pre-1.0. Full case table in repo-root
   `CLAUDE.md` → "Commit and PR hygiene"; scheme rationale in
   `docs/specs/decisions.md` D25.
-- Body has `## Summary` (1–3 bullets) and `## Test plan` (markdown
-  checklist). No `https://claude.ai/code/session_…` footer, no
+- Body fills in every section of `.github/pull_request_template.md` (Summary, Why,
+  Before and after, Decisions split into what the user decided and what the
+  agent decided, Scope, Checks run, Not verified). Write "None" rather than
+  dropping a section. The template is shared with tiny-transit, showbook and
+  vacation-price-tracker; change it in all three together. No `https://claude.ai/code/session_…` footer, no
   `Co-authored-by: Claude` trailer, no "Generated with Claude Code"
   line — see repo-root `CLAUDE.md` → "Commit and PR hygiene".
 

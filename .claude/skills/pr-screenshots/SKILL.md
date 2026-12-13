@@ -191,13 +191,13 @@ before + after) in one `--dir`, or previously-embedded images 404.
 
 ### 4. Update the PR body
 
-Read the current body via `mcp__github__pull_request_read` and append
-or replace a `## Screenshots` section bracketed by sentinel comments
+Read the current body via `mcp__github__pull_request_read` and fill
+in (or replace) the template's `## Before and after` section bracketed by sentinel comments
 so re-runs replace cleanly:
 
 ```
 <!-- web-screenshots:start -->
-## Screenshots
+## Before and after
 ![home](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/home.png)
 ![shows](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/shows.png)
 <!-- web-screenshots:end -->
@@ -205,7 +205,7 @@ so re-runs replace cleanly:
 
 Edit via `mcp__github__update_pull_request`. Note: the MCP write path
 strips HTML comments, so don't count on the sentinels surviving —
-after the first update, locate the section by its `## Screenshots`
+after the first update, locate the section by its `## Before and after`
 heading (everything up to the next `##`) when replacing it.
 
 ### 5. Pixel-diff the captures and pick a layout the reader can see
@@ -397,7 +397,7 @@ diff, even when the native workflow is also triggered.
    `…-before.png` output name, then `git checkout HEAD -- <files>`
    and rebuild if you need the after-state bundle again.
 4. Pixel-diff and embed exactly like web steps 3–5 (same orphan
-   branch, same upload script, same `## Screenshots` section — use a
+   branch, same upload script, same `## Before and after` section — use a
    `### Mobile` subsection beside the `### Web` one).
 
 Caveats: the Expo-web render uses `web-shims/` (native maps render as
