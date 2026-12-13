@@ -1,6 +1,7 @@
 <!--
 Shared PR template: identical in tiny-transit, showbook and vacation-price-tracker.
 Change it in all three together. Fill in every section; write "None" rather than deleting one.
+Human contributors can write "None" under "What the agent decided".
 -->
 
 ## Summary
@@ -17,7 +18,11 @@ Change it in all three together. Fill in every section; write "None" rather than
 Required for any visible change, on every surface it touches (web, mobile app).
 Before = main, after = this branch: same screen, same data, same crop.
 Phone width (390x844) at least; desktop too if the layout differs.
-Host images on a separate assets branch (see CLAUDE.md), never on main or this branch.
+Say which data the shots use (live, a fixture, seed data).
+Use the table, or stacked full-width images labelled Before and After if that reads better.
+Add rows for light and dark, or for each surface, as needed.
+Host images on the repo's screenshot branch (named in its CLAUDE.md or PR skill),
+never on main or this branch. From a fork, drag the images into the PR instead.
 No visible change: replace the table with "No visible change."
 -->
 

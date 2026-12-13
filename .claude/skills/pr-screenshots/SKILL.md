@@ -191,22 +191,24 @@ before + after) in one `--dir`, or previously-embedded images 404.
 
 ### 4. Update the PR body
 
-Read the current body via `mcp__github__pull_request_read` and fill
-in (or replace) the template's `## Before and after` section bracketed by sentinel comments
-so re-runs replace cleanly:
+Read the current body via `mcp__github__pull_request_read`. The PR
+template already has a `## Before and after` section: replace that
+section's contents (everything from the heading up to the next `##`),
+never add a second one. Do the same on re-runs. Label every image:
 
 ```
-<!-- web-screenshots:start -->
 ## Before and after
-![home](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/home.png)
-![shows](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/shows.png)
-<!-- web-screenshots:end -->
+
+Web, home (seed data):
+
+**Before**
+![home before](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/home-before.png)
+
+**After**
+![home after](https://github.com/ethanasm/showbook/raw/pr-screenshots/<branch>/home-after.png)
 ```
 
-Edit via `mcp__github__update_pull_request`. Note: the MCP write path
-strips HTML comments, so don't count on the sentinels surviving —
-after the first update, locate the section by its `## Before and after`
-heading (everything up to the next `##`) when replacing it.
+Edit via `mcp__github__update_pull_request`.
 
 ### 5. Pixel-diff the captures and pick a layout the reader can see
 

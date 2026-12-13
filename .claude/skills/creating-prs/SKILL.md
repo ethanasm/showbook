@@ -119,20 +119,24 @@ Give the subagent:
   test coverage of the key invariants) — correctness and robustness,
   not style nits;
 - the deliverable: a structured verdict (approve / approve-with-nits /
-  request-changes) plus findings grouped by severity (P0 / P1 / P2),
+  request-changes) plus findings grouped under P0 / P1 / P2 / Nits ("None" under an empty one),
   each with a `file:line` reference and a concrete recommendation;
 - instructions to **post the review as ONE consolidated comment** via
-  `mcp__github__add_issue_comment` (prefixed `## Peer review
-  (automated)`), to **not** post multiple comments, and to **not**
+  `mcp__github__add_issue_comment` (starting with `## Peer review`),
+  to **not** post multiple comments, and to **not**
   modify any code. (Posting a review comment is the point of this step,
   so the external-write is intended — note that to the user when you
   relay results.)
 
-When it returns, **you (the main agent) own the findings**: fix every
-P0 and P1, and fix P2s at your discretion (lean toward fixing). Re-run
-the relevant non-E2E gate and push. Surface anything you're
-deliberately not fixing (with the reason) to the user rather than
-dropping it silently.
+When it returns, **you (the main agent) own the findings**. Fix every P0 and
+P1, fix P2s and nits at your discretion, re-run the relevant gate and push.
+Then post ONE comment headed `## Review response` that lists every finding as
+**Addressed** (with the commit) or **Rejected** (with the reason). A rejected P0
+or P1 blocks the merge until the user agrees. **The PR may not merge until that response
+is posted and covers every finding** (workspace `CLAUDE.md` → Merging PRs →
+Review gate).
+If you push more than review fixes or a clean merge of `main` afterwards,
+review again.
 
 ### 6. Subscribe to CI activity
 
@@ -167,7 +171,7 @@ significant, apply it; if it's ambiguous, ask the user before acting.
 
 - Pushing to `main` directly — always go through a PR.
 - Force-pushing to a PR branch without telling the user.
-- Skipping the PR-body screenshots section on UI changes — reviewers
+- Skipping the PR body's Before and after section on UI changes — reviewers
   shouldn't have to pull the branch to see what changed visually.
 - Using `--no-verify` to bypass a failing pre-commit hook — fix the
   underlying issue.
