@@ -16,6 +16,7 @@ import { RegionChip } from "@/components/preferences/RegionChip";
 import { VenueFollowModal } from "@/components/preferences/VenueFollowModal";
 import { ArtistFollowModal } from "@/components/preferences/ArtistFollowModal";
 import { ConnectedApps } from "@/components/preferences/ConnectedApps";
+import { EmailForwardingCard } from "@/components/preferences/EmailForwarding";
 import { setlistSpoilersConverter, themeConverter } from "@/lib/enum-converters";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
@@ -419,6 +420,9 @@ export default function PreferencesView() {
               </SettingRow>
             ))}
           </SettingsCard>
+
+          {/* ── Ticket import by email forwarding ── */}
+          <EmailForwardingCard />
 
           {/* ── Connected apps (MCP clients) ── */}
           <SettingsCard

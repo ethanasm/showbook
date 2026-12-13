@@ -52,6 +52,7 @@ async function call(run: () => Promise<Completion>, retries = 0) {
         name: 'test.call',
         model: MODEL,
         tracedInput: 'x',
+        modelParameters: {},
         run,
         schema,
         retries,

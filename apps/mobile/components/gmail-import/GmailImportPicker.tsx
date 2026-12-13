@@ -21,8 +21,29 @@ import type { GmailImportFlow } from '@/lib/gmail-import/useGmailImport';
 import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 import type { GmailTicket } from '@/lib/gmail-import/types';
 
+/**
+ * What the picker reads from an import flow. The Gmail scan's hook returns
+ * a superset; forwarded tickets (`/integrations/email`) build one from the
+ * pending list so both review lists are the same component.
+ */
+export type ImportPickerFlow = Pick<
+  GmailImportFlow,
+  | 'tickets'
+  | 'selected'
+  | 'counts'
+  | 'ticketKey'
+  | 'isDuplicate'
+  | 'toggle'
+  | 'selectAll'
+  | 'deselectAll'
+  | 'truncated'
+> &
+  // Only the Gmail scan can stop at the daily cost cap; forwarded tickets
+  // were already extracted when they arrived.
+  Partial<Pick<GmailImportFlow, 'dailyLimit'>>;
+
 interface GmailImportPickerProps {
-  flow: GmailImportFlow;
+  flow: ImportPickerFlow;
 }
 
 export function GmailImportPicker({ flow }: GmailImportPickerProps): React.JSX.Element {
@@ -157,7 +178,7 @@ function ImportRow({
 }: {
   ticket: GmailTicket;
   index: number;
-  flow: GmailImportFlow;
+  flow: ImportPickerFlow;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;

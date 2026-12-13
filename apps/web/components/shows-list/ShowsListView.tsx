@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, Download, Mail, Plus, Search, Ticket, X } from "lucide-react";
+import { ChevronDown, Download, Forward, Mail, Plus, Search, Ticket, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/design-system";
 import { useCompactMode } from "@/lib/useCompactMode";
@@ -154,6 +154,16 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   }).data;
 
   const utils = trpc.useUtils();
+
+  // Forwarded tickets arrive with nobody signed in; this is where the user
+  // finds out some are waiting. Zero on servers without email forwarding.
+  const forwardedPending =
+    trpc.emailForwarding.pendingCount.useQuery(undefined, { staleTime: 60_000 }).data?.count ?? 0;
+  // The Import menu offers forwarding only where the server has an inbound
+  // mail domain; elsewhere the Preferences card it links to does not exist.
+  const forwardingAvailable =
+    trpc.emailForwarding.status.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.configured ===
+    true;
 
   const isDuplicate = useCallback(
     (ticket: { headliner: string; date: string | null }) => {
@@ -341,6 +351,23 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
                         </span>
                       </button>
                     ))}
+                    {forwardingAvailable && (
+                      <Link
+                        role="menuitem"
+                        href="/preferences#email-forwarding"
+                        data-testid="import-email"
+                        className="sl-import__item"
+                        onClick={() => setImportOpen(false)}
+                      >
+                        <span className="sl-import__icon">
+                          <Forward size={18} aria-hidden="true" />
+                        </span>
+                        <span>
+                          <span className="sl-import__name">Email forwarding</span>
+                          <span className="sl-import__desc">Forward ticket emails to a private address</span>
+                        </span>
+                      </Link>
+                    )}
                     </div>
                     {/* Touch sheet only (hidden from 600 up, where Escape and
                         clicking outside close the dropdown). */}
@@ -556,6 +583,18 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   return (
     <div className="sl">
       {renderHeader()}
+
+      {forwardedPending > 0 && (
+        <Link href="/preferences#email-forwarding" className="sl-notice" data-testid="forwarded-notice">
+          <Mail size={18} aria-hidden="true" />
+          <span>
+            {forwardedPending === 1
+              ? "1 forwarded email is waiting for review"
+              : `${forwardedPending} forwarded emails are waiting for review`}
+          </span>
+          <span className="sl-notice__cta">Review</span>
+        </Link>
+      )}
 
       {/* Filters and search: one bar, pinned under 900 (shows-list.css). */}
       {viewMode !== "stats" && (

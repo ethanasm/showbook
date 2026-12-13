@@ -1,0 +1,17 @@
+// Showbook inbound email Worker. Deploy and secrets:
+// docs/specs/operations/email-forwarding.md
+//
+// No domain or address lives in this file. The endpoint URL and the shared
+// secret are Worker secrets (`wrangler secret put`), and the routing rule
+// that sends mail here is created in the Cloudflare dashboard.
+{
+  "name": "showbook-inbound-email",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Per-message size limit in bytes (5 MiB). Keep at or below the app's
+    // SHOWBOOK_INBOUND_EMAIL_MAX_BYTES.
+    "MAX_BYTES": "5242880"
+  }
+}

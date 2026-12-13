@@ -63,6 +63,35 @@ describe('drainCapped', () => {
     assert.equal(pulled, 6, 'stream should be read to completion');
   });
 
+  it('stops reading at the cap when asked to', async () => {
+    // For server-to-server callers: no reason to keep pulling a body that
+    // is already refused.
+    let pulled = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(bytes(1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const res = await drainCapped(stream, 10, { stopOnOverflow: true });
+    assert.equal(res.overflowed, true);
+    assert.equal(res.readFailed, null);
+    assert.equal(res.body.length, 0);
+    assert.equal(cancelled, true);
+    assert.ok(pulled <= 3, `read ${pulled} chunks of an endless stream`);
+  });
+
+  it('still returns a body under the cap when asked to stop early', async () => {
+    const res = await drainCapped(streamOf([bytes(4), bytes(6)]), 10, { stopOnOverflow: true });
+    assert.equal(res.overflowed, false);
+    assert.equal(res.body.length, 10);
+  });
+
   it('reports a mid-stream error instead of throwing', async () => {
     const boom = new Error('connection reset');
     const stream = new ReadableStream<Uint8Array>({

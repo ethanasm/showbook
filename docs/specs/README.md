@@ -44,6 +44,7 @@ point `showbook.md`.
 | [`operations.md`](operations.md) | Operator runbook — self-hosted runner / CD, prod DB query endpoint, dev/prod ports |
 | [`operations/axiom-map-fields.md`](operations/axiom-map-fields.md) | Axiom map-field reshape that bounds the per-dataset column cap |
 | [`operations/backups.md`](operations/backups.md) | Postgres + R2 backup procedure |
+| [`operations/email-forwarding.md`](operations/email-forwarding.md) | Inbound mail for ticket import: Cloudflare Email Routing, the Email Worker, env vars, limits |
 | [`cloudflare-tunnel-setup.md`](cloudflare-tunnel-setup.md) | Cloudflare Tunnel ingress for the self-hosted stack |
 
 ### Setlist intelligence

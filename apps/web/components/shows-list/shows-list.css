@@ -56,6 +56,30 @@
   font-size: var(--fs-body);
   color: var(--muted);
 }
+/* Forwarded tickets waiting for review (links to Preferences). */
+.sl-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sl-notice:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.sl-notice__cta {
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .sl-head__controls {
   display: flex;
   flex-wrap: wrap;
@@ -205,6 +229,9 @@
 .sl-import__item:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
+}
+a.sl-import__item {
+  text-decoration: none;
 }
 .sl-import__icon {
   display: inline-grid;

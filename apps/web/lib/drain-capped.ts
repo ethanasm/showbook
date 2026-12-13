@@ -26,6 +26,15 @@ export type DrainResult = {
 export async function drainCapped(
   stream: ReadableStream<Uint8Array> | null,
   maxBytes: number,
+  options: {
+    /**
+     * Stop reading as soon as the cap is passed instead of draining to the
+     * end. Only for callers that are not iOS NSURLSession (see above): a
+     * server-to-server sender copes with an early answer, and has no reason
+     * to be allowed to keep the connection busy.
+     */
+    stopOnOverflow?: boolean;
+  } = {},
 ): Promise<DrainResult> {
   if (!stream) {
     return { body: Buffer.alloc(0), overflowed: false, readFailed: null };
@@ -48,6 +57,10 @@ export async function drainCapped(
         // without retaining any more of it.
         overflowed = true;
         chunks.length = 0;
+        if (options.stopOnOverflow) {
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
       }
       if (!overflowed) chunks.push(Buffer.from(value));
     }

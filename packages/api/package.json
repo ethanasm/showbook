@@ -24,6 +24,7 @@
     "groq-sdk": "^1.6.0",
     "mcp-budget-governor": "^0.1.0",
     "pg-boss": "^12.27.0",
+    "postal-mime": "^4.2.1",
     "provider-router": "0.1.0",
     "superjson": "^2.2.6",
     "unpdf": "^1.9.1",

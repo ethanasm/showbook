@@ -17,6 +17,7 @@ import { songsRouter } from './routers/songs';
 import { accountRouter } from './routers/account';
 import { telemetryRouter } from './routers/telemetry';
 import { mcpConnectionsRouter } from './routers/mcp-connections';
+import { emailForwardingRouter } from './routers/email-forwarding';
 export const appRouter = router({
   shows: showsRouter,
   venues: venuesRouter,
@@ -36,6 +37,7 @@ export const appRouter = router({
   account: accountRouter,
   telemetry: telemetryRouter,
   mcpConnections: mcpConnectionsRouter,
+  emailForwarding: emailForwardingRouter,
 });
 
 export type AppRouter = typeof appRouter;
