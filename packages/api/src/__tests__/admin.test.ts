@@ -20,28 +20,28 @@ describe('parseAdminEmails', () => {
 
 describe('isAdminEmail', () => {
   it('returns false when the list is empty (closed by default)', () => {
-    assert.equal(isAdminEmail('ethan7ce@gmail.com', []), false);
+    assert.equal(isAdminEmail('owner@example.com', []), false);
   });
 
   it('returns false for null/undefined/empty email', () => {
-    const list = ['ethan7ce@gmail.com'];
+    const list = ['owner@example.com'];
     assert.equal(isAdminEmail(null, list), false);
     assert.equal(isAdminEmail(undefined, list), false);
     assert.equal(isAdminEmail('', list), false);
   });
 
   it('matches case-insensitively', () => {
-    const list = ['ethan7ce@gmail.com'];
-    assert.equal(isAdminEmail('ethan7ce@gmail.com', list), true);
-    assert.equal(isAdminEmail('ETHAN7CE@gmail.com', list), true);
-    assert.equal(isAdminEmail('Ethan7CE@Gmail.com', list), true);
+    const list = ['owner@example.com'];
+    assert.equal(isAdminEmail('owner@example.com', list), true);
+    assert.equal(isAdminEmail('OWNER@example.com', list), true);
+    assert.equal(isAdminEmail('Owner@Example.com', list), true);
   });
 
   it('returns false for non-matching email', () => {
-    const list = ['ethan7ce@gmail.com'];
-    assert.equal(isAdminEmail('attacker@gmail.com', list), false);
+    const list = ['owner@example.com'];
+    assert.equal(isAdminEmail('attacker@example.com', list), false);
     // Defensive: must not match on a suffix.
-    assert.equal(isAdminEmail('xethan7ce@gmail.com', list), false);
+    assert.equal(isAdminEmail('xowner@example.com', list), false);
   });
 
   it('reads from process.env.ADMIN_EMAILS by default', () => {
