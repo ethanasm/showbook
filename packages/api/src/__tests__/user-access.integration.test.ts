@@ -167,6 +167,31 @@ describe('operator-controlled access on Postgres', () => {
     });
   });
 
+  it('concurrent switch-ons cannot both take the last place', async () => {
+    const admin = callerFor(ADMIN);
+    const racers = Array.from({ length: 6 }, (_, i) => `${PREFIX}-racer-${i}`);
+    for (const id of racers) await createTestUser(id);
+    // Same retry as the boundary test below: the count is deployment-wide.
+    let clean = false;
+    for (let attempt = 0; attempt < 5 && !clean; attempt++) {
+      await db.update(users).set({ spotifyEnabled: false }).where(like(users.id, `${PREFIX}%`));
+      const before = (await featureCounts()).spotify.enabled;
+      process.env.SHOWBOOK_SPOTIFY_MAX_USERS = String(before + 1);
+      const codes = await Promise.all(
+        racers.map((userId) =>
+          codeOf(() => admin.admin.setUserFeature({ userId, feature: 'spotify', enabled: true })),
+        ),
+      );
+      if ((await featureCounts()).spotify.enabled - before !== codes.filter((c) => c === 'OK').length) {
+        continue; // another file moved the count mid-race
+      }
+      assert.equal(codes.filter((c) => c === 'OK').length, 1, `codes: ${codes.join(',')}`);
+      assert.equal(codes.filter((c) => c === 'CONFLICT').length, racers.length - 1);
+      clean = true;
+    }
+    assert.ok(clean, 'the race ran once without the count moving');
+  });
+
   it('refuses to switch a feature on past its limit, and counts what is on', async () => {
     const admin = callerFor(ADMIN);
     const setSpotify = (userId: string, enabled: boolean) =>

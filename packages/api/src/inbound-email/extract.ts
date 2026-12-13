@@ -35,6 +35,10 @@ import { isDailyLimit } from './charge';
 export const INBOUND_MODEL = 'openai/gpt-oss-120b';
 const REASONING_EFFORT = 'low' as const;
 const BODY_CHARS = 8000;
+// Same as the Gmail scan's `MAX_OUT_SMALL` in ../groq.ts: sent as
+// `max_completion_tokens` and used as the output half of the spend
+// reservation, so the two must stay one number.
+const MAX_OUTPUT_TOKENS = 4096;
 
 const ticketSchema = z.object({
   headliner: z.string(),
@@ -100,6 +104,7 @@ export async function extractTicketFromEmail(
         model: INBOUND_MODEL,
         messages,
         response_format: { type: 'json_object' },
+        max_completion_tokens: MAX_OUTPUT_TOKENS,
         reasoning_effort: REASONING_EFFORT,
       }),
     schema: ticketSchema,
@@ -107,6 +112,7 @@ export async function extractTicketFromEmail(
     // Text only, so the prompt's byte length bounds its tokens and the
     // spend reservation is not a full context window.
     maxInputTokens: promptTokenBound(messages),
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
   });
 }
 
