@@ -4,14 +4,15 @@
  * Forwarded mail arrives with nobody signed in, so this is how the app says
  * something landed: one banner per increase in the count, with a Review
  * action that opens `/integrations/email`. Dismissing it sticks until
- * another ticket arrives. Web twin: the notice on the Shows page.
+ * another ticket arrives, and it never shows on the review screen itself.
+ * Web twin: the notice on the Shows page.
  * Renders nothing.
  */
 
 import React from 'react';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { bannerText, shouldAnnounce } from '@/lib/email-forwarding';
+import { FORWARDING_ROUTE, bannerText, shouldAnnounce } from '@/lib/email-forwarding';
 import { useFeedback } from '@/lib/feedback';
 import { useNetwork } from '@/lib/network';
 import { trpc } from '@/lib/trpc';
@@ -22,6 +23,7 @@ export function ForwardedTicketsBanner(): null {
   const { token } = useAuth();
   const network = useNetwork();
   const router = useRouter();
+  const onReviewScreen = usePathname() === FORWARDING_ROUTE;
   const { showBanner, dismissBanner } = useFeedback();
   const count =
     trpc.emailForwarding.pendingCount.useQuery(undefined, {
@@ -43,7 +45,13 @@ export function ForwardedTicketsBanner(): null {
       announcedRef.current = 0;
       return;
     }
-    if (!shouldAnnounce(count, announcedRef.current)) return;
+    if (onReviewScreen) {
+      // Already looking at them: drop the banner and count these as seen.
+      clear();
+      announcedRef.current = count;
+      return;
+    }
+    if (!shouldAnnounce(count, announcedRef.current, onReviewScreen)) return;
     clear();
     announcedRef.current = count;
     bannerIdRef.current = showBanner({
@@ -53,11 +61,11 @@ export function ForwardedTicketsBanner(): null {
         label: 'Review',
         onPress: () => {
           clear();
-          router.push('/integrations/email');
+          router.push(FORWARDING_ROUTE);
         },
       },
     });
-  }, [count, showBanner, dismissBanner, router]);
+  }, [count, onReviewScreen, showBanner, dismissBanner, router]);
 
   return null;
 }

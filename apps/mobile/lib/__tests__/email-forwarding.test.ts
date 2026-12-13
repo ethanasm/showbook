@@ -79,6 +79,7 @@ describe('email forwarding copy', () => {
     assert.equal(shouldAnnounce(2, 2), false);
     assert.equal(shouldAnnounce(1, 2), false);
     assert.equal(shouldAnnounce(3, 2), true);
+    assert.equal(shouldAnnounce(3, 2, true), false);
   });
 
   it('explains the Gmail confirmation with whatever it has', () => {

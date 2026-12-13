@@ -67,11 +67,19 @@ export function bannerText(count: number): string {
 /**
  * Whether to raise the "tickets waiting" banner: only when the count went
  * up since the last time we announced it, so dismissing the banner sticks
- * until something new arrives.
+ * until something new arrives. Never on the review screen itself, where the
+ * tickets are already in front of the user.
  */
-export function shouldAnnounce(count: number, lastAnnounced: number): boolean {
-  return count > 0 && count > lastAnnounced;
+export function shouldAnnounce(
+  count: number,
+  lastAnnounced: number,
+  onReviewScreen = false,
+): boolean {
+  return !onReviewScreen && count > 0 && count > lastAnnounced;
 }
+
+/** The route the banner's Review action opens. */
+export const FORWARDING_ROUTE = '/integrations/email';
 
 /** What Gmail's forwarding-confirmation card asks the user to do. */
 export function confirmationLine(confirmation: ForwardingConfirmation): string {

@@ -1068,10 +1068,13 @@
   background: var(--surface2);
 }
 .set-address__value {
-  flex: 1 1 220px;
+  /* Wide enough for the whole address on one line; the Copy button drops
+     below it when the card is narrower than both. On a phone the address
+     breaks after the "+" or the "@" (the <wbr>s) before anywhere else. */
+  flex: 1 1 22.5rem;
   min-width: 0;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: var(--fs-body);
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -1080,10 +1083,12 @@
   line-height: 1.5;
   color: var(--muted);
 }
-.set-howto summary {
-  min-height: 36px;
+.set-howtos {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+}
+.set-howto summary {
+  padding: 8px 0;
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;

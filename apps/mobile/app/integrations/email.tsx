@@ -18,7 +18,7 @@
  */
 
 import React from 'react';
-import { Alert, Linking, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Inbox, Mail } from '@/lib/icons';
 
@@ -271,6 +271,11 @@ export default function EmailForwardingScreen(): React.JSX.Element {
               <View style={styles.cardBody}>
                 <Text
                   selectable
+                  // One line on a phone: iOS and Android shrink the text to
+                  // fit. The web bundle cannot, so it wraps there instead.
+                  numberOfLines={Platform.OS === 'web' ? undefined : 1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                   style={[
                     styles.address,
                     { color: colors.ink, backgroundColor: colors.surfaceRaised },
@@ -409,8 +414,9 @@ const styles = StyleSheet.create({
   },
   address: {
     fontFamily: 'Figtree 600',
-    fontSize: TYPE_RAMP.body.fontSize,
-    lineHeight: 21,
+    // Small enough that a 45-character address fits one line on a phone.
+    fontSize: 13,
+    lineHeight: 20,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: RADII.sm,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { localIsoDate } from "@showbook/shared";
@@ -127,7 +127,12 @@ export function EmailForwardingCard() {
         <>
           <div className="set-address">
             <code className="set-address__value" data-testid="forwarding-address">
-              {address}
+              {address.split(/(?<=[+@])/).map((part, i) => (
+                <Fragment key={part}>
+                  {i > 0 && <wbr />}
+                  {part}
+                </Fragment>
+              ))}
             </code>
             <Button
               variant="soft"
@@ -142,33 +147,6 @@ export function EmailForwardingCard() {
             {status.data.receivedToday} of {status.data.dailyCap} emails used today. Keep this
             address to yourself: anyone who has it can send tickets to your review list.
           </p>
-
-          <details className="set-howto">
-            <summary>Forward one email</summary>
-            <p>
-              Forward a ticket confirmation to the address above from any mail app. It appears
-              below within a minute or so, ready to add.
-            </p>
-          </details>
-          <details className="set-howto">
-            <summary>Forward automatically from Gmail</summary>
-            <ol>
-              <li>
-                In Gmail on a computer, open Settings, then See all settings, then Forwarding and
-                POP/IMAP. Choose Add a forwarding address and paste the address above.
-              </li>
-              <li>
-                Gmail emails a confirmation code to that address. It appears on this card: type
-                the code into Gmail, or open the confirmation link.
-              </li>
-              <li>
-                Leave &quot;Disable forwarding&quot; selected so the rest of your mail stays put.
-                Then, under Filters and blocked addresses, create a filter for your ticket
-                senders, for example <code>{GMAIL_FILTER_EXAMPLE}</code>, and tick Forward it to
-                with this address.
-              </li>
-            </ol>
-          </details>
         </>
       ) : (
         <>
@@ -259,6 +237,37 @@ export function EmailForwardingCard() {
               {importTickets.isPending ? "Adding…" : `Add selected (${selectedIds.length})`}
             </Button>
           </div>
+        </div>
+      )}
+
+      {address && (
+        <div className="set-howtos">
+          <details className="set-howto">
+            <summary>Forward one email</summary>
+            <p>
+              Forward a ticket confirmation to the address above from any mail app. It appears
+              on this card within a minute or so, ready to add.
+            </p>
+          </details>
+          <details className="set-howto">
+            <summary>Forward automatically from Gmail</summary>
+            <ol>
+              <li>
+                In Gmail on a computer, open Settings, then See all settings, then Forwarding and
+                POP/IMAP. Choose Add a forwarding address and paste the address above.
+              </li>
+              <li>
+                Gmail emails a confirmation code to that address. It appears on this card: type
+                the code into Gmail, or open the confirmation link.
+              </li>
+              <li>
+                Leave &quot;Disable forwarding&quot; selected so the rest of your mail stays put.
+                Then, under Filters and blocked addresses, create a filter for your ticket
+                senders, for example <code>{GMAIL_FILTER_EXAMPLE}</code>, and tick Forward it to
+                with this address.
+              </li>
+            </ol>
+          </details>
         </div>
       )}
 
