@@ -302,7 +302,7 @@ importers:
         version: 11.32.2(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@playwright/test@1.66.0)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(typescript@6.0.3)
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0)
       google-auth-library:
         specifier: ^11.3.2
         version: 11.3.2
@@ -331,8 +331,8 @@ importers:
         specifier: ^13.2.0
         version: 13.2.0
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.9
+        specifier: ^4.3.0
+        version: 4.3.0
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -423,7 +423,7 @@ importers:
         version: 11.32.2(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@playwright/test@1.66.0)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(typescript@6.0.3)
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0)
       groq-sdk:
         specifier: ^1.6.0
         version: 1.6.0
@@ -466,10 +466,10 @@ importers:
         version: link:../shared
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0)
       postgres:
-        specifier: ^3.4.5
-        version: 3.4.9
+        specifier: ^4.3.0
+        version: 4.3.0
     devDependencies:
       drizzle-kit:
         specifier: ^0.31.11
@@ -540,7 +540,7 @@ importers:
         version: link:../shared
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0)
       pg-boss:
         specifier: ^12.27.0
         version: 12.27.0
@@ -577,7 +577,7 @@ importers:
         version: 11.32.2(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@playwright/test@1.66.0)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(typescript@6.0.3)
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -627,7 +627,7 @@ importers:
         version: link:../observability
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9)
+        version: 0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0)
       groq-sdk:
         specifier: ^1.6.0
         version: 1.6.0
@@ -6336,9 +6336,9 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres@3.4.9:
-    resolution: {integrity: sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw==}
-    engines: {node: '>=12'}
+  postgres@4.3.0:
+    resolution: {integrity: sha512-szNqTXEd4J7oYteLv420B2uDz1dVciUuS15aLjiJUdLma3vRpgxXJgX6cbYiAK8BfLmSwhhdnqe8xgC5Dsuy2w==}
+    engines: {node: '>=18'}
 
   preact-render-to-string@6.5.11:
     resolution: {integrity: sha512-ubnauqoGczeGISiOh6RjX0/cdaF8v/oDXIjO85XALCQjwQP+SB4RDXXtvZ6yTYSjG+PC1QRP2AhPgCEsM2EvUw==}
@@ -11385,11 +11385,11 @@ snapshots:
       esbuild: 0.28.2
       tsx: 4.23.16
 
-  drizzle-orm@0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@3.4.9):
+  drizzle-orm@0.45.3(expo-sqlite@57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3))(pg@8.23.0)(postgres@4.3.0):
     optionalDependencies:
       expo-sqlite: 57.0.7(expo@57.0.34)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.86.0(@babel/core@7.29.7))(@types/react@19.2.15)(react@19.2.3))(react@19.2.3)
       pg: 8.23.0
-      postgres: 3.4.9
+      postgres: 4.3.0
 
   dunder-proto@1.0.1:
     dependencies:
@@ -14283,7 +14283,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.9: {}
+  postgres@4.3.0: {}
 
   preact-render-to-string@6.5.11(preact@10.24.3):
     dependencies:
