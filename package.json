@@ -73,9 +73,9 @@
     "setup:runner": "bash scripts/setup-runner.sh"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "nx": "^24.1.0",
-    "tsx": "^4.23.15",
+    "@types/node": "^26.6.12",
+    "nx": "^24.1.1",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
   "pnpm": {

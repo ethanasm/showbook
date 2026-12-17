@@ -20,11 +20,11 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.1.0",
-    "react-email": "^6.11.17",
-    "tsx": "^4.23.15",
+    "react-email": "^6.11.20",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   }
 }
