@@ -33,7 +33,12 @@ if (!('ResizeObserver' in globalThis)) {
   (globalThis as { ResizeObserver: unknown }).ResizeObserver = MockObserver;
 }
 
-if (typeof window !== 'undefined' && !window.matchMedia) {
+// Always install the stub, even when jsdom provides matchMedia: jsdom 31.3
+// added a native one that evaluates width queries against its 1024px
+// window, which flips components using useWidthClass to the expanded
+// layout. Tests expect the compact default (every query reports false)
+// and install their own stub when they need another answer.
+if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     value: (query: string) => ({
