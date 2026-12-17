@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
         with:
@@ -34,6 +36,13 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Build Expo web bundle for mobile or dependency changes
+        run: |
+          # On PRs the merge commit's first parent is the base branch.
+          if ! git diff --quiet HEAD^1 HEAD -- apps/mobile pnpm-lock.yaml; then
+            pnpm --filter mobile web:build
+          fi
 
       - name: Restore Next.js incremental cache
         uses: actions/cache@v6

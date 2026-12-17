@@ -95,6 +95,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "eslint-config-expo"
         update-types: ["version-update:semver-major"]
+      # A 0.x minor can break Expo web exports. Follow the range in
+      # Expo's bundledNativeModules.json when upgrading the SDK.
+      - dependency-name: "react-native-web"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-native-*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@react-native-community/*"
