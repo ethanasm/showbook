@@ -32,7 +32,7 @@
     "@tanstack/react-query": "^5.104.4",
     "@trpc/client": "^11.35.1",
     "@trpc/react-query": "^11.28.5",
-    "@trpc/server": "^11.32.2",
+    "@trpc/server": "^11.36.15",
     "drizzle-orm": "^0.45.3",
     "google-auth-library": "^11.4.0",
     "heic-to": "^1.5.2",
