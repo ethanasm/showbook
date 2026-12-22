@@ -71,7 +71,7 @@
     "react-native-svg": "15.16.2",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.10.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "showbook-spotify-sdk": "file:./modules/showbook-spotify-sdk",
     "superjson": "^2.2.6"
   },
