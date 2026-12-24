@@ -54,7 +54,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
@@ -63,7 +63,7 @@
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.1.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.5.1",
+    "eslint-config-next": "^16.5.3",
     "global-jsdom": "^31.0.0",
     "jsdom": "^31.3.0",
     "tsx": "^4.23.16",
