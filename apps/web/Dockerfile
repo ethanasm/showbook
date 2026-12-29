@@ -12,6 +12,8 @@ WORKDIR /app
 # ---------- deps: install pnpm workspace deps once, reused by dev + build ----------
 FROM base AS deps
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
+# pnpm checks patched dependencies on every install, filtered ones included.
+COPY patches/ patches/
 COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/api/package.json packages/api/

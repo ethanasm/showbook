@@ -25,11 +25,14 @@ import {
   ScrollView,
   Image,
   Linking,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import ReanimatedSwipeable, {
   SwipeDirection,
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useRouter, Link, Stack } from 'expo-router';
 import {
   Search as SearchIcon,
@@ -510,6 +513,30 @@ const TICKETS_ACTION = { name: 'tickets', label: 'Buy tickets on Ticketmaster' }
 type SwipeRowRef = React.RefObject<SwipeableMethods | null>;
 
 /**
+ * Shows a swipe action only while its own side is open. Gesture Handler 3
+ * stopped hiding the closed side, so without this both colours edge the
+ * row's rounded corners at rest, and Tickets lies over the Add panel.
+ */
+function SwipeReveal({
+  progress,
+  style,
+  testID,
+  children,
+}: {
+  progress: SharedValue<number>;
+  testID: string;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const reveal = useAnimatedStyle(() => ({ opacity: progress.value === 0 ? 0 : 1 }));
+  return (
+    <Animated.View testID={testID} style={[styles.swipeReveal, style, reveal]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
  * An upcoming Ticketmaster show. Tapping the row opens the Add form
  * prefilled with it, and the trailing `+` says so; the round Ticketmaster
  * button beside it opens the event on Ticketmaster (its app when
@@ -567,35 +594,46 @@ function FutureShowResultRow({
       overshootRight={false}
       rightThreshold={TICKETS_ACTION_WIDTH / 2}
       containerStyle={styles.swipeContainer}
-      renderLeftActions={() => (
-        <View
-          style={[styles.addAction, { backgroundColor: colors.accent }]}
-          // Screen readers add through the row itself.
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
+      renderLeftActions={(progress) => (
+        <SwipeReveal
+          progress={progress}
+          style={styles.addReveal}
+          testID={`search-future-show-reveal-add-${show.tmEventId}`}
         >
-          <Plus size={20} color={colors.accentText} strokeWidth={2.5} />
-          <Text style={[styles.swipeActionLabel, { color: colors.accentText }]}>Add</Text>
-        </View>
+          <View
+            style={[styles.addAction, { backgroundColor: colors.accent }]}
+            // Screen readers add through the row itself.
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <Plus size={20} color={colors.accentText} strokeWidth={2.5} />
+            <Text style={[styles.swipeActionLabel, { color: colors.accentText }]}>Add</Text>
+          </View>
+        </SwipeReveal>
       )}
       renderRightActions={
         ticketUrl
-          ? () => (
-              <Pressable
-                onPress={openTickets}
-                // Drawn under the row even when shut; screen readers reach
-                // tickets through the row's accessibility action instead.
-                accessible={false}
-                focusable={false}
-                tabIndex={-1}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                testID={`search-future-show-swipe-tickets-${show.tmEventId}`}
-                style={styles.ticketsAction}
+          ? (progress) => (
+              <SwipeReveal
+                progress={progress}
+                testID={`search-future-show-reveal-tickets-${show.tmEventId}`}
               >
-                <ArrowUpRight size={20} color="#fff" strokeWidth={2.5} />
-                <Text style={[styles.swipeActionLabel, { color: '#fff' }]}>Tickets</Text>
-              </Pressable>
+                <Pressable
+                  onPress={openTickets}
+                  // Drawn under the row even when shut; screen readers reach
+                  // tickets through the row's accessibility action instead.
+                  accessible={false}
+                  focusable={false}
+                  tabIndex={-1}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  testID={`search-future-show-swipe-tickets-${show.tmEventId}`}
+                  style={styles.ticketsAction}
+                >
+                  <ArrowUpRight size={20} color="#fff" strokeWidth={2.5} />
+                  <Text style={[styles.swipeActionLabel, { color: '#fff' }]}>Tickets</Text>
+                </Pressable>
+              </SwipeReveal>
             )
           : undefined
       }
@@ -897,6 +935,12 @@ const styles = StyleSheet.create({
   swipeContainer: {
     borderRadius: RADII.md,
     overflow: 'hidden',
+  },
+  swipeReveal: {
+    flexDirection: 'row',
+  },
+  addReveal: {
+    width: '100%',
   },
   addAction: {
     // Fills the row, so the open point (and the add threshold, half of

@@ -101,8 +101,10 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-native-*"
         update-types: ["version-update:semver-major"]
+      # Minors too: expo pins netinfo exactly, and #881 raised a minor
+      # past SDK 58's pin.
       - dependency-name: "@react-native-community/*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@react-native-masked-view/*"
         update-types: ["version-update:semver-major"]
       # ESLint 10 dropped `scopeManager.addGlobals`, which eslint-config-next
@@ -119,7 +121,7 @@ updates:
       # upgrade can land as one verified change.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-      # Babel 8 is dead-on-arrival for the Expo SDK 56 / React Native 0.85
+      # Babel 8 is dead-on-arrival for the Expo SDK 58 / React Native 0.88
       # toolchain: babel-preset-expo, @babel/preset-typescript, and the
       # react-native-worklets babel plugin all `assertVersion("^7.0.0-0")`,
       # so a @babel/core 8.x throws `Requires Babel "^7.0.0-0", but was
@@ -138,7 +140,7 @@ updates:
       - dependency-name: "@babel/core"
       # `react-native` itself is the SDK host ABI. It is hard-pinned in the
       # root package.json `pnpm.overrides` (introduced at 0.85.3 by #593;
-      # currently 0.86.0 for SDK 57) AND every
+      # currently 0.88.2 for SDK 58) AND every
       # native module below compiles against its exact minor. A standalone
       # bump is the worst class of break: #589's expo-sdk group dragged
       # `react-native` to 0.86.0, which (a) deletes the
@@ -171,8 +173,8 @@ updates:
       - dependency-name: "react-native-gesture-handler"
       - dependency-name: "react-native-safe-area-context"
       # react / react-dom / react-test-renderer are version-locked by the
-      # Expo SDK (bundledNativeModules.json pins them — SDK 56 wants exactly
-      # 19.2.3) AND hard-pinned in the root package.json `pnpm.overrides`.
+      # Expo SDK (bundledNativeModules.json pins them — SDK 58 wants exactly
+      # 19.3.0) AND hard-pinned in the root package.json `pnpm.overrides`.
       # React asserts an EXACT version match between `react` and the renderer
       # baked into `react-native` ("Incompatible React versions" otherwise),
       # so they are not free to float independently of `react-native` /
