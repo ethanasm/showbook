@@ -1,20 +1,23 @@
 import { db } from '@showbook/db';
 import {
   announcements,
+  showAnnouncementLinks,
   shows,
   venues,
   venueScrapeRuns,
 } from '@showbook/db';
-import { and, eq, gte, isNotNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import {
   BlockedUrlError,
   isDailyLimitError,
   matchOrCreatePerformer,
   parseScrapeConfig,
+  type ScrapeConfig,
 } from '@showbook/api';
 import { fetchPage, RobotsDisallowedError, UnreadablePageError } from './fetch-page';
 import { hasDates } from './html-text';
 import { extractEventsFromPage, type ExtractedEvent } from './llm';
+import { mergeEvents } from './merge-events';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'scrapers.run' });
@@ -22,11 +25,17 @@ const log = child({ component: 'scrapers.run' });
 /** Early by up to this much still counts as due, so cron jitter can't skip a day. */
 const DUE_SLACK_MS = 6 * 60 * 60 * 1000;
 
+/** The nightly run shares a 30-minute job with the Ticketmaster ingest. */
+const NIGHTLY_BUDGET_MS = 8 * 60 * 1000;
+
+/** Longer than any job that scrapes may run. */
+const ABANDONED_AFTER_MS = 60 * 60 * 1000;
+
 /**
  * Run scrapers for every venue with `scrapeConfig.type === 'llm'` that is due:
- * its last good run is at least `frequencyDays` old. A failed run doesn't
- * count, so the venue is tried again the next night. With `venueId`, scrape
- * that one venue now, due or not.
+ * see `isDue`. With `venueId`, scrape that one venue now, due or not. The
+ * nightly run stops starting venues when its time is up, and takes the ones
+ * that have waited longest first, so the rest come first the next night.
  *
  * Returns aggregate counts; per-venue results live in `venue_scrape_runs`.
  */
@@ -38,7 +47,23 @@ export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
   /** Configured, but checked recently enough. */
   notDue: number;
 }> {
+  const runStartedAt = Date.now();
   const today = new Date().toISOString().slice(0, 10);
+
+  // A deploy or an expired job leaves its run open, and nothing else closes it.
+  await db
+    .update(venueScrapeRuns)
+    .set({
+      status: 'error',
+      completedAt: new Date(),
+      errorMessage: 'The check was interrupted. Showbook will try again tonight.',
+    })
+    .where(
+      and(
+        eq(venueScrapeRuns.status, 'running'),
+        lt(venueScrapeRuns.startedAt, new Date(Date.now() - ABANDONED_AFTER_MS)),
+      ),
+    );
 
   // We can't filter by JSON shape in the WHERE here cleanly, so just pull
   // all venues with a non-null scrapeConfig and dispatch by parsed type.
@@ -50,6 +75,9 @@ export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
         isNotNull(venues.scrapeConfig),
         opts.venueId ? eq(venues.id, opts.venueId) : undefined,
       ),
+    )
+    .orderBy(
+      sql`(select max(r.started_at) from venue_scrape_runs r where r.venue_id = ${venues.id}) asc nulls first`,
     );
 
   let attempted = 0;
@@ -61,9 +89,13 @@ export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
   for (const venue of candidateVenues) {
     const cfg = parseScrapeConfig(venue.scrapeConfig);
     if (!cfg || cfg.type !== 'llm') continue;
-    if (!opts.venueId && !(await isDue(venue.id, cfg.frequencyDays))) {
+    if (!opts.venueId && !(await isDue(venue.id, cfg))) {
       notDue++;
       continue;
+    }
+    if (!opts.venueId && Date.now() - runStartedAt > NIGHTLY_BUDGET_MS) {
+      log.warn({ event: 'scrape.budget_exhausted', attempted }, 'Nightly scrape ran out of time');
+      break;
     }
     attempted++;
 
@@ -118,6 +150,7 @@ export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
           event: 'scrape.venue.complete',
           eventsFound: llm.events.length,
           eventsRejected: llm.rejected.length,
+          eventsInvalid: llm.invalid,
           eventsCreated: created,
           tokensUsed: llm.tokensUsed,
           durationMs: Date.now() - startedAt,
@@ -181,20 +214,20 @@ export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
   return { attempted, succeeded, failed, eventsCreated, notDue };
 }
 
-async function isDue(venueId: string, frequencyDays: number): Promise<boolean> {
-  const since = new Date(Date.now() - frequencyDays * 86_400_000 + DUE_SLACK_MS);
-  const [recent] = await db
-    .select({ id: venueScrapeRuns.id })
+/**
+ * Due when the last finished check is `frequencyDays` old, failed, or was of
+ * an address that has since been replaced.
+ */
+async function isDue(venueId: string, cfg: ScrapeConfig): Promise<boolean> {
+  const [last] = await db
+    .select({ status: venueScrapeRuns.status, startedAt: venueScrapeRuns.startedAt })
     .from(venueScrapeRuns)
-    .where(
-      and(
-        eq(venueScrapeRuns.venueId, venueId),
-        eq(venueScrapeRuns.status, 'success'),
-        gte(venueScrapeRuns.startedAt, since),
-      ),
-    )
+    .where(and(eq(venueScrapeRuns.venueId, venueId), ne(venueScrapeRuns.status, 'running')))
+    .orderBy(desc(venueScrapeRuns.startedAt))
     .limit(1);
-  return !recent;
+  if (!last || last.status !== 'success') return true;
+  if (cfg.savedAt && last.startedAt < new Date(cfg.savedAt)) return true;
+  return last.startedAt.getTime() <= Date.now() - cfg.frequencyDays * 86_400_000 + DUE_SLACK_MS;
 }
 
 /**
@@ -235,8 +268,9 @@ async function deriveVenueDescriptor(venueId: string): Promise<string> {
  */
 export async function persistScrapedEvents(
   venueId: string,
-  events: ExtractedEvent[],
+  extracted: ExtractedEvent[],
 ): Promise<number> {
+  const events = mergeEvents(extracted);
   const today = new Date().toISOString().slice(0, 10);
 
   // Try to infer kind from venue history once; same heuristic as the
@@ -251,6 +285,7 @@ export async function persistScrapedEvents(
   const kind = topKindRow?.kind ?? 'theatre';
 
   let created = 0;
+  const written: string[] = [];
   for (const event of events) {
     const start = event.startDate;
     const end = event.endDate && event.endDate > start ? event.endDate : start;
@@ -259,10 +294,21 @@ export async function persistScrapedEvents(
     const isRun = end > start;
     const url = event.url ?? null;
 
-    const existing = await findExisting(venueId, event.title, start, end, url);
+    const matches = await findMatches(venueId, event.title, start, end);
+    const scraped = matches.filter((m) => m.source === 'scraped' && !written.includes(m.id));
+    if (matches.some((m) => m.source !== 'scraped')) {
+      // Ticketmaster (or a person) announced it too, with better data.
+      await dropScraped(scraped.map((m) => m.id));
+      continue;
+    }
+    // Links change (a ticket page one night, the show's own the next), so
+    // another link is another show only if the page still lists it as one.
+    const isOther = (link: string | null) =>
+      link !== null && link !== url && events.some((e) => e !== event && e.url === link);
+    const existing =
+      scraped.find((m) => url && m.ticketUrl === url) ?? scraped.find((m) => !isOther(m.ticketUrl));
     if (existing) {
-      // Ticketmaster (or a person) already announced it, with better data.
-      if (existing.source !== 'scraped') continue;
+      written.push(existing.id);
       // Runs get extended and dates move. Once a run has opened its first
       // night is history, so a page that only says "through Feb 6" can't
       // move it to today.
@@ -286,7 +332,7 @@ export async function persistScrapedEvents(
         ? null
         : (await matchOrCreatePerformer({ name: event.title })).performer.id;
 
-    await db.insert(announcements).values({
+    const [row] = await db.insert(announcements).values({
       venueId,
       kind,
       headliner: event.title,
@@ -302,25 +348,16 @@ export async function persistScrapedEvents(
       ticketUrl: url,
       source: 'scraped',
       sourceEventId: await stableId(venueId, event.title, start),
-    });
+    }).returning({ id: announcements.id });
+    written.push(row!.id);
     created++;
   }
   return created;
 }
 
-/**
- * The announcement this event already has at the venue, from any source: the
- * same title on overlapping dates. Two events whose own pages differ are two
- * events, whatever their titles say.
- */
-async function findExisting(
-  venueId: string,
-  title: string,
-  start: string,
-  end: string,
-  url: string | null,
-) {
-  const [row] = await db
+/** Announcements at the venue, from any source, with this title on overlapping dates. */
+async function findMatches(venueId: string, title: string, start: string, end: string) {
+  return db
     .select()
     .from(announcements)
     .where(
@@ -332,17 +369,22 @@ async function findExisting(
         ),
         lte(announcements.showDate, end),
         sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) >= ${start}`,
-        url
-          ? or(
-              sql`${announcements.source} <> 'scraped'`,
-              sql`${announcements.ticketUrl} is null`,
-              eq(announcements.ticketUrl, url),
-            )
-          : undefined,
       ),
     )
-    .limit(1);
-  return row;
+    .orderBy(announcements.showDate, announcements.id);
+}
+
+/** Delete scraped copies, except one a person's show is linked to. */
+async function dropScraped(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await db
+    .delete(announcements)
+    .where(
+      and(
+        inArray(announcements.id, ids),
+        sql`not exists (select 1 from ${showAnnouncementLinks} where ${showAnnouncementLinks.announcementId} = ${announcements.id})`,
+      ),
+    );
 }
 
 async function stableId(

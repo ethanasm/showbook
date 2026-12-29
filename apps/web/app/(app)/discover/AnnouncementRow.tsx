@@ -10,9 +10,9 @@ import { Tag } from "@/components/design-system/Tag";
 import {
   type Announcement,
   ON_SALE_STATUS_LABELS,
-  formatRunRange,
   isRun,
 } from "./types";
+import { formatRunRange } from "@/lib/catalog-format";
 import { FEED_REASON_LABELS, effectiveShowDate, isTicketmasterUrl, type FeedReason } from "@showbook/shared";
 import { WatchButton } from "./WatchButton";
 

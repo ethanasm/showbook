@@ -41,19 +41,18 @@ export const __test = {
 
 const eventSchema = z.object({
   title: z.string().min(1),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // Real days only: the database refuses 2027-02-29.
+  startDate: z.iso.date(),
   // The model writes null for a field it has nothing for.
-  endDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullish(),
+  endDate: z.iso.date().nullish(),
   url: z.string().nullish(),
   supportActs: z.array(z.string()).nullish(),
   sourceQuote: z.string().min(3),
 });
 
 const responseSchema = z.object({
-  events: z.array(eventSchema),
+  // Checked one by one below, so a show with no date yet can't sink the rest.
+  events: z.array(z.unknown()),
 });
 
 export type ExtractedEvent = z.infer<typeof eventSchema>;
@@ -76,6 +75,8 @@ export interface LlmExtractInput {
 export interface LlmExtractResult {
   events: ExtractedEvent[];
   rejected: ExtractedEvent[];
+  /** Entries without a title, a real date or a quote. */
+  invalid: number;
   tokensUsed: number;
 }
 
@@ -100,8 +101,8 @@ function buildSystemPrompt(input: LlmExtractInput): string {
     `page gives them, even when startDate is in the past.`,
     `A date range may give the year only once: "FEB 19 - APR 3, 2027" starts in 2027.`,
     `Link addresses follow their text in parentheses and images appear as`,
-    `[image: description]. Set "url" to the event's own page or ticket link,`,
-    `copied exactly from the page, or null if it has none.`,
+    `[image: description]. Set "url" to the event's own page, or to its ticket`,
+    `link if it has no page, copied exactly from the text, or null if it has neither.`,
     `An image description can be wrong, copied from another event. When it`,
     `disagrees with the event's link address, take the title from the address.`,
     `For each event, include a "sourceQuote" — a short verbatim substring`,
@@ -124,6 +125,10 @@ interface PagePart {
 const MONTH_HEADING =
   /^(?:january|february|march|april|may|june|july|august|september|october|november|december),?(?: \d{4})?$/i;
 
+function lastHeading(text: string): string | null {
+  return text.split('\n').filter((line) => MONTH_HEADING.test(line)).at(-1) ?? null;
+}
+
 /** Cut the text into parts of about `PART_CHARS`, at line breaks. */
 function splitText(text: string): PagePart[] {
   const parts: PagePart[] = [];
@@ -139,12 +144,7 @@ function splitText(text: string): PagePart[] {
     if (end === text.length) return parts;
     const overlap = text.indexOf('\n', end - OVERLAP_CHARS);
     const next = overlap !== -1 && overlap < end ? overlap + 1 : end;
-    heading =
-      text
-        .slice(start, next)
-        .split('\n')
-        .filter((line) => MONTH_HEADING.test(line))
-        .at(-1) ?? heading;
+    heading = lastHeading(text.slice(start, next)) ?? heading;
     start = next;
   }
 }
@@ -158,6 +158,7 @@ export async function extractEventsFromPage(
   input: LlmExtractInput,
 ): Promise<LlmExtractResult> {
   const found: ExtractedEvent[] = [];
+  let invalid = 0;
   let tokensUsed = 0;
   const parts = splitText(input.pageText);
   while (parts.length > 0) {
@@ -165,6 +166,7 @@ export async function extractEventsFromPage(
     try {
       const answer = await extractFromPart(input, part);
       found.push(...answer.events);
+      invalid += answer.invalid;
       tokensUsed += answer.tokensUsed;
     } catch (err) {
       // Most likely too many events for one answer: ask about each half.
@@ -174,7 +176,10 @@ export async function extractEventsFromPage(
       const from = part.text.lastIndexOf('\n', middle - OVERLAP_CHARS) + 1;
       parts.unshift(
         { text: part.text.slice(0, middle), heading: part.heading },
-        { text: part.text.slice(from || middle), heading: part.heading },
+        {
+          text: part.text.slice(from || middle),
+          heading: lastHeading(part.text.slice(0, from || middle)) ?? part.heading,
+        },
       );
     }
   }
@@ -195,21 +200,7 @@ export async function extractEventsFromPage(
     }
   }
 
-  return { events: dropRepeats(accepted), rejected, tokensUsed };
-}
-
-/** Parts overlap, and a calendar may list a show twice (as a poster and in a grid). */
-function dropRepeats(events: ExtractedEvent[]): ExtractedEvent[] {
-  const kept = new Map<string, ExtractedEvent>();
-  // Events with a link first, so a repeat without one is the one that goes.
-  for (const event of [...events].sort((a, b) => Number(!a.url) - Number(!b.url))) {
-    const night = `${normalizeForQuoteMatch(event.title)}|${event.startDate}`;
-    const key = event.url ? `${night}|${event.url}` : night;
-    if (kept.has(key) || kept.has(night)) continue;
-    if (!event.url && [...kept.keys()].some((k) => k.startsWith(`${night}|`))) continue;
-    kept.set(key, event);
-  }
-  return [...kept.values()];
+  return { events: accepted, rejected, invalid, tokensUsed };
 }
 
 class UnreadableAnswerError extends Error {}
@@ -218,7 +209,7 @@ class UnreadableAnswerError extends Error {}
 async function extractFromPart(
   input: LlmExtractInput,
   part: PagePart,
-): Promise<{ events: ExtractedEvent[]; tokensUsed: number }> {
+): Promise<{ events: ExtractedEvent[]; invalid: number; tokensUsed: number }> {
   const systemPrompt = buildSystemPrompt(input);
   const userPrompt = [
     `Page title: ${input.pageTitle}`,
@@ -239,7 +230,7 @@ async function extractFromPart(
   // treats as "stop for today".
   let tokensUsed = 0;
   try {
-    const { events } = await withLlmRetry({
+    const answer = await withLlmRetry({
       name: 'scrapers.extractEventsFromPage',
       model: MODEL,
       tracedInput: messages,
@@ -267,9 +258,14 @@ async function extractFromPart(
       schema: responseSchema,
       // A page in parts is several calls in a row, which can meet Groq's
       // per-minute limit.
-      retries: 3,
+      retries: 2,
+      maxRetryWaitMs: 30_000,
     });
-    return { events, tokensUsed };
+    const events = answer.events.flatMap((raw) => {
+      const event = eventSchema.safeParse(raw);
+      return event.success ? [event.data] : [];
+    });
+    return { events, invalid: answer.events.length - events.length, tokensUsed };
   } catch (err) {
     // The request itself failed: surface the provider's error, as before.
     if (err instanceof LlmCallError && !isInvalidJson(err.underlyingCause)) {

@@ -89,6 +89,45 @@ describe('persistScrapedEvents', () => {
     assert.equal(created, 2);
   });
 
+  it('keeps a run whole when the page also lists its nights', async () => {
+    const page = [
+      event('Rent', day(10), day(60), 'https://x.test/rent'),
+      event('Rent', day(15), null, 'https://x.test/buy/15'),
+      event('Rent', day(16), null, 'https://x.test/buy/16'),
+    ];
+    assert.equal(await persistScrapedEvents(VENUE, page), 1);
+    assert.equal(await persistScrapedEvents(VENUE, page), 0);
+    const all = await rows();
+    assert.equal(all.length, 1);
+    assert.deepEqual([all[0]!.showDate, all[0]!.runEndDate], [day(10), day(60)]);
+  });
+
+  it('follows a show whose link changed', async () => {
+    await persistScrapedEvents(VENUE, [event('Rent', day(10), day(60), 'https://x.test/rent')]);
+    assert.equal(
+      await persistScrapedEvents(VENUE, [event('Rent', day(10), day(60), 'https://x.test/tickets?id=1')]),
+      0,
+    );
+    const all = await rows();
+    assert.equal(all.length, 1);
+    assert.equal(all[0]!.ticketUrl, 'https://x.test/tickets?id=1');
+  });
+
+  it('drops its own copy once Ticketmaster lists the show', async () => {
+    await persistScrapedEvents(VENUE, [event('Rent', day(1), day(20))]);
+    await db.insert(announcements).values({
+      venueId: VENUE,
+      kind: 'theatre',
+      headliner: 'Rent',
+      showDate: day(3),
+      runEndDate: day(9),
+      onSaleStatus: 'on_sale',
+      source: 'ticketmaster',
+    });
+    await persistScrapedEvents(VENUE, [event('Rent', day(1), day(20))]);
+    assert.deepEqual((await rows()).map((r) => r.source), ['ticketmaster']);
+  });
+
   it('leaves a show Ticketmaster already announced alone', async () => {
     await db.insert(announcements).values({
       venueId: VENUE,
@@ -165,6 +204,31 @@ describe('runScrapers', () => {
     assert.match(run!.errorMessage ?? '', /HTTP 503/);
     await runScrapers();
     assert.equal((await rows()).length, 1);
+  });
+
+  it('is due again when the address changed or a run was cut off', async () => {
+    const setConfig = (savedAt: string) =>
+      db
+        .update(venues)
+        .set({ scrapeConfig: { type: 'llm', url: PAGE, frequencyDays: 30, savedAt } })
+        .where(eq(venues.id, VENUE));
+    await db.insert(venueScrapeRuns).values([
+      { venueId: VENUE, status: 'running', startedAt: new Date(Date.now() - 2 * 86_400_000) },
+      { venueId: VENUE, status: 'success', startedAt: new Date(Date.now() - 86_400_000) },
+    ]);
+    const attempts = async () =>
+      (await db.select().from(venueScrapeRuns).where(eq(venueScrapeRuns.venueId, VENUE))).length;
+
+    await setConfig(new Date(Date.now() - 5 * 86_400_000).toISOString());
+    await runScrapers();
+    const before = await attempts();
+    assert.equal(before, 2);
+    const statuses = (await db.select().from(venueScrapeRuns).where(eq(venueScrapeRuns.venueId, VENUE))).map((r) => r.status);
+    assert.deepEqual(statuses.sort(), ['error', 'success']);
+
+    await setConfig(new Date().toISOString());
+    await runScrapers();
+    assert.equal(await attempts(), 3);
   });
 
   it('says a calendar drawn by JavaScript could not be read, but accepts an empty one', async () => {

@@ -58,21 +58,27 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
     { enabled: Boolean(venueId), refetchInterval: checking ? 3_000 : false },
   );
 
+  const [notQueued, setNotQueued] = useState(false);
+
   const [url, setUrl] = useState("");
   const [frequency, setFrequency] = useState<number>(7);
   const [editing, setEditing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
-    if (statusQuery.data?.config) {
+    // Not while someone is typing: a check that finishes would undo it.
+    if (statusQuery.data?.config && !editing) {
       setUrl(statusQuery.data.config.url);
       setFrequency(statusQuery.data.config.frequencyDays);
     }
-  }, [statusQuery.data]);
+  }, [statusQuery.data, editing]);
 
   const latest = statusQuery.data?.lastRun;
   const checkDone =
-    checking && latest && latest.id !== checking.afterRunId && latest.status !== "running";
+    checking && latest && latest.id !== checking.afterRunId &&
+    latest.status !== "running" &&
+    // Two quick saves: the first address's check isn't this one's answer.
+    new Date(latest.startedAt) >= new Date(statusQuery.data?.config?.savedAt ?? 0);
   useEffect(() => {
     if (!checking) return;
     if (checkDone) {
@@ -81,7 +87,7 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
       void utils.venues.detail.invalidate({ venueId });
       return;
     }
-    const timer = setTimeout(() => setChecking(null), 5 * 60_000);
+    const timer = setTimeout(() => setChecking(null), 15 * 60_000);
     return () => clearTimeout(timer);
   }, [checking, checkDone, utils, venueId]);
 
@@ -97,8 +103,9 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
   }
 
   const saveMutation = trpc.venues.saveScrapeConfig.useMutation({
-    onSuccess: (_data, input) => {
-      setChecking(input.config ? { afterRunId: latest?.id ?? null } : null);
+    onSuccess: (data, input) => {
+      setNotQueued(Boolean(input.config) && !data.checkQueued);
+      setChecking(data.checkQueued ? { afterRunId: latest?.id ?? null } : null);
       utils.venues.scrapeStatus.invalidate({ venueId });
       setEditing(false);
       setConfirmRemove(false);
@@ -112,6 +119,8 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
 
   const lastRunText = checking
     ? "Checking the page now…"
+    : notQueued
+    ? "Saved, but the check couldn't start. The next nightly run will pick this up."
     : lastRun
     ? `Last scrape ${formatRelative(lastRun.completedAt ?? lastRun.startedAt)}: ${
         lastRun.status === "success"

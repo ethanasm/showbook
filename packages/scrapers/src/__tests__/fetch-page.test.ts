@@ -41,11 +41,13 @@ describe('fetchPage', () => {
   it('never asks a private address, first or after a redirect', async () => {
     const asked = serve({
       'http://8.8.1.4/cal': () => redirect('http://169.254.169.254/latest/meta-data/'),
+      'http://8.8.1.12/cal': () => redirect('http://[::ffff:127.0.0.1]:3002/'),
       'http://8.8.1.5/robots.txt': () => redirect('http://127.0.0.1:3002/'),
       'http://8.8.1.5/cal': () => new Response('ok', { headers: HTML }),
     });
     await assert.rejects(() => fetchPage('http://10.0.0.1/'), BlockedUrlError);
     await assert.rejects(() => fetchPage('http://8.8.1.4/cal'), BlockedUrlError);
+    await assert.rejects(() => fetchPage('http://8.8.1.12/cal'), BlockedUrlError);
     await fetchPage('http://8.8.1.5/cal');
     assert.ok(asked.every((url) => url.startsWith('http://8.8.1.')), asked.join());
   });

@@ -101,7 +101,7 @@ describe('extractEventsFromPage', () => {
   });
 
   it('fails on an unreadable answer instead of reporting no events', async () => {
-    for (const content of ['<not json>', '{"events":[{"title":""}]}', null]) {
+    for (const content of ['<not json>', '{"events":3}', null]) {
       __test.setClient(makeClient(async () => ({ choices: [{ message: { content } }] })));
       await assert.rejects(() => extractEventsFromPage(baseInput), /unreadable answer/);
     }
@@ -132,6 +132,16 @@ describe('extractEventsFromPage', () => {
         '2026-08-12': null,
       },
     );
+  });
+
+  it('drops a show with no real date and keeps the rest', async () => {
+    const event = { title: 'Rent', sourceQuote: 'Greek Theater' };
+    const dates = ['2026-08-15', null, '2026-09', '2027-02-29'];
+    const content = JSON.stringify({ events: dates.map((startDate) => ({ ...event, startDate })) });
+    __test.setClient(makeClient(async () => ({ choices: [{ message: { content } }] })));
+    const result = await extractEventsFromPage(baseInput);
+    assert.deepEqual(result.events.map((e) => e.startDate), ['2026-08-15']);
+    assert.equal(result.invalid, 3);
   });
 
   it('partitions accepted vs rejected when mixed', async () => {
@@ -190,11 +200,20 @@ describe('long pages', () => {
           create: async (req: { messages: Array<{ content: string }> }) => {
             calls++;
             const prompt = req.messages[1]!.content;
-            const events = [...prompt.matchAll(/^\d+ (Show (\d+)-(\d+)) /gm)].map((m) => ({
-              title: m[1],
-              startDate: `2027-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`,
-              sourceQuote: m[1],
-            }));
+            // The month comes from the headings, as on a page of bare day numbers.
+            let heading = /under the heading: (.+)/.exec(prompt)?.[1];
+            const events: Array<Record<string, string>> = [];
+            for (const line of prompt.split('Page content:\n')[1]!.split('\n')) {
+              if (/^[A-Z][a-z]+ 2027$/.test(line)) heading = line;
+              const day = /^(\d+) (Show \S+) /.exec(line);
+              if (!day) continue;
+              const month = heading ? new Date(`${heading.replace(' ', ' 1, ')}`).getMonth() + 1 : 0;
+              events.push({
+                title: day[2]!,
+                startDate: `2027-${String(month).padStart(2, '0')}-${day[1]!.padStart(2, '0')}`,
+                sourceQuote: day[2]!,
+              });
+            }
             const content = JSON.stringify({ events });
             return {
               choices: [{ message: { content: events.length > maxEvents ? content.slice(0, 500) : content } }],
@@ -207,12 +226,20 @@ describe('long pages', () => {
     return { client, calls: () => calls };
   }
 
-  it('reads every part and keeps each show once', async () => {
+  const expected = new Set<string>();
+  for (let m = 1; m <= 12; m++) {
+    for (let d = 1; d <= 28; d++) {
+      expected.add(`Show ${m}-${d} 2027-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    }
+  }
+  const found = (events: Array<{ title: string; startDate: string }>) =>
+    new Set(events.map((e) => `${e.title} ${e.startDate}`));
+
+  it('reads every part, with the right month for each night', async () => {
     const { client, calls } = reader(1_000);
     __test.setClient(client);
     const result = await extractEventsFromPage({ ...baseInput, pageText });
-    assert.equal(new Set(result.events.map((e) => e.title)).size, 12 * 28);
-    assert.equal(result.events.length, 12 * 28);
+    assert.deepEqual(found(result.events), expected);
     assert.equal(calls(), __test.splitText(pageText).length);
     assert.equal(result.tokensUsed, calls() * 10);
     assert.ok(calls() > 1);
@@ -222,7 +249,7 @@ describe('long pages', () => {
     const { client } = reader(60);
     __test.setClient(client);
     const result = await extractEventsFromPage({ ...baseInput, pageText });
-    assert.equal(result.events.length, 12 * 28);
+    assert.deepEqual(found(result.events), expected);
   });
 
   it('tells a part which month it starts in', () => {

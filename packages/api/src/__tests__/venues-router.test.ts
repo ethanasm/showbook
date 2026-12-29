@@ -417,7 +417,7 @@ describe('venuesRouter (unit)', () => {
         venueId: VENUE_ID,
         config: null,
       });
-      assert.deepEqual(result, { success: true });
+      assert.deepEqual(result, { success: true, checkQueued: false });
     });
 
     it('accepts a parsed config from an admin, with no follow on the venue', async () => {
@@ -425,7 +425,7 @@ describe('venuesRouter (unit)', () => {
         venueId: VENUE_ID,
         config: { url: 'https://example.com', frequencyDays: 3 },
       });
-      assert.deepEqual(result, { success: true });
+      assert.equal(result.success, true);
       // Saving checks the page straight away.
       assert.deepEqual(sender.sent.at(-1), {
         queue: 'discover/scrape-venue',

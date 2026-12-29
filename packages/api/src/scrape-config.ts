@@ -21,6 +21,8 @@ export const scrapeConfigSchema = z.object({
       },
     ),
   frequencyDays: z.number().int().min(1).max(30).default(7),
+  /** When this address was saved. Checks from before it say nothing about it. */
+  savedAt: z.string().datetime().optional(),
   lastRunAt: z.string().datetime().optional(),
   lastError: z.string().optional(),
 });

@@ -56,7 +56,7 @@ describe('hasDates', () => {
   it('is not fooled by an empty calendar page', () => {
     // What a calendar drawn by JavaScript leaves behind.
     const shell =
-      '628 DIVISADERO\n415.771.1421\nCalendar (https://x.test/2026-01-05/)\nLoading...\n◀ Prev Month\nToday\nTickets from $12.50\n© 2026\n' +
+      '628 DIVISADERO\n415.771.1421\nCalendar (https://x.test/2026-01-05/)\nLoading...\n◀ Prev Month\nToday\nOpen 24/7\n21 Market St\nTickets from $12.50\n© 2026\n' +
       `We are committed to full accessibility and follow WCAG 2.2 ${'for all of our fans '.repeat(8)}`;
     assert.equal(hasDates(shell), false);
   });

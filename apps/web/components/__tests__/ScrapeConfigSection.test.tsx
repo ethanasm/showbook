@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 type Status = {
-  config: { url: string; frequencyDays: number } | null;
+  config: { url: string; frequencyDays: number; savedAt?: string } | null;
   lastRun: {
     id?: string;
     status: string;
@@ -37,7 +37,7 @@ const state: {
   poll: false,
 };
 
-let saveOpts: { onSuccess?: (data: unknown, input: { config: unknown }) => void } = {};
+let saveOpts: { onSuccess?: (data: { checkQueued: boolean }, input: { config: unknown }) => void } = {};
 
 mock.module('@/lib/trpc', {
   namedExports: {
@@ -123,7 +123,7 @@ describe('ScrapeConfigSection', () => {
     assert.deepEqual(state.saved, [
       { venueId: 'v1', config: { url: 'https://bk.example/cal', frequencyDays: 30 } },
     ]);
-    act(() => saveOpts.onSuccess?.({}, { config: {} }));
+    act(() => saveOpts.onSuccess?.({ checkQueued: true }, { config: {} }));
     assert.deepEqual(state.invalidated, [{ venueId: 'v1' }]);
   });
 
@@ -141,7 +141,7 @@ describe('ScrapeConfigSection', () => {
     state.data = { config, lastRun: run('r1', 'success') };
     const { getByText, rerender } = render(section());
     assert.equal(state.poll, false);
-    act(() => saveOpts.onSuccess?.({}, { config }));
+    act(() => saveOpts.onSuccess?.({ checkQueued: true }, { config }));
     // The run before the save doesn't count as the answer.
     assert.equal(state.poll, 3_000);
     assert.ok(getByText('Checking the page now…'));
@@ -153,6 +153,37 @@ describe('ScrapeConfigSection', () => {
     assert.equal(state.poll, false);
     assert.equal(state.refreshed, 2);
     assert.ok(getByText(/5 new events, 5 found/));
+  });
+
+  it('waits for the check of the address saved last', () => {
+    const run = (id: string, startedAt: Date) => ({
+      id,
+      status: 'success',
+      completedAt: startedAt,
+      startedAt,
+      eventsCreated: 3,
+      eventsFound: 3,
+      errorMessage: null,
+    });
+    const now = Date.now();
+    const config = { url: 'https://b.example', frequencyDays: 7, savedAt: new Date(now).toISOString() };
+    state.data = { config, lastRun: null };
+    const { getByText, rerender } = render(section());
+    act(() => saveOpts.onSuccess?.({ checkQueued: true }, { config }));
+    state.data = { config, lastRun: run('first-address', new Date(now - 2_000)) };
+    rerender(section());
+    assert.ok(getByText('Checking the page now…'));
+    state.data = { config, lastRun: run('second-address', new Date(now + 1_000)) };
+    rerender(section());
+    assert.ok(getByText(/3 new events, 3 found/));
+  });
+
+  it('says so when the check could not start', () => {
+    state.data = { config: { url: 'https://b.example', frequencyDays: 7 }, lastRun: null };
+    const { getByText } = render(section());
+    act(() => saveOpts.onSuccess?.({ checkQueued: false }, { config: {} }));
+    assert.ok(getByText(/the check couldn't start/));
+    assert.equal(state.poll, false);
   });
 
   it('shows the saved config with the last run, and edits it', () => {

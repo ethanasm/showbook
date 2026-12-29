@@ -9,13 +9,13 @@ import { RowMenu, type RowMenuItem } from "@/components/design-system/RowMenu";
 import { Tag } from "@/components/design-system/Tag";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import {
+  formatRunRange,
   historySubline,
   kindWithSupport,
   onSaleLabel,
   onSaleTone,
   paidPerTicket,
 } from "@/lib/catalog-format";
-import { formatRunRange } from "@/app/(app)/discover/types";
 import "./catalog.css";
 
 function kindLabel(kind: string): string {

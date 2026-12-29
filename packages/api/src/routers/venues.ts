@@ -567,12 +567,13 @@ export const venuesRouter = router({
           { event: 'admin.venue.scrape_config', userId, venueId: input.venueId, cleared: true },
           'Venue scrape config cleared',
         );
-        return { success: true };
+        return { success: true, checkQueued: false };
       }
       const config = scrapeConfigSchema.parse({
         type: 'llm',
         url: input.config.url,
         frequencyDays: input.config.frequencyDays,
+        savedAt: new Date().toISOString(),
       });
       await ctx.db
         .update(venues)
@@ -590,8 +591,8 @@ export const venuesRouter = router({
         'Venue scrape config saved',
       );
       // So the admin sees whether the page works now, not tomorrow.
-      await enqueueScrapeVenue(input.venueId);
-      return { success: true };
+      const jobId = await enqueueScrapeVenue(input.venueId);
+      return { success: true, checkQueued: jobId !== null };
     }),
 
   /**

@@ -1,5 +1,5 @@
 import { assertPublicHttpUrl } from '@showbook/api';
-import { POLITE_USER_AGENT, isAllowedByRobots, throttle } from './runtime';
+import { POLITE_USER_AGENT, isAllowedByRobots, readCapped, throttle } from './runtime';
 import { htmlToText, type PageText } from './html-text';
 
 const TIMEOUT_MS = 20_000;
@@ -58,6 +58,9 @@ export async function fetchPage(startUrl: string): Promise<FetchedPage> {
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel();
+      if (!URL.canParse(location, url)) {
+        throw new UnreadablePageError('This site redirects to an address that is not valid.');
+      }
       url = new URL(location, url).href;
       continue;
     }
@@ -100,27 +103,4 @@ function noAnswer(cause: unknown): UnreadablePageError {
   const err = new UnreadablePageError("The site didn't answer. Showbook will try again tonight.");
   err.cause = cause;
   return err;
-}
-
-/** Read at most `maxBytes`, then stop: the page's owner sets its size, not us. */
-async function readCapped(res: Response, maxBytes: number): Promise<string> {
-  if (!res.body) return '';
-  const charset = /charset=["']?([\w-]+)/i.exec(res.headers.get('content-type') ?? '')?.[1];
-  let decoder: TextDecoder;
-  try {
-    decoder = new TextDecoder(charset ?? 'utf-8');
-  } catch {
-    decoder = new TextDecoder();
-  }
-  const reader = res.body.getReader();
-  let html = '';
-  let total = 0;
-  while (total < maxBytes) {
-    const { done, value } = await reader.read();
-    if (done) return html + decoder.decode();
-    total += value.byteLength;
-    html += decoder.decode(value, { stream: true });
-  }
-  await reader.cancel();
-  return html;
 }

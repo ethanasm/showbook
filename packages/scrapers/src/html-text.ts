@@ -82,13 +82,15 @@ export function htmlToText(html: string, baseUrl: string): PageText {
   };
 }
 
-const MONTH = '(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*';
+const MONTH =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const DAY = '(?:0?[1-9]|[12]\\d|3[01])';
 const DATE = new RegExp(
   [
-    `\\b${MONTH}\\.?\\s+\\d{1,2}\\b`, // Dec 29
-    `\\b\\d{1,2}(?:st|nd|rd|th)?\\.?\\s+${MONTH}\\b`, // 29 December
+    `\\b${MONTH}\\.?\\s+${DAY}\\b`, // Dec 29
+    `\\b${DAY}(?:st|nd|rd|th)?\\.?\\s+${MONTH}\\b`, // 29 December
     '\\b\\d{4}-\\d{2}-\\d{2}\\b', // 2026-12-29
-    '(?<![\\d.$£€/])\\d{1,2}[/.]\\d{1,2}(?![\\d%])', // 12/29, 12.29
+    `(?<![\\d.$£€/])(?!24/7)${DAY}[/.]${DAY}(?![\\d%])`, // 12/29, 12.29
   ].join('|'),
   'i',
 );
