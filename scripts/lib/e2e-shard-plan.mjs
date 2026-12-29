@@ -48,6 +48,15 @@ export function collectTests(listJson) {
   return out;
 }
 
+/**
+ * A file's `secondsPerTest` is either one number for every project or a
+ * `{ project: seconds }` map. A project missing from the map gets the default.
+ */
+function costPerTest(timings, project, file) {
+  const cost = timings.files?.[file]?.secondsPerTest;
+  return (typeof cost === 'object' && cost !== null ? cost[project] : cost) ?? timings.defaultSecondsPerTest;
+}
+
 function isPrefix(prefix, path) {
   return prefix.length <= path.length && prefix.every((t, i) => t === path[i]);
 }
@@ -71,7 +80,7 @@ export function buildUnits(tests, timings) {
   for (const group of byFile.values()) {
     const { project, file } = group[0];
     const fileCfg = timings.files?.[file] ?? {};
-    const perTest = fileCfg.secondsPerTest ?? timings.defaultSecondsPerTest;
+    const perTest = costPerTest(timings, project, file);
     const depth = fileCfg.splitDepth ?? 0;
     const candidateOf = (t) => {
       if (depth === 0) return [];

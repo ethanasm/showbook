@@ -84,7 +84,8 @@ gated at 80% lines / branches / functions (`pnpm verify:coverage`).
 
   CI splits the suite into 4 shards by estimated time, not test
   count (`scripts/e2e-shard-plan.mjs`, costs in
-  `tests/shard-timings.json`). A whole spec file is one unit, so a
+  `tests/shard-timings.json`, per spec file and project). A whole
+  spec file is one unit per project, so a
   big new spec lands on a single shard. If you add one that's much
   slower per test than the default estimate, or a large
   parallel-mode file that should spread across shards (`splitDepth`),
