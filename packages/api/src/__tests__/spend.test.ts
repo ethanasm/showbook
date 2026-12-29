@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 
 import type { Backend } from 'mcp-budget-governor';
 
-import { _resetBudgetCountersForTests, _setBudgetBackendForTests, GROQ_MODELS } from '../budget';
+import { countersUsable, _resetBudgetCountersForTests, _setBudgetBackendForTests, GROQ_MODELS } from '../budget';
 import { runAsSystem, runAsUser } from '../cost-actor';
 import { DailyLimitError, isDailyLimitError } from '../daily-limit';
 import {
@@ -468,6 +468,11 @@ describe('the meter fails closed', () => {
       restore();
     }
   }
+
+  it('is reported as unusable to the health check', async () => {
+    assert.equal(await countersUsable(), true);
+    assert.equal(await withBrokenStore(() => countersUsable()), false);
+  });
 
   it('refuses every paid call from a capped user, however many are tried', async () => {
     await withBrokenStore(async () => {

@@ -12,7 +12,7 @@
  *   - `persistInitialToken` — called once by the OAuth callback after
  *     `exchangeAuthorizationCode` (Phase 0).
  *   - `ensureFreshUserToken` — read path; auto-refreshes within 60s of
- *     expiry; sets `revoked_at` on Spotify 401.
+ *     expiry; sets `revoked_at` on Spotify 401 or `invalid_grant`.
  *   - `isSpotifyConnected` — cheap "is there a non-revoked row?" check
  *     for UI gating.
  *   - `disconnectSpotify` — operator/user-initiated revoke; sets
@@ -52,6 +52,31 @@ interface PersistInitialTokenInput {
   userId: string;
   tokens: SpotifyTokenSet;
   profile: SpotifyMe;
+}
+
+/**
+ * Whether a failed refresh means the connection is gone for good. Spotify
+ * answers a revoked refresh token with 400 `invalid_grant`, not 401. Other
+ * 400s (`invalid_client`, `invalid_request`) are our fault, not a revocation.
+ */
+function isRevokedRefresh(err: unknown): err is SpotifyError {
+  if (!(err instanceof SpotifyError)) return false;
+  if (err.status === 401) return true;
+  return err.status === 400 && /"error"\s*:\s*"invalid_grant"/.test(err.detail ?? '');
+}
+
+/** The stored access token if it is live and unexpired. Never refreshes. */
+async function currentAccessToken(userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({
+      accessTokenEnc: userSpotifyTokens.accessTokenEnc,
+      expiresAt: userSpotifyTokens.expiresAt,
+    })
+    .from(userSpotifyTokens)
+    .where(and(eq(userSpotifyTokens.userId, userId), isNull(userSpotifyTokens.revokedAt)))
+    .limit(1);
+  if (!row || row.expiresAt.getTime() <= Date.now()) return null;
+  return decrypt(row.accessTokenEnc);
 }
 
 /**
@@ -114,7 +139,7 @@ export async function persistInitialToken(
 /**
  * Returns a usable access token for the given user, or `null` when the
  * user isn't connected (or has been revoked). Auto-refreshes when within
- * REFRESH_WINDOW_MS of expiry. On a Spotify 401 during refresh, marks
+ * REFRESH_WINDOW_MS of expiry. On a Spotify 401 or `invalid_grant` during refresh, marks
  * the row revoked and returns null — caller should surface the connect
  * modal.
  */
@@ -152,19 +177,30 @@ export async function ensureFreshUserToken(
   try {
     refreshed = await refreshSpotifyToken(decrypt(row.refreshTokenEnc));
   } catch (err) {
-    if (err instanceof SpotifyError && err.status === 401) {
+    if (isRevokedRefresh(err)) {
+      const reason = err.status === 401 ? '401_from_spotify' : 'invalid_grant';
       // Spotify revoked us (user disconnected on their end, or scope
       // changed). Mark the row revoked and bail; UI surfaces re-connect.
-      await db
+      // Only the token that was refused: a concurrent refresh or reconnect
+      // may have stored a new one while this request was in flight.
+      const revoked = await db
         .update(userSpotifyTokens)
         .set({
           revokedAt: new Date(),
-          revokedReason: '401_from_spotify',
+          revokedReason: reason,
           updatedAt: new Date(),
         })
-        .where(eq(userSpotifyTokens.userId, userId));
+        .where(
+          and(
+            eq(userSpotifyTokens.userId, userId),
+            eq(userSpotifyTokens.refreshTokenEnc, row.refreshTokenEnc),
+            isNull(userSpotifyTokens.revokedAt),
+          ),
+        )
+        .returning({ userId: userSpotifyTokens.userId });
+      if (revoked.length === 0) return currentAccessToken(userId);
       log.warn(
-        { event: 'spotify.connect.revoked', userId, reason: '401_from_spotify' },
+        { event: 'spotify.connect.revoked', userId, reason },
         'Spotify token revoked by provider',
       );
       return null;

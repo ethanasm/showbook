@@ -111,6 +111,17 @@ describe('checkFailedJobs', () => {
   });
 });
 
+describe('checkCostMeter', () => {
+  it('passes when the counters are ready and fails when they are not', async () => {
+    assert.equal((await checks.checkCostMeter(async () => true)).status, 'ok');
+    assert.equal((await checks.checkCostMeter(async () => false)).status, 'fail');
+    const threw = await checks.checkCostMeter(async () => {
+      throw new Error('boom');
+    });
+    assert.equal(threw.status, 'fail');
+  });
+});
+
 describe('checkErrorVolume', () => {
   it('thresholds at <50 ok, <250 warn, else fail', async () => {
     const ok0 = await checks.checkErrorVolume(fakeAxiom(ok([])));
