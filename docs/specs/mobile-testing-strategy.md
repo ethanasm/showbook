@@ -64,6 +64,6 @@ Skip jest. The repo's pattern is `node:test` with tsx, and it works for RN compo
 - **No visual regression / Storybook + Chromatic** — too much overhead for a small team; design fidelity is reviewed in PR
 - **No Detox** — Maestro is lighter, YAML-driven, and good enough for the 3 critical flows
 - **No per-PR E2E by default** — runs nightly + release only; per-PR is too slow for the default path. Devs can opt in on a per-PR basis with the `mobile-visual` label when they want an Android Maestro run + screenshot capture for visual review.
-- **No Maestro Cloud** — paid-only, free trial only. The self-hosted runner replaces it for Android; iOS is intentionally manual.
+- **No Maestro Cloud** — paid-only, free trial only. The self-hosted runner replaces it for Android; the full iOS flows are intentionally manual.
 - **No full iOS e2e** — the flows need the loopback-only e2e backend, which a hosted Mac can't reach. `.github/workflows/mobile-ios.yml` covers the part that breaks per iOS version: it builds with Xcode 27 and launches the app on an iOS 26 and an iOS 27 simulator against stubbed data (sign-in, tabs, a sheet, a cold-start link). It runs on native changes and weekly; standard macOS runners are free for public repos. Gestures, Google sign-in and Wallet import still need a manual pass.
 - **No screen-level unit tests for layout-only screens** — typecheck + visual review is enough
