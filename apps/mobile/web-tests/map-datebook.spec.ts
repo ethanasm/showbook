@@ -233,6 +233,17 @@ for (const size of Object.keys(SIZES) as SizeName[]) {
       await expectNoHorizontalOverflow(page);
     });
 
+    test('the kind menu narrows the plotted set', async ({ page }) => {
+      await openMap(page, size);
+      await expect(page.getByText(/^4 venues$/)).toBeVisible();
+      await page.getByTestId('map-filter-button').click();
+      await expect(page.getByTestId('map-kind-menu')).toBeVisible();
+      // Desert Daze at the Greek is the only past festival.
+      await page.getByTestId('map-kind-option-festival').click();
+      await expect(page.getByTestId('map-kind-menu')).toHaveCount(0);
+      await expect(page.getByText(/^1 venue$/)).toBeVisible();
+    });
+
     test('layer chips switch the plotted set', async ({ page }) => {
       await openMap(page, size);
       // Past is the default layer: Castro, Fillmore, Fox and Greek.

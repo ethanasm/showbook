@@ -340,8 +340,8 @@ into the web build).
 **CI runs this suite and gates on it.** The `Mobile web tests` job in
 `ci.yml` exports the bundle and runs every `web-tests/*.spec.ts` except the
 capture-only ones (`*-screenshots.spec.ts`, `*-shots.spec.ts`), split over
-two shards, when `apps/mobile`, `packages/shared`, `pnpm-lock.yaml` or
-`ci.yml` changes. A new spec joins the gate by existing, so keep assertions
+two shards, when `apps/mobile`, `packages/shared`, `pnpm-lock.yaml`,
+`.npmrc` or `ci.yml` changes (on `main`, since the last green run). A new spec joins the gate by existing, so keep assertions
 out of files with those two suffixes. To run what CI runs:
 
 ```bash
@@ -357,7 +357,7 @@ real e2e still runs on the Android emulator via
 `.github/workflows/mobile-e2e.yml` whenever the PR carries the
 `mobile-visual` label, and iOS coverage is still the manual
 `pnpm mobile:e2e:ios` step on the dev Mac. Use the web loop to iterate
-fast; let Maestro be the gate.
+fast; Maestro is the check on native behaviour.
 
 ## Known limitations
 

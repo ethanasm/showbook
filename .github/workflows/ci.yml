@@ -442,6 +442,9 @@ jobs:
     name: Detect mobile web changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       run: ${{ steps.diff.outputs.run }}
     steps:
@@ -451,18 +454,34 @@ jobs:
 
       # What can change the Expo web bundle or its tests. packages/shared is
       # the only workspace package the bundle contains (@showbook/api is
-      # imported for types only, which `tsc` covers). On PRs the merge
-      # commit's first parent is the base branch; on main it is the previous
-      # squash commit. If the diff itself errors, the tests run.
+      # imported for types only, which `tsc` covers). .npmrc holds the
+      # hoisting Metro's resolution depends on.
+      #
+      # On PRs the merge commit's first parent is the base branch. On main,
+      # compare with the last commit whose CI passed, not the previous one:
+      # after a mobile change fails, the next web-only merge has to run these
+      # tests too, or it would go green and mobile-deploy would ship the
+      # broken bundle. If the base can't be found or diffed, the tests run.
       - name: Diff against the base
         id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet HEAD^1 HEAD -- \
-            apps/mobile packages/shared pnpm-lock.yaml .github/workflows/ci.yml; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            base=$(git rev-parse HEAD^1)
           else
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""') || base=""
+            if [ -n "$base" ]; then git fetch --quiet --depth=1 origin "$base" || base=""; fi
           fi
+          echo "Base: ${base:-none}"
+          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- \
+            apps/mobile packages/shared pnpm-lock.yaml .npmrc .github/workflows/ci.yml; then
+            run=false
+          else
+            run=true
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
 
   # The Expo app's Playwright specs (apps/mobile/web-tests), against the
   # exported web bundle with tRPC mocked. Unlike the web `e2e` job this one
@@ -501,10 +520,12 @@ jobs:
       - name: Build Expo web bundle
         run: pnpm --filter mobile web:build
 
+      # The installed version, not the package.json range: a lockfile-only
+      # bump needs a different browser build, so it needs a new cache key.
       - name: Resolve Playwright version
         id: pw
         run: |
-          v=$(node -p "require('./apps/mobile/package.json').devDependencies['@playwright/test'].replace(/[^0-9.]/g,'')")
+          v=$(node -p "require('./apps/mobile/node_modules/@playwright/test/package.json').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # Same key as the e2e job, so the two share one cache entry.
@@ -526,8 +547,9 @@ jobs:
       - name: Run mobile web tests (shard ${{ matrix.shard }}/2)
         run: pnpm --filter mobile exec playwright test --shard=${{ matrix.shard }}/2
 
+      # Not only on failure: a test that passes on its retry leaves a trace.
       - name: Upload Playwright artifacts
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: mobile-web-results-shard-${{ matrix.shard }}
@@ -599,7 +621,7 @@ jobs:
       pull-requests: write
     # E2E still runs on every push/PR, but its failure does not fail the
     # workflow. The deploy workflow gates on the CI workflow_run conclusion,
-    # so this keeps verify-coverage as the sole blocker for prod deploys.
+    # so this keeps E2E from blocking prod deploys.
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -637,10 +659,12 @@ jobs:
           name: web-next-build
           path: apps/web/.next
 
+      # The installed version, not the package.json range: a lockfile-only
+      # bump needs a different browser build, so it needs a new cache key.
       - name: Resolve Playwright version
         id: pw
         run: |
-          v=$(node -p "require('./apps/web/package.json').devDependencies['@playwright/test'].replace(/[^0-9.]/g,'')")
+          v=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
