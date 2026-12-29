@@ -7,7 +7,7 @@ vault (`brain/projects/showbook/plans/mobile-build.md`).
 ## Setup
 
 Prerequisites:
-- Node >= 20
+- Node >= 22.12
 - pnpm >= 9
 - Xcode (for iOS Simulator) or Android Studio (for emulator)
 
