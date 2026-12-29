@@ -4,9 +4,11 @@ import { router, protectedProcedure } from '../trpc';
 import { shows, venues } from '@showbook/db';
 import {
   getUserAttended,
+  SetlistFmDailyShareError,
   SetlistFmError,
   type AttendedSetlist,
 } from '../setlistfm';
+import { DailyLimitError } from '../daily-limit';
 import { enforceRateLimit } from '../rate-limit';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
@@ -80,10 +82,11 @@ export const importsRouter = router({
               message: "This user's attended list is private on setlist.fm",
             });
           }
+          if (err instanceof SetlistFmDailyShareError) throw new DailyLimitError('setlistfm');
           if (err.status === 429) {
             throw new TRPCError({
               code: 'TOO_MANY_REQUESTS',
-              message: 'Too many setlist.fm lookups for now. Please try again tomorrow.',
+              message: 'setlist.fm is busy. Please try again in a few minutes.',
             });
           }
         }

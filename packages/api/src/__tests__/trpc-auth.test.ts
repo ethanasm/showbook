@@ -37,8 +37,8 @@ describe('protectedProcedure auth middleware', () => {
     assert.equal(await caller.ping(), 'test-user');
   });
 
-  it('refuses a user past the per-minute request ceiling, before any query', async () => {
-    process.env.SHOWBOOK_REQUESTS_PER_MINUTE = '2';
+  it('refuses a user past the request ceiling, before any query', async () => {
+    process.env.SHOWBOOK_REQUESTS_PER_TEN_MINUTES = '2';
     try {
       const as = (id: string) => {
         const db = makeFakeDb({ authUserId: id });
@@ -54,7 +54,7 @@ describe('protectedProcedure auth middleware', () => {
       assert.equal(third.db._remainingSelects(), 1);
       assert.equal(await as('someone-else').call(), 'someone-else');
     } finally {
-      delete process.env.SHOWBOOK_REQUESTS_PER_MINUTE;
+      delete process.env.SHOWBOOK_REQUESTS_PER_TEN_MINUTES;
     }
   });
 });

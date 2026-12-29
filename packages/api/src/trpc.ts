@@ -101,7 +101,7 @@ const logSlowProcedures = t.middleware(async ({ ctx, path, type, next }) => {
 export const publicProcedure = t.procedure.use(logSlowProcedures);
 
 /**
- * A Ticketmaster call refused because the user's daily share of the key is
+ * A Ticketmaster (or setlist.fm) call refused because the user's daily share of the key is
  * used up reaches here as a `TmDailyShareError`, either thrown raw or as the
  * `cause` of a procedure's own TRPCError. Turn it into the daily-limit
  * response. Procedures that catch Ticketmaster rate limits and degrade
@@ -115,6 +115,9 @@ const surfaceDailyLimits = t.middleware(async ({ next }) => {
   const cause = result.ok ? undefined : result.error.cause;
   if (cause instanceof Error && cause.name === 'TmDailyShareError') {
     throw new DailyLimitError('ticketmaster');
+  }
+  if (cause instanceof Error && cause.name === 'SetlistFmDailyShareError') {
+    throw new DailyLimitError('setlistfm');
   }
   return result;
 });
@@ -149,15 +152,20 @@ function refuseIfUnapproved(user: { id: string; approved: boolean }): void {
 }
 
 /**
- * Every protected call a user makes counts against one per-minute ceiling,
- * whatever the procedure, so a script with a valid session can't keep the
- * database busy through procedures that have no limit of their own. A page
- * load is about 10 calls and a bulk import a few hundred a minute, so normal
- * use stays far below it.
+ * Every protected call a user makes counts against one ceiling, whatever the
+ * procedure, so a script with a valid session can't keep the server busy
+ * through procedures that have no limit of their own.
+ *
+ * The window is ten minutes, not one, because of the mobile offline sync
+ * (`warmCacheForOfflineUse`): on a cold start and every six hours it makes
+ * about 4 calls per show and venue and 3 per artist, as fast as the server
+ * answers. An account with 100 shows and 300 artists sends about 2,200 calls
+ * in one burst, and a refusal there silently leaves screens empty offline.
  */
-export function requestsPerMinute(): number {
-  const parsed = Number(process.env.SHOWBOOK_REQUESTS_PER_MINUTE);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 1200;
+export const REQUEST_WINDOW_MS = 10 * 60_000;
+export function requestsPerTenMinutes(): number {
+  const parsed = Number(process.env.SHOWBOOK_REQUESTS_PER_TEN_MINUTES);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 15_000;
 }
 
 const enforceAuth = t.middleware(async ({ ctx, next }) => {
@@ -166,8 +174,8 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
   }
   // Before the user lookup, so a refused call costs no query.
   enforceRateLimit(`api:${ctx.session.user.id}`, {
-    max: requestsPerMinute(),
-    windowMs: 60_000,
+    max: requestsPerTenMinutes(),
+    windowMs: REQUEST_WINDOW_MS,
   });
   const [user] = await ctx.db
     .select(AUTH_USER_COLUMNS)

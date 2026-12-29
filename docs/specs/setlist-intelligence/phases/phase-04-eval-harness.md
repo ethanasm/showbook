@@ -107,7 +107,8 @@ In addition to the run-level aggregate, Phase 4 ships:
   `prediction_eval_runs.id` (cascade delete). Holds the predicted-
   title array (with per-song probability + hit flag) and the
   actual-title array as JSONB.
-- **`prediction_snapshots`** — append-only audit row written from
+- **`prediction_snapshots`** — audit row, one per user, show,
+  target date and corpus signature, written from
   `predictedSetlistCached` whenever the procedure is called with a
   `snapshotContext: { userId, showId }`. Captures the exact
   prediction served to the user along with the corpus signature.

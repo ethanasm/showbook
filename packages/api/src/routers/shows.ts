@@ -13,7 +13,6 @@ import {
   setlistSongAppearances,
   songs,
   tourSetlists,
-  type Database,
 } from '@showbook/db';
 import { computeSongBadges, type SongBadgesMap } from '../song-badges';
 import {
@@ -29,6 +28,7 @@ import {
   pickPrimaryEventUrl,
 } from '../ticketmaster';
 import { backfillVenuePlace } from '../venue-places';
+import { assertUnderShowCap } from '../show-cap';
 import { deriveShowState } from '../show-state';
 import { fetchSetlistForPerformer, resolvePerformerMbid } from '../setlist-lookup';
 import { runSongIndexRebuild } from '../song-index-rebuild';
@@ -165,20 +165,6 @@ const headlinerInputSchema = z.object({
   imageUrl: z.string().url().max(URL_MAX_LEN).optional(),
   setlist: performerSetlistSchema.optional(),
 });
-
-/** Refuse a new show once the user is at the (very generous) cap. */
-async function assertUnderShowCap(db: Database, userId: string): Promise<void> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(shows)
-    .where(eq(shows.userId, userId));
-  if ((row?.count ?? 0) >= InputMaxCount.shows) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `You can have at most ${InputMaxCount.shows} shows.`,
-    });
-  }
-}
 
 /**
  * Trim song titles + notes, drop empty songs, drop sections that end up
@@ -1252,14 +1238,6 @@ export const showsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
       }
 
-      const result = await matchOrCreatePerformer({
-        name: input.name,
-        tmAttractionId: input.tmAttractionId,
-        musicbrainzId: input.musicbrainzId,
-        wikidataQid: input.wikidataQid,
-        imageUrl: input.imageUrl,
-      });
-
       const [{ maxOrder, lineup } = { maxOrder: 0, lineup: 0 }] = await ctx.db
         .select({
           maxOrder: sql<number>`coalesce(max(${showPerformers.sortOrder}), 0)::int`,
@@ -1273,6 +1251,14 @@ export const showsRouter = router({
           message: `A show can have at most ${LINEUP_MAX} performers.`,
         });
       }
+
+      const result = await matchOrCreatePerformer({
+        name: input.name,
+        tmAttractionId: input.tmAttractionId,
+        musicbrainzId: input.musicbrainzId,
+        wikidataQid: input.wikidataQid,
+        imageUrl: input.imageUrl,
+      });
 
       await ctx.db
         .insert(showPerformers)

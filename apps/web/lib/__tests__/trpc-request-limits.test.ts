@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import { TRPC_CLIENT_BATCH_SIZE } from '@showbook/shared';
 import {
+  bodyRejectedResponse,
   readCappedRequest,
   TRPC_MAX_ANONYMOUS_BODY_BYTES,
   TRPC_MAX_BATCH_SIZE,
@@ -77,4 +78,30 @@ describe('readCappedRequest', () => {
 
 it('the clients batch within what the server accepts', () => {
   assert.ok(TRPC_CLIENT_BATCH_SIZE <= TRPC_MAX_BATCH_SIZE);
+});
+
+describe('bodyRejectedResponse', () => {
+  const url = 'http://localhost/api/trpc/enrichment.extractCast,shows.list?batch=1';
+
+  it('tells a signed-out client its session is gone, once per call in the batch', async () => {
+    const res = bodyRejectedResponse(url, { reason: 'too_large', signedIn: false });
+    assert.equal(res.status, 401);
+    const body = await res.json();
+    assert.deepEqual(
+      body.map((e: { error: { json: { data: unknown } } }) => e.error.json.data),
+      [
+        { code: 'UNAUTHORIZED', httpStatus: 401, path: 'enrichment.extractCast', dailyLimit: null },
+        { code: 'UNAUTHORIZED', httpStatus: 401, path: 'shows.list', dailyLimit: null },
+      ],
+    );
+  });
+
+  it('is a plain error object for a call that was not batched', async () => {
+    const res = bodyRejectedResponse('http://localhost/api/trpc/enrichment.extractCast', {
+      reason: 'too_large',
+      signedIn: true,
+    });
+    assert.equal(res.status, 413);
+    assert.equal((await res.json()).error.json.data.code, 'PAYLOAD_TOO_LARGE');
+  });
 });

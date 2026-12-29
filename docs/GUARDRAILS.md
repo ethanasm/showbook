@@ -359,7 +359,7 @@ Implemented via `enforceRateLimit(key, { max, windowMs })` from
 
 | Limit | Default | Env override | Source |
 |-------|---------|--------------|--------|
-| Protected tRPC calls per user, all procedures together | 1,200 / min | `SHOWBOOK_REQUESTS_PER_MINUTE` | `packages/api/src/trpc.ts` (`enforceAuth`). Checked before the user lookup, so a refused call costs no query. |
+| Protected tRPC calls per user, all procedures together | 15,000 / 10 min | `SHOWBOOK_REQUESTS_PER_TEN_MINUTES` | `packages/api/src/trpc.ts` (`enforceAuth`). Checked before the user lookup, so a refused call costs no query. The window is long because the mobile offline sync sends a few thousand calls in one burst (about 4 per show and venue, 3 per artist). |
 
 ### Per-minute (cheap searches)
 
@@ -430,7 +430,7 @@ calls.
 
 | Cap | Default | Env override | Source |
 |-----|---------|--------------|--------|
-| `/api/trpc` body | 20 MiB signed in, 64 KiB signed out; read as a stream and stopped at the cap (413) | hard-coded | `apps/web/lib/trpc-request-limits.ts` |
+| `/api/trpc` body | 20 MiB signed in, 64 KiB signed out; read as a stream and stopped at the cap (413 signed in, 401 signed out) | hard-coded | `apps/web/lib/trpc-request-limits.ts` |
 | Calls in one batched `/api/trpc` request | 50 (the clients split at 20) | hard-coded | same, and `TRPC_CLIENT_BATCH_SIZE` in `packages/shared/src/trpc-batching.ts` |
 | Shows per user / lineup entries per show | 5,000 / 300 | hard-coded `InputMaxCount` | `packages/shared/src/input-limits.ts`, `packages/api/src/routers/shows.ts` |
 | `sourceRefs` on a show | 8 KiB as JSON | hard-coded | `packages/api/src/routers/shows.ts` |
@@ -498,7 +498,7 @@ us, which keeps the operator's quota healthy.
 | Ticketmaster: 5 req/sec across all users (200 ms `MIN_INTERVAL_MS`, single in-process token) | `packages/api/src/ticketmaster.ts` |
 | Ticketmaster: automatic backoff + retry on HTTP 429 | same |
 | Ticketmaster: per-user daily share of the key. The key allows 5,000 calls a day (`SHOWBOOK_TM_DAILY_QUOTA`); 2,000 are held back for the nightly crons (`SHOWBOOK_TM_CRON_RESERVE`) and the rest is split evenly across `SHOWBOOK_MAX_USERS`: 120 calls per user per day at the defaults (`SHOWBOOK_TM_CALLS_PER_USER_PER_DAY` overrides). Counted in the client, so every call made on a user's behalf draws on it: search, event-by-URL, upcoming shows, the image proxies, and the ingest jobs a follow or a Discover refresh queues. Past the share the call fails as a Ticketmaster 429 (`TmDailyShareError`), so paths that already degrade on a rate limit degrade the same way; where a procedure surfaces it, the client shows the daily-limit state. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeTicketmasterCall`), `packages/api/src/ticketmaster.ts` |
-| setlist.fm: daily share of the key. The key allows 1,440 calls a day (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`); 700 are held back for the crons (`SHOWBOOK_SETLISTFM_CRON_RESERVE`), the rest is a pool for all users together, and one user may take at most 150 of it (`SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY`). Not an even split: that would be about 30 calls each, less than one setlist.fm import can need. Counted in the client. Past the share the call fails as a setlist.fm 429 (`SetlistFmDailyShareError`) without opening the process-wide cooldown, so other users and the crons carry on. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeSetlistFmCall`), `packages/api/src/setlistfm.ts` |
+| setlist.fm: daily share of the key. The key allows 1,440 calls a day (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`); 700 are held back for the crons (`SHOWBOOK_SETLISTFM_CRON_RESERVE`), the rest is a pool for all users together, and one user may take at most 150 of it (`SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY`). Not an even split: that would be about 30 calls each, less than one setlist.fm import can need. Counted in the client. Past the share the call fails as a setlist.fm 429 (`SetlistFmDailyShareError`) without opening the process-wide cooldown, so other users and the crons carry on. A festival page queues at most 10 setlist fills a view, and none the share can't cover. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeSetlistFmCall`), `packages/api/src/setlistfm.ts` |
 | Groq email-extraction: up to 3 retries with `Retry-After` honoured | `packages/api/src/groq.ts` (`extractShowFromEmail`) |
 
 ---

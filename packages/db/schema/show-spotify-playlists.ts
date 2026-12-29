@@ -54,5 +54,6 @@ export const showSpotifyPlaylists = pgTable(
       table.performerId,
     ),
     index('show_spotify_playlists_performer_idx').on(table.performerId),
+    index('show_spotify_playlists_user_idx').on(table.userId),
   ],
 );

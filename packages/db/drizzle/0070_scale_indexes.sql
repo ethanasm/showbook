@@ -32,6 +32,9 @@ CREATE INDEX IF NOT EXISTS "enrichment_queue_performer_idx"
 CREATE INDEX IF NOT EXISTS "show_spotify_playlists_performer_idx"
   ON "show_spotify_playlists" ("performer_id");
 --> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "show_spotify_playlists_user_idx"
+  ON "show_spotify_playlists" ("user_id");
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "appearances_tour_setlist_idx"
   ON "setlist_song_appearances" ("tour_setlist_id")
   WHERE "tour_setlist_id" IS NOT NULL;

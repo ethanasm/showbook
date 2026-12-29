@@ -26,7 +26,7 @@ import {
 } from '../budget';
 import { runAsSystem, runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
-import { takeSetlistFmCall, takeTicketmasterCall } from '../spend';
+import { setlistfmCallsLeft, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
 
 beforeEach(() => {
   delete process.env.SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE;
@@ -167,7 +167,11 @@ describe('takeSetlistFmCall', () => {
     await _resetBudgetCountersForTests();
     try {
       const as = (id: string) => runAsUser({ userId: id }, () => takeSetlistFmCall());
+      const left = (id: string) => runAsUser({ userId: id }, () => setlistfmCallsLeft());
+      assert.equal(await left('sf-a'), 2);
       assert.deepEqual([await as('sf-a'), await as('sf-a'), await as('sf-a')], [true, true, false]);
+      assert.equal(await left('sf-a'), 0);
+      assert.equal(await runAsSystem(() => setlistfmCallsLeft()), Infinity);
       // 10 a day less 7 for the crons leaves 3 for users; one is left.
       assert.deepEqual([await as('sf-b'), await as('sf-b')], [true, false]);
       assert.equal(await runAsSystem(() => takeSetlistFmCall()), true);

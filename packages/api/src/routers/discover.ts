@@ -4,6 +4,7 @@ import { eq, and, inArray, asc, sql, notInArray, or, arrayOverlaps, getTableColu
 import type { SQL } from 'drizzle-orm';
 import { router, protectedProcedure } from '../trpc';
 import { enforceRateLimit } from '../rate-limit';
+import { assertUnderShowCap } from '../show-cap';
 import {
   db,
   announcements,
@@ -870,6 +871,7 @@ export const discoverRouter = router({
       // Fast path for a repeat: no performer lookup, no transaction.
       const existing = await findLinkedShow(db, userId, input.announcementId);
       if (existing) return existing;
+      await assertUnderShowCap(db, userId);
 
       const isRun =
         announcement.runStartDate !== null &&

@@ -619,17 +619,7 @@ export function setlistfmUserDailyCap(): number {
   return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY', 150)));
 }
 
-/**
- * Take one setlist.fm call for the current user. Two limits, both per UTC
- * day: the user's own cap, then a pool for all users together that leaves the
- * cron reserve alone. An even split like Ticketmaster's would be about 30
- * calls each, which one setlist.fm import can need, so the pool is shared and
- * the per-user cap stops one account from taking all of it. System work and
- * exempt users are not limited here.
- */
-export async function takeSetlistFmCall(): Promise<boolean> {
-  const actor = currentCostActor();
-  if (actor.kind !== 'user' || actor.exempt) return true;
+function setlistfmLimits(): { own: Limit; pool: Limit } {
   const own = new Limit({
     name: SPEND_LIMITS.setlistfmUser,
     cap: setlistfmUserDailyCap(),
@@ -644,6 +634,45 @@ export async function takeSetlistFmCall(): Promise<boolean> {
     scope: Scope.GLOBAL,
     failMode: COUNT_FAIL_MODE,
   });
+  return { own, pool };
+}
+
+/**
+ * How many setlist.fm calls the current user can still make today. For
+ * callers that queue background lookups and would rather queue none than
+ * have them refused. Unlimited for system work, exempt users, and while the
+ * counters can't be read (the take itself still counts in memory).
+ */
+export async function setlistfmCallsLeft(): Promise<number> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return Number.POSITIVE_INFINITY;
+  if (!(await ensureReady())) return Number.POSITIVE_INFINITY;
+  const { own, pool } = setlistfmLimits();
+  const now = new Date();
+  try {
+    const [usedOwn, usedPool] = await Promise.all([
+      budgetBackend().peek(counterKey(own, scopeMap({ user: actor.userId }), now)),
+      budgetBackend().peek(counterKey(pool, scopeMap({}), now)),
+    ]);
+    return Math.max(0, Math.min(own.cap - usedOwn, pool.cap - usedPool));
+  } catch (err) {
+    log.warn({ err, event: 'spend.meter_failed', userId: actor.userId }, 'Reading the setlist.fm share failed');
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/**
+ * Take one setlist.fm call for the current user. Two limits, both per UTC
+ * day: the user's own cap, then a pool for all users together that leaves the
+ * cron reserve alone. An even split like Ticketmaster's would be about 30
+ * calls each, which one setlist.fm import can need, so the pool is shared and
+ * the per-user cap stops one account from taking all of it. System work and
+ * exempt users are not limited here.
+ */
+export async function takeSetlistFmCall(): Promise<boolean> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return true;
+  const { own, pool } = setlistfmLimits();
   const allowed =
     (await admitCount(own, { user: actor.userId })) && (await admitCount(pool, {}));
   if (!allowed) {

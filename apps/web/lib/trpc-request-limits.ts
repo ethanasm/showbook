@@ -1,3 +1,5 @@
+import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
+
 import { drainCapped } from "./drain-capped";
 
 /**
@@ -51,4 +53,36 @@ export async function readCappedRequest(
       signal: req.signal,
     }),
   };
+}
+
+/**
+ * The answer to a refused body, in the shape tRPC clients parse. Signed out,
+ * a body over the small cap is normally a signed-in client whose session has
+ * expired, so it is told that: the clients sign out on UNAUTHORIZED, and a
+ * bare 413 would leave them retrying.
+ */
+export function bodyRejectedResponse(
+  url: string,
+  opts: { reason: "too_large" | "read_failed"; signedIn: boolean },
+): Response {
+  const { pathname, searchParams } = new URL(url);
+  const paths = decodeURIComponent(pathname.replace(/^.*\/api\/trpc\//, ""))
+    .split(",")
+    .slice(0, TRPC_MAX_BATCH_SIZE);
+  const [code, status, message] =
+    opts.reason === "read_failed"
+      ? (["BAD_REQUEST", 400, "The request was cut off."] as const)
+      : opts.signedIn
+        ? (["PAYLOAD_TOO_LARGE", 413, "That file is too large."] as const)
+        : (["UNAUTHORIZED", 401, "Please sign in again."] as const);
+  const errors = paths.map((path) => ({
+    error: {
+      json: {
+        message,
+        code: TRPC_ERROR_CODES_BY_KEY[code],
+        data: { code, httpStatus: status, path, dailyLimit: null },
+      },
+    },
+  }));
+  return Response.json(searchParams.get("batch") === "1" ? errors : errors[0], { status });
 }

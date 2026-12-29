@@ -520,7 +520,9 @@ export async function predictedSetlistCached(
       await writePredictionSnapshot({
         performerId: input.performerId,
         targetDate: input.targetDate,
-        corpusSignature: signature,
+        // The version the served payload was computed from, which on the
+        // TTL fallback is not the current one.
+        corpusSignature: cached.corpusSignature,
         prediction: payload,
         context: input.snapshotContext,
       });
