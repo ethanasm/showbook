@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { AppleCodeRejectedError, appleConfig, exchangeAppleAppCode } from '@showbook/api';
 import { completeMobileSignIn, mobileSignInRateLimit } from '@/lib/mobile-signin';
+import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 
@@ -25,7 +26,7 @@ const Body = z.object({
   name: z.string().trim().max(200).nullish(),
 });
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const limited = mobileSignInRateLimit(req);
   if (limited) return limited;
 
@@ -65,3 +66,5 @@ export async function POST(req: Request) {
     secret,
   );
 }
+
+export const POST = withRequestLog('POST', '/api/auth/apple-token', handlePost);

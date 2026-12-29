@@ -9,10 +9,11 @@
 import { NextResponse } from 'next/server';
 import { DEMO_SESSION_SECONDS, enterDemo } from '@/lib/demo-session';
 import { encodeMobileToken } from '@/lib/mobile-token';
+import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const entry = await enterDemo(req.headers);
   if (!entry.ok) {
     if (entry.reason === 'disabled') return NextResponse.json({ error: 'demo_disabled' }, { status: 404 });
@@ -38,3 +39,5 @@ export async function POST(req: Request) {
     user: { id: user.id, email: user.email, name: user.name, image: user.image },
   });
 }
+
+export const POST = withRequestLog('POST', '/api/auth/demo-token', handlePost);
