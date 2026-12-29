@@ -185,9 +185,11 @@ export const DiscoverRow = React.memo(function DiscoverRow({
       }
     : null;
 
+  // The links take the touch from the row, so they repeat its long press.
   const titleText = (
     <Text
       onPress={headlinerLinkId ? () => router.push(`/artists/${headlinerLinkId}`) : undefined}
+      onLongPress={onRowLongPress}
       accessibilityRole={headlinerLinkId ? 'link' : undefined}
       accessibilityLabel={headlinerLinkId ? `Open ${title}` : undefined}
       style={[compact ? styles.titleCompact : styles.title, { color: colors.ink }, plate]}
@@ -201,6 +203,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   const venueText = venueLabel ? (
     <Text
       onPress={item.venue.id ? () => router.push(`/venues/${item.venue.id}`) : undefined}
+      onLongPress={onRowLongPress}
       accessibilityRole={item.venue.id ? 'link' : undefined}
       accessibilityLabel={item.venue.id ? `Open ${item.venue.name}` : undefined}
       style={[compact ? styles.venueCompact : styles.venue, { color: colors.muted }, plate]}

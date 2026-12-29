@@ -46,11 +46,19 @@ name: ios-launch
 - takeScreenshot: 4-map
 - tapOn:
     id: "add-tab"
+- extendedWaitUntil:
+    visible:
+      id: "add-screen"
+    timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 5-add
 
 # A row's action sheet: glass on iOS 26 and later.
 - tapOn: "Discover"
+- extendedWaitUntil:
+    visible:
+      id: "discover-row-sb-announcement-1"
+    timeout: 30000
 - longPressOn:
     id: "discover-row-sb-announcement-1"
 - extendedWaitUntil:
