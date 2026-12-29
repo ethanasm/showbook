@@ -99,6 +99,9 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    // `/_next/image` is open to anyone, and its cache otherwise grows to half
+    // of the free disk, which on this host is Postgres's disk too.
+    maximumDiskCacheSize: 512 * 1024 * 1024,
     remotePatterns: [
       { protocol: "https", hostname: "s1.ticketm.net" },
       // Spotify artist images (saved to performers.imageUrl on Spotify import).

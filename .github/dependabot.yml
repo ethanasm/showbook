@@ -50,8 +50,8 @@ updates:
       # reanimated, #462 worklets) that died at `pnpm install
       # --frozen-lockfile` because the root package.json `pnpm.overrides`
       # pin them and dependabot can't edit overrides. The grouping keeps the
-      # non-override-pinned ones (svg, maps, web, netinfo, masked-view)
-      # moving with `expo`; the five that ARE override-pinned are additionally
+      # non-override-pinned ones (svg, maps, web, masked-view) moving with
+      # `expo`; netinfo is `ignore`d below, and the five that ARE override-pinned are additionally
       # `ignore`d below — grouping alone still produced failing, SDK-
       # overshooting PRs (#475: gesture-handler 3.0.0 / reanimated 4.4.0 on an
       # SDK-56 host). They move only via a manual `expo install --fix` SDK bump.
@@ -101,10 +101,11 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-native-*"
         update-types: ["version-update:semver-major"]
-      # Minors too: expo pins netinfo exactly, and #881 raised a minor
-      # past SDK 58's pin.
+      # Patches too: Expo pins netinfo exactly, and #881 (minor) and #892
+      # (patch) both moved past SDK 58's pin. It moves with an SDK upgrade.
+      # This also stops Dependabot's security-update PRs for netinfo; its
+      # security alerts still show.
       - dependency-name: "@react-native-community/*"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@react-native-masked-view/*"
         update-types: ["version-update:semver-major"]
       # ESLint 10 dropped `scopeManager.addGlobals`, which eslint-config-next

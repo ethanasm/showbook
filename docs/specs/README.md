@@ -22,6 +22,7 @@ point `showbook.md`.
 |------|---------------|
 | [`schema.md`](schema.md) | All entity definitions, field types, relationships, join tables, state machine |
 | [`data-sources.md`](data-sources.md) | Ticketmaster, setlist.fm, manual entry, LLM extraction — what each provides, auth, limits |
+| [`spotify-policy.md`](spotify-policy.md) | What Spotify's Developer Policy rules out, and how the code meets it. Read before adding a Spotify feature |
 | [`pipelines.md`](pipelines.md) | Add-flow enrichment sequence, Discover feed ingestion, delayed enrichment retries |
 | [`decisions.md`](decisions.md) | D25/D26 — the decisions CI automation cites by ID (D1–D24 are in the vault) |
 | [`infrastructure.md`](infrastructure.md) | Stack (TypeScript/Nx), service architecture, costs, offline strategy, Drizzle migration path |

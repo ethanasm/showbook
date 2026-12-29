@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { date, index, integer, jsonb, pgTable, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { performers } from './performers';
 import { tourSetlists } from './tour-setlists';
@@ -63,6 +64,9 @@ export const predictionEvalShows = pgTable(
       table.runId,
       table.performanceDate.desc(),
     ),
+    index('prediction_eval_shows_tour_setlist_idx')
+      .on(table.tourSetlistId)
+      .where(sql`${table.tourSetlistId} IS NOT NULL`),
     index('prediction_eval_shows_performer_date_idx').on(
       table.performerId,
       table.performanceDate.desc(),

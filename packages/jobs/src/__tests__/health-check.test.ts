@@ -101,6 +101,7 @@ const ALL_SCHEDULED_QUEUES = [
   'backfill/venue-photos',
   'notifications/daily-digest',
   'discover/ingest',
+  'spotify/purge-revoked-tokens',
 ];
 
 function freshSchedulesRows(at: Date = new Date()): Array<{ name: string; latest: Date }> {

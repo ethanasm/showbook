@@ -9,9 +9,10 @@ import { users } from './users';
 // `TOKEN_KEY` env var (32-byte hex string, set per environment); rotation is
 // a separate runbook (re-encrypt all rows under the new key in batch).
 //
-// `revoked_at` is set when the user disconnects or when Spotify returns 401 or invalid_grant
-// on a token use. Rows aren't hard-deleted: they keep the audit trail of
-// past connections. A nightly job hard-deletes rows revoked >30 days ago.
+// `revoked_at` is set when Spotify refuses a refresh with 401 or
+// invalid_grant, meaning the user removed Showbook on Spotify's side. A daily
+// job deletes the row and the user's other Spotify data two days later.
+// Disconnecting inside Showbook deletes both at once.
 //
 // `last_used_at` / `last_refreshed_at` track token health for ops dashboards
 // and to spot tokens that have gone idle (which may indicate the user

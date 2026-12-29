@@ -72,7 +72,7 @@
     "react-native-worklets": "0.13.3",
     "semver": "^7.8.6",
     "showbook-spotify-sdk": "file:./modules/showbook-spotify-sdk",
-    "superjson": "^2.2.6"
+    "superjson": "^2.2.7"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",

@@ -986,12 +986,12 @@ const JOBS_TABLE: JobEntry[] = [
       }),
     }),
   },
-  // SI-10 — purge revoked Spotify tokens older than 30 days. Weekly on
-  // Sunday 02:00 ET, well clear of the morning digest window.
+  // Delete the data of users who removed Showbook on Spotify's side. Daily,
+  // because Spotify's terms allow five days.
   {
     name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 2 * * 0',
+    schedule: '0 2 * * *',
     handler: defineJobHandler({
       name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
       run: () => runSpotifyPurgeRevokedTokens(),
@@ -1055,14 +1055,16 @@ const JOBS_TABLE: JobEntry[] = [
   {
     name: JOBS.SETLIST_CORPUS_FILL,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode }>({
+    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode; userId?: string }>({
       name: JOBS.SETLIST_CORPUS_FILL,
       skipWhen: (job) => !job.data?.performerId,
       run: async (job) => {
-        const result = await runSetlistCorpusFill({
-          performerId: job.data.performerId,
-          mode: job.data.mode ?? 'predict',
-        });
+        const result = await runAsTrigger(job.data.userId, () =>
+          runSetlistCorpusFill({
+            performerId: job.data.performerId,
+            mode: job.data.mode ?? 'predict',
+          }),
+        );
         // Chain a performer-scoped song-index rebuild so the freshly
         // ingested corpus is queryable for the algorithm. Inline-await
         // rather than enqueue: the index rebuild for a single performer is

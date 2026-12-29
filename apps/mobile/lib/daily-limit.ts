@@ -18,6 +18,7 @@ export type DailyLimitKind =
   | 'places'
   | 'ai'
   | 'ticketmaster'
+  | 'setlistfm'
   | 'deployment';
 
 export interface DailyLimitInfo {
@@ -31,6 +32,7 @@ const KINDS: readonly DailyLimitKind[] = [
   'places',
   'ai',
   'ticketmaster',
+  'setlistfm',
   'deployment',
 ];
 
@@ -151,6 +153,9 @@ export function dailyLimitCopy(
       break;
     case 'ticketmaster':
       body = `Ticketmaster lookups are paused until ${at}.`;
+      break;
+    case 'setlistfm':
+      body = `Setlist lookups are paused until ${at}.`;
       break;
     case 'deployment':
       body = `Showbook has hit its daily limit for paid lookups. It resets at ${at}.`;

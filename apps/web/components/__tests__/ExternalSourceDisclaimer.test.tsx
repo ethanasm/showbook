@@ -9,7 +9,7 @@ describe('ExternalSourceDisclaimer', () => {
       <ExternalSourceDisclaimer source="spotify" />,
     );
     assert.ok(getByTestId('disclaimer-spotify'));
-    assert.ok(getByText(/Spotify display name and an access token/));
+    assert.ok(getByText(/Your Spotify ID, display name, plan and encrypted access tokens/));
     assert.ok(getByText(/Builds Hype and Heard playlists/));
     assert.ok(getByText(/Disconnect anytime in Preferences/));
     cleanup();

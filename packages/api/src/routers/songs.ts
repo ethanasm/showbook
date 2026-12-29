@@ -141,7 +141,6 @@ export const songsRouter = router({
           title: songs.title,
           performerId: songs.performerId,
           performerName: performers.name,
-          spotifyTrackId: songs.spotifyTrackId,
           firstKnownPerformance: songs.firstKnownPerformance,
         })
         .from(songs)
@@ -233,7 +232,6 @@ export const songsRouter = router({
           title: songRow.title,
           performerId: songRow.performerId,
           performerName: songRow.performerName,
-          spotifyTrackId: songRow.spotifyTrackId,
           firstKnownPerformance: songRow.firstKnownPerformance,
         },
         timesHeard: timeline.length,

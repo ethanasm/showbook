@@ -42,6 +42,7 @@ export const userDigestEntries = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.announcementId] }),
+    index('user_digest_entries_announcement_idx').on(table.announcementId),
     index('user_digest_entries_user_position_idx').on(
       table.userId,
       table.position,

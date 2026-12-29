@@ -14,14 +14,25 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
 
+import type { Backend } from 'mcp-budget-governor';
+
 import {
+  _resetBudgetCountersForTests,
+  _setBudgetBackendForTests,
   enforceBulkScanQuota,
   enforceLLMCallQuota,
   GROQ_MODELS,
   isItunesLookupLimited,
 } from '../budget';
-import { runAsUser } from '../cost-actor';
+import { runAsSystem, runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
+import {
+  FESTIVAL_FILLS_PER_USER_PER_DAY,
+  setlistfmCallsLeft,
+  takeFestivalFill,
+  takeSetlistFmCall,
+  takeTicketmasterCall,
+} from '../spend';
 
 beforeEach(() => {
   delete process.env.SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE;
@@ -104,5 +115,102 @@ describe('isItunesLookupLimited', () => {
     }
     assert.equal(limitedAt, 3, 'the 4th lookup in the minute must be shed');
     assert.equal(await isItunesLookupLimited(), true, 'and it stays shed');
+  });
+});
+
+describe('with the counter store down', () => {
+  const down = async (): Promise<never> => {
+    throw new Error('connection refused');
+  };
+  const throwingBackend = new Proxy({} as Backend, { get: () => down });
+
+  async function withStoreDown(fn: () => Promise<void>): Promise<void> {
+    const restore = _setBudgetBackendForTests(throwingBackend);
+    try {
+      await fn();
+    } finally {
+      restore();
+    }
+  }
+
+  it('the call quotas still refuse at their caps', async () => {
+    await withStoreDown(async () => {
+      const user = `down-${Math.random()}`;
+      for (let i = 0; i < 3; i++) await enforceLLMCallQuota(user, 3);
+      await assert.rejects(() => enforceLLMCallQuota(user, 3), isDailyLimitError);
+      await enforceBulkScanQuota(user, 1);
+      await assert.rejects(() => enforceBulkScanQuota(user, 1), TRPCError);
+    });
+  });
+
+  it('the shared Ticketmaster and setlist.fm keys are still rationed', async () => {
+    process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = '2';
+    process.env.SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY = '2';
+    try {
+      await withStoreDown(() =>
+        runAsUser({ userId: `down-${Math.random()}` }, async () => {
+          for (const take of [takeTicketmasterCall, takeSetlistFmCall]) {
+            assert.deepEqual([await take(), await take(), await take()], [true, true, false]);
+          }
+        }),
+      );
+    } finally {
+      delete process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY;
+      delete process.env.SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY;
+    }
+  });
+});
+
+describe('takeSetlistFmCall', () => {
+  const env = {
+    SHOWBOOK_SETLISTFM_DAILY_QUOTA: '10',
+    SHOWBOOK_SETLISTFM_CRON_RESERVE: '7',
+    SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY: '2',
+  };
+
+  it('caps festival fills when they are queued, before any call has been made', async () => {
+    await _resetBudgetCountersForTests();
+    try {
+      const fill = () => runAsUser({ userId: 'fest-a' }, () => takeFestivalFill());
+      // Several festivals opened together: no job has run, so the share is untouched.
+      const taken = await Promise.all(Array.from({ length: 80 }, fill));
+      assert.equal(taken.filter(Boolean).length, FESTIVAL_FILLS_PER_USER_PER_DAY);
+      assert.equal(await runAsUser({ userId: 'fest-b' }, () => takeFestivalFill()), true);
+      assert.equal(await runAsUser({ userId: 'fest-a', exempt: true }, () => takeFestivalFill()), true);
+      assert.equal(await runAsSystem(() => takeFestivalFill()), true);
+    } finally {
+      await _resetBudgetCountersForTests();
+    }
+  });
+
+  it('queues no festival fill the share can not cover', async () => {
+    Object.assign(process.env, env); // two calls each, and a fill takes three
+    await _resetBudgetCountersForTests();
+    try {
+      assert.equal(await runAsUser({ userId: 'fest-c' }, () => takeFestivalFill()), false);
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+      await _resetBudgetCountersForTests();
+    }
+  });
+
+  it('caps one user, then all users together, and never the crons or an exempt account', async () => {
+    Object.assign(process.env, env);
+    await _resetBudgetCountersForTests();
+    try {
+      const as = (id: string) => runAsUser({ userId: id }, () => takeSetlistFmCall());
+      const left = (id: string) => runAsUser({ userId: id }, () => setlistfmCallsLeft());
+      assert.equal(await left('sf-a'), 2);
+      assert.deepEqual([await as('sf-a'), await as('sf-a'), await as('sf-a')], [true, true, false]);
+      assert.equal(await left('sf-a'), 0);
+      assert.equal(await runAsSystem(() => setlistfmCallsLeft()), Infinity);
+      // 10 a day less 7 for the crons leaves 3 for users; one is left.
+      assert.deepEqual([await as('sf-b'), await as('sf-b')], [true, false]);
+      assert.equal(await runAsSystem(() => takeSetlistFmCall()), true);
+      assert.equal(await runAsUser({ userId: 'sf-a', exempt: true }, () => takeSetlistFmCall()), true);
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+      await _resetBudgetCountersForTests();
+    }
   });
 });

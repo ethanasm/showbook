@@ -14,9 +14,9 @@ import {
 import { performers } from './performers';
 
 // First-class song entity, scoped per-performer. Keyed display by `(performer,
-// LOWER(title))` — case-folded so "Heroes" and "heroes" collapse. Spotify track
-// id is `null` until the resolver job (Phase 3) populates it; the sentinel
-// value '__none__' marks negative-cache misses so we don't re-search forever.
+// LOWER(title))` — case-folded so "Heroes" and "heroes" collapse.
+// `spotify_track_id` is no longer written (lookups are in memory only, see
+// packages/api/src/spotify-track-resolver.ts); '__none__' marks an old miss.
 //
 // The four `historical_*` / `current_gap_*` columns power the §15c gap-based
 // rotating-style prediction added in Phase 5; declared here so the schema
@@ -32,20 +32,12 @@ export const songs = pgTable(
     isCover: boolean('is_cover').notNull().default(false),
     coverOf: text('cover_of'),
     spotifyTrackId: text('spotify_track_id'),
-    // Cached 30-second preview clip URL. Originally populated from
-    // Spotify's track lookup; falls back to Apple's iTunes Search API
-    // when Spotify returns the track without a `preview_url` (post-2024
-    // deprecation). Column name predates the fallback — the storage is
-    // opaque, the row-play <audio> element doesn't care which provider
-    // served the URL.
-    spotifyPreviewUrl: text('spotify_preview_url'),
-    // When non-null, the lazy-preview resolver has completed at least
-    // one full pass (Spotify + iTunes fallback) for this row. Used by
-    // the cache check in setlistIntel.resolveTrackPreview to avoid
-    // re-fetching when Spotify returns a track id but no preview and
-    // iTunes also has no match — without this we'd hit both APIs on
-    // every tap forever.
-    previewResolvedAt: timestamp('preview_resolved_at'),
+    // 30-second preview clip from Apple's iTunes Search API. Never a
+    // Spotify URL: Spotify's terms bar storing its content.
+    previewUrl: text('preview_url'),
+    // When the iTunes lookup last finished for this row. Lets the cache
+    // check tell "iTunes has no clip" from "we never asked".
+    previewCheckedAt: timestamp('preview_checked_at'),
     durationMs: integer('duration_ms'),
     firstKnownPerformance: date('first_known_performance'),
     historicalPlayCount: integer('historical_play_count').notNull().default(0),

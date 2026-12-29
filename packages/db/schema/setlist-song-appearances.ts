@@ -62,6 +62,9 @@ export const setlistSongAppearances = pgTable(
     index('appearances_show_idx')
       .on(table.showId)
       .where(sql`${table.showId} IS NOT NULL`),
+    index('appearances_tour_setlist_idx')
+      .on(table.tourSetlistId)
+      .where(sql`${table.tourSetlistId} IS NOT NULL`),
     index('appearances_performer_tour_date_idx').on(
       table.performerId,
       table.tourId,

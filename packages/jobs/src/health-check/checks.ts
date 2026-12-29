@@ -101,6 +101,8 @@ const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
   // Mondays only). Treated like any other daily cron: a missing firing in
   // the last 24h flags.
   { label: 'discover-ingest', queueName: 'discover/ingest' },
+  // Spotify's terms give five days to delete a removed connection's data.
+  { label: 'spotify-purge', queueName: 'spotify/purge-revoked-tokens' },
 ];
 
 interface ScheduleLatestRow {
@@ -284,7 +286,7 @@ export async function checkDatabaseConnectivity(): Promise<CheckResult> {
 /**
  * Can the spend meter use its counters? When it can't, every paid Places and
  * Groq call is refused for capped accounts and nightly jobs, and the
- * count-based limits stop limiting. That ran unnoticed from 2026-12-13 to
+ * count-based limits count in this process's memory only. That ran unnoticed from 2026-12-13 to
  * 2026-12-29, because a few error lines a day stay under `error_volume`.
  */
 export async function checkCostMeter(
