@@ -132,12 +132,7 @@ describe('auth middleware', () => {
   });
 
   it('account.access reports the switches', async () => {
-    const ctx = fakeCtx(
-      makeFakeDb({
-        authAccess: { gmailEnabled: true, spotifyEnabled: false },
-        selectResults: [[{ playlistsPublic: true }]],
-      }),
-    );
+    const ctx = fakeCtx(makeFakeDb({ authAccess: { gmailEnabled: true, spotifyEnabled: false } }));
     assert.deepEqual(await accountRouter.createCaller(ctx as never).access(), {
       gmail: true,
       spotify: false,

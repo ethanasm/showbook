@@ -18,7 +18,6 @@ import {
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
   userPerformerFollows,
-  users,
   venues,
 } from '@showbook/db';
 import { __resetAppleMusicLibraryCacheForTests } from '../apple-music-library';
@@ -280,7 +279,6 @@ describe('public playlists', () => {
         ? answer(call)
         : working(call);
   };
-  const turnOn = () => callerFor(USER).account.setAppleMusicPlaylistsPublic({ on: true });
   /** Past the hour in which a new playlist isn't looked up. */
   const age = async () => {
     __resetAppleMusicPlaylistsForTests();
@@ -290,23 +288,8 @@ describe('public playlists', () => {
       .where(eq(showAppleMusicPlaylists.userId, USER));
   };
 
-  afterEach(async () => {
-    await db.update(users).set({ appleMusicPlaylistsPublic: false }).where(eq(users.id, USER));
-  });
-
-  it('is off until the user turns it on, for that user alone', async () => {
-    await connect();
-    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, false);
-    assert.equal((await callerFor(USER).appleMusic.createPlaylist(input)).url, LIBRARY_URL);
-    assert.deepEqual(posts(), [undefined]);
-    await turnOn();
-    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, true);
-    assert.equal((await callerFor(OTHER).account.access()).appleMusicPlaylistsPublic, false);
-  });
-
   it('makes a public playlist and gives its direct link from then on', async () => {
     await connect();
-    await turnOn();
     answerCreate(() => resource(true));
     const caller = callerFor(USER);
     assert.equal((await caller.appleMusic.createPlaylist(input)).url, PUBLIC_URL);
@@ -314,41 +297,16 @@ describe('public playlists', () => {
     assert.equal((await caller.appleMusic.existingPlaylist(input))?.url, PUBLIC_URL);
   });
 
-  it('leaves playlists already made alone when switched, and stops at once', async () => {
-    await connect();
-    await turnOn();
-    answerCreate(() => resource(true));
-    const caller = callerFor(USER);
-    await caller.appleMusic.createPlaylist(input);
-    await caller.account.setAppleMusicPlaylistsPublic({ on: false });
-    assert.equal((await caller.appleMusic.existingPlaylist(input))?.url, PUBLIC_URL);
-
-    // Switched off while the songs are being looked up.
-    await db.delete(showAppleMusicPlaylists).where(eq(showAppleMusicPlaylists.userId, USER));
-    __resetAppleMusicSongCacheForTests();
-    await turnOn();
-    answerCreate(() => resource(false));
-    const create = handler;
-    handler = async (call) => {
-      if (call.path === '/v1/catalog/us/search') {
-        await caller.account.setAppleMusicPlaylistsPublic({ on: false });
-      }
-      return create(call);
-    };
-    assert.equal((await caller.appleMusic.createPlaylist(input)).url, LIBRARY_URL);
-    assert.deepEqual(posts(), [true, undefined]);
-  });
-
-  it('goes back to private when the account is disconnected', async () => {
-    await connect();
-    await turnOn();
-    await callerFor(USER).appleMusic.disconnect();
-    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, false);
+  it('keeps an app that still has the switch from promising private playlists', async () => {
+    const { account } = callerFor(USER);
+    await assert.rejects(account.setAppleMusicPlaylistsPublic({ on: false }), /always public now/);
+    // It may still show an old "off".
+    assert.deepEqual(await account.setAppleMusicPlaylistsPublic({ on: true }), { ok: true });
+    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, true);
   });
 
   it('falls back to the library when Apple gives no public link', async () => {
     await connect();
-    await turnOn();
     const answers = [
       { data: [{ id: 'p.1' }] },
       // Made, but not public after all.
@@ -363,7 +321,6 @@ describe('public playlists', () => {
 
   it('makes a private one when Apple refuses the attribute', async () => {
     await connect();
-    await turnOn();
     answerCreate((call) =>
       (call.body as { attributes: { isPublic?: boolean } }).attributes.isPublic
         ? 400

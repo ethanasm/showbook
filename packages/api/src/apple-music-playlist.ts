@@ -7,7 +7,7 @@
 import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child, withTrace } from '@showbook/observability';
-import { db, showAppleMusicPlaylists, users } from '@showbook/db';
+import { db, showAppleMusicPlaylists } from '@showbook/db';
 import {
   addSongsToPlaylist,
   createLibraryPlaylist,
@@ -110,15 +110,6 @@ async function currentUrl(userId: string, row: StoredPlaylist): Promise<string |
   }
   seen.set(key, now + SEEN_TTL_MS);
   return url(publicUrl);
-}
-
-async function wantsPublicPlaylists(userId: string): Promise<boolean> {
-  const [user] = await db
-    .select({ on: users.appleMusicPlaylistsPublic })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  return user?.on === true;
 }
 
 export async function getExistingAppleMusicPlaylist(
@@ -237,20 +228,19 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'no_tracks_resolved' });
       }
       const first = matched.slice(0, TRACKS_PER_REQUEST);
-      // Read last, so switching it off while songs are looked up still counts.
-      const isPublic = await wantsPublicPlaylists(userId);
       unsettled.set(key, Date.now());
-      const make = (asPublic: boolean) =>
+      // Public, because a private playlist has no link that opens on an iPhone.
+      const make = (isPublic: boolean) =>
         createLibraryPlaylist(session.userToken, {
           name: buildPlaylistName(kind, meta),
           description: buildPlaylistDescription(kind, meta),
           songIds: first.map((s) => s.id),
-          isPublic: asPublic,
+          isPublic,
         });
-      const made = await make(isPublic)
+      const made = await make(true)
         .catch((err: unknown) => {
           // Apple may drop the barely documented attribute. A 400 made nothing.
-          if (isPublic && err instanceof AppleMusicError && err.status === 400) return make(false);
+          if (err instanceof AppleMusicError && err.status === 400) return make(false);
           throw err;
         })
         .catch((err: unknown) => {
@@ -266,7 +256,7 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
         made.isPublic && made.globalId
           ? publicPlaylistUrl(session.storefront, made.globalId)
           : null;
-      if (isPublic && !link) {
+      if (!link) {
         log.warn(
           { event: 'apple_music.playlist.no_public_link', userId, showId },
           'Apple Music gave no link for a public playlist',

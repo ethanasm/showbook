@@ -143,8 +143,11 @@ test('coming back with an expired link says it did not connect', async ({ page }
 test('a past show makes the playlist once and says what was found', async ({ page }) => {
   const got = await serve(page, account());
   await openSetlist(page);
+  const publicNote = page.getByTestId('hype-card-heard-apple-music-note');
+  await expect(publicNote).toContainText('public on Apple Music, with your name');
   await row(page).click();
   await expect(status(page)).toHaveText('Created — 6 of 8 found on Apple Music');
+  await expect(publicNote).toHaveCount(0);
   await expect(row(page)).not.toContainText('Save 8 songs');
   expect(got.filter((g) => g.procedure === 'appleMusic.createPlaylist')).toEqual([
     {

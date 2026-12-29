@@ -33,13 +33,6 @@ export function MusicServicesCard() {
       void utils.appleMusic.connectionStatus.invalidate();
     },
   });
-  const setPublic = trpc.account.setAppleMusicPlaylistsPublic.useMutation({
-    // Also after an error: the change may have been saved.
-    onSettled: () => utils.account.access.invalidate(),
-  });
-  const playlistsPublic = setPublic.isPending
-    ? setPublic.variables.on
-    : access.data?.appleMusicPlaylistsPublic === true;
   const music = access.data?.music;
   const available = MUSIC_SERVICES.filter((service) => music?.[service].available);
   if (!music || available.length === 0) return null;
@@ -71,23 +64,6 @@ export function MusicServicesCard() {
           </SettingRow>
         );
       })}
-      {music.appleMusic.available && music.appleMusic.on ? (
-        <SettingRow
-          label="Make my playlists public"
-          description={
-            playlistsPublic
-              ? "anyone can see new Apple Music playlists and your name; turning this off doesn't hide those"
-              : "new Apple Music playlists are private; public ones open directly, but anyone can see them and your name"
-          }
-        >
-          <Toggle
-            ariaLabel="Make my playlists public on Apple Music"
-            checked={playlistsPublic}
-            onChange={(on) => setPublic.mutate({ on })}
-            disabled={setPublic.isPending}
-          />
-        </SettingRow>
-      ) : null}
     </SettingsCard>
   );
 }
@@ -133,7 +109,6 @@ export function AppleMusicImport() {
     meta: { successToast: "Apple Music disconnected" },
     onSuccess: () => {
       void utils.appleMusic.invalidate();
-      void utils.account.access.invalidate();
       flow.reset();
     },
   });

@@ -27,8 +27,8 @@ Scope notes (keep the copy honest):
   ships in a build of its own, after 0.9.0.
 - **Apple Music: connecting it and making playlists only.** Both work with a
   real account from the iPhone app (2026-12-29). Say that it needs a
-  subscription. Don't claim that it opens the playlist (on iPhone the button
-  opens the library), or anything about importing artists. Leave it out of
+  subscription. Don't claim that it opens the playlist (new ones are public
+  and should open directly, but that is untried with a real account), or anything about importing artists. Leave it out of
   Google Play until someone has connected on Android.
 - Say only what a new account can do in the phone app. Website only, so not
   listed: adding to a calendar, data export.

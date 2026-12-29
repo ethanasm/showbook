@@ -27,8 +27,8 @@ export const users = pgTable('users', {
   // until the user disconnects.
   spotifyOn: boolean('spotify_on').notNull().default(true),
   appleMusicOn: boolean('apple_music_on').notNull().default(true),
-  // Make new Apple Music playlists public, which shows them with the user's
-  // Apple Music name. Off unless the user turns it on.
+  // Unused: new Apple Music playlists are always public. Still here so the
+  // release before that one keeps working; drop it in a later migration.
   appleMusicPlaylistsPublic: boolean('apple_music_playlists_public').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

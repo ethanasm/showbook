@@ -222,6 +222,17 @@ export function SpotifyPlaylistButton({
   );
 }
 
+/** Shown until the playlist exists: Apple puts the user's name on a public one. */
+export function AppleMusicPublicNote(input: PlaylistTarget) {
+  const existing = trpc.appleMusic.existingPlaylist.useQuery(input);
+  if (existing.isLoading || existing.data) return null;
+  return (
+    <div className="hype-card__sub" data-testid={`hype-card-${input.kind}-public-note`}>
+      Will be public on Apple Music, with your name
+    </div>
+  );
+}
+
 export function AppleMusicPlaylistButton({
   showId,
   performerId,
