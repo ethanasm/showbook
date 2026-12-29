@@ -21,7 +21,7 @@ export interface BackfillPerformerWikidataIdsSummary {
 
 /**
  * Backfill `performers.wikidata_qid` for rows that don't yet have one and
- * have no Ticketmaster id. Mirrors `backfill-performer-spotify-ids`.
+ * have no Ticketmaster id.
  *
  * Scope (`ticketmaster_attraction_id IS NULL`): theatre cast and other
  * manual non-TM performers are the population Wikidata is the only

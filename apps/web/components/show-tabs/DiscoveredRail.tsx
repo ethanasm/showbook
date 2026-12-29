@@ -135,7 +135,11 @@ function DiscoveredRail({
     (t) => t.saved || optimisticallySaved.has(t.songId),
   );
 
+  // Spotify's policy bars counting how much of a show the user had saved, so
+  // its rail only lists the songs still to save.
+  const showCounts = service !== "spotify";
   if (unsaved.length === 0) {
+    if (!showCounts) return null;
     return (
       <SectionFrame title={heading}>
         <div className="discovered-rail__empty" data-testid="discovered-rail-empty">
@@ -195,7 +199,7 @@ function DiscoveredRail({
           </div>
         );
       })}
-      {saved.length > 0 && (
+      {showCounts && saved.length > 0 && (
         <div
           className="discovered-rail__footer"
           data-testid="discovered-rail-saved-summary"

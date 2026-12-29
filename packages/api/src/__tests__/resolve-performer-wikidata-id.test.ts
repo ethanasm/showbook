@@ -1,7 +1,7 @@
 /**
  * Unit tests for resolvePerformerWikidataId. Wikidata search is mocked at
  * the `./wikidata` boundary and the DB is a minimal drizzle-shaped fake.
- * Mirrors resolve-performer-spotify-id's coverage of the race-guard
+ * Covers the race-guard
  * outcomes plus the QID-vs-MBID unique-violation isolation.
  */
 

@@ -115,9 +115,6 @@ const nextConfig: NextConfig = {
     maximumDiskCacheSize: 512 * 1024 * 1024,
     remotePatterns: [
       { protocol: "https", hostname: "s1.ticketm.net" },
-      // Spotify artist images, shown while importing and never saved.
-      { protocol: "https", hostname: "i.scdn.co" },
-      { protocol: "https", hostname: "mosaic.scdn.co" },
       // Apple Music artwork.
       { protocol: "https", hostname: "**.mzstatic.com" },
       // Wikimedia Commons headshots for theatre cast (Wikidata P18). The

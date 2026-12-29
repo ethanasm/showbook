@@ -21,7 +21,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { registerAllJobs, JOBS } from '../registry';
+import { registerAllJobs, JOBS, RETIRED_QUEUES } from '../registry';
 
 type Call = { name: string; opts: unknown };
 
@@ -29,8 +29,11 @@ function makeFakeBoss() {
   const created: Call[] = [];
   const updated: Call[] = [];
   const workCalls: Array<{ name: string }> = [];
+  const unscheduled: string[] = [];
   const fakeBoss = {
-    unschedule: async () => {},
+    unschedule: async (name: string) => {
+      unscheduled.push(name);
+    },
     createQueue: async (name: string, opts: unknown) => {
       created.push({ name, opts });
     },
@@ -43,7 +46,7 @@ function makeFakeBoss() {
     },
     schedule: async () => {},
   };
-  return { fakeBoss, created, updated, workCalls };
+  return { fakeBoss, created, updated, workCalls, unscheduled };
 }
 
 describe('registerAllJobs queue options', () => {
@@ -63,6 +66,16 @@ describe('registerAllJobs queue options', () => {
       expectedNames,
       'updateQueue called for every JOBS entry — required because create_queue is ON CONFLICT DO NOTHING',
     );
+  });
+
+  it('removes the schedules of retired queues left by earlier releases', async () => {
+    const { fakeBoss, unscheduled } = makeFakeBoss();
+    await registerAllJobs(fakeBoss as never);
+    assert.deepEqual([...RETIRED_QUEUES].sort(), [
+      'enrichment/album-metadata-fill',
+      'spotify/recently-played',
+    ]);
+    for (const name of RETIRED_QUEUES) assert.ok(unscheduled.includes(name), name);
   });
 
   it('sets fast-ingest options on user-triggered ingest queues', async () => {

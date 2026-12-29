@@ -15,7 +15,9 @@ WHERE "spotify_track_id" IS NOT NULL OR "duration_ms" IS NOT NULL;--> statement-
 UPDATE "shows" SET "spotify_prep_track_count" = NULL, "spotify_post_track_count" = NULL
 WHERE "spotify_prep_track_count" IS NOT NULL OR "spotify_post_track_count" IS NOT NULL;--> statement-breakpoint
 DELETE FROM "albums";--> statement-breakpoint
--- Predictions that were boosted by a Spotify album name it in their text.
+-- Predictions built on a Spotify album name it in their text. A snapshot whose
+-- boosted songs had all been played live too keeps only a nudged probability,
+-- and no Spotify data.
 DELETE FROM "prediction_cache"
 WHERE "prediction_json"::text LIKE '%expected from new album%';--> statement-breakpoint
 DELETE FROM "prediction_snapshots"

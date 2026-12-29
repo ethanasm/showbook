@@ -244,7 +244,6 @@ for (const vp of VIEWPORTS) {
         'show-ticket-urls',
         'performer-mbids',
         'performer-ticketmaster',
-        'performer-spotify',
         'performer-wikidata',
         'corpus-fill',
         'corpus-refresh',

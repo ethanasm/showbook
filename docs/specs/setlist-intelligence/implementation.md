@@ -1,5 +1,9 @@
 # Setlist intelligence — implementation plan
 
+> **Superseded in part (2026-12-29).** The Spotify features and scopes built on
+> play counts, top tracks, albums and in-app playback were removed. Current
+> scopes and rules: [`../spotify-policy.md`](../spotify-policy.md).
+
 The shipping plan for the full setlist intelligence feature, including
 the Spotify integration (§13 of `feature-plan.md`,
 plain-language version in `…-music-layer.md`).

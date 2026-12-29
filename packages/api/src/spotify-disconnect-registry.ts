@@ -5,8 +5,7 @@
  *
  * Why this exists: Spotify-derived columns + tables land across
  * multiple phases of the setlist-intelligence rollout (Phase 0 token
- * storage, Phase 3 playlist URLs + track-resolution catalog, Phase 7
- * priming counts + year-end playlist IDs, Phase 9 skipped-artists
+ * storage, Phase 3 playlist URLs, Phase 7 year-end playlist IDs, Phase 9 skipped-artists
  * list, etc.). Without a single place to enumerate them, the next
  * column-adder writes ad-hoc cleanup into `disconnectSpotify` (or
  * forgets), and we ship a privacy bug: user disconnects → personal

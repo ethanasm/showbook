@@ -131,7 +131,7 @@ describe('groupAdminActions', () => {
       groups[2]!.actions.map((a) => a.id),
       ['corpus-fill', 'corpus-refresh'],
     );
-    assert.equal(groups.reduce((n, g) => n + g.actions.length, 0), 11);
+    assert.equal(groups.reduce((n, g) => n + g.actions.length, 0), 10);
   });
 
   it('keeps an ungrouped job in Other and drops empty groups', () => {

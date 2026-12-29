@@ -146,7 +146,7 @@ function pickImage(images: SpotifyArtistRaw['images']): string | null {
  * Maximum 429 retries for a single `spotifyFetch` call. With the per-retry
  * sleep capped at 5s, this bounds a single call to ~25s of backoff before it
  * throws a `SpotifyError(status=429)` instead of recursing forever. The cap
- * matters for the batch crons (album-metadata-fill in particular): an
+ * matters for the batch crons: an
  * unbounded recursion let a single performer iteration run arbitrarily long
  * under a sustained 429 storm, blowing past the job's 1800s pg-boss
  * `expireInSeconds` mid-iteration — the job's between-performer wall-clock

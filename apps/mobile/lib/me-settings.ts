@@ -127,7 +127,7 @@ export const ADMIN_GROUPS = [
   },
   {
     title: 'Performer enrichment',
-    ids: ['performer-mbids', 'performer-ticketmaster', 'performer-spotify', 'performer-wikidata'],
+    ids: ['performer-mbids', 'performer-ticketmaster', 'performer-wikidata'],
   },
   {
     title: 'Setlist corpus',

@@ -600,7 +600,9 @@ h1.sd-ticket__title {
   color: var(--ink);
   cursor: help;
 }
-.predicted-row__badge--first-time,
+.predicted-row__badge--first-time {
+  color: var(--positive);
+}
 .predicted-row__badge--rare {
   color: var(--ink);
 }
