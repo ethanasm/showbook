@@ -2,12 +2,12 @@
  * SSRF guard for server-side fetches of user-supplied URLs.
  *
  * The venue scraper (`@showbook/scrapers`) loads a per-venue `scrapeConfig.url`
- * in headless Chromium and fetches its `/robots.txt` — both server-side, on a
- * weekly cron, with the rendered page text persisted to `venue_scrape_runs`
- * and readable back via `venues.scrapeStatus`. Because any user who follows a
- * venue can set that URL (`venues.saveScrapeConfig`), an unguarded `fetch` /
- * `page.goto` turns it into an SSRF + local-file-read primitive:
- *   - `file:///…` reads arbitrary local files (Chromium navigates `file://`),
+ * and its `/robots.txt` — both server-side, on a
+ * schedule, with the page text persisted to `venue_scrape_runs`
+ * and readable back via `venues.scrapeStatus`. An unguarded fetch of a
+ * stored URL (`venues.saveScrapeConfig`), or of a redirect it answers with, is
+ * an SSRF primitive:
+ *   - `file:///…` names local files,
  *   - `http://127.0.0.1:3002/…` / `http://169.254.169.254/…` reach internal
  *     services and cloud metadata,
  * and the first 2 KB of the response is exfiltrated through `scrapeStatus`.

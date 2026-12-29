@@ -21,6 +21,7 @@ const baseInput: LlmExtractInput = {
   pageText: 'The Phoebe Bridgers tour kicks off Aug 15 2026 at the Greek Theater.',
   pageTitle: 'Phoebe Bridgers Tour',
   pageUrl: 'https://example.com/tour',
+  links: new Set(['https://example.com/tour/berkeley']),
   venueName: 'Greek Theater',
   venueCity: 'Berkeley',
   venueRegion: 'California',
@@ -51,6 +52,7 @@ describe('buildSystemPrompt', () => {
 describe('normalizeForQuoteMatch', () => {
   it('lowercases and collapses whitespace', () => {
     assert.equal(__test.normalizeForQuoteMatch('  Hello   World\n\t!  '), 'hello world !');
+    assert.equal(__test.normalizeForQuoteMatch('DEC 11 \u2013 FEB 6, it\u2019s'), "dec 11 - feb 6, it's");
   });
 });
 
@@ -98,36 +100,38 @@ describe('extractEventsFromPage', () => {
     assert.equal(result.rejected.length, 1);
   });
 
-  it('returns empty when JSON is malformed', async () => {
-    __test.setClient(
-      makeClient(async () => ({
-        choices: [{ message: { content: '<not json>' } }],
-      })),
-    );
-    const result = await extractEventsFromPage(baseInput);
-    assert.equal(result.events.length, 0);
-    assert.equal(result.rejected.length, 0);
+  it('fails on an unreadable answer instead of reporting no events', async () => {
+    for (const content of ['<not json>', '{"events":[{"title":""}]}', null]) {
+      __test.setClient(makeClient(async () => ({ choices: [{ message: { content } }] })));
+      await assert.rejects(() => extractEventsFromPage(baseInput), /unreadable answer/);
+    }
   });
 
-  it('returns empty when schema invalid', async () => {
+  it('accepts null for fields the model has nothing for, and only links on the page', async () => {
+    const event = {
+      title: 'Phoebe Bridgers',
+      startDate: '2026-08-15',
+      endDate: null,
+      supportActs: null,
+      sourceQuote: 'Phoebe Bridgers tour',
+    };
+    const urls = [null, 'https://example.com/tour/berkeley', 'https://example.com/invented'];
     __test.setClient(
       makeClient(async () => ({
-        choices: [{ message: { content: '{"events":[{"title":""}]}' } }],
+        choices: [
+          { message: { content: JSON.stringify({ events: urls.map((url, i) => ({ ...event, startDate: `2026-08-1${i}`, url })) }) } },
+        ],
       })),
     );
     const result = await extractEventsFromPage(baseInput);
-    assert.equal(result.events.length, 0);
-  });
-
-  it('handles missing content gracefully', async () => {
-    __test.setClient(
-      makeClient(async () => ({
-        choices: [{ message: { content: null } }],
-      })),
+    assert.deepEqual(
+      Object.fromEntries(result.events.map((e) => [e.startDate, e.url])),
+      {
+        '2026-08-10': null,
+        '2026-08-11': 'https://example.com/tour/berkeley',
+        '2026-08-12': null,
+      },
     );
-    const result = await extractEventsFromPage(baseInput);
-    assert.equal(result.events.length, 0);
-    assert.equal(result.tokensUsed, 0);
   });
 
   it('partitions accepted vs rejected when mixed', async () => {
@@ -157,23 +161,81 @@ describe('extractEventsFromPage', () => {
     assert.equal(result.rejected[0]?.title, 'Fake');
   });
 
-  it('rejects when sourceQuote is too short', async () => {
-    const eventJson = JSON.stringify({
-      events: [
-        {
-          title: 'Short',
-          startDate: '2026-08-15',
-          sourceQuote: 'ab',
-        },
-      ],
-    });
+  it('drops an event with a quote too short to prove anything', async () => {
+    const events = [{ title: 'Short', startDate: '2026-08-15', sourceQuote: ' a ' }];
     __test.setClient(
-      makeClient(async () => ({
-        choices: [{ message: { content: eventJson } }],
-      })),
+      makeClient(async () => ({ choices: [{ message: { content: JSON.stringify({ events }) } }] })),
     );
     const result = await extractEventsFromPage(baseInput);
     assert.equal(result.events.length, 0);
-    assert.equal(result.rejected.length, 0); // failed schema (min 3)
+    assert.equal(result.rejected.length, 1);
+  });
+});
+
+describe('long pages', () => {
+  // A year of nightly shows, one line each, under month headings.
+  const lines: string[] = [];
+  for (let m = 1; m <= 12; m++) {
+    lines.push(new Date(2027, m - 1, 1).toLocaleString('en-US', { month: 'long' }) + ' 2027');
+    for (let d = 1; d <= 28; d++) lines.push(`${d} Show ${m}-${d} (https://example.com/e/${m}-${d}/tickets)`);
+  }
+  const pageText = lines.join('\n');
+
+  /** Answers like the model would, and fails when asked for too much at once. */
+  function reader(maxEvents: number) {
+    let calls = 0;
+    const client = {
+      chat: {
+        completions: {
+          create: async (req: { messages: Array<{ content: string }> }) => {
+            calls++;
+            const prompt = req.messages[1]!.content;
+            const events = [...prompt.matchAll(/^\d+ (Show (\d+)-(\d+)) /gm)].map((m) => ({
+              title: m[1],
+              startDate: `2027-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`,
+              sourceQuote: m[1],
+            }));
+            const content = JSON.stringify({ events });
+            return {
+              choices: [{ message: { content: events.length > maxEvents ? content.slice(0, 500) : content } }],
+              usage: { total_tokens: 10 },
+            };
+          },
+        },
+      },
+    };
+    return { client, calls: () => calls };
+  }
+
+  it('reads every part and keeps each show once', async () => {
+    const { client, calls } = reader(1_000);
+    __test.setClient(client);
+    const result = await extractEventsFromPage({ ...baseInput, pageText });
+    assert.equal(new Set(result.events.map((e) => e.title)).size, 12 * 28);
+    assert.equal(result.events.length, 12 * 28);
+    assert.equal(calls(), __test.splitText(pageText).length);
+    assert.equal(result.tokensUsed, calls() * 10);
+    assert.ok(calls() > 1);
+  });
+
+  it('asks again in halves when an answer was cut short', async () => {
+    const { client } = reader(60);
+    __test.setClient(client);
+    const result = await extractEventsFromPage({ ...baseInput, pageText });
+    assert.equal(result.events.length, 12 * 28);
+  });
+
+  it('tells a part which month it starts in', () => {
+    const parts = __test.splitText(pageText);
+    assert.equal(parts[0]!.heading, null);
+    for (const part of parts.slice(1)) {
+      const month = Number(/^\d+ Show (\d+)-/.exec(part.text)?.[1]);
+      const heading = new Date(`${part.heading} 1`).getMonth() + 1;
+      if (month) assert.equal(heading, month);
+    }
+  });
+
+  it('splits text without line breaks and always ends', () => {
+    assert.equal(__test.splitText('x'.repeat(35_000)).map((p) => p.text).join(''), 'x'.repeat(35_000));
   });
 });

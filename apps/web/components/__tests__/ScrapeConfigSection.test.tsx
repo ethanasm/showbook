@@ -1,10 +1,11 @@
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 type Status = {
   config: { url: string; frequencyDays: number } | null;
   lastRun: {
+    id?: string;
     status: string;
     completedAt: Date | null;
     startedAt: Date;
@@ -22,6 +23,8 @@ const state: {
   resets: number;
   saved: unknown[];
   invalidated: unknown[];
+  refreshed: number;
+  poll: unknown;
 } = {
   isAdmin: true,
   data: undefined,
@@ -30,15 +33,21 @@ const state: {
   resets: 0,
   saved: [],
   invalidated: [],
+  refreshed: 0,
+  poll: false,
 };
 
-let saveOpts: { onSuccess?: () => void } = {};
+let saveOpts: { onSuccess?: (data: unknown, input: { config: unknown }) => void } = {};
 
 mock.module('@/lib/trpc', {
   namedExports: {
     trpc: {
       useUtils: () => ({
-        venues: { scrapeStatus: { invalidate: (v: unknown) => state.invalidated.push(v) } },
+        venues: {
+          scrapeStatus: { invalidate: (v: unknown) => state.invalidated.push(v) },
+          upcomingAnnouncements: { invalidate: () => state.refreshed++ },
+          detail: { invalidate: () => state.refreshed++ },
+        },
       }),
       admin: {
         amIAdmin: {
@@ -48,7 +57,12 @@ mock.module('@/lib/trpc', {
         },
       },
       venues: {
-        scrapeStatus: { useQuery: () => ({ data: state.data }) },
+        scrapeStatus: {
+          useQuery: (_input: unknown, opts: { refetchInterval: unknown }) => {
+            state.poll = opts.refetchInterval;
+            return { data: state.data };
+          },
+        },
         saveScrapeConfig: {
           useMutation: (opts: typeof saveOpts) => {
             saveOpts = opts;
@@ -81,6 +95,7 @@ beforeEach(() => {
   state.resets = 0;
   state.saved = [];
   state.invalidated = [];
+  state.refreshed = 0;
 });
 
 const section = () => <Mod.ScrapeConfigSection venueId="v1" venueName="Brooklyn Steel" />;
@@ -108,8 +123,36 @@ describe('ScrapeConfigSection', () => {
     assert.deepEqual(state.saved, [
       { venueId: 'v1', config: { url: 'https://bk.example/cal', frequencyDays: 30 } },
     ]);
-    saveOpts.onSuccess?.();
+    act(() => saveOpts.onSuccess?.({}, { config: {} }));
     assert.deepEqual(state.invalidated, [{ venueId: 'v1' }]);
+  });
+
+  it('polls after a save until the new run finishes, then refreshes the page', () => {
+    const run = (id: string, status: string) => ({
+      id,
+      status,
+      completedAt: new Date(),
+      startedAt: new Date(),
+      eventsCreated: 5,
+      eventsFound: 5,
+      errorMessage: null,
+    });
+    const config = { url: 'https://bk.example/cal', frequencyDays: 7 };
+    state.data = { config, lastRun: run('r1', 'success') };
+    const { getByText, rerender } = render(section());
+    assert.equal(state.poll, false);
+    act(() => saveOpts.onSuccess?.({}, { config }));
+    // The run before the save doesn't count as the answer.
+    assert.equal(state.poll, 3_000);
+    assert.ok(getByText('Checking the page now…'));
+    state.data = { config, lastRun: run('r2', 'running') };
+    rerender(section());
+    assert.equal(state.poll, 3_000);
+    state.data = { config, lastRun: run('r2', 'success') };
+    rerender(section());
+    assert.equal(state.poll, false);
+    assert.equal(state.refreshed, 2);
+    assert.ok(getByText(/5 new events, 5 found/));
   });
 
   it('shows the saved config with the last run, and edits it', () => {
@@ -154,7 +197,7 @@ describe('ScrapeConfigSection', () => {
     };
     const { getByRole, getByText, queryByRole } = render(section());
     assert.ok(getByText('every 14 days'));
-    assert.ok(getByText(/3 days ago: failed, unknown error/));
+    assert.ok(getByText(/3 days ago: couldn't read the page. Unknown error/));
     fireEvent.click(getByRole('button', { name: 'Remove' }));
     const dialog = getByRole('dialog', { name: 'Stop scraping Brooklyn Steel?' });
     assert.ok(dialog);
@@ -184,6 +227,22 @@ describe('ScrapeConfigSection', () => {
     fireEvent.click(getByRole('button', { name: 'Edit' }));
     assert.ok(getByText('Invalid URL'));
     assert.ok(getByRole('button', { name: 'Saving…' }));
+  });
+
+  it('says so when the page was read but held no shows', () => {
+    const now = new Date();
+    state.data = {
+      config: { url: 'https://x.example', frequencyDays: 7 },
+      lastRun: {
+        status: 'success',
+        completedAt: now,
+        startedAt: now,
+        eventsCreated: 0,
+        eventsFound: 0,
+        errorMessage: null,
+      },
+    };
+    assert.ok(render(section()).getByText(/no upcoming shows found on this page/));
   });
 
   it('says no scrape has run when there is a config but no run', () => {

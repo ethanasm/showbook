@@ -51,9 +51,11 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
   const isAdmin =
     trpc.admin.amIAdmin.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.isAdmin ??
     false;
+  // Saving a page also checks it. Poll until that run shows up and finishes.
+  const [checking, setChecking] = useState<{ afterRunId: string | null } | null>(null);
   const statusQuery = trpc.venues.scrapeStatus.useQuery(
     { venueId },
-    { enabled: Boolean(venueId) },
+    { enabled: Boolean(venueId), refetchInterval: checking ? 3_000 : false },
   );
 
   const [url, setUrl] = useState("");
@@ -68,6 +70,21 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
     }
   }, [statusQuery.data]);
 
+  const latest = statusQuery.data?.lastRun;
+  const checkDone =
+    checking && latest && latest.id !== checking.afterRunId && latest.status !== "running";
+  useEffect(() => {
+    if (!checking) return;
+    if (checkDone) {
+      setChecking(null);
+      void utils.venues.upcomingAnnouncements.invalidate({ venueId });
+      void utils.venues.detail.invalidate({ venueId });
+      return;
+    }
+    const timer = setTimeout(() => setChecking(null), 5 * 60_000);
+    return () => clearTimeout(timer);
+  }, [checking, checkDone, utils, venueId]);
+
   // Cancel puts the saved values back and clears the last save error.
   function cancelEdit() {
     const saved = statusQuery.data?.config;
@@ -80,7 +97,8 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
   }
 
   const saveMutation = trpc.venues.saveScrapeConfig.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, input) => {
+      setChecking(input.config ? { afterRunId: latest?.id ?? null } : null);
       utils.venues.scrapeStatus.invalidate({ venueId });
       setEditing(false);
       setConfirmRemove(false);
@@ -92,15 +110,19 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
   const hasConfig = !!config;
   const showForm = isAdmin && (editing || !hasConfig);
 
-  const lastRunText = lastRun
+  const lastRunText = checking
+    ? "Checking the page now…"
+    : lastRun
     ? `Last scrape ${formatRelative(lastRun.completedAt ?? lastRun.startedAt)}: ${
         lastRun.status === "success"
-          ? `${lastRun.eventsCreated} new events, ${lastRun.eventsFound} found`
+          ? lastRun.eventsFound === 0
+            ? "no upcoming shows found on this page. If you can see shows there, try another page on the site that lists them."
+            : `${lastRun.eventsCreated} new events, ${lastRun.eventsFound} found`
           : lastRun.status === "error"
-            ? `failed, ${lastRun.errorMessage ?? "unknown error"}`
+            ? `couldn't read the page. ${lastRun.errorMessage ?? "Unknown error."}`
             : "still running"
       }`
-    : "No scrape has run yet. The next weekly run will pick this up.";
+    : "No scrape has run yet. The next nightly run will pick this up.";
 
   // Nothing to read and nothing this user may set.
   if (!isAdmin && !hasConfig) return null;
@@ -109,7 +131,7 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
     <Card className="cat-card" data-testid="scrape-config">
       <h2 className="cat-card__title">Scrape config</h2>
       <p className="cat-card__text">
-        This venue has no Ticketmaster ID, so its upcoming shows come from its own
+        For shows Ticketmaster doesn&apos;t list, taken from the venue&apos;s own
         calendar page.
       </p>
       {!showForm && config ? (
@@ -155,7 +177,7 @@ export function ScrapeConfigSection({ venueId, venueName }: ScrapeConfigSectionP
         >
           <Field
             label="Calendar page"
-            hint={`The URL of ${venueName}'s upcoming-events page. We fetch it on a schedule and use AI to pull out upcoming shows.`}
+            hint={`The URL of ${venueName}'s upcoming-events page. We check it when you save and then on a schedule, and use AI to pull out upcoming shows. Sites that block automated readers or need JavaScript to show their dates can't be read.`}
             error={saveMutation.error?.message}
           >
             <FieldInput

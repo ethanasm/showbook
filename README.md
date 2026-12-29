@@ -152,7 +152,7 @@ showbook/
 │   ├── api/                  # tRPC routers
 │   ├── jobs/                 # pg-boss job handlers (incl. daily digest)
 │   ├── emails/               # react-email templates (DailyDigest)
-│   ├── scrapers/             # External data source scrapers
+│   ├── scrapers/             # Venue calendar page scraper (page fetch + LLM)
 │   ├── observability/        # pino logger + Langfuse LLM-trace wrapper
 │   ├── mcp/                  # MCP server + OAuth for Claude and other MCP clients
 │   └── shared/               # Types, constants, utils
@@ -238,7 +238,7 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `enrichment/setlist-retry` | 04:00 | Daily | Retries failed/incomplete setlist enrichments. |
 | `backfill/performer-mbids` | 04:30 | Daily | Resolves missing MusicBrainz IDs (before corpus-fill, which consumes them). |
 | `enrichment/setlist-corpus-fill-refresh` | 04:45 | Daily | Refreshes setlist corpus for top-followed + upcoming-show performers; rebuilds song index. |
-| `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4) + scrapers. Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |
+| `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4), then the calendar page of each venue an admin set one for, at the frequency chosen there (plain page fetch plus one Groq call, charged to the system allowance). Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |
 | `backfill/performer-images` | 05:30 | Daily | Backfills performer photos. |
 | `backfill/venue-photos` | 05:45 | Daily | Refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). Also re-fetches Google coordinates older than 25 days (Google allows 30) and looks up place IDs for venues not asked about in the last 30 days; those two passes are paid calls, capped at 60 and 40 per run and charged to the system allowance. |
 | `backfill/performer-ids` | 06:00 | Daily | Combined performer external-ID sweep, in order: Ticketmaster → Spotify → Wikidata catalog IDs. |

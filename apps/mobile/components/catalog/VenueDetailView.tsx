@@ -45,6 +45,8 @@ import { buildGoogleMapsOpenPlan } from '@/lib/google-maps-deep-link';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection, hapticImpactMedium } from '@/lib/haptics';
+import { announcementDayKey } from '@/lib/discover/day-sections';
+import { localToday } from '@/lib/discover/upcoming';
 import { isNonWatchableKind, formatVenueLocation, getHeadliner } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { trpc, type RouterOutput } from '@/lib/trpc';
@@ -743,7 +745,7 @@ function Upcoming({
                 key={a.id}
                 id={a.id}
                 first={i === 0}
-                date={a.showDate}
+                date={announcementDayKey(a, localToday())}
                 kind={a.kind as Kind}
                 title={title}
                 subtitle={upcomingSubtitle(a)}

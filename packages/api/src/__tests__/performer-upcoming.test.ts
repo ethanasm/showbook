@@ -170,6 +170,8 @@ describe('shapeStoredUpcoming', () => {
       support: ['Opener'],
       productionName: null,
       showDate: '2026-08-01',
+      runStartDate: '2026-08-01',
+      runEndDate: '2026-08-03',
       onSaleStatus: 'on_sale',
       onSaleDate: new Date('2026-05-01T15:00:00Z'),
       ticketUrl: 'https://tm/x',
@@ -185,6 +187,7 @@ describe('shapeStoredUpcoming', () => {
     assert.equal(row.ephemeral, false);
     assert.equal(row.venue.id, 'v-1');
     assert.equal(row.onSaleStatus, 'on_sale');
+    assert.equal(row.runEndDate, '2026-08-03');
   });
 });
 
@@ -198,6 +201,8 @@ describe('dedupeUpcomingAgainstUserShows', () => {
     support: null,
     productionName: null,
     showDate: '2026-08-01',
+    runStartDate: '2026-08-01',
+    runEndDate: '2026-08-01',
     onSaleStatus: 'on_sale',
     onSaleDate: null,
     ticketUrl: null,

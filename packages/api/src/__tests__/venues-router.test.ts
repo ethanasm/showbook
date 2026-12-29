@@ -426,6 +426,12 @@ describe('venuesRouter (unit)', () => {
         config: { url: 'https://example.com', frequencyDays: 3 },
       });
       assert.deepEqual(result, { success: true });
+      // Saving checks the page straight away.
+      assert.deepEqual(sender.sent.at(-1), {
+        queue: 'discover/scrape-venue',
+        data: { venueId: VENUE_ID },
+        options: undefined,
+      });
     });
 
     it('rejects invalid url', async () => {

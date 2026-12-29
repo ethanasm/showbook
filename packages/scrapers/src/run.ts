@@ -5,30 +5,38 @@ import {
   venues,
   venueScrapeRuns,
 } from '@showbook/db';
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lte, or, sql } from 'drizzle-orm';
 import {
-  assertPublicHttpUrl,
   BlockedUrlError,
   isDailyLimitError,
   matchOrCreatePerformer,
   parseScrapeConfig,
 } from '@showbook/api';
-import { loadAndExtract } from './extract';
+import { fetchPage, RobotsDisallowedError, UnreadablePageError } from './fetch-page';
+import { hasDates } from './html-text';
 import { extractEventsFromPage, type ExtractedEvent } from './llm';
-import { isAllowedByRobots } from './runtime';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'scrapers.run' });
 
+/** Early by up to this much still counts as due, so cron jitter can't skip a day. */
+const DUE_SLACK_MS = 6 * 60 * 60 * 1000;
+
 /**
- * Run scrapers for every venue with `scrapeConfig.type === 'llm'`.
+ * Run scrapers for every venue with `scrapeConfig.type === 'llm'` that is due:
+ * its last good run is at least `frequencyDays` old. A failed run doesn't
+ * count, so the venue is tried again the next night. With `venueId`, scrape
+ * that one venue now, due or not.
+ *
  * Returns aggregate counts; per-venue results live in `venue_scrape_runs`.
  */
-export async function runScrapers(): Promise<{
+export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
   attempted: number;
   succeeded: number;
   failed: number;
   eventsCreated: number;
+  /** Configured, but checked recently enough. */
+  notDue: number;
 }> {
   const today = new Date().toISOString().slice(0, 10);
 
@@ -37,16 +45,26 @@ export async function runScrapers(): Promise<{
   const candidateVenues = await db
     .select()
     .from(venues)
-    .where(isNotNull(venues.scrapeConfig));
+    .where(
+      and(
+        isNotNull(venues.scrapeConfig),
+        opts.venueId ? eq(venues.id, opts.venueId) : undefined,
+      ),
+    );
 
   let attempted = 0;
   let succeeded = 0;
   let failed = 0;
   let eventsCreated = 0;
+  let notDue = 0;
 
   for (const venue of candidateVenues) {
     const cfg = parseScrapeConfig(venue.scrapeConfig);
     if (!cfg || cfg.type !== 'llm') continue;
+    if (!opts.venueId && !(await isDue(venue.id, cfg.frequencyDays))) {
+      notDue++;
+      continue;
+    }
     attempted++;
 
     const [run] = await db
@@ -59,60 +77,25 @@ export async function runScrapers(): Promise<{
     venueLog.info({ event: 'scrape.venue.start' }, 'Scrape started');
 
     try {
-      // SSRF guard: refuse to fetch a config URL that is non-http(s) or that
-      // resolves to a loopback / private / link-local / reserved address.
-      // This is the real fetch boundary — `saveScrapeConfig` already rejects
-      // such URLs synchronously, but the config is persisted and this re-check
-      // (with DNS resolution) defends against rows written before the guard
-      // existed and against a host that now points at private space.
-      try {
-        await assertPublicHttpUrl(cfg.url);
-      } catch (err) {
-        if (err instanceof BlockedUrlError) {
-          venueLog.warn(
-            { event: 'scrape.venue.url_blocked', reason: err.reason },
-            'Scrape URL blocked by SSRF guard',
-          );
-          await db
-            .update(venueScrapeRuns)
-            .set({
-              status: 'error',
-              completedAt: new Date(),
-              errorMessage: `URL blocked by SSRF guard: ${err.reason}`,
-            })
-            .where(eq(venueScrapeRuns.id, run!.id));
-          failed++;
-          continue;
-        }
-        throw err;
-      }
-
-      if (!(await isAllowedByRobots(cfg.url))) {
-        venueLog.warn({ event: 'scrape.venue.robots_disallowed' }, 'Disallowed by robots.txt');
-        await db
-          .update(venueScrapeRuns)
-          .set({
-            status: 'error',
-            completedAt: new Date(),
-            errorMessage: 'Disallowed by robots.txt',
-          })
-          .where(eq(venueScrapeRuns.id, run!.id));
-        failed++;
-        continue;
-      }
-
-      const page = await loadAndExtract(cfg.url);
+      const page = await fetchPage(cfg.url);
       const venueDescriptor = await deriveVenueDescriptor(venue.id);
       const llm = await extractEventsFromPage({
         pageText: page.text,
         pageTitle: page.title,
         pageUrl: page.url,
+        links: page.links,
         venueName: venue.name,
         venueCity: venue.city,
         venueRegion: venue.stateRegion ?? venue.country,
         venueDescriptor,
         todayISO: today,
       });
+
+      if (llm.events.length === 0 && !hasDates(page.text)) {
+        throw new UnreadablePageError(
+          "The page loaded, but without any show dates. The site probably adds them with JavaScript, which Showbook can't run. Try another page that lists the shows, such as a list view or the season page.",
+        );
+      }
 
       const created = await persistScrapedEvents(venue.id, llm.events);
 
@@ -148,7 +131,14 @@ export async function runScrapers(): Promise<{
         );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const blocked = err instanceof BlockedUrlError;
+      const msg = blocked
+        ? err.reason === 'dns_resolution_failed'
+          ? 'No website was found at that address. Check it in your browser.'
+          : `Showbook isn't allowed to read that address (${err.reason}).`
+        : err instanceof Error
+          ? err.message
+          : String(err);
       await db
         .update(venueScrapeRuns)
         .set({
@@ -168,11 +158,43 @@ export async function runScrapers(): Promise<{
         );
         break;
       }
+      if (blocked) {
+        venueLog.warn(
+          { event: 'scrape.venue.url_blocked', reason: err.reason },
+          'Scrape URL blocked by SSRF guard',
+        );
+        continue;
+      }
+      if (err instanceof RobotsDisallowedError) {
+        venueLog.warn({ event: 'scrape.venue.robots_disallowed' }, 'Disallowed by robots.txt');
+        continue;
+      }
+      if (err instanceof UnreadablePageError) {
+        // The site's doing, not a fault here, and it repeats every night.
+        venueLog.warn({ err, event: 'scrape.venue.unreadable' }, 'Page could not be read');
+        continue;
+      }
       venueLog.error({ err, event: 'scrape.venue.failed', durationMs: Date.now() - startedAt }, 'Scrape failed');
     }
   }
 
-  return { attempted, succeeded, failed, eventsCreated };
+  return { attempted, succeeded, failed, eventsCreated, notDue };
+}
+
+async function isDue(venueId: string, frequencyDays: number): Promise<boolean> {
+  const since = new Date(Date.now() - frequencyDays * 86_400_000 + DUE_SLACK_MS);
+  const [recent] = await db
+    .select({ id: venueScrapeRuns.id })
+    .from(venueScrapeRuns)
+    .where(
+      and(
+        eq(venueScrapeRuns.venueId, venueId),
+        eq(venueScrapeRuns.status, 'success'),
+        gte(venueScrapeRuns.startedAt, since),
+      ),
+    )
+    .limit(1);
+  return !recent;
 }
 
 /**
@@ -204,12 +226,14 @@ async function deriveVenueDescriptor(venueId: string): Promise<string> {
 }
 
 /**
- * Convert a list of extracted events into announcements. Dedup by stable
- * sourceEventId built from (venueId, title, startDate). Mirror the run
- * fields from the LLM output (single date when no endDate; date range
- * when both dates supplied).
+ * Convert a list of extracted events into announcements, and return how many
+ * are new. Runs keep their first and last night but no `performanceDates`: the
+ * page gives a range, and filling in every day of it would invent
+ * performances on dark nights.
+ *
+ * Exported for the integration test.
  */
-async function persistScrapedEvents(
+export async function persistScrapedEvents(
   venueId: string,
   events: ExtractedEvent[],
 ): Promise<number> {
@@ -224,64 +248,101 @@ async function persistScrapedEvents(
     .groupBy(shows.kind)
     .orderBy(sql`count(*) desc`)
     .limit(1);
-  const inferredKind = topKindRow?.kind ?? 'theatre';
+  const kind = topKindRow?.kind ?? 'theatre';
 
   let created = 0;
   for (const event of events) {
-    if (event.startDate < today) continue;
+    const start = event.startDate;
+    const end = event.endDate && event.endDate > start ? event.endDate : start;
+    // A run that has opened is still worth announcing until its last night.
+    if (end < today) continue;
+    const isRun = end > start;
+    const url = event.url ?? null;
 
-    const sourceEventId = await stableId(venueId, event.title, event.startDate);
+    const existing = await findExisting(venueId, event.title, start, end, url);
+    if (existing) {
+      // Ticketmaster (or a person) already announced it, with better data.
+      if (existing.source !== 'scraped') continue;
+      // Runs get extended and dates move. Once a run has opened its first
+      // night is history, so a page that only says "through Feb 6" can't
+      // move it to today.
+      const first = existing.showDate < today && start > existing.showDate ? existing.showDate : start;
+      await db
+        .update(announcements)
+        .set({
+          showDate: first,
+          runStartDate: first,
+          runEndDate: end,
+          performanceDates: end > first ? null : [first],
+          ticketUrl: url ?? existing.ticketUrl,
+        })
+        .where(eq(announcements.id, existing.id));
+      continue;
+    }
 
-    // Check existing dedup.
-    const [existing] = await db
-      .select({ id: announcements.id })
-      .from(announcements)
-      .where(
-        and(
-          eq(announcements.source, 'scraped'),
-          eq(announcements.sourceEventId, sourceEventId),
-        ),
-      )
-      .limit(1);
-    if (existing) continue;
-
-    const { performer } = await matchOrCreatePerformer({ name: event.title });
-
-    const isRun = !!event.endDate && event.endDate > event.startDate;
-    const performanceDates = isRun
-      ? expandDateRange(event.startDate, event.endDate!)
-      : [event.startDate];
+    // A play or musical is a production, not an artist.
+    const headlinerPerformerId =
+      kind === 'theatre'
+        ? null
+        : (await matchOrCreatePerformer({ name: event.title })).performer.id;
 
     await db.insert(announcements).values({
       venueId,
-      kind: inferredKind,
+      kind,
       headliner: event.title,
-      headlinerPerformerId: performer.id,
-      support: event.supportActs ?? null,
-      productionName: isRun ? event.title : null,
-      showDate: event.startDate,
-      runStartDate: event.startDate,
-      runEndDate: event.endDate ?? event.startDate,
-      performanceDates,
+      headlinerPerformerId,
+      support: event.supportActs?.length ? event.supportActs : null,
+      productionName: kind === 'theatre' || isRun ? event.title : null,
+      showDate: start,
+      runStartDate: start,
+      runEndDate: end,
+      performanceDates: isRun ? null : [start],
       onSaleDate: null,
       onSaleStatus: 'announced',
+      ticketUrl: url,
       source: 'scraped',
-      sourceEventId,
+      sourceEventId: await stableId(venueId, event.title, start),
     });
     created++;
   }
   return created;
 }
 
-function expandDateRange(start: string, end: string): string[] {
-  const dates: string[] = [];
-  const cur = new Date(start + 'T00:00:00Z');
-  const stop = new Date(end + 'T00:00:00Z');
-  while (cur <= stop) {
-    dates.push(cur.toISOString().slice(0, 10));
-    cur.setUTCDate(cur.getUTCDate() + 1);
-  }
-  return dates;
+/**
+ * The announcement this event already has at the venue, from any source: the
+ * same title on overlapping dates. Two events whose own pages differ are two
+ * events, whatever their titles say.
+ */
+async function findExisting(
+  venueId: string,
+  title: string,
+  start: string,
+  end: string,
+  url: string | null,
+) {
+  const [row] = await db
+    .select()
+    .from(announcements)
+    .where(
+      and(
+        eq(announcements.venueId, venueId),
+        or(
+          sql`lower(${announcements.headliner}) = lower(${title})`,
+          sql`lower(${announcements.productionName}) = lower(${title})`,
+        ),
+        lte(announcements.showDate, end),
+        sql`coalesce(${announcements.runEndDate}, ${announcements.showDate}) >= ${start}`,
+        url
+          ? or(
+              sql`${announcements.source} <> 'scraped'`,
+              sql`${announcements.ticketUrl} is null`,
+              eq(announcements.ticketUrl, url),
+            )
+          : undefined,
+      ),
+    )
+    .limit(1);
+  return row;
 }
 
 async function stableId(

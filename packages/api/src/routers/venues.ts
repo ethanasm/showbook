@@ -20,7 +20,7 @@ import { getPlaceDetails, PLACES_SESSION_TOKEN_PATTERN } from '../google-places'
 import { recallPlaceName } from '../places-suggestions';
 import { backfillVenuePlace } from '../venue-places';
 import { matchOrCreateVenue } from '../venue-matcher';
-import { enqueueIngestVenue, releaseIngestDedupe } from '../job-queue';
+import { enqueueIngestVenue, enqueueScrapeVenue, releaseIngestDedupe } from '../job-queue';
 import { scrapeConfigSchema, parseScrapeConfig } from '../scrape-config';
 import { venueScrapeRuns } from '@showbook/db';
 import { computeVenueUnfollowAnnouncementsToDelete } from './preferences';
@@ -61,7 +61,8 @@ async function getDedupedUpcomingAnnouncements(
     .where(
       and(
         eq(announcements.venueId, venueId),
-        gte(announcements.showDate, today),
+        // A run that has opened stays until its last night.
+        gte(sql`coalesce(${announcements.runEndDate}, ${announcements.showDate})`, today),
       ),
     )
     .orderBy(asc(announcements.showDate), asc(announcements.id))
@@ -588,6 +589,8 @@ export const venuesRouter = router({
         },
         'Venue scrape config saved',
       );
+      // So the admin sees whether the page works now, not tomorrow.
+      await enqueueScrapeVenue(input.venueId);
       return { success: true };
     }),
 

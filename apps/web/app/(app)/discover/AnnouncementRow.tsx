@@ -13,7 +13,7 @@ import {
   formatRunRange,
   isRun,
 } from "./types";
-import { FEED_REASON_LABELS, effectiveShowDate, type FeedReason } from "@showbook/shared";
+import { FEED_REASON_LABELS, effectiveShowDate, isTicketmasterUrl, type FeedReason } from "@showbook/shared";
 import { WatchButton } from "./WatchButton";
 
 /** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside
@@ -147,7 +147,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
     const url = a.ticketUrl;
     menuItems.push({
       label: "Get tickets",
-      hint: "Ticketmaster",
+      hint: isTicketmasterUrl(url) ? "Ticketmaster" : a.venue.name,
       onSelect: () => window.open(url, "_blank", "noopener,noreferrer"),
     });
   }

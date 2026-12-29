@@ -1,32 +1,10 @@
-import type { Browser } from 'playwright';
+import { assertPublicHttpUrl } from '@showbook/api';
 
 const POLITE_USER_AGENT =
   'Mozilla/5.0 (compatible; ShowbookBot/1.0; +https://showbook.local/about)';
 
-let browser: Browser | null = null;
 const lastFetchByHost = new Map<string, number>();
 const MIN_INTERVAL_MS = 2000;
-
-export async function getBrowser(): Promise<Browser> {
-  if (browser && browser.isConnected()) return browser;
-  // Loaded on first use: the prod image carries neither a browser nor all of
-  // Playwright's files, so a top-level import made the nightly ingest fail
-  // even when no venue has a scrape config.
-  const { chromium } = await import('playwright');
-  browser = await chromium.launch({ headless: true });
-  return browser;
-}
-
-export async function closeBrowser(): Promise<void> {
-  if (browser) {
-    try {
-      await browser.close();
-    } catch {
-      // ignore
-    }
-    browser = null;
-  }
-}
 
 /**
  * Throttle to one request per `MIN_INTERVAL_MS` per host. Idle waits silently
@@ -49,11 +27,20 @@ export async function throttle(host: string): Promise<void> {
 export async function isAllowedByRobots(targetUrl: string): Promise<boolean> {
   try {
     const url = new URL(targetUrl);
-    const robotsUrl = `${url.protocol}//${url.host}/robots.txt`;
-    const res = await fetch(robotsUrl, {
-      headers: { 'User-Agent': POLITE_USER_AGENT },
-      signal: AbortSignal.timeout(5_000),
-    });
+    let robotsUrl = `${url.protocol}//${url.host}/robots.txt`;
+    let res: Response;
+    // Follow redirects by hand, so none can lead to a private address.
+    for (let hop = 0; ; hop++) {
+      await assertPublicHttpUrl(robotsUrl);
+      res = await fetch(robotsUrl, {
+        headers: { 'User-Agent': POLITE_USER_AGENT },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(5_000),
+      });
+      const location = res.headers.get('location');
+      if (res.status < 300 || res.status >= 400 || !location || hop === 3) break;
+      robotsUrl = new URL(location, robotsUrl).href;
+    }
     if (!res.ok) return true;
     const body = await res.text();
     return checkRobots(body, url.pathname);

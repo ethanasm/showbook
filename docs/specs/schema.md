@@ -205,32 +205,16 @@ Canonical venue entity. All shows and announcements reference this by FK.
 | `places_lookup_at` | timestamp | yes | system | When Places was last asked about this venue, hit or miss. A venue is not asked about again for 30 days |
 | `ticketmaster_venue_id` | string | yes | Ticketmaster | Primary dedup key. Null for manually-entered venues not on TM |
 | `google_place_id` | string | yes | Google Places | Dedup key and the handle for photo and coordinate refreshes. Null if Places has no match |
-| `scrape_config` | jsonb | yes | manual setup | For regional theatres / non-TM venues. See below |
+| `scrape_config` | jsonb | yes | operator | Calendar page to read for shows Ticketmaster doesn't list. See below |
 | `created_at` | timestamp | no | system | |
 
 ### scrape_config
 
-For venues not on Ticketmaster (regional theatre companies, small comedy clubs, independent venues), this field stores references for manual or semi-automated data collection.
-
 ```json
-{
-  "type": "manual",
-  "website_url": "https://roundabouttheatre.org/shows",
-  "notes": "Check monthly for new season announcements"
-}
+{ "type": "llm", "url": "https://venue.example/calendar/", "frequencyDays": 7 }
 ```
 
-Or for future semi-automated scraping:
-```json
-{
-  "type": "scrape",
-  "url": "https://roundabouttheatre.org/shows",
-  "selector": ".show-listing",
-  "check_frequency_days": 7
-}
-```
-
-v1 reality: this is just a reference URL and notes. No automated scraping.
+Set by an admin on the venue page. The nightly `discover/ingest` job reads the page of every venue whose last successful check is at least `frequencyDays` old; each check is a row in `venue_scrape_runs`. How it works: `data-sources.md` § "Regional theatre / non-TM venues".
 
 ### Derived fields (not stored)
 

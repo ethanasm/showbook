@@ -12,6 +12,8 @@ import type { Kind } from '@/lib/theme';
 import { announcementSheetHeader } from '@/lib/sheet-headers';
 import { canWatchAnnouncement } from '@/lib/discover/watch-eligibility';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
+import { announcementDayKey } from '@/lib/discover/day-sections';
+import { localToday } from '@/lib/discover/upcoming';
 
 export interface UpcomingSheetItem {
   id: string;
@@ -87,7 +89,7 @@ export function useUpcomingSheet<T extends UpcomingSheetItem>({
             kindHint: sheetItem.kind,
             headliner: sheetItem.productionName ?? sheetItem.headliner,
             venueHint: venue?.name ?? undefined,
-            dateHint: sheetItem.showDate,
+            dateHint: announcementDayKey(sheetItem, localToday()),
           },
         });
       }}

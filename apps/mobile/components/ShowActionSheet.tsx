@@ -30,6 +30,7 @@ import {
   showsTicketsAction,
 } from '@/lib/show-action-sheet';
 import { useQueryClient } from '@tanstack/react-query';
+import { isTicketmasterUrl } from '@showbook/shared';
 import {
   Ban,
   CheckCircle,
@@ -134,10 +135,11 @@ export function ShowActionSheet({
     showActionRowCount({ state, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
     { header: header !== undefined },
   );
+  const onTicketmaster = isTicketmasterUrl(ticketUrl);
   const openTickets = () => {
     onClose();
     Linking.openURL(ticketUrl as string).catch(() => {
-      showToast({ kind: 'error', text: "Couldn't open Ticketmaster." });
+      showToast({ kind: 'error', text: onTicketmaster ? "Couldn't open Ticketmaster." : "Couldn't open the ticket page." });
     });
   };
 
@@ -312,7 +314,7 @@ export function ShowActionSheet({
         <ActionRow
           icon={<ExternalLink size={18} color={colors.ink} strokeWidth={2} />}
           label="Get tickets"
-          accessibilityLabel="Get tickets on Ticketmaster"
+          accessibilityLabel={onTicketmaster ? 'Get tickets on Ticketmaster' : 'Get tickets'}
           onPress={openTickets}
           testID="action-open-tickets"
         />

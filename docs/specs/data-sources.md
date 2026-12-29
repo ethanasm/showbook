@@ -517,9 +517,11 @@ No good structured source exists for comedy. Everything is manual:
 
 ### Regional theatre / non-TM venues
 
-For venues not on Ticketmaster, the `scrape_config` field on Venue stores a reference URL and notes. In v1, this is purely informational — the user checks the venue's website manually. No automated scraping.
+For venues not on Ticketmaster, the `scrape_config` field on Venue stores a reference URL and notes. The operator sets it on the venue page (`venues.saveScrapeConfig`, admin only): the address of the venue's calendar page and how often to check it.
 
-Future option: build scrapers per-venue using the config, but this is a maintenance burden and likely not worth it unless there are high-value venues the user checks repeatedly.
+`packages/scrapers` fetches the page (plain HTTP, robots.txt respected, no browser), reduces it to text with links and image descriptions kept, and has Groq list the events. Each event must quote the page, and its link must be on the page. Results become `announcements` with `source: 'scraped'`. A run keeps its first and last night with `performance_dates` null, because these pages give a range and not the nights in it. A long page is sent to the model in parts of about 10,000 characters, up to 100,000 in all.
+
+Any address can be entered. Not every site can be read: some block automated readers (HTTP 403 or 429, or a visitor check), some disallow them in robots.txt, and some fetch their shows with JavaScript after the page loads, which needs a browser. The venue page says which it was. Showbook doesn't try to get around a block.
 
 ---
 
