@@ -69,6 +69,13 @@ docker rm -f showbook-restore-staging
 If row counts diverge by more than expected diff-since-dump, treat
 the dump as compromised and re-run from the most recent durable copy.
 
+## Pre-migration dumps
+
+Every deploy also writes `backups/pre-migrate-<sha>.dump`. `deploy.yml`
+deletes the ones older than 30 days after the new version passes its health
+check. `/privacy` promises 30 days for every backup, so change the two
+together. Dumps are not encrypted, and the policy doesn't say they are.
+
 ## Monthly checklist
 
 1. Verify cron last ran successfully:
