@@ -5,7 +5,10 @@ REPO="ethanasm/showbook"
 PROD_DIR="${PROD_DIR:-/opt/showbook}"
 RUNNER_DIR="${HOME}/.github-runners/showbook-prod"
 RUNNER_NAME="$(hostname -s)-showbook"
-RUNNER_LABELS="showbook-prod"
+# Set to showbook-deploy on a host that only takes prod deploys, so the
+# mobile-e2e workflow (label showbook-prod) never runs there.
+REQUESTED_LABELS="${RUNNER_LABELS:-}"
+RUNNER_LABELS="${RUNNER_LABELS:-showbook-prod}"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -46,6 +49,8 @@ fi
 # ── 3. Download runner ────────────────────────────────────────────────
 step "Installing GitHub Actions runner…"
 if [ -f "$RUNNER_DIR/.runner" ]; then
+  # Labels are only applied at registration, so say so instead of ignoring them.
+  [ -z "$REQUESTED_LABELS" ] || fail "Runner already configured, so RUNNER_LABELS was not applied. Change its labels under GitHub → Settings → Actions → Runners, then rerun without RUNNER_LABELS."
   info "Already configured at ${RUNNER_DIR} — skipping download"
 else
   OS=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -123,7 +128,11 @@ printf "${BOLD}  Self-hosted runner is ready${NC}\n"
 printf "${BOLD}══════════════════════════════════════${NC}\n\n"
 printf "  Runner dir:  %s\n" "$RUNNER_DIR"
 printf "  Prod tree:   %s\n" "$PROD_DIR"
-printf "  Labels:      self-hosted, %s\n" "$RUNNER_LABELS"
+if [ -n "${REG_TOKEN:-}" ]; then
+  printf "  Labels:      self-hosted, %s\n" "$RUNNER_LABELS"
+else
+  printf "  Labels:      unchanged (GitHub → Settings → Actions → Runners)\n"
+fi
 printf "\n  Next steps:\n"
 printf "    1. Edit %s/.env.prod with real secrets\n" "$PROD_DIR"
 printf "    2. Push to main → CI passes → auto-deploy\n"

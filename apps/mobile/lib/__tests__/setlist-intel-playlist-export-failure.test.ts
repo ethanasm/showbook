@@ -54,7 +54,7 @@ describe('describePlaylistExportFailure', () => {
     });
     for (const online of [true, false]) {
       const plan = describePlaylistExportFailure(err, online);
-      assert.equal(plan.message, "Spotify isn't available on this account.");
+      assert.equal(plan.message, "This isn't available on this account.");
       assert.equal(plan.keepQueued, false);
     }
   });

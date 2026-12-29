@@ -93,7 +93,7 @@ async function handleGet(req: NextRequest) {
     return earlyError(
       { type: 'spotify-auth-error', reason: 'not_enabled' },
       {
-        message: 'Spotify is not enabled for this account.',
+        message: "This isn't available on this account.",
         status: 403,
       },
     );

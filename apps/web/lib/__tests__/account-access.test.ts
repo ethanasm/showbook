@@ -83,7 +83,7 @@ describe('not-enabled refusals', () => {
 
   it('has one plain line per feature', () => {
     assert.equal(FEATURE_OFF_COPY.gmail, 'Gmail import is not turned on for this account.');
-    assert.equal(FEATURE_OFF_COPY.spotify, "Spotify isn't available on this account.");
+    assert.equal(FEATURE_OFF_COPY.spotify, "This isn't available on this account.");
   });
 });
 

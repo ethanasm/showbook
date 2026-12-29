@@ -12,7 +12,7 @@ here. Check this page before adding anything that uses Spotify.
 | Request only the scopes in use | `SPOTIFY_SCOPES` in `packages/api/src/spotify.ts`. A scope with no shipped feature behind it has to go. |
 | No Spotify Content into AI models | Nothing from Spotify may reach `packages/api/src/groq.ts` or the MCP tools in `packages/mcp`. |
 | No analysis of Spotify Content to build user or listening metrics | Open: the library ring, play counts around shows, the top-50 match and the nightly album sweep predate the rule. |
-| End-user terms must cover Spotify | The Spotify sections of `apps/web/app/(public)/terms` and `/privacy`. |
+| End-user terms must cover Spotify | `SPOTIFY_NOTICE` in `packages/shared`, shown where an account connects Spotify and in its settings, on web and mobile. The public terms and privacy pages don't name Spotify: only the accounts the operator picks can use it, and nobody else is shown the word (`apps/web/tests/spotify-hidden.spec.ts`). Put it back on the public pages before opening Spotify to everyone. |
 
 Until Spotify approves the app for its Business tier, development mode allows
 five users, enforced by `users.spotify_enabled` (`docs/GUARDRAILS.md`

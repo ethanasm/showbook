@@ -33,7 +33,6 @@ type IntegrationId =
   | 'gmail'
   | 'ticketmaster'
   | 'google-places'
-  | 'spotify'
   | 'apple-music'
   | 'wikidata';
 
@@ -93,7 +92,6 @@ const INTEGRATIONS: Record<IntegrationId, IntegrationCopy> = {
       ],
     },
   },
-  spotify: { title: 'Spotify' },
   'apple-music': { title: 'Apple Music' },
 };
 

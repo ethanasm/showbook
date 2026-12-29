@@ -8,7 +8,8 @@ name: Web Deploy (prod)
 # explicitly on branch + event below as a defence in depth.
 #
 # The self-hosted runner must:
-#   - have the labels `self-hosted` AND `showbook-prod`
+#   - have the labels in the DEPLOY_RUNNER_LABELS repo variable (a JSON
+#     array). Unset means `self-hosted` AND `showbook-prod`, the desktop.
 #   - have docker, docker compose, git, and pnpm on PATH
 #   - have a checked-out prod tree at $PROD_DIR (default /opt/showbook)
 #     containing a populated `.env.prod` file. The deploy fetches + resets
@@ -61,7 +62,10 @@ jobs:
           (github.event.workflow_run.conclusion == 'success' &&
            github.event.workflow_run.head_branch == 'main' &&
            github.event.workflow_run.event != 'pull_request') }}
-    runs-on: [self-hosted, showbook-prod]
+    # Set DEPLOY_RUNNER_LABELS to ["self-hosted","showbook-deploy"] to send
+    # deploys to another host. That host must not carry `showbook-prod`:
+    # mobile-e2e.yml runs pull request code on any runner with that label.
+    runs-on: ${{ fromJSON(vars.DEPLOY_RUNNER_LABELS || '["self-hosted","showbook-prod"]') }}
     timeout-minutes: 30
     env:
       # Override via repo-level Variables (Settings → Variables → Actions)
@@ -229,6 +233,23 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
+      # Each deploy leaves a full DB dump in backups/ and nothing else removes
+      # them. Off unless PRE_MIGRATE_BACKUPS_KEEP (a repo variable, 1 or more)
+      # is set. Runs after the health gate, so a failed deploy never deletes a
+      # recovery point. Nightly dumps live elsewhere and are not touched.
+      - name: Prune old pre-migration backups
+        if: vars.PRE_MIGRATE_BACKUPS_KEEP != ''
+        working-directory: ${{ env.PROD_DIR }}
+        env:
+          KEEP: ${{ vars.PRE_MIGRATE_BACKUPS_KEEP }}
+        # Prod is already live and healthy here, so a cleanup problem only warns.
+        run: |
+          if ! bash scripts/prune-pre-migrate-backups.sh backups "$KEEP"; then
+            echo "::warning::could not prune old pre-migration backups (PRE_MIGRATE_BACKUPS_KEEP=$KEEP)"
+          fi
+
+      # Only while deploys run on the mobile-e2e box. Once they run elsewhere,
+      # mobile-e2e.yml refreshes that backend itself and this step skips.
       # The mobile-e2e backend (infra/docker-compose.e2e.yml) runs the
       # same image as prod. Refresh it here — while this job's GHCR login
       # is still valid and right after prod:up pulled the :<sha> image — so

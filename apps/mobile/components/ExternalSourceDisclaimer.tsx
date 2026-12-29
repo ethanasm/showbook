@@ -11,6 +11,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Database, Shield, Sparkles } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
+import { SpotifyNotice } from './SpotifyNotice';
 
 export type ExternalSource = 'spotify' | 'appleMusic' | 'setlistfm' | 'gmail';
 
@@ -86,6 +87,7 @@ export function ExternalSourceDisclaimer({
         text={copy.revoke}
         inkColor={colors.ink}
       />
+      {source === 'spotify' ? <SpotifyNotice /> : null}
     </View>
   );
 }

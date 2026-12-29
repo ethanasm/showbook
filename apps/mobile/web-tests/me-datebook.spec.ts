@@ -318,11 +318,22 @@ for (const vp of VIEWPORTS) {
       await open(page, '/me', /built-in integrations/i);
       await expect(page.getByTestId('integration-row-gmail')).toBeVisible();
       await expect(page.getByTestId('integration-row-spotify')).toHaveCount(0);
+      await expect(page.getByText(/spotify/i)).toHaveCount(0);
 
       // The screen is still routable: it says one line and offers nothing.
-      await open(page, '/integrations/spotify', /Spotify isn't available on this account\./);
+      await open(page, '/integrations/spotify', /This isn't available on this account\./);
       await expect(page.getByTestId('spotify-connect-primary')).toHaveCount(0);
       await expect(page.getByTestId('spotify-import-artists')).toHaveCount(0);
+      await expect(page.getByText(/spotify/i)).toHaveCount(0);
+    });
+
+    test('Spotify: the privacy and terms wording opens before connecting', async ({ page }) => {
+      await seedSession(page);
+      await mockTrpc(page, { spotifyConnected: false });
+      await open(page, '/integrations/spotify', /Connect Spotify/);
+      await page.getByTestId('spotify-notice-toggle').click();
+      await expect(page.getByText(/Spotify is a third-party beneficiary/)).toBeVisible();
+      await noHorizontalOverflow(page);
     });
 
     test('Apple Music: a row and a switch, connected and not', async ({ page }) => {
