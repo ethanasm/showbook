@@ -188,13 +188,16 @@ jobs:
   plan:
     name: Decide OTA vs build
     # workflow_run: only deploy if CI passed AND was on main AND wasn't a
-    #   fork PR.
+    #   PR AND ran on this repo's own code. The jobs below run scripts from
+    #   the commit CI tested, so a fork's commit must never get this far;
+    #   CodeQL's cache-poisoning check looks for the head_repository test.
     # workflow_dispatch: always allowed (manual trigger from Actions tab).
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
           (github.event.workflow_run.conclusion == 'success' &&
            github.event.workflow_run.head_branch == 'main' &&
-           github.event.workflow_run.event != 'pull_request') }}
+           github.event.workflow_run.event != 'pull_request' &&
+           github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
