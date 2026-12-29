@@ -27,6 +27,8 @@ permissions:
   # maestro debug screenshots to the pr-screenshots orphan branch.
   contents: write
   pull-requests: write
+  # Pulls the web image from GHCR when refreshing the e2e backend.
+  packages: read
 
 concurrency:
   # Per-PR runs cancel on push to save runner time; non-PR triggers
@@ -330,6 +332,31 @@ jobs:
       - name: Validate Maestro flow YAML
         run: pnpm --filter mobile e2e:dry
 
+      # deploy.yml refreshes the e2e backend while prod deploys run on this
+      # box. Once DEPLOY_RUNNER_LABELS sends them to another host, nothing
+      # else does, so pull main's image here instead. Skipped until then.
+      # A failed refresh is a warning: the existing stack can still serve.
+      - name: Refresh e2e backend (prod deploys elsewhere)
+        if: vars.DEPLOY_RUNNER_LABELS != ''
+        shell: bash
+        env:
+          E2E_ENV_FILE: ${{ vars.PROD_DIR || '/opt/showbook' }}/.env.e2e
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ ! -f "$E2E_ENV_FILE" ]; then
+            echo "::error::$E2E_ENV_FILE is missing (docs/specs/operations.md § Mobile e2e backend)"
+            exit 1
+          fi
+          # The compose file reads .env.e2e from the repo root.
+          trap 'rm -f .env.e2e' EXIT
+          install -m 600 "$E2E_ENV_FILE" .env.e2e
+          COMPOSE="docker compose --env-file .env.e2e -f infra/docker-compose.e2e.yml"
+          if ! { printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin \
+              && $COMPOSE pull web && $COMPOSE up -d --wait --wait-timeout 180 && $COMPOSE exec -T web node migrate/migrate.mjs; }; then
+            echo "::warning::e2e backend refresh failed, so this run may test against an older backend"
+          fi
+
       # Mint the e2e bearer session from the running backend, rather than
       # from hand-maintained repo secrets. This runner is the same box the
       # showbook-e2e stack runs on, so we can read the stack's own
@@ -339,8 +366,8 @@ jobs:
       # out-of-band minting (the secret churns whenever .env.e2e is
       # regenerated). The token is short-lived (7 days) and masked.
       #
-      # Requires the showbook-e2e stack to be up (deploy.yml keeps it
-      # running; first-time setup is `pnpm e2e:up` — see
+      # Requires the showbook-e2e stack to be up (deploy.yml or the
+      # refresh step above keeps it running; first-time setup is `pnpm e2e:up` — see
       # docs/specs/operations.md § "Mobile e2e backend"). The
       # MAESTRO_E2E_TOKEN / MAESTRO_E2E_USER_JSON / EXPO_PUBLIC_API_URL
       # repo secrets are no longer consulted.

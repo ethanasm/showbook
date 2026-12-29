@@ -146,6 +146,23 @@ After that, every push to `main` that turns CI green will redeploy. To
 deploy a specific SHA on demand, use *Actions → Web Deploy (prod) → Run
 workflow* and pass the SHA.
 
+#### Deploying to a different host
+
+Everything below is off until its variable is set.
+
+- **Runner.** On the new host run `RUNNER_LABELS=showbook-deploy pnpm
+  setup:runner`, then set the `DEPLOY_RUNNER_LABELS` repo variable to
+  `["self-hosted","showbook-deploy"]`. Deploys go there from the next run.
+  Never give that host the `showbook-prod` label: `mobile-e2e.yml` runs
+  pull request code on any runner that has it.
+- **Mobile e2e backend.** It stays on the old host. With
+  `DEPLOY_RUNNER_LABELS` set, `mobile-e2e.yml` refreshes it before each
+  run, because `deploy.yml` no longer can.
+- **Memory.** On a small host set `WEB_NODE_HEAP_MB`, `WEB_MEM_LIMIT` and
+  `DB_MEM_LIMIT` in `.env.prod`. For 4 GB of RAM use `1536`, `2g` and `1g`.
+- **Disk.** Set the `PRE_MIGRATE_BACKUPS_KEEP` repo variable (for example
+  `10`) and each healthy deploy deletes older `pre-migrate-*.dump` files.
+
 ### Deploy safety net (backup → migrate → health gate → rollback)
 
 The deploy is bracketed by guardrails so a bad image or migration can't

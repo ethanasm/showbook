@@ -5,7 +5,9 @@ REPO="ethanasm/showbook"
 PROD_DIR="${PROD_DIR:-/opt/showbook}"
 RUNNER_DIR="${HOME}/.github-runners/showbook-prod"
 RUNNER_NAME="$(hostname -s)-showbook"
-RUNNER_LABELS="showbook-prod"
+# Set to showbook-deploy on a host that only takes prod deploys, so the
+# mobile-e2e workflow (label showbook-prod) never runs there.
+RUNNER_LABELS="${RUNNER_LABELS:-showbook-prod}"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
