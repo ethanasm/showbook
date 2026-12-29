@@ -323,6 +323,10 @@ const config: ExpoConfig = {
     ['expo-router', { asyncRoutes: { web: false } }],
     'expo-font',
     'expo-secure-store',
+    // Adds the Sign in with Apple entitlement (iOS only). The App ID must have
+    // the capability and the EAS profile must have been made after it did, or
+    // the signed build fails: docs/specs/mobile-deployment.md.
+    'expo-apple-authentication',
     // The plugin props are the ONLY live path for the Android Maps key on
     // SDK 56 — see the GOOGLE_MAPS_API_KEY comment block above. An empty
     // string (key unset) makes the plugin strip the manifest meta-data,

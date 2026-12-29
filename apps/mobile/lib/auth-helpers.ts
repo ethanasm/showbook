@@ -156,6 +156,8 @@ export function describeSignInError(err: unknown): string {
         return 'Sign-in was cancelled.';
       case 'oauth_error':
         return 'Google sign-in failed. Please try again.';
+      case 'apple_error':
+        return 'Apple sign-in failed. Please try again.';
       case 'rate_limited':
         return 'Too many sign-in attempts. Wait a minute and try again.';
       default:

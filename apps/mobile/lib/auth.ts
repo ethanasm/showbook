@@ -46,6 +46,7 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { exchangeCodeAsync } from 'expo-auth-session';
 import { API_URL } from './env';
 import {
@@ -63,6 +64,7 @@ import {
   type SessionUser,
 } from './auth-helpers';
 import { fetchDemoSession } from './demo';
+import { requestAppleSession } from './apple-signin';
 
 // Required at module load to dismiss the in-app browser when the OAuth
 // redirect comes back. Safe to call multiple times.
@@ -82,6 +84,8 @@ export interface AuthContextValue {
   isFirstRun: boolean; // true if the user hasn't finished first-run yet
   error: string | null;
   signIn: () => Promise<void>;
+  /** iPhone and iPad only; see `canUseAppleSignIn`. */
+  signInWithApple: () => Promise<void>;
   /** Open the shared demo account. */
   signInToDemo: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -106,6 +110,7 @@ const AuthContext = React.createContext<AuthContextValue>({
   isFirstRun: true,
   error: null,
   signIn: async () => undefined,
+  signInWithApple: async () => undefined,
   signInToDemo: async () => undefined,
   signOut: async () => undefined,
   markFirstRunComplete: async () => undefined,
@@ -411,6 +416,39 @@ export function AuthProvider({
     }
   }, []);
 
+  const signInWithApple = React.useCallback(async () => {
+    if (isSigningInRef.current) return;
+    setError(null);
+    isSigningInRef.current = true;
+    setIsSigningIn(true);
+    try {
+      const session = await requestAppleSession({
+        apiUrl: API_URL,
+        openSheet: () =>
+          AppleAuthentication.signInAsync({
+            requestedScopes: [
+              AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+              AppleAuthentication.AppleAuthenticationScope.EMAIL,
+            ],
+          }),
+      });
+      if (!session) return;
+      await Promise.all([
+        SecureStore.setItemAsync(TOKEN_KEY, session.token),
+        SecureStore.setItemAsync(USER_KEY, JSON.stringify(session.user)),
+      ]);
+      const firstRunFlag = await SecureStore.getItemAsync(FIRST_RUN_KEY);
+      setIsFirstRun(firstRunFlag !== 'true');
+      setToken(session.token);
+      setUser(session.user);
+    } catch (err) {
+      setError(describeSignInError(err));
+    } finally {
+      isSigningInRef.current = false;
+      setIsSigningIn(false);
+    }
+  }, []);
+
   const signInToDemo = React.useCallback(async () => {
     if (isSigningInRef.current) return;
     setError(null);
@@ -468,6 +506,7 @@ export function AuthProvider({
       isFirstRun,
       error,
       signIn,
+      signInWithApple,
       signInToDemo,
       signOut,
       markFirstRunComplete,
@@ -481,6 +520,7 @@ export function AuthProvider({
       isFirstRun,
       error,
       signIn,
+      signInWithApple,
       signInToDemo,
       signOut,
       markFirstRunComplete,
@@ -489,6 +529,11 @@ export function AuthProvider({
   );
 
   return React.createElement(AuthContext.Provider, { value }, children);
+}
+
+/** False on Android, on the web, and on an install older than this feature. */
+export function canUseAppleSignIn(): Promise<boolean> {
+  return AppleAuthentication.isAvailableAsync().catch(() => false);
 }
 
 export function useAuth(): AuthContextValue {
