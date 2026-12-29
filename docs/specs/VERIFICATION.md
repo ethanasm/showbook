@@ -122,7 +122,8 @@ starts one web server on port 3003 (`next dev`, as the local e2e suite
 does, so photos uploaded during the run are served from
 `public/media-uploads`). External API keys are blanked for that server,
 so a run never calls Ticketmaster, setlist.fm, Google Places, Groq or
-Spotify. It then runs `apps/web/tests/readme-screenshots.spec.ts`, which
+Spotify. Apple Music gets a throwaway signing key so its buttons show, and
+the account signs in without Spotify, as nearly every real one is. It then runs `apps/web/tests/readme-screenshots.spec.ts`, which
 seeds the account and captures the web screens, exports the Expo web
 bundle, runs `apps/mobile/web-tests/readme-screenshots.spec.ts` on port
 4391 (`MOBILE_WEB_PORT`), converts the PNGs to WebP (quality 80, via the

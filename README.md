@@ -16,7 +16,7 @@ Add a show by searching Ticketmaster, letting Showbook find the ticket in Gmail,
 
 <p align="center">
   <img src="docs/screenshots/web-stats-light.webp" width="425" alt="Showbook web Shows stats in light mode: 33 shows, money spent, 17 venues and 24 artists, a shows-by-month chart for 2026, and breakdowns by kind, most frequented venue and most seen artist">
-  <img src="docs/screenshots/web-show-media-dark.webp" width="425" alt="Showbook web show page in dark mode for Fontaines D.C. at Brooklyn Paramount, open on the Media tab with five crowd photos uploaded from the show">
+  <img src="docs/screenshots/web-show-media-dark.webp" width="425" alt="Showbook web show page in dark mode for Fontaines D.C. at Brooklyn Paramount, open on the Media tab with photos of the band from the show">
 </p>
 
 ### Know what they'll play
@@ -61,8 +61,8 @@ The native app for iPhone, iPad and Android has the same features and works offl
 - **Database:** PostgreSQL + Drizzle ORM
 - **API:** tRPC
 - **Background Jobs:** pg-boss
-- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, venue calendar pages)
-- **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places, MusicBrainz IDs, Wikidata, iTunes song previews, venue calendar pages
+- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, venue calendar pages, daily digest intro)
+- **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places (Nominatim as the geocoding fallback), Wikidata, iTunes song previews, venue calendar pages
 - **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, setlist.fm attended (past shows)
 - **Playlists:** Apple Music
 - **Auth:** Google OAuth (Auth.js)
@@ -92,8 +92,9 @@ Sign-in uses Google OAuth, so set `GOOGLE_CLIENT_ID` and
 `<NEXTAUTH_URL>/api/auth/callback/google` to that client's redirect URIs.
 The template sets `NEXTAUTH_URL` to `https://localhost:3001`; create the
 local certificate with the steps in
-[`infra/certs/README.md`](infra/certs/README.md). Everything else is
-optional: a feature whose key is missing stays off. Run
+[`infra/certs/README.md`](infra/certs/README.md). The API keys
+can stay blank; the features that use them won't work. For photo uploads
+without R2, set `MEDIA_STORAGE_MODE=local`. Run
 `pnpm dev:db:prepare:e2e` once before the integration or Playwright tests.
 
 The dev compose hardcodes the dev postgres credentials, so `.env.dev`
@@ -111,7 +112,7 @@ them.
 cp apps/web/.env.example .env.prod
 # then in .env.prod:
 #   - comment out DATABASE_URL
-#   - set POSTGRES_PASSWORD ($(openssl rand -base64 32))
+#   - set POSTGRES_PASSWORD ($(openssl rand -hex 32)); it goes into a URL, so no / or +
 #   - set AUTH_SECRET ($(openssl rand -base64 48))
 #   - set TOKEN_KEY ($(openssl rand -hex 32)); it encrypts stored music tokens
 #   - set NEXTAUTH_URL to your Cloudflare Tunnel hostname
@@ -143,7 +144,7 @@ defaults and inline notes. The groups are:
 - **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Google Places and Groq are the two paid APIs; every call to either is charged at list price to the calling user's daily meter (next bullet). Places details calls request Essentials fields only ($5 / 1,000) and the nightly photo refresh uses the free IDs-only SKU — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers. Set a per-day quota on each Places method in the Google Cloud console as the outside hard stop; recommended numbers are in [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
 - **Apple Music (optional)** — `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID` and `APPLE_MUSIC_PRIVATE_KEY` (the `.p8` file as one base64 line: `base64 -w0 AuthKey_XXXX.p8`). Create a Media ID and a key with Media Services enabled in the Apple developer account; no App ID change is needed. All three set → every account can connect Apple Music; any unset or malformed → it is hidden everywhere and the boot log says what is wrong. The API is free. Each user connects their own account and needs an Apple Music subscription.
 - **Media (Cloudflare R2)** — `R2_*` plus `MEDIA_*` quotas/limits
-- **Email (Resend)** — `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery)
+- **Email (Resend)** — `RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery), `EMAIL_PHYSICAL_ADDRESS` (the postal address in the digest footer; set it, or the footer shows a placeholder). In production the digest refuses to send while `EMAIL_FROM` is unset or an `example.com` address
 - **Legal (optional)** — `LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address
 - **Health-check cron (optional)** — `AXIOM_QUERY_TOKEN` (Axiom Personal Access Token with Query capability on `showbook-prod`; unset → axiom-backed checks report "unknown" instead of "ok"). The cron reads from the same dataset prod ships to (`AXIOM_DATASET`, default `showbook-prod` — see [`docs/specs/operations/axiom-map-fields.md`](./docs/specs/operations/axiom-map-fields.md)). The morning summary email is sent to every address in `ADMIN_EMAILS` (the same allowlist that gates the in-app Admin tab); empty/unset → cron still runs and logs to Axiom but no email is sent. Both are optional in dev — the cron no-ops the relevant pieces gracefully.
 - **Observability (optional)** — Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`).
@@ -239,7 +240,7 @@ pnpm screenshots:readme # Retake docs/screenshots (needs the dev Postgres)
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs `pnpm verify:coverage` on every push and PR to `main`, split into parallel jobs (build + lint + typecheck, unit, two integration jobs) that a final `Verify + Coverage` job merges; merges are blocked below the 80% line/branch/function threshold (web scope + `apps/mobile/lib/**` scoped independently). When `apps/mobile`, `packages/shared`, the lockfile, `.npmrc` or `ci.yml` changes (on `main`, since the last green run), it also exports the Expo web bundle and runs the mobile Playwright specs (`apps/mobile/web-tests`) against it; a failure there fails CI and holds back the deploy. A push to `main` whose files are exactly what a passed PR run tested skips the tests, builds the prod image and warms the dependency caches (`scripts/ci-reuse-pr-result.sh`; the mobile specs still run if an earlier app change never passed on `main`); the skipped jobs show as "skipped" on that run.
 - [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — redeploys the prod box on a green `main` via a self-hosted runner. It migrates with the new image before swapping the running container, so migrations must be additive (the previous image runs against the new schema for a few seconds); split a drop or rename across two deploys. Setup in [`operations.md`](docs/specs/operations.md).
 - [`.github/workflows/mobile-e2e.yml`](.github/workflows/mobile-e2e.yml) — Android Maestro smoke layer on `apps/mobile/**` changes (label-gated on PRs, scheduled on `main`).
-- [`.github/workflows/mobile-deploy.yml`](.github/workflows/mobile-deploy.yml) — after a green `main`, sends JavaScript-only mobile changes over the air to preview builds. Changes that need a new native build wait for approval, then bump the version, build with EAS and go to the stores' test tracks. See [`mobile-deployment.md`](docs/specs/mobile-deployment.md).
+- [`.github/workflows/mobile-deploy.yml`](.github/workflows/mobile-deploy.yml) — after a green `main`, sends JavaScript-only mobile changes over the air to preview builds. Changes that need a new native build wait for approval (once the `mobile-release` environment has a required reviewer), then bump the version, build with EAS and go to the stores' test tracks. See [`mobile-deployment.md`](docs/specs/mobile-deployment.md).
 - [`.github/workflows/prune-ghcr.yml`](.github/workflows/prune-ghcr.yml) — weekly, deletes old web images, keeping the newest 25.
 - [`.github/workflows/uptime.yml`](.github/workflows/uptime.yml) — every 15 minutes, a GitHub-hosted runner requests `/api/health/ready` on the prod hostname and fails if it isn't 200 after two minutes of retries. GitHub emails the failed run to the repo owner, which is the only alert that still works when the prod box itself is down. Override the URL with the `UPTIME_URL` repository variable.
 
