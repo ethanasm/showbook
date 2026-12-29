@@ -285,7 +285,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 | `spotify_enabled` | boolean | no | Default false. Per-account switch for Spotify, set by an admin, limited to `SHOWBOOK_SPOTIFY_MAX_USERS` accounts |
 | `spotify_on` | boolean | no | Default true. The user's own Spotify switch in Preferences; Spotify needs this and `spotify_enabled` |
 | `apple_music_on` | boolean | no | Default true. The user's own Apple Music switch. Off hides the service and keeps the connection |
-| `apple_music_playlists_public` | boolean | no | Default false. New Apple Music playlists are made public, which gives them a direct link and shows them with the user's Apple Music name |
+| `apple_music_playlists_public` | boolean | no | Unused, to be dropped: new Apple Music playlists are always public |
 
 Migration 0069 added the three flags and turned Spotify on for every
 account that existed then. Design: `docs/GUARDRAILS.md` § "Gmail and Spotify

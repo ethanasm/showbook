@@ -381,12 +381,6 @@ for (const vp of VIEWPORTS) {
       await reachable(page, 'integration-row-apple-music');
       await reachable(page, 'music-switch-spotify');
       await reachable(page, 'music-switch-appleMusic');
-      await reachable(page, 'music-switch-playlists-public');
-      const isPublic = page.getByRole('switch', { name: 'Make my playlists public on Apple Music' });
-      await expect(isPublic).not.toBeChecked();
-      const asked = page.waitForRequest(/account\.setAppleMusicPlaylistsPublic/);
-      await isPublic.click();
-      expect((await asked).postData()).toContain('"on":true');
       await open(page, '/integrations/apple-music', /Connected/);
       await reachable(page, 'apple-music-import-artists');
       await reachable(page, 'apple-music-disconnect-primary');
@@ -405,7 +399,6 @@ for (const vp of VIEWPORTS) {
       await mockTrpc(page, { appleMusic: 'switched-off' });
       await open(page, '/me', /built-in integrations/i);
       await reachable(page, 'music-switch-appleMusic');
-      await expect(page.getByTestId('music-switch-playlists-public')).toHaveCount(0);
       await expect(page.getByTestId('integration-row-apple-music')).toHaveCount(0);
     });
 

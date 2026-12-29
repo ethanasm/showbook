@@ -10,6 +10,7 @@ import {
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   AppleMusicPlaylistButton,
+  AppleMusicPublicNote,
   SpotifyPlaylistButton,
   type PlaylistStatus,
 } from "./PlaylistButton";
@@ -114,6 +115,9 @@ export function HypePlaylistCard({
             );
           })}
         </div>
+        {services.includes("appleMusic") ? (
+          <AppleMusicPublicNote showId={showId} kind={kind} performerId={performerId} />
+        ) : null}
         {/* The live region stays mounted so screen readers announce text
             that appears in it; the messages themselves mount on demand. */}
         <div role="status" data-testid={`hype-card-${kind}-status`}>

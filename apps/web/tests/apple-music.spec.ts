@@ -31,7 +31,6 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
   await mutate(page, 'account.setMusicService', { service: 'appleMusic', on: true });
-  await mutate(page, 'account.setAppleMusicPlaylistsPublic', { on: false });
   await mutate(page, 'appleMusic.disconnect');
 });
 
@@ -78,10 +77,13 @@ test('connecting from a show makes the playlist, and the button opens it from th
   const apple = await FakeApple.create();
   await apple.signInFrom(context);
   await openPastShow(page, 'setlist');
+  const publicNote = page.getByTestId('hype-card-heard-public-note');
+  await expect(publicNote).toContainText('public on Apple Music, with your name');
 
   await playlistButton(page).click();
   await connectInWindow(page, () => page.getByTestId('apple-music-connect-button').click());
   await expect(playlistStatus(page)).toHaveText('Created — 8 of 10 found on Apple Music');
+  await expect(publicNote).toHaveCount(0);
   await expect(playlistButton(page)).toHaveAttribute('data-existing', 'true');
 
   // In show order, with neither the karaoke version nor the cover of it.
@@ -99,7 +101,7 @@ test('connecting from a show makes the playlist, and the button opens it from th
     context.waitForEvent('page'),
     playlistButton(page).click(),
   ]);
-  await opened.waitForURL(`https://music.apple.com/library/playlist/${playlists[0]!.id}`);
+  await opened.waitForURL(`https://music.apple.com/us/playlist/${playlists[0]!.globalId}`);
   expect((await apple.read()).playlists).toHaveLength(1);
 });
 
@@ -219,31 +221,6 @@ test('the switch hides Apple Music and keeps the connection', async ({ page }) =
   await page.goto('/preferences');
   await toggle.click();
   await expect(disconnect).toBeVisible();
-});
-
-test('playlists are private until the setting makes new ones public', async ({ page, context }) => {
-  const apple = await FakeApple.create();
-  await connect(page, apple);
-  await page.goto('/preferences');
-  const toggle = page.getByRole('switch', { name: 'Make my playlists public on Apple Music' });
-  await expect(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-  await expect(toggle).toBeEnabled();
-  await page.reload();
-  await expect(toggle).toBeChecked();
-
-  await openPastShow(page, 'setlist');
-  await playlistButton(page).click();
-  await expect(playlistButton(page)).toHaveAttribute('data-existing', 'true');
-  const { globalId } = (await apple.read()).playlists[0]!;
-  expect(globalId).toMatch(/^pl\.u-/);
-  await context.route('https://music.apple.com/**', (route) => route.fulfill({ body: 'Apple' }));
-  const [opened] = await Promise.all([
-    context.waitForEvent('page'),
-    playlistButton(page).click(),
-  ]);
-  await opened.waitForURL(`https://music.apple.com/us/playlist/${globalId}`);
 });
 
 test("the phone app's hand-off connects only the account that asked", async ({ page, browser }) => {

@@ -28,19 +28,15 @@ export const accountRouter = router({
    * the Gmail-import and Spotify entry points on an account that does not
    * have them. The server-side checks do not depend on this query.
    */
-  access: protectedProcedure.query(async ({ ctx }) => {
-    const [user] = await ctx.db
-      .select({ playlistsPublic: users.appleMusicPlaylistsPublic })
-      .from(users)
-      .where(eq(users.id, ctx.session.user.id))
-      .limit(1);
+  access: protectedProcedure.query(({ ctx }) => {
     return {
       gmail: ctx.access.gmail,
       spotify: ctx.access.spotify,
       appleMusic: ctx.access.appleMusic,
       // For the settings switches: a service that is off can be turned on.
       music: ctx.access.music,
-      appleMusicPlaylistsPublic: user?.playlistsPublic === true,
+      // For apps from 2026-12-29 that still show a switch for this: always on.
+      appleMusicPlaylistsPublic: true,
     };
   }),
 
@@ -66,20 +62,15 @@ export const accountRouter = router({
       return { ok: true as const };
     }),
 
-  /** Whether new Apple Music playlists are public. Ones already made don't change. */
+  /**
+   * The removed "Make my playlists public" switch, for apps from 2026-12-29
+   * that still show it. It fails, so the switch goes back to on instead of
+   * promising private playlists.
+   */
   setAppleMusicPlaylistsPublic: protectedProcedure
     .input(z.object({ on: z.boolean() }))
-    .mutation(async ({ ctx, input }) => {
-      const userId = ctx.session.user.id;
-      await ctx.db
-        .update(users)
-        .set({ appleMusicPlaylistsPublic: input.on })
-        .where(eq(users.id, userId));
-      log.info(
-        { event: 'account.apple_music_playlists_public', userId, on: input.on },
-        'Apple Music playlist visibility switched',
-      );
-      return { ok: true as const };
+    .mutation(() => {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'setting_removed' });
     }),
 
   /**

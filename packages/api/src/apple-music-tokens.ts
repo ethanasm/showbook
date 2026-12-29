@@ -12,7 +12,6 @@ import {
   showAppleMusicPlaylists,
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
-  users,
 } from '@showbook/db';
 import { AppleMusicError, AppleMusicUnconfirmedError, getUserStorefront } from './apple-music';
 import { decrypt, encrypt } from './crypto';
@@ -58,8 +57,7 @@ export async function isAppleMusicConnected(userId: string): Promise<boolean> {
 }
 
 /**
- * Delete everything Showbook holds about a user's Apple Music account, and go
- * back to private playlists. The
+ * Delete everything Showbook holds about a user's Apple Music account. The
  * playlists stay in their library: Apple gives no way to delete them.
  */
 export async function disconnectAppleMusic(userId: string): Promise<void> {
@@ -71,11 +69,6 @@ export async function disconnectAppleMusic(userId: string): Promise<void> {
     ]) {
       await tx.delete(table).where(eq(table.userId, userId));
     }
-    // The next account may be another one, whose name nobody agreed to show.
-    await tx
-      .update(users)
-      .set({ appleMusicPlaylistsPublic: false })
-      .where(eq(users.id, userId));
   });
   log.info(
     { event: 'apple_music.connect.revoked', userId, reason: 'user_disconnect' },

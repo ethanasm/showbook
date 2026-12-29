@@ -136,6 +136,11 @@ function AppleMusicRow(props: ServiceRowProps): React.JSX.Element {
       service="appleMusic"
       connection={useAppleMusicConnection()}
       existing={row ?? null}
+      note={
+        query.isLoading || row?.url
+          ? undefined
+          : 'Will be public on Apple Music, with your name'
+      }
       queryKey={[
         ['appleMusic', 'existingPlaylist'],
         { input: { showId, kind, performerId }, type: 'query' },
@@ -165,6 +170,7 @@ function PlaylistRow({
   approxMinutes,
   connection,
   existing,
+  note,
   queryKey,
   queuedRow,
   mutation,
@@ -174,6 +180,8 @@ function PlaylistRow({
   service: MusicService;
   connection: RowConnection;
   existing: ExistingPlaylist | null;
+  /** Shown under the row until there is a status to show. */
+  note?: string;
   /** The service's `existingPlaylist` cache entry, and what to park there
    *  while the create is queued. */
   queryKey: QueryKey;
@@ -313,6 +321,10 @@ function PlaylistRow({
       {statusMsg ? (
         <Text testID={`${testPrefix}-status`} style={[styles.status, { color: colors.muted }]}>
           {statusMsg}
+        </Text>
+      ) : note ? (
+        <Text testID={`${testPrefix}-note`} style={[styles.status, { color: colors.muted }]}>
+          {note}
         </Text>
       ) : null}
       <MusicConnectSheet

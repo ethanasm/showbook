@@ -133,7 +133,7 @@ describe('operator-controlled access on Postgres', () => {
         spotify: { available: false, on: true },
         appleMusic: { available: false, on: true },
       },
-      appleMusicPlaylistsPublic: false,
+      appleMusicPlaylistsPublic: true,
     });
   });
 
