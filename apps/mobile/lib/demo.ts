@@ -4,28 +4,14 @@
  */
 
 import { DEMO_READ_ONLY_MESSAGE, isDemoReadOnly } from '@showbook/shared';
-import { demoTokenEndpoint, sessionFromTokenResponse, type SessionData } from './auth-helpers';
-
-/** True when this server has the demo switched on. Never throws. */
-export async function isDemoAvailable(
-  apiUrl: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
-  try {
-    const res = await fetchImpl(demoTokenEndpoint(apiUrl));
-    if (!res.ok) return false;
-    return ((await res.json()) as { enabled?: unknown } | null)?.enabled === true;
-  } catch {
-    return false;
-  }
-}
+import { authRoute, sessionFromTokenResponse, type SessionData } from './auth-helpers';
 
 export async function fetchDemoSession(
   apiUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SessionData> {
   return sessionFromTokenResponse(
-    await fetchImpl(demoTokenEndpoint(apiUrl), { method: 'POST' }),
+    await fetchImpl(authRoute(apiUrl, 'demo-token'), { method: 'POST' }),
   );
 }
 

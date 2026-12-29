@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_READ_ONLY_MESSAGE } from '@showbook/shared';
-import { fetchDemoSession, isDemoAvailable, isToastSilencedByDemo, noteDemoRefusal } from '../demo';
+import { fetchDemoSession, isToastSilencedByDemo, noteDemoRefusal } from '../demo';
+import { fetchSignInOptions } from '../signin-options';
 import { runOptimisticMutation } from '../mutations/runMutation';
 import type { Outbox } from '../cache/outbox';
 
@@ -10,18 +11,22 @@ const reply = (body: unknown, status = 200) =>
   (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
 const refusal = Object.assign(new Error('demo'), { data: { demoReadOnly: true } });
 
-describe('demo availability', () => {
-  it('follows the server switch', async () => {
-    assert.equal(await isDemoAvailable(API, reply({ enabled: true })), true);
-    assert.equal(await isDemoAvailable(API, reply({ error: 'demo_disabled' }, 404)), false);
-    assert.equal(await isDemoAvailable(API, reply(null)), false);
+const OFF = { demo: false, apple: false };
+
+describe('sign-in options', () => {
+  it('follow the server', async () => {
+    const both = { demo: true, apple: true };
+    assert.deepEqual(await fetchSignInOptions(API, reply(both)), both);
+    assert.deepEqual(await fetchSignInOptions(API, reply({ demo: true })), { demo: true, apple: false });
+    assert.deepEqual(await fetchSignInOptions(API, reply({}, 404)), OFF);
+    assert.deepEqual(await fetchSignInOptions(API, reply(null)), OFF);
   });
-  it('is false offline and with a bad API url', async () => {
+  it('are off offline and with a bad API url', async () => {
     const offline = (async () => {
       throw new TypeError('Network request failed');
     }) as typeof fetch;
-    assert.equal(await isDemoAvailable(API, offline), false);
-    assert.equal(await isDemoAvailable('nope', offline), false);
+    assert.deepEqual(await fetchSignInOptions(API, offline), OFF);
+    assert.deepEqual(await fetchSignInOptions('nope', offline), OFF);
   });
 });
 

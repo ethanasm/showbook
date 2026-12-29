@@ -11,9 +11,8 @@ const DEMO = {
 
 test('opens the demo and signs out of it', async ({ page }) => {
   await stubTrpc(page);
-  await page.route('**/api/auth/demo-token', (route) =>
-    route.fulfill({ json: route.request().method() === 'POST' ? DEMO : { enabled: true } }),
-  );
+  await page.route('**/api/auth/options', (route) => route.fulfill({ json: { demo: true } }));
+  await page.route('**/api/auth/demo-token', (route) => route.fulfill({ json: DEMO }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo' }).click();
   const banner = page.getByText("You're in the demo. Changes aren't saved.");
@@ -26,10 +25,8 @@ test('opens the demo and signs out of it', async ({ page }) => {
 
 test('is not offered when the server has it off', async ({ page }) => {
   await stubTrpc(page);
-  const asked = page.waitForResponse('**/api/auth/demo-token');
-  await page.route('**/api/auth/demo-token', (route) =>
-    route.fulfill({ status: 404, json: { error: 'demo_disabled' } }),
-  );
+  const asked = page.waitForResponse('**/api/auth/options');
+  await page.route('**/api/auth/options', (route) => route.fulfill({ json: { demo: false } }));
   await page.goto('/');
   await asked;
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();

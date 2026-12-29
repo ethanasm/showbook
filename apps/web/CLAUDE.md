@@ -123,7 +123,8 @@ From the repo root:
 
 ## Mobile token bridge
 
-The mobile app authenticates via `POST /api/auth/mobile-token`,
+The mobile app authenticates via `POST /api/auth/mobile-token` (Google) or
+`POST /api/auth/apple-token`; both finish in `lib/mobile-signin.ts`. The first,
 which trades a verified Google ID token for a NextAuth-compatible
 JWT. The server-side helper lives at `lib/mobile-token.ts`. Set
 `GOOGLE_OAUTH_MOBILE_AUDIENCES` in the web env to the

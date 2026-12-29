@@ -59,7 +59,7 @@ export default function AccountDeletionPage() {
         If you can&apos;t reach the app — locked out, signed out
         without your password manager, etc. — email{" "}
         <ContactEmail email={contactEmail} /> from
-        the Google address tied to your Showbook account. Subject:
+        the address tied to your Showbook account. Subject:
         &quot;Delete my Showbook account&quot;. We action requests
         within 30 days; most go through within a few business days.
       </p>
@@ -72,7 +72,7 @@ export default function AccountDeletionPage() {
       <ul>
         <li>
           <strong>Your account</strong> — the user row plus your
-          stored Google profile (name, email, avatar).
+          stored sign-in profile (name, email, avatar).
         </li>
         <li>
           <strong>Show data</strong> — every concert, theatre, comedy,

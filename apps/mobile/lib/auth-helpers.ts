@@ -205,11 +205,14 @@ export function mobileTokenEndpoint(apiUrl: string): string {
   return authEndpoint(apiUrl, 'mobile-token');
 }
 
-export function demoTokenEndpoint(apiUrl: string): string {
+export type AuthRoute = 'options' | 'demo-token' | 'apple-token';
+
+/** A sign-in endpoint that has no localhost fallbacks (see above for Google's). */
+export function authRoute(apiUrl: string, name: AuthRoute): string {
   // The browser-test bundle has no API URL and calls its own origin, as tRPC
-  // does there. On a phone a relative fetch fails, which reads as "no demo".
-  if (!apiUrl) return '/api/auth/demo-token';
-  return authEndpoint(apiUrl, 'demo-token');
+  // does there. On a phone a relative fetch fails, like any unreachable server.
+  if (!apiUrl) return `/api/auth/${name}`;
+  return authEndpoint(apiUrl, name);
 }
 
 function authEndpoint(apiUrl: string, name: string): string {

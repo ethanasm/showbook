@@ -22,7 +22,7 @@ import { Redirect } from 'expo-router';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
-import { isDemoAvailable } from '@/lib/demo';
+import { fetchSignInOptions } from '@/lib/signin-options';
 import { API_URL } from '@/lib/env';
 import { useLayout } from '@/lib/responsive';
 import { dangerAlertColors } from '@/lib/system-states';
@@ -56,8 +56,8 @@ export default function SignInScreen(): React.JSX.Element {
 
   React.useEffect(() => {
     let cancelled = false;
-    void isDemoAvailable(API_URL).then((available) => {
-      if (!cancelled) setDemoAvailable(available);
+    void fetchSignInOptions(API_URL).then((options) => {
+      if (!cancelled) setDemoAvailable(options.demo);
     });
     return () => {
       cancelled = true;
@@ -171,7 +171,7 @@ export default function SignInScreen(): React.JSX.Element {
           ) : null}
 
           <Text style={[styles.footer, { color: colors.muted }]}>
-            By continuing you agree to keep things tasteful. We only read your basic Google profile.
+            By continuing you agree to keep things tasteful. We only read your name and email.
           </Text>
         </ContentColumn>
       </ScrollView>

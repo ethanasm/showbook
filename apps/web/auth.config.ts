@@ -11,6 +11,10 @@ export const authConfig = {
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      // Someone who first signed in with Apple under the same address gets
+      // the same account. Safe because the signIn callback below refuses an
+      // unverified address, and Apple only hands out verified ones.
+      allowDangerousEmailAccountLinking: true,
     }),
   ],
   pages: {
@@ -28,10 +32,11 @@ export const authConfig = {
       // Denial surface: NextAuth redirects to /signin?error=AccessDenied.
       return shouldAllowSignIn({
         email: user.email,
+        // Apple sends this claim as a boolean or as a string.
         emailVerified:
-          typeof profile?.email_verified === 'boolean'
-            ? profile.email_verified
-            : undefined,
+          profile?.email_verified == null
+            ? undefined
+            : String(profile.email_verified) === 'true',
         ...readAllowlistFromEnv(),
       });
     },

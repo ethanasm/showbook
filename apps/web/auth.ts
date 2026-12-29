@@ -7,11 +7,15 @@ import { db, users, accounts, sessions, verificationTokens } from '@showbook/db'
 import { child } from '@showbook/observability';
 import { authConfig } from './auth.config';
 import { gateSignIn } from './lib/admission';
+import { appleAuthOptions } from './lib/apple-provider';
 
 const log = child({ component: 'web.auth' });
 
 export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
   ...authConfig,
+  // Node only, like the admission gate: signing Apple's client secret needs
+  // node:crypto. Adds nothing until the APPLE_* variables are set.
+  ...appleAuthOptions(authConfig.providers),
   adapter: DrizzleAdapter(db, {
     usersTable: users,
     accountsTable: accounts,

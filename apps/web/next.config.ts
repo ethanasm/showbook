@@ -45,7 +45,7 @@ const cspDirectives = [
   `connect-src 'self' https://api.spotify.com https://accounts.spotify.com${devConnect}`,
   "frame-src 'self' https://accounts.google.com https://accounts.spotify.com",
   "frame-ancestors 'none'",
-  "form-action 'self' https://accounts.google.com",
+  "form-action 'self' https://accounts.google.com https://appleid.apple.com",
   "base-uri 'self'",
   "object-src 'none'",
   "worker-src 'self' blob:",

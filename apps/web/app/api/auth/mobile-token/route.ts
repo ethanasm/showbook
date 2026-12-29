@@ -20,47 +20,15 @@
 
 import { NextResponse } from 'next/server';
 import { child } from '@showbook/observability';
-import { db } from '@showbook/db';
-import { isRateLimited } from '@showbook/api';
-import { readAllowlistFromEnv, shouldAllowSignIn } from '@/lib/auth-allowlist';
-import { admitSignIn } from '@/lib/admission';
-import { clientIpKey } from '@/lib/client-ip';
-import {
-  verifyGoogleIdToken,
-  upsertUserFromGoogle,
-  encodeMobileToken,
-} from '@/lib/mobile-token';
+import { completeMobileSignIn, mobileSignInRateLimit } from '@/lib/mobile-signin';
+import { verifyGoogleIdToken } from '@/lib/mobile-token';
 import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.auth.mobile' });
 
-// Per-IP throttle on the unauthenticated mobile-token endpoint. Each
-// request runs Google JWKS verification (CPU-bound crypto), and the
-// route is reachable from anywhere on the public origin, so an
-// unbounded caller could trivially burn CPU and emit log spam. 30
-// requests/minute/IP is an order of magnitude above the legitimate
-// rate (one mint per device per ~30 days) but still keeps abusive
-// callers in check.
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX = 30;
-
 async function handlePost(req: Request) {
-  const ipKey = clientIpKey(req.headers);
-  if (
-    isRateLimited(`auth.mobile_token:${ipKey}`, {
-      max: RATE_LIMIT_MAX,
-      windowMs: RATE_LIMIT_WINDOW_MS,
-    })
-  ) {
-    log.warn(
-      { event: 'auth.mobile_rate_limited' },
-      'Mobile token mint rate-limited',
-    );
-    return NextResponse.json(
-      { error: 'rate_limited' },
-      { status: 429, headers: { 'retry-after': '60' } },
-    );
-  }
+  const limited = mobileSignInRateLimit(req);
+  if (limited) return limited;
 
   // Parse and validate the request body
   let idToken: string;
@@ -130,85 +98,17 @@ async function handlePost(req: Request) {
     return NextResponse.json({ error: 'invalid_token' }, { status: 401 });
   }
 
-  // Run the allowlist check (same gate as the web sign-in flow)
-  const allowlist = readAllowlistFromEnv();
-  const allowed = shouldAllowSignIn({
-    email: googlePayload.email,
-    emailVerified: googlePayload.emailVerified,
-    ...allowlist,
-  });
-  if (!allowed) {
-    log.info(
-      { event: 'auth.mobile_signin_denied' },
-      'Mobile sign-in denied by allowlist',
-    );
-    return NextResponse.json({ error: 'access_denied' }, { status: 403 });
-  }
-
-  // Admission gate (same rule as the web sign-in flow): existing accounts
-  // always pass, a new one only while the deployment is under
-  // SHOWBOOK_MAX_USERS.
-  try {
-    const admission = await admitSignIn({ db, email: googlePayload.email });
-    if (!admission.admitted) {
-      // An account the operator un-approved reads as plain access_denied,
-      // like an address that is not on the allowlist.
-      return NextResponse.json(
-        { error: admission.reason === 'not_approved' ? 'access_denied' : 'at_capacity' },
-        { status: 403 },
-      );
-    }
-  } catch (err) {
-    log.error({ event: 'auth.mobile_admission_error', err }, 'Admission check failed');
-    return NextResponse.json({ error: 'server_error' }, { status: 500 });
-  }
-
-  // Upsert user + account
-  let user: { id: string; email: string; name: string | null; image: string | null };
-  try {
-    user = await upsertUserFromGoogle({
-      db,
-      googleSub: googlePayload.sub,
+  return completeMobileSignIn(
+    {
+      provider: 'google',
+      providerAccountId: googlePayload.sub,
       email: googlePayload.email,
       name: googlePayload.name,
       image: googlePayload.image,
       emailVerified: googlePayload.emailVerified,
-    });
-  } catch (err) {
-    log.error({ event: 'auth.mobile_upsert_error', err }, 'Failed to upsert user from Google');
-    return NextResponse.json({ error: 'server_error' }, { status: 500 });
-  }
-
-  // CLAUDE.md prohibits raw PII in logs. Operators correlate via userId.
-  log.info(
-    { event: 'auth.mobile_signin', userId: user.id },
-    'Mobile sign-in successful',
-  );
-
-  // Mint a NextAuth-compatible JWT
-  let token: string;
-  try {
-    token = await encodeMobileToken({
-      userId: user.id,
-      email: user.email,
-      name: user.name,
-      image: user.image,
-      secret: authSecret,
-    });
-  } catch (err) {
-    log.error({ event: 'auth.mobile_token_mint_error', err }, 'Failed to mint mobile JWT');
-    return NextResponse.json({ error: 'server_error' }, { status: 500 });
-  }
-
-  return NextResponse.json({
-    token,
-    user: {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      image: user.image,
     },
-  });
+    authSecret,
+  );
 }
 
 export const POST = withRequestLog('POST', '/api/auth/mobile-token', handlePost);
