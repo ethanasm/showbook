@@ -228,8 +228,6 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
     kind === 'hype' ? await loadHypeSource(show) : loadHeardSource(show);
   const titles = tracks.map((t) => t.title);
 
-  const isPublic = await wantsPublicPlaylists(userId);
-
   const { songs, playlistId, publicUrl, trackCount, durationMs } = await withAppleMusic(
     userId,
     async (session) => {
@@ -239,6 +237,8 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'no_tracks_resolved' });
       }
       const first = matched.slice(0, TRACKS_PER_REQUEST);
+      // Read last, so switching it off while songs are looked up still counts.
+      const isPublic = await wantsPublicPlaylists(userId);
       unsettled.set(key, Date.now());
       const make = (asPublic: boolean) =>
         createLibraryPlaylist(session.userToken, {
@@ -247,7 +247,7 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
           songIds: first.map((s) => s.id),
           isPublic: asPublic,
         });
-      const { id, globalId } = await make(isPublic)
+      const made = await make(isPublic)
         .catch((err: unknown) => {
           // Apple may drop the barely documented attribute. A 400 made nothing.
           if (isPublic && err instanceof AppleMusicError && err.status === 400) return make(false);
@@ -261,8 +261,11 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
         trackCount: list.length,
         durationMs: list.reduce((sum, s) => sum + s.durationMs, 0),
       });
+      const { id } = made;
       const link =
-        isPublic && globalId ? publicPlaylistUrl(session.storefront, globalId) : null;
+        made.isPublic && made.globalId
+          ? publicPlaylistUrl(session.storefront, made.globalId)
+          : null;
       if (isPublic && !link) {
         log.warn(
           { event: 'apple_music.playlist.no_public_link', userId, showId },

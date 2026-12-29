@@ -225,7 +225,7 @@ test('playlists are private until the setting makes new ones public', async ({ p
   const apple = await FakeApple.create();
   await connect(page, apple);
   await page.goto('/preferences');
-  const toggle = page.getByRole('switch', { name: 'Make my Apple Music playlists public' });
+  const toggle = page.getByRole('switch', { name: 'Make my playlists public on Apple Music' });
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();

@@ -382,7 +382,7 @@ for (const vp of VIEWPORTS) {
       await reachable(page, 'music-switch-spotify');
       await reachable(page, 'music-switch-appleMusic');
       await reachable(page, 'music-switch-playlists-public');
-      const isPublic = page.getByRole('switch', { name: 'Make my Apple Music playlists public' });
+      const isPublic = page.getByRole('switch', { name: 'Make my playlists public on Apple Music' });
       await expect(isPublic).not.toBeChecked();
       const asked = page.waitForRequest(/account\.setAppleMusicPlaylistsPublic/);
       await isPublic.click();

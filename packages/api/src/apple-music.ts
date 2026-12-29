@@ -360,7 +360,7 @@ const trackRefs = (songIds: string[]) => songIds.map((id) => ({ id, type: 'songs
 
 export interface LibraryPlaylist {
   id: string;
-  /** Undefined when Apple didn't say. */
+  /** Undefined when Apple's answer doesn't settle it. */
   isPublic?: boolean;
   /** Its id in Apple's catalog, which a public playlist's link needs. */
   globalId: string | null;
@@ -372,12 +372,11 @@ interface PlaylistResource {
 }
 
 function toLibraryPlaylist({ id, attributes }: PlaylistResource): LibraryPlaylist {
-  const globalId = attributes?.playParams?.globalId;
-  return {
-    id,
-    isPublic: attributes?.isPublic,
-    globalId: globalId && /^pl\.[\w-]+$/.test(globalId) ? globalId : null,
-  };
+  const raw = attributes?.playParams?.globalId;
+  const globalId = raw && /^pl\.[\w-]+$/.test(raw) ? raw : null;
+  // Without either sign of a public one, a described playlist is private.
+  const isPublic = attributes?.isPublic ?? (attributes && !globalId ? false : undefined);
+  return { id, isPublic, globalId };
 }
 
 /**

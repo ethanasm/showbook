@@ -187,7 +187,8 @@ export default function PrivacyPage() {
           Disconnect in Preferences and we delete it at once; backups
           keep it for up to 30 days. Playlists we make are private unless
           you turn on public playlists in Preferences; then anyone can see
-          new ones, with your Apple Music name. Playlists we made stay in your
+          new ones, with your Apple Music name. Public ones stay public until
+          you change them in Apple Music. Playlists we made stay in your
           Apple Music library until you delete them there.
         </li>
         <li>

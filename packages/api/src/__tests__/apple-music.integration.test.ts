@@ -314,10 +314,51 @@ describe('public playlists', () => {
     assert.equal((await caller.appleMusic.existingPlaylist(input))?.url, PUBLIC_URL);
   });
 
+  it('leaves playlists already made alone when switched, and stops at once', async () => {
+    await connect();
+    await turnOn();
+    answerCreate(() => resource(true));
+    const caller = callerFor(USER);
+    await caller.appleMusic.createPlaylist(input);
+    await caller.account.setAppleMusicPlaylistsPublic({ on: false });
+    assert.equal((await caller.appleMusic.existingPlaylist(input))?.url, PUBLIC_URL);
+
+    // Switched off while the songs are being looked up.
+    await db.delete(showAppleMusicPlaylists).where(eq(showAppleMusicPlaylists.userId, USER));
+    __resetAppleMusicSongCacheForTests();
+    await turnOn();
+    answerCreate(() => resource(false));
+    const create = handler;
+    handler = async (call) => {
+      if (call.path === '/v1/catalog/us/search') {
+        await caller.account.setAppleMusicPlaylistsPublic({ on: false });
+      }
+      return create(call);
+    };
+    assert.equal((await caller.appleMusic.createPlaylist(input)).url, LIBRARY_URL);
+    assert.deepEqual(posts(), [true, undefined]);
+  });
+
+  it('goes back to private when the account is disconnected', async () => {
+    await connect();
+    await turnOn();
+    await callerFor(USER).appleMusic.disconnect();
+    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, false);
+  });
+
   it('falls back to the library when Apple gives no public link', async () => {
     await connect();
     await turnOn();
-    assert.equal((await callerFor(USER).appleMusic.createPlaylist(input)).url, LIBRARY_URL);
+    const answers = [
+      { data: [{ id: 'p.1' }] },
+      // Made, but not public after all.
+      { data: [{ id: 'p.1', attributes: { isPublic: false, playParams: { globalId: 'pl.u-Ab1' } } }] },
+    ];
+    for (const answer of answers) {
+      answerCreate(() => answer);
+      assert.equal((await callerFor(USER).appleMusic.createPlaylist(input)).url, LIBRARY_URL);
+      await db.delete(showAppleMusicPlaylists).where(eq(showAppleMusicPlaylists.userId, USER));
+    }
   });
 
   it('makes a private one when Apple refuses the attribute', async () => {
@@ -345,6 +386,9 @@ describe('public playlists', () => {
     assert.equal(await urlWhen(resource(true)), PUBLIC_URL);
     assert.equal(await urlWhen(500), PUBLIC_URL);
     assert.equal(await urlWhen(resource(false)), LIBRARY_URL);
+    // Private, told only by what is missing.
+    assert.equal(await urlWhen(resource(true)), PUBLIC_URL);
+    assert.equal(await urlWhen({ data: [{ id: 'p.1', attributes: { name: 'n' } }] }), LIBRARY_URL);
   });
 });
 

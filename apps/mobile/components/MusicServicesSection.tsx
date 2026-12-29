@@ -34,7 +34,16 @@ export function MusicServicesSection(): React.JSX.Element | null {
   });
 
   const setPublic = trpc.account.setAppleMusicPlaylistsPublic.useMutation({
-    onSuccess: () => utils.account.access.invalidate(),
+    onSuccess: (_, { on }) => {
+      if (!on) {
+        showToast({
+          kind: 'info',
+          text: 'New playlists are private. Change ones already public in Apple Music.',
+        });
+      }
+    },
+    // Also after an error: the change may have been saved.
+    onSettled: () => utils.account.access.invalidate(),
     onError: () => showToast({ kind: 'error', text: "Couldn't change that. Try again." }),
   });
 
@@ -78,14 +87,14 @@ export function MusicServicesSection(): React.JSX.Element | null {
           label="Make my playlists public"
           detail={
             playlistsPublic
-              ? 'Anyone can see new ones and your name'
-              : 'Private now. If on, anyone can see new ones and your name'
+              ? 'Anyone can see new Apple Music ones and your name'
+              : 'New Apple Music ones are private. Public ones show your name'
           }
           accessory={
             <RowSwitch
               on={playlistsPublic}
               disabled={publicDisabled}
-              label="Make my Apple Music playlists public"
+              label="Make my playlists public on Apple Music"
               testID="music-switch-playlists-public"
               onChange={(on) => setPublic.mutate({ on })}
             />

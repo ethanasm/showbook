@@ -34,7 +34,8 @@ export function MusicServicesCard() {
     },
   });
   const setPublic = trpc.account.setAppleMusicPlaylistsPublic.useMutation({
-    onSuccess: () => utils.account.access.invalidate(),
+    // Also after an error: the change may have been saved.
+    onSettled: () => utils.account.access.invalidate(),
   });
   const playlistsPublic = setPublic.isPending
     ? setPublic.variables.on
@@ -75,12 +76,12 @@ export function MusicServicesCard() {
           label="Make my playlists public"
           description={
             playlistsPublic
-              ? "anyone can see new Apple Music playlists and your name"
-              : "private now; if on, new Apple Music playlists open directly, and anyone can see them and your name"
+              ? "anyone can see new Apple Music playlists and your name; turning this off doesn't hide those"
+              : "new Apple Music playlists are private; public ones open directly, but anyone can see them and your name"
           }
         >
           <Toggle
-            ariaLabel="Make my Apple Music playlists public"
+            ariaLabel="Make my playlists public on Apple Music"
             checked={playlistsPublic}
             onChange={(on) => setPublic.mutate({ on })}
             disabled={setPublic.isPending}
@@ -132,6 +133,7 @@ export function AppleMusicImport() {
     meta: { successToast: "Apple Music disconnected" },
     onSuccess: () => {
       void utils.appleMusic.invalidate();
+      void utils.account.access.invalidate();
       flow.reset();
     },
   });
