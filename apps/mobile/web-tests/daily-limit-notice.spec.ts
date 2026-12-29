@@ -118,9 +118,7 @@ async function openFollowVenueSheet(page: import('@playwright/test').Page): Prom
   );
   await page.goto('/discover');
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: 'Venues' }).first().click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: 'Search venues' }).first().click();
+  await page.getByRole('button', { name: 'Follow a venue', exact: true }).first().click();
   await page.waitForTimeout(400);
 }
 

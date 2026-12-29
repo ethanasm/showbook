@@ -8,6 +8,7 @@ export * from './entity-limits';
 export * from './input-limits';
 export * from './show-accessors';
 export * from './setlist-helpers';
+export * from './discover-feed';
 // Hooks live under `@showbook/shared/hooks` rather than the main barrel
 // so Next.js server components importing `@showbook/shared` (for pure
 // utils) don't pull React hooks into the server graph — the RSC

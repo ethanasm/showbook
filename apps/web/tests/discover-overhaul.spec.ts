@@ -15,7 +15,7 @@ test.describe('Discover overhaul', () => {
     await page.waitForLoadState('networkidle');
 
     // One feed with filter chips, not tabs
-    for (const chip of ['all', 'new', 'venues', 'artists', 'near-you']) {
+    for (const chip of ['all', 'new', 'venues', 'artists', 'regions']) {
       await expect(page.getByTestId(`discover-filter-${chip}`)).toBeVisible();
     }
     await expect(page.getByRole('button', { name: /^Following/ })).toBeVisible();
@@ -76,10 +76,10 @@ test.describe('Discover overhaul', () => {
     ).toBeVisible({ timeout: 5000 });
   });
 
-  test('the Spotify importer redirect (?tab=artists) lands on the Artists chip', async ({ page }) => {
+  test('the Spotify importer redirect (?tab=artists) lands on the Artist filter', async ({ page }) => {
     await page.goto('/discover?tab=artists');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByTestId('discover-filter-artists')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('discover-filter-artists')).toHaveText('My artists');
     // No artists are followed in the seed, so the follow-an-artist empty
     // state appears, with both follow routes.
     await expect(

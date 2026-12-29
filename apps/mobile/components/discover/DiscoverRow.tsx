@@ -62,7 +62,9 @@ export interface DiscoverRowItem {
   onSaleDate?: string | Date | null;
   onSaleStatus: OnSaleStatus;
   ticketUrl?: string | null;
-  /** Digest ("For You") rows only. */
+  /** In today's daily digest. */
+  isNew?: boolean;
+  /** Digest rows only. */
   onSaleSoon?: boolean;
 }
 
@@ -224,6 +226,9 @@ export const DiscoverRow = React.memo(function DiscoverRow({
             {status.status}
           </Text>
           {status.detail ? ` ${status.detail}` : ''}
+          {item.isNew ? (
+            <Text style={{ color: colors.accentStrong }}>{' · New'}</Text>
+          ) : null}
           {item.onSaleSoon ? (
             <Text style={{ color: colors.accentStrong }}>{' · On sale soon'}</Text>
           ) : null}

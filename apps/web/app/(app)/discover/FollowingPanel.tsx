@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Music, Plus, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { trapTab } from "@/lib/focus-trap";
-import { entityLimit, canAddEntity } from "@showbook/shared";
+import { entityLimit, canAddEntity, regionsByAnnouncement } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { Modal } from "@/components/design-system/Modal";
 import { VenueSearchModal } from "@/components/VenueSearchModal";
@@ -15,7 +15,13 @@ import { FollowList, type FollowListItem } from "./FollowList";
 import { computeAnnouncementGroupKeys } from "./grouping";
 import type { Announcement } from "./types";
 
-type Region = { id: string; cityName: string; radiusMiles: number };
+type Region = {
+  id: string;
+  cityName: string;
+  radiusMiles: number;
+  latitude: number;
+  longitude: number;
+};
 export type FollowingSection = "venues" | "artists" | "regions";
 type Section = FollowingSection;
 
@@ -105,7 +111,7 @@ export function FollowingPanel({
     onSuccess: () => {
       utils.venues.followed.invalidate();
       utils.discover.followedFeed.invalidate();
-      // Near-you excludes followed venues, so an unfollow can add rows there.
+      // An unfollow can delete the venue's shows, which regions list too.
       utils.discover.nearbyFeed.invalidate();
     },
   });
@@ -160,8 +166,9 @@ export function FollowingPanel({
 
   const regionList = useMemo<FollowListItem[]>(() => {
     const counts = new Map<string, number>();
-    for (const item of regionItems ?? []) {
-      if (item.regionId) counts.set(item.regionId, (counts.get(item.regionId) ?? 0) + 1);
+    // A show counts for every region that holds it, like the Region filter.
+    for (const ids of regionsByAnnouncement(regionItems, activeRegions).values()) {
+      for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     return activeRegions.map((r) => ({
       id: r.id,

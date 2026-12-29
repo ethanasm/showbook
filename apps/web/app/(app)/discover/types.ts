@@ -8,7 +8,7 @@
 
 import type { SortConfig as SortConfigBase } from "@/components/SortHeader";
 import type { ShowKind } from "@/components/design-system";
-import { effectiveShowDate } from "./feed";
+import { effectiveShowDate } from "@showbook/shared";
 
 export type DiscoverKind = ShowKind | "film" | "unknown";
 

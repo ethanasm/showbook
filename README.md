@@ -71,7 +71,7 @@ The native app for iPhone, iPad and Android has the same features and works offl
 ## Prerequisites
 
 - Docker
-- Node 20+
+- Node 22.12+
 - pnpm
 
 ## Quick Start (development)
