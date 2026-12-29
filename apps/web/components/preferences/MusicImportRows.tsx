@@ -91,7 +91,7 @@ export function SpotifyImport() {
   return (
     <ImportRow
       flow={flow}
-      connected={status.data.connected}
+      connected={status.data.connected && !flow.needsConnect}
       displayName={status.data.displayName ?? null}
       onDisconnect={() => disconnect.mutate({ reason: "user_disconnect" })}
       disconnecting={disconnect.isPending}
