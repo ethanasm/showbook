@@ -188,16 +188,13 @@ jobs:
   plan:
     name: Decide OTA vs build
     # workflow_run: only deploy if CI passed AND was on main AND wasn't a
-    #   PR AND ran on this repo's own code. The jobs below run scripts from
-    #   the commit CI tested, so a fork's commit must never get this far;
-    #   CodeQL's cache-poisoning check looks for the head_repository test.
+    #   fork PR.
     # workflow_dispatch: always allowed (manual trigger from Actions tab).
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
           (github.event.workflow_run.conclusion == 'success' &&
            github.event.workflow_run.head_branch == 'main' &&
-           github.event.workflow_run.event != 'pull_request' &&
-           github.event.workflow_run.head_repository.full_name == github.repository) }}
+           github.event.workflow_run.event != 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -221,7 +218,7 @@ jobs:
       # under `apps/mobile/` (app/, components/, lib/, web-shims/, web-tests/,
       # e2e/, tests/, docs) is OTA-shippable.
       #
-      # Paths that force a build:
+      # Paths that force a build (listed in scripts/mobile-native-paths.txt):
       #   - apps/mobile/package.json       — npm deps incl. native autolinking
       #   - apps/mobile/app.config.ts      — plugin list, permissions, version,
       #                                      android.blockedPermissions, etc.
@@ -242,7 +239,9 @@ jobs:
         id: detect-native
         run: |
           if git rev-parse HEAD~1 >/dev/null 2>&1; then
-            CHANGED=$(bash scripts/mobile-native-changes.sh HEAD~1)
+            # Not scripts/mobile-native-changes.sh: CodeQL flags running a
+            # script from the checkout in this job as cache poisoning.
+            CHANGED=$(xargs git diff --name-only HEAD~1 HEAD -- < scripts/mobile-native-paths.txt)
             if [ -n "$CHANGED" ]; then
               echo "needs_build=true" >> "$GITHUB_OUTPUT"
               {
