@@ -38,6 +38,8 @@ interface StubOptions {
   spotifyConnected?: boolean;
   /** The account's Spotify switch (`account.access`). Defaults to on. */
   spotifyEnabled?: boolean;
+  /** Apple Music. Unset leaves it off, as on a server without the key. */
+  appleMusic?: 'connected' | 'disconnected' | 'switched-off';
   connectedApps?: boolean;
 }
 
@@ -52,7 +54,22 @@ function stubs(opts: StubOptions): Record<string, unknown> {
       },
       regions: opts.regions ?? REGIONS,
     },
-    'account.access': { gmail: true, spotify: opts.spotifyEnabled !== false },
+    'account.access': {
+      gmail: true,
+      spotify: opts.spotifyEnabled !== false,
+      appleMusic: opts.appleMusic !== undefined && opts.appleMusic !== 'switched-off',
+      music: {
+        spotify: { available: opts.spotifyEnabled !== false, on: true },
+        appleMusic: {
+          available: opts.appleMusic !== undefined,
+          on: opts.appleMusic !== 'switched-off',
+        },
+      },
+    },
+    'appleMusic.connectionStatus': {
+      enabled: opts.appleMusic !== undefined && opts.appleMusic !== 'switched-off',
+      connected: opts.appleMusic === 'connected',
+    },
     'spotify.connectionStatus':
       opts.spotifyEnabled === false
         ? // With the switch off the server reads as not connected.
@@ -306,6 +323,34 @@ for (const vp of VIEWPORTS) {
       await open(page, '/integrations/spotify', /Spotify isn't available on this account\./);
       await expect(page.getByTestId('spotify-connect-primary')).toHaveCount(0);
       await expect(page.getByTestId('spotify-import-artists')).toHaveCount(0);
+    });
+
+    test('Apple Music: a row and a switch, connected and not', async ({ page }) => {
+      await seedSession(page);
+      await mockTrpc(page, { appleMusic: 'connected' });
+      await open(page, '/me', /built-in integrations/i);
+      await reachable(page, 'integration-row-apple-music');
+      await reachable(page, 'music-switch-spotify');
+      await reachable(page, 'music-switch-appleMusic');
+      await open(page, '/integrations/apple-music', /Connected/);
+      await reachable(page, 'apple-music-import-artists');
+      await reachable(page, 'apple-music-disconnect-primary');
+      await noHorizontalOverflow(page);
+    });
+
+    test('Apple Music: disconnected shows Connect', async ({ page }) => {
+      await seedSession(page);
+      await mockTrpc(page, { appleMusic: 'disconnected' });
+      await open(page, '/integrations/apple-music', /Connect Apple Music/);
+      await reachable(page, 'apple-music-connect-primary');
+    });
+
+    test('Apple Music: switched off keeps the switch and drops the row', async ({ page }) => {
+      await seedSession(page);
+      await mockTrpc(page, { appleMusic: 'switched-off' });
+      await open(page, '/me', /built-in integrations/i);
+      await reachable(page, 'music-switch-appleMusic');
+      await expect(page.getByTestId('integration-row-apple-music')).toHaveCount(0);
     });
 
     test('Gmail: idle controls', async ({ page }) => {

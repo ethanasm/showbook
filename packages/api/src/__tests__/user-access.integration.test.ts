@@ -108,14 +108,32 @@ describe('operator-controlled access on Postgres', () => {
     const fresh = `${PREFIX}-fresh`;
     // Column defaults only: what a real first sign-in inserts.
     await db.insert(users).values({ id: fresh, email: `${fresh}@test.local` });
-    assert.deepEqual(await getUserAccess(fresh), { approved: true, gmail: true, spotify: false });
-    assert.deepEqual(await getUserAccess(ALICE), { approved: true, gmail: true, spotify: false });
+    assert.deepEqual(await getUserAccess(fresh), {
+      approved: true,
+      gmail: true,
+      spotify: false,
+      appleMusic: false,
+    });
+    assert.deepEqual(await getUserAccess(ALICE), {
+      approved: true,
+      gmail: true,
+      spotify: false,
+      appleMusic: false,
+    });
     assert.equal(await isUserActive(ALICE), true);
     assert.equal(await userHasFeature(ALICE, 'gmail'), true);
     assert.equal(await userHasFeature(ALICE, 'spotify'), false);
     assert.equal(await getUserAccess(`${PREFIX}-nobody`), null);
     assert.equal(await isUserActive(`${PREFIX}-nobody`), false);
-    assert.deepEqual(await callerFor(ALICE).account.access(), { gmail: true, spotify: false });
+    assert.deepEqual(await callerFor(ALICE).account.access(), {
+      gmail: true,
+      spotify: false,
+      appleMusic: false,
+      music: {
+        spotify: { available: false, on: true },
+        appleMusic: { available: false, on: true },
+      },
+    });
   });
 
   it('refuses the Gmail procedures once an admin turns the switch off, and admits them with it', async () => {

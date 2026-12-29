@@ -1,5 +1,6 @@
 "use client";
 
+import { MUSIC_SERVICE_NAME, type MusicService } from "@/lib/account-access";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Music, Plus, X } from "lucide-react";
@@ -69,7 +70,8 @@ export function FollowingPanel({
   pendingVenueIds,
   pendingPerformerIds,
   pendingRegionIds,
-  onImportSpotify,
+  importServices,
+  onImport,
   onFollowChanged,
 }: {
   open: boolean;
@@ -88,10 +90,11 @@ export function FollowingPanel({
   pendingVenueIds: Set<string>;
   pendingPerformerIds: Set<string>;
   pendingRegionIds: Set<string>;
-  /** Opens the Spotify import. The page closes the panel first, so the
-   *  import dialog owns Escape and focus on its own. Left out for an
-   *  account without the Spotify switch, which hides the button. */
-  onImportSpotify?: () => void;
+  /** The music services the account can import artists from. */
+  importServices: readonly MusicService[];
+  /** Opens that service's import. The page closes the panel first, so the
+   *  dialog owns focus. */
+  onImport: (service: MusicService) => void;
   /** A follow landed — the page re-polls ingest status. */
   onFollowChanged: () => void;
 }) {
@@ -251,16 +254,17 @@ export function FollowingPanel({
                   onFollowChanged();
                 }}
               />
-              {onImportSpotify && (
+              {importServices.map((service) => (
                 <Button
+                  key={service}
                   variant="soft"
                   className="discover-rail__follow-link"
                   icon={<Music aria-hidden="true" />}
-                  onClick={onImportSpotify}
+                  onClick={() => onImport(service)}
                 >
-                  Import from Spotify
+                  Import from {MUSIC_SERVICE_NAME[service]}
                 </Button>
-              )}
+              ))}
             </div>
           }
           items={artistList}

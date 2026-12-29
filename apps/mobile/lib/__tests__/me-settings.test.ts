@@ -32,6 +32,13 @@ describe('integrationStatus', () => {
     assert.equal(integrationStatus('gmail', { status: 'disconnected' }), 'One-time import');
   });
 
+  it('follows the Apple Music connection, which has no account name', () => {
+    assert.equal(
+      integrationStatus('apple-music', { status: 'connected', displayName: null }),
+      'Connected',
+    );
+  });
+
   it('follows the Spotify connection', () => {
     assert.equal(integrationStatus('spotify', { status: 'loading' }), 'Checking…');
     assert.equal(integrationStatus('spotify', { status: 'disconnected' }), 'Not connected');

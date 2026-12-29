@@ -2,7 +2,7 @@ import { child } from '@showbook/observability';
 
 const log = child({ component: 'web.http' });
 
-type RouteHandler<Args extends unknown[]> = (...args: Args) => Response | Promise<Response>;
+type RouteHandler<Args extends unknown[], Res extends Response> = (...args: Args) => Res | Promise<Res>;
 
 /**
  * Wrap a route handler so each request logs one `http.request` line. tRPC
@@ -13,11 +13,11 @@ type RouteHandler<Args extends unknown[]> = (...args: Args) => Response | Promis
  * tokens. `durationMs` runs until the handler returns its Response, so for a
  * streamed body it is the time to the first byte.
  */
-export function withRequestLog<Args extends unknown[]>(
+export function withRequestLog<Args extends unknown[], Res extends Response>(
   method: string,
   route: string,
-  handler: RouteHandler<Args>,
-): (...args: Args) => Promise<Response> {
+  handler: RouteHandler<Args, Res>,
+): (...args: Args) => Promise<Res> {
   return async (...args) => {
     const startedAt = Date.now();
     let status = 500; // what Next answers when the handler throws

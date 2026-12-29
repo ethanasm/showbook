@@ -4,7 +4,13 @@
  * the screens under app/ are layout only.
  */
 
-export type IntegrationId = 'gmail' | 'ticketmaster' | 'google-places' | 'spotify' | 'wikidata';
+export type IntegrationId =
+  | 'gmail'
+  | 'ticketmaster'
+  | 'google-places'
+  | 'spotify'
+  | 'apple-music'
+  | 'wikidata';
 
 export const BUILTIN_INTEGRATION_IDS: readonly IntegrationId[] = [
   'ticketmaster',
@@ -16,7 +22,7 @@ export function isBuiltInIntegration(id: string): boolean {
   return (BUILTIN_INTEGRATION_IDS as readonly string[]).includes(id);
 }
 
-export type SpotifyStatus =
+export type ConnectionStatus =
   | { status: 'loading' }
   | { status: 'disconnected' }
   | { status: 'connected'; displayName: string | null };
@@ -27,12 +33,12 @@ export type SpotifyStatus =
  *  - Gmail is a one-time inbox scan, not a persistent connection, so
  *    "Not connected" would misread as broken.
  */
-export function integrationStatus(id: IntegrationId, spotify: SpotifyStatus): string | null {
+export function integrationStatus(id: IntegrationId, connection: ConnectionStatus): string | null {
   if (isBuiltInIntegration(id)) return null;
   if (id === 'gmail') return 'One-time import';
-  if (spotify.status === 'loading') return 'Checking…';
-  if (spotify.status === 'disconnected') return 'Not connected';
-  return spotify.displayName ? `Connected as ${spotify.displayName}` : 'Connected';
+  if (connection.status === 'loading') return 'Checking…';
+  if (connection.status === 'disconnected') return 'Not connected';
+  return connection.displayName ? `Connected as ${connection.displayName}` : 'Connected';
 }
 
 export interface RegionSummaryInput {

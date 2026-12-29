@@ -13,7 +13,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { describePlaylistExportFailure } from '../setlist-intel/playlist-export-failure';
+import {
+  describePlaylistExportFailure,
+  replayPlaylistExport,
+} from '../setlist-intel/playlist-export-failure';
 
 function trpcError(message: string, data?: { code?: string; httpStatus?: number }): Error {
   return Object.assign(new Error(message), data ? { data } : {});
@@ -98,5 +101,51 @@ describe('describePlaylistExportFailure', () => {
   it('tolerates non-Error throwables', () => {
     const plan = describePlaylistExportFailure('boom', false);
     assert.equal(plan.keepQueued, true); // offline, no terminal marker
+  });
+
+  it('names Apple Music in its own failures', () => {
+    const plan = (message: string, online = true) =>
+      describePlaylistExportFailure(trpcError(message), online, 'appleMusic');
+    assert.deepEqual(plan('apple_music_not_connected'), {
+      message: 'Connect Apple Music to create this playlist.',
+      keepQueued: false,
+    });
+    assert.match(plan('apple_music_subscription_required').message, /active subscription/);
+    assert.equal(plan('apple_music_unconfirmed').keepQueued, false);
+    assert.match(plan('apple_music_unconfirmed').message, /Check your library/);
+    assert.match(plan('no_tracks_resolved').message, /any of these songs on Apple Music/);
+    assert.deepEqual(plan('fetch failed', false), {
+      message: "Queued — we'll create it on Apple Music when you're back online.",
+      keepQueued: true,
+    });
+  });
+});
+
+describe('replayPlaylistExport', () => {
+  const replay = async (err: Error) => {
+    const told: string[] = [];
+    const fail = () => Promise.reject(err);
+    const kept = await replayPlaylistExport(fail, 'appleMusic', (m) => told.push(m)).then(
+      () => false,
+      () => true,
+    );
+    return { kept, told };
+  };
+
+  it('drops a playlist Apple may already have made, and says so', async () => {
+    const { kept, told } = await replay(
+      trpcError('apple_music_unconfirmed', { code: 'CONFLICT', httpStatus: 409 }),
+    );
+    assert.equal(kept, false);
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, /Check your library/);
+  });
+
+  it('keeps one the server could not take right now', async () => {
+    const outage = trpcError('apple_music_unavailable', {
+      code: 'BAD_GATEWAY',
+      httpStatus: 502,
+    });
+    assert.deepEqual(await replay(outage), { kept: true, told: [] });
   });
 });

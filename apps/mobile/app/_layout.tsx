@@ -51,6 +51,7 @@ import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
 import { loadAppFonts } from '@/lib/fonts';
 import { FeedbackProvider, useFeedback } from '@/lib/feedback';
 import { dailyLimitToastText } from '@/lib/daily-limit';
+import { replayPlaylistExport } from '@/lib/setlist-intel/playlist-export-failure';
 import {
   NetworkProvider,
   OfflineSyncProvider,
@@ -184,6 +185,7 @@ export default function RootLayout(): React.JSX.Element {
 function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.Element {
   const utils = trpc.useUtils();
   const { user } = useAuth();
+  const { showToast } = useFeedback();
   const userIdRef = React.useRef<string | null>(user?.id ?? null);
   React.useEffect(() => {
     userIdRef.current = user?.id ?? null;
@@ -259,6 +261,18 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
           } finally {
             void utils.spotify.existingPlaylist.invalidate();
           }
+        case 'appleMusic.createPlaylist':
+          // Same sentinel as above.
+          try {
+            const input = { ...(payload as object), replay: true } as never;
+            return await replayPlaylistExport(
+              () => c.appleMusic.createPlaylist.mutate(input),
+              'appleMusic',
+              (text) => showToast({ kind: 'error', text }),
+            );
+          } finally {
+            void utils.appleMusic.existingPlaylist.invalidate();
+          }
         case 'discover.watchlist':
           // The server 409s when a show + link already exist; swallow so
           // a queued tap from a different device doesn't stick forever.
@@ -272,7 +286,7 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
         }
       }
     },
-    [utils],
+    [showToast, utils],
   );
   return <OfflineSyncProvider dispatch={dispatch}>{children}</OfflineSyncProvider>;
 }

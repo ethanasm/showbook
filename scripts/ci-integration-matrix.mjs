@@ -4,7 +4,7 @@
 // of truth without a YAML dependency:
 //
 //   node scripts/ci-integration-matrix.mjs projects   # @showbook/api ...
-//   node scripts/ci-integration-matrix.mjs names      # api jobs ...
+//   node scripts/ci-integration-matrix.mjs names      # api jobs-mcp-web
 //
 // The verify-static job compares `projects` with
 // `nx show projects --with-target test:integration:coverage`, and the
@@ -38,5 +38,6 @@ if (entries.length === 0) {
 }
 
 for (const entry of entries) {
-  console.log(field === 'projects' ? entry.project : entry.name);
+  // An entry can hold several comma-separated projects.
+  console.log(field === 'projects' ? entry.project.split(',').join('\n') : entry.name);
 }

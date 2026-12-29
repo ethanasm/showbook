@@ -12,6 +12,11 @@ export const OAUTH_MODE_COOKIE = 'spotify_oauth_mode';
 export const OAUTH_MODE_MOBILE = 'mobile';
 export type OAuthMode = 'web' | 'mobile';
 
+// The app signs in natively, so the browser it opens has no Showbook session.
+// It passes a sealed ticket naming the account instead (`connect-ticket.ts`),
+// which this cookie carries across the Spotify hop.
+export const OAUTH_TICKET_COOKIE = 'spotify_oauth_ticket';
+
 // `showbook://` is declared as the app scheme in `apps/mobile/app.config.ts`.
 // Expo Router catches deep links against this scheme and routes them
 // into the running app session, regardless of which screen the user
@@ -132,6 +137,8 @@ export function popupResponse({
 
 interface MobileRedirectOptions {
   payload: PopupPayload;
+  /** Sealed authorization code the app hands back over its own session. */
+  claim?: string;
   isSecure: boolean;
   /** Whether to clear the OAuth state + mode cookies. Defaults to true. */
   clearState?: boolean;
@@ -150,12 +157,14 @@ interface MobileRedirectOptions {
  */
 export function mobileRedirectResponse({
   payload,
+  claim,
   isSecure,
   clearState = true,
 }: MobileRedirectOptions): NextResponse {
   const params = new URLSearchParams();
   if (payload.type === 'spotify-connected') {
     params.set('status', 'ok');
+    if (claim) params.set('claim', claim);
   } else if (payload.type === 'spotify-auth-error') {
     params.set('status', 'error');
     params.set('reason', payload.reason);
@@ -178,7 +187,7 @@ export function mobileRedirectResponse({
 }
 
 function clearAuthCookies(response: NextResponse, isSecure: boolean): void {
-  for (const name of [STATE_COOKIE, OAUTH_MODE_COOKIE]) {
+  for (const name of [STATE_COOKIE, OAUTH_MODE_COOKIE, OAUTH_TICKET_COOKIE]) {
     response.cookies.set(name, '', {
       httpOnly: true,
       sameSite: 'lax',

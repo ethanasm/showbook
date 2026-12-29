@@ -9,6 +9,7 @@ import { searchRouter } from './routers/search';
 import { mediaRouter } from './routers/media';
 import { spotifyRouter } from './routers/spotify';
 import { spotifyImportRouter } from './routers/spotify-import';
+import { appleMusicRouter } from './routers/apple-music';
 import { adminRouter } from './routers/admin';
 import { importsRouter } from './routers/imports';
 import { setlistIntelRouter } from './routers/setlist-intel';
@@ -29,6 +30,7 @@ export const appRouter = router({
   media: mediaRouter,
   spotify: spotifyRouter,
   spotifyImport: spotifyImportRouter,
+  appleMusic: appleMusicRouter,
   imports: importsRouter,
   admin: adminRouter,
   setlistIntel: setlistIntelRouter,

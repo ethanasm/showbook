@@ -6,6 +6,7 @@ describe('shouldSkipTrpcBatch', () => {
   it('unbatches the Ticketmaster-backed search procedures', () => {
     assert.equal(shouldSkipTrpcBatch('search.futureShows'), true);
     assert.equal(shouldSkipTrpcBatch('discover.searchArtists'), true);
+    assert.equal(shouldSkipTrpcBatch('appleMusic.existingPlaylist'), true);
   });
 
   it('keeps local queries batched, including the search they used to wait behind', () => {

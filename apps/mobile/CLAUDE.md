@@ -354,7 +354,8 @@ into the web build).
 `ci.yml` exports the bundle and runs every `web-tests/*.spec.ts` except the
 capture-only ones (`*-screenshots.spec.ts`, `*-shots.spec.ts`), split over
 two shards, when `apps/mobile`, `packages/shared`, `pnpm-lock.yaml`,
-`.npmrc` or `ci.yml` changes (on `main`, since the last green run). A new spec joins the gate by existing, so keep assertions
+`.npmrc` or `ci.yml` changes (on `main`, since the last green run, unless
+the PR's own run already tested the same files). A new spec joins the gate by existing, so keep assertions
 out of files with those two suffixes. To run what CI runs:
 
 ```bash

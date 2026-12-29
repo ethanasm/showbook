@@ -8,8 +8,7 @@
  * Past-show rows are real navigation affordances:
  *   - Ticket stub → opens the wallet-share how-to sheet (the importer
  *     itself is iOS share-sheet only; this is the discovery surface).
- *   - I Heard playlist → opens the existing Spotify playlist when one
- *     has been created, otherwise switches to the Setlist tab where
+ *   - I Heard playlist → opens the playlist on each service that has one, otherwise switches to the Setlist tab where
  *     `HypePlaylistCard` handles the connect + create flow. Gated on
  *     setlist availability + the hype-playlist feature flag.
  *   - Venue map → switches to the Map tab focused on this show's
@@ -18,16 +17,22 @@
  */
 
 import React from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronRight, MapPin, Music, Ticket } from '@/lib/icons';
-import { SpotifyMark } from '../BrandIcons';
+import { AppleMusicMark, SpotifyMark } from '../BrandIcons';
 
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
-import { buildSpotifyOpenPlan } from '@/lib/setlist-intel';
+import {
+  enabledMusicServices,
+  MUSIC_SERVICE_NAME,
+  musicServiceList,
+  type MusicService,
+} from '@/lib/account-access';
+import { openPlaylist } from '@/lib/open-playlist';
+import { useAccountAccess } from '@/lib/useAccountAccess';
 import { SectionFrame } from './SectionFrame';
 import { WalletShareHowToSheet } from '../WalletShareHowToSheet';
 
@@ -47,7 +52,7 @@ export interface MediaTabProps {
    *  regardless of setlist availability (matches HypePlaylistCard). */
   hypePlaylistEnabled?: boolean;
   /** Navigates the parent tabs view to the Setlist tab. Used when the
-   *  user taps the I Heard row but no Spotify playlist exists yet —
+   *  user taps the I Heard row but no playlist exists yet —
    *  the rich create UI lives there. */
   onSwitchToSetlistTab?: () => void;
 }
@@ -92,37 +97,23 @@ function PastNightRows({
   const playlistShown = Boolean(
     hypePlaylistEnabled && setlistSongCount > 0 && showId,
   );
-  const existingQuery = trpc.spotify.existingPlaylist.useQuery(
-    { showId: showId ?? '', kind: 'heard' },
-    { enabled: playlistShown },
-  );
-  const existing = existingQuery.data ?? null;
-
-  const openHeardPlaylist = React.useCallback(async () => {
-    if (existing && existing.spotifyUrl) {
-      const plan = buildSpotifyOpenPlan(existing.spotifyUrl);
-      if (plan.primary && plan.primary !== plan.fallback) {
-        try {
-          await Linking.openURL(plan.primary);
-          return;
-        } catch {
-          // Spotify app not installed — fall through to the web URL.
-        }
-      }
-      if (plan.fallback) {
-        try {
-          await WebBrowser.openBrowserAsync(plan.fallback);
-        } catch {
-          await Linking.openURL(plan.fallback);
-        }
-      }
-      return;
-    }
-    // No playlist yet — route the user to the Setlist tab where the
-    // existing HypePlaylistCard handles the Spotify connect + create
-    // flow with full status feedback.
-    onSwitchToSetlistTab?.();
-  }, [existing, onSwitchToSetlistTab]);
+  const services = enabledMusicServices(useAccountAccess());
+  const input = { showId: showId ?? '', kind: 'heard' as const };
+  const spotifyQuery = trpc.spotify.existingPlaylist.useQuery(input, {
+    enabled: playlistShown && services.includes('spotify'),
+  });
+  const appleQuery = trpc.appleMusic.existingPlaylist.useQuery(input, {
+    enabled: playlistShown && services.includes('appleMusic'),
+  });
+  // An empty URL is the export card's "queued" placeholder.
+  const urls: Record<MusicService, string | null> = {
+    spotify: spotifyQuery.data?.spotifyUrl || null,
+    appleMusic: appleQuery.data?.url || null,
+  };
+  const made = services.flatMap((service) => {
+    const url = urls[service];
+    return url ? [{ service, url }] : [];
+  });
 
   const openVenueOnMap = React.useCallback(() => {
     if (!venueId) return;
@@ -143,18 +134,31 @@ function PastNightRows({
           testID="from-night-ticket-stub"
         />
       ) : null}
-      {playlistShown ? (
+      {playlistShown
+        ? made.map(({ service, url }) => (
+            <NightRow
+              key={service}
+              icon={service === 'spotify' ? SpotifyMark : AppleMusicMark}
+              title="I Heard playlist"
+              sub={`Open in ${MUSIC_SERVICE_NAME[service]}`}
+              onPress={() => {
+                void openPlaylist(service, url);
+              }}
+              testID={
+                service === 'spotify'
+                  ? 'from-night-heard-playlist'
+                  : 'from-night-heard-playlist-apple-music'
+              }
+            />
+          ))
+        : null}
+      {/* None yet: the card on the Setlist tab connects and makes it. */}
+      {playlistShown && made.length === 0 ? (
         <NightRow
-          icon={existing && existing.spotifyUrl ? SpotifyMark : Music}
+          icon={Music}
           title="I Heard playlist"
-          sub={
-            existing && existing.spotifyUrl
-              ? 'Open in Spotify'
-              : 'Save tonight’s setlist to Spotify'
-          }
-          onPress={() => {
-            void openHeardPlaylist();
-          }}
+          sub={`Save tonight’s setlist to ${musicServiceList(services)}`}
+          onPress={() => onSwitchToSetlistTab?.()}
           testID="from-night-heard-playlist"
         />
       ) : null}

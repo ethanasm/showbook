@@ -30,7 +30,32 @@ export const accountRouter = router({
   access: protectedProcedure.query(({ ctx }) => ({
     gmail: ctx.access.gmail,
     spotify: ctx.access.spotify,
+    appleMusic: ctx.access.appleMusic,
+    // For the settings switches: a service that is off can be turned on.
+    music: ctx.access.music,
   })),
+
+  /** The user's own switch for a music service. Off keeps the connection. */
+  setMusicService: protectedProcedure
+    .input(
+      z.object({ service: z.enum(['spotify', 'appleMusic']), on: z.boolean() }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await ctx.db
+        .update(users)
+        .set(
+          input.service === 'spotify'
+            ? { spotifyOn: input.on }
+            : { appleMusicOn: input.on },
+        )
+        .where(eq(users.id, userId));
+      log.info(
+        { event: 'account.music_service', userId, service: input.service, on: input.on },
+        'Music service switched',
+      );
+      return { ok: true as const };
+    }),
 
   /**
    * Permanently delete the calling user's account and all owned data

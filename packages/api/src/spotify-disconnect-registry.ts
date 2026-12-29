@@ -120,4 +120,6 @@ export const USER_SCOPED_AUDIT: readonly string[] = [
   // whether the account may connect at all, so a disconnect leaves it: the
   // user reconnecting later should not need the operator again.
   'users.spotify_enabled',
+  // The user's own switch in Preferences. It outlives the connection too.
+  'users.spotify_on',
 ];

@@ -3,7 +3,7 @@
  * Datebook layout (plan Task 4.7, built from `C-Mobile-Gmail` and
  * `C-Mobile-Spotify`).
  *
- * Spotify and Gmail have their own static routes, so they never land here.
+ * Spotify, Apple Music and Gmail have their own static routes, so they never land here.
  * The remaining rows are built-in data sources:
  *
  *   - Ticketmaster + Google Places are app-wide API keys baked into the
@@ -34,6 +34,7 @@ type IntegrationId =
   | 'ticketmaster'
   | 'google-places'
   | 'spotify'
+  | 'apple-music'
   | 'wikidata';
 
 interface IntegrationCopy {
@@ -93,6 +94,7 @@ const INTEGRATIONS: Record<IntegrationId, IntegrationCopy> = {
     },
   },
   spotify: { title: 'Spotify' },
+  'apple-music': { title: 'Apple Music' },
 };
 
 export default function IntegrationDetail(): React.JSX.Element {

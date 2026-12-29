@@ -12,8 +12,12 @@ import {
   userPerformerFollows,
   userRegions,
   userPreferences,
+  showAppleMusicPlaylists,
   showSpotifyPlaylists,
+  userAppleMusicSkippedArtists,
+  userAppleMusicTokens,
   userSpotifyTokens,
+  users,
 } from "@showbook/db";
 import { child } from "@showbook/observability";
 import { withRequestLog } from "@/lib/request-log";
@@ -27,7 +31,7 @@ const log = child({ component: "api.account.export" });
  * user's full data set as a JSON download. Includes everything they
  * authored (shows, follows, preferences, media metadata, playlists)
  * plus minimal "is this integration connected" markers for the
- * Spotify token row (never the encrypted token bytes themselves, even
+ * Spotify and Apple Music tokens (never the encrypted token bytes themselves, even
  * to the owner — the symmetric key is shared across all users).
  *
  * Implemented as a REST endpoint rather than tRPC because tRPC wraps
@@ -132,6 +136,29 @@ async function handleGet() {
     .where(eq(userSpotifyTokens.userId, userId))
     .limit(1);
 
+  const appleMusicPlaylists = await db
+    .select()
+    .from(showAppleMusicPlaylists)
+    .where(eq(showAppleMusicPlaylists.userId, userId));
+  const appleMusicSkippedArtists = await db
+    .select({ artistName: userAppleMusicSkippedArtists.artistName })
+    .from(userAppleMusicSkippedArtists)
+    .where(eq(userAppleMusicSkippedArtists.userId, userId));
+  const [appleMusicToken] = await db
+    .select({
+      country: userAppleMusicTokens.storefront,
+      connectedAt: userAppleMusicTokens.createdAt,
+      updatedAt: userAppleMusicTokens.updatedAt,
+    })
+    .from(userAppleMusicTokens)
+    .where(eq(userAppleMusicTokens.userId, userId))
+    .limit(1);
+  const [musicServices] = await db
+    .select({ spotify: users.spotifyOn, appleMusic: users.appleMusicOn })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
   const payload = {
     exportedAt: new Date().toISOString(),
     schemaVersion: 1,
@@ -150,6 +177,9 @@ async function handleGet() {
     regions,
     preferences: prefsRows[0] ?? null,
     spotifyPlaylists: playlists,
+    appleMusicPlaylists,
+    appleMusicSkippedArtists: appleMusicSkippedArtists.map((r) => r.artistName),
+    musicServices: musicServices ?? null,
     integrations: {
       spotify:
         spotifyTokenRows.length > 0
@@ -159,6 +189,9 @@ async function handleGet() {
               updatedAt: spotifyTokenRows[0].updatedAt,
             }
           : { connected: false },
+      appleMusic: appleMusicToken
+        ? { connected: true, ...appleMusicToken }
+        : { connected: false },
     },
   };
 
@@ -172,7 +205,7 @@ async function handleGet() {
         venueFollows: venueFollows.length,
         performerFollows: performerFollows.length,
         regions: regions.length,
-        playlists: playlists.length,
+        playlists: playlists.length + appleMusicPlaylists.length,
       },
     },
     "Account export served",

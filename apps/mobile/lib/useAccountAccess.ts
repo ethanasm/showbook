@@ -1,7 +1,7 @@
 /**
- * The signed-in account's Gmail-import and Spotify switches.
+ * The signed-in account's Gmail-import and music-service switches.
  *
- * Both read false until the query answers, so a gated entry point never
+ * All read false until the query answers, so a gated entry point never
  * flashes for an account that does not have it.
  *
  * Offline: the answer is persisted with every other query (`CacheBridge`),

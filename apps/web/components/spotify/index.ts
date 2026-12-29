@@ -1,5 +1,3 @@
-export { SpotifyConnectModal } from "./SpotifyConnectModal";
-export type { SpotifyConnectModalProps } from "./SpotifyConnectModal";
 export {
   useSpotifyConnection,
   type SpotifyConnectionStatus,

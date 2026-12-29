@@ -12,7 +12,7 @@ import { Database, Shield, Sparkles } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 
-export type ExternalSource = 'spotify' | 'setlistfm' | 'gmail';
+export type ExternalSource = 'spotify' | 'appleMusic' | 'setlistfm' | 'gmail';
 
 interface SourceCopy {
   store: string;
@@ -25,6 +25,13 @@ const COPY: Record<ExternalSource, SourceCopy> = {
     store:
       "Your Spotify ID, display name, plan and encrypted access tokens, links to playlists we made, artists you've dismissed, and counts of plays around your shows.",
     use: 'Builds Hype and Heard playlists, identifies songs, and surfaces show stats. We never post on your behalf.',
+    revoke:
+      'Disconnect anytime in Preferences and we delete it at once.',
+  },
+  appleMusic: {
+    store:
+      "An encrypted Apple Music access token, your account's country, links to playlists we made, and artists you've dismissed.",
+    use: 'Builds Hype and Heard playlists, adds songs you pick to your library, and checks which artists and songs you already have.',
     revoke:
       'Disconnect anytime in Preferences and we delete it at once.',
   },

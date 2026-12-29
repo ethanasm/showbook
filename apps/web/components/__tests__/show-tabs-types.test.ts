@@ -171,7 +171,7 @@ describe('isHypePlaylistVisible — SI-05', () => {
         isHypePlaylistVisible({
           isPast: false,
           setlistStyle: style,
-          spotifyEnabled: true,
+          musicEnabled: true,
         }),
         true,
         `${style} should render the hype card pre-show`,
@@ -183,7 +183,7 @@ describe('isHypePlaylistVisible — SI-05', () => {
       isHypePlaylistVisible({
         isPast: false,
         setlistStyle: 'rotating',
-        spotifyEnabled: true,
+        musicEnabled: true,
       }),
       false,
     );
@@ -193,7 +193,7 @@ describe('isHypePlaylistVisible — SI-05', () => {
       isHypePlaylistVisible({
         isPast: false,
         setlistStyle: 'improvised',
-        spotifyEnabled: true,
+        musicEnabled: true,
       }),
       false,
     );
@@ -204,7 +204,7 @@ describe('isHypePlaylistVisible — SI-05', () => {
         isHypePlaylistVisible({
           isPast: true,
           setlistStyle: style,
-          spotifyEnabled: true,
+          musicEnabled: true,
         }),
         true,
         `${style} should render the heard card post-show`,
@@ -215,7 +215,7 @@ describe('isHypePlaylistVisible — SI-05', () => {
     for (const isPast of [false, true]) {
       for (const style of ['stable', 'rotating', 'theatrical', 'improvised', 'cold']) {
         assert.equal(
-          isHypePlaylistVisible({ isPast, setlistStyle: style, spotifyEnabled: false }),
+          isHypePlaylistVisible({ isPast, setlistStyle: style, musicEnabled: false }),
           false,
           `${style} (isPast=${isPast}) must hide the Spotify export card`,
         );

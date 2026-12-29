@@ -1,5 +1,5 @@
 /**
- * Failure classification for the Spotify playlist export cards
+ * Failure classification for the playlist export cards
  * (`HypePlaylistCard`, both `hype` and `heard` kinds).
  *
  * Background (2026-08-10 incident): the card's catch block only split
@@ -20,7 +20,12 @@
  *     and must not leave a zombie row in the pending-writes drawer.
  */
 
-import { FEATURE_OFF_COPY, isFeatureOffError } from '../account-access';
+import {
+  FEATURE_OFF_COPY,
+  isFeatureOffError,
+  MUSIC_SERVICE_NAME,
+  type MusicService,
+} from '../account-access';
 import { isUnauthorizedError } from '../refresh-failure';
 import { isTransientTrpcError } from '../trpc-retry';
 
@@ -33,7 +38,9 @@ export interface PlaylistExportFailurePlan {
 export function describePlaylistExportFailure(
   err: unknown,
   online: boolean,
+  service: MusicService = 'spotify',
 ): PlaylistExportFailurePlan {
+  const name = MUSIC_SERVICE_NAME[service];
   const msg = err instanceof Error ? err.message : String(err ?? 'Failed');
 
   if (msg.includes('spotify_scopes_missing:')) {
@@ -42,9 +49,29 @@ export function describePlaylistExportFailure(
       keepQueued: false,
     };
   }
-  if (msg.includes('spotify_not_connected')) {
+  if (msg.includes('_not_connected')) {
     return {
-      message: 'Connect Spotify to create this playlist.',
+      message: `Connect ${name} to create this playlist.`,
+      keepQueued: false,
+    };
+  }
+  if (msg.includes('subscription_required')) {
+    return {
+      message: 'Apple Music needs an active subscription to make playlists.',
+      keepQueued: false,
+    };
+  }
+  if (msg.includes('unconfirmed')) {
+    // Apple may have made it, so a replay could make a second one.
+    return {
+      message:
+        "Apple Music didn't confirm the playlist. Check your library before trying again.",
+      keepQueued: false,
+    };
+  }
+  if (msg.includes('no_tracks_resolved')) {
+    return {
+      message: `We couldn't find any of these songs on ${name}.`,
       keepQueued: false,
     };
   }
@@ -60,11 +87,11 @@ export function describePlaylistExportFailure(
       keepQueued: false,
     };
   }
-  if (isFeatureOffError(err, 'spotify')) {
-    // The account's Spotify switch is off. The card is hidden for these
+  if (isFeatureOffError(err, service)) {
+    // The account's switch for this service is off. The card is hidden for these
     // accounts, so this is a tap that raced the switch being turned off,
     // or a queued export replayed after it. Replaying cannot succeed.
-    return { message: FEATURE_OFF_COPY.spotify, keepQueued: false };
+    return { message: FEATURE_OFF_COPY[service], keepQueued: false };
   }
   if (isUnauthorizedError(err)) {
     // Same copy as the global session-expired banner / pull-to-refresh
@@ -79,7 +106,7 @@ export function describePlaylistExportFailure(
   }
   if (!online) {
     return {
-      message: "Queued — we'll create it on Spotify when you're back online.",
+      message: `Queued — we'll create it on ${name} when you're back online.`,
       keepQueued: true,
     };
   }
@@ -87,14 +114,34 @@ export function describePlaylistExportFailure(
     // Transport blip / 5xx while online: the replay sweep can clear it,
     // and the user can also just tap again.
     return {
-      message: 'Spotify export failed. Try again in a moment.',
+      message: `${name} export failed. Try again in a moment.`,
       keepQueued: true,
     };
   }
   // Terminal application rejection we don't have specific copy for —
   // replaying the identical call would fail the same way.
   return {
-    message: 'Spotify export failed. Try again in a moment.',
+    message: `${name} export failed. Try again in a moment.`,
     keepQueued: false,
   };
+}
+
+/**
+ * Send a queued create from the outbox. A refusal that would come back the
+ * same every time is told to the user and counts as done, so the row goes;
+ * the others are thrown, which keeps it for the next replay.
+ */
+export async function replayPlaylistExport<T>(
+  call: () => Promise<T>,
+  service: MusicService,
+  onDropped: (message: string) => void,
+): Promise<T | null> {
+  try {
+    return await call();
+  } catch (err) {
+    const { keepQueued, message } = describePlaylistExportFailure(err, true, service);
+    if (keepQueued) throw err;
+    onDropped(message);
+    return null;
+  }
 }

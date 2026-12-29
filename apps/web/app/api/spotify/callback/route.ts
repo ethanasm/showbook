@@ -3,7 +3,9 @@ import { child } from '@showbook/observability';
 import {
   exchangeAuthorizationCode,
   getCurrentUser,
+  mintConnectClaim,
   persistInitialToken,
+  readConnectTicket,
   SpotifyError,
   userHasFeature,
 } from '@showbook/api';
@@ -13,6 +15,7 @@ import {
   mobileRedirectResponse,
   OAUTH_MODE_COOKIE,
   OAUTH_MODE_MOBILE,
+  OAUTH_TICKET_COOKIE,
   popupResponse,
   type PopupPayload,
 } from '@/lib/spotify-popup-response';
@@ -104,8 +107,11 @@ async function handleGet(req: NextRequest) {
   // (iOS Safari ITP can drop the session cookie across the cross-origin
   // hop), still surface a clear error to the parent rather than returning
   // raw 'Unauthorized' text in the popup.
-  const session = await auth();
-  if (!session?.user?.id) {
+  const ticket = isMobileFlow ? req.cookies.get(OAUTH_TICKET_COOKIE)?.value : undefined;
+  const userId = ticket
+    ? readConnectTicket('spotify', ticket)
+    : (await auth())?.user?.id;
+  if (!userId) {
     logger.warn(
       { event: 'spotify.connect.failed', reason: 'session_missing' },
       'Spotify callback hit without a Showbook session',
@@ -121,15 +127,26 @@ async function handleGet(req: NextRequest) {
 
   // Same per-user switch as /api/spotify, checked again so a switch turned
   // off between the two hops does not persist a token.
-  if (!(await userHasFeature(session.user.id, 'spotify'))) {
+  if (!(await userHasFeature(userId, 'spotify'))) {
     logger.warn(
-      { event: 'spotify.connect.failed', reason: 'not_enabled', userId: session.user.id },
+      { event: 'spotify.connect.failed', reason: 'not_enabled', userId },
       'Spotify callback refused: Spotify is not enabled for this account',
     );
     return respond(
       { type: 'spotify-auth-error', reason: 'not_enabled' },
       { message: 'Spotify is not enabled for this account.' },
     );
+  }
+
+  // From the app: hand the code back sealed. The app returns it over its own
+  // signed-in connection (`spotify.finishMobileConnect`), so a link sent to
+  // someone else can't attach their Spotify account to this one.
+  if (ticket) {
+    return mobileRedirectResponse({
+      payload: { type: 'spotify-connected' },
+      claim: mintConnectClaim('spotify', userId, code),
+      isSecure,
+    });
   }
 
   // Connect-once: exchange code → tokens → /me → persist row, all
@@ -144,7 +161,7 @@ async function handleGet(req: NextRequest) {
     });
     const profile = await getCurrentUser(tokens.accessToken);
     await persistInitialToken({
-      userId: session.user.id,
+      userId,
       tokens,
       profile,
     });
@@ -162,7 +179,7 @@ async function handleGet(req: NextRequest) {
           event: 'spotify.connect.failed',
           reason,
           status: err.status,
-          userId: session.user.id,
+          userId,
         },
         'Spotify token exchange failed',
       );
@@ -181,7 +198,7 @@ async function handleGet(req: NextRequest) {
         err,
         event: 'spotify.connect.failed',
         reason: 'token_exchange_or_persist',
-        userId: session.user.id,
+        userId,
       },
       'Spotify token exchange / persistence failed',
     );
