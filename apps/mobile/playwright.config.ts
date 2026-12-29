@@ -16,11 +16,24 @@ import { defineConfig } from '@playwright/test';
 const port = Number(process.env.MOBILE_WEB_PORT ?? 4319);
 const customChromium = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 
+// CI's gating job (`mobile-web-tests` in ci.yml) sets this. It leaves out the
+// specs that only capture PNGs for PR bodies and the README: they assert
+// little or nothing, and most skip themselves without an output dir. Not
+// keyed on `CI`, because scripts/readme-screenshots.sh sets that too.
+const gate = process.env.MOBILE_WEB_GATE === '1';
+
 export default defineConfig({
   testDir: './web-tests',
   outputDir: './web-tests/.results',
-  workers: 1,
-  retries: 0,
+  ...(gate ? { testIgnore: /-(screenshots|shots)\.spec\.ts$/ } : {}),
+  // Every test loads its own page against a read-only static server, so they
+  // are safe in parallel, within a file too (`--workers=4` locally).
+  fullyParallel: true,
+  workers: gate ? 4 : 1,
+  forbidOnly: gate,
+  // One retry in the gate, so a runner hiccup shows as "flaky" and doesn't
+  // block a deploy. Local runs keep retries off so flakes surface.
+  retries: gate ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
@@ -30,7 +43,9 @@ export default defineConfig({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     screenshot: 'only-on-failure',
-    trace: 'retain-on-failure',
+    // Recording every test just to discard it slows the whole run, so the
+    // gate records only the retry.
+    trace: gate ? 'on-first-retry' : 'retain-on-failure',
     ...(customChromium ? { launchOptions: { executablePath: customChromium } } : {}),
   },
   webServer: {

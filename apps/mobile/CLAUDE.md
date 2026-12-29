@@ -346,12 +346,27 @@ camera/photo/library/location/notifications (all no-op'd), or the
 Google OAuth round-trip (the `EXPO_PUBLIC_E2E_MODE=1` bypass is baked
 into the web build).
 
+**CI runs this suite and gates on it.** The `Mobile web tests` job in
+`ci.yml` exports the bundle and runs every `web-tests/*.spec.ts` except the
+capture-only ones (`*-screenshots.spec.ts`, `*-shots.spec.ts`), split over
+two shards, when `apps/mobile`, `packages/shared`, `pnpm-lock.yaml`,
+`.npmrc` or `ci.yml` changes (on `main`, since the last green run). A new spec joins the gate by existing, so keep assertions
+out of files with those two suffixes. To run what CI runs:
+
+```bash
+pnpm mobile:web:build && cd apps/mobile && MOBILE_WEB_GATE=1 pnpm web:test
+```
+
+Mocks must answer like the server after a mutation (a watched id stays
+watched), and a test must not tap while a cold-start warm-up fetch for the
+same data is in flight; both have caused flakes.
+
 The web loop is below the existing Maestro gate, not a replacement:
 real e2e still runs on the Android emulator via
 `.github/workflows/mobile-e2e.yml` whenever the PR carries the
 `mobile-visual` label, and iOS coverage is still the manual
 `pnpm mobile:e2e:ios` step on the dev Mac. Use the web loop to iterate
-fast; let Maestro be the gate.
+fast; Maestro is the check on native behaviour.
 
 ## Known limitations
 
