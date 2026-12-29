@@ -62,6 +62,7 @@ import {
   loadE2ETestSession,
   type SessionUser,
 } from './auth-helpers';
+import { fetchDemoSession } from './demo';
 
 // Required at module load to dismiss the in-app browser when the OAuth
 // redirect comes back. Safe to call multiple times.
@@ -81,6 +82,8 @@ export interface AuthContextValue {
   isFirstRun: boolean; // true if the user hasn't finished first-run yet
   error: string | null;
   signIn: () => Promise<void>;
+  /** Open the shared demo account. */
+  signInToDemo: () => Promise<void>;
   signOut: () => Promise<void>;
   markFirstRunComplete: () => Promise<void>;
   /**
@@ -103,6 +106,7 @@ const AuthContext = React.createContext<AuthContextValue>({
   isFirstRun: true,
   error: null,
   signIn: async () => undefined,
+  signInToDemo: async () => undefined,
   signOut: async () => undefined,
   markFirstRunComplete: async () => undefined,
   completeOAuthCallback: async () => undefined,
@@ -407,6 +411,30 @@ export function AuthProvider({
     }
   }, []);
 
+  const signInToDemo = React.useCallback(async () => {
+    if (isSigningInRef.current) return;
+    setError(null);
+    isSigningInRef.current = true;
+    setIsSigningIn(true);
+    try {
+      const session = await fetchDemoSession(API_URL);
+      await Promise.all([
+        SecureStore.setItemAsync(TOKEN_KEY, session.token),
+        SecureStore.setItemAsync(USER_KEY, JSON.stringify(session.user)),
+        // Set-up can't save anything here, so skip it.
+        SecureStore.setItemAsync(FIRST_RUN_KEY, 'true'),
+      ]);
+      setIsFirstRun(false);
+      setToken(session.token);
+      setUser(session.user);
+    } catch (err) {
+      setError(describeSignInError(err));
+    } finally {
+      isSigningInRef.current = false;
+      setIsSigningIn(false);
+    }
+  }, []);
+
   const signOut = React.useCallback(async () => {
     // Drop every persisted artefact tied to the previous user. The
     // first-run flag has to be deleted from SecureStore (not just reset
@@ -440,6 +468,7 @@ export function AuthProvider({
       isFirstRun,
       error,
       signIn,
+      signInToDemo,
       signOut,
       markFirstRunComplete,
       completeOAuthCallback,
@@ -452,6 +481,7 @@ export function AuthProvider({
       isFirstRun,
       error,
       signIn,
+      signInToDemo,
       signOut,
       markFirstRunComplete,
       completeOAuthCallback,

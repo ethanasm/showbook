@@ -17,6 +17,7 @@ import type { TRPCLink } from '@trpc/client';
 import type { AppRouter } from '@showbook/api';
 import { buildTrpcHttpLink } from './trpc-links';
 import { API_URL } from './env';
+import { noteDemoRefusal } from './demo';
 import { hapticSuccess, hapticWarning } from './haptics';
 import { reportClientEvent, describeError } from './telemetry';
 import { isUnauthorizedError } from './refresh-failure';
@@ -142,14 +143,17 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
  *   2. Swallow any reporting error so the original procedure error still
  *      surfaces to the UI exactly as it did before.
  */
-function errorReporterLink(): TRPCLink<AppRouter> {
+function errorReporterLink(onDemoReadOnly?: () => void): TRPCLink<AppRouter> {
   return () =>
     ({ op, next }) =>
       observable((observer) => {
         const sub = next(op).subscribe({
           next: (value) => observer.next(value),
           error: (err) => {
-            if (op.path !== 'telemetry.logEvent') {
+            if (noteDemoRefusal(err)) {
+              // The demo working as designed, not a failure to report.
+              onDemoReadOnly?.();
+            } else if (op.path !== 'telemetry.logEvent') {
               try {
                 const data = (err as { data?: { httpStatus?: number; code?: string } })?.data;
                 // A transient transport/edge blip (which queries now retry —
@@ -180,10 +184,14 @@ function errorReporterLink(): TRPCLink<AppRouter> {
       });
 }
 
-export function createTrpcClient(getToken: () => string | null) {
+export function createTrpcClient(
+  getToken: () => string | null,
+  /** Fired when the shared demo account refuses a write. */
+  onDemoReadOnly?: () => void,
+) {
   return trpc.createClient({
     links: [
-      errorReporterLink(),
+      errorReporterLink(onDemoReadOnly),
       buildTrpcHttpLink(`${API_URL}/api/trpc`, () => {
         const token = getToken();
         return token ? { authorization: `Bearer ${token}` } : {};

@@ -215,6 +215,32 @@ is refused. So an un-approved account stops working on its next request, with
 no restart and no token to revoke. Un-approved accounts do not count toward
 `SHOWBOOK_MAX_USERS`. An admin cannot un-approve their own account.
 
+### Demo account
+
+`SHOWBOOK_DEMO_ENABLED=1` adds "Try the demo" to the sign-in screen on web
+and mobile: one shared account anyone can open without signing in
+(`packages/api/src/demo.ts`; off by default). What bounds it:
+
+- Every protected mutation is refused in the tRPC auth middleware
+  (`DemoReadOnlyError`, `data.demoReadOnly` on the wire), so a visitor
+  changes nothing the next one sees. New mutations are covered without extra
+  code; an integration test walks the whole router.
+- Gmail and Spotify answer "off" for it in `getUserAccess` whatever the admin
+  page says, and it cannot authorize an MCP client. A new REST route that
+  writes, or that connects an outside account, must refuse it too
+  (`isDemoUserId` from `@showbook/shared`).
+- It is one user to the spend meter and the Ticketmaster share: all visitors
+  together cost at most one user's daily cap. It takes one of the
+  `SHOWBOOK_MAX_USERS` places, which keeps the worst-day arithmetic true.
+- Opening it is limited to 10 a minute per IP. Sessions last a day, and
+  switching the variable off ends them on their next request.
+- Its web cookie has no `sub`. Auth.js links a new Google account to the user
+  the current cookie's `sub` names, so with one, "Sign in with Google" from
+  inside the demo would attach that person's account to the demo user.
+
+The show list lives in `packages/api/src/demo-data.ts`. Dates are relative to
+today and refresh on the first visit of each UTC day.
+
 ### Spend report
 
 The meter's counters are rows in `mcpbg_counters`, one per user per UTC day,

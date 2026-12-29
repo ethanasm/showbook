@@ -24,6 +24,7 @@ import { db } from '@showbook/db';
 import { isRateLimited } from '@showbook/api';
 import { readAllowlistFromEnv, shouldAllowSignIn } from '@/lib/auth-allowlist';
 import { admitSignIn } from '@/lib/admission';
+import { clientIpKey } from '@/lib/client-ip';
 import {
   verifyGoogleIdToken,
   upsertUserFromGoogle,
@@ -43,25 +44,8 @@ const log = child({ component: 'web.auth.mobile' });
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
 
-function clientIpKey(req: Request): string {
-  const headers = req.headers;
-  // Cloudflare → next.js sets these on the inbound request when the
-  // tunnel is fronting prod. Fall back to x-forwarded-for, then to a
-  // synthesised key (which collapses anonymous callers into one bucket
-  // — acceptable for a coarse abuse gate).
-  const cf =
-    headers.get('cf-connecting-ip') ?? headers.get('x-real-ip') ?? '';
-  if (cf) return cf;
-  const fwd = headers.get('x-forwarded-for');
-  if (fwd) {
-    const first = fwd.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return 'anonymous';
-}
-
 async function handlePost(req: Request) {
-  const ipKey = clientIpKey(req);
+  const ipKey = clientIpKey(req.headers);
   if (
     isRateLimited(`auth.mobile_token:${ipKey}`, {
       max: RATE_LIMIT_MAX,

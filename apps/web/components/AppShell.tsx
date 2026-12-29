@@ -7,8 +7,10 @@ import { NAV_ITEMS, BOTTOM_NAV_ITEMS } from "@/components/design-system/nav-item
 import { ThemeProvider } from "@/components/design-system/ThemeProvider";
 import { PrefsServerSync } from "@/components/PrefsServerSync";
 import { GlobalSearch, openGlobalSearch } from "@/components/GlobalSearch";
+import { DemoBanner } from "@/components/DemoBanner";
 import { SiteFooter } from "@/components/SiteFooter";
 import { trpc } from "@/lib/trpc";
+import { isDemoUserId } from "@showbook/shared";
 import { useSession } from "next-auth/react";
 import type { ReactNode } from "react";
 
@@ -64,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
+        {isDemoUserId(sessionUser?.id) ? <DemoBanner /> : null}
         <TopBar
           active={activeId}
           onSearchClick={openGlobalSearch}

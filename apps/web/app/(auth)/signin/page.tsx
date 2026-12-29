@@ -1,8 +1,17 @@
 import Image from 'next/image';
+import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { isDemoEnabled } from '@showbook/shared';
 import { signIn } from '@/auth';
 import { Button, ShowbookMark, Tag } from '@/components/design-system';
 import { SiteFooter } from '@/components/SiteFooter';
 import { child } from '@showbook/observability';
+import {
+  DEMO_SESSION_SECONDS,
+  encodeDemoCookie,
+  enterDemo,
+  sessionCookieName,
+} from '@/lib/demo-session';
 import { safeCallbackPath } from '@/lib/mcp-web';
 import './signin.css';
 
@@ -18,6 +27,10 @@ function errorMessage(error: string | undefined): string | null {
       return "This Google account isn't on the allowlist. If you think it should be, reach out to the owner.";
     case 'AtCapacity':
       return "Showbook isn't taking new accounts right now. Every place on this server is taken. The code is open source, so you can run your own.";
+    case 'DemoBusy':
+      return 'Too many demo sign-ins from your network. Wait a minute and try again.';
+    case 'DemoFailed':
+      return "The demo didn't open. Please try again.";
     case 'Verification':
       return 'Your sign-in link is no longer valid. Please try signing in again.';
     case 'Configuration':
@@ -37,6 +50,22 @@ const SAMPLE_TICKETS = [
   { title: 'Hairspray', venue: 'San Francisco Playhouse', month: 'Jul', day: '26' },
   { title: 'Jeff Arcuri', venue: 'The Masonic, San Francisco', month: 'Jan', day: '24' },
 ] as const;
+
+async function openDemo() {
+  'use server';
+  const entry = await enterDemo(await headers());
+  if (!entry.ok) {
+    if (entry.reason === 'disabled') redirect('/signin');
+    redirect(`/signin?error=${entry.reason === 'rate_limited' ? 'DemoBusy' : 'DemoFailed'}`);
+  }
+  const secure = (process.env.NEXTAUTH_URL ?? '').startsWith('https');
+  (await cookies()).set(
+    sessionCookieName(secure),
+    await encodeDemoCookie({ user: entry.user, secret: entry.secret, secure }),
+    { httpOnly: true, sameSite: 'lax', path: '/', secure, maxAge: DEMO_SESSION_SECONDS },
+  );
+  redirect('/home');
+}
 
 export default async function SignInPage({
   searchParams,
@@ -125,6 +154,15 @@ export default async function SignInPage({
               Sign in with Google
             </Button>
           </form>
+
+          {isDemoEnabled() ? (
+            <form className="signin__demo" action={openDemo}>
+              <Button type="submit" variant="soft" className="signin__demo-button">
+                Try the demo
+              </Button>
+              <p>Look around a sample account. No sign-in needed.</p>
+            </form>
+          ) : null}
 
           <p className="signin__legal">
             By continuing you agree to keep things tasteful. We only read your basic Google profile.

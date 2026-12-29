@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { eq } from 'drizzle-orm';
 import NextAuth from 'next-auth';
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
+import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
 import { db, users, accounts, sessions, verificationTokens } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { authConfig } from './auth.config';
@@ -40,6 +41,8 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
           .where(eq(users.id, userId))
           .limit(1);
         if (!row) return null;
+        // The demo was switched off: end its sessions.
+        if (isDemoUserId(userId) && !isDemoEnabled()) return null;
         // The operator un-approved this account (admin page): end the
         // session on its next request, like a removal from the allowlist.
         if (row.approved === false) {
