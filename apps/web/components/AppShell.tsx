@@ -29,7 +29,13 @@ function deriveInitials(name: string | null | undefined, email: string | null | 
   return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+interface ShellUser {
+  id?: string;
+  name?: string | null;
+  email?: string | null;
+}
+
+export function AppShell({ children, user }: { children: ReactNode; user?: ShellUser }) {
   const pathname = usePathname();
   const activeId = pathnameToNavId(pathname);
   const { data: session } = useSession();
@@ -55,7 +61,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (performersCountQuery.data !== undefined) counts.artists = performersCountQuery.data;
   if (venuesCountQuery.data !== undefined) counts.venues = venuesCountQuery.data;
 
-  const sessionUser = session?.user;
+  // Entering the demo is a client-side redirect, and the session provider still
+  // holds the signed-out answer it fetched on the sign-in page. The layout's
+  // copy is from this request.
+  const sessionUser = session?.user ?? user;
   const userName = sessionUser?.name ?? sessionUser?.email ?? undefined;
   const userInitials = deriveInitials(sessionUser?.name, sessionUser?.email);
 
