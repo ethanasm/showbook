@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { daysFromToday } from './fixture-dates';
 
 // tRPC fixtures for the catalog screens (Venues, Artists, Songs, Search):
@@ -283,6 +283,13 @@ const discoverVenues = [
   { id: '00000000-0000-4000-8000-000000000109', name: 'Wolf Trap', city: 'Vienna' },
 ];
 
+/** The announcement a watch / unwatch POST names. */
+function announcementIdOf(request: Request, index: number, isBatch: boolean): string {
+  const body = request.postDataJSON() as Record<string, unknown>;
+  const entry = (isBatch ? body[String(index)] : body) as { json: { announcementId: string } };
+  return entry.json.announcementId;
+}
+
 export interface CatalogMockOptions {
   /** Return empty lists for venues / artists (empty-state capture). */
   empty?: boolean;
@@ -302,6 +309,9 @@ function inputFor(url: URL, index: number, isBatch: boolean): Record<string, unk
 
 /** Route every tRPC call the catalog screens make to the fixtures above. */
 export async function mockCatalogTrpc(page: Page, opts: CatalogMockOptions = {}): Promise<void> {
+  // Watching an announcement sticks, as on the server: every later
+  // `watchedAnnouncementIds` read has to agree with the taps before it.
+  const watched = new Set<string>();
   await page.route('**/api/trpc/**', async (route) => {
     const url = new URL(route.request().url());
     const path = (url.pathname.split('/api/trpc/')[1] ?? '').split('?')[0] ?? '';
@@ -339,6 +349,14 @@ export async function mockCatalogTrpc(page: Page, opts: CatalogMockOptions = {})
             return discoverArtists;
           case 'venues.search':
             return discoverVenues;
+          case 'discover.watchedAnnouncementIds':
+            return [...watched];
+          case 'discover.watchlist':
+            watched.add(announcementIdOf(route.request(), i, isBatch));
+            return { success: true };
+          case 'discover.unwatchlist':
+            watched.delete(announcementIdOf(route.request(), i, isBatch));
+            return { success: true };
           case 'admin.amIAdmin':
             return { isAdmin: true };
           case 'preferences.get':

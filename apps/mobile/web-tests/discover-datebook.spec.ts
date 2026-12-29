@@ -213,6 +213,8 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
 }
 
 async function closeSheet(page: Page): Promise<void> {
+  // react-native-web only acts on Escape once the modal has role=dialog.
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0, { timeout: 3_000 });
 }

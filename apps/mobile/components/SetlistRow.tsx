@@ -126,6 +126,8 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
+    // On web an <input> won't shrink below its default width without this.
+    minWidth: 0,
     fontFamily: 'Figtree 500',
     fontSize: 15,
     padding: 0,
