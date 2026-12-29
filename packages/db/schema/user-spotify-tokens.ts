@@ -9,7 +9,7 @@ import { users } from './users';
 // `TOKEN_KEY` env var (32-byte hex string, set per environment); rotation is
 // a separate runbook (re-encrypt all rows under the new key in batch).
 //
-// `revoked_at` is set when the user disconnects or when Spotify returns 401
+// `revoked_at` is set when the user disconnects or when Spotify returns 401 or invalid_grant
 // on a token use. Rows aren't hard-deleted: they keep the audit trail of
 // past connections. A nightly job hard-deletes rows revoked >30 days ago.
 //

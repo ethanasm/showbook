@@ -103,6 +103,7 @@ const SEVERITY: Record<HealthCheckStatus, number> = { fail: 0, warn: 1, unknown:
 // other failures, so it leads.
 const PRIORITY = [
   'database',
+  'cost_meter',
   'pgboss_queue',
   'missed_schedules',
   'failed_jobs',
@@ -138,6 +139,11 @@ const COPY: Record<string, CheckCopy> = {
     label: 'Database',
     down: 'Postgres is down',
     fix: 'Check that the showbook-prod-db container is running: docker start showbook-prod-db.',
+  },
+  cost_meter: {
+    label: 'Cost meter',
+    down: 'the cost meter is down',
+    fix: 'Look up budget.schema_init_failed and spend.meter_unavailable in Axiom.',
   },
   pgboss_queue: {
     label: 'Job queue',
