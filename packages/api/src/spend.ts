@@ -159,6 +159,7 @@ export const SPEND_LIMITS = {
   ticketmaster: 'tm_user_daily',
   setlistfmUser: 'setlistfm_user_daily',
   setlistfmUsers: 'setlistfm_users_daily',
+  festivalFills: 'festival_fills_user_daily',
 } as const;
 
 function userSpendLimit(): Limit {
@@ -635,6 +636,32 @@ function setlistfmLimits(): { own: Limit; pool: Limit } {
     failMode: COUNT_FAIL_MODE,
   });
   return { own, pool };
+}
+
+/** setlist.fm calls in one festival fill (a 'predict' corpus fill's page cap). */
+const FESTIVAL_FILL_CALLS = 3;
+/** Festival fills one user's page views may queue in a day. */
+export const FESTIVAL_FILLS_PER_USER_PER_DAY = 20;
+
+/**
+ * May this festival page queue one more setlist fill for the current user?
+ * Counted when it is queued, not when it runs: the mobile offline sync opens
+ * every festival at once, and the calls themselves are only counted later, in
+ * the job. The daily number keeps fills to 60 of the user's 150 calls. A
+ * share that is already used up refuses without counting.
+ */
+export async function takeFestivalFill(): Promise<boolean> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return true;
+  if ((await setlistfmCallsLeft()) < FESTIVAL_FILL_CALLS) return false;
+  const limit = new Limit({
+    name: SPEND_LIMITS.festivalFills,
+    cap: FESTIVAL_FILLS_PER_USER_PER_DAY,
+    window: Window.DAY,
+    scope: Scope.USER,
+    failMode: COUNT_FAIL_MODE,
+  });
+  return admitCount(limit, { user: actor.userId });
 }
 
 /**

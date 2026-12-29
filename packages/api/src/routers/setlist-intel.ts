@@ -99,15 +99,13 @@ import { ITunesError, searchTrackPreview as searchITunesPreview } from '../itune
 import { diffSpotifyFollows } from '../spotify-follows-diff';
 import { enforceRateLimit } from '../rate-limit';
 import { isItunesLookupLimited } from '../budget';
-import { setlistfmCallsLeft } from '../spend';
+import { takeFestivalFill } from '../spend';
 import { resolvePersonalChips } from '../personal-chips';
 
 const log = child({ component: 'api.setlist-intel' });
 
 /** Corpus fills one festival view may queue. */
 const MAX_FESTIVAL_FILLS_PER_VIEW = 10;
-/** setlist.fm calls in one 'predict' fill (its page cap). */
-const CORPUS_FILL_CALLS = 3;
 
 const SUPPORTED_KINDS = new Set(['concert', 'festival']);
 
@@ -757,7 +755,14 @@ export const setlistIntelRouter = router({
           (e.prediction as ColdPrediction).reason === 'no_corpus',
       );
       let enqueuedCount = 0;
-      if (noCorpusEntries.length > 0 && isSetlistFmInCooldown()) {
+      // A past festival has nothing left to predict. The mobile offline sync
+      // still opens every one in the logbook. Yesterday, not today: it can
+      // still be festival day west of UTC.
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+      const isOver = (show.endDate ?? targetDate) < yesterday;
+      if (isOver) {
+        // No fills.
+      } else if (noCorpusEntries.length > 0 && isSetlistFmInCooldown()) {
         log.info(
           {
             event: 'setlist.predict_festival.corpus_fill_skipped',
@@ -772,14 +777,19 @@ export const setlistIntelRouter = router({
           noCorpusEntries.map((e) => e.performerId),
         );
         // The fills are charged to the viewer's setlist.fm share. A few per
-        // view, in lineup order, so one festival page can't use the day's
-        // share up; the next view picks up where this one stopped. And only
-        // as many as the share still covers: a refused fill would count as
-        // recent above and block other people's views of that artist.
-        const affordable = Math.floor((await setlistfmCallsLeft()) / CORPUS_FILL_CALLS);
-        const toEnqueue = noCorpusEntries
+        // view, in lineup order, and a small number per user per day
+        // (`takeFestivalFill`), so festival pages can't use the share up; the
+        // next view picks up where this one stopped. A fill that was queued
+        // and then refused would count as recent above and block other
+        // people's views of that artist.
+        const candidates = noCorpusEntries
           .filter((e) => !recentlyFilled.has(e.performerId))
-          .slice(0, Math.min(MAX_FESTIVAL_FILLS_PER_VIEW, affordable));
+          .slice(0, MAX_FESTIVAL_FILLS_PER_VIEW);
+        const toEnqueue: typeof candidates = [];
+        for (const e of candidates) {
+          if (!(await takeFestivalFill())) break;
+          toEnqueue.push(e);
+        }
         enqueuedCount = toEnqueue.length;
         await Promise.all(
           toEnqueue.map(async (e) => {

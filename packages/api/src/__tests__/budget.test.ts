@@ -26,7 +26,13 @@ import {
 } from '../budget';
 import { runAsSystem, runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
-import { setlistfmCallsLeft, takeSetlistFmCall, takeTicketmasterCall } from '../spend';
+import {
+  FESTIVAL_FILLS_PER_USER_PER_DAY,
+  setlistfmCallsLeft,
+  takeFestivalFill,
+  takeSetlistFmCall,
+  takeTicketmasterCall,
+} from '../spend';
 
 beforeEach(() => {
   delete process.env.SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE;
@@ -161,6 +167,32 @@ describe('takeSetlistFmCall', () => {
     SHOWBOOK_SETLISTFM_CRON_RESERVE: '7',
     SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY: '2',
   };
+
+  it('caps festival fills when they are queued, before any call has been made', async () => {
+    await _resetBudgetCountersForTests();
+    try {
+      const fill = () => runAsUser({ userId: 'fest-a' }, () => takeFestivalFill());
+      // Several festivals opened together: no job has run, so the share is untouched.
+      const taken = await Promise.all(Array.from({ length: 80 }, fill));
+      assert.equal(taken.filter(Boolean).length, FESTIVAL_FILLS_PER_USER_PER_DAY);
+      assert.equal(await runAsUser({ userId: 'fest-b' }, () => takeFestivalFill()), true);
+      assert.equal(await runAsUser({ userId: 'fest-a', exempt: true }, () => takeFestivalFill()), true);
+      assert.equal(await runAsSystem(() => takeFestivalFill()), true);
+    } finally {
+      await _resetBudgetCountersForTests();
+    }
+  });
+
+  it('queues no festival fill the share can not cover', async () => {
+    Object.assign(process.env, env); // two calls each, and a fill takes three
+    await _resetBudgetCountersForTests();
+    try {
+      assert.equal(await runAsUser({ userId: 'fest-c' }, () => takeFestivalFill()), false);
+    } finally {
+      for (const k of Object.keys(env)) delete process.env[k];
+      await _resetBudgetCountersForTests();
+    }
+  });
 
   it('caps one user, then all users together, and never the crons or an exempt account', async () => {
     Object.assign(process.env, env);
