@@ -1,9 +1,11 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/design-system/Button";
 import { SettingRow } from "@/components/PreferencesPrimitives";
+import { SettingsExpandLine } from "./SettingsList";
 import "./settings.css";
 
 function formatDay(value: Date | string | null): string | null {
@@ -16,10 +18,9 @@ function formatDay(value: Date | string | null): string | null {
 }
 
 /**
- * MCP clients (Claude, Claude Code, ...) the user approved through the
+ * The "AI assistants" row: MCP clients (Claude, Claude Code, ...) the user approved through the
  * /oauth/authorize consent page. Disconnecting revokes the grant, which
- * invalidates its access and refresh tokens immediately. Renders the rows
- * only; the caller supplies the card.
+ * invalidates its access and refresh tokens immediately.
  */
 export function ConnectedApps() {
   const utils = trpc.useUtils();
@@ -35,14 +36,27 @@ export function ConnectedApps() {
   const rows = list.data ?? [];
 
   return (
-    <div className="set-list" data-testid="connected-apps">
+    <SettingsExpandLine
+      id="ai-assistants"
+      testId="connected-apps"
+      icon={Sparkles}
+      label="AI assistants"
+      detail={
+        list.isLoading
+          ? "Checking…"
+          : list.isError
+            ? "Couldn't check"
+            : rows.length === 0
+              ? "None connected"
+              : rows.length === 1
+                ? `${rows[0]!.clientName} is connected`
+                : `${rows.length} connected`
+      }
+    >
       {rows.length === 0 ? (
-        <SettingRow
-          label={list.isLoading ? "Loading…" : "No apps connected"}
-          description="Add Showbook as a connector in Claude to ask about your shows"
-        >
-          {null}
-        </SettingRow>
+        <p className="set-note">
+          Add Showbook as a connector in Claude to ask about your shows and add new ones.
+        </p>
       ) : (
         rows.map((row) => {
           const lastUsed = formatDay(row.lastUsedAt);
@@ -65,6 +79,6 @@ export function ConnectedApps() {
           );
         })
       )}
-    </div>
+    </SettingsExpandLine>
   );
 }

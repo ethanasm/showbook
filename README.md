@@ -303,7 +303,7 @@ triggerable from the `/admin` page. User-triggered ingests
 ## Email Notifications
 
 The daily digest is a Resend-backed email sent at 08:00 ET to users with email
-notifications enabled in Preferences. The HTML template lives in
+email switched on in Settings. The HTML template lives in
 `packages/emails/src/DailyDigest.tsx` and is sent from the digest job in
 `packages/jobs/src/notifications.ts`.
 
@@ -339,7 +339,7 @@ Connect a client:
 
 The client opens `/oauth/authorize` in a browser. You sign in with the
 same Google account and allowlist as the web app (`AUTH_ALLOWED_*`),
-then approve. Approved clients are listed under Preferences → Connected
+then approve. Approved clients are listed under Settings → AI
 apps on web and mobile, where Disconnect revokes them immediately.
 
 What a client can do: read your shows, artists, venues, stats, setlists

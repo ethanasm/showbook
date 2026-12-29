@@ -1,5 +1,6 @@
 "use client";
 
+import { deriveInitials } from "@/lib/initials";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TopBar } from "@/components/design-system/TopBar";
@@ -19,14 +20,6 @@ function pathnameToNavId(pathname: string): string {
   if (NAV_ITEMS.some((item) => item.id === segment)) return segment;
   if (BOTTOM_NAV_ITEMS.some((item) => item.id === segment)) return segment;
   return "";
-}
-
-function deriveInitials(name: string | null | undefined, email: string | null | undefined): string {
-  const source = (name ?? email ?? "").trim();
-  if (!source) return "?";
-  const parts = source.split(/\s+/);
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
 }
 
 interface ShellUser {

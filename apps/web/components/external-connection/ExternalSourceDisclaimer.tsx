@@ -17,20 +17,20 @@ const COPY: Record<ExternalSource, SourceCopy> = {
       "Your Spotify ID, display name, plan and encrypted access tokens, links to playlists we made, artists you've dismissed, and counts of plays around your shows.",
     use: "Builds Hype and Heard playlists, identifies songs, and surfaces show stats. We never post on your behalf.",
     revoke:
-      "Disconnect anytime in Preferences and we delete it at once.",
+      "Disconnect anytime in Settings and we delete it at once.",
   },
   appleMusic: {
     store:
       "An encrypted Apple Music access token, your account's country, links to playlists we made, and artists you've dismissed.",
     use: "Builds Hype and Heard playlists, adds songs you pick to your library, and checks which artists and songs you already have.",
     revoke:
-      "Disconnect anytime in Preferences and we delete it at once.",
+      "Disconnect anytime in Settings and we delete it at once.",
   },
   setlistfm: {
     store:
       "Your setlist.fm username (no password, no token — it's the only credential setlist.fm uses).",
     use: "Pulls every concert you've marked attended on setlist.fm, including the setlist itself.",
-    revoke: "Change or clear it anytime in Preferences.",
+    revoke: "Change or clear it anytime in Settings.",
   },
   gmail: {
     store:

@@ -8,10 +8,7 @@ import PreferencesView from "./View.client";
 
 export default async function PreferencesPage() {
   const caller = await getServerCaller();
-  await Promise.all([
-    prefetch("preferences.get", undefined, () => caller.preferences.get()),
-    prefetch("venues.followed", undefined, () => caller.venues.followed()),
-  ]);
+  await prefetch("preferences.get", undefined, () => caller.preferences.get());
 
   return (
     <Hydrate state={dehydrateState()}>
