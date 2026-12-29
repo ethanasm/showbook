@@ -64,7 +64,7 @@ export function estimateTimings(runs, current) {
     overheadSeconds: Number(median(overheads).toFixed(1)),
     // Specs skipped everywhere cost ~0 and would drag the default down; a
     // file that isn't listed is most likely a new spec that does run.
-    defaultSecondsPerTest: Number(median(ranCosts).toFixed(3)),
+    defaultSecondsPerTest: ranCosts.length ? Number(median(ranCosts).toFixed(3)) : current.defaultSecondsPerTest,
     alwaysIncludeProjects: current.alwaysIncludeProjects ?? ['setup'],
     files,
   };

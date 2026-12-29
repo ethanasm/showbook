@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Rebuild apps/web/tests/shard-timings.json from recent CI runs.
 //
-// Takes the latest completed CI run of each of the last N PRs (default 10),
+// Takes the latest completed, uncancelled CI run of each of the last N PRs (default 10),
 // downloads its `e2e-timings-shard-*` artifacts (written by the progress
 // reporter, uploaded by ci.yml), and turns them into the shard planner's
 // estimates:
@@ -34,10 +34,11 @@ const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
 
 const runs = JSON.parse(gh(
   'run', 'list', '-R', values.repo, '--workflow', 'ci.yml', '--event', 'pull_request',
-  '--status', 'completed', '--limit', '200', '--json', 'databaseId,headBranch',
+  '--status', 'completed', '--limit', '200', '--json', 'databaseId,headBranch,conclusion',
 ));
 const latestPerBranch = new Map();
-for (const r of runs) if (!latestPerBranch.has(r.headBranch)) latestPerBranch.set(r.headBranch, r.databaseId);
+// A cancelled run may be missing shards, and with them whole projects' costs.
+for (const r of runs) if (r.conclusion !== 'cancelled' && !latestPerBranch.has(r.headBranch)) latestPerBranch.set(r.headBranch, r.databaseId);
 const picked = [...latestPerBranch.values()].slice(0, Number(values.prs));
 
 const current = JSON.parse(readFileSync(values.timings, 'utf8'));

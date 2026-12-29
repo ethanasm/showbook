@@ -33,3 +33,8 @@ test('setup counts as overhead, and only split settings survive for files not se
   assert.deepEqual(Object.keys(out.files).sort(), ['a.spec.ts', 'audit.spec.ts', 'gone-split.spec.ts']);
   assert.deepEqual(out.files['gone-split.spec.ts'], current.files['gone-split.spec.ts']);
 });
+
+test('a run with no executed specs keeps the current default instead of writing 0', () => {
+  const out = estimateTimings([[shard(5, { 'setup|global.setup.ts': f(1, 4) })]], { ...current, defaultSecondsPerTest: 0.6 });
+  assert.equal(out.defaultSecondsPerTest, 0.6);
+});

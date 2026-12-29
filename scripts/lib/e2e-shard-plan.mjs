@@ -1,8 +1,8 @@
 // Time-based sharding for the web Playwright suite.
 //
 // Playwright's own `--shard` splits by test count, in config order, and
-// keeps each test group whole. Our tests vary a lot in cost (a resize-sweep
-// test is ~4x a responsive-audit test), so count-balanced shards came out
+// keeps each test group whole. Our tests vary a lot in cost (from
+// ~0.04s to ~4s of shard time), so count-balanced shards came out
 // up to 2x apart in wall time. This module packs the suite into shards by
 // estimated seconds instead, and emits one `--test-list` file per shard.
 //
