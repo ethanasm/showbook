@@ -91,10 +91,10 @@ importers:
         version: 5.104.4(@types/react@19.3.4)(react@19.3.0)
       '@trpc/client':
         specifier: ^11.35.1
-        version: 11.35.1(typescript@6.0.3)
+        version: 11.35.1(@trpc/server@11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3))(typescript@6.0.3)
       '@trpc/react-query':
         specifier: ^11.28.5
-        version: 11.28.5(@tanstack/react-query@5.104.4(@types/react@19.3.4)(react@19.3.0))(@trpc/client@11.35.1(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)
+        version: 11.28.5(@tanstack/react-query@5.104.4(@types/react@19.3.4)(react@19.3.0))(@trpc/client@11.35.1(@trpc/server@11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)
       expo:
         specifier: ~58.1.5
         version: 58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.19)(expo-router@58.1.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.3(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
@@ -9511,22 +9511,11 @@ snapshots:
       '@trpc/server': 11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)
       typescript: 6.0.3
 
-  '@trpc/client@11.35.1(typescript@6.0.3)':
-    dependencies:
-      typescript: 6.0.3
-
   '@trpc/react-query@11.28.5(@tanstack/react-query@5.104.4(@types/react@19.3.4)(react@19.3.0))(@trpc/client@11.35.1(@trpc/server@11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3))(typescript@6.0.3))(@trpc/server@11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)':
     dependencies:
       '@tanstack/react-query': 5.104.4(@types/react@19.3.4)(react@19.3.0)
       '@trpc/client': 11.35.1(@trpc/server@11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3))(typescript@6.0.3)
       '@trpc/server': 11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)
-      react: 19.3.0
-      typescript: 6.0.3
-
-  '@trpc/react-query@11.28.5(@tanstack/react-query@5.104.4(@types/react@19.3.4)(react@19.3.0))(@trpc/client@11.35.1(typescript@6.0.3))(react@19.3.0)(typescript@6.0.3)':
-    dependencies:
-      '@tanstack/react-query': 5.104.4(@types/react@19.3.4)(react@19.3.0)
-      '@trpc/client': 11.35.1(typescript@6.0.3)
       react: 19.3.0
       typescript: 6.0.3
 
