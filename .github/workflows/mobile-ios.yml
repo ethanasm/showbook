@@ -41,9 +41,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One Mac builds the app and checks iOS 27. GitHub drops a job that has
-  # waited 15 minutes for a Mac, and `xcode-27` ones are scarce, so a second
-  # job for iOS 27 was often dropped after a good build.
+  # One Mac builds the app and checks iOS 27, because `xcode-27` Macs are
+  # scarce and GitHub drops a job that has waited 15 minutes for one. This job
+  # can still be dropped ("not acquired by Runner"): run the workflow again.
   build:
     name: Build and launch on iOS 27
     runs-on: xcode-27
@@ -109,6 +109,7 @@ jobs:
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Launch on iOS 27
+        timeout-minutes: 40
         run: bash apps/mobile/e2e/ios-smoke/run.sh 27 "$PWD/apps/mobile/ios/showbook-app.tgz"
       - uses: actions/upload-artifact@v7
         if: always()

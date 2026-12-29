@@ -209,10 +209,12 @@ bash scripts/setup-runner.sh           # GH Actions runner itself
 bash scripts/setup-runner-android.sh   # Android SDK + AVD + Maestro
 ```
 
-**iOS:** `.github/workflows/mobile-ios.yml` builds the app and launches it
-on iOS 26 and iOS 27 simulators against stubbed data, on native changes
-and weekly. The full flows are manual: they need the e2e backend, which a
-hosted Mac can't reach, so they are a pre-push hygiene step on the dev Mac. From the repo root with the iOS Simulator booted:
+**iOS:** `.github/workflows/mobile-ios.yml` builds the app and
+launches it on iOS 26 and iOS 27 simulators against stubbed data, on
+native changes and weekly. The full flows are manual: they need the
+e2e backend, which a hosted Mac can't reach, so they are a pre-push
+hygiene step on the dev Mac. From the repo root with the iOS Simulator
+booted:
 
 ```bash
 pnpm mobile:ios            # boot the simulator + start Metro

@@ -13,7 +13,10 @@ finish() {
   kill "${STUB:-}" 2>/dev/null || true
   mkdir -p /tmp/shots/crashes
   cp ~/Library/Logs/DiagnosticReports/Showbook* /tmp/shots/crashes/ 2>/dev/null || true
-  head -c 6000 /tmp/shots/crashes/* 2>/dev/null || true
+  if compgen -G '/tmp/shots/crashes/*' > /dev/null; then
+    echo "::warning::The app left a crash report on iOS $IOS"
+    head -c 6000 /tmp/shots/crashes/* || true
+  fi
 }
 trap finish EXIT
 
