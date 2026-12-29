@@ -165,7 +165,8 @@ export async function revokeAppleAccount(
     return false;
   }
   try {
-    await Promise.all(
+    // Settled, so one that fails doesn't stop the others.
+    const results = await Promise.allSettled(
       readAppleTokens(storedTokens, config.webClientId).map(async ({ clientId, token }) => {
         const res = await (opts.fetchImpl ?? fetch)(`${ISSUER}/auth/revoke`, {
           method: 'POST',
@@ -174,7 +175,7 @@ export async function revokeAppleAccount(
             client_id: clientId,
             // A token can only be revoked by the client it was issued to.
             client_secret: appleClientSecret(config, clientId),
-            token,
+            token: token(),
             token_type_hint: 'refresh_token',
           }),
           signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
@@ -182,6 +183,8 @@ export async function revokeAppleAccount(
         if (!res.ok) throw new Error(`Apple revoke answered ${res.status}`);
       }),
     );
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
     log.info({ event: 'apple.revoked', userId }, 'Apple sign-in revoked');
     return true;
   } catch (err) {

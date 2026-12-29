@@ -26,8 +26,8 @@
  * sized from the same `SHOWBOOK_MAX_USERS` and refuses paid calls past it.
  */
 
-import { and, eq, sql } from 'drizzle-orm';
-import { accounts, db as defaultDb, users, type Database } from '@showbook/db';
+import { sql } from 'drizzle-orm';
+import { db as defaultDb, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'web.auth.admission' });
@@ -60,39 +60,18 @@ function exemptEmails(): string[] {
 
 export async function admitSignIn(args: {
   email: string | null | undefined;
-  /**
-   * The provider account signing in. Someone who changed their address there
-   * is still the same user here. Auth.js already passes the stored address.
-   */
-  account?: { provider: string; providerAccountId: string };
   db?: Database;
 }): Promise<Admission> {
   const db = args.db ?? defaultDb;
   const email = args.email?.trim().toLowerCase() ?? '';
   const exempt = exemptEmails();
 
-  const [linked] = args.account
-    ? await db
-        .select({ id: users.id, approved: users.approved })
-        .from(accounts)
-        .innerJoin(users, eq(users.id, accounts.userId))
-        .where(
-          and(
-            eq(accounts.provider, args.account.provider),
-            eq(accounts.providerAccountId, args.account.providerAccountId),
-          ),
-        )
-        .limit(1)
-    : [];
-
-  if (email || linked) {
-    const [existing] = linked
-      ? [linked]
-      : await db
-          .select({ id: users.id, approved: users.approved })
-          .from(users)
-          .where(sql`lower(${users.email}) = ${email}`)
-          .limit(1);
+  if (email) {
+    const [existing] = await db
+      .select({ id: users.id, approved: users.approved })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${email}`)
+      .limit(1);
     if (existing) {
       if (existing.approved === false) {
         log.info(

@@ -14,9 +14,8 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, accounts, users, eq, and } from '@showbook/db';
 import { sql } from 'drizzle-orm';
-import { admitSignIn } from '../../lib/admission';
 import { upsertProviderUser } from '../../lib/mobile-token';
-import { findUserByEmail } from '../../lib/user-by-email';
+import { findUserByEmail, linkedEmail } from '../../lib/user-by-email';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
@@ -212,18 +211,11 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
     assert.equal((await findUserByEmail(db, email.toLowerCase()))?.id, fresh.id);
   });
 
-  it('admits a linked account whose address changed at the provider, unless un-approved', async () => {
+  it('finds the stored address of a linked account, whatever the provider says now', async () => {
     const account = { provider: 'google' as const, providerAccountId: makeGoogleSub('moved') };
-    const user = await upsertProviderUser({
-      ...account,
-      email: makeEmail('moved-old'),
-      name: null,
-      image: null,
-      emailVerified: true,
-    });
-    const admit = () => admitSignIn({ db, email: makeEmail('moved-new'), account });
-    assert.deepEqual(await admit(), { admitted: true, reason: 'existing' });
-    await db.update(users).set({ approved: false }).where(eq(users.id, user.id));
-    assert.deepEqual(await admit(), { admitted: false, reason: 'not_approved' });
+    assert.equal(await linkedEmail(db, account), null);
+    const email = makeEmail('moved-old');
+    await upsertProviderUser({ ...account, email, name: null, image: null, emailVerified: true });
+    assert.equal(await linkedEmail(db, account), email);
   });
 });

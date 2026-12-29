@@ -117,6 +117,12 @@ describe('revokeAppleAccount', () => {
       assert.deepEqual(calls.map((c) => [c.form.get('client_id'), c.form.get('token')]), expected);
     }
   });
+  it('still revokes the others when one token cannot be opened', async () => {
+    const { impl, calls } = fakeApple(200, undefined);
+    const stored = JSON.stringify({ [config.webClientId]: 'junk', [config.appClientId]: encrypt('app-token') });
+    assert.equal(await revokeAppleAccount(stored, 'u', { config, fetchImpl: impl }), false);
+    assert.deepEqual(calls.map((c) => c.form.get('token')), ['app-token']);
+  });
   it('never throws', async () => {
     assert.equal(
       await revokeAppleAccount('plain', 'u', { config, fetchImpl: fakeApple(400, {}).impl }),

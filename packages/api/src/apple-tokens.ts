@@ -19,16 +19,16 @@ function sealedTokens(stored: string | null): Record<string, string> {
   return stored?.startsWith('{') ? (JSON.parse(stored) as Record<string, string>) : {};
 }
 
-/** Every token in the column with the client it was issued to. */
+/** Every token in the column with the client it was issued to. `token` throws when it can't be opened. */
 export function readAppleTokens(
   stored: string | null,
   webClientId: string,
-): { clientId: string; token: string }[] {
+): { clientId: string; token: () => string }[] {
   if (!stored) return [];
-  if (!stored.startsWith('{')) return [{ clientId: webClientId, token: stored }];
+  if (!stored.startsWith('{')) return [{ clientId: webClientId, token: () => stored }];
   return Object.entries(sealedTokens(stored)).map(([clientId, sealed]) => ({
     clientId,
-    token: decrypt(sealed),
+    token: () => decrypt(sealed),
   }));
 }
 

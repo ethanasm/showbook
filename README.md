@@ -114,7 +114,7 @@ cp apps/web/.env.example .env.prod
 #   - comment out DATABASE_URL
 #   - set POSTGRES_PASSWORD ($(openssl rand -hex 32)); it goes into a URL, so no / or +
 #   - set AUTH_SECRET ($(openssl rand -base64 48))
-#   - set TOKEN_KEY ($(openssl rand -hex 32)); it encrypts stored music tokens
+#   - set TOKEN_KEY ($(openssl rand -hex 32)); it encrypts stored music and Apple sign-in tokens
 #   - set NEXTAUTH_URL to your Cloudflare Tunnel hostname
 #     (and add it to your Google OAuth client's redirect URIs as
 #      <NEXTAUTH_URL>/api/auth/callback/google and /api/gmail/callback)

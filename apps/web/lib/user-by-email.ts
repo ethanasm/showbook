@@ -1,4 +1,4 @@
-import { accounts, sql, users, type Database } from '@showbook/db';
+import { accounts, and, eq, sql, users, type Database } from '@showbook/db';
 
 /**
  * The account behind an address, whatever its capitals: rows from before
@@ -20,4 +20,27 @@ export async function findUserByEmail(
     )
     .limit(1);
   return user;
+}
+
+/**
+ * The stored address of the user behind a provider account. Someone who
+ * changed their address at Google or Apple is still the same user here, so the
+ * sign-in gates judge this one, as Auth.js does on the web.
+ */
+export async function linkedEmail(
+  db: Pick<Database, 'select'>,
+  account: { provider: string; providerAccountId: string },
+): Promise<string | null> {
+  const [row] = await db
+    .select({ email: users.email })
+    .from(accounts)
+    .innerJoin(users, eq(users.id, accounts.userId))
+    .where(
+      and(
+        eq(accounts.provider, account.provider),
+        eq(accounts.providerAccountId, account.providerAccountId),
+      ),
+    )
+    .limit(1);
+  return row?.email ?? null;
 }

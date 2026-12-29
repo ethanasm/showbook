@@ -19,11 +19,16 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
   echo "::error::This commit is not on main."
   exit 1
 fi
-CHANGED="$(bash "$(dirname "$0")/mobile-native-changes.sh" "$TAG"; git diff --name-only "$TAG" HEAD -- patches/)"
+# Separate assignments: `set -e` misses a failure inside a list or a test.
+CHANGED="$(bash "$(dirname "$0")/mobile-native-changes.sh" "$TAG")"
+PATCHES="$(git diff --name-only "$TAG" HEAD -- patches/)"
+CHANGED="$CHANGED$PATCHES"
 # The resolved versions of the app's own packages. The whole lockfile would
 # refuse a release after every web-only update.
 mobile_packages() { git show "$1:pnpm-lock.yaml" | awk '/^  apps\/mobile:$/ {on=1; next} /^  [^ ]/ {on=0} on'; }
-if [ "$(mobile_packages "$TAG")" != "$(mobile_packages HEAD)" ]; then
+THEN="$(mobile_packages "$TAG")"
+NOW="$(mobile_packages HEAD)"
+if [ "$THEN" != "$NOW" ]; then
   CHANGED="$CHANGED
 pnpm-lock.yaml (apps/mobile)"
 fi

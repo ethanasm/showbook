@@ -11,6 +11,7 @@ import { readAllowlistFromEnv, shouldAllowSignIn } from './auth-allowlist';
 import { admitSignIn } from './admission';
 import { clientIpKey } from './client-ip';
 import { encodeMobileToken, upsertProviderUser } from './mobile-token';
+import { linkedEmail } from './user-by-email';
 
 const log = child({ component: 'web.auth.mobile' });
 
@@ -35,9 +36,17 @@ export async function completeMobileSignIn(
   identity: Omit<Parameters<typeof upsertProviderUser>[0], 'db'>,
   secret: string,
 ): Promise<NextResponse> {
+  let email: string;
+  try {
+    email = (await linkedEmail(db, identity)) ?? identity.email;
+  } catch (err) {
+    log.error({ event: 'auth.mobile_admission_error', err }, 'Account lookup failed');
+    return serverError();
+  }
+
   // The allowlist check (same gate as the web sign-in flow)
   const allowed = shouldAllowSignIn({
-    email: identity.email,
+    email,
     emailVerified: identity.emailVerified,
     ...readAllowlistFromEnv(),
   });
@@ -50,11 +59,7 @@ export async function completeMobileSignIn(
   // always pass, a new one only while the deployment is under
   // SHOWBOOK_MAX_USERS.
   try {
-    const admission = await admitSignIn({
-      db,
-      email: identity.email,
-      account: identity,
-    });
+    const admission = await admitSignIn({ db, email });
     if (!admission.admitted) {
       // An account the operator un-approved reads as plain access_denied,
       // like an address that is not on the allowlist.
