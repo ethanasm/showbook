@@ -22,6 +22,8 @@ export type DailyLimitKind =
   | 'ai'
   /** The per-user daily share of the Ticketmaster key. */
   | 'ticketmaster'
+  /** The per-user daily share of the setlist.fm key. */
+  | 'setlistfm'
   /** The deployment-wide backstop. Should never trip in normal use. */
   | 'deployment';
 
@@ -31,6 +33,7 @@ const MESSAGES: Record<DailyLimitKind, string> = {
   places: 'Daily limit reached for venue search.',
   ai: 'Daily limit reached for AI-assisted features.',
   ticketmaster: 'Daily limit reached for Ticketmaster lookups.',
+  setlistfm: 'Daily limit reached for setlist.fm lookups.',
   deployment: 'Showbook has reached its daily limit for paid lookups.',
 };
 

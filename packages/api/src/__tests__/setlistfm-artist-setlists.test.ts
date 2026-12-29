@@ -11,7 +11,13 @@
 
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchArtistSetlists, SetlistFmError } from '../setlistfm';
+import {
+  fetchArtistSetlists,
+  isSetlistFmInCooldown,
+  SetlistFmDailyShareError,
+  SetlistFmError,
+} from '../setlistfm';
+import { runAsUser } from '../cost-actor';
 
 let origFetch: typeof globalThis.fetch;
 let origKey: string | undefined;
@@ -215,5 +221,29 @@ describe('fetchArtistSetlists', () => {
       (err: unknown) =>
         err instanceof SetlistFmError && err.status === 500,
     );
+  });
+});
+
+describe('per-user daily share', () => {
+  it('refuses before the request goes out, and leaves the key open for everyone else', async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return jsonResponse({ setlist: [], total: 0, page: 1, itemsPerPage: 20 });
+    }) as typeof fetch;
+    process.env.SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY = '1';
+    try {
+      await runAsUser({ userId: `share-${Math.random()}` }, async () => {
+        await fetchArtistSetlists('mbid-test', { maxPages: 1 });
+        await assert.rejects(
+          () => fetchArtistSetlists('mbid-test', { maxPages: 1 }),
+          (err) => err instanceof SetlistFmDailyShareError && err.status === 429,
+        );
+      });
+      assert.equal(calls, 1);
+      assert.equal(isSetlistFmInCooldown(), false);
+    } finally {
+      delete process.env.SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY;
+    }
   });
 });

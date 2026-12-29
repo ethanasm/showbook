@@ -28,3 +28,9 @@ export const UNBATCHED_TRPC_PROCEDURES: ReadonlySet<string> = new Set([
 export function shouldSkipTrpcBatch(path: string): boolean {
   return UNBATCHED_TRPC_PROCEDURES.has(path);
 }
+
+/**
+ * Most calls the clients put in one batched request. The server refuses a
+ * batch over 50 (`apps/web/lib/trpc-request-limits.ts`).
+ */
+export const TRPC_CLIENT_BATCH_SIZE = 20;

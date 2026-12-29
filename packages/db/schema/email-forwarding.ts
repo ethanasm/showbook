@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   jsonb,
@@ -105,6 +106,9 @@ export const emailImports = pgTable(
   },
   (table) => [
     uniqueIndex('email_imports_user_message_key_idx').on(table.userId, table.messageKey),
+    index('email_imports_show_idx')
+      .on(table.showId)
+      .where(sql`${table.showId} IS NOT NULL`),
     index('email_imports_user_status_idx').on(table.userId, table.status),
     index('email_imports_user_received_idx').on(table.userId, table.receivedAt),
   ],

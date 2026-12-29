@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { date, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { performers } from './performers';
 import { shows } from './shows';
@@ -39,5 +40,8 @@ export const predictionSnapshots = pgTable(
       table.targetDate.desc(),
     ),
     index('prediction_snapshots_show_idx').on(table.showId),
+    index('prediction_snapshots_user_idx')
+      .on(table.servedToUserId)
+      .where(sql`${table.servedToUserId} IS NOT NULL`),
   ],
 );

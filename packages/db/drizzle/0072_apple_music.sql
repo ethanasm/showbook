@@ -23,6 +23,8 @@ CREATE TABLE "show_apple_music_playlists" (
 	"created_at" timestamp DEFAULT now() NOT NULL
 );--> statement-breakpoint
 CREATE UNIQUE INDEX "show_apple_music_playlists_show_user_kind_performer_idx" ON "show_apple_music_playlists" ("show_id","user_id","kind","performer_id");--> statement-breakpoint
+CREATE INDEX "show_apple_music_playlists_performer_idx" ON "show_apple_music_playlists" ("performer_id");--> statement-breakpoint
+CREATE INDEX "show_apple_music_playlists_user_idx" ON "show_apple_music_playlists" ("user_id");--> statement-breakpoint
 CREATE TABLE "user_apple_music_skipped_artists" (
 	"user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
 	"artist_name" text NOT NULL,

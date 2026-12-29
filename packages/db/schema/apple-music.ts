@@ -1,4 +1,5 @@
 import {
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -52,6 +53,8 @@ export const showAppleMusicPlaylists = pgTable(
       table.kind,
       table.performerId,
     ),
+    index('show_apple_music_playlists_performer_idx').on(table.performerId),
+    index('show_apple_music_playlists_user_idx').on(table.userId),
   ],
 );
 

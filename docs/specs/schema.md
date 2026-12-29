@@ -304,7 +304,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 
 Migration 0069 added the three flags and turned Spotify on for every
 account that existed then. Design: `docs/GUARDRAILS.md` § "Gmail and Spotify
-access". Migration 0071 added the two `_on` switches and the Apple Music
+access". Migration 0072 added the two `_on` switches and the Apple Music
 tables: `user_apple_music_tokens` (one sealed token and country per user),
 `show_apple_music_playlists` and `user_apple_music_skipped_artists`.
 

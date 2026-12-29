@@ -431,6 +431,7 @@ describe('discoverRouter (with mocked db)', () => {
             },
           ],
           [],
+          [{ count: 0 }], // the show-cap check
           [{ show: raced }],
         ],
       });
