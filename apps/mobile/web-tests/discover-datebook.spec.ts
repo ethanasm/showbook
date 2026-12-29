@@ -137,7 +137,7 @@ interface Calls {
   mutations: string[];
 }
 
-async function setup(page: Page, opts: { watched?: string[] } = {}): Promise<Calls> {
+async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: number } = {}): Promise<Calls> {
   const calls: Calls = { mutations: [] };
   await page.addInitScript(
     ({ token, userJson }) => {
@@ -189,6 +189,9 @@ async function setup(page: Page, opts: { watched?: string[] } = {}): Promise<Cal
       }
     };
 
+    if (opts.watchedDelayMs && procedures.includes('discover.watchedAnnouncementIds')) {
+      await new Promise((resolve) => setTimeout(resolve, opts.watchedDelayMs));
+    }
     const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
     await route.fulfill({
       status: 200,
@@ -291,6 +294,19 @@ test('Watch toggles from the row', async ({ page }) => {
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   // The tap on Watch must not also open the row's sheet.
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
+});
+
+test('a Watch tap survives a watched-list answer already in flight', async ({ page }) => {
+  const calls = await setup(page, { watched: [], watchedDelayMs: 3_000 });
+  await openDiscover(page);
+  const row = page.getByTestId('discover-row-d-june').first();
+  const stale = page.waitForResponse((r) => r.url().includes('watchedAnnouncementIds'));
+  await row.getByLabel('Watch June McDoom').click();
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+  await expect.poll(() => calls.mutations).toContain('discover.watchlist');
+  await stale;
+  await page.waitForTimeout(300);
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
 });
 
 test('tablet Following panel filters the list and opens the follow sheet', async ({ page }) => {

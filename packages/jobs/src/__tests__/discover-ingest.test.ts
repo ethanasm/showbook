@@ -294,6 +294,12 @@ test('parseOnSaleDate: filters TM 1900 placeholder', () => {
   );
 });
 
+test('parseOnSaleDate: drops a date years before the show', () => {
+  // The fixture's show is 2026-08-01.
+  assert.equal(parseOnSaleDate(eventWithSales({ saleStart: '2009-09-12T14:00:00Z' })), null);
+  assert.ok(parseOnSaleDate(eventWithSales({ saleStart: '2024-01-12T14:00:00Z' })));
+});
+
 test('parseOnSaleDate: returns parsed Date for real date', () => {
   const d = parseOnSaleDate(eventWithSales({ saleStart: '2026-08-15T10:00:00Z' }));
   assert.ok(d instanceof Date);

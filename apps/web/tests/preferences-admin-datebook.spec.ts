@@ -74,7 +74,6 @@ for (const w of WIDTHS) {
         main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button').first(),
         main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button').last(),
         main.getByRole('switch', { name: 'Email notifications' }),
-        main.getByRole('switch', { name: 'Push notifications' }),
         main.getByRole('button', { name: /^Remove / }).first(),
         main.locator('.set-region__toggle').first(),
         main.getByRole('button', { name: 'Add a region' }),

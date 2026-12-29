@@ -7,10 +7,10 @@
  *
  * The two queries are lightweight and cached (the warm-up walker fetches
  * `shows.list` post sign-in anyway), so by the time the user taps through
- * the welcome + notifications screens the data is resolved and the region
+ * the welcome + location screens the data is resolved and the region
  * / gmail steps are dropped at the navigation decision — no flash. When
  * the queries are still pending or fail (e.g. offline first-run), both
- * flags default to false and the full four-step flow is shown, matching
+ * flags default to false and the full three-step flow is shown, matching
  * the original behaviour.
  *
  * `finish` also records completion on the server (see

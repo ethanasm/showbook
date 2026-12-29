@@ -14,7 +14,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Bell, MapPin, Mail } from '@/lib/icons';
+import { MapPin, Mail } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
@@ -31,7 +31,6 @@ interface AgendaRow {
 // One row per kind of step the flow can show. Location and region are one
 // row because the location prompt only feeds the region step.
 const AGENDA: AgendaRow[] = [
-  { Icon: Bell, label: 'On-sale alerts', sub: 'About 5 sec' },
   { Icon: MapPin, label: 'Region, for nearby shows and email', sub: 'About 10 sec' },
   { Icon: Mail, label: 'Gmail, optional', sub: 'About 10 sec' },
 ];
@@ -102,7 +101,7 @@ export default function FirstRunWelcome(): React.JSX.Element {
         <View style={styles.bottomBar}>
           <Button
             label="Set up showbook"
-            onPress={() => router.push('/(auth)/first-run/notifications')}
+            onPress={() => router.push('/(auth)/first-run/location')}
             size="lg"
             fullWidth
           />

@@ -374,8 +374,9 @@ fast; Maestro is the check on native behaviour.
 
 ## Known limitations
 
-- **Push notifications are not yet delivered.** The toggle in
-  Preferences and the client-side permission prompt exist; the
+- **Push notifications are not yet delivered.** No screen offers them:
+  the first-run step and the web toggle were removed so the app doesn't
+  promise alerts it can't send. The client permission prompt and the
   server side (Expo push token persistence + digest emission +
   deep-link routing) is the open follow-up tracked in the knowledge
   vault backlog (`brain/projects/showbook/plans/planned-improvements.md`).

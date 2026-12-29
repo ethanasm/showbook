@@ -44,6 +44,10 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
   return React.useCallback(
     async (announcementId, currentlyWatching) => {
       try {
+        // Stop a refetch already in flight from landing on top of the
+        // optimistic write. Awaited because cancelling also restores the
+        // query's pre-fetch data.
+        await queryClient.cancelQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
         await runOptimisticMutation<
           { announcementId: string },
           readonly string[] | null,
@@ -79,7 +83,7 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
             },
           },
           reconcile: () => {
-            void utils.discover.watchedAnnouncementIds.invalidate();
+            void queryClient.invalidateQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
             void utils.shows.list.invalidate();
             invalidateShowsList(queryClient);
             onReconcile?.();

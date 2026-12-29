@@ -1,14 +1,13 @@
 /**
  * First-run step sequencing.
  *
- * The onboarding wizard is four screens — notifications, location,
- * region (home base), gmail (pull in past tickets) — but two of them are
- * redundant for a user who already has state on their account (e.g. they
- * set up a region or imported shows on the web first, then installed the
- * app). This module computes which steps to show and where each step
- * advances to, so the progress dots / "STEP n OF m" labels stay correct
- * and the navigation skips the dropped screens cleanly instead of
- * flashing them and redirecting.
+ * The onboarding wizard is three screens: location, region (home base) and
+ * gmail (pull in past tickets). Two of them are redundant for a user who
+ * already has state on their account (e.g. they set up a region or imported
+ * shows on the web first, then installed the app). This module computes
+ * which steps to show and where each step advances to, so the progress dots
+ * / "STEP n OF m" labels stay correct and the navigation skips the dropped
+ * screens cleanly instead of flashing them and redirecting.
  *
  * Pure + dependency-free so it unit-tests under tsx/node without pulling
  * in react-native or the tRPC client (the hook that feeds it the query
@@ -17,14 +16,16 @@
  * Skip rules (apply on both phone and tablet):
  *   - hide `region` when the user already has at least one region
  *   - hide `gmail` (past-tickets) when the user already has shows
- * `notifications` and `location` are always shown, so a brand-new user
- * (no regions, no shows) sees the original four-step flow unchanged.
+ * `location` is always shown.
+ *
+ * There is no notifications step: the server can't send a push yet, so
+ * asking for permission would promise alerts that never arrive. Bring it
+ * back with push delivery.
  */
 
-export type FirstRunStepKey = 'notifications' | 'location' | 'region' | 'gmail';
+export type FirstRunStepKey = 'location' | 'region' | 'gmail';
 
 export const FIRST_RUN_ROUTES = {
-  notifications: '/(auth)/first-run/notifications',
   location: '/(auth)/first-run/location',
   region: '/(auth)/first-run/region',
   gmail: '/(auth)/first-run/gmail',
@@ -41,11 +42,11 @@ export interface FirstRunFlowInput {
 
 /**
  * The ordered list of step keys to show given the user's existing state.
- * Always includes `notifications` and `location`; conditionally includes
+ * Always includes `location`; conditionally includes
  * `region` and `gmail`.
  */
 export function computeFirstRunSteps({ hasRegions, hasShows }: FirstRunFlowInput): FirstRunStepKey[] {
-  const steps: FirstRunStepKey[] = ['notifications', 'location'];
+  const steps: FirstRunStepKey[] = ['location'];
   if (!hasRegions) steps.push('region');
   if (!hasShows) steps.push('gmail');
   return steps;

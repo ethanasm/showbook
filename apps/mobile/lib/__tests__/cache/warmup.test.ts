@@ -132,6 +132,21 @@ function buildClient(opts: BuildClientOptions = {}): {
 }
 
 describe('warmCacheForOfflineUse', () => {
+  it('keeps a Watch tap made while the watched-id fetch is in flight', async () => {
+    const key = ['mobile', 'discover', 'watchedAnnouncementIds'];
+    for (const seeded of [undefined, ['old']]) {
+      const { client } = buildClient();
+      const qc = new QueryClient();
+      if (seeded) qc.setQueryData(key, seeded, { updatedAt: 1 });
+      client.discover.watchedAnnouncementIds.query = async () => {
+        qc.setQueryData(key, ['old', 'tapped']);
+        return ['old'];
+      };
+      await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+      assert.deepEqual(qc.getQueryData(key), ['old', 'tapped']);
+    }
+  });
+
   it('phase 1 calls each root query exactly once and writes shows.list into both keys', async () => {
     const { client, calls } = buildClient();
     const qc = new QueryClient();

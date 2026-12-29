@@ -42,7 +42,6 @@ const SCENES: Scene[] = [
     },
   },
   { name: 'welcome', path: '/', session: 'first-run', ready: /Welcome/i },
-  { name: 'step-notifications', path: '/first-run/notifications', session: 'first-run', ready: /on-sale/i },
   { name: 'step-location', path: '/first-run/location', session: 'first-run', ready: /near you/i },
   { name: 'step-region-picker', path: '/first-run/region', session: 'first-run', ready: /home base/i },
   {

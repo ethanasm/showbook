@@ -15,21 +15,37 @@
   <rect width="1200" height="630" fill="url(#glow1)"/>
   <rect width="1200" height="630" fill="url(#glow2)"/>
 
-  <!-- Brand mark (gold "S") — same proportions as the mobile icon -->
-  <g transform="translate(96 192)">
-    <rect x="0" y="0" width="180" height="32" fill="#FFD166"/>
-    <rect x="0" y="0" width="32" height="123" fill="#FFD166"/>
-    <rect x="0" y="91" width="180" height="32" fill="#FFD166"/>
-    <rect x="148" y="123" width="32" height="123" fill="#FFD166"/>
-    <rect x="0" y="214" width="180" height="32" fill="#FFD166"/>
-  </g>
+  <!-- Brand mark: the ticket from showbook-mark.svg -->
+  <svg x="80" y="204" width="308" height="223" viewBox="8.5 15 47 34">
+    <g transform="rotate(-6 32 32)">
+      <path fill="#FFD166" fill-rule="evenodd" d="
+        M 14.5 18
+        H 49.5
+        A 3.5 3.5 0 0 1 53 21.5
+        V 30
+        A 3.75 3.75 0 0 0 49.25 33.75
+        A 3.75 3.75 0 0 0 53 37.5
+        V 42.5
+        A 3.5 3.5 0 0 1 49.5 46
+        H 14.5
+        A 3.5 3.5 0 0 1 11 42.5
+        V 37.5
+        A 3.75 3.75 0 0 0 14.75 33.75
+        A 3.75 3.75 0 0 0 11 30
+        V 21.5
+        A 3.5 3.5 0 0 1 14.5 18
+        Z"/>
+      <text x="32" y="40" font-family="Figtree, -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif"
+            font-weight="900" font-size="23" fill="#0C0C0C" text-anchor="middle">S</text>
+    </g>
+  </svg>
 
   <!-- Wordmark + tagline -->
-  <text x="340" y="290" font-family="-apple-system, 'Space Grotesk', 'Helvetica Neue', sans-serif" font-weight="700" font-size="120" fill="#F8F8F8">Showbook</text>
-  <text x="340" y="360" font-family="-apple-system, 'Space Grotesk', 'Helvetica Neue', sans-serif" font-weight="400" font-size="34" fill="#A8A8A8">
+  <text x="440" y="290" font-family="Figtree, -apple-system, 'Space Grotesk', 'Helvetica Neue', sans-serif" font-weight="700" font-size="120" fill="#F8F8F8">Showbook</text>
+  <text x="440" y="360" font-family="Figtree, -apple-system, 'Space Grotesk', 'Helvetica Neue', sans-serif" font-weight="400" font-size="29" fill="#A8A8A8">
     Every show you've seen. Every show you're going to.
   </text>
-  <text x="340" y="408" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-weight="500" font-size="20" fill="#FFD166" letter-spacing="3">
+  <text x="440" y="408" font-family="Figtree, -apple-system, 'Helvetica Neue', sans-serif" font-weight="500" font-size="20" fill="#FFD166" letter-spacing="3">
     CONCERTS · THEATRE · COMEDY · FESTIVALS
   </text>
 </svg>
