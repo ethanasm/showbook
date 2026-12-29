@@ -170,6 +170,27 @@ unless both conditions are true:
 - `ENABLE_TEST_ROUTES=1`
 - `DATABASE_URL` points at `showbook_e2e`
 
+### Fake Apple Music accounts
+
+Apple has no test accounts for Apple Music, so the suite runs its own Apple:
+`tests/fake-apple-music/server.mjs`, started by the Playwright config on the web
+port plus 1000. It checks the app's signed key on every request and answers the
+way Apple's documentation says, including the awkward parts (an added song takes
+a moment to show up in the library, a lapsed subscription is refused, pages stop
+at 100 songs). A test makes an account with `FakeApple.create()`
+(`tests/helpers/fake-apple.ts`), signs in to it in place of Apple's window, then
+reads what the app put in that account. It can also end the account's
+subscription, expire its sign-in or make the next request fail.
+
+The server only follows `APPLE_MUSIC_API_URL` when `ENABLE_TEST_ROUTES=1` and the
+address is `http://127.0.0.1:<port>`, so production can't be pointed away from
+Apple. A fake can't show that Apple behaves as documented; a change to how the
+app signs in to Apple still needs one try with a real subscription.
+
+The phone app's screens are covered in `apps/mobile/web-tests/apple-music.spec.ts`
+and the server on its own in
+`packages/api/src/__tests__/apple-music.integration.test.ts`.
+
 ### Auth helper
 ```typescript
 // tests/helpers/auth.ts

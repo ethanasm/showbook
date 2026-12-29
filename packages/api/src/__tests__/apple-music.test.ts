@@ -4,6 +4,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import {
   AppleMusicError,
   addSongToLibrary,
+  appleMusicBaseUrl,
   appleMusicConfigProblem,
   browserDeveloperToken,
   addSongsToPlaylist,
@@ -84,6 +85,26 @@ describe('Apple Music settings', () => {
     delete process.env.APPLE_MUSIC_PRIVATE_KEY;
     assert.equal(isAppleMusicConfigured(), false);
     assert.throws(() => browserDeveloperToken('https://x.test'), AppleMusicError);
+  });
+});
+
+describe('where requests go', () => {
+  it('is Apple, unless a test server names a stand-in on this machine', () => {
+    const standIn = 'http://127.0.0.1:4003';
+    const at = (APPLE_MUSIC_API_URL: string, ENABLE_TEST_ROUTES?: string) =>
+      appleMusicBaseUrl({ APPLE_MUSIC_API_URL, ENABLE_TEST_ROUTES });
+    assert.equal(at(standIn, '1'), standIn);
+    const apple = 'https://api.music.apple.com';
+    assert.equal(appleMusicBaseUrl({}), apple);
+    assert.equal(at(standIn), apple);
+    for (const elsewhere of [
+      'https://example.com',
+      'http://127.0.0.1:4003@example.com',
+      'http://127.0.0.1:4003.example.com',
+      'http://127.0.0.1:4003\n',
+    ]) {
+      assert.equal(at(elsewhere, '1'), apple);
+    }
   });
 });
 

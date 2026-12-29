@@ -50,6 +50,7 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingActionRef = useRef<(() => void | Promise<void>) | null>(null);
+  const checking = useRef(false);
   const popupRef = useRef<Window | null>(null);
   const messageHandlerRef = useRef<((e: MessageEvent) => void) | null>(null);
   const storageHandlerRef = useRef<((e: StorageEvent) => void) | null>(null);
@@ -193,15 +194,27 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {
-      const data = status.data;
-      if (data?.connected) {
+      let data = status.data;
+      if (!data) {
+        // A tap can come before the page knows whether the account is connected.
+        // One is enough, however many come while it finds out.
+        if (checking.current) return;
+        checking.current = true;
+        try {
+          data = await utils.spotify.connectionStatus.fetch().catch(() => undefined);
+        } finally {
+          checking.current = false;
+        }
+      }
+      // Still unknown: let the server say, rather than ask to connect again.
+      if (!data || data.connected) {
         await action();
         return;
       }
       pendingActionRef.current = action;
       setModalOpen(true);
     },
-    [status.data],
+    [status.data, utils],
   );
 
   // The "Connect" button on the modal opens the OAuth popup. Separate
