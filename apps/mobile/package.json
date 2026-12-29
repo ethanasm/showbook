@@ -49,7 +49,6 @@
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.18",
     "expo-location": "~58.0.24",
-    "expo-notifications": "~58.1.12",
     "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
     "expo-splash-screen": "~58.0.16",

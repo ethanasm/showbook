@@ -18,6 +18,9 @@ on:
       - 'apps/mobile/modules/**'
       - 'apps/mobile/e2e/ios-smoke/**'
       - 'patches/**'
+      # Overrides and transitive native modules can change without the above.
+      - 'package.json'
+      - 'pnpm-lock.yaml'
   schedule:
     # Weekly, Mondays 08:00 UTC: picks up new Xcode and iOS images.
     - cron: '0 8 * * 1'
@@ -111,6 +114,8 @@ jobs:
           java-version: 17
       - run: pnpm install --frozen-lockfile
       - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.14.0
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
@@ -137,6 +142,8 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
         run: |
           npx tsx e2e/ios-smoke/stub-api.ts 3004 &
+          curl -s -o /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3004/ || {
+            echo "::error::The stub API did not start"; exit 1; }
           mkdir -p /tmp/shots
           maestro --device "$UDID" test --debug-output /tmp/maestro --test-output-dir /tmp/shots e2e/ios-smoke/launch.yaml
       - name: Collect crash reports

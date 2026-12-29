@@ -79,7 +79,14 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
               );
             },
             rollback: (snap) => {
-              queryClient.setQueryData(WATCHED_IDS_CACHE_KEY, snap ?? undefined);
+              if (snap) {
+                queryClient.setQueryData(WATCHED_IDS_CACHE_KEY, snap);
+              } else {
+                // Nothing was loaded before the tap, and the tap cancelled
+                // the first load, so there is no old list to put back
+                // (setQueryData ignores undefined). Start over and refetch.
+                void queryClient.resetQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
+              }
             },
           },
           reconcile: () => {

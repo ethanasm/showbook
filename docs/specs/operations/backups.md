@@ -71,10 +71,12 @@ the dump as compromised and re-run from the most recent durable copy.
 
 ## Pre-migration dumps
 
-Every deploy also writes `backups/pre-migrate-<sha>.dump`. `deploy.yml`
-deletes the ones older than 30 days after the new version passes its health
-check. `/privacy` promises 30 days for every backup, so change the two
-together. Dumps are not encrypted, and the policy doesn't say they are.
+Every deploy also writes `backups/pre-migrate-<sha>.dump`.
+`prune-backups.yml` deletes the ones older than 30 days, daily, on the prod
+runner. `/privacy` and `/account-deletion` promise 30 days for every backup
+and say they stay on Showbook's own server, unencrypted copies included. Set
+`RCLONE_REMOTE` (an off-box copy) or change the retention only together with
+those two pages.
 
 ## Monthly checklist
 

@@ -3,7 +3,7 @@
 How to (1) run the Showbook mobile app on your own iPhone during development
 and (2) ship it to the App Store and Google Play. This is opinionated to the
 state of `apps/mobile` today (Expo SDK 58, Expo Router, native Google OAuth
-via `expo-auth-session`, `expo-secure-store`, `expo-notifications`).
+via `expo-auth-session`, `expo-secure-store`).
 
 > Status: written 2026-05-01, updated 2026-06-11. The app is now
 > feature-complete (M1–M6) and an EAS project + `eas.json` exist
@@ -323,10 +323,9 @@ custom native code; pick (A) for a 60-second smoke test.
 ### Option A — Expo Go (fastest, limited)
 
 Expo Go is Apple's hosted Expo runtime; it runs your JS bundle inside
-their pre-built shell. Caveats: `expo-notifications` push delivery is
-removed from Expo Go on SDK 53+, and any future native module we add
-(e.g. a custom Sentry integration) will silently no-op. Fine for UI
-work, not fine for auth + push end-to-end.
+their pre-built shell. Caveat: any native module we add that Expo Go
+doesn't ship will silently no-op. Fine for UI work, not fine for auth
+end-to-end.
 
 1. Install **Expo Go** from the App Store on your iPhone.
 2. Make sure your phone and laptop are on the same Wi-Fi (or use
@@ -576,12 +575,8 @@ review gates:
   config targets the `internal` track). Internal testing is instantaneous.
   The Android Map tab needs `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` wired into the
   build (see the checklist) or it renders blank.
-- **Known beta caveat — push notifications.** The Preferences push toggle
-  and the permission prompt are live, but server-side delivery isn't wired
-  yet (tracked in the knowledge vault backlog,
-  `brain/projects/showbook/plans/planned-improvements.md`). Testers can flip the toggle
-  and will never receive a push — call this out in your beta notes, or hide
-  the toggle for the beta build.
+- **No push notifications.** Nothing in the app offers them, because the server
+  can't send any yet.
 
 Both beta tracks share the same backend prerequisites as production:
 `GOOGLE_OAUTH_MOBILE_AUDIENCES` set on the backend, and the backend

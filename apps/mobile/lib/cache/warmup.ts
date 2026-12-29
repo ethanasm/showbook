@@ -464,11 +464,12 @@ export async function warmCacheForOfflineUse(
   // from "Follow" to "Watching" once the query refetches online.
   await step('discover.watchedAnnouncementIds', async () => {
     const key = ['mobile', 'discover', 'watchedAnnouncementIds'];
-    const before = qc.getQueryState(key)?.dataUpdatedAt;
+    const updatedAt = () => qc.getQueryState(key)?.dataUpdatedAt ?? 0;
+    const before = updatedAt();
     const data = await c.discover.watchedAnnouncementIds.query();
     // A Watch tap while this was in flight already wrote a newer set, and
     // this answer predates it. Writing it would flip the button back.
-    if (qc.getQueryState(key)?.dataUpdatedAt === before) qc.setQueryData(key, data);
+    if (updatedAt() === before) qc.setQueryData(key, data);
     return data;
   });
 

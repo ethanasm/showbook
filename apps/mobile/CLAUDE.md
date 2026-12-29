@@ -346,7 +346,7 @@ mirrors the Maestro flow: `showbook.auth.token`,
 state, screen renders without throwing, tRPC hook wiring, optimistic
 mutation visuals on the UI side. **What it isn't:** anything backed by
 expo-sqlite (cache layer behaves as if empty), native maps,
-camera/photo/library/location/notifications (all no-op'd), or the
+camera/photo/library/location (all no-op'd), or the
 Google OAuth round-trip (the `EXPO_PUBLIC_E2E_MODE=1` bypass is baked
 into the web build).
 
@@ -376,7 +376,8 @@ fast; Maestro is the check on native behaviour.
 
 - **Push notifications are not yet delivered.** No screen offers them:
   the first-run step and the web toggle were removed so the app doesn't
-  promise alerts it can't send. The client permission prompt and the
+  promise alerts it can't send, and `expo-notifications` came out of the
+  build with them. The client permission prompt and the
   server side (Expo push token persistence + digest emission +
   deep-link routing) is the open follow-up tracked in the knowledge
   vault backlog (`brain/projects/showbook/plans/planned-improvements.md`).

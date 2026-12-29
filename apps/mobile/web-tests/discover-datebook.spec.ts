@@ -137,7 +137,7 @@ interface Calls {
   mutations: string[];
 }
 
-async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: number } = {}): Promise<Calls> {
+async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: number; failWatch?: boolean } = {}): Promise<Calls> {
   const calls: Calls = { mutations: [] };
   // Watching sticks, as it does on the server: the app refetches after a tap.
   let watched = opts.watched ?? ['d-frights'];
@@ -158,6 +158,15 @@ async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: nu
     const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
     if (route.request().method() === 'POST') {
       calls.mutations.push(...procedures);
+      if (opts.failWatch && procedures.includes('discover.watchlist')) {
+        const error = { json: { message: 'boom', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 } } };
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify(isBatch ? [{ error }] : { error }),
+        });
+        return;
+      }
       const id = (route.request().postData() ?? '').match(/d-[a-z]+/)?.[0];
       if (id && procedures.includes('discover.watchlist')) watched = [...watched, id];
       if (id && procedures.includes('discover.unwatchlist')) watched = watched.filter((w) => w !== id);
@@ -314,6 +323,19 @@ test('a Watch tap survives a watched-list answer already in flight', async ({ pa
   await stale;
   await page.waitForTimeout(300);
   await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+});
+
+test('a failed Watch tap before the list has loaded leaves the real list', async ({ page }) => {
+  const calls = await setup(page, { watched: ['d-frights'], watchedDelayMs: 2_000, failWatch: true });
+  await openDiscover(page);
+  await page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom').click();
+  await expect.poll(() => calls.mutations).toContain('discover.watchlist');
+  await expect(
+    page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(
+    page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom'),
+  ).toBeVisible();
 });
 
 test('tablet Following panel filters the list and opens the follow sheet', async ({ page }) => {

@@ -138,13 +138,28 @@ describe('warmCacheForOfflineUse', () => {
       const { client } = buildClient();
       const qc = new QueryClient();
       if (seeded) qc.setQueryData(key, seeded, { updatedAt: 1 });
+      // What a tap writes: on an empty cache it knows only its own row.
+      const tapped = [...(seeded ?? []), 'tapped'];
       client.discover.watchedAnnouncementIds.query = async () => {
-        qc.setQueryData(key, ['old', 'tapped']);
+        qc.setQueryData(key, tapped);
         return ['old'];
       };
       await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
-      assert.deepEqual(qc.getQueryData(key), ['old', 'tapped']);
+      assert.deepEqual(qc.getQueryData(key), tapped);
     }
+  });
+
+  it('writes the watched ids after a failed tap put the empty cache back', async () => {
+    const key = ['mobile', 'discover', 'watchedAnnouncementIds'];
+    const { client } = buildClient();
+    const qc = new QueryClient();
+    client.discover.watchedAnnouncementIds.query = async () => {
+      qc.setQueryData(key, ['tapped']);
+      await qc.resetQueries({ queryKey: key });
+      return ['old'];
+    };
+    await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+    assert.deepEqual(qc.getQueryData(key), ['old']);
   });
 
   it('phase 1 calls each root query exactly once and writes shows.list into both keys', async () => {
