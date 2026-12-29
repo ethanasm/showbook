@@ -100,7 +100,7 @@ export const appleMusicRouter = router({
     ),
 
   createPlaylist: appleMusicProcedure
-    .input(playlistInput)
+    .input(playlistInput.extend({ replay: z.boolean().optional() }))
     .mutation(({ ctx, input }) => {
       const userId = ctx.session.user.id;
       enforceRateLimit(`apple-music.playlist:${userId}`, { max: 10, windowMs: MINUTE_MS });

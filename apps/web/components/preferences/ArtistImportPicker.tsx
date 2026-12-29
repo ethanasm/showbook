@@ -133,7 +133,9 @@ export function ArtistImportPicker({
       <div className="set-picker__list">
         {filteredArtists.length === 0 && (
           <p className="set-hint">
-            {trimmedQuery ? "No artists match your filter." : "No artists."}
+            {trimmedQuery ? "No artists match your filter." : flow.meta?.truncated
+                ? "Couldn't check your artists on Ticketmaster yet. Try again later."
+                : "No artists."}
           </p>
         )}
         {filteredArtists.map((artist) => {

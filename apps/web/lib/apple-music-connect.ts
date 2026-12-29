@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { isRateLimited, readConnectTicket, userHasFeature } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { auth } from '@/auth';
+import { drainCapped } from './drain-capped';
 
 const logger = child({ component: 'web.apple-music.connect', provider: 'apple_music' });
 
@@ -16,6 +17,17 @@ export function connectError(reason: ConnectError, status: number): NextResponse
     { error: reason },
     { status, headers: { 'Cache-Control': 'no-store' } },
   );
+}
+
+/** Room for a Music User Token and a ticket. */
+const MAX_BODY_BYTES = 16 * 1024;
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 export interface Connecting {
@@ -37,7 +49,9 @@ export async function identifyConnecting(
   if (req.headers.get('origin') !== siteOrigin) {
     return connectError('session_missing', 403);
   }
-  const parsed: unknown = await req.json().catch(() => null);
+  const read = await drainCapped(req.body, MAX_BODY_BYTES, { stopOnOverflow: true });
+  if (read.overflowed) return connectError('refused', 413);
+  const parsed = parseJson(read.body.toString('utf8'));
   const body =
     parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
 

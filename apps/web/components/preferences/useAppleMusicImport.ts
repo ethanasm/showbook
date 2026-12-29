@@ -14,6 +14,7 @@ function errorText(message: string): string {
   if (message.includes("apple_music_unavailable")) {
     return "Apple Music isn't answering right now. Try again in a moment.";
   }
+  if (message.includes("apple_music_retry")) return "Try again in a moment.";
   if (message.includes("subscription_required")) {
     return "Apple Music needs an active subscription.";
   }

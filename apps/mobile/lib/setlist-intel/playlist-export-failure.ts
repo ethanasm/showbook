@@ -125,3 +125,23 @@ export function describePlaylistExportFailure(
     keepQueued: false,
   };
 }
+
+/**
+ * Send a queued create from the outbox. A refusal that would come back the
+ * same every time is told to the user and counts as done, so the row goes;
+ * the others are thrown, which keeps it for the next replay.
+ */
+export async function replayPlaylistExport<T>(
+  call: () => Promise<T>,
+  service: MusicService,
+  onDropped: (message: string) => void,
+): Promise<T | null> {
+  try {
+    return await call();
+  } catch (err) {
+    const { keepQueued, message } = describePlaylistExportFailure(err, true, service);
+    if (keepQueued) throw err;
+    onDropped(message);
+    return null;
+  }
+}

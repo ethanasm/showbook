@@ -129,6 +129,13 @@ describe('Apple Music connect', () => {
     assert.equal((await appleSession(post({}))).status, 429);
   });
 
+  it('stops reading an oversized body', async () => {
+    sessionUser = 'u1';
+    const response = await appleConnect(post({ userToken: 't'.repeat(20_000) }));
+    assert.equal(response.status, 413);
+    assert.equal(persisted.length, 0);
+  });
+
   it('stores the token for a web session', async () => {
     sessionUser = 'u1';
     assert.equal((await appleConnect(post({ userToken: 't' }))).status, 200);

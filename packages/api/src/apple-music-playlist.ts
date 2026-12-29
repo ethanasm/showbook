@@ -13,6 +13,7 @@ import {
   createLibraryPlaylist,
   libraryPlaylistExists,
   libraryPlaylistUrl,
+  AppleMusicUnconfirmedError,
   TRACKS_PER_REQUEST,
   type AppleMusicSong,
 } from './apple-music';
@@ -44,6 +45,8 @@ export interface CreateAppleMusicPlaylistResult extends AppleMusicPlaylist {
 }
 
 interface PlaylistInput {
+  /** The mobile outbox is sending this again; nobody just asked for it. */
+  replay?: boolean;
   userId: string;
   showId: string;
   kind: PlaylistKind;
@@ -122,6 +125,28 @@ export async function getExistingAppleMusicPlaylist(
   return { ...playlist, url: libraryPlaylistUrl(row.playlistId) };
 }
 
+/**
+ * Requests Apple may have carried out without us knowing the result, by the
+ * same key as `underWay`. The user hears about it once; if the phone missed
+ * that answer its outbox sends the request again, and must not make a second.
+ */
+const unsettled = new Map<string, number>();
+const UNSETTLED_TTL_MS = 7 * 24 * 60 * 60_000;
+
+function isUnsettled(key: string): boolean {
+  const oldest = Date.now() - UNSETTLED_TTL_MS;
+  for (const [k, at] of unsettled) if (at < oldest) unsettled.delete(k);
+  return unsettled.has(key);
+}
+
+export function __resetAppleMusicPlaylistsForTests(): void {
+  seen.clear();
+  unsettled.clear();
+}
+
+const requestKey = (input: PlaylistInput, performerId: string | null | undefined) =>
+  [input.userId, input.showId, input.kind, performerId].join('|');
+
 /** Requests under way, so two taps make one playlist. */
 const underWay = new Map<string, Promise<CreateAppleMusicPlaylistResult>>();
 
@@ -130,7 +155,7 @@ export async function createAppleMusicPlaylist(
 ): Promise<CreateAppleMusicPlaylistResult> {
   const performerId =
     input.performerId ?? (await resolveDefaultPerformerId(input.userId, input.showId));
-  const key = [input.userId, input.showId, input.kind, performerId].join('|');
+  const key = requestKey(input, performerId);
   const running = underWay.get(key);
   if (running) return running;
   const made = createTraced(input).finally(() => underWay.delete(key));
@@ -164,6 +189,11 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
     return { ...existing, requested: existing.trackCount, missing: [], reused: true };
   }
 
+  const key = requestKey(input, performerId);
+  if (input.replay && isUnsettled(key)) {
+    throw new TRPCError({ code: 'CONFLICT', message: 'apple_music_unconfirmed' });
+  }
+
   const { tracks, meta } =
     kind === 'hype' ? await loadHypeSource(show) : loadHeardSource(show);
   const titles = tracks.map((t) => t.title);
@@ -177,10 +207,14 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'no_tracks_resolved' });
       }
       const first = matched.slice(0, TRACKS_PER_REQUEST);
+      unsettled.set(key, Date.now());
       const id = await createLibraryPlaylist(session.userToken, {
         name: buildPlaylistName(kind, meta),
         description: buildPlaylistDescription(kind, meta),
         songIds: first.map((s) => s.id),
+      }).catch((err: unknown) => {
+        if (!(err instanceof AppleMusicUnconfirmedError)) unsettled.delete(key);
+        throw err;
       });
       const total = (list: AppleMusicSong[]) => ({
         trackCount: list.length,
@@ -191,6 +225,7 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
         .insert(showAppleMusicPlaylists)
         .values({ showId, userId, performerId, kind, playlistId: id, ...total(first) })
         .onConflictDoNothing();
+      unsettled.delete(key);
       let added = first;
       try {
         while (added.length < matched.length) {

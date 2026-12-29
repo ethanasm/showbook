@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { dailyLimitCopy, getDailyLimit } from "@/lib/daily-limit";
 import { trpc } from "@/lib/trpc";
 import "./spotify-follow-rail.css";
 
@@ -52,8 +53,13 @@ export function AppleMusicFollowRail({ onImport }: { onImport: () => void }) {
       void utils.discover.followedArtistsFeed.invalidate();
       void utils.discover.ingestStatus.invalidate();
     },
-    onError: (_err, { name }) => {
+    onError: (err, { name }) => {
       mark(name, false);
+      const limit = getDailyLimit(err);
+      if (limit) {
+        toast.error(dailyLimitCopy(limit).body);
+        return;
+      }
       toast.error(`Couldn't follow ${name}. Try again later.`);
     },
   });

@@ -392,6 +392,14 @@ Implemented via `enforceRateLimit(key, { max, windowMs })` from
 | `enrichment.searchPlaces` | 30 / min (burst guard; the daily bound is the Places sub-cap) | same |
 | `enrichment.placeDetails` | 30 / min (same) | same |
 | `enrichment.geocodeVenue` | 10 / min (same) | same |
+| `appleMusic.createPlaylist` | 10 / min | `packages/api/src/routers/apple-music.ts` |
+| `appleMusic.setlistInLibrary`, `followArtist` | 30 / min each | same |
+| `appleMusic.saveSong`, `skipArtist` | 60 / min each | same |
+| `appleMusic.artistsToFollow` | 20 / min | same |
+| `appleMusic.listArtists` | 5 / min. Asks Ticketmaster about at most 40 artists per call and 60 per user per day (in memory), so the picker leaves half of the user's Ticketmaster share | same, `packages/api/src/apple-music-library.ts` |
+| `appleMusic.importArtists` | 3 / min | `packages/api/src/routers/apple-music.ts` |
+| `startMobileConnect`, `finishMobileConnect` (Spotify and Apple Music together) | 10 / min each | same, `packages/api/src/routers/spotify.ts` |
+| `/api/apple-music/session`, `/api/apple-music/connect` | 20 / min per user, together; bodies over 16 KB get a 413 | `apps/web/lib/apple-music-connect.ts` |
 | MCP tool calls (any) | 60 / min per user | `packages/mcp/src/server.ts` (`RATE_LIMITS`). Returned to the model as a tool error, not a 429. |
 | MCP write tools (`add_show`, follow/unfollow) | 10 / min per user | same |
 | `/api/oauth/register` | 10 / hour per IP | `packages/mcp/src/http.ts` (`PUBLIC_LIMITS`), HTTP 429 |

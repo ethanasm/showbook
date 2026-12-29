@@ -49,6 +49,7 @@ const libraryCache = new Map<
 export function __resetAppleMusicLibraryCacheForTests(): void {
   libraryCache.clear();
   tmAnswers.clear();
+  lookups.byUser.clear();
 }
 
 async function librarySongsBy(
@@ -259,6 +260,20 @@ export async function appleMusicArtistsToFollow(
  * may make 120 calls there a day, for searches and follows too.
  */
 const LOOKUPS_PER_LIST = 40;
+/** The same per user and UTC day, so the picker can use half of those 120. */
+const LOOKUPS_PER_DAY = 60;
+let lookups: { day: string; byUser: Map<string, number> } = { day: '', byUser: new Map() };
+
+/** Take up to `wanted` of today's picker lookups; returns how many. */
+function takeLookups(userId: string, wanted: number): number {
+  const day = new Date().toISOString().slice(0, 10);
+  if (lookups.day !== day) lookups = { day, byUser: new Map() };
+  const used = lookups.byUser.get(userId) ?? 0;
+  const taken = Math.min(wanted, LOOKUPS_PER_DAY - used);
+  lookups.byUser.set(userId, used + taken);
+  return taken;
+}
+
 const TM_ANSWER_TTL_MS = 24 * 60 * 60_000;
 const TM_ANSWERS_MAX = 5_000;
 
@@ -269,23 +284,24 @@ const tmAnswers = new Map<
 >();
 
 /**
- * Match artists to Ticketmaster, asking about at most `limit` that nobody
- * asked about in the last day. The others come back with `checked: false`.
+ * Match artists to Ticketmaster, asking about those nobody asked about in the
+ * last day, as many of them as `allow` grants. The others come back with `checked: false`.
  */
 async function matchOnTicketmaster(
   db: Database,
   userId: string,
   artists: LibraryArtist[],
-  limit: number,
-): Promise<ResolvedArtistItem[]> {
+  allow: (wanted: number) => number,
+): Promise<{ items: ResolvedArtistItem[]; refusal: Error | null }> {
   const now = Date.now();
   const key = (artist: { name: string }) => artist.name.trim().toLowerCase();
   const remembered = (artist: LibraryArtist) => {
     const hit = tmAnswers.get(key(artist));
     return hit && hit.expiresAt > now ? hit : null;
   };
-  const ask = artists.filter((a) => !remembered(a)).slice(0, limit);
-  const { items } = await resolveArtistsForImport(
+  const unasked = artists.filter((a) => !remembered(a));
+  const ask = unasked.slice(0, allow(unasked.length));
+  const { items, refusal } = await resolveArtistsForImport(
     db,
     userId,
     ask.map((a) => ({ externalId: a.id, name: a.name, imageUrl: null, genres: [] })),
@@ -314,7 +330,7 @@ async function matchOnTicketmaster(
     if (tmAnswers.size <= TM_ANSWERS_MAX) break;
     tmAnswers.delete(oldest);
   }
-  return result;
+  return { items: result, refusal };
 }
 
 /**
@@ -331,9 +347,15 @@ export async function followArtistByName(
   let match: ResolvedArtistItem['tmMatch'] =
     known?.tmAttractionId ? { ...known, tmAttractionId: known.tmAttractionId } : null;
   if (!match) {
-    const [item] = await matchOnTicketmaster(db, userId, [artist], 1);
+    const { items, refusal } = await matchOnTicketmaster(db, userId, [artist], () => 1);
+    const [item] = items;
     if (!item?.checked) {
-      throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'ticketmaster_unavailable' });
+      // The cause turns into the daily-limit answer when that is what it was.
+      throw new TRPCError({
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'ticketmaster_unavailable',
+        cause: refusal ?? undefined,
+      });
     }
     match = item.tmMatch;
   }
@@ -402,7 +424,9 @@ export async function listAppleMusicArtistsForImport(
   }
   // Leave out the ones not checked: listed without a match they would read as
   // "no events on Ticketmaster".
-  const found = await matchOnTicketmaster(db, userId, unknown, LOOKUPS_PER_LIST);
+  const { items: found } = await matchOnTicketmaster(db, userId, unknown, (wanted) =>
+    takeLookups(userId, Math.min(wanted, LOOKUPS_PER_LIST)),
+  );
   items.push(...found.filter((item) => item.checked));
   return {
     artists: items.sort((a, b) => a.name.localeCompare(b.name)),

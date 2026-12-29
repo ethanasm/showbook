@@ -89,6 +89,11 @@ export function ArtistImportPicker({ flow }: ArtistImportPickerProps): React.JSX
           <Sep />
           <Stat value={flow.counts.total} label={`from ${MUSIC_SERVICE_NAME[flow.service]}`} faint />
         </View>
+        {flow.meta?.truncated ? (
+          <Text style={[styles.selectAll, { color: colors.muted }]}>
+            Checked {flow.meta.resolved} of {flow.meta.total}
+          </Text>
+        ) : null}
         {flow.counts.importable > 0 ? (
           <View style={styles.bulkActions}>
             {flow.counts.selected < flow.counts.importable ? (
@@ -128,7 +133,9 @@ export function ArtistImportPicker({ flow }: ArtistImportPickerProps): React.JSX
           <Text style={[styles.empty, { color: colors.muted }]}>
             {trimmed
               ? 'No artists match your filter.'
-              : flow.service === 'spotify'
+              : flow.meta?.truncated
+                ? "Couldn't check your artists on Ticketmaster yet. Try again later."
+                : flow.service === 'spotify'
                 ? 'Spotify returned no followed artists.'
                 : 'There are no artists in your Apple Music library.'}
           </Text>

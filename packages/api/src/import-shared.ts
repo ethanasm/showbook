@@ -48,16 +48,20 @@ export interface ResolvedListResult {
   totalCount: number;
   resolvedCount: number;
   truncated: boolean;
+  /** Why Ticketmaster stopped answering: rate limited, or today's share is used up. */
+  refusal: Error | null;
 }
 
 /** The match, null for none, or undefined where there was no answer. */
 type TmAnswer = TMAttraction | null | undefined;
 
-async function resolveTmInBatches(artistNames: string[]): Promise<TmAnswer[]> {
+async function resolveTmInBatches(
+  artistNames: string[],
+): Promise<{ answers: TmAnswer[]; refusal: Error | null }> {
   const results: TmAnswer[] = new Array(artistNames.length).fill(undefined);
   // Out of today's share, or Ticketmaster is throttling: the rest would fail too.
-  let refused = false;
-  for (let i = 0; i < artistNames.length && !refused; i += TM_RESOLVE_CONCURRENCY) {
+  let refusal: Error | null = null;
+  for (let i = 0; i < artistNames.length && !refusal; i += TM_RESOLVE_CONCURRENCY) {
     const batch = artistNames
       .slice(i, i + TM_RESOLVE_CONCURRENCY)
       .map((name, j) =>
@@ -71,7 +75,7 @@ async function resolveTmInBatches(artistNames: string[]): Promise<TmAnswer[]> {
             results[i + j] = exact ?? null;
           })
           .catch((err) => {
-            if (isTmRateLimited(err)) refused = true;
+            if (isTmRateLimited(err)) refusal = err as Error;
             log.warn(
               { err, event: 'import.tm_resolve.failed', name },
               'TM resolve failed for artist',
@@ -80,7 +84,7 @@ async function resolveTmInBatches(artistNames: string[]): Promise<TmAnswer[]> {
       );
     await Promise.all(batch);
   }
-  return results;
+  return { answers: results, refusal };
 }
 
 /**
@@ -97,7 +101,7 @@ export async function resolveArtistsForImport(
   const head = sourceArtists.slice(0, TM_RESOLVE_CAP);
   const tail = sourceArtists.slice(TM_RESOLVE_CAP);
 
-  const tmMatches = await resolveTmInBatches(head.map((a) => a.name));
+  const { answers: tmMatches, refusal } = await resolveTmInBatches(head.map((a) => a.name));
 
   const matchedTmIds = tmMatches
     .map((m) => m?.id)
@@ -158,6 +162,7 @@ export async function resolveArtistsForImport(
     totalCount: sourceArtists.length,
     resolvedCount: head.length,
     truncated: tail.length > 0,
+    refusal,
   };
 }
 

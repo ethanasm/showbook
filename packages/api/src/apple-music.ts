@@ -19,6 +19,8 @@ const log = child({ component: 'api.apple-music', provider: 'apple_music' });
 
 const BASE_URL = 'https://api.music.apple.com';
 const TIMEOUT_MS = 15_000;
+/** For a check the page can do without. */
+const QUICK_TIMEOUT_MS = 3_000;
 const REFUSED_RETRY_MS = [250, 1000];
 const SERVER_TOKEN_TTL_S = 12 * 60 * 60;
 /** The browser's token only has to last one connect. */
@@ -142,6 +144,8 @@ interface RequestOptions {
   method?: 'GET' | 'POST';
   userToken?: string;
   body?: unknown;
+  /** One short try. */
+  quick?: boolean;
 }
 
 /** Null for an empty body and for a 404 on a GET (Apple's "none found"). */
@@ -156,7 +160,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T | 
         ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.quick ? QUICK_TIMEOUT_MS : TIMEOUT_MS),
     });
   // Without the query: it holds search text.
   const endpoint = path.split('?')[0];
@@ -167,7 +171,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T | 
       response = await send();
     } catch (err) {
       // A write that died part-way may have been applied, so only reads retry.
-      if (method !== 'GET' || !isTransientFetchError(err)) throw err;
+      if (method !== 'GET' || opts.quick || !isTransientFetchError(err)) throw err;
       log.warn(
         { event: 'apple_music.request.retry', endpoint, code: transientErrorCode(err) },
         'Apple Music request retried',
@@ -176,7 +180,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T | 
     }
     // Apple answers some requests with 401 for a valid key, most of all a new
     // one. A refused request did nothing, so sending it again is safe.
-    for (const delay of REFUSED_RETRY_MS) {
+    for (const delay of opts.quick ? [] : REFUSED_RETRY_MS) {
       if (response.status !== 401) break;
       log.warn(
         { event: 'apple_music.request.retry', endpoint, status: 401 },
@@ -387,7 +391,7 @@ export async function libraryPlaylistExists(
   playlistId: string,
 ): Promise<boolean> {
   const path = `/v1/me/library/playlists/${encodeURIComponent(playlistId)}`;
-  return (await request(path, { userToken })) !== null;
+  return (await request(path, { userToken, quick: true })) !== null;
 }
 
 /** Opens a library playlist in the Apple Music app or on the web. */

@@ -5,7 +5,7 @@
 
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   db,
   performers,
@@ -20,6 +20,7 @@ import {
   venues,
 } from '@showbook/db';
 import { __resetAppleMusicLibraryCacheForTests } from '../apple-music-library';
+import { __resetAppleMusicPlaylistsForTests } from '../apple-music-playlist';
 import { __resetAppleMusicSongCacheForTests } from '../apple-music-song-resolver';
 import { persistAppleMusicToken } from '../apple-music-tokens';
 import { mintConnectClaim, readConnectTicket } from '../connect-ticket';
@@ -132,12 +133,15 @@ before(async () => {
   });
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Today's Ticketmaster counts outlive a run. Nothing to clear on a new database.
+  await db.execute(sql`DELETE FROM mcpbg_counters WHERE key LIKE ${`%${PREFIX}%`}`).catch(() => {});
   origKey = process.env.TOKEN_KEY;
   process.env.TOKEN_KEY = 'a'.repeat(64);
   __resetKeyCacheForTests();
   __resetAppleMusicLibraryCacheForTests();
   __resetAppleMusicSongCacheForTests();
+  __resetAppleMusicPlaylistsForTests();
   __resetRateLimitsForTests();
   handler = working;
   attractions = () => {
@@ -293,6 +297,31 @@ describe('a playlist that goes wrong', () => {
     assert.equal(posts().length, answers.length);
   });
 
+  it("doesn't make another when the phone sends an unsettled one again", async () => {
+    await connect();
+    const caller = callerFor(USER);
+    handler = (call) =>
+      call.method === 'POST' && call.path === '/v1/me/library/playlists' ? 502 : working(call);
+    // Never tried before, so a queued request goes out like any other.
+    await assert.rejects(
+      caller.appleMusic.createPlaylist({ ...input, replay: true }),
+      /apple_music_unconfirmed/,
+    );
+    handler = working;
+    await assert.rejects(
+      caller.appleMusic.createPlaylist({ ...input, replay: true }),
+      /apple_music_unconfirmed/,
+    );
+    assert.equal(posts().length, 1);
+    // The user asking again is a new request, and settles it.
+    await caller.appleMusic.createPlaylist(input);
+    assert.equal(posts().length, 2);
+    assert.equal(
+      (await caller.appleMusic.createPlaylist({ ...input, replay: true })).reused,
+      true,
+    );
+  });
+
   it('forgets one that is no longer in the library, but not a new one', async () => {
     await connect();
     const caller = callerFor(USER);
@@ -443,6 +472,38 @@ describe('artists only Ticketmaster knows', () => {
     await assert.rejects(follow(), /ticketmaster_unavailable/);
     attractions = () => ['Applem Unknown Tribute'];
     assert.deepEqual(await follow(), { followed: false });
+  });
+
+  it("says so when today's Ticketmaster share is used up", async () => {
+    process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = '1';
+    try {
+      attractions = () => [];
+      const follow = (name: string) => callerFor(OTHER).appleMusic.followArtist({ name });
+      await follow('Applem One');
+      await assert.rejects(follow('Applem Two'), { name: 'DailyLimitError' });
+    } finally {
+      delete process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY;
+    }
+  });
+
+  it('looks up at most 40 artists an opening and 60 a day', async () => {
+    await connect();
+    const names = Array.from({ length: 90 }, (_, i) => `Applem Many ${i}`);
+    handler = (call) =>
+      call.path === '/v1/me/library/artists'
+        ? { data: names.map((name, i) => ({ id: `r.${i}`, attributes: { name } })) }
+        : working(call);
+    let asked = 0;
+    attractions = (keyword) => {
+      asked += 1;
+      return [keyword];
+    };
+    const shown: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      shown.push((await callerFor(USER).appleMusic.listArtists()).artists.length);
+    }
+    assert.deepEqual(shown, [40, 60, 60]);
+    assert.equal(asked, 60);
   });
 
   it('leaves out the ones it could not check, and asks once for the rest', async () => {
