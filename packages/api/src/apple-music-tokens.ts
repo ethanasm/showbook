@@ -4,7 +4,7 @@
  * accepting.
  */
 
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
 import {
@@ -13,7 +13,7 @@ import {
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
 } from '@showbook/db';
-import { AppleMusicError, getUserStorefront } from './apple-music';
+import { AppleMusicError, AppleMusicUnconfirmedError, getUserStorefront } from './apple-music';
 import { decrypt, encrypt } from './crypto';
 
 const log = child({ component: 'api.apple-music-tokens', provider: 'apple_music' });
@@ -88,6 +88,7 @@ function refusal(message: string): TRPCError {
 async function explainRefusal(
   userId: string,
   session: AppleMusicSession,
+  userTokenEnc: string,
 ): Promise<TRPCError> {
   try {
     await getUserStorefront(session.userToken);
@@ -95,7 +96,17 @@ async function explainRefusal(
   } catch (err) {
     if (!(err instanceof AppleMusicError) || err.status !== 403) throw err;
   }
-  await db.delete(userAppleMusicTokens).where(eq(userAppleMusicTokens.userId, userId));
+  // Only the token that was refused: the user may have connected again since.
+  const deleted = await db
+    .delete(userAppleMusicTokens)
+    .where(
+      and(
+        eq(userAppleMusicTokens.userId, userId),
+        eq(userAppleMusicTokens.userTokenEnc, userTokenEnc),
+      ),
+    )
+    .returning({ userId: userAppleMusicTokens.userId });
+  if (deleted.length === 0) return refusal('apple_music_retry');
   log.info(
     { event: 'apple_music.connect.revoked', userId, reason: '403_from_apple' },
     'Apple Music connection expired',
@@ -105,7 +116,8 @@ async function explainRefusal(
 
 /**
  * Run `fn` as the user on Apple Music. Throws `apple_music_not_connected`,
- * `apple_music_subscription_required` or `apple_music_unavailable`; other
+ * `apple_music_subscription_required`, `apple_music_unavailable`, or
+ * `apple_music_unconfirmed` for a playlist that may have been made; other
  * errors from `fn` pass through.
  */
 export async function withAppleMusic<T>(
@@ -130,7 +142,7 @@ export async function withAppleMusic<T>(
       return await fn(session);
     } catch (err) {
       if (err instanceof AppleMusicError && err.status === 403) {
-        throw await explainRefusal(userId, session);
+        throw await explainRefusal(userId, session, row.userTokenEnc);
       }
       throw err;
     }
@@ -141,6 +153,10 @@ export async function withAppleMusic<T>(
       { err, event: 'apple_music.call.failed', userId, status: err.status },
       'Apple Music call failed',
     );
+    if (err instanceof AppleMusicUnconfirmedError) {
+      // Not a 5xx, which the mobile app would send again by itself.
+      throw new TRPCError({ code: 'CONFLICT', message: 'apple_music_unconfirmed', cause: err });
+    }
     throw new TRPCError({
       code: err.status === 429 ? 'TOO_MANY_REQUESTS' : 'BAD_GATEWAY',
       message: 'apple_music_unavailable',

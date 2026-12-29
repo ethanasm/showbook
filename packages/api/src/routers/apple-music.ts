@@ -65,6 +65,7 @@ export const appleMusicRouter = router({
     .input(z.object({ claim: z.string().min(1).max(8192) }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`connect.finish:${userId}`, { max: 10, windowMs: MINUTE_MS });
       const userToken = readConnectClaim('apple_music', userId, input.claim);
       if (!userToken) {
         log.warn(
@@ -132,7 +133,7 @@ export const appleMusicRouter = router({
     return appleMusicArtistsToFollow(ctx.db, userId);
   }),
 
-  /** `followed` is false when Ticketmaster has no such artist. */
+  /** `followed` is false only when Ticketmaster has no such artist. */
   followArtist: appleMusicProcedure
     .input(z.object({ name: z.string().trim().min(1).max(200) }))
     .mutation(async ({ ctx, input }) => {
@@ -144,9 +145,11 @@ export const appleMusicRouter = router({
   skipArtist: appleMusicProcedure
     .input(z.object({ name: z.string().trim().min(1).max(300) }))
     .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      enforceRateLimit(`apple-music.skip:${userId}`, { max: 60, windowMs: MINUTE_MS });
       await ctx.db
         .insert(userAppleMusicSkippedArtists)
-        .values({ userId: ctx.session.user.id, artistName: input.name.toLowerCase() })
+        .values({ userId, artistName: input.name.toLowerCase() })
         .onConflictDoNothing();
       return { ok: true as const };
     }),

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { readConnectTicket, userHasFeature } from '@showbook/api';
+import { isRateLimited, readConnectTicket, userHasFeature } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { auth } from '@/auth';
 
@@ -51,6 +51,9 @@ export async function identifyConnecting(
       'Apple Music connect without a valid session or ticket',
     );
     return connectError('session_missing', 401);
+  }
+  if (isRateLimited(`apple-music.connect:${userId}`, { max: 20, windowMs: 60_000 })) {
+    return connectError('unavailable', 429);
   }
   if (!(await userHasFeature(userId, 'appleMusic'))) {
     return connectError('not_enabled', 403);

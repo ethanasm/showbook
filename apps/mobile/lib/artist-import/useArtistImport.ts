@@ -185,9 +185,12 @@ export function useArtistImport(service: MusicService, opts: UseArtistImportOpti
     if (payload.length === 0) return;
     if (service === 'spotify') {
       spotifyImport.mutate({ artists: payload });
+    } else if (payload.length > 500) {
+      setError('Pick up to 500 artists at a time.');
     } else {
+      setError(null);
       appleImport.mutate({
-        artists: payload.slice(0, 500).map(({ spotifyArtistId: _id, ...artist }) => artist),
+        artists: payload.map(({ spotifyArtistId: _id, ...artist }) => artist),
       });
     }
   }, [appleImport, artists, selected, service, spotifyImport]);

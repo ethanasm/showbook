@@ -3,6 +3,7 @@
  * "discovered live" rail on a past show, and the artists to follow.
  */
 
+import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import {
   performers,
@@ -32,7 +33,6 @@ import {
 import {
   importSelectedArtists,
   resolveArtistsForImport,
-  TM_RESOLVE_CAP,
   type ResolvedArtistItem,
 } from './import-shared';
 import { matchScore } from './song-match';
@@ -48,6 +48,7 @@ const libraryCache = new Map<
 
 export function __resetAppleMusicLibraryCacheForTests(): void {
   libraryCache.clear();
+  tmAnswers.clear();
 }
 
 async function librarySongsBy(
@@ -253,7 +254,73 @@ export async function appleMusicArtistsToFollow(
     .map((a) => ({ name: a.name, imageUrl: known.get(key(a))?.imageUrl ?? null }));
 }
 
-/** Follow one artist by name. False when Ticketmaster doesn't list them. */
+/**
+ * Library artists looked up on Ticketmaster per opening of the picker. A user
+ * may make 120 calls there a day, for searches and follows too.
+ */
+const LOOKUPS_PER_LIST = 40;
+const TM_ANSWER_TTL_MS = 24 * 60 * 60_000;
+const TM_ANSWERS_MAX = 5_000;
+
+/** Ticketmaster's answer for an artist name, misses included. Public data. */
+const tmAnswers = new Map<
+  string,
+  { tmMatch: ResolvedArtistItem['tmMatch']; expiresAt: number }
+>();
+
+/**
+ * Match artists to Ticketmaster, asking about at most `limit` that nobody
+ * asked about in the last day. The others come back with `checked: false`.
+ */
+async function matchOnTicketmaster(
+  db: Database,
+  userId: string,
+  artists: LibraryArtist[],
+  limit: number,
+): Promise<ResolvedArtistItem[]> {
+  const now = Date.now();
+  const key = (artist: { name: string }) => artist.name.trim().toLowerCase();
+  const remembered = (artist: LibraryArtist) => {
+    const hit = tmAnswers.get(key(artist));
+    return hit && hit.expiresAt > now ? hit : null;
+  };
+  const ask = artists.filter((a) => !remembered(a)).slice(0, limit);
+  const { items } = await resolveArtistsForImport(
+    db,
+    userId,
+    ask.map((a) => ({ externalId: a.id, name: a.name, imageUrl: null, genres: [] })),
+  );
+  const asked = new Map(items.map((item) => [item.externalId, item]));
+  const result = artists.map((artist): ResolvedArtistItem => {
+    const hit = remembered(artist);
+    return (
+      asked.get(artist.id) ?? {
+        externalId: artist.id,
+        name: artist.name,
+        imageUrl: null,
+        genres: [],
+        tmMatch: hit?.tmMatch ?? null,
+        // Following makes a performer, which `knownPerformers` would have found.
+        alreadyFollowed: false,
+        checked: hit !== null,
+      }
+    );
+  });
+  for (const item of items) {
+    if (!item.checked) continue;
+    tmAnswers.set(key(item), { tmMatch: item.tmMatch, expiresAt: now + TM_ANSWER_TTL_MS });
+  }
+  for (const oldest of tmAnswers.keys()) {
+    if (tmAnswers.size <= TM_ANSWERS_MAX) break;
+    tmAnswers.delete(oldest);
+  }
+  return result;
+}
+
+/**
+ * Follow one artist by name. False only when Ticketmaster answered and has no
+ * such artist; throws when it couldn't be asked.
+ */
 export async function followArtistByName(
   db: Database,
   userId: string,
@@ -264,10 +331,11 @@ export async function followArtistByName(
   let match: ResolvedArtistItem['tmMatch'] =
     known?.tmAttractionId ? { ...known, tmAttractionId: known.tmAttractionId } : null;
   if (!match) {
-    const { items } = await resolveArtistsForImport(db, userId, [
-      { externalId: name, name, imageUrl: null, genres: [] },
-    ]);
-    match = items[0]?.tmMatch ?? null;
+    const [item] = await matchOnTicketmaster(db, userId, [artist], 1);
+    if (!item?.checked) {
+      throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'ticketmaster_unavailable' });
+    }
+    match = item.tmMatch;
   }
   if (!match) return false;
   const { imported } = await importSelectedArtists(
@@ -283,7 +351,10 @@ export async function followArtistByName(
     ],
     'apple_music',
   );
-  return imported.length > 0;
+  if (imported.length === 0) {
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'follow_failed' });
+  }
+  return true;
 }
 
 export interface AppleMusicImportList {
@@ -297,7 +368,7 @@ export interface AppleMusicImportList {
  * The library's artists, each matched to Ticketmaster. A library can hold far
  * more artists than one request may look up there, so artists Showbook
  * already knows are matched from its own tables first and don't count
- * toward that limit.
+ * toward that limit. Opening the list again continues where it stopped.
  */
 export async function listAppleMusicArtistsForImport(
   db: Database,
@@ -326,21 +397,17 @@ export async function listAppleMusicArtistsForImport(
         musicbrainzId: row.musicbrainzId,
       },
       alreadyFollowed: row.followed === true,
+      checked: true,
     });
   }
-  const resolved = await resolveArtistsForImport(
-    db,
-    userId,
-    unknown.map((a) => ({ externalId: a.id, name: a.name, imageUrl: null, genres: [] })),
-  );
+  // Leave out the ones not checked: listed without a match they would read as
+  // "no events on Ticketmaster".
+  const found = await matchOnTicketmaster(db, userId, unknown, LOOKUPS_PER_LIST);
+  items.push(...found.filter((item) => item.checked));
   return {
-    // Leave out the artists past the lookup limit: listed without a match
-    // they would read as "no events on Ticketmaster".
-    artists: [...items, ...resolved.items.slice(0, TM_RESOLVE_CAP)].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    ),
+    artists: items.sort((a, b) => a.name.localeCompare(b.name)),
     totalCount: library.artists.length,
-    resolvedCount: items.length + resolved.resolvedCount,
-    truncated: library.truncated || resolved.truncated,
+    resolvedCount: items.length,
+    truncated: library.truncated || items.length < library.artists.length,
   };
 }

@@ -6,10 +6,12 @@ import {
   addSongToLibrary,
   appleMusicConfigProblem,
   browserDeveloperToken,
+  addSongsToPlaylist,
   createLibraryPlaylist,
   getLibraryArtists,
   getUserStorefront,
   isAppleMusicConfigured,
+  libraryPlaylistExists,
   libraryPlaylistUrl,
   searchCatalogSongs,
   searchLibrarySongs,
@@ -155,7 +157,7 @@ describe('requests', () => {
 });
 
 describe('library', () => {
-  it('follows pages on the same host only', async () => {
+  it('follows pages on the same host only, keeping the page size', async () => {
     const calls = fake(({ query }) =>
       query.get('offset') === '100'
         ? {
@@ -175,6 +177,7 @@ describe('library', () => {
       truncated: false,
     });
     assert.equal(calls.length, 2);
+    assert.equal(calls[1]!.query.get('limit'), '100');
   });
 
   it('says when it stopped before the end', async () => {
@@ -201,20 +204,33 @@ describe('library', () => {
     assert.equal(calls[0]!.query.get('ids[songs]'), '42');
   });
 
-  it('makes a playlist and adds what does not fit the first request', async () => {
+  it('makes a playlist, and adds songs to it', async () => {
     const calls = fake(({ path }) =>
       path === '/v1/me/library/playlists' ? { data: [{ id: 'p.1' }] } : 202,
     );
-    const songIds = Array.from({ length: 150 }, (_, i) => String(i));
-    const id = await createLibraryPlaylist('t', { name: 'n', description: 'd', songIds });
-    assert.equal(id, 'p.1');
-    const first = calls[0]!.body as { relationships: { tracks: { data: { id: string }[] } } };
-    assert.equal(first.relationships.tracks.data.length, 100);
+    const input = { name: 'n', description: 'd', songIds: ['1', '2'] };
+    assert.equal(await createLibraryPlaylist('t', input), 'p.1');
+    assert.deepEqual(calls[0]!.body, {
+      attributes: { name: 'n', description: 'd' },
+      relationships: {
+        tracks: {
+          data: [
+            { id: '1', type: 'songs' },
+            { id: '2', type: 'songs' },
+          ],
+        },
+      },
+    });
+    await addSongsToPlaylist('t', 'p.1', ['3']);
     assert.equal(calls[1]!.path, '/v1/me/library/playlists/p.1/tracks');
-    const rest = calls[1]!.body as { data: { id: string; type: string }[] };
-    assert.deepEqual(rest.data[0], { id: '100', type: 'songs' });
-    assert.equal(rest.data.length, 50);
+    assert.deepEqual(calls[1]!.body, { data: [{ id: '3', type: 'songs' }] });
     assert.equal(libraryPlaylistUrl('p.1'), 'https://music.apple.com/library/playlist/p.1');
+  });
+
+  it('knows whether a playlist is still there', async () => {
+    fake(({ path }) => (path.endsWith('/p.1') ? { data: [{ id: 'p.1' }] } : 404));
+    assert.equal(await libraryPlaylistExists('t', 'p.1'), true);
+    assert.equal(await libraryPlaylistExists('t', 'p.2'), false);
   });
 });
 

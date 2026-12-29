@@ -14,6 +14,7 @@ let features: Record<string, boolean> = {};
 let persistError: Error | null = null;
 let persisted: unknown[] = [];
 let exchanged = 0;
+let limited = false;
 
 class AppleMusicError extends Error {
   constructor(
@@ -36,6 +37,7 @@ mock.module('@showbook/api', {
     SpotifyError,
     SPOTIFY_SCOPE_STRING: 'user-follow-read',
     browserDeveloperToken: (origin: string) => `dev-token for ${origin}`,
+    isRateLimited: () => limited,
     exchangeAuthorizationCode: async () => {
       exchanged += 1;
       return { accessToken: 'a' };
@@ -77,6 +79,7 @@ beforeEach(() => {
   persistError = null;
   persisted = [];
   exchanged = 0;
+  limited = false;
 });
 
 function post(body: unknown, origin: string | null = ORIGIN): NextRequest {
@@ -118,6 +121,12 @@ describe('Apple Music connect', () => {
     const response = await appleSession(post({}));
     assert.equal(response.status, 403);
     assert.deepEqual(await response.json(), { error: 'not_enabled' });
+  });
+
+  it('limits how often one account can call', async () => {
+    sessionUser = 'u1';
+    limited = true;
+    assert.equal((await appleSession(post({}))).status, 429);
   });
 
   it('stores the token for a web session', async () => {

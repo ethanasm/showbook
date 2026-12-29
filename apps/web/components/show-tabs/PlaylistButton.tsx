@@ -61,6 +61,12 @@ export function playlistErrorStatus(err: unknown, service: MusicService): Playli
   if (msg.includes("subscription_required")) {
     return { text: "Apple Music needs an active subscription to make playlists." };
   }
+  if (msg.includes("unconfirmed")) {
+    return {
+      text: "Apple Music didn't confirm the playlist. Check your library before trying again.",
+      isError: true,
+    };
+  }
   if (msg.includes("no_tracks_resolved")) {
     return { text: `We couldn't find any of these songs on ${name}.` };
   }

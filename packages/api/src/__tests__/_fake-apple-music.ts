@@ -43,18 +43,31 @@ export interface AppleCall {
 /** Return a body for 200, a number for that status, or throw. */
 export type AppleHandler = (call: AppleCall) => unknown;
 
-/** Point `fetch` and the env at the stand-in. Call `restore` afterwards. */
-export function installFakeAppleMusic(handler: AppleHandler): {
+/**
+ * Point `fetch` and the env at the stand-in. Call `restore` afterwards.
+ * `attractions` answers a Ticketmaster artist search with names, or throws.
+ */
+export function installFakeAppleMusic(
+  handler: AppleHandler,
+  attractions?: (keyword: string) => string[],
+): {
   calls: AppleCall[];
   restore: () => void;
 } {
   const calls: AppleCall[] = [];
   const origFetch = globalThis.fetch;
-  const origEnv = Object.keys(APPLE_ENV).map((name) => [name, process.env[name]] as const);
-  Object.assign(process.env, APPLE_ENV);
+  const env = { ...APPLE_ENV, TICKETMASTER_API_KEY: 'tm-test' };
+  const origEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, env);
   __resetAppleMusicForTests();
   globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
+    if (attractions && url.pathname.endsWith('/attractions.json')) {
+      const names = attractions(url.searchParams.get('keyword') ?? '');
+      return Response.json({
+        _embedded: { attractions: names.map((name) => ({ id: `tm-${name}`, name })) },
+      });
+    }
     if (url.origin !== 'https://api.music.apple.com') {
       throw new Error(`unexpected request to ${url.origin}`);
     }
@@ -66,7 +79,7 @@ export function installFakeAppleMusic(handler: AppleHandler): {
       body: init.body ? JSON.parse(String(init.body)) : null,
     };
     calls.push(call);
-    const answer = handler(call);
+    const answer = await handler(call);
     if (typeof answer === 'number') {
       return new Response(answer === 202 ? null : '{}', { status: answer });
     }

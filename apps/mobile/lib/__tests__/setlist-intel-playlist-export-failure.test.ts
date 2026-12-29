@@ -108,6 +108,8 @@ describe('describePlaylistExportFailure', () => {
       keepQueued: false,
     });
     assert.match(plan('apple_music_subscription_required').message, /active subscription/);
+    assert.equal(plan('apple_music_unconfirmed').keepQueued, false);
+    assert.match(plan('apple_music_unconfirmed').message, /Check your library/);
     assert.match(plan('no_tracks_resolved').message, /any of these songs on Apple Music/);
     assert.deepEqual(plan('fetch failed', false), {
       message: "Queued — we'll create it on Apple Music when you're back online.",

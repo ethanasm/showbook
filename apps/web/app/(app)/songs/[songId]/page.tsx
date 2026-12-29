@@ -11,6 +11,7 @@ import {
   QueryBoundary,
 } from "@/components/design-system";
 import { appleMusicSearchUrl } from "@/lib/account-access";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import { AppleMusicMark, SpotifyMark } from "@/components/BrandIcons";
 import { formatDateLong, formatDateMedium } from "@showbook/shared";
 import "@/components/show-tabs/show-tabs.css";
@@ -20,6 +21,7 @@ export default function SongDetailPage() {
   const params = useParams<{ songId: string }>();
   const router = useRouter();
   const songId = params?.songId ?? "";
+  const access = useAccountAccess();
 
   const detailQuery = trpc.songs.byId.useQuery(
     { songId },
@@ -90,17 +92,19 @@ export default function SongDetailPage() {
                 >
                   Find on Spotify
                 </Button>
-                <Button
-                  variant="soft"
-                  size="sm"
-                  href={appleMusicSearchUrl(`${song.performerName} ${song.title}`)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="song-apple-music-link"
-                  icon={<AppleMusicMark size={16} />}
-                >
-                  Find on Apple Music
-                </Button>
+                {access.appleMusic && (
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    href={appleMusicSearchUrl(`${song.performerName} ${song.title}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="song-apple-music-link"
+                    icon={<AppleMusicMark size={16} />}
+                  >
+                    Find on Apple Music
+                  </Button>
+                )}
               </div>
             </header>
 

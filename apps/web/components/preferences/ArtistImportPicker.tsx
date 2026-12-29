@@ -100,7 +100,7 @@ export function ArtistImportPicker({
           <span className="set-picker__stat">{stats.noMatch} no match</span>
           {flow.meta?.truncated ? (
             <span className="set-picker__stat">
-              first {flow.meta.resolved} of {flow.meta.total}
+              checked {flow.meta.resolved} of {flow.meta.total}
             </span>
           ) : null}
         </div>

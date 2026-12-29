@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { Check } from "lucide-react";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import "./spotify-follow-rail.css";
 
@@ -38,9 +39,11 @@ export function AppleMusicFollowRail({ onImport }: { onImport: () => void }) {
     onError: (_err, { name }) => mark(name, false),
   });
   const follow = trpc.appleMusic.followArtist.useMutation({
+    meta: { errorToast: false },
     onSuccess: ({ followed }, { name }) => {
       // Not on Ticketmaster, so following would do nothing. Don't offer again.
       if (!followed) {
+        toast(`Ticketmaster doesn't list ${name}, so there are no dates to follow.`);
         skip.mutate({ name });
         return;
       }
@@ -49,7 +52,10 @@ export function AppleMusicFollowRail({ onImport }: { onImport: () => void }) {
       void utils.discover.followedArtistsFeed.invalidate();
       void utils.discover.ingestStatus.invalidate();
     },
-    onError: (_err, { name }) => mark(name, false),
+    onError: (_err, { name }) => {
+      mark(name, false);
+      toast.error(`Couldn't follow ${name}. Try again later.`);
+    },
   });
 
   const artists = (query.data ?? []).filter((a) => !gone.has(a.name));

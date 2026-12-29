@@ -84,6 +84,7 @@ export const spotifyRouter = router({
     .input(z.object({ claim: z.string().min(1).max(8192) }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`connect.finish:${userId}`, { max: 10, windowMs: 60_000 });
       const code = readConnectClaim('spotify', userId, input.claim);
       if (!code) {
         log.warn(

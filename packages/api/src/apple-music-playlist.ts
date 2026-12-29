@@ -9,8 +9,11 @@ import { TRPCError } from '@trpc/server';
 import { child, withTrace } from '@showbook/observability';
 import { db, showAppleMusicPlaylists } from '@showbook/db';
 import {
+  addSongsToPlaylist,
   createLibraryPlaylist,
+  libraryPlaylistExists,
   libraryPlaylistUrl,
+  TRACKS_PER_REQUEST,
   type AppleMusicSong,
 } from './apple-music';
 import { lookupAppleMusicSongs } from './apple-music-song-resolver';
@@ -48,6 +51,38 @@ interface PlaylistInput {
   performerId?: string;
 }
 
+/** A new playlist can take Apple a while to list. */
+const SETTLE_MS = 60 * 60_000;
+const SEEN_TTL_MS = 10 * 60_000;
+/** Playlists Apple confirmed lately, as `userId|playlistId`. */
+const seen = new Map<string, number>();
+
+/**
+ * False when Apple says the playlist isn't in the connected library: the user
+ * deleted it, or connected another Apple account. Any other answer counts as
+ * still there.
+ */
+async function stillThere(
+  userId: string,
+  row: { playlistId: string; createdAt: Date },
+): Promise<boolean> {
+  const now = Date.now();
+  if (now - row.createdAt.getTime() < SETTLE_MS) return true;
+  for (const [key, until] of seen) if (until <= now) seen.delete(key);
+  const key = `${userId}|${row.playlistId}`;
+  if (seen.has(key)) return true;
+  try {
+    const exists = await withAppleMusic(userId, (session) =>
+      libraryPlaylistExists(session.userToken, row.playlistId),
+    );
+    if (!exists) return false;
+  } catch {
+    // Not connected, or Apple is down. `withAppleMusic` logged the latter.
+  }
+  seen.set(key, now + SEEN_TTL_MS);
+  return true;
+}
+
 export async function getExistingAppleMusicPlaylist(
   input: PlaylistInput,
 ): Promise<AppleMusicPlaylist | null> {
@@ -59,6 +94,7 @@ export async function getExistingAppleMusicPlaylist(
       playlistId: showAppleMusicPlaylists.playlistId,
       trackCount: showAppleMusicPlaylists.trackCount,
       durationMs: showAppleMusicPlaylists.durationMs,
+      createdAt: showAppleMusicPlaylists.createdAt,
     })
     .from(showAppleMusicPlaylists)
     .where(
@@ -70,12 +106,39 @@ export async function getExistingAppleMusicPlaylist(
       ),
     )
     .limit(1);
-  return row ? { ...row, url: libraryPlaylistUrl(row.playlistId) } : null;
+  if (!row) return null;
+  const { createdAt, ...playlist } = row;
+  if (!(await stillThere(input.userId, { playlistId: row.playlistId, createdAt }))) {
+    await db
+      .delete(showAppleMusicPlaylists)
+      .where(
+        and(
+          eq(showAppleMusicPlaylists.userId, input.userId),
+          eq(showAppleMusicPlaylists.playlistId, row.playlistId),
+        ),
+      );
+    return null;
+  }
+  return { ...playlist, url: libraryPlaylistUrl(row.playlistId) };
 }
+
+/** Requests under way, so two taps make one playlist. */
+const underWay = new Map<string, Promise<CreateAppleMusicPlaylistResult>>();
 
 export async function createAppleMusicPlaylist(
   input: PlaylistInput,
 ): Promise<CreateAppleMusicPlaylistResult> {
+  const performerId =
+    input.performerId ?? (await resolveDefaultPerformerId(input.userId, input.showId));
+  const key = [input.userId, input.showId, input.kind, performerId].join('|');
+  const running = underWay.get(key);
+  if (running) return running;
+  const made = createTraced(input).finally(() => underWay.delete(key));
+  underWay.set(key, made);
+  return made;
+}
+
+function createTraced(input: PlaylistInput): Promise<CreateAppleMusicPlaylistResult> {
   return withTrace('appleMusic.createPlaylist', () => create(input), {
     userId: input.userId,
     metadata: {
@@ -105,29 +168,65 @@ async function create(input: PlaylistInput): Promise<CreateAppleMusicPlaylistRes
     kind === 'hype' ? await loadHypeSource(show) : loadHeardSource(show);
   const titles = tracks.map((t) => t.title);
 
-  const { songs, playlistId } = await withAppleMusic(userId, async (session) => {
-    const found = await lookupAppleMusicSongs(session.storefront, meta.artistName, titles);
-    const matched = found.filter((s): s is AppleMusicSong => s !== null);
-    if (matched.length === 0) {
-      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'no_tracks_resolved' });
-    }
-    return {
-      songs: found,
-      playlistId: await createLibraryPlaylist(session.userToken, {
+  const { songs, playlistId, trackCount, durationMs } = await withAppleMusic(
+    userId,
+    async (session) => {
+      const found = await lookupAppleMusicSongs(session.storefront, meta.artistName, titles);
+      const matched = found.filter((s): s is AppleMusicSong => s !== null);
+      if (matched.length === 0) {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'no_tracks_resolved' });
+      }
+      const first = matched.slice(0, TRACKS_PER_REQUEST);
+      const id = await createLibraryPlaylist(session.userToken, {
         name: buildPlaylistName(kind, meta),
         description: buildPlaylistDescription(kind, meta),
-        songIds: matched.map((s) => s.id),
-      }),
-    };
-  });
-
-  const trackCount = songs.filter(Boolean).length;
-  const durationMs = songs.reduce((sum, s) => sum + (s?.durationMs ?? 0), 0);
-  // If two requests raced, the first row stays and the next tap opens it.
-  await db
-    .insert(showAppleMusicPlaylists)
-    .values({ showId, userId, performerId, kind, playlistId, trackCount, durationMs })
-    .onConflictDoNothing();
+        songIds: first.map((s) => s.id),
+      });
+      const total = (list: AppleMusicSong[]) => ({
+        trackCount: list.length,
+        durationMs: list.reduce((sum, s) => sum + s.durationMs, 0),
+      });
+      // Remember it before anything else can fail, or a retry makes a second.
+      await db
+        .insert(showAppleMusicPlaylists)
+        .values({ showId, userId, performerId, kind, playlistId: id, ...total(first) })
+        .onConflictDoNothing();
+      let added = first;
+      try {
+        while (added.length < matched.length) {
+          const next = matched.slice(added.length, added.length + TRACKS_PER_REQUEST);
+          await addSongsToPlaylist(
+            session.userToken,
+            id,
+            next.map((s) => s.id),
+          );
+          added = matched.slice(0, added.length + next.length);
+        }
+      } catch (err) {
+        log.warn(
+          { err, event: 'apple_music.playlist.incomplete', userId, showId, trackCount: added.length },
+          'Apple Music playlist is missing its last songs',
+        );
+      }
+      if (added.length > first.length) {
+        await db
+          .update(showAppleMusicPlaylists)
+          .set(total(added))
+          .where(
+            and(
+              eq(showAppleMusicPlaylists.userId, userId),
+              eq(showAppleMusicPlaylists.playlistId, id),
+            ),
+          );
+      }
+      const kept = new Set(added);
+      return {
+        songs: found.map((s) => (s && kept.has(s) ? s : null)),
+        playlistId: id,
+        ...total(added),
+      };
+    },
+  );
   const missing = titles.filter((_, i) => !songs[i]);
   log.info(
     {

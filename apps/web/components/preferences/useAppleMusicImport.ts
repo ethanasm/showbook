@@ -113,9 +113,13 @@ export function useAppleMusicImport(
         a.tmMatch && selected.has(a.id) ? [a.tmMatch] : [],
       );
       if (picked.length === 0) return;
+      if (picked.length > 500) {
+        setError("Pick up to 500 artists at a time.");
+        return;
+      }
       setError(null);
       importArtists.mutate({
-        artists: picked.slice(0, 500).map((match) => ({
+        artists: picked.map((match) => ({
           tmAttractionId: match.tmAttractionId,
           name: match.name,
           imageUrl: match.imageUrl ?? undefined,

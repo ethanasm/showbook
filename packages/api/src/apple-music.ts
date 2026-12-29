@@ -23,7 +23,7 @@ const REFUSED_RETRY_MS = [250, 1000];
 const SERVER_TOKEN_TTL_S = 12 * 60 * 60;
 /** The browser's token only has to last one connect. */
 const BROWSER_TOKEN_TTL_S = 30 * 60;
-const TRACKS_PER_REQUEST = 100;
+export const TRACKS_PER_REQUEST = 100;
 
 /** Status 0 means no answer: Apple Music was unreachable. */
 export class AppleMusicError extends Error {
@@ -270,12 +270,17 @@ async function allPages<T>(
   pick: (body: unknown) => Page<T> | undefined,
 ): Promise<{ items: T[]; truncated: boolean }> {
   const items: T[] = [];
+  const limit = new URL(first, BASE_URL).searchParams.get('limit')!;
   let path: string | undefined = first;
   for (let page = 0; path && page < maxPages; page += 1) {
     const result: Page<T> | undefined = pick(await request(path, { userToken }));
     items.push(...(result?.data ?? []));
     // `next` is a path on the same host. Never follow anything else.
-    path = result?.next?.startsWith('/v1/me/') ? result.next : undefined;
+    if (!result?.next?.startsWith('/v1/me/')) return { items, truncated: false };
+    // It leaves out our page size, which would drop to Apple's default.
+    const next = new URL(result.next, BASE_URL);
+    next.searchParams.set('limit', limit);
+    path = `${next.pathname}${next.search}`;
   }
   return { items, truncated: path !== undefined };
 }
@@ -329,30 +334,60 @@ export async function addSongToLibrary(userToken: string, songId: string): Promi
   await request(`/v1/me/library?${query}`, { method: 'POST', userToken });
 }
 
-/** Create a playlist in the user's library and return its id. */
+/**
+ * A playlist request without a clear answer. Apple may have made the playlist,
+ * so nothing may try again by itself.
+ */
+export class AppleMusicUnconfirmedError extends AppleMusicError {}
+
+const trackRefs = (songIds: string[]) => songIds.map((id) => ({ id, type: 'songs' }));
+
+/** Create a playlist in the user's library, with up to 100 songs. Returns its id. */
 export async function createLibraryPlaylist(
   userToken: string,
   input: { name: string; description: string; songIds: string[] },
 ): Promise<string> {
-  const refs = input.songIds.map((id) => ({ id, type: 'songs' }));
-  const body = await request<Page<{ id: string }>>('/v1/me/library/playlists', {
-    method: 'POST',
-    userToken,
-    body: {
-      attributes: { name: input.name, description: input.description },
-      relationships: { tracks: { data: refs.slice(0, TRACKS_PER_REQUEST) } },
-    },
-  });
-  const id = body?.data?.[0]?.id;
-  if (!id) throw new AppleMusicError('Apple Music sent no playlist id', 502);
-  for (let at = TRACKS_PER_REQUEST; at < refs.length; at += TRACKS_PER_REQUEST) {
-    await request(`/v1/me/library/playlists/${encodeURIComponent(id)}/tracks`, {
+  let body: Page<{ id: string }> | null;
+  try {
+    body = await request('/v1/me/library/playlists', {
       method: 'POST',
       userToken,
-      body: { data: refs.slice(at, at + TRACKS_PER_REQUEST) },
+      body: {
+        attributes: { name: input.name, description: input.description },
+        relationships: { tracks: { data: trackRefs(input.songIds) } },
+      },
     });
+  } catch (err) {
+    if (err instanceof AppleMusicError && (err.status === 0 || err.status >= 500)) {
+      throw new AppleMusicUnconfirmedError(err.message, err.status);
+    }
+    throw err;
   }
+  const id = body?.data?.[0]?.id;
+  if (!id) throw new AppleMusicUnconfirmedError('Apple Music sent no playlist id', 502);
   return id;
+}
+
+/** Add up to 100 songs to the end of a playlist we made. */
+export async function addSongsToPlaylist(
+  userToken: string,
+  playlistId: string,
+  songIds: string[],
+): Promise<void> {
+  await request(`/v1/me/library/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+    method: 'POST',
+    userToken,
+    body: { data: trackRefs(songIds) },
+  });
+}
+
+/** Whether a playlist is still in the user's library. */
+export async function libraryPlaylistExists(
+  userToken: string,
+  playlistId: string,
+): Promise<boolean> {
+  const path = `/v1/me/library/playlists/${encodeURIComponent(playlistId)}`;
+  return (await request(path, { userToken })) !== null;
 }
 
 /** Opens a library playlist in the Apple Music app or on the web. */

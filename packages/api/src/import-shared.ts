@@ -4,6 +4,7 @@ import {
   searchAttractions,
   selectBestImage,
   extractMusicbrainzId,
+  isTmRateLimited,
   type TMAttraction,
 } from './ticketmaster';
 import { matchOrCreatePerformer } from './performer-matcher';
@@ -38,6 +39,8 @@ export interface ResolvedArtistItem {
     musicbrainzId: string | null;
   } | null;
   alreadyFollowed: boolean;
+  /** False when Ticketmaster wasn't asked or didn't answer. */
+  checked: boolean;
 }
 
 export interface ResolvedListResult {
@@ -47,11 +50,14 @@ export interface ResolvedListResult {
   truncated: boolean;
 }
 
-async function resolveTmInBatches(
-  artistNames: string[],
-): Promise<(TMAttraction | null)[]> {
-  const results: (TMAttraction | null)[] = new Array(artistNames.length).fill(null);
-  for (let i = 0; i < artistNames.length; i += TM_RESOLVE_CONCURRENCY) {
+/** The match, null for none, or undefined where there was no answer. */
+type TmAnswer = TMAttraction | null | undefined;
+
+async function resolveTmInBatches(artistNames: string[]): Promise<TmAnswer[]> {
+  const results: TmAnswer[] = new Array(artistNames.length).fill(undefined);
+  // Out of today's share, or Ticketmaster is throttling: the rest would fail too.
+  let refused = false;
+  for (let i = 0; i < artistNames.length && !refused; i += TM_RESOLVE_CONCURRENCY) {
     const batch = artistNames
       .slice(i, i + TM_RESOLVE_CONCURRENCY)
       .map((name, j) =>
@@ -65,11 +71,11 @@ async function resolveTmInBatches(
             results[i + j] = exact ?? null;
           })
           .catch((err) => {
+            if (isTmRateLimited(err)) refused = true;
             log.warn(
               { err, event: 'import.tm_resolve.failed', name },
               'TM resolve failed for artist',
             );
-            results[i + j] = null;
           }),
       );
     await Promise.all(batch);
@@ -133,6 +139,7 @@ export async function resolveArtistsForImport(
           }
         : null,
       alreadyFollowed: tm ? followedTmIds.has(tm.id) : false,
+      checked: tm !== undefined,
     };
   });
 
@@ -143,6 +150,7 @@ export async function resolveArtistsForImport(
     genres: artist.genres,
     tmMatch: null,
     alreadyFollowed: false,
+    checked: false,
   }));
 
   return {

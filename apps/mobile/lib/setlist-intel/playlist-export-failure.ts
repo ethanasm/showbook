@@ -61,6 +61,14 @@ export function describePlaylistExportFailure(
       keepQueued: false,
     };
   }
+  if (msg.includes('unconfirmed')) {
+    // Apple may have made it, so a replay could make a second one.
+    return {
+      message:
+        "Apple Music didn't confirm the playlist. Check your library before trying again.",
+      keepQueued: false,
+    };
+  }
   if (msg.includes('no_tracks_resolved')) {
     return {
       message: `We couldn't find any of these songs on ${name}.`,

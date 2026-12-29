@@ -18,7 +18,7 @@ function AppleMusicIntegration(): React.JSX.Element {
   const utils = trpc.useUtils();
   const connection = useAppleMusicConnection();
   const disconnect = trpc.appleMusic.disconnect.useMutation({
-    onSuccess: () => utils.appleMusic.connectionStatus.invalidate(),
+    onSuccess: () => utils.appleMusic.invalidate(),
   });
   return (
     <MusicIntegrationScreen

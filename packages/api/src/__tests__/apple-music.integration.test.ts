@@ -21,8 +21,10 @@ import {
 } from '@showbook/db';
 import { __resetAppleMusicLibraryCacheForTests } from '../apple-music-library';
 import { __resetAppleMusicSongCacheForTests } from '../apple-music-song-resolver';
+import { persistAppleMusicToken } from '../apple-music-tokens';
 import { mintConnectClaim, readConnectTicket } from '../connect-ticket';
 import { __resetKeyCacheForTests } from '../crypto';
+import { __resetRateLimitsForTests } from '../rate-limit';
 import {
   appleSong,
   installFakeAppleMusic,
@@ -51,6 +53,7 @@ const FOLLOWED_NAME = 'Applem Followed Band';
 
 let apple: { calls: AppleCall[]; restore: () => void };
 let handler: AppleHandler;
+let attractions: (keyword: string) => string[];
 let origKey: string | undefined;
 
 /** An account that works, with a library that has the first song. */
@@ -135,8 +138,15 @@ beforeEach(() => {
   __resetKeyCacheForTests();
   __resetAppleMusicLibraryCacheForTests();
   __resetAppleMusicSongCacheForTests();
+  __resetRateLimitsForTests();
   handler = working;
-  apple = installFakeAppleMusic((call) => handler(call));
+  attractions = () => {
+    throw new Error('unexpected Ticketmaster search');
+  };
+  apple = installFakeAppleMusic(
+    (call) => handler(call),
+    (keyword) => attractions(keyword),
+  );
 });
 
 afterEach(async () => {
@@ -158,7 +168,9 @@ after(async () => {
   await holder.__showbookSender?.stop({ graceful: false });
 });
 
-const connect = () =>
+const connect = () => persistAppleMusicToken(USER, 'user-token');
+
+const connectFromApp = () =>
   callerFor(USER).appleMusic.finishMobileConnect({
     claim: mintConnectClaim('apple_music', USER, 'user-token'),
   });
@@ -172,7 +184,7 @@ describe('connecting', () => {
       enabled: true,
       connected: false,
     });
-    await connect();
+    await connectFromApp();
     assert.equal((await caller.appleMusic.connectionStatus()).connected, true);
     const [row] = await db
       .select()
@@ -189,13 +201,13 @@ describe('connecting', () => {
       /connect_expired/,
     );
     handler = () => 403;
-    await assert.rejects(connect(), /apple_music_unavailable/);
+    await assert.rejects(connectFromApp(), /apple_music_unavailable/);
     assert.equal((await callerFor(USER).appleMusic.connectionStatus()).connected, false);
   });
 
   it('deletes everything on disconnect', async () => {
     const caller = callerFor(USER);
-    await connect();
+    await connectFromApp();
     await caller.appleMusic.createPlaylist({ showId: SHOW, kind: 'heard' });
     await caller.appleMusic.skipArtist({ name: 'Applem Hidden' });
     await caller.appleMusic.disconnect();
@@ -243,6 +255,66 @@ describe('playlists', () => {
   });
 });
 
+describe('a playlist that goes wrong', () => {
+  const input = { showId: SHOW, kind: 'heard' as const };
+  const posts = () =>
+    apple.calls.filter((c) => c.method === 'POST' && c.path === '/v1/me/library/playlists');
+
+  it('makes one when asked twice at once', async () => {
+    await connect();
+    const caller = callerFor(USER);
+    const both = await Promise.all([
+      caller.appleMusic.createPlaylist(input),
+      caller.appleMusic.createPlaylist(input),
+    ]);
+    assert.equal(posts().length, 1);
+    assert.equal(both[0].playlistId, both[1].playlistId);
+  });
+
+  it('reports one Apple may have made in a way no client retries', async () => {
+    await connect();
+    const answers: AppleHandler[] = [
+      () => 502,
+      () => ({ data: [] }),
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ];
+    for (const answer of answers) {
+      handler = (call) =>
+        call.method === 'POST' && call.path === '/v1/me/library/playlists'
+          ? answer(call)
+          : working(call);
+      await assert.rejects(callerFor(USER).appleMusic.createPlaylist(input), {
+        code: 'CONFLICT',
+        message: 'apple_music_unconfirmed',
+      });
+    }
+    assert.equal(posts().length, answers.length);
+  });
+
+  it('forgets one that is no longer in the library, but not a new one', async () => {
+    await connect();
+    const caller = callerFor(USER);
+    await caller.appleMusic.createPlaylist(input);
+    handler = (call) =>
+      call.path === '/v1/me/library/playlists/p.1' ? 404 : working(call);
+    assert.equal((await caller.appleMusic.existingPlaylist(input))?.playlistId, 'p.1');
+    const age = () =>
+      db
+        .update(showAppleMusicPlaylists)
+        .set({ createdAt: new Date(Date.now() - 2 * 60 * 60_000) })
+        .where(eq(showAppleMusicPlaylists.userId, USER));
+    await age();
+    assert.equal(await caller.appleMusic.existingPlaylist(input), null);
+    assert.equal((await caller.appleMusic.createPlaylist(input)).reused, false);
+    // Apple being down says nothing about the playlist.
+    handler = () => 500;
+    await age();
+    assert.equal((await caller.appleMusic.existingPlaylist(input))?.playlistId, 'p.1');
+  });
+});
+
 describe('when Apple refuses', () => {
   const input = { showId: SHOW, kind: 'heard' as const };
 
@@ -261,6 +333,27 @@ describe('when Apple refuses', () => {
       /apple_music_not_connected/,
     );
     assert.equal((await callerFor(USER).appleMusic.connectionStatus()).connected, false);
+  });
+
+  it('keeps a connection made while the old token was being refused', async () => {
+    await connect();
+    let reconnected = false;
+    handler = async (call) => {
+      if (!call.path.startsWith('/v1/me/')) return working(call);
+      if (!reconnected) {
+        reconnected = true;
+        await db
+          .update(userAppleMusicTokens)
+          .set({ userTokenEnc: 'newer' })
+          .where(eq(userAppleMusicTokens.userId, USER));
+      }
+      return 403;
+    };
+    await assert.rejects(
+      callerFor(USER).appleMusic.artistsToFollow(),
+      /apple_music_retry/,
+    );
+    assert.equal((await callerFor(USER).appleMusic.connectionStatus()).connected, true);
   });
 
   it('keeps the connection when the account has no subscription', async () => {
@@ -337,6 +430,47 @@ describe('artists', () => {
     );
     assert.equal((await db.select().from(userPerformerFollows).where(mine)).length, 1);
     await db.delete(userPerformerFollows).where(mine);
+  });
+});
+
+describe('artists only Ticketmaster knows', () => {
+  it("says an artist isn't there only when Ticketmaster answered", async () => {
+    const follow = () =>
+      callerFor(USER).appleMusic.followArtist({ name: 'Applem Unknown' });
+    attractions = () => {
+      throw new Error('down');
+    };
+    await assert.rejects(follow(), /ticketmaster_unavailable/);
+    attractions = () => ['Applem Unknown Tribute'];
+    assert.deepEqual(await follow(), { followed: false });
+  });
+
+  it('leaves out the ones it could not check, and asks once for the rest', async () => {
+    await connect();
+    const asked: string[] = [];
+    let down = true;
+    attractions = (keyword) => {
+      asked.push(keyword);
+      if (keyword === 'Applem Hidden' && down) throw new Error('down');
+      return [keyword];
+    };
+    const list = () => callerFor(USER).appleMusic.listArtists();
+    const first = await list();
+    assert.deepEqual(
+      first.artists.map((a) => [a.name, a.tmMatch !== null]),
+      [
+        [FOLLOWED_NAME, true],
+        [ARTIST_NAME, true],
+        ['Applem Unknown', true],
+      ],
+    );
+    assert.equal(first.truncated, true);
+    down = false;
+    asked.length = 0;
+    const second = await list();
+    assert.deepEqual(asked, ['Applem Hidden']);
+    assert.equal(second.artists.length, 4);
+    assert.equal(second.truncated, false);
   });
 });
 
