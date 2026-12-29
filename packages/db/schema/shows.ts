@@ -108,5 +108,6 @@ export const showPerformers = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.showId, table.performerId, table.role] }),
+    index('show_performers_performer_idx').on(table.performerId),
   ]
 );

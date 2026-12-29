@@ -45,8 +45,10 @@ import {
 } from 'mcp-budget-governor';
 
 import {
+  admitCount,
   budgetBackend,
   budgetLog as log,
+  COUNT_FAIL_MODE,
   ensureReady,
   governorFor,
   GROQ_MODELS,
@@ -156,6 +158,9 @@ export const SPEND_LIMITS = {
   system: 'system_spend',
   backstop: 'paid_spend',
   ticketmaster: 'tm_user_daily',
+  setlistfmUser: 'setlistfm_user_daily',
+  setlistfmUsers: 'setlistfm_users_daily',
+  festivalFills: 'festival_fills_user_daily',
 } as const;
 
 function userSpendLimit(): Limit {
@@ -624,21 +629,131 @@ export function tmUserDailyShare(): number {
 export async function takeTicketmasterCall(): Promise<boolean> {
   const actor = currentCostActor();
   if (actor.kind !== 'user' || actor.exempt) return true;
-  await ensureReady();
   const limit = new Limit({
     name: SPEND_LIMITS.ticketmaster,
     cap: tmUserDailyShare(),
     window: Window.DAY,
     scope: Scope.USER,
+    failMode: COUNT_FAIL_MODE,
   });
-  const decision = await governorFor(limit).check({ user: actor.userId });
-  if (!decision.allowed) {
+  const allowed = await admitCount(limit, { user: actor.userId });
+  if (!allowed) {
     log.info(
       { event: 'spend.rejected', limit: 'ticketmaster', userId: actor.userId, actor: 'user' },
       'Ticketmaster call refused: daily share used',
     );
   }
-  return decision.allowed;
+  return allowed;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// setlist.fm (free, but one key with a daily quota)
+// ─────────────────────────────────────────────────────────────────────
+
+/** setlist.fm's daily call quota for the deployment's one key. */
+export function setlistfmDailyQuota(): number {
+  return Math.floor(readPositiveNumber('SHOWBOOK_SETLISTFM_DAILY_QUOTA', 1440));
+}
+
+/** Calls per day held back for the crons (corpus refresh, MBIDs, retries). */
+export function setlistfmCronReserve(): number {
+  return Math.floor(readPositiveNumber('SHOWBOOK_SETLISTFM_CRON_RESERVE', 700));
+}
+
+/** The most one user may take in a day. */
+export function setlistfmUserDailyCap(): number {
+  return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY', 150)));
+}
+
+function setlistfmLimits(): { own: Limit; pool: Limit } {
+  const own = new Limit({
+    name: SPEND_LIMITS.setlistfmUser,
+    cap: setlistfmUserDailyCap(),
+    window: Window.DAY,
+    scope: Scope.USER,
+    failMode: COUNT_FAIL_MODE,
+  });
+  const pool = new Limit({
+    name: SPEND_LIMITS.setlistfmUsers,
+    cap: Math.max(1, setlistfmDailyQuota() - setlistfmCronReserve()),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    failMode: COUNT_FAIL_MODE,
+  });
+  return { own, pool };
+}
+
+/** setlist.fm calls in one festival fill (a 'predict' corpus fill's page cap). */
+const FESTIVAL_FILL_CALLS = 3;
+/** Festival fills one user's page views may queue in a day. */
+export const FESTIVAL_FILLS_PER_USER_PER_DAY = 20;
+
+/**
+ * May this festival page queue one more setlist fill for the current user?
+ * Counted when it is queued, not when it runs: the mobile offline sync opens
+ * every festival at once, and the calls themselves are only counted later, in
+ * the job. The daily number keeps fills to 60 of the user's 150 calls. A
+ * share that is already used up refuses without counting.
+ */
+export async function takeFestivalFill(): Promise<boolean> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return true;
+  if ((await setlistfmCallsLeft()) < FESTIVAL_FILL_CALLS) return false;
+  const limit = new Limit({
+    name: SPEND_LIMITS.festivalFills,
+    cap: FESTIVAL_FILLS_PER_USER_PER_DAY,
+    window: Window.DAY,
+    scope: Scope.USER,
+    failMode: COUNT_FAIL_MODE,
+  });
+  return admitCount(limit, { user: actor.userId });
+}
+
+/**
+ * How many setlist.fm calls the current user can still make today. For
+ * callers that queue background lookups and would rather queue none than
+ * have them refused. Unlimited for system work, exempt users, and while the
+ * counters can't be read (the take itself still counts in memory).
+ */
+export async function setlistfmCallsLeft(): Promise<number> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return Number.POSITIVE_INFINITY;
+  if (!(await ensureReady())) return Number.POSITIVE_INFINITY;
+  const { own, pool } = setlistfmLimits();
+  const now = new Date();
+  try {
+    const [usedOwn, usedPool] = await Promise.all([
+      budgetBackend().peek(counterKey(own, scopeMap({ user: actor.userId }), now)),
+      budgetBackend().peek(counterKey(pool, scopeMap({}), now)),
+    ]);
+    return Math.max(0, Math.min(own.cap - usedOwn, pool.cap - usedPool));
+  } catch (err) {
+    log.warn({ err, event: 'spend.meter_failed', userId: actor.userId }, 'Reading the setlist.fm share failed');
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/**
+ * Take one setlist.fm call for the current user. Two limits, both per UTC
+ * day: the user's own cap, then a pool for all users together that leaves the
+ * cron reserve alone. An even split like Ticketmaster's would be about 30
+ * calls each, which one setlist.fm import can need, so the pool is shared and
+ * the per-user cap stops one account from taking all of it. System work and
+ * exempt users are not limited here.
+ */
+export async function takeSetlistFmCall(): Promise<boolean> {
+  const actor = currentCostActor();
+  if (actor.kind !== 'user' || actor.exempt) return true;
+  const { own, pool } = setlistfmLimits();
+  const allowed =
+    (await admitCount(own, { user: actor.userId })) && (await admitCount(pool, {}));
+  if (!allowed) {
+    log.info(
+      { event: 'spend.rejected', limit: 'setlistfm', userId: actor.userId, actor: 'user' },
+      'setlist.fm call refused: daily share used',
+    );
+  }
+  return allowed;
 }
 
 // ─────────────────────────────────────────────────────────────────────

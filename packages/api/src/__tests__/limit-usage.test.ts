@@ -43,14 +43,14 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  delete process.env.SETLISTFM_DAILY_REQUEST_LIMIT;
+  delete process.env.SHOWBOOK_SETLISTFM_DAILY_QUOTA;
   delete process.env.GROQ_MONTHLY_USD_LIMIT;
   mock.restoreAll();
 });
 
 describe('recordLimitUse', () => {
   it('logs the first use, each 10% step and one warning at 80%', async () => {
-    process.env.SETLISTFM_DAILY_REQUEST_LIMIT = '50';
+    process.env.SHOWBOOK_SETLISTFM_DAILY_QUOTA = '50';
     for (let i = 0; i < 50; i++) await usage.recordLimitUse('setlistfm_requests', 1, NOW);
 
     assert.deepEqual(

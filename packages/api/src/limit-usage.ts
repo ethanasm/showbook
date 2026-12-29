@@ -46,7 +46,8 @@ interface CountedLimit {
 export const COUNTED_LIMITS = {
   setlistfm_requests: {
     window: 'day',
-    env: 'SETLISTFM_DAILY_REQUEST_LIMIT',
+    // The quota `takeSetlistFmCall` in spend.ts enforces.
+    env: 'SHOWBOOK_SETLISTFM_DAILY_QUOTA',
     fallback: 1440,
     unitsPer: 1,
   },

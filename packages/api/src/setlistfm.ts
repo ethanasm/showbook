@@ -4,6 +4,7 @@
 import { child } from '@showbook/observability';
 import type { PerformerSetlist, SetlistSection } from '@showbook/shared';
 import { recordLimitUse } from './limit-usage';
+import { takeSetlistFmCall } from './spend';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
 
 const log = child({ component: 'api.setlistfm', provider: 'setlistfm' });
@@ -80,6 +81,19 @@ export class SetlistFmError extends Error {
   ) {
     super(message);
     this.name = "SetlistFmError";
+  }
+}
+
+/**
+ * The calling user has used their daily share of the setlist.fm key
+ * (`takeSetlistFmCall` in spend.ts). A 429 so callers that degrade on a rate
+ * limit degrade the same way. It does not open the process-wide cooldown:
+ * the key itself is fine, so other users and the crons carry on.
+ */
+export class SetlistFmDailyShareError extends SetlistFmError {
+  constructor(endpoint: string) {
+    super('setlist.fm daily share used up', 429, endpoint);
+    this.name = 'SetlistFmDailyShareError';
   }
 }
 
@@ -220,6 +234,8 @@ async function apiFetch<T>(path: string): Promise<T> {
       path,
     );
   }
+
+  if (!(await takeSetlistFmCall())) throw new SetlistFmDailyShareError(path);
 
   await rateLimit();
 
