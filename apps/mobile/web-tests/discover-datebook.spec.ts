@@ -139,6 +139,8 @@ interface Calls {
 
 async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: number } = {}): Promise<Calls> {
   const calls: Calls = { mutations: [] };
+  // Watching sticks, as it does on the server: the app refetches after a tap.
+  let watched = opts.watched ?? ['d-frights'];
   await page.addInitScript(
     ({ token, userJson }) => {
       window.localStorage.setItem('secureStore::showbook.auth.token', token);
@@ -154,7 +156,12 @@ async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: nu
     const baseProcedure = procedurePath.split('?')[0] ?? '';
     const isBatch = url.searchParams.get('batch') === '1';
     const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
-    if (route.request().method() === 'POST') calls.mutations.push(...procedures);
+    if (route.request().method() === 'POST') {
+      calls.mutations.push(...procedures);
+      const id = (route.request().postData() ?? '').match(/d-[a-z]+/)?.[0];
+      if (id && procedures.includes('discover.watchlist')) watched = [...watched, id];
+      if (id && procedures.includes('discover.unwatchlist')) watched = watched.filter((w) => w !== id);
+    }
 
     const dataFor = (proc: string): unknown => {
       switch (proc) {
@@ -167,7 +174,7 @@ async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: nu
         case 'discover.digestFeed':
           return { items: [] };
         case 'discover.watchedAnnouncementIds':
-          return opts.watched ?? ['d-frights'];
+          return watched;
         case 'discover.ingestStatus':
           return { venueIds: [], performerIds: [], regionIds: [] };
         case 'preferences.get':
@@ -189,10 +196,10 @@ async function setup(page: Page, opts: { watched?: string[]; watchedDelayMs?: nu
       }
     };
 
+    const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
     if (opts.watchedDelayMs && procedures.includes('discover.watchedAnnouncementIds')) {
       await new Promise((resolve) => setTimeout(resolve, opts.watchedDelayMs));
     }
-    const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
