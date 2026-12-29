@@ -71,6 +71,11 @@ name: ios-launch
 # iOS 27 SDK requires, links arrive through the scene and not the app delegate.
 - stopApp
 - openLink: "showbook:///me"
+# iOS may ask "Open in Showbook?" first. On a slow runner that alert took
+# over a minute to appear, so wait for it or for the screen itself.
+- extendedWaitUntil:
+    visible: "Open|Appearance"
+    timeout: 180000
 - runFlow:
     when:
       visible: "Open"
