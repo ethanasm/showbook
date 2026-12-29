@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { isNonWatchableKind } from "@showbook/shared";
 import { KIND_LABELS } from "@/lib/kind-icons";
@@ -107,7 +108,7 @@ function downloadCalendar(announcementId: string) {
  * the first; the full list is in its tooltip when there is more than one.
  * `isNew` marks rows that are in today's digest snapshot.
  */
-export function AnnouncementRow({
+export const AnnouncementRow = memo(function AnnouncementRow({
   announcement,
   reasons,
   isNew,
@@ -117,7 +118,7 @@ export function AnnouncementRow({
   stretchTitle = false,
 }: {
   announcement: Announcement;
-  reasons: FeedReason[];
+  reasons: readonly FeedReason[];
   isNew: boolean;
   isWatching: boolean;
   onToggleWatch: (id: string, watching: boolean) => void;
@@ -268,4 +269,4 @@ export function AnnouncementRow({
       </div>
     </RowMenu>
   );
-}
+});

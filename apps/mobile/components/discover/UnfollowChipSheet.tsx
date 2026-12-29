@@ -67,10 +67,14 @@ export function UnfollowChipSheet({
     onConfirm();
   };
 
+  // iOS can't present the rename sheet while this one is still up, so hold
+  // it until this one has gone. The callback is kept from the tap: by then
+  // the parent has cleared the entry it was about.
+  const afterClose = React.useRef<(() => void) | null>(null);
   const handleRename = (): void => {
     void hapticSelection();
+    afterClose.current = onRename ?? null;
     onClose();
-    onRename?.();
   };
 
   // The sheet fits its rows (`fit`); this is only the first-frame estimate
@@ -82,6 +86,11 @@ export function UnfollowChipSheet({
     <Sheet
       open={open}
       onClose={onClose}
+      onClosed={() => {
+        const next = afterClose.current;
+        afterClose.current = null;
+        next?.();
+      }}
       fit
       estimatedContentHeight={estimatedBodyHeight}
       bodyStyle={styles.body}

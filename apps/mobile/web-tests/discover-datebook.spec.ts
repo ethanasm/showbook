@@ -137,7 +137,10 @@ interface Calls {
   mutations: string[];
 }
 
-async function setup(page: Page, opts: { watched?: string[] } = {}): Promise<Calls> {
+async function setup(
+  page: Page,
+  opts: { watched?: string[]; data?: Record<string, unknown> } = {},
+): Promise<Calls> {
   const calls: Calls = { mutations: [] };
   await page.addInitScript(
     ({ token, userJson }) => {
@@ -157,6 +160,7 @@ async function setup(page: Page, opts: { watched?: string[] } = {}): Promise<Cal
     if (route.request().method() === 'POST') calls.mutations.push(...procedures);
 
     const dataFor = (proc: string): unknown => {
+      if (opts.data && proc in opts.data) return opts.data[proc];
       switch (proc) {
         case 'discover.followedFeed':
           return { items: FOLLOWED_ITEMS, nextCursor: null };
@@ -367,6 +371,77 @@ test('a venue can be unfollowed from its row in the menu', async ({ page }) => {
   await expect(page.getByTestId('discover-menu-venues')).toHaveCount(0);
   await page.getByTestId('discover-chip-unfollow').click();
   await expect.poll(() => calls.mutations).toContain('venues.unfollow');
+});
+
+test('renaming a venue opens once the action sheet has gone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await openDiscover(page);
+  await page.getByTestId('discover-filter-venues').click();
+  await page.getByLabel('More actions for Encore Theater').click();
+  await page.getByTestId('discover-chip-rename').click();
+  await expect(page.getByTestId('discover-chip-rename')).toHaveCount(0);
+  await expect(page.getByTestId('rename-venue-input')).toHaveValue('Encore Theater');
+});
+
+test('capped feeds: the list stops at the cap, New and a whole region do not', async ({ page }) => {
+  const region = (id: string, cityName: string, latitude: number, longitude: number) => ({
+    id,
+    cityName,
+    latitude,
+    longitude,
+    radiusMiles: 25,
+    active: true,
+  });
+  const nearby = (id: string, days: number, regionId: string, latitude: number, longitude: number) =>
+    ({
+      ...item({
+        id,
+        showDate: daysFromToday(days),
+        kind: 'concert',
+        headliner: id,
+        venue: { id: `v-${id}`, name: `Hall ${id}`, city: 'Town', latitude, longitude },
+        venueId: `v-${id}`,
+      }),
+      regionId,
+    });
+  await setup(page, {
+    data: {
+      // Followed venues are cut off after tomorrow, Los Angeles two days later.
+      // Portland is whole.
+      'discover.followedFeed': { items: FOLLOWED_ITEMS.slice(0, 3), nextCursor: 'more' },
+      'discover.nearbyFeed': {
+        items: [nearby('n-la', 3, 'la', 34.05, -118.24), nearby('n-pdx', 9, 'pdx', 45.52, -122.68)],
+        hasRegions: true,
+        nextCursors: { la: 'more' },
+      },
+      'discover.digestFeed': {
+        items: [{ ...FOLLOWED_ITEMS[6], reason: 'venue', onSaleSoon: false }],
+      },
+      'preferences.get': {
+        regions: [
+          region('la', 'Los Angeles', 34.05, -118.24),
+          region('pdx', 'Portland', 45.52, -122.68),
+        ],
+        preferences: { compactMode: false },
+        notifications: { email: false, push: false },
+        emailDigest: { enabled: false },
+      },
+    },
+  });
+  await openDiscover(page);
+  await expect(page.getByText(/^Showing shows through/)).toBeVisible();
+  await expect(page.getByTestId('discover-row-n-la')).toHaveCount(0);
+
+  await page.getByTestId('discover-filter-new').click();
+  await expect(page.getByTestId('discover-row-d-cancelled')).toBeVisible();
+  await page.getByTestId('discover-filter-new').click();
+
+  await page.getByTestId('discover-filter-regions').click();
+  await page.getByTestId('discover-option-pdx').click();
+  await page.getByTestId('discover-menu-done').click();
+  await expect(page.getByTestId('discover-row-n-pdx')).toBeVisible();
+  await expect(page.getByText(/^Showing shows through/)).toHaveCount(0);
 });
 
 test('tablet Following panel filters the list and switches kinds', async ({ page }) => {

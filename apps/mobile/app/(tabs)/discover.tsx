@@ -47,6 +47,7 @@ import {
   EMPTY_SELECTION,
   applySelection,
   buildDiscoverFeed,
+  cutoffNote,
   describeSelection,
   facetCounts,
   feedCutoff,
@@ -54,6 +55,7 @@ import {
   keepFollowed,
   matchesSearchQuery,
   regionLabels,
+  regionCutoffs,
   regionsByAnnouncement,
   selectionCutoff,
   selectionSummary,
@@ -392,10 +394,20 @@ export default function DiscoverScreen(): React.JSX.Element {
     }),
     [followedVenues, followedArtists, activeRegions],
   );
-  const selection = React.useMemo(
-    () => keepFollowed(requested, followedIds),
-    [requested, followedIds],
+  // Something just followed is in the filter before the followed list
+  // refetches with it; keep it there meanwhile.
+  const [justFollowed, setJustFollowed] = React.useState<{ key: FacetKey; id: string } | null>(
+    null,
   );
+  const selection = React.useMemo(() => {
+    const known = justFollowed && followedIds[justFollowed.key];
+    return keepFollowed(
+      requested,
+      justFollowed && known
+        ? { ...followedIds, [justFollowed.key]: new Set([...known, justFollowed.id]) }
+        : followedIds,
+    );
+  }, [requested, followedIds, justFollowed]);
   const setFacet = (key: FacetKey, value: Facet): void =>
     setRequested({ ...selection, [key]: value });
 
@@ -405,10 +417,10 @@ export default function DiscoverScreen(): React.JSX.Element {
     () => ({
       venues: followedVenuesQuery.data?.nextCursor ? feedCutoff([venueItems], today) : null,
       artists: followedArtistsQuery.data?.nextCursor ? feedCutoff([artistItems], today) : null,
-      regions: feedCutoff(
-        Object.keys(nearbyQuery.data?.nextCursors ?? {}).map((regionId) =>
-          regionItems.filter((item) => item.regionId === regionId),
-        ),
+      regions: regionCutoffs(
+        regionItems,
+        Object.keys(nearbyQuery.data?.nextCursors ?? {}),
+        activeRegions ?? [],
         today,
       ),
     }),
@@ -419,6 +431,7 @@ export default function DiscoverScreen(): React.JSX.Element {
       venueItems,
       artistItems,
       regionItems,
+      activeRegions,
       today,
     ],
   );
@@ -428,13 +441,17 @@ export default function DiscoverScreen(): React.JSX.Element {
       buildDiscoverFeed(
         { venue: venueItems, artist: artistItems, region: regionItems, digest: digestItems },
         today,
-        { venueIds: followedIds.venues, performerIds: followedIds.artists },
+        {
+          venueIds: followedIds.venues,
+          performerIds: followedIds.artists,
+          regions: activeRegions,
+        },
       ),
-    [venueItems, artistItems, regionItems, digestItems, today, followedIds],
+    [venueItems, artistItems, regionItems, digestItems, today, followedIds, activeRegions],
   );
   const regionMemberships = React.useMemo(
-    () => regionsByAnnouncement(regionItems, activeRegions ?? []),
-    [regionItems, activeRegions],
+    () => regionsByAnnouncement([...feed, ...regionItems], activeRegions ?? []),
+    [feed, regionItems, activeRegions],
   );
 
   // Kind and free-text search (headliner / support / show or festival name /
@@ -572,7 +589,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   );
   const remainingCount = Math.max(0, filterCount - visibleItems.length);
   const hasMore = remainingCount > 0;
-  const cutoff = selectionCutoff(selection, cutoffs);
+  const note = cutoffNote(selectionCutoff(selection, cutoffs), formatShortDay);
 
   // Day strip → scroll to the first section on or after the picked day.
   // Section offsets come from each sticky header's onLayout; a jump past the
@@ -696,12 +713,10 @@ export default function DiscoverScreen(): React.JSX.Element {
           />,
         );
       }
-      if (!hasMore && cutoff.date) {
+      if (!hasMore && note) {
         nodes.push(
           <Text key="cutoff" style={[styles.cutoff, { color: colors.muted }]}>
-            {cutoff.trim
-              ? `Showing shows through ${formatShortDay(cutoff.date)}. Later ones appear as these pass.`
-              : `Outside your regions, this lists shows through ${formatShortDay(cutoff.date)}. Later ones appear as these pass.`}
+            {note}
           </Text>,
         );
       }
@@ -738,7 +753,8 @@ export default function DiscoverScreen(): React.JSX.Element {
             // the venue's rows go with it rather than lingering until the
             // background refetch. Each announcement belongs to exactly one
             // venue, so pruning by venue id is unambiguous. A show inside
-            // a followed region stays, from the nearby feed.
+            // a followed region stays, from the nearby feed. A digest row
+            // only this venue put there goes too (buildDiscoverFeed).
             snapshot: () => ({
               list: queryClient.getQueryData<{ id: string }[]>(key),
               feed: queryClient.getQueryData<FollowedFeed>(feedKey),
@@ -774,7 +790,7 @@ export default function DiscoverScreen(): React.JSX.Element {
             // Feed left untouched on purpose: the artist leaves the menu
             // immediately with the followed list, and an announcement can
             // still belong to the followed-artists feed via a headliner
-            // you follow when only a support act was unfollowed — pruning
+            // you follow when only a support act was unfollowed: pruning
             // by performer id would wrongly drop those. The refetch in
             // reconcile clears any genuinely orphaned rows.
             snapshot: () => queryClient.getQueryData<{ id: string }[]>(key),
@@ -1023,6 +1039,7 @@ export default function DiscoverScreen(): React.JSX.Element {
         // Scope the feed to what was just followed, its first shows still
         // loading, so it is clear the follow worked.
         setMenu(followKind);
+        setJustFollowed({ key: followKind, id });
         setRequested({ ...EMPTY_SELECTION, [followKind]: [id] });
       }}
     />

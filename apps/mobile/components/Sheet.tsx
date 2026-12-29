@@ -209,14 +209,19 @@ export function Sheet({
   React.useEffect(() => {
     onClosedRef.current = onClosed;
   });
+  // A sheet that mounts closed also runs the close animation; that isn't a close.
+  const wasOpenRef = React.useRef(open);
   const finishClose = React.useCallback(() => {
     setMounted(false);
+    if (!wasOpenRef.current) return;
+    wasOpenRef.current = false;
     // Let the unmount reach the native side before anything else presents.
     setTimeout(() => onClosedRef.current?.(), AFTER_CLOSE_MS);
   }, []);
 
   React.useEffect(() => {
     if (open) {
+      wasOpenRef.current = true;
       setMounted(true);
       progress.value = withTiming(1, {
         duration: OPEN_DURATION_MS,

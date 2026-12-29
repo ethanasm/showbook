@@ -8,7 +8,7 @@
  * React so it can be unit-tested under node:test.
  */
 
-import { isPointInRegion } from './utils/regions';
+import { isPointInRegion, regionBbox } from './utils/regions';
 
 export type FeedReason = 'venue' | 'artist' | 'region';
 
@@ -31,8 +31,21 @@ type FeedSource = {
   showDate: string;
   reason?: string | null;
   onSaleSoon?: boolean;
-  venue?: { id: string } | null;
+  venue?: { id: string; latitude?: number | null; longitude?: number | null } | null;
 } & Billed;
+
+type FollowedRegion = { id: string; latitude: number; longitude: number; radiusMiles: number };
+
+/** The followed regions a venue's coordinates fall in, by the server's own box. */
+function regionsAt(
+  venue: { latitude?: number | null; longitude?: number | null } | null | undefined,
+  regions: readonly FollowedRegion[],
+): string[] {
+  const lat = venue?.latitude;
+  const lng = venue?.longitude;
+  if (lat == null || lng == null) return [];
+  return regions.filter((region) => isPointInRegion(lat, lng, region)).map((region) => region.id);
+}
 
 export type FeedEntry<T> = T & {
   reasons: FeedReason[];
@@ -103,12 +116,13 @@ function billedIds(entry: Billed): string[] {
  * Reasons come from the live feeds (followed venues → venue, followed
  * artists → artist, nearby regions → region). A digest row that is no longer
  * in any live feed (e.g. it fell outside a feed's page cap) is still shown,
- * labelled with the reason the digest snapshot stored. Rows in the digest get
+ * labelled with the reason the digest snapshot stored, unless `follows` says
+ * the user has since dropped whatever put it there. Rows in the digest get
  * `isNew`, and inherit its `onSaleSoon` flag.
  *
- * `follows` fills in reasons the capped feeds miss: a followed venue's shows
- * past the venue feed's cap still arrive through a region, and must count as
- * that venue's.
+ * `follows` also fills in reasons the capped feeds miss: a followed venue's
+ * shows past the venue feed's cap still arrive through a region, and must
+ * count as that venue's. Leave a list out while it is loading.
  *
  * Output is sorted soonest first by `effectiveShowDate`, ties broken by id,
  * which matches the server feeds' ORDER BY.
@@ -124,6 +138,7 @@ export function buildDiscoverFeed<T extends FeedSource>(
   follows: {
     venueIds?: ReadonlySet<string>;
     performerIds?: ReadonlySet<string>;
+    regions?: readonly FollowedRegion[];
   } = {},
 ): FeedEntry<T>[] {
   const byId = new Map<string, FeedEntry<T>>();
@@ -142,31 +157,36 @@ export function buildDiscoverFeed<T extends FeedSource>(
   add(sources.artist, 'artist');
   add(sources.region, 'region');
 
+  const live: Record<FeedReason, (entry: T) => boolean | undefined> = {
+    venue: (entry) => (entry.venue ? follows.venueIds?.has(entry.venue.id) : undefined),
+    artist: (entry) =>
+      follows.performerIds && billedIds(entry).some((id) => follows.performerIds!.has(id)),
+    region: (entry) =>
+      follows.regions && entry.venue?.latitude != null
+        ? regionsAt(entry.venue, follows.regions).length > 0
+        : undefined,
+  };
+
   for (const item of sources.digest ?? []) {
     const existing = byId.get(item.id);
     if (existing) {
       existing.isNew = true;
       if (item.onSaleSoon) existing.onSaleSoon = true;
-    } else {
-      byId.set(item.id, {
-        ...item,
-        reasons: isFeedReason(item.reason) ? [item.reason] : [],
-        isNew: true,
-      });
+      continue;
     }
+    const stored = isFeedReason(item.reason) ? item.reason : null;
+    const reasons = stored && live[stored](item) !== false ? [stored] : [];
+    // Unfollowed since the digest went out, and nothing else holds it.
+    if (stored && reasons.length === 0 && !FEED_REASON_ORDER.some((key) => live[key](item))) {
+      continue;
+    }
+    byId.set(item.id, { ...item, reasons, isNew: true });
   }
 
   const entries = [...byId.values()];
   for (const entry of entries) {
-    const venueId = entry.venue?.id;
-    if (venueId && follows.venueIds?.has(venueId) && !entry.reasons.includes('venue')) {
-      entry.reasons.push('venue');
-    }
-    if (
-      !entry.reasons.includes('artist') &&
-      billedIds(entry).some((id) => follows.performerIds?.has(id))
-    ) {
-      entry.reasons.push('artist');
+    for (const reason of FEED_REASON_ORDER) {
+      if (!entry.reasons.includes(reason) && live[reason](entry)) entry.reasons.push(reason);
     }
     entry.reasons.sort(
       (a, b) => FEED_REASON_ORDER.indexOf(a) - FEED_REASON_ORDER.indexOf(b),
@@ -186,8 +206,6 @@ type RegionTagged = { id: string; regionId?: string | null };
 type NearbyRow = RegionTagged & {
   venue?: { latitude?: number | null; longitude?: number | null } | null;
 };
-type FollowedRegion = { id: string; latitude: number; longitude: number; radiusMiles: number };
-
 /**
  * Announcement id → every followed region its venue falls in, with the same
  * box the server uses to build Near you. Regions overlap (Brooklyn sits
@@ -196,9 +214,8 @@ type FollowedRegion = { id: string; latitude: number; longitude: number; radiusM
  * picks just one (the smallest, for paging), and is the fallback for a row
  * whose venue has no coordinates.
  *
- * Keyed by id because a deduped feed entry keeps the fields of whichever
- * source added it first: a row also from a followed artist has the artist
- * feed's venue, without coordinates.
+ * Pass every row on screen, not just the nearby feed's: a followed artist's
+ * show in the region counts even when it is past the region's own cap.
  */
 export function regionsByAnnouncement(
   items: readonly NearbyRow[] | undefined,
@@ -206,12 +223,7 @@ export function regionsByAnnouncement(
 ): Map<string, string[]> {
   const byId = new Map<string, string[]>();
   for (const item of items ?? []) {
-    const lat = item.venue?.latitude;
-    const lng = item.venue?.longitude;
-    const ids =
-      lat != null && lng != null
-        ? regions.filter((r) => isPointInRegion(lat, lng, r)).map((r) => r.id)
-        : [];
+    const ids = regionsAt(item.venue, regions);
     if (ids.length === 0 && item.regionId) ids.push(item.regionId);
     if (ids.length > 0) byId.set(item.id, ids);
   }
@@ -392,32 +404,108 @@ export function matchesSelection(
   );
 }
 
-/** Where each source stops, or null when it isn't cut off (see feedCutoff). */
+/**
+ * Where each source stops, or null when it isn't cut off (see feedCutoff).
+ * `regions` holds only the regions that are cut off (see regionCutoffs).
+ */
 export type FeedCutoffs = {
   venues: string | null;
   artists: string | null;
-  regions: string | null;
+  regions: ReadonlyMap<string, string>;
 };
+
+/**
+ * Region id → the date its shows are complete through, for each region the
+ * nearby feed cut off.
+ *
+ * The server files a show under the smallest region holding it and caps each
+ * region separately. So a region is also cut off where a smaller capped one
+ * overlaps it (New York loses Brooklyn's later shows), while an unrelated
+ * capped region leaves it alone.
+ */
+export function regionCutoffs(
+  items: readonly { showDate: string; regionId?: string | null }[],
+  cappedIds: readonly string[],
+  regions: readonly FollowedRegion[],
+  today: string,
+): Map<string, string> {
+  const capped = regions.flatMap((region) => {
+    if (!cappedIds.includes(region.id)) return [];
+    const date = feedCutoff([items.filter((item) => item.regionId === region.id)], today);
+    return date === null ? [] : [{ region, date }];
+  });
+  const cutoffs = new Map<string, string>();
+  for (const region of regions) {
+    const date = earliest(
+      capped
+        .filter(
+          (other) =>
+            other.region.id === region.id ||
+            (other.region.radiusMiles <= region.radiusMiles && overlap(other.region, region)),
+        )
+        .map((other) => other.date),
+    );
+    if (date !== null) cutoffs.set(region.id, date);
+  }
+  return cutoffs;
+}
+
+function overlap(a: FollowedRegion, b: FollowedRegion): boolean {
+  const x = regionBbox(a);
+  const y = regionBbox(b);
+  return (
+    x.minLat <= y.maxLat && y.minLat <= x.maxLat && x.minLng <= y.maxLng && y.minLng <= x.maxLng
+  );
+}
 
 /**
  * How far a list is complete, and whether to trim it there.
  *
- * Picking venues or artists keeps every matching show we have: most arrive
- * through a region even past their own feed's cap, so the date is a note
- * for the rest rather than a cut. Regions alone stop where the region feed
- * does. Otherwise the union stops at the earliest cap, or it would silently
- * lose one source partway down.
+ * New is never cut: the digest is a whole snapshot. Picking venues or
+ * artists keeps every matching show we have, since most arrive through a
+ * region even past their own feed's cap, so the date is a note for the rest.
+ * A show matching several menus is in each of their feeds, so the list is
+ * complete as far as the longest one goes. Regions alone stop where the
+ * picked regions do. Otherwise the union stops at the earliest cap, or it
+ * would silently lose one source partway down.
  */
 export function selectionCutoff(
   selection: DiscoverSelection,
   cutoffs: FeedCutoffs,
 ): { date: string | null; trim: boolean } {
-  const picked = (['venues', 'artists'] as const).filter((key) => selection[key] !== null);
-  if (picked.length > 0) {
-    return { date: earliest(picked.map((key) => cutoffs[key])), trim: false };
+  if (selection.newOnly) return { date: null, trim: false };
+  const picked = selection.regions;
+  const regions = earliest(
+    Array.isArray(picked)
+      ? picked.map((id: string) => cutoffs.regions.get(id) ?? null)
+      : [...cutoffs.regions.values()],
+  );
+  const matched = (['venues', 'artists'] as const).filter((key) => selection[key] !== null);
+  if (matched.length > 0) {
+    const dates = matched.map((key) => cutoffs[key]);
+    if (picked !== null) dates.push(regions);
+    return { date: dates.includes(null) ? null : latest(dates), trim: false };
   }
-  if (selection.regions !== null) return { date: cutoffs.regions, trim: true };
-  return { date: earliest(Object.values(cutoffs)), trim: true };
+  if (picked !== null) return { date: regions, trim: true };
+  return { date: earliest([cutoffs.venues, cutoffs.artists, regions]), trim: true };
+}
+
+/** The line under a list that a cap cut short, or null when it is whole. */
+export function cutoffNote(
+  { date, trim }: { date: string | null; trim: boolean },
+  format: (date: string) => string,
+): string | null {
+  if (date === null) return null;
+  return trim
+    ? `Showing shows through ${format(date)}. Later ones appear as these pass.`
+    : `Some shows after ${format(date)} may be missing. They appear as earlier ones pass.`;
+}
+
+function latest(dates: readonly (string | null)[]): string | null {
+  return dates.reduce(
+    (max, date) => (date !== null && (max === null || date > max) ? date : max),
+    null,
+  );
 }
 
 function earliest(dates: readonly (string | null)[]): string | null {
@@ -457,18 +545,34 @@ export function facetCounts(
   cutoffs: FeedCutoffs,
   today: string,
 ): { any: number; byId: Map<string, number> } {
-  // "any" only stands in for "this menu is on", which decides the cutoff;
-  // the individual rows don't need the matching reason.
-  const { date, trim } = selectionCutoff({ ...selection, [key]: 'any' }, cutoffs);
+  // The cutoff is the one that picking just that row would get: regions each
+  // stop at their own date, and the other menus don't depend on the pick.
+  const limits = new Map<string, string | null>();
+  const limitFor = (id: string): string | null => {
+    let limit = limits.get(id);
+    if (limit === undefined) {
+      const { date, trim } = selectionCutoff(
+        { ...selection, [key]: id === 'any' ? 'any' : [id] },
+        cutoffs,
+      );
+      limit = trim ? date : null;
+      limits.set(id, limit);
+    }
+    return limit;
+  };
   const others = { ...selection, [key]: null };
   const byId = new Map<string, number>();
   let any = 0;
   for (const entry of entries) {
-    if (trim && date !== null && effectiveShowDate(entry.showDate, today) > date) continue;
     if (!matchesSelection(entry, others, memberships)) continue;
-    if (entry.reasons.includes(FACET_REASON[key])) any++;
+    const date = effectiveShowDate(entry.showDate, today);
+    const within = (id: string): boolean => {
+      const limit = limitFor(id);
+      return limit === null || date <= limit;
+    };
+    if (entry.reasons.includes(FACET_REASON[key]) && within('any')) any++;
     for (const id of new Set(facetIds(entry, key, memberships))) {
-      byId.set(id, (byId.get(id) ?? 0) + 1);
+      if (within(id)) byId.set(id, (byId.get(id) ?? 0) + 1);
     }
   }
   return { any, byId };
@@ -482,10 +586,14 @@ export function facetCounts(
 export function reasonsForSelection(
   reasons: readonly FeedReason[],
   selection: DiscoverSelection,
-): FeedReason[] {
+): readonly FeedReason[] {
   const active = new Set(
     FACET_KEYS.filter((key) => selection[key] !== null).map((key) => FACET_REASON[key]),
   );
+  // Nothing to reorder: keep the array, so a memoized row stays put.
+  if (reasons.every((reason, i) => i === 0 || !active.has(reason) || active.has(reasons[i - 1]!))) {
+    return reasons;
+  }
   return [
     ...reasons.filter((reason) => active.has(reason)),
     ...reasons.filter((reason) => !active.has(reason)),

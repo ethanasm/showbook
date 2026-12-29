@@ -229,7 +229,7 @@ export const discoverRouter = router({
     }),
 
   /**
-   * The Discover "New for you" tab — the user's daily-digest snapshot.
+   * The user's daily-digest snapshot, behind Discover's "New" filter.
    *
    * Reads the per-user `user_digest_entries` rows (written by the daily digest
    * job, replace-on-write) joined to the live announcement / venue / performer

@@ -10,6 +10,7 @@ import {
   EMPTY_SELECTION,
   applySelection,
   buildDiscoverFeed,
+  cutoffNote,
   describeSelection,
   effectiveShowDate,
   facetChipLabel,
@@ -21,6 +22,7 @@ import {
   matchesSelection,
   reasonsForSelection,
   regionLabels,
+  regionCutoffs,
   regionsByAnnouncement,
   regionsOf,
   selectionCutoff,
@@ -188,7 +190,7 @@ test('regionLabels adds the radius only when two regions share a city', () => {
 
 // ── Selection ──
 
-const NO_CUTOFFS: FeedCutoffs = { venues: null, artists: null, regions: null };
+const NO_CUTOFFS: FeedCutoffs = { venues: null, artists: null, regions: new Map() };
 const sel = (part: Partial<DiscoverSelection>): DiscoverSelection => ({
   ...EMPTY_SELECTION,
   ...part,
@@ -305,21 +307,20 @@ test('the cutoff trims the union and regions, and only annotates venue and artis
   const cutoffs: FeedCutoffs = {
     venues: '2027-01-10',
     artists: '2027-02-10',
-    regions: '2027-03-10',
+    regions: new Map([['sf', '2027-03-10']]),
   };
-  assert.deepEqual(selectionCutoff(EMPTY_SELECTION, cutoffs), { date: '2027-01-10', trim: true });
-  assert.deepEqual(selectionCutoff(sel({ regions: ['sf'] }), cutoffs), {
-    date: '2027-03-10',
-    trim: true,
-  });
-  assert.deepEqual(selectionCutoff(sel({ artists: 'any', regions: 'any' }), cutoffs), {
-    date: '2027-02-10',
-    trim: false,
-  });
-  assert.deepEqual(selectionCutoff(sel({ venues: ['v'], artists: ['a'] }), cutoffs), {
-    date: '2027-01-10',
-    trim: false,
-  });
+  const cut = (selection: DiscoverSelection) => selectionCutoff(selection, cutoffs);
+  assert.deepEqual(cut(EMPTY_SELECTION), { date: '2027-01-10', trim: true });
+  assert.deepEqual(cut(sel({ regions: ['sf'] })), { date: '2027-03-10', trim: true });
+  assert.deepEqual(cut(sel({ regions: 'any' })), { date: '2027-03-10', trim: true });
+  assert.deepEqual(cut(sel({ regions: ['portland', 'sf'] })), { date: '2027-03-10', trim: true });
+  assert.deepEqual(cut(sel({ regions: ['portland'] })), { date: null, trim: true });
+  assert.deepEqual(cut(sel({ venues: ['v'] })), { date: '2027-01-10', trim: false });
+  // Such a show is in both feeds, so the longer one decides.
+  assert.deepEqual(cut(sel({ venues: ['v'], artists: ['a'] })), { date: '2027-02-10', trim: false });
+  assert.deepEqual(cut(sel({ artists: 'any', regions: 'any' })), { date: '2027-03-10', trim: false });
+  assert.deepEqual(cut(sel({ artists: 'any', regions: ['portland'] })), { date: null, trim: false });
+  assert.deepEqual(cut(sel({ newOnly: true })), { date: null, trim: false });
   assert.deepEqual(selectionCutoff(EMPTY_SELECTION, NO_CUTOFFS), { date: null, trim: true });
 
   const late = [
@@ -341,6 +342,88 @@ test('the cutoff trims the union and regions, and only annotates venue and artis
     facetCounts(late, EMPTY_SELECTION, 'regions', new Map(), cutoffs, TODAY).any,
     2,
   );
+});
+
+test('New keeps digest shows past every cap, and other filters only narrow it', () => {
+  const cutoffs: FeedCutoffs = {
+    venues: '2027-01-10',
+    artists: '2027-01-10',
+    regions: new Map([['sf', '2027-01-10']]),
+  };
+  const entries = [
+    entry('late', { showDate: '2027-06-01', reasons: ['venue'], isNew: true }),
+    entry('late2', { showDate: '2027-07-01', reasons: ['artist'], isNew: true }),
+  ];
+  const ids = (selection: DiscoverSelection) =>
+    applySelection(entries, selection, new Map(), cutoffs, TODAY).map((e) => e.id);
+  assert.deepEqual(ids(sel({ newOnly: true })), ['late', 'late2']);
+  assert.deepEqual(ids(sel({ newOnly: true, venues: 'any' })), ['late']);
+});
+
+test('a capped region cuts off itself and larger regions round it, not the rest', () => {
+  const regions = [
+    { id: 'nyc', latitude: 40.71, longitude: -74.0, radiusMiles: 50 },
+    { id: 'brooklyn', latitude: 40.65, longitude: -73.95, radiusMiles: 5 },
+    { id: 'portland', latitude: 45.52, longitude: -122.68, radiusMiles: 25 },
+  ];
+  const items = [
+    { showDate: '2027-01-05', regionId: 'brooklyn' },
+    { showDate: '2027-02-01', regionId: 'nyc' },
+    { showDate: '2027-06-01', regionId: 'portland' },
+  ];
+  const cut = (ids: string[]) => Object.fromEntries(regionCutoffs(items, ids, regions, TODAY));
+  assert.deepEqual(cut(['nyc']), { nyc: '2027-02-01' });
+  assert.deepEqual(cut(['brooklyn']), { nyc: '2027-01-05', brooklyn: '2027-01-05' });
+  assert.deepEqual(cut([]), {});
+
+  // Each region's count in the menu is what picking it shows.
+  const cutoffs: FeedCutoffs = {
+    ...NO_CUTOFFS,
+    regions: regionCutoffs(items, ['nyc'], regions, TODAY),
+  };
+  const entries = [
+    entry('ny', { showDate: '2027-03-01', reasons: ['region'] }),
+    entry('pdx', { showDate: '2027-06-01', reasons: ['region'] }),
+  ];
+  const where = new Map([['ny', ['nyc']], ['pdx', ['portland']]]);
+  const counts = facetCounts(entries, EMPTY_SELECTION, 'regions', where, cutoffs, TODAY);
+  assert.deepEqual([...counts.byId], [['portland', 1]]);
+  assert.equal(counts.any, 0);
+  assert.deepEqual(
+    applySelection(entries, sel({ regions: ['portland'] }), where, cutoffs, TODAY).map((e) => e.id),
+    ['pdx'],
+  );
+});
+
+test('a digest row leaves once nothing the user follows holds it', () => {
+  const sf = { id: 'sf', latitude: 37.77, longitude: -122.42, radiusMiles: 25 };
+  const digest = [
+    { ...row('gone', '2027-05-01', { reason: 'venue' }), venue: { id: 'punch' } },
+    {
+      ...row('nearby', '2027-05-02', { reason: 'venue' }),
+      venue: { id: 'punch2', latitude: 37.78, longitude: -122.41 },
+    },
+    {
+      ...row('away', '2027-05-03', { reason: 'region' }),
+      venue: { id: 'x', latitude: 10, longitude: 10 },
+    },
+  ];
+  const read = (follows: Parameters<typeof buildDiscoverFeed>[2]) =>
+    buildDiscoverFeed({ digest }, TODAY, follows).map((e) => [e.id, ...e.reasons]);
+  assert.deepEqual(read({ venueIds: new Set(), regions: [sf] }), [['nearby', 'region']]);
+  // Lists still loading: trust the snapshot.
+  assert.deepEqual(read({}), [
+    ['gone', 'venue'],
+    ['nearby', 'venue'],
+    ['away', 'region'],
+  ]);
+});
+
+test('the note under a cut list', () => {
+  const format = (date: string) => date;
+  assert.equal(cutoffNote({ date: null, trim: true }, format), null);
+  assert.match(cutoffNote({ date: '2027-01-10', trim: true }, format)!, /through 2027-01-10/);
+  assert.match(cutoffNote({ date: '2027-01-10', trim: false }, format)!, /after 2027-01-10 may be/);
 });
 
 test("a followed venue's or artist's show counts as theirs from any source", () => {
@@ -422,6 +505,9 @@ test('the reasons the active menus are about lead the row', () => {
   ]);
   assert.deepEqual(reasonsForSelection(['venue', 'artist'], EMPTY_SELECTION), ['venue', 'artist']);
   assert.deepEqual(reasonsForSelection(['venue'], sel({ artists: 'any' })), ['venue']);
+  // Already in order: the same array, so memoized rows don't re-render.
+  const reasons: FeedReason[] = ['venue', 'region'];
+  assert.equal(reasonsForSelection(reasons, sel({ venues: 'any' })), reasons);
 });
 
 const NAMES: Record<string, string> = {

@@ -13,12 +13,14 @@ import {
   describeSelection,
   effectiveShowDate,
   facetCounts,
+  cutoffNote,
   feedCutoff,
   isEmptySelection,
   keepFollowed,
   matchesSearchQuery,
   reasonsForSelection,
   regionLabels,
+  regionCutoffs,
   regionsByAnnouncement,
   selectionCutoff,
   selectionFromParams,
@@ -324,7 +326,7 @@ export default function DiscoverView({ today }: { today: string }) {
     requestAnimationFrame(() => followingButtonRef.current?.focus());
   }, []);
 
-  function handleToggleWatch(announcementId: string, watching: boolean) {
+  const handleToggleWatch = useCallback((announcementId: string, watching: boolean) => {
     setWatchedIds((prev) => {
       const next = new Set(prev);
       if (watching) {
@@ -334,7 +336,7 @@ export default function DiscoverView({ today }: { today: string }) {
       }
       return next;
     });
-  }
+  }, []);
 
   const venueItems = followedFeed.data?.items as Announcement[] | undefined;
   const artistItems = followedArtistsFeed.data?.items as Announcement[] | undefined;
@@ -347,26 +349,30 @@ export default function DiscoverView({ today }: { today: string }) {
 
   // Each source is capped; selectionCutoff decides what that means for the
   // list being shown.
-  const cutoffs = useMemo<FeedCutoffs>(() => {
-    const regionGroups = Object.keys(nearbyFeed.data?.nextCursors ?? {}).map((regionId) =>
-      (regionItems ?? []).filter((a) => a.regionId === regionId),
-    );
-    return {
+  const cutoffs = useMemo<FeedCutoffs>(
+    () => ({
       venues: followedFeed.data?.nextCursor ? feedCutoff([venueItems ?? []], today) : null,
       artists: followedArtistsFeed.data?.nextCursor
         ? feedCutoff([artistItems ?? []], today)
         : null,
-      regions: feedCutoff(regionGroups, today),
-    };
-  }, [
+      regions: regionCutoffs(
+        regionItems ?? [],
+        Object.keys(nearbyFeed.data?.nextCursors ?? {}),
+        activeRegions,
+        today,
+      ),
+    }),
+    [
     followedFeed.data?.nextCursor,
     followedArtistsFeed.data?.nextCursor,
     nearbyFeed.data?.nextCursors,
     venueItems,
     artistItems,
     regionItems,
+    activeRegions,
     today,
-  ]);
+    ],
+  );
   const cutoff = selectionCutoff(selection, cutoffs);
 
   const feed = useMemo(
@@ -379,9 +385,22 @@ export default function DiscoverView({ today }: { today: string }) {
           digest: digestItems,
         },
         today,
-        { venueIds: followedIds.venues, performerIds: followedIds.artists },
+        {
+          venueIds: followedIds.venues,
+          performerIds: followedIds.artists,
+          regions: preferences.data && activeRegions,
+        },
       ),
-    [venueItems, artistItems, regionItems, digestItems, today, followedIds],
+    [
+      venueItems,
+      artistItems,
+      regionItems,
+      digestItems,
+      today,
+      followedIds,
+      preferences.data,
+      activeRegions,
+    ],
   );
 
   // Free-text filter across headliner / support / show name / festival
@@ -401,8 +420,8 @@ export default function DiscoverView({ today }: { today: string }) {
   }, [feed, searchQuery]);
 
   const regionMemberships = useMemo(
-    () => regionsByAnnouncement(regionItems, activeRegions),
-    [regionItems, activeRegions],
+    () => regionsByAnnouncement([...feed, ...(regionItems ?? [])], activeRegions),
+    [feed, regionItems, activeRegions],
   );
   const countOf = (sel: DiscoverSelection) =>
     applySelection(searchedFeed, sel, regionMemberships, cutoffs, today).length;
@@ -842,11 +861,8 @@ export default function DiscoverView({ today }: { today: string }) {
         </div>
         <footer className="discover-footer">
           <span>
-            {cutoff.date
-              ? cutoff.trim
-                ? `Showing shows through ${formatCutoff(cutoff.date)}. Later ones appear as these pass.`
-                : `Outside your regions, this lists shows through ${formatCutoff(cutoff.date)}. Later ones appear as these pass.`
-              : "Past shows drop off after their date. No dismiss needed."}
+            {cutoffNote(cutoff, formatCutoff) ??
+              "Past shows drop off after their date. No dismiss needed."}
           </span>
           <span className="discover-footer__right">{DIGEST_COPY} &middot; email</span>
         </footer>
