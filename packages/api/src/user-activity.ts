@@ -42,7 +42,12 @@ export async function recordUserActivity(
     if (currentDay === day) seen.set(userId, now.getTime() + RETRY_MS);
     if (now.getTime() - lastWarningAt < RETRY_MS) return;
     lastWarningAt = now.getTime();
-    log.warn({ err, event: 'user_activity.failed' }, 'Recording an active day failed');
+    // Not `err`: Drizzle puts the parameters, so the user id, in its message.
+    const { cause, name } = err as Error & { cause?: { code?: string } };
+    log.warn(
+      { event: 'user_activity.failed', reason: cause?.code ?? name },
+      'Recording an active day failed',
+    );
   }
 }
 

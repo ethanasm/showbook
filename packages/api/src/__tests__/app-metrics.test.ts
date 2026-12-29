@@ -65,6 +65,11 @@ describe('slowestSince', () => {
       row('new', 1, 20),
       row('old', 2, 10),
     ]);
+    // Dropped, re-added and past its old call count, but not its old time.
+    assert.deepEqual(
+      slowestSince(new Map([['q', { calls: 5, total_ms: 900 }]]), [row('q', 6, 50)]),
+      [row('q', 6, 50)],
+    );
     const many = Array.from({ length: 30 }, (_, i) => row(`q${i}`, 1, i));
     assert.equal(slowestSince(new Map(), many).length, 10);
   });
@@ -74,8 +79,10 @@ describe('loggableQuery', () => {
   it('blanks quoted text, even cut off, and keeps 300 characters', () => {
     assert.equal(
       loggableQuery("select *\n  from users where email = 'a''b@x.com' and n = $1"),
-      "select * from users where email = '?' and n = $1",
+      "select * from users where email = '?'",
     );
+    assert.equal(loggableQuery("select E'it\\'s bob@x.com', $1"), "select E'?'");
+    assert.equal(loggableQuery('select $1, $tag$bob@x.com$tag$'), "select $1, '?'");
     assert.equal(loggableQuery("select 'secret that was cut"), "select '?'");
     assert.equal(loggableQuery('x'.repeat(900)).length, 300);
   });
@@ -162,6 +169,15 @@ describe('logSystemStats', () => {
     );
   });
 
+  it('still logs when the process memory cannot be read', async () => {
+    mock.method(process, 'memoryUsage', () => {
+      throw new Error('EMFILE');
+    });
+    await logSystemStats(new SystemWarnings(), root);
+    assert.equal(info[0]!.event, 'system.stats');
+    assert.ok(!('process_mb' in info[0]!));
+  });
+
   it('leaves out what the machine does not have, without a warning', async () => {
     await logSystemStats(new SystemWarnings(), root);
     assert.ok(!('container_mb' in info[0]!));
@@ -178,6 +194,20 @@ describe('timers', () => {
     assert.equal(appMetricsEnabled({ NODE_ENV: 'production' }), false);
     startAppMetrics({ NODE_ENV: 'test' })();
     assert.equal(info.length, 0);
+  });
+
+  it('survives a round that throws, and runs the next one', async () => {
+    mock.timers.enable({ apis: ['setInterval'] });
+    let runs = 0;
+    const stop = every(1000, async () => {
+      runs += 1;
+      throw new Error('no');
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    mock.timers.tick(1000);
+    assert.equal(runs, 2);
+    assert.equal(warn[0]!.event, 'metrics.failed');
+    stop();
   });
 
   it('skips a turn while the last one runs, and stops', async () => {

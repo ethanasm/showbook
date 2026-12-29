@@ -67,13 +67,15 @@ export async function logSystemStats(warnings: SystemWarnings, root = '/'): Prom
     };
   });
 
-  const memory = process.memoryUsage();
+  const own = await guarded('process_memory', async () => {
+    const memory = process.memoryUsage();
+    return { process_mb: toMb(memory.rss), heap_mb: toMb(memory.heapUsed) };
+  });
   metricsLog.info(
     {
       event: 'system.stats',
       process: PROCESS_NAME,
-      process_mb: toMb(memory.rss),
-      heap_mb: toMb(memory.heapUsed),
+      ...own,
       ...(container ? { container_mb: toMb(container.usedBytes) } : {}),
       ...(container?.limitBytes ? { container_limit_mb: toMb(container.limitBytes) } : {}),
       ...host,

@@ -11,6 +11,7 @@
  */
 
 import { DatabaseMetrics } from './database';
+import { warnReadingFailed } from './reading';
 import { logSystemStats } from './system';
 import { logFeatureUsage, logUserStats } from './usage';
 import { SystemWarnings } from './warnings';
@@ -23,13 +24,22 @@ export function appMetricsEnabled(env: NodeJS.ProcessEnv = process.env): boolean
   return env.NODE_ENV === 'production' && Boolean(env.AXIOM_TOKEN && env.AXIOM_DATASET);
 }
 
+/** A round has no time limit of its own: each of its readings has one. */
+async function guardedRound(work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (err) {
+    warnReadingFailed('round', err);
+  }
+}
+
 /** Run now and then every `ms`, skipping a turn while the last one runs. */
 export function every(ms: number, work: () => Promise<void>): () => void {
   let running = false;
   const turn = () => {
     if (running) return;
     running = true;
-    void work().finally(() => {
+    void guardedRound(work).finally(() => {
       running = false;
     });
   };

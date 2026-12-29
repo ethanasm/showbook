@@ -45,14 +45,14 @@ type SeenStatements = Map<string, { calls: number; total_ms: number }>;
 
 /**
  * The statements that used the most time since `before`. One that is new, or
- * whose count went down because Postgres dropped and re-added it, ran only
+ * whose totals went down because Postgres dropped and re-added it, ran only
  * since then, so all of it counts.
  */
 export function slowestSince(before: SeenStatements, now: StatementTotals[]): StatementTotals[] {
   return now
     .map((s) => {
       const last = before.get(s.id);
-      return last && s.calls >= last.calls
+      return last && s.calls >= last.calls && s.total_ms >= last.total_ms
         ? { ...s, calls: s.calls - last.calls, total_ms: s.total_ms - last.total_ms }
         : s;
     })
@@ -64,11 +64,11 @@ export function slowestSince(before: SeenStatements, now: StatementTotals[]): St
 /**
  * Postgres stores `$1` in place of each value, except in rare cases when it
  * runs out of room for statements. Quoted text left in one may be personal, so
- * it is blanked here.
+ * the text is cut at the first quote.
  */
 export function loggableQuery(text: string): string {
   return text
-    .replace(/'(?:[^']|'')*(?:'|$)/g, "'?'")
+    .replace(/(?:'|\$[A-Za-z_]*\$)[\s\S]*$/, "'?'")
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, QUERY_TEXT_LENGTH);
@@ -82,12 +82,6 @@ export class DatabaseMetrics {
   constructor(private readonly warnings: SystemWarnings) {}
 
   async logStats(): Promise<void> {
-    const ping_ms = await guarded('ping', async () => {
-      const startedAt = performance.now();
-      await pgClient.unsafe(`SELECT /* ${METRICS_MARK} */ 1`);
-      return round(performance.now() - startedAt, 2);
-    });
-
     const statements = await guarded('statements', async () => {
       const [row] = await query<{ queries: number; exec_ms: number }>(
         `SELECT /* ${METRICS_MARK} */ coalesce(sum(calls), 0)::float8 AS queries,
@@ -137,6 +131,14 @@ export class DatabaseMetrics {
       return row?.current
         ? { memory_mb: toMb(parseCgroupMemory(row.current, row.stat).usedBytes) }
         : undefined;
+    });
+
+    // Last, when the readings above have left a connection open: the pool closes
+    // idle ones, and opening one takes longer than the round trip measured here.
+    const ping_ms = await guarded('ping', async () => {
+      const startedAt = performance.now();
+      await pgClient.unsafe(`SELECT /* ${METRICS_MARK} */ 1`);
+      return round(performance.now() - startedAt, 2);
     });
 
     // Every reading failed: the hourly warning says so, and an empty line

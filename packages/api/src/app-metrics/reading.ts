@@ -21,6 +21,13 @@ export function _resetReadingWarningForTests(): void {
   lastWarningAt = -Infinity;
 }
 
+/** At most one line an hour, whatever failed. */
+export function warnReadingFailed(reading: string, err: unknown): void {
+  if (Date.now() - lastWarningAt < WARNING_INTERVAL_MS) return;
+  lastWarningAt = Date.now();
+  metricsLog.warn({ err, event: 'metrics.failed', reading }, 'A metrics reading failed');
+}
+
 /**
  * Run one reading. A failure gives `undefined`, so its fields are left out of
  * the line, and at most one warning an hour covers all of them.
@@ -37,10 +44,7 @@ export async function guarded<T>(reading: string, work: () => Promise<T>): Promi
     });
     return await Promise.race([work(), timeout]);
   } catch (err) {
-    if (Date.now() - lastWarningAt >= WARNING_INTERVAL_MS) {
-      lastWarningAt = Date.now();
-      metricsLog.warn({ err, event: 'metrics.failed', reading }, 'A metrics reading failed');
-    }
+    warnReadingFailed(reading, err);
     return undefined;
   } finally {
     clearTimeout(timer);

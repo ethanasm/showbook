@@ -4,13 +4,14 @@
  */
 import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { eq, pgClient, userActivityDays, userPerformerFollows, performers } from '@showbook/db';
+import { eq, pgClient, userActivityDays, userPerformerFollows, performers, users } from '@showbook/db';
 import { DatabaseMetrics } from '../app-metrics/database';
 import { startAppMetrics } from '../app-metrics';
-import { metricsLog } from '../app-metrics/reading';
+import { guarded, metricsLog, query, _resetReadingWarningForTests } from '../app-metrics/reading';
 import { logFeatureUsage, logUserStats } from '../app-metrics/usage';
 import { SystemWarnings } from '../app-metrics/warnings';
 import { _resetUserActivityForTests } from '../user-activity';
+import { DEMO_USER_ID } from '@showbook/shared';
 import { callerFor, cleanupByPrefix, createTestUser, db, fakeUuid } from './_test-helpers';
 
 const PREFIX = 'ae730001';
@@ -62,6 +63,12 @@ describe('database metrics', () => {
     const second = last('db.stats')!;
     assert.ok((second.queries as number) >= 20);
     assert.ok((second.exec_ms as number) > 0);
+  });
+
+  it('stops a statement after 3 seconds', async () => {
+    _resetReadingWarningForTests();
+    assert.equal(await guarded('slow', () => query('SELECT pg_sleep(8)')), undefined);
+    assert.equal((warn[0]!.err as { code: string }).code, '57014');
   });
 
   it('logs slow queries without values, pg-boss or its own statements', async () => {
@@ -116,9 +123,33 @@ describe('user metrics', () => {
     assert.equal(left.length, 0);
   });
 
+  it('leaves the demo account out of every count', async () => {
+    const snapshot = async () => {
+      info = [];
+      await logUserStats();
+      await logFeatureUsage();
+      return info;
+    };
+    const [existing] = await db.select().from(users).where(eq(users.id, DEMO_USER_ID));
+    const start = await snapshot();
+    await createTestUser(DEMO_USER_ID);
+    await db.insert(performers).values({ id: ARTIST, name: `${PREFIX} Artist` });
+    await db.insert(userPerformerFollows).values({ userId: DEMO_USER_ID, performerId: ARTIST });
+    await db
+      .insert(userActivityDays)
+      .values({ userId: DEMO_USER_ID, day: daysAgo(0) })
+      .onConflictDoNothing();
+    assert.deepEqual(await snapshot(), start);
+    if (existing) {
+      await db.delete(userPerformerFollows).where(eq(userPerformerFollows.performerId, ARTIST));
+    } else {
+      await db.delete(users).where(eq(users.id, DEMO_USER_ID));
+    }
+  });
+
   it('counts each feature', async () => {
     await createTestUser(USER);
-    await db.insert(performers).values({ id: ARTIST, name: `${PREFIX} Artist` });
+    await db.insert(performers).values({ id: ARTIST, name: `${PREFIX} Artist` }).onConflictDoNothing();
     await logFeatureUsage();
     const before = info.find((l) => l.feature === 'artists_followed')!;
     await db.insert(userPerformerFollows).values({ userId: USER, performerId: ARTIST });
