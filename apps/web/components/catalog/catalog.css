@@ -1016,6 +1016,10 @@ a.cat-drow__venue:hover {
   font-size: var(--fs-row);
   overflow-wrap: anywhere;
 }
+/* The basis above is a width in a row; straight in the card it would be a height. */
+.cat-card > .cat-card__row-text {
+  flex: none;
+}
 .cat-card__row-label {
   display: block;
   font-size: var(--fs-meta);

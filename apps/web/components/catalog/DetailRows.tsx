@@ -3,12 +3,13 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import type { Kind } from "@showbook/shared";
-import { formatOnSaleDate } from "@showbook/shared";
+import { effectiveShowDate, formatOnSaleDate, localToday, runDates } from "@showbook/shared";
 import { DateTile } from "@/components/design-system/DateTile";
 import { RowMenu, type RowMenuItem } from "@/components/design-system/RowMenu";
 import { Tag } from "@/components/design-system/Tag";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import {
+  formatRunRange,
   historySubline,
   kindWithSupport,
   onSaleLabel,
@@ -116,6 +117,8 @@ export interface AnnouncementRowData {
   support: string[] | null;
   productionName: string | null;
   showDate: string;
+  runStartDate?: string | null;
+  runEndDate?: string | null;
   onSaleStatus: string;
   onSaleDate: Date | string | null;
   venue?: {
@@ -139,9 +142,15 @@ export function AnnouncementRow({
     ? [a.venue.city, a.venue.stateRegion].filter(Boolean).join(", ")
     : "";
   const onSale = formatOnSaleDate(a.onSaleDate, "");
+  const run = runDates(a);
+  const kind = kindWithSupport(kindLabel(a.kind), a.support);
   return (
     <div className="cat-drow" data-testid={testId}>
-      <DateTile date={a.showDate} kind={tileKind(a.kind)} />
+      <DateTile
+        // An open run sits on today, as on Discover.
+        date={run ? effectiveShowDate(a.showDate, localToday()) : a.showDate}
+        kind={tileKind(a.kind)}
+      />
       <div className="cat-drow__title">
         {a.headlinerPerformerId ? (
           <Link href={`/artists/${a.headlinerPerformerId}`} className="cat-drow__name">
@@ -150,7 +159,7 @@ export function AnnouncementRow({
         ) : (
           <span className="cat-drow__name">{title}</span>
         )}
-        <span className="cat-drow__sub">{kindWithSupport(kindLabel(a.kind), a.support)}</span>
+        <span className="cat-drow__sub">{run ? `${kind}, ${formatRunRange(run.start, run.end)}` : kind}</span>
       </div>
       <div className="cat-drow__facts">
         {a.venue &&

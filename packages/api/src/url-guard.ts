@@ -2,12 +2,12 @@
  * SSRF guard for server-side fetches of user-supplied URLs.
  *
  * The venue scraper (`@showbook/scrapers`) loads a per-venue `scrapeConfig.url`
- * in headless Chromium and fetches its `/robots.txt` — both server-side, on a
- * weekly cron, with the rendered page text persisted to `venue_scrape_runs`
- * and readable back via `venues.scrapeStatus`. Because any user who follows a
- * venue can set that URL (`venues.saveScrapeConfig`), an unguarded `fetch` /
- * `page.goto` turns it into an SSRF + local-file-read primitive:
- *   - `file:///…` reads arbitrary local files (Chromium navigates `file://`),
+ * and its `/robots.txt` — both server-side, on a
+ * schedule, with the page text persisted to `venue_scrape_runs`
+ * and readable back via `venues.scrapeStatus`. An unguarded fetch of a
+ * stored URL (`venues.saveScrapeConfig`), or of a redirect it answers with, is
+ * an SSRF primitive:
+ *   - `file:///…` names local files,
  *   - `http://127.0.0.1:3002/…` / `http://169.254.169.254/…` reach internal
  *     services and cloud metadata,
  * and the first 2 KB of the response is exfiltrated through `scrapeStatus`.
@@ -46,16 +46,38 @@ function isPrivateV4(ip: string): boolean {
   return false;
 }
 
-function isPrivateV6(ip: string): boolean {
-  const lower = ip.toLowerCase().replace(/^\[|\]$/g, '');
-  // IPv4-mapped / -embedded (::ffff:a.b.c.d, ::a.b.c.d) — classify on the v4 part.
-  const embedded = lower.match(/(\d+\.\d+\.\d+\.\d+)$/);
-  if (embedded && (lower.startsWith('::ffff:') || lower.startsWith('::'))) {
-    return isPrivateV4(embedded[1]!);
+/** The eight 16-bit groups of an IPv6 address, or null when it can't be read. */
+function v6Groups(ip: string): number[] | null {
+  try {
+    // The URL parser rewrites every spelling, dotted quads included, to hex.
+    const host = new URL(`http://[${ip.replace(/^\[|\]$/g, '').split('%')[0]}]/`).hostname;
+    const [head = '', tail] = host.slice(1, -1).split('::');
+    const parse = (part: string) => (part ? part.split(':').map((g) => parseInt(g, 16)) : []);
+    const start = parse(head);
+    if (tail === undefined) return start;
+    const end = parse(tail);
+    return [...start, ...Array<number>(8 - start.length - end.length).fill(0), ...end];
+  } catch {
+    return null;
   }
-  if (lower === '::1' || lower === '::') return true; // loopback / unspecified
-  if (/^fe[89ab]/.test(lower)) return true; // fe80::/10 link-local
-  if (/^f[cd]/.test(lower)) return true; // fc00::/7 unique-local
+}
+
+function isPrivateV6(ip: string): boolean {
+  const g = v6Groups(ip);
+  if (!g || g.length !== 8) return true; // malformed: fail closed
+  const v4 = (hi: number, lo: number) =>
+    isPrivateV4([hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
+  const zeros = (n: number) => g.slice(0, n).every((x) => x === 0);
+  // Addresses that carry an IPv4 one are judged by it.
+  if (zeros(6)) return v4(g[6]!, g[7]!); // ::/96, with :: and ::1
+  if (zeros(5) && g[5] === 0xffff) return v4(g[6]!, g[7]!); // ::ffff:0:0/96 mapped
+  if (g[0] === 0x64 && g[1] === 0xff9b) {
+    // NAT64: 64:ff9b::/96 is global, the rest (64:ff9b:1::/48) is local use.
+    return g.slice(2, 6).some((x) => x !== 0) || v4(g[6]!, g[7]!);
+  }
+  if (g[0] === 0x2002) return v4(g[1]!, g[2]!); // 6to4
+  if (g[0]! >= 0xfe80) return true; // link-local, site-local, multicast
+  if ((g[0]! & 0xfe00) === 0xfc00) return true; // fc00::/7 unique-local
   return false;
 }
 

@@ -106,6 +106,8 @@ export interface WithLlmRetryOptions<T> {
    *  connection that never opened is retried separately, up to
    *  `UNBILLED_RETRIES` times (see below). A timeout is never retried. */
   retries?: number;
+  /** Give up instead of waiting longer than this for a 429's `Retry-After`. */
+  maxRetryWaitMs?: number;
   /** Upper bound on this call's prompt tokens, when the caller can state
    *  one (see `promptTokenBound`). Shrinks the spend reservation from a
    *  full context window to what the prompt can actually be. */
@@ -213,8 +215,10 @@ export async function withLlmRetry<T>(opts: WithLlmRetryOptions<T>): Promise<T> 
         rateLimitRetries++;
         const retryAfter = e.headers?.get?.('retry-after');
         const waitMs = retryAfter ? Math.ceil(parseFloat(retryAfter) * 1000) : 300;
-        await new Promise((r) => setTimeout(r, waitMs));
-        continue;
+        if (waitMs <= (opts.maxRetryWaitMs ?? Infinity)) {
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
       }
       if (isUnbilledTransient(err) && unbilledRetries < UNBILLED_RETRIES) {
         unbilledRetries++;

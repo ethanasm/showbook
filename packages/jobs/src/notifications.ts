@@ -144,9 +144,11 @@ export function whenLabel(row: {
 }): string {
   const start = row.runStartDate ?? row.showDate;
   const end = row.runEndDate ?? row.showDate;
-  const count = row.performanceDates?.length ?? 1;
   if (start === end) return formatDate(start);
-  return `${formatDate(start)} – ${formatDate(end)} (${count} dates)`;
+  const range = `${formatDate(start)} – ${formatDate(end)}`;
+  // A scraped run comes with its first and last night only.
+  const count = row.performanceDates?.length ?? 0;
+  return count > 0 ? `${range} (${count} dates)` : range;
 }
 
 /**

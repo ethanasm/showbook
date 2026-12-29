@@ -110,14 +110,6 @@ export function isRun(a: Announcement): boolean {
   );
 }
 
-export function formatRunRange(start: string, end: string): string {
-  const fmt = (s: string) => {
-    const d = new Date(s + "T00:00:00");
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  };
-  return `${fmt(start)} – ${fmt(end)}`;
-}
-
 export function formatShowDateShort(dateStr: string): {
   month: string;
   day: string;

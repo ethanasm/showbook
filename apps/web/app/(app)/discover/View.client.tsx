@@ -925,7 +925,7 @@ export default function DiscoverView({ today }: { today: string }) {
                 className="dbk-chip discover-header__chip discover-refresh-btn"
                 onClick={() => refreshNow.mutate()}
                 disabled={refreshInFlight}
-                title="Pull the latest events from Ticketmaster + scraped venues for everything you follow"
+                title="Pull the latest events from Ticketmaster for everything you follow"
               >
                 {totalPending > 0 ? (
                   <span aria-hidden="true" className="discover-ingest-dot" />

@@ -416,6 +416,32 @@ describe('AnnouncementRow', () => {
     assert.ok(getByTestId('ann'));
   });
 
+  it('shows a run as its range, on today once it has opened', () => {
+    const day = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return d;
+    };
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const { getByText, container } = render(
+      <AnnouncementRow
+        a={{
+          ...base,
+          kind: 'theatre',
+          headliner: 'Rent',
+          support: null,
+          showDate: iso(day(-18)),
+          runStartDate: iso(day(-18)),
+          runEndDate: iso(day(39)),
+        }}
+      />,
+    );
+    assert.ok(getByText(`Theatre, ${short(day(-18))} – ${short(day(39))}`));
+    assert.match(container.textContent ?? '', new RegExp(`(?<!\\d)${day(0).getDate()}(?!\\d)`));
+  });
+
   it('falls back to plain text without ids and prefers the production name', () => {
     const { queryAllByRole, getByText } = render(
       <AnnouncementRow

@@ -5,6 +5,7 @@
  * cover them.
  */
 
+import { isRunItem, runRangeLabel } from './discover/day-sections';
 import type { Breakpoint } from './responsive';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -84,15 +85,18 @@ const ON_SALE_LABEL: Record<string, string> = {
 
 /**
  * Second line of an upcoming-announcement row: "Concert, with Cindy",
- * "Comedy, presale", or just the kind. Support acts win over on-sale
+ * "Comedy, presale", "Theatre, Dec 11 – Feb 6" for a run, or just the kind. Support acts win over on-sale
  * status; a venue can be appended ("at The Fillmore") for artist pages.
  */
 export function upcomingSubtitle(a: {
   kind: string;
   support?: readonly (string | null | undefined)[] | null;
   onSaleStatus?: string | null;
+  runStartDate?: string | null;
+  runEndDate?: string | null;
 }): string {
   const parts = [KIND_LABEL[a.kind] ?? 'Show'];
+  if (isRunItem({ showDate: '', ...a })) parts.push(runRangeLabel({ showDate: '', ...a }));
   const support = (a.support ?? []).filter((s): s is string => Boolean(s && s.trim()));
   if (support.length > 0) {
     const extra = support.length > 1 ? ` +${support.length - 1}` : '';

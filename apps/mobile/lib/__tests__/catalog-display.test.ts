@@ -98,6 +98,16 @@ describe('upcomingSubtitle', () => {
       'Festival, with A +2',
     );
   });
+  it('gives a run its range', () => {
+    assert.equal(
+      upcomingSubtitle({ kind: 'theatre', onSaleStatus: 'announced', runStartDate: '2026-12-11', runEndDate: '2027-02-06' }),
+      'Theatre, Dec 11 – Feb 6',
+    );
+    assert.equal(
+      upcomingSubtitle({ kind: 'concert', runStartDate: '2026-12-11', runEndDate: '2026-12-11' }),
+      'Concert',
+    );
+  });
   it('falls back to on-sale status, then the kind alone', () => {
     assert.equal(upcomingSubtitle({ kind: 'comedy', support: [], onSaleStatus: 'presale' }), 'Comedy, presale');
     assert.equal(upcomingSubtitle({ kind: 'theatre', support: null, onSaleStatus: 'on_sale' }), 'Theatre, on sale');

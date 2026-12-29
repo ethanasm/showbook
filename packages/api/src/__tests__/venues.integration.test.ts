@@ -405,6 +405,29 @@ describe('venues router', () => {
   });
 
   describe('upcomingAnnouncements', () => {
+    it('keeps a run that has opened until its last night', async () => {
+      const venueId = fakeUuid(PREFIX, 'vrun');
+      const day = (offset: number) =>
+        new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      await createTestVenue({ id: venueId, name: `${PREFIX} RunVenue`, city: 'Reykjavik' });
+      await db.insert(userVenueFollows).values({ userId: USER_A, venueId }).onConflictDoNothing();
+      const run = (headliner: string, start: number, end: number) => ({
+        venueId,
+        kind: 'theatre' as const,
+        headliner,
+        showDate: day(start),
+        runStartDate: day(start),
+        runEndDate: day(end),
+        onSaleStatus: 'announced' as const,
+        source: 'scraped' as const,
+      });
+      await db.insert(announcements).values([run('Rent', -18, 39), run('Closed', -30, -2)]);
+      const list = await callerFor(USER_A).venues.upcomingAnnouncements({ venueId });
+      assert.deepEqual(list.map((a) => a.headliner), ['Rent']);
+      const detail = await callerFor(USER_A).venues.detail({ venueId });
+      assert.equal(detail.upcomingCount, 1);
+    });
+
     it('returns only future-dated announcements for the venue', async () => {
       const list = await callerFor(USER_A).venues.upcomingAnnouncements({
         venueId: VENUE_FOR_DETAIL,
