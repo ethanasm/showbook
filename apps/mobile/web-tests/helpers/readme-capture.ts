@@ -33,7 +33,7 @@ let photos: Record<string, string> = {};
 async function signIn(): Promise<string> {
   const api = await playwrightRequest.newContext({ baseURL: WEB_URL, ignoreHTTPSErrors: true });
   const res = await api.get(
-    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}`,
+    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}&spotify=0`,
     { maxRedirects: 0 },
   );
   const setCookie =
