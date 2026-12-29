@@ -146,7 +146,11 @@ describe('featureGateState', () => {
     const failed = accessFromQuery({ data: undefined, isError: true });
     assert.equal(featureGateState(failed, 'spotify', true), 'error');
     // Offline still wins: the screen shows its own offline state.
-    assert.equal(featureGateState(failed, 'spotify', false), 'offline');
+    assert.equal(featureGateState(failed, 'gmail', false), 'offline');
+  });
+
+  it('never opens the Spotify screen offline without an answer', () => {
+    assert.equal(featureGateState(NO_ACCESS, 'spotify', false), 'error');
   });
 });
 
@@ -230,7 +234,7 @@ describe('parseSpotifyRedirect', () => {
 describe('describeSpotifyRedirectError', () => {
   it('maps not_enabled to the Spotify switch line', () => {
     assert.equal(describeSpotifyRedirectError(NOT_ENABLED_REASON), FEATURE_OFF_COPY.spotify);
-    assert.equal(FEATURE_OFF_COPY.spotify, "Spotify isn't available on this account.");
+    assert.equal(FEATURE_OFF_COPY.spotify, "This isn't available on this account.");
     assert.equal(FEATURE_OFF_COPY.gmail, 'Gmail import is not turned on for this account.');
   });
 

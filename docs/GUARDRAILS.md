@@ -335,12 +335,12 @@ per-account switch the operator controls (limits checked 2026-12-12):
 - Enforcement is on the server: `/api/gmail`, `/api/gmail/callback`,
   `/api/gmail/scan`, `/api/spotify`, `/api/spotify/callback`, the four Gmail
   procedures on the enrichment router, the Spotify import and playlist
-  procedures, and the Spotify token helpers. The clients hide the Spotify
-  entry points that need the user's Spotify authorisation for an account
-  without the switch (`account.access`, `spotify.connectionStatus.enabled`),
-  which is a convenience and not the gate. The Gmail entry points are not
-  hidden; an account whose Gmail switch an admin turned off gets the refusal
-  message.
+  procedures, and the Spotify token helpers. The clients never name Spotify to
+  an account without the switch (`account.access`,
+  `spotify.connectionStatus.enabled`), and no public page does
+  (`spotify-hidden.spec.ts`). That is about what people see and is not the
+  gate. The Gmail entry points are not hidden; an account whose Gmail switch
+  an admin turned off gets the refusal message.
 - Turning the Spotify switch off (or un-approving the account) stops the
   stored connection being used at once, and the daily
   `spotify/purge-revoked-tokens` job (02:00 ET) deletes it with the user's

@@ -7,8 +7,10 @@ import { test, expect } from '@playwright/test';
 // pre-seed the persisted query cache and expect the show-detail screens
 // to render from it on cold-start. What this loop *can* assert:
 //   - The OfflineBanner shows when the network drops.
-//   - Discover / Search / the Spotify integration screen render the
-//     `OfflineEmptyState` placeholder instead of spinning forever.
+//   - Discover / Search render the `OfflineEmptyState` placeholder instead
+//     of spinning forever.
+//   - The Spotify screen, with no answer about the account's access, says so
+//     without naming Spotify.
 //
 // Warm-up + the per-screen cache hydration path is covered by
 // `lib/__tests__/cache/warmup.test.ts` + `warmup.integration.test.ts`,
@@ -97,14 +99,15 @@ test.describe('offline mode', () => {
     });
   });
 
-  test('Spotify integration screen hides connect CTAs when offline', async ({
+  test('the Spotify screen offline does not name Spotify before access is known', async ({
     page,
   }) => {
     await signInViaShim(page);
     await page.goto('/integrations/spotify');
     await flipNetworkOffline(page);
-    await expect(page.getByText(/Connect Spotify when online/i)).toBeVisible({
+    await expect(page.getByText(/Couldn't check this account/i)).toBeVisible({
       timeout: 10_000,
     });
+    await expect(page.getByText(/spotify/i)).toHaveCount(0);
   });
 });

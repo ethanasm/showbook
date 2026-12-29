@@ -11,7 +11,8 @@ import { trpc } from '@/lib/trpc';
 
 export default function SpotifyIntegrationRoute(): React.JSX.Element {
   return (
-    <FeatureGate feature="spotify" title="Spotify">
+    // The title shows only while access is unknown or off, so it names nothing.
+    <FeatureGate feature="spotify" title="Integration">
       <SpotifyIntegration />
     </FeatureGate>
   );

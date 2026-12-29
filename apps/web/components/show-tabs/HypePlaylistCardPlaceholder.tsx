@@ -48,15 +48,15 @@ export function HypePlaylistCardPlaceholder({
             type="button"
             className="hype-card__cta"
             disabled
-            title="Coming in Phase 3 — Spotify export"
+            title="Not available yet"
           >
-            Open in Spotify
+            Make playlist
           </button>
           <button
             type="button"
             className="hype-card__cta-secondary"
             disabled
-            title="Coming in Phase 3 — Spotify export"
+            title="Not available yet"
           >
             Preview here
           </button>

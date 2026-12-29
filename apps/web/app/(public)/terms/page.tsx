@@ -9,9 +9,10 @@ export const metadata: Metadata = {
 };
 
 // Copy below covers the obligations the integrated third-party APIs
-// impose (Ticketmaster, setlist.fm, Spotify, Apple, Google, Esri) plus the standard service / liability /
-// governing-law clauses. The Spotify section carries the end-user terms
-// its Developer Terms require of every app; don't trim it. Specifics that vary by deployment are
+// impose (Ticketmaster, setlist.fm, Apple, Google, Esri) plus the standard service / liability /
+// governing-law clauses. The end-user terms
+// Spotify requires are shown to the accounts that can connect it
+// (SPOTIFY_NOTICE in @showbook/shared), not here. Specifics that vary by deployment are
 // env-driven.
 
 // Rendered per request so LEGAL_* from .env.prod reach the page (see lib/legal.ts).
@@ -85,8 +86,8 @@ export default function TermsPage() {
       <h2>Acceptable use</h2>
       <p>
         Don&apos;t use Showbook to scrape, resell, or repackage data
-        from the integrated third-party APIs (Ticketmaster, setlist.fm,
-        Spotify, Google), whether directly or through a connected
+        from the integrated third-party APIs (such as Ticketmaster,
+        setlist.fm, Apple and Google), whether directly or through a connected
         assistant, and don&apos;t use automated clients to get around
         rate limits or reach anyone else&apos;s data. Don&apos;t upload
         illegal content, infringing material, or anything you
@@ -114,13 +115,8 @@ export default function TermsPage() {
           .
         </li>
         <li>
-          Playlist export, followed-artist import and saving songs use{" "}
-          <strong>Spotify</strong>, for people who connect an account.
-          See the Spotify section below.
-        </li>
-        <li>
-          The same features use <strong>Apple Music</strong>, for people
-          who connect an account with a subscription. Your use of Apple
+          Playlist export, artist import and saving songs use{" "}
+          <strong>Apple Music</strong>, for people who connect an account with a subscription. Your use of Apple
           Music stays under your own agreement with Apple. Showbook
           isn&apos;t made, endorsed or sponsored by Apple.
         </li>
@@ -140,33 +136,12 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>Spotify</h2>
-      <p>If you connect a Spotify account:</p>
-      <ul>
-        <li>
-          Your use of Spotify stays under your own agreement with
-          Spotify. Showbook is a separate product: Spotify doesn&apos;t
-          make, endorse or sponsor it.
-        </li>
-        <li>
-          Showbook alone is responsible for Showbook. Spotify makes no
-          warranties about it, and we disclaim on Spotify&apos;s behalf
-          all implied warranties, including merchantability, fitness for
-          a particular purpose and non-infringement. Spotify has no
-          liability to you for your use of Showbook.
-        </li>
-        <li>
-          Don&apos;t modify or make derivative works from the Spotify
-          platform, service or content, and don&apos;t decompile,
-          reverse-engineer or disassemble them, except where the law
-          gives you that right despite this limit.
-        </li>
-        <li>
-          Spotify is a third-party beneficiary of these terms and of the{" "}
-          <a href="/privacy">privacy policy</a>, and can enforce them
-          directly.
-        </li>
-      </ul>
+      <h2>Services not open to everyone</h2>
+      <p>
+        Some accounts can connect a service that isn&apos;t listed here.
+        Its own terms are shown before you connect it, and they apply
+        together with these.
+      </p>
 
       <h2>Termination</h2>
       <p>
