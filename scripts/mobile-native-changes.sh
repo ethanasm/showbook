@@ -6,10 +6,6 @@
 #
 # Everything else under apps/mobile/ (app/, components/, lib/, tests) is
 # JavaScript that `eas update` ships.
+# The paths are in mobile-native-paths.txt, which mobile-deploy.yml also reads.
 set -euo pipefail
-git diff --name-only "$1" "${2:-HEAD}" -- \
-  'apps/mobile/package.json' \
-  'apps/mobile/app.config.ts' \
-  'apps/mobile/eas.json' \
-  'apps/mobile/modules/' \
-  'apps/mobile/assets/'
+xargs git diff --name-only "$1" "${2:-HEAD}" -- < "$(dirname "$0")/mobile-native-paths.txt"
