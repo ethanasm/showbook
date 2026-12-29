@@ -157,6 +157,12 @@ and health-check preambles, and the venue scraper. The 50-calls-a-day quota
 (`SHOWBOOK_LLM_CALLS_PER_DAY`) still applies to user-initiated calls; it is a
 count, and the dollar meter is what bounds cost.
 
+An image call reserves a full context window, because the size of an image in
+tokens is not known up front: $0.17 for a festival poster and $0.14 for a
+playbill. The real cost is far lower and the rest is given back, but at the
+default $0.50 cap a poster is refused once $0.33 is spent and a playbill once
+$0.36 is.
+
 What a call that does not end in a priced completion is charged:
 
 - Groq answered with an error (4xx, 5xx, 429), or the connection never
@@ -204,6 +210,11 @@ the count of approved accounts is under the limit. A refused
 sign-in sees "not taking new accounts" on web and mobile.
 `AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS` run first and mean what they
 always meant; leave them unset to open sign-in to anyone, up to the limit.
+
+Resend's free plan sends 100 emails a day and 3,000 a month, and the daily
+digest is on for a new account. Move to a paid plan (and raise
+`RESEND_DAILY_EMAIL_LIMIT` / `RESEND_MONTHLY_EMAIL_LIMIT`) before the
+deployment gets close to 100 accounts.
 
 ### Approval
 

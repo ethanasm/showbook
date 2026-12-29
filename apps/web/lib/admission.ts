@@ -42,8 +42,9 @@ export type Admission =
 
 /**
  * `SHOWBOOK_MAX_USERS`, default 100. Parsed the same way as `maxUsers()` in
- * `packages/api/src/spend.ts`, which sizes the spend backstop from it. Restated here because this module is loaded by
- * the auth handler, which should not pull in the tRPC server.
+ * `packages/api/src/spend.ts`, which sizes the spend backstop from it.
+ * Restated here because this module is loaded by the auth handler, which
+ * should not pull in the tRPC server.
  */
 export function maxUsersFromEnv(): number {
   const parsed = Number.parseFloat(process.env.SHOWBOOK_MAX_USERS ?? '');

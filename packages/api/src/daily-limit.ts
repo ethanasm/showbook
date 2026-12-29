@@ -20,7 +20,7 @@ export type DailyLimitKind =
   | 'places'
   /** The per-user daily count of AI-assist calls. */
   | 'ai'
-  /** The per-user daily share of the Ticketmaster key. */
+  /** The per-user daily share of the Ticketmaster key, or all users' pool. */
   | 'ticketmaster'
   /** The per-user daily share of the setlist.fm key. */
   | 'setlistfm'

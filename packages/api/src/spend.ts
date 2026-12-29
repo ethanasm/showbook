@@ -628,6 +628,9 @@ export function tmUserDailyShare(): number {
   return Math.max(TM_USER_DAILY_CALLS, Math.floor(tmUsersDailyPool() / maxUsers()));
 }
 
+/** The UTC day this process last warned that the pool ran out. */
+let tmPoolWarnedDay = '';
+
 /**
  * Take one Ticketmaster call for the current user. Two limits, both per UTC
  * day: the user's own share, then a pool for all users together that leaves
@@ -653,15 +656,22 @@ export async function takeTicketmasterCall(): Promise<boolean> {
     scope: Scope.GLOBAL,
     failMode: COUNT_FAIL_MODE,
   });
-  const allowed =
-    (await admitCount(limit, { user: actor.userId })) && (await admitCount(pool, {}));
-  if (!allowed) {
-    log.info(
-      { event: 'spend.rejected', limit: 'ticketmaster', userId: actor.userId, actor: 'user' },
-      'Ticketmaster call refused: daily share used',
-    );
+  const refused = !(await admitCount(limit, { user: actor.userId }))
+    ? 'user'
+    : !(await admitCount(pool, {}))
+      ? 'pool'
+      : null;
+  if (!refused) return true;
+  const fields = { event: 'spend.rejected', limit: 'ticketmaster', scope: refused, userId: actor.userId, actor: 'user' };
+  const day = new Date().toISOString().slice(0, 10);
+  if (refused === 'pool' && tmPoolWarnedDay !== day) {
+    // The first of the day is a warn: every user is affected, not just this one.
+    tmPoolWarnedDay = day;
+    log.warn(fields, 'Ticketmaster calls refused for all users: the daily pool is used up');
+  } else {
+    log.info(fields, 'Ticketmaster call refused: daily share used');
   }
-  return allowed;
+  return false;
 }
 
 // ─────────────────────────────────────────────────────────────────────

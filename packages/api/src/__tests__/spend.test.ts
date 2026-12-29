@@ -246,7 +246,7 @@ describe('the cap: no mix of paid calls takes a user past $0.50/day', () => {
     });
   }
 
-  it('with default sub-caps, Places alone cannot reach the cap and LLM takes the rest', async () => {
+  it('with default sub-caps, Places and then LLM calls together stop at the cap', async () => {
     const user = freshUser('default-mix');
     const spent = await spendUntilRefusedDefault(user);
     assert.ok(spent <= 500_000);
@@ -448,6 +448,8 @@ describe('Ticketmaster per-user daily share', () => {
     await _resetBudgetCountersForTests();
     const [first, second] = [freshUser('tm-pool-a'), freshUser('tm-pool-b')];
     for (let i = 0; i < 4; i++) assert.equal(await asUser(first, takeTicketmasterCall), true);
+    // Refused on their own share, which takes nothing from the pool.
+    assert.equal(await asUser(first, takeTicketmasterCall), false);
     for (let i = 0; i < 2; i++) assert.equal(await asUser(second, takeTicketmasterCall), true);
     // Under their own share, but the pool of 6 is used up.
     assert.equal(await asUser(second, takeTicketmasterCall), false);
