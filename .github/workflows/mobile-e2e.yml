@@ -335,7 +335,8 @@ jobs:
       # deploy.yml refreshes the e2e backend while prod deploys run on this
       # box. Once DEPLOY_RUNNER_LABELS sends them to another host, nothing
       # else does, so pull main's image here instead. Skipped until then.
-      # A failed refresh is a warning: the existing stack can still serve.
+      # A failed pull is a warning, because the stack still has its old image.
+      # A stack that won't start or migrate fails the job before the APK build.
       - name: Refresh e2e backend (prod deploys elsewhere)
         if: vars.DEPLOY_RUNNER_LABELS != ''
         shell: bash
@@ -349,12 +350,20 @@ jobs:
             exit 1
           fi
           # The compose file reads .env.e2e from the repo root.
-          trap 'rm -f .env.e2e' EXIT
+          # Log in to a throwaway config, because other jobs on this box share
+          # the default one.
+          DOCKER_CONFIG_TMP=$(mktemp -d)
+          trap 'rm -rf .env.e2e "$DOCKER_CONFIG_TMP"' EXIT
           install -m 600 "$E2E_ENV_FILE" .env.e2e
           COMPOSE="docker compose --env-file .env.e2e -f infra/docker-compose.e2e.yml"
-          if ! { printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin \
-              && $COMPOSE pull web && $COMPOSE up -d --wait --wait-timeout 180 && $COMPOSE exec -T web node migrate/migrate.mjs; }; then
-            echo "::warning::e2e backend refresh failed, so this run may test against an older backend"
+          IMAGE="ghcr.io/ethanasm/showbook-web:latest"
+          if ! { printf '%s' "$GHCR_TOKEN" | docker --config "$DOCKER_CONFIG_TMP" login ghcr.io -u "$GITHUB_ACTOR" --password-stdin \
+              && docker --config "$DOCKER_CONFIG_TMP" pull "$IMAGE"; }; then
+            echo "::warning::could not pull $IMAGE, so this run tests against the image already on this box"
+          fi
+          if ! { $COMPOSE up -d --wait --wait-timeout 180 && $COMPOSE exec -T web node migrate/migrate.mjs; }; then
+            echo "::error::the e2e backend did not start or migrate (docker logs showbook-e2e-web)"
+            exit 1
           fi
 
       # Mint the e2e bearer session from the running backend, rather than

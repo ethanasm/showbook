@@ -242,8 +242,14 @@ jobs:
         working-directory: ${{ env.PROD_DIR }}
         env:
           KEEP: ${{ vars.PRE_MIGRATE_BACKUPS_KEEP }}
-        run: bash scripts/prune-pre-migrate-backups.sh backups "$KEEP"
+        # Prod is already live and healthy here, so a cleanup problem only warns.
+        run: |
+          if ! bash scripts/prune-pre-migrate-backups.sh backups "$KEEP"; then
+            echo "::warning::could not prune old pre-migration backups (PRE_MIGRATE_BACKUPS_KEEP=$KEEP)"
+          fi
 
+      # Only while deploys run on the mobile-e2e box. Once they run elsewhere,
+      # mobile-e2e.yml refreshes that backend itself and this step skips.
       # The mobile-e2e backend (infra/docker-compose.e2e.yml) runs the
       # same image as prod. Refresh it here — while this job's GHCR login
       # is still valid and right after prod:up pulled the :<sha> image — so

@@ -19,7 +19,7 @@ if [ "${#dumps[@]}" -le "$KEEP" ]; then
 fi
 
 # Names are pre-migrate-<sha or UTC stamp>.dump, so they hold no newlines.
-ls -1t -- "${dumps[@]}" | tail -n "+$((KEEP + 1))" | while IFS= read -r file; do
+ls -1td -- "${dumps[@]}" | tail -n "+$((KEEP + 1))" | while IFS= read -r file; do
   rm -- "$file"
   echo "deleted $file"
 done

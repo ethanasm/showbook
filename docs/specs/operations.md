@@ -96,7 +96,8 @@ exists for ad-hoc local minting + curl smoke tests against
 **Staying current.** `deploy.yml` re-runs `pnpm e2e:up` +
 `pnpm e2e:db:migrate` after every prod deploy (guarded on `.env.e2e`
 existing, non-fatal), so the e2e backend's API and schema track
-`main` without operator action. Manual refresh: same two commands.
+`main` without operator action. If prod deploys run on another host,
+`mobile-e2e.yml` does this instead. Manual refresh: same two commands.
 
 **Triaging `UNAUTHORIZED` in Maestro runs** ("Couldn't load shows" /
 "Could not save show" with the sign-in step passing — the bypass
@@ -154,7 +155,14 @@ Everything below is off until its variable is set.
   setup:runner`, then set the `DEPLOY_RUNNER_LABELS` repo variable to
   `["self-hosted","showbook-deploy"]`. Deploys go there from the next run.
   Never give that host the `showbook-prod` label: `mobile-e2e.yml` runs
-  pull request code on any runner that has it.
+  pull request code on any runner that has it. The label only routes jobs.
+  A pull request can name any label, so keep fork approval on (see above).
+- **Only one live copy.** Stop the old host's web container before the new
+  one starts. The scheduled jobs run inside it, so two copies would send
+  emails and use API quotas twice. Move the data first.
+- **`PROD_DIR`.** The repo variable applies to both hosts: `deploy.yml`
+  reads it on the new one, `mobile-e2e.yml` on the old one. Use the same
+  path on both.
 - **Mobile e2e backend.** It stays on the old host. With
   `DEPLOY_RUNNER_LABELS` set, `mobile-e2e.yml` refreshes it before each
   run, because `deploy.yml` no longer can.
