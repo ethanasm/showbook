@@ -2,6 +2,8 @@
 // into both the Node auth handler and the Edge middleware. Keep it pure —
 // no Node imports, no DB calls.
 
+import { DEMO_USER_EMAIL, isDemoEnabled } from '@showbook/shared';
+
 export function parseAllowlist(env: string | undefined): string[] {
   return (env ?? '')
     .split(',')
@@ -24,10 +26,14 @@ export function isEmailAllowed(
 // decode so that updates to AUTH_ALLOWED_* take effect on the next request
 // — there's no in-process cache to invalidate.
 export function readAllowlistFromEnv(): { emails: string[]; domains: string[] } {
-  return {
-    emails: parseAllowlist(process.env.AUTH_ALLOWED_EMAILS),
-    domains: parseAllowlist(process.env.AUTH_ALLOWED_DOMAINS),
-  };
+  const emails = parseAllowlist(process.env.AUTH_ALLOWED_EMAILS);
+  const domains = parseAllowlist(process.env.AUTH_ALLOWED_DOMAINS);
+  // The demo works on a deployment that limits who may sign in. Added only
+  // when a list exists: two empty lists mean "anyone".
+  if (isDemoEnabled() && emails.length + domains.length > 0) {
+    emails.push(DEMO_USER_EMAIL);
+  }
+  return { emails, domains };
 }
 
 // Combined sign-in gate. Rejects unverified Google accounts (Workspace

@@ -99,14 +99,14 @@ function ConfidenceBanner({ prediction }: { prediction: RotatingPrediction }) {
         </div>
         <div className="setlist-banner__label-block">
           <div className="setlist-banner__small-label">Confidence</div>
-          <div className="setlist-banner__small-value">ROTATING archetype</div>
+          <div className="setlist-banner__small-value">Rotating set</div>
         </div>
       </div>
       <div className="setlist-banner__source">
         <div className="setlist-banner__source-label">Predicted from</div>
         <div className="setlist-banner__source-line">
           {prediction.tourName ? `${prediction.tourName} · ` : ""}
-          {prediction.sampleSize} setlists in our corpus
+          {prediction.sampleSize} recent setlists
         </div>
         <div className="setlist-banner__source-sub">{prediction.copy}</div>
       </div>

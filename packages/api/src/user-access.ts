@@ -29,6 +29,7 @@
 import { TRPCError } from '@trpc/server';
 import { eq, sql } from 'drizzle-orm';
 import { db as defaultDb, users, type Database } from '@showbook/db';
+import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
 import { isAppleMusicConfigured } from './apple-music';
 
 /** The features an operator switches per account. */
@@ -76,20 +77,23 @@ export interface MusicServices {
 /**
  * Spotify needs the operator's switch, because of Spotify's user limit.
  * Apple has no such limit, so Apple Music only needs the server to have a
- * key. The user's own switches are on unless they turned one off.
+ * key. The user's own switches are on unless they turned one off. The demo
+ * account is shared by every visitor, so nobody may connect a service to it.
  */
 export function musicServices(user: {
+  id: string;
   spotifyEnabled: boolean;
   spotifyOn?: boolean;
   appleMusicOn?: boolean;
 }): MusicServices {
+  const demo = isDemoUserId(user.id);
   return {
     spotify: {
-      available: user.spotifyEnabled === true,
+      available: user.spotifyEnabled === true && !demo,
       on: user.spotifyOn !== false,
     },
     appleMusic: {
-      available: isAppleMusicConfigured(),
+      available: isAppleMusicConfigured() && !demo,
       on: user.appleMusicOn !== false,
     },
   };
@@ -112,10 +116,12 @@ export async function getUserAccess(
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) return null;
-  const music = musicServices(row);
+  const demo = isDemoUserId(userId);
+  const music = musicServices({ ...row, id: userId });
   return {
-    approved: row.approved,
-    gmail: row.gmail,
+    // The demo account is gone when the demo is off.
+    approved: row.approved && (!demo || isDemoEnabled()),
+    gmail: row.gmail && !demo,
     spotify: music.spotify.available && music.spotify.on,
     appleMusic: music.appleMusic.available && music.appleMusic.on,
   };

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createTRPCReact } from '@trpc/react-query';
 import { toast } from 'sonner';
+import { DEMO_READ_ONLY_MESSAGE, isDemoReadOnly } from '@showbook/shared';
 import type { AppRouter } from '@showbook/api';
 import { buildTrpcHttpLink } from './trpc-links';
 import {
@@ -61,6 +62,12 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
             }
           },
           onError: (err, _vars, _ctx, mutation) => {
+            // Every write in the shared demo account is refused the same way,
+            // so say that instead of each screen's own failure message.
+            if (isDemoReadOnly(err)) {
+              toast.info(DEMO_READ_ONLY_MESSAGE, { id: 'demo-read-only' });
+              return;
+            }
             const override = mutation.meta?.errorToast;
             if (override === false) return;
             // Safety net for the per-user daily cap: any mutation without

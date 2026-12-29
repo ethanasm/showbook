@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@showbook/db';
 import { decideAuthorization } from '@showbook/mcp';
+import { isDemoUserId } from '@showbook/shared';
 import { auth } from '@/auth';
 import { isSameOrigin, mcpBaseUrl, parseConsentBody } from '@/lib/mcp-web';
 import { withRequestLog } from '@/lib/request-log';
@@ -21,6 +22,9 @@ async function handlePost(req: Request): Promise<Response> {
   const userId = session?.user?.id;
   if (!userId) {
     return NextResponse.json({ error: 'Sign in again to continue.' }, { status: 401 });
+  }
+  if (isDemoUserId(userId)) {
+    return NextResponse.json({ error: 'The demo account cannot connect apps.' }, { status: 403 });
   }
   const body = parseConsentBody(await req.json().catch(() => null));
   if (!body) {

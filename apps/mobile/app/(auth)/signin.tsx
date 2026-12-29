@@ -8,6 +8,7 @@
  *   - BrandMark + `showbook` wordmark, the hero title, the subtitle.
  *   - The sign-in error, when there is one, as a danger alert.
  *   - The ink "Sign in with Google" pill (spinner while signing in).
+ *   - "Try the demo", when the server has the demo account switched on.
  *   - Fine print.
  *
  * The Google logo: the design uses a CSS conic-gradient which RN doesn't
@@ -21,6 +22,8 @@ import { Redirect } from 'expo-router';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { useAuth } from '@/lib/auth';
+import { fetchSignInOptions } from '@/lib/signin-options';
+import { API_URL } from '@/lib/env';
 import { useLayout } from '@/lib/responsive';
 import { dangerAlertColors } from '@/lib/system-states';
 import { BrandMark } from '../../components/BrandMark';
@@ -45,10 +48,21 @@ const TICKET_WIDTH = 250;
 export default function SignInScreen(): React.JSX.Element {
   const { tokens, mode } = useTheme();
   const { colors } = tokens;
-  const { signIn, isSigningIn, error, user } = useAuth();
+  const { signIn, signInToDemo, isSigningIn, error, user } = useAuth();
+  const [demoAvailable, setDemoAvailable] = React.useState(false);
   const { breakpoint } = useLayout();
   const insets = useSafeAreaInsets();
   const isPhone = breakpoint === 'phone';
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void fetchSignInOptions(API_URL).then((options) => {
+      if (!cancelled) setDemoAvailable(options.demo);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // The index gate decides between the first-run wizard and the tabs
   // (it checks the server-side onboarding record first).
@@ -134,8 +148,30 @@ export default function SignInScreen(): React.JSX.Element {
             )}
           </Pressable>
 
+          {demoAvailable ? (
+            <>
+              <Pressable
+                onPress={signInToDemo}
+                disabled={isSigningIn}
+                accessibilityRole="button"
+                accessibilityLabel="Try the demo"
+                accessibilityState={{ disabled: isSigningIn }}
+                style={({ pressed }) => [
+                  styles.demoButton,
+                  { backgroundColor: colors.surfaceRaised },
+                  (pressed || isSigningIn) && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.signInLabel, { color: colors.ink }]}>Try the demo</Text>
+              </Pressable>
+              <Text style={[styles.footer, { color: colors.muted }]}>
+                Look around a sample account. No sign-in needed.
+              </Text>
+            </>
+          ) : null}
+
           <Text style={[styles.footer, { color: colors.muted }]}>
-            By continuing you agree to keep things tasteful. We only read your basic Google profile.
+            By continuing you agree to keep things tasteful. We only read your name and email.
           </Text>
         </ContentColumn>
       </ScrollView>
@@ -304,6 +340,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     minHeight: 54,
+  },
+  demoButton: {
+    borderRadius: RADII.pill,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
   },
   pressed: {
     opacity: 0.85,

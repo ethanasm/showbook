@@ -11,7 +11,7 @@ import {
   encodeMobileToken,
   decodeMobileToken,
   verifyGoogleIdToken,
-  upsertUserFromGoogle,
+  upsertProviderUser,
   MOBILE_JWT_SALT,
   type GoogleOAuth2Client,
   type GoogleIdTokenPayload,
@@ -242,14 +242,14 @@ describe('verifyGoogleIdToken', () => {
 });
 
 // ---------------------------------------------------------------------------
-// upsertUserFromGoogle — fake DB via dependency injection
+// upsertProviderUser — fake DB via dependency injection
 //
-// upsertUserFromGoogle now uses db.transaction(). The fake DB wraps the
+// upsertProviderUser now uses db.transaction(). The fake DB wraps the
 // inner callback with a passthrough `transaction` shim that passes the same
 // tx object (which is the inner fake tx) to the callback. This lets us test
 // the happy-path logic without a real Postgres connection.
 // ---------------------------------------------------------------------------
-describe('upsertUserFromGoogle', () => {
+describe('upsertProviderUser', () => {
   /**
    * Build a minimal fake transaction / Database object.
    *
@@ -293,6 +293,10 @@ describe('upsertUserFromGoogle', () => {
           findFirst: async (_q: unknown) => opts.existingUser ?? null,
         },
       },
+      // No user with this address yet.
+      select: () => ({
+        from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }),
+      }),
       insert: (_table: unknown) => {
         const callIdx = insertCallCount++;
         if (callIdx === 0) {
@@ -355,9 +359,10 @@ describe('upsertUserFromGoogle', () => {
       transaction: async (fn: (innerTx: unknown) => Promise<unknown>) => fn(tx),
     } as unknown as Database;
 
-    const result = await upsertUserFromGoogle({
+    const result = await upsertProviderUser({
       db: fakeDb,
-      googleSub: 'google-sub-existing',
+      provider: 'google',
+      providerAccountId: 'google-sub-existing',
       email: 'grace@example.com',
       name: 'Grace',
       image: 'https://example.com/grace.jpg',
@@ -377,9 +382,10 @@ describe('upsertUserFromGoogle', () => {
       insertedUser,
     });
 
-    const result = await upsertUserFromGoogle({
+    const result = await upsertProviderUser({
       db: fakeDb,
-      googleSub: 'google-sub-new',
+      provider: 'google',
+      providerAccountId: 'google-sub-new',
       email: 'henry@example.com',
       name: 'Henry',
       image: null,
@@ -425,18 +431,20 @@ describe('upsertUserFromGoogle', () => {
       transaction: async (fn: (innerTx: unknown) => Promise<unknown>) => fn(tx),
     } as unknown as Database;
 
-    const result1 = await upsertUserFromGoogle({
+    const result1 = await upsertProviderUser({
       db: fakeDb,
-      googleSub: 'google-sub-idempotent',
+      provider: 'google',
+      providerAccountId: 'google-sub-idempotent',
       email: 'iris@example.com',
       name: 'Iris',
       image: null,
       emailVerified: true,
     });
 
-    const result2 = await upsertUserFromGoogle({
+    const result2 = await upsertProviderUser({
       db: fakeDb,
-      googleSub: 'google-sub-idempotent',
+      provider: 'google',
+      providerAccountId: 'google-sub-idempotent',
       email: 'iris@example.com',
       name: 'Iris',
       image: null,
@@ -473,9 +481,10 @@ describe('upsertUserFromGoogle', () => {
 
     await assert.rejects(
       () =>
-        upsertUserFromGoogle({
+        upsertProviderUser({
           db: fakeDb,
-          googleSub: 'google-sub-orphan',
+          provider: 'google',
+          providerAccountId: 'google-sub-orphan',
           email: 'jane@example.com',
           name: null,
           image: null,

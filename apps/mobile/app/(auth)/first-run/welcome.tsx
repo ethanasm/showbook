@@ -3,7 +3,7 @@
  * after OAuth completes for a brand new user. It is the agenda for the
  * permission steps that follow.
  *
- * Layout: avatar with a Google badge, "Signed in with Google", the
+ * Layout: avatar with a Google badge, "Signed in", the
  * "Welcome, <name>." title, a one-line body, the agenda as rule-separated
  * rows, and the yellow "Set up showbook" button pinned to the bottom. No
  * progress bar and no Skip (the steps own those). Medium and tablet centre
@@ -77,7 +77,7 @@ export default function FirstRunWelcome(): React.JSX.Element {
             </View>
           </View>
 
-          <Text style={[styles.signedIn, { color: colors.muted }]}>Signed in with Google</Text>
+          <Text style={[styles.signedIn, { color: colors.muted }]}>Signed in</Text>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
             Welcome, {displayName}.
           </Text>

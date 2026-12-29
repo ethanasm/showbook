@@ -19,6 +19,7 @@
  */
 
 import React from 'react';
+import { isToastSilencedByDemo } from './demo';
 
 export type ToastKind = 'info' | 'success' | 'error';
 
@@ -86,6 +87,7 @@ export function FeedbackProvider({
   const showToast = React.useCallback(
     (input: ToastInput): string => {
       const id = genId();
+      if (isToastSilencedByDemo(input.text)) return id;
       const toast: Toast = {
         id,
         kind: input.kind ?? 'info',
@@ -93,7 +95,8 @@ export function FeedbackProvider({
         durationMs: input.durationMs ?? DEFAULT_TOAST_MS,
         action: input.action,
       };
-      setToasts((prev) => [...prev, toast]);
+      // Tapping the same refused action twice shows one toast, not two.
+      setToasts((prev) => [...prev.filter((t) => t.text !== toast.text), toast]);
       if (toast.durationMs > 0) {
         setTimeout(() => dismissToast(id), toast.durationMs);
       }

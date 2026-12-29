@@ -41,12 +41,14 @@ import {
   Shield,
   Sun,
   Ticket,
+  Trash2,
   UserRound,
 } from '@/lib/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { ConnectedAppsSection } from '../components/ConnectedAppsSection';
 import { MusicServicesSection } from '../components/MusicServicesSection';
+import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
 import {
   SettingsRow,
   SettingsScreen,
@@ -57,6 +59,7 @@ import {
 import { useTheme, type ThemePreference, type Density } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
+import { isDemoUserId } from '@showbook/shared';
 import { trpc } from '@/lib/trpc';
 import { useNetwork, useOfflineSync } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
@@ -165,6 +168,7 @@ export default function MeScreen(): React.JSX.Element {
     }
   }, [warming, network.online, showToast, dismissToast, utils.client, queryClient]);
 
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const onSignOut = React.useCallback(() => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
@@ -367,7 +371,23 @@ export default function MeScreen(): React.JSX.Element {
           onPress={onSignOut}
           testID="me-sign-out"
         />
+        {isDemoUserId(user?.id) ? null : (
+          <SettingsRow
+            icon={Trash2}
+            label="Delete account"
+            detail="Erases everything, right away"
+            destructive
+            onPress={() => setDeleteOpen(true)}
+            testID="me-delete-account"
+          />
+        )}
       </SettingsSection>
+      <DeleteAccountSheet
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        email={user?.email ?? null}
+        onDeleted={() => void signOutAndRedirect(signOut, router)}
+      />
 
       <Text style={[styles.footer, { color: colors.muted }]}>Showbook {APP_VERSION}</Text>
     </SettingsScreen>
