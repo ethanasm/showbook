@@ -26,7 +26,6 @@ export interface PredictedSetlistRowProps {
   role: RowRole;
   showId: string;
   previewUrl: string | null;
-  spotifyTrackId: string | null;
   badge?: SongBadge;
   /** When provided, the title/evidence area becomes tappable and opens
    *  the song-detail screen. Only past shows carry song IDs (from
@@ -40,7 +39,6 @@ export function PredictedSetlistRow({
   evidence,
   showId,
   previewUrl,
-  spotifyTrackId,
   badge,
   songId,
 }: PredictedSetlistRowProps): React.JSX.Element {
@@ -60,7 +58,6 @@ export function PredictedSetlistRow({
         showId={showId}
         title={title}
         previewUrl={previewUrl}
-        spotifyTrackId={spotifyTrackId}
       />
       <Pressable
         onPress={songId ? () => router.push(`/songs/${songId}`) : undefined}

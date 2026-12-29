@@ -33,10 +33,9 @@ describe('PreviewPlayerController', () => {
     await controller.play({
       key: 'show-1:hot stuff',
       label: 'Hot Stuff',
-      previewUrl: 'https://p.scdn.co/clip.mp3',
-      spotifyTrackId: null,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/clip.mp3',
     });
-    assert.deepEqual(driver.playedUrls, ['https://p.scdn.co/clip.mp3']);
+    assert.deepEqual(driver.playedUrls, ['https://audio-ssl.itunes.apple.com/clip.mp3']);
     assert.equal(controller.getState().currentTrackKey, 'show-1:hot stuff');
     assert.equal(controller.getState().isPlaying, true);
     assert.equal(controller.getState().currentLabel, 'Hot Stuff');
@@ -47,7 +46,7 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     let fired = false;
     await controller.play(
-      { key: 'row-no-preview', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-no-preview', previewUrl: null},
       {
         onUnavailable: () => {
           fired = true;
@@ -66,14 +65,12 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     await controller.play({
       key: 'show-1:foo',
-      previewUrl: 'https://p.scdn.co/a.mp3',
-      spotifyTrackId: null,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/a.mp3',
     });
     assert.equal(controller.getState().currentTrackKey, 'show-1:foo');
     await controller.play({
       key: 'show-1:foo',
-      previewUrl: 'https://p.scdn.co/a.mp3',
-      spotifyTrackId: null,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/a.mp3',
     });
     assert.equal(controller.getState().currentTrackKey, null);
     assert.equal(controller.getState().isPlaying, false);
@@ -87,17 +84,15 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     await controller.play({
       key: 'row-a',
-      previewUrl: 'https://p.scdn.co/a.mp3',
-      spotifyTrackId: null,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/a.mp3',
     });
     await controller.play({
       key: 'row-b',
-      previewUrl: 'https://p.scdn.co/b.mp3',
-      spotifyTrackId: null,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/b.mp3',
     });
     assert.deepEqual(driver.playedUrls, [
-      'https://p.scdn.co/a.mp3',
-      'https://p.scdn.co/b.mp3',
+      'https://audio-ssl.itunes.apple.com/a.mp3',
+      'https://audio-ssl.itunes.apple.com/b.mp3',
     ]);
     assert.ok(driver.stops >= 2);
     assert.equal(controller.getState().currentTrackKey, 'row-b');
@@ -108,8 +103,7 @@ describe('PreviewPlayerController', () => {
     await controller.play({
       key: 'row-c',
       label: 'Track C',
-      previewUrl: 'https://p.scdn.co/c.mp3',
-      spotifyTrackId: null,
+      previewUrl: 'https://audio-ssl.itunes.apple.com/c.mp3',
     });
     controller.handleEnded();
     assert.deepEqual(controller.getState(), {
@@ -130,19 +124,18 @@ describe('PreviewPlayerController', () => {
     const { driver, controller, states } = makeController();
     let resolverCalled = 0;
     await controller.play(
-      { key: 'row-lazy', label: 'Lazy', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-lazy', label: 'Lazy', previewUrl: null},
       {
         resolve: async () => {
           resolverCalled += 1;
           return {
-            previewUrl: 'https://p.scdn.co/resolved.mp3',
-            spotifyTrackId: 'spotify-123',
+            previewUrl: 'https://audio-ssl.itunes.apple.com/resolved.mp3',
           };
         },
       },
     );
     assert.equal(resolverCalled, 1);
-    assert.deepEqual(driver.playedUrls, ['https://p.scdn.co/resolved.mp3']);
+    assert.deepEqual(driver.playedUrls, ['https://audio-ssl.itunes.apple.com/resolved.mp3']);
     assert.equal(controller.getState().currentTrackKey, 'row-lazy');
     assert.equal(controller.getState().isPlaying, true);
     assert.equal(controller.getState().loadingKey, null);
@@ -157,9 +150,9 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     let unavailable = 0;
     await controller.play(
-      { key: 'row-empty', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-empty', previewUrl: null},
       {
-        resolve: async () => ({ previewUrl: null, spotifyTrackId: null }),
+        resolve: async () => ({ previewUrl: null}),
         onUnavailable: () => {
           unavailable += 1;
         },
@@ -175,7 +168,7 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     let unavailable = 0;
     await controller.play(
-      { key: 'row-throws', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-throws', previewUrl: null},
       {
         resolve: async () => {
           throw new Error('boom');
@@ -196,18 +189,17 @@ describe('PreviewPlayerController', () => {
     await controller.play(
       {
         key: 'row-cached',
-        previewUrl: 'https://p.scdn.co/cached.mp3',
-        spotifyTrackId: null,
+        previewUrl: 'https://audio-ssl.itunes.apple.com/cached.mp3',
       },
       {
         resolve: async () => {
           resolverCalled += 1;
-          return { previewUrl: 'should-not-use', spotifyTrackId: null };
+          return { previewUrl: 'should-not-use'};
         },
       },
     );
     assert.equal(resolverCalled, 0);
-    assert.deepEqual(driver.playedUrls, ['https://p.scdn.co/cached.mp3']);
+    assert.deepEqual(driver.playedUrls, ['https://audio-ssl.itunes.apple.com/cached.mp3']);
   });
 });
 
@@ -219,66 +211,5 @@ describe('NoopPlaybackDriver', () => {
     await driver.stop();
     assert.deepEqual(driver.playedUrls, ['https://a', 'https://b']);
     assert.equal(driver.stops, 1);
-  });
-});
-
-describe('PreviewPlayerController full-track driver branch', () => {
-  it('hasFullTrackDriver flips when one is set or cleared', () => {
-    const { controller } = makeController();
-    assert.equal(controller.hasFullTrackDriver(), false);
-    controller.setFullTrackDriver({
-      play: async () => undefined,
-      stop: async () => undefined,
-    });
-    assert.equal(controller.hasFullTrackDriver(), true);
-    controller.setFullTrackDriver(null);
-    assert.equal(controller.hasFullTrackDriver(), false);
-  });
-
-  it('playFullTrack rejects when no driver is mounted', async () => {
-    const { controller } = makeController();
-    await assert.rejects(
-      () => controller.playFullTrack('2QsoVMTKj5m5kgztTOep98'),
-      /no full-track driver/,
-    );
-  });
-
-  it('playFullTrack hands the id to the driver and stops the preview driver first', async () => {
-    const { driver, controller } = makeController();
-    // Pre-play a preview so we can prove `playFullTrack` stops it.
-    await controller.play({
-      key: 'row-1',
-      previewUrl: 'https://preview.mp3',
-      spotifyTrackId: null,
-    });
-    assert.equal(driver.stops, 1, 'one stop from internal play()');
-    const calls: string[] = [];
-    controller.setFullTrackDriver({
-      play: async (trackId) => {
-        calls.push(trackId);
-      },
-      stop: async () => undefined,
-    });
-    await controller.playFullTrack('2QsoVMTKj5m5kgztTOep98');
-    assert.deepEqual(calls, ['2QsoVMTKj5m5kgztTOep98']);
-    // SDK playback runs in Spotify, not in-app — controller state
-    // stays idle so the mini-player doesn't fight the SDK for the
-    // active row.
-    assert.equal(controller.getState().currentTrackKey, null);
-    assert.equal(driver.stops, 2, 'preview driver stopped before SDK play');
-  });
-
-  it('playFullTrack propagates driver rejections so the caller can fall through', async () => {
-    const { controller } = makeController();
-    controller.setFullTrackDriver({
-      play: async () => {
-        throw new Error('SDK not connected');
-      },
-      stop: async () => undefined,
-    });
-    await assert.rejects(
-      () => controller.playFullTrack('2QsoVMTKj5m5kgztTOep98'),
-      /SDK not connected/,
-    );
   });
 });

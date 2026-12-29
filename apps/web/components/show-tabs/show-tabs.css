@@ -119,9 +119,6 @@ h1.sd-ticket__title {
   font-size: var(--fs-body);
   font-weight: 700;
 }
-.sd-ticket__stub .priming-stat {
-  color: color-mix(in srgb, var(--accent-text) 75%, transparent);
-}
 @container (max-width: 599px) {
   .sd-ticket__stub {
     flex-direction: row;
@@ -604,11 +601,6 @@ h1.sd-ticket__title {
   cursor: help;
 }
 .predicted-row__badge--first-time,
-.predicted-row__badge--saved,
-.predicted-row__badge--personal-first-time,
-.predicted-row__badge--top-track {
-  color: var(--positive);
-}
 .predicted-row__badge--rare {
   color: var(--ink);
 }
@@ -1111,16 +1103,6 @@ h1.sd-ticket__title {
   padding-top: 10px;
   font-size: var(--fs-meta);
   color: var(--muted);
-}
-
-/* ── Priming stat (ticket stub, past shows) ── */
-.priming-stat {
-  font-size: var(--fs-body);
-  font-weight: 600;
-  color: var(--muted);
-}
-.priming-stat--compact {
-  font-size: var(--fs-meta);
 }
 
 /* ── Festival setlist: lineup chips ── */

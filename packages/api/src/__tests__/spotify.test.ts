@@ -7,10 +7,8 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SpotifyError,
-  getArtistAlbums,
   getFollowedArtists,
   refreshSpotifyToken,
-  searchSpotifyArtist,
 } from '../spotify';
 
 let origFetch: typeof globalThis.fetch;
@@ -169,10 +167,10 @@ describe('spotifyFetch 429 handling', () => {
           headers: { 'Retry-After': '0' },
         });
       }
-      return jsonResponse({ items: [] });
+      return jsonResponse({ artists: { items: [], next: null } });
     }) as typeof globalThis.fetch;
 
-    const result = await getArtistAlbums('artist-1', 'token');
+    const result = await getFollowedArtists('token');
     assert.deepEqual(result, []);
     assert.equal(calls, 3, 'two 429 retries then a success');
   });
@@ -187,7 +185,7 @@ describe('spotifyFetch 429 handling', () => {
       });
     }) as typeof globalThis.fetch;
 
-    await assert.rejects(getArtistAlbums('artist-1', 'token'), (err: unknown) => {
+    await assert.rejects(getFollowedArtists('token'), (err: unknown) => {
       assert.ok(err instanceof SpotifyError);
       assert.equal((err as SpotifyError).status, 429);
       return true;
@@ -195,94 +193,6 @@ describe('spotifyFetch 429 handling', () => {
     // Initial attempt + 5 bounded retries = 6 fetches; it does not recurse
     // forever.
     assert.equal(calls, 6);
-  });
-});
-
-describe('searchSpotifyArtist', () => {
-  it('returns the top hit when no exact-name match is in the top 5', async () => {
-    let capturedUrl: string | null = null;
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      capturedUrl = String(input);
-      return jsonResponse({
-        artists: {
-          items: [
-            {
-              id: 'top-hit',
-              name: 'Some Other Band',
-              images: [{ url: 'https://img/top.jpg', width: 320 }],
-              genres: ['indie'],
-            },
-          ],
-        },
-      });
-    }) as typeof globalThis.fetch;
-
-    const result = await searchSpotifyArtist('token', 'Mystery Band');
-    const url = capturedUrl as string | null;
-    assert.ok(url);
-    assert.ok(
-      url.includes('/search?type=artist'),
-      'hits /search?type=artist',
-    );
-    assert.ok(
-      url.includes('q=Mystery%20Band'),
-      'URL-encodes the name into q',
-    );
-    assert.equal(result?.id, 'top-hit');
-    assert.equal(result?.name, 'Some Other Band');
-    assert.equal(result?.imageUrl, 'https://img/top.jpg');
-    assert.deepEqual(result?.genres, ['indie']);
-  });
-
-  it('prefers an exact case-insensitive name match over Spotify ranking', async () => {
-    globalThis.fetch = (async () =>
-      jsonResponse({
-        artists: {
-          items: [
-            { id: 'tribute', name: 'The Beatles Tribute', images: [] },
-            { id: 'real', name: 'The Beatles', images: [] },
-            { id: 'cover', name: 'beatles cover band', images: [] },
-          ],
-        },
-      })) as typeof globalThis.fetch;
-
-    const result = await searchSpotifyArtist('token', 'the beatles');
-    assert.equal(
-      result?.id,
-      'real',
-      'should pick exact name match (case-insensitive) over Spotify top result',
-    );
-  });
-
-  it('returns null when Spotify has no hits', async () => {
-    globalThis.fetch = (async () =>
-      jsonResponse({ artists: { items: [] } })) as typeof globalThis.fetch;
-
-    const result = await searchSpotifyArtist('token', 'Nobody Anywhere');
-    assert.equal(result, null);
-  });
-
-  it('returns null for whitespace-only input without hitting the network', async () => {
-    let called = false;
-    globalThis.fetch = (async () => {
-      called = true;
-      return jsonResponse({ artists: { items: [] } });
-    }) as typeof globalThis.fetch;
-
-    const result = await searchSpotifyArtist('token', '   ');
-    assert.equal(result, null);
-    assert.equal(called, false, 'should short-circuit before fetch');
-  });
-
-  it('throws SpotifyError on non-2xx response', async () => {
-    globalThis.fetch = (async () =>
-      new Response('bad', { status: 500 })) as typeof globalThis.fetch;
-
-    await assert.rejects(searchSpotifyArtist('token', 'Whoever'), (err: unknown) => {
-      assert.ok(err instanceof SpotifyError);
-      assert.equal((err as SpotifyError).status, 500);
-      return true;
-    });
   });
 });
 
@@ -306,12 +216,12 @@ describe('transient network retry', () => {
       calls += 1;
       if (calls === 1) throw transientFetchError();
       return jsonResponse({
-        artists: { items: [{ id: 'a1', name: 'Big Thief', images: [], genres: [] }] },
+        artists: { items: [{ id: 'a1', name: 'Big Thief', images: [], genres: [] }], next: null },
       });
     }) as typeof globalThis.fetch;
 
-    const result = await searchSpotifyArtist('token', 'Big Thief');
-    assert.equal(result?.id, 'a1');
+    const result = await getFollowedArtists('token');
+    assert.equal(result[0]?.id, 'a1');
     assert.equal(calls, 2, 'first attempt failed, second succeeded');
   });
 
@@ -328,7 +238,7 @@ describe('transient network retry', () => {
         return jsonResponse({
           access_token: 'fresh',
           expires_in: 3600,
-          scope: 'user-top-read',
+          scope: 'user-follow-read',
           token_type: 'Bearer',
         });
       }) as typeof globalThis.fetch;
@@ -351,7 +261,7 @@ describe('transient network retry', () => {
       throw new Error('programming error');
     }) as typeof globalThis.fetch;
 
-    await assert.rejects(searchSpotifyArtist('token', 'Whoever'), /programming error/);
+    await assert.rejects(getFollowedArtists('token'), /programming error/);
     assert.equal(calls, 1, 'non-transient errors must not be retried');
   });
 
@@ -363,7 +273,7 @@ describe('transient network retry', () => {
     }) as typeof globalThis.fetch;
 
     await assert.rejects(
-      searchSpotifyArtist('token', 'Whoever'),
+      getFollowedArtists('token'),
       (err: unknown) => err instanceof TypeError,
     );
     assert.equal(calls, 3, 'three attempts total');

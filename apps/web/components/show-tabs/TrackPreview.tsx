@@ -19,8 +19,7 @@ import "./show-tabs.css";
  *   - active: animated waveform (mirrors the design handoff's
  *     `mlbar` keyframe at `music-layer.jsx:293`)
  *   - unavailable: muted ▶ with `cursor: not-allowed` + tooltip,
- *     fired whenever the resolver returns null preview AND we don't
- *     have a Premium driver wired
+ *     fired whenever the resolver finds no preview
  *   - loading: muted ▶ with cursor: progress while
  *     `resolveTrackPreview` is in flight
  */
@@ -32,17 +31,12 @@ export interface TrackPreviewProps {
   title: string;
   /** Cached preview URL when known, else null. */
   previewUrl: string | null;
-  /** Cached Spotify track id when known, else null. */
-  spotifyTrackId: string | null;
 }
 
 export function TrackPreview(props: TrackPreviewProps) {
   const player = usePreviewPlayer();
   const [resolving, setResolving] = useState(false);
-  const [resolved, setResolved] = useState<{
-    previewUrl: string | null;
-    spotifyTrackId: string | null;
-  } | null>(null);
+  const [resolved, setResolved] = useState<{ previewUrl: string | null } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
   const resolveMutation = trpc.setlistIntel.resolveTrackPreview.useMutation();
@@ -54,21 +48,18 @@ export function TrackPreview(props: TrackPreviewProps) {
     () => ({
       key,
       previewUrl: resolved?.previewUrl ?? props.previewUrl,
-      spotifyTrackId: resolved?.spotifyTrackId ?? props.spotifyTrackId,
       label: props.title,
     }),
     [
       key,
       props.previewUrl,
-      props.spotifyTrackId,
       props.title,
       resolved?.previewUrl,
-      resolved?.spotifyTrackId,
     ],
   );
 
   // Tap. Either toggle the currently-playing row, or resolve + play
-  // a new row. Lazy resolve only kicks in when both fields are null
+  // a new row. Lazy resolve only kicks in when there is no URL
   // (the catalog cache didn't pre-populate this title).
   const onClick = useCallback(async () => {
     if (unavailable) return;
@@ -76,7 +67,7 @@ export function TrackPreview(props: TrackPreviewProps) {
       player.stop();
       return;
     }
-    if (handle.previewUrl || handle.spotifyTrackId) {
+    if (handle.previewUrl) {
       await player.play(handle, () => setUnavailable(true));
       return;
     }
@@ -94,19 +85,18 @@ export function TrackPreview(props: TrackPreviewProps) {
         title: props.title,
       });
       setResolved(next);
-      if (!next.previewUrl && !next.spotifyTrackId) {
+      if (!next.previewUrl) {
         setUnavailable(true);
         return;
       }
       const resolvedHandle: PreviewHandle = {
         key,
         previewUrl: next.previewUrl,
-        spotifyTrackId: next.spotifyTrackId,
         label: props.title,
       };
       await player.play(resolvedHandle, () => setUnavailable(true));
     } catch {
-      // Resolver-side failure (no Spotify, rate-limit, fetch error) —
+      // Resolver-side failure (rate limit, fetch error) —
       // fall back to unavailable rather than throwing the row.
       setUnavailable(true);
     } finally {

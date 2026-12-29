@@ -653,8 +653,6 @@ describe('bucketByProbability', () => {
         encoreCount: 0,
         lastPlayedDate: '2026-05-10',
         totalAppearances: 3,
-        realAppearances: 3,
-        syntheticAlbumName: null,
       });
     }
     const buckets = bucketByProbability({ songs, latestTierADate: null, aggregates: aggs });
@@ -1555,21 +1553,6 @@ describe('pickBucketingDate', () => {
       now,
     });
     assert.equal(result, '2026-05-18');
-  });
-
-  test('ignores synthetic album-drop rows when picking the slide anchor', () => {
-    // Synthetic rows are positioned around the target; they shouldn't
-    // be considered "real recent activity" for the slide.
-    const result = pickBucketingDate({
-      targetDate: '2026-08-16',
-      setlists: [
-        corpusRow({ date: '2026-05-10', tourId: 't', tourName: 'T', songs: ['s'] }),
-        { ...corpusRow({ date: '2026-08-15', tourId: null, tourName: null, songs: ['album-drop'] }), isSynthetic: true },
-      ],
-      now,
-    });
-    // Should slide to the real setlist, not the synthetic one.
-    assert.equal(result, '2026-05-10');
   });
 });
 

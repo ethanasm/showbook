@@ -26,7 +26,6 @@ import { enforceRateLimit } from '../rate-limit';
 import { router, protectedProcedure, spotifyProcedure } from '../trpc';
 import {
   disconnectSpotify,
-  ensureFreshUserToken,
   getConnectionStatus,
   persistInitialToken,
 } from '../spotify-tokens';
@@ -118,27 +117,10 @@ export const spotifyRouter = router({
     }),
 
   /**
-   * Phase 9 — return a fresh Spotify access token for the Web
-   * Playback SDK (Premium-only). The SDK runs in the browser and
-   * cannot use the server-side encrypted refresh token directly; it
-   * needs a bearer access token to instantiate. Tokens are
-   * short-lived (~1h) and Premium-gated server-side so a non-
-   * Premium user can't accidentally request one.
-   *
-   * Returns `null` when the user isn't connected or isn't on
-   * Premium — the client renders the preview-only experience in
-   * that case.
+   * Always null. In-app Spotify playback is gone (Spotify's terms), but app
+   * builds up to 0.9.0 still ask for a token and play previews on null.
    */
-  playbackToken: protectedProcedure.query(async ({ ctx }) => {
-    const userId = ctx.session.user.id;
-    const status = await getConnectionStatus(userId);
-    if (!status.connected || status.product !== 'premium') {
-      return null;
-    }
-    const accessToken = await ensureFreshUserToken(userId);
-    if (!accessToken) return null;
-    return { accessToken };
-  }),
+  playbackToken: protectedProcedure.query(() => null),
 
   /**
    * Look up the existing hype or heard playlist row for a show. Used by

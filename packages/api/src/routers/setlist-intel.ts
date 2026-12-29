@@ -14,10 +14,8 @@
  *   heard this song live."
  *
  * Phase 7 (music layer v2):
- * - `fanLoyalty({ showId })` — donut ring source data (past shows).
  * - `discoveredLive({ showId })` — list-row rail data (past shows).
  * - `saveDiscoveredSong({ songId })` — PUT /me/tracks mutation.
- * - `primingStat({ showId })` — italic title-block line.
  *
  * Phase 9 additions:
  * - `spotifyFollowsDiff()` — Spotify-only artists for the Discover rail.
@@ -84,10 +82,8 @@ import {
   type SpecialEventPrediction,
 } from '../setlist-predict-special-event';
 import {
-  fanLoyaltyForShow,
   discoveredLiveForShow,
   saveDiscoveredSong,
-  primingStatForShow,
 } from '../spotify-music-layer';
 import { ensureFreshUserToken } from '../spotify-tokens';
 import {
@@ -100,7 +96,6 @@ import { diffSpotifyFollows } from '../spotify-follows-diff';
 import { enforceRateLimit } from '../rate-limit';
 import { isItunesLookupLimited } from '../budget';
 import { takeFestivalFill } from '../spend';
-import { resolvePersonalChips } from '../personal-chips';
 
 const log = child({ component: 'api.setlist-intel' });
 
@@ -333,7 +328,7 @@ async function runStablePrediction(opts: {
   }
 }
 
-/** Fan loyalty and the discovered rail: one Spotify search per setlist song. */
+/** The discovered rail: one Spotify search per setlist song. */
 const LIBRARY_LIMIT = { max: 30, windowMs: 60_000 };
 
 /** How long "iTunes has no clip" is believed before asking again. */
@@ -846,50 +841,6 @@ export const setlistIntelRouter = router({
     }),
 
   /**
-   * Phase 11 §15j — personal-weight chip data for a predicted setlist.
-   * Returns three lower-cased title sets: songs the user has 💛 saved,
-   * 🎯 never heard live before, and ⭐ in their Spotify top 50.
-   *
-   * Top-tracks data is NOT persisted to the DB — it's cached in-memory
-   * server-side (24h TTL) and on the client via React Query. Saved
-   * tracks use the existing Phase 7 `/me/tracks/contains` cache.
-   *
-   * Returns empty sets when the user hasn't connected Spotify (the
-   * 🎯 first-time chip still flows because it's local-DB-only).
-   */
-  personalChips: protectedProcedure
-    .input(
-      z.object({
-        showId: z.string().uuid(),
-        titles: z.array(z.string().min(1).max(200)).max(120),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
-      const userId = ctx.session.user.id;
-      const show = await ctx.db.query.shows.findFirst({
-        where: and(eq(shows.id, input.showId), eq(shows.userId, userId)),
-        with: { showPerformers: { with: { performer: true } } },
-      });
-      if (!show) {
-        throw new TRPCError({ code: 'NOT_FOUND', message: 'Show not found' });
-      }
-      const headlinerId = getHeadlinerId(show as ShowLike);
-      if (!headlinerId) {
-        return { saved: [], firstTime: [], topTrack: [] };
-      }
-      const chips = await resolvePersonalChips({
-        userId,
-        performerId: headlinerId,
-        predictedTitles: input.titles,
-      });
-      return {
-        saved: Array.from(chips.saved),
-        firstTime: Array.from(chips.firstTime),
-        topTrack: Array.from(chips.topTrack),
-      };
-    }),
-
-  /**
    * The user's top songs by times-heard. `scope` is either `'all'` for
    * across every attended performer, or a specific `performerId`. Reads
    * the denormalized `setlist_song_appearances` index built by Phase 1's
@@ -1348,7 +1299,6 @@ export const setlistIntelRouter = router({
       const resolved = {
         previewUrl: preview?.previewUrl ?? null,
         previewCheckedAt: new Date(),
-        ...(preview?.durationMs != null && { durationMs: preview.durationMs }),
       };
       if (cached) {
         await ctx.db.update(songs).set(resolved).where(eq(songs.id, cached.id));
@@ -1472,40 +1422,6 @@ export const setlistIntelRouter = router({
   // ───────────────────────────────────────────────────────────────────
 
   /**
-   * Fan-loyalty ring source data — past shows only. Walks the actual
-   * setlist, asks Spotify which of those tracks the user has saved,
-   * and returns the rolled-up count/percentage. Computed on demand;
-   * never persisted (SI-12).
-   */
-  fanLoyalty: protectedProcedure
-    .input(showIdOnly)
-    .query(async ({ ctx, input }) => {
-      const userId = ctx.session.user.id;
-      enforceRateLimit(`setlist-intel.library:${userId}`, LIBRARY_LIMIT);
-      try {
-        return await fanLoyaltyForShow({
-          db: ctx.db,
-          userId,
-          showId: input.showId,
-        });
-      } catch (err) {
-        log.error(
-          {
-            event: 'setlistIntel.fan_loyalty.failed',
-            err,
-            userId,
-            showId: input.showId,
-          },
-          'Fan loyalty computation failed',
-        );
-        throw new TRPCError({
-          code: 'INTERNAL_SERVER_ERROR',
-          message: 'fan_loyalty_failed',
-        });
-      }
-    }),
-
-  /**
    * Discovered-live rail — songs played at this show that the user
    * does NOT have saved on Spotify. List-row layout per the design
    * handoff. The companion `saveDiscoveredSong` mutation flips
@@ -1541,7 +1457,7 @@ export const setlistIntelRouter = router({
 
   /**
    * Save a single track to the user's Spotify library. The mutation
-   * patches the in-process saved-cache so the next ring/rail render
+   * patches the in-process saved-cache so the next rail render
    * reflects the new state without waiting for the 60s TTL.
    */
   saveDiscoveredSong: protectedProcedure
@@ -1584,22 +1500,6 @@ export const setlistIntelRouter = router({
         });
       }
       return { ok: true as const };
-    }),
-
-  /**
-   * Priming stat — italic line on the show title block. Reads the
-   * pre/post counts populated by the nightly recently-played job.
-   * Returns nulls when the job hasn't yet filled the show.
-   */
-  primingStat: protectedProcedure
-    .input(showIdOnly)
-    .query(async ({ ctx, input }) => {
-      const userId = ctx.session.user.id;
-      return primingStatForShow({
-        db: ctx.db,
-        userId,
-        showId: input.showId,
-      });
     }),
 });
 

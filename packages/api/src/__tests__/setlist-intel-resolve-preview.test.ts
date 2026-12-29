@@ -127,7 +127,6 @@ describe('resolveTrackPreview', () => {
     assert.equal(writes.length, 1);
     assert.equal(writes[0]!.op, 'insert');
     assert.equal(writes[0]!.row.previewUrl, CLIP);
-    assert.equal(writes[0]!.row.durationMs, 331_667);
     assert.ok(writes[0]!.row.previewCheckedAt instanceof Date);
     assert.equal('spotifyTrackId' in writes[0]!.row, false);
   });
@@ -141,7 +140,6 @@ describe('resolveTrackPreview', () => {
     });
     assert.equal((await resolve()).previewUrl, CLIP);
     assert.equal(writes[0]!.op, 'update');
-    assert.equal('durationMs' in writes[0]!.row, false, 'keeps a known duration');
   });
 
   test('remembers that iTunes has no clip', async () => {

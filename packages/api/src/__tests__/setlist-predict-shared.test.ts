@@ -78,18 +78,6 @@ describe('computeSetCount', () => {
     assert.ok(result.expectedSongCount.p75 >= result.expectedSongCount.p50);
   });
 
-  test('ignores synthetic rows in the count', () => {
-    const real = [row('2025-01-01', 20), row('2025-01-02', 20), row('2025-01-03', 20)];
-    const synthetic: CorpusRow = {
-      ...row('2025-01-04', 3),
-      isSynthetic: true,
-      syntheticAlbumName: 'New Album',
-    };
-    const result = computeSetCount([...real, synthetic]);
-    assert.ok(result);
-    assert.equal(result.expectedSongCount.p50, 20);
-  });
-
   test('expectedDurationMin is null when corpus has no duration data', () => {
     const corpus = [
       row('2025-01-01', 18),

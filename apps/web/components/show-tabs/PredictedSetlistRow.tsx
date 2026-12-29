@@ -20,12 +20,6 @@ interface PredictedSetlistRowProps {
   badge?: {
     firstTime: boolean;
     rareCatch: { fractionPct: number } | null;
-    /** Phase 11 §15j — 💛 song saved in user's Spotify library. */
-    saved?: boolean;
-    /** Phase 11 §15j — 🎯 user has never heard this song live before. */
-    personalFirstTime?: boolean;
-    /** Phase 11 §15j — ⭐ song is in user's Spotify long-term top 50. */
-    topTrack?: boolean;
   };
   /** Phase 2: when set, the title becomes a link to /songs/[songId]. */
   songId?: string | null;
@@ -38,8 +32,6 @@ interface PredictedSetlistRowProps {
   showId?: string;
   /** Phase 9 — cached preview URL from `trackPreviewsForShow`. */
   previewUrl?: string | null;
-  /** Phase 9 — cached Spotify track id from `trackPreviewsForShow`. */
-  spotifyTrackId?: string | null;
 }
 
 /**
@@ -57,7 +49,6 @@ export function PredictedSetlistRow({
   songId,
   showId,
   previewUrl,
-  spotifyTrackId,
 }: PredictedSetlistRowProps) {
   const previewsOn = !!showId;
   // Badge tooltips. Disambiguation goal: every personal (user-scoped)
@@ -67,9 +58,6 @@ export function PredictedSetlistRow({
   const rareLabel = badge?.rareCatch
     ? `Played in ${badge.rareCatch.fractionPct}% of recent setlists`
     : null;
-  const savedLabel = "Saved in your Spotify library";
-  const personalFirstTimeLabel = "You've never heard this live";
-  const topTrackLabel = "In your Spotify long-term top 50";
   const titleNode = (
     <div className="predicted-row__title" data-testid="predicted-row-title">
       {title}
@@ -86,7 +74,6 @@ export function PredictedSetlistRow({
             showId={showId as string}
             title={title}
             previewUrl={previewUrl ?? null}
-            spotifyTrackId={spotifyTrackId ?? null}
           />
         ) : (
           <div
@@ -134,39 +121,6 @@ export function PredictedSetlistRow({
               aria-label={rareLabel}
             >
               💎 Rare ({badge.rareCatch.fractionPct}%)
-            </span>
-          </Tooltip>
-        )}
-        {badge?.saved && (
-          <Tooltip label={savedLabel}>
-            <span
-              className="predicted-row__badge predicted-row__badge--saved"
-              data-testid="predicted-row-badge-saved"
-              aria-label={savedLabel}
-            >
-              💛 Your library
-            </span>
-          </Tooltip>
-        )}
-        {badge?.personalFirstTime && (
-          <Tooltip label={personalFirstTimeLabel}>
-            <span
-              className="predicted-row__badge predicted-row__badge--personal-first-time"
-              data-testid="predicted-row-badge-personal-first-time"
-              aria-label={personalFirstTimeLabel}
-            >
-              🎯 New to you
-            </span>
-          </Tooltip>
-        )}
-        {badge?.topTrack && (
-          <Tooltip label={topTrackLabel}>
-            <span
-              className="predicted-row__badge predicted-row__badge--top-track"
-              data-testid="predicted-row-badge-top-track"
-              aria-label={topTrackLabel}
-            >
-              ⭐ Your top 50
             </span>
           </Tooltip>
         )}

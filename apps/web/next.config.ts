@@ -29,20 +29,14 @@ const cspDirectives = [
   // requires the same nonce work as script-src.
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  // Audio sources: Spotify previews (`p.scdn.co`), Apple Music artwork
-  // CDN (`mzstatic.com`), and Apple's iTunes preview origin
-  // (`audio-ssl.itunes.apple.com`) — the latter is the fallback URL
-  // returned by `searchTrackPreview` for the ~all tracks Spotify
-  // stopped serving previews for in Nov 2024. Without this entry the
-  // browser silently rejects the `<audio>` load with a CSP violation
-  // and the row flips to "no preview available".
-  "media-src 'self' data: https://*.scdn.co https://*.mzstatic.com https://*.itunes.apple.com",
+  // Audio sources: Apple's iTunes preview clips (`audio-ssl.itunes.apple.com`)
+  // and CDN (`mzstatic.com`). Without this entry the browser silently rejects
+  // the `<audio>` load and the row flips to "no preview available".
+  "media-src 'self' data: https://*.mzstatic.com https://*.itunes.apple.com",
   "font-src 'self' data:",
-  // tRPC + NextAuth talk to self; Spotify / setlist.fm / Ticketmaster /
-  // Resend / Groq are addressed server-side, so the browser only needs
-  // self + Spotify Web Playback for the in-app preview player. The dev
-  // server's HMR socket is added via `devConnect` above.
-  `connect-src 'self' https://api.spotify.com https://accounts.spotify.com${devConnect}`,
+  // tRPC + NextAuth talk to self; every third-party API is called from the
+  // server. The dev server's HMR socket is added via `devConnect` above.
+  `connect-src 'self'${devConnect}`,
   "frame-src 'self' https://accounts.google.com https://accounts.spotify.com",
   "frame-ancestors 'none'",
   "form-action 'self' https://accounts.google.com",
@@ -121,7 +115,7 @@ const nextConfig: NextConfig = {
     maximumDiskCacheSize: 512 * 1024 * 1024,
     remotePatterns: [
       { protocol: "https", hostname: "s1.ticketm.net" },
-      // Spotify artist images (saved to performers.imageUrl on Spotify import).
+      // Spotify artist images, shown while importing and never saved.
       { protocol: "https", hostname: "i.scdn.co" },
       { protocol: "https", hostname: "mosaic.scdn.co" },
       // Apple Music artwork.

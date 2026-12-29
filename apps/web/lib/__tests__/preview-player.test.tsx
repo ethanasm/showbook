@@ -4,10 +4,7 @@
  *   - `currentTrackKey` flips to the new row
  *   - the audio element is reused (not re-created per row)
  *   - the optional `onUnavailable` callback fires when previewUrl
- *     is null and no full-track driver is wired
- *   - a registered `FullTrackDriver` is preferred over the preview
- *     when a spotifyTrackId is present, and its failure falls back
- *     to the 30s preview branch
+ *     is null
  */
 
 import { describe, it, beforeEach, afterEach } from 'node:test';
@@ -17,7 +14,6 @@ import type { ReactNode } from 'react';
 import {
   PreviewPlayerProvider,
   usePreviewPlayer,
-  type FullTrackDriver,
 } from '../preview-player';
 
 interface AudioCall {
@@ -85,7 +81,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://audio-ssl.itunes.apple.com/preview.m4a',
-        spotifyTrackId: null,
       });
     });
     // Setting crossOrigin = 'anonymous' makes browsers reject playback
@@ -101,7 +96,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: null,
       });
     });
 
@@ -115,7 +109,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-b',
         previewUrl: 'https://p/b.mp3',
-        spotifyTrackId: null,
       });
     });
 
@@ -134,7 +127,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: null,
       });
     });
     assert.equal(result.current.currentTrackKey, 'show:row-a');
@@ -143,7 +135,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: null,
       });
     });
     assert.equal(result.current.currentTrackKey, null);
@@ -157,7 +148,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: null,
       });
     });
     assert.equal(result.current.currentTrackKey, 'show:row-a');
@@ -178,7 +168,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
         {
           key: 'show:row-a',
           previewUrl: null,
-          spotifyTrackId: null,
         },
         () => {
           called = true;
@@ -188,36 +177,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
     assert.equal(called, true);
     assert.equal(result.current.currentTrackKey, null);
     assert.equal(audioCalls.length, 0);
-  });
-
-  it('prefers the FullTrackDriver when spotifyTrackId is present', async () => {
-    const { result } = renderHook(() => usePreviewPlayer(), { wrapper });
-
-    const driverCalls: string[] = [];
-    const driver: FullTrackDriver = {
-      async play(id) {
-        driverCalls.push(id);
-      },
-      async stop() {
-        // no-op
-      },
-    };
-    act(() => {
-      result.current.setFullTrackDriver(driver);
-    });
-    assert.equal(result.current.hasFullTrackDriver, true);
-
-    await act(async () => {
-      await result.current.play({
-        key: 'show:row-a',
-        previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: 'sp123',
-      });
-    });
-    assert.deepEqual(driverCalls, ['sp123']);
-    // We never touched the audio element when the driver succeeded.
-    assert.equal(audioCalls.length, 0);
-    assert.equal(result.current.currentTrackKey, 'show:row-a');
   });
 
   it('prime() loads a silent source and plays it synchronously (iOS unlock)', async () => {
@@ -252,7 +211,6 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: null,
       });
     });
     assert.equal(audioCalls.length, 2);
@@ -294,31 +252,5 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
     } finally {
       FakeAudio.prototype.play = origPlay;
     }
-  });
-
-  it('falls back to the preview when the FullTrackDriver throws', async () => {
-    const { result } = renderHook(() => usePreviewPlayer(), { wrapper });
-
-    act(() => {
-      result.current.setFullTrackDriver({
-        async play() {
-          throw new Error('SDK borked');
-        },
-        async stop() {
-          // no-op
-        },
-      });
-    });
-
-    await act(async () => {
-      await result.current.play({
-        key: 'show:row-a',
-        previewUrl: 'https://p/a.mp3',
-        spotifyTrackId: 'sp123',
-      });
-    });
-    assert.equal(result.current.currentTrackKey, 'show:row-a');
-    assert.equal(audioCalls.length, 1);
-    assert.equal(audioCalls[0]?.src, 'https://p/a.mp3');
   });
 });

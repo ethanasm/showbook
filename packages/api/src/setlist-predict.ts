@@ -247,8 +247,7 @@ export function predictSetlist(opts: {
       tierA.length > 0 &&
       agg.N_recent / tierA.length >= ANCHOR_TIER_A_THRESHOLD &&
       recentLegStart &&
-      (targetTs - recentLegStart.getTime()) / MS_PER_DAY <= ANCHOR_LEG_START_DAYS &&
-      agg.realAppearances > 0  // anchor floor only on songs with real evidence
+      (targetTs - recentLegStart.getTime()) / MS_PER_DAY <= ANCHOR_LEG_START_DAYS
     ) {
       p = Math.max(p, ANCHOR_FLOOR);
     }
@@ -259,14 +258,7 @@ export function predictSetlist(opts: {
     }
     const { role, avgPosition } = pickRole({ tier, titleLower: lower });
     const encoreProbability = agg.totalAppearances > 0 ? agg.encoreCount / agg.totalAppearances : 0;
-    // Phase 11 §15m — when a song has ONLY synthetic appearances
-    // (real album-drop track that hasn't been played live yet), the
-    // evidence string carries the album name instead of the corpus
-    // count. Real evidence supersedes once any real appearance exists.
-    const evidence =
-      agg.realAppearances === 0 && agg.syntheticAlbumName
-        ? `expected from new album ${agg.syntheticAlbumName}`
-        : `${agg.N_song} of last ${N_corpus} ${agg.N_song === 1 ? 'show' : 'shows'}`;
+    const evidence = `${agg.N_song} of last ${N_corpus} ${agg.N_song === 1 ? 'show' : 'shows'}`;
     songs.push({
       title: agg.title,
       songId: null,
@@ -284,22 +276,19 @@ export function predictSetlist(opts: {
   const latestTierA = tierA[0]?.performanceDate ?? null;
   const buckets = bucketByProbability({ songs, latestTierADate: latestTierA, aggregates: totals });
 
-  const realTierA = tierA.filter((s) => !s.isSynthetic);
-  // When no active tour was detected, `bucketTiers` parks every real
-  // setlist in Tier-E (only synthetic album-drop rows get Tier-A), so
-  // `realTierA` is empty and `computeConfidence` collapses to 0% even
+  // When no active tour was detected, `bucketTiers` parks every
+  // setlist in Tier-E, so `tierA` is empty and `computeConfidence` collapses to 0% even
   // when the corpus is rich and consistent. This is common for
   // festival-circuit artists (no `tourId` on setlist.fm), one-off
   // appearances, or sparse coverage. Fall back to a date-based sample:
-  // real setlists within ±30d of the bucketing date. Coverage stays
+  // setlists within ±30d of the bucketing date. Coverage stays
   // `last_year` (still capped at 0.5) because we still couldn't label
   // an active tour, so this only fixes the floor — it can't
   // accidentally promote a band to `active_tour` confidence.
-  let confidenceSample = realTierA;
+  let confidenceSample = tierA;
   if (confidenceSample.length === 0) {
     const bucketingTs = new Date(bucketingDate).getTime();
     confidenceSample = tier.filter((s) => {
-      if (s.isSynthetic) return false;
       const distance = Math.abs(new Date(s.performanceDate).getTime() - bucketingTs) / MS_PER_DAY;
       return distance <= TIER_A_DAYS;
     });
@@ -308,18 +297,18 @@ export function predictSetlist(opts: {
   // no setlists within ±30d of either the original target or the
   // bucketing date — common when a festival booked an artist who isn't
   // currently touring (the Tash Sultana 0% bug). Use the entire
-  // non-synthetic corpus so density + pairwise consistency can still
+  // corpus so density + pairwise consistency can still
   // reflect the evidence we have. Recency naturally decays to 0 inside
   // `computeConfidence`, and the `last_year` cap at 0.5 still bounds
   // the headline.
   if (confidenceSample.length === 0) {
-    confidenceSample = tier.filter((s) => !s.isSynthetic);
+    confidenceSample = tier;
   }
   const confidence = computeConfidence({ tierA: confidenceSample, targetDate: opts.targetDate });
   const coverage = resolveCoverage({
     activeTourId,
-    tierACount: realTierA.length,
-    tier: tier.filter((s) => !s.isSynthetic),
+    tierACount: tierA.length,
+    tier,
   });
   const finalConfidence = Math.max(
     0,
@@ -336,7 +325,7 @@ export function predictSetlist(opts: {
       confidenceSample,
       targetDate: opts.targetDate,
     }),
-    sampleSize: opts.corpus.filter((r) => !r.isSynthetic).length,
+    sampleSize: opts.corpus.length,
     tourId: activeTourId,
     tourName: active?.tourName ?? null,
     tourCoverage: coverage,

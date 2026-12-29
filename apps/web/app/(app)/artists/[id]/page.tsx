@@ -202,17 +202,17 @@ export default function ArtistDetailPage() {
                     isLoading={followBusy}
                     onToggle={toggleFollow}
                   />
-                  {performer.spotifyArtistId && connection.status === "connected" && (
+                  {connection.status === "connected" && (
                     <Button
                       variant="soft"
-                      href={`https://open.spotify.com/artist/${performer.spotifyArtistId}`}
+                      href={`https://open.spotify.com/search/${encodeURIComponent(performer.name)}/artists`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Open ${performer.name} in Spotify`}
+                      aria-label={`Find ${performer.name} on Spotify`}
                       data-testid="artist-open-in-spotify"
                       icon={<SpotifyMark size={20} />}
                     >
-                      Open in Spotify
+                      Find on Spotify
                     </Button>
                   )}
                   {access.appleMusic && (

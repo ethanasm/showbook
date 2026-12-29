@@ -48,7 +48,6 @@ function SpotifyRail({ showId, named }: { showId: string; named: boolean }) {
   const save = trpc.setlistIntel.saveDiscoveredSong.useMutation({
     onSuccess: () => {
       void utils.setlistIntel.discoveredLive.invalidate({ showId });
-      void utils.setlistIntel.fanLoyalty.invalidate({ showId });
     },
   });
   if (!query.data?.connected || query.data.noData) return null;

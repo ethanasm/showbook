@@ -1,5 +1,11 @@
 # The Music Layer — what Spotify integration means for Showbook
 
+> **Superseded in part (2026-12-29).** Spotify's Developer Policy ruled out the
+> library ring, the prep and post-show play counts, the top-50 badge, the
+> album-drop predictions, stored Spotify IDs and in-app full-track playback, so
+> they were removed. Playlists, saves, the discovered-live rail and the
+> followed-artist import remain. Current rules: [`../spotify-policy.md`](../spotify-policy.md).
+
 A plain-language expansion of §13 of `feature-plan.md`. The
 technical version is for engineers. This one is for thinking through *what
 the user actually experiences* before we build it.

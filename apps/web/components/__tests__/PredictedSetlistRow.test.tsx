@@ -18,7 +18,6 @@ import { mock } from 'node:test';
 const stubMutation = {
   mutateAsync: async () => ({
     previewUrl: null,
-    spotifyTrackId: null,
   }),
   isPending: false,
   isError: false,
@@ -65,7 +64,6 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
       evidence: '12/12',
       showId: 'show-xyz',
       previewUrl: 'https://p/preview.mp3',
-      spotifyTrackId: 'sp-track-1',
     });
     const button = getByTestId('track-preview-button');
     assert.ok(button, 'expected TrackPreview button to render');
@@ -77,14 +75,13 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     assert.equal(queryByTestId('predicted-row-preview-slot'), null);
   });
 
-  it('renders the TrackPreview button with null previewUrl + null trackId — still enabled because lazy resolve can fire on click', () => {
+  it('renders the TrackPreview button with null previewUrl — still enabled because lazy resolve can fire on click', () => {
     const { getByTestId } = renderRow({
       position: 2,
       title: 'Unresolved Title',
       evidence: '11/12',
       showId: 'show-xyz',
       previewUrl: null,
-      spotifyTrackId: null,
     });
     const button = getByTestId('track-preview-button');
     assert.ok(button);
@@ -101,7 +98,6 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
       evidence: '8/12',
       // showId intentionally omitted
       previewUrl: null,
-      spotifyTrackId: null,
     });
     // The empty placeholder is what the row falls back to so the
     // grid columns don't collapse.
@@ -137,27 +133,5 @@ describe('PredictedSetlistRow badge tooltips', () => {
       rare.getAttribute('aria-label'),
       'Played in 3% of recent setlists',
     );
-  });
-
-  it('renders all four personal-weight chips with the new "you/your" labels and a non-overloaded artist-scope emoji', () => {
-    const { getByTestId } = renderRow({
-      position: 1,
-      title: 'Everything Chip',
-      evidence: 'core',
-      badge: {
-        firstTime: false,
-        rareCatch: { fractionPct: 4 },
-        saved: true,
-        personalFirstTime: true,
-        topTrack: true,
-      },
-    });
-    assert.match(getByTestId('predicted-row-badge-saved').textContent ?? '', /Your library/);
-    assert.match(
-      getByTestId('predicted-row-badge-personal-first-time').textContent ?? '',
-      /New to you/,
-    );
-    assert.match(getByTestId('predicted-row-badge-top-track').textContent ?? '', /Your top 50/);
-    assert.match(getByTestId('predicted-row-badge-rare').textContent ?? '', /💎/);
   });
 });

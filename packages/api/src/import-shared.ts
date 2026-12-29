@@ -171,11 +171,11 @@ export interface ImportArtistInput {
   name: string;
   imageUrl?: string;
   musicbrainzId?: string;
-  // When the source provider is Spotify, the followed-artist payload
-  // already carries the Spotify catalog id. Threading it through saves a
-  // redundant search call later — the inline hook in
-  // `matchOrCreatePerformer` will only fire when this is absent.
-  spotifyArtistId?: string;
+}
+
+/** Spotify's terms bar storing its images; the photo jobs find another. */
+export function isSpotifyImage(url: string | undefined): boolean {
+  return !!url && /(^|\.)(scdn\.co|spotifycdn\.com)$/i.test(new URL(url).hostname);
 }
 
 /**
@@ -200,9 +200,8 @@ export async function importSelectedArtists(
       const { performer } = await matchOrCreatePerformer({
         name: artist.name,
         tmAttractionId: artist.tmAttractionId,
-        imageUrl: artist.imageUrl,
+        imageUrl: isSpotifyImage(artist.imageUrl) ? undefined : artist.imageUrl,
         musicbrainzId: artist.musicbrainzId,
-        spotifyArtistId: artist.spotifyArtistId,
       });
       await db
         .insert(userPerformerFollows)

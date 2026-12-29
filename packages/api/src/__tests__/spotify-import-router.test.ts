@@ -307,3 +307,14 @@ describe('spotifyImportRouter.importSelected', () => {
     );
   });
 });
+
+describe('isSpotifyImage', () => {
+  it('recognises Spotify image hosts and nothing else', async () => {
+    const { isSpotifyImage } = await import('../import-shared');
+    assert.equal(isSpotifyImage('https://i.scdn.co/image/ab67'), true);
+    assert.equal(isSpotifyImage('https://image-cdn-ak.spotifycdn.com/image/ab67'), true);
+    assert.equal(isSpotifyImage('https://s1.ticketm.net/dam/a/1.jpg'), false);
+    assert.equal(isSpotifyImage('https://notscdn.co/a.jpg'), false);
+    assert.equal(isSpotifyImage(undefined), false);
+  });
+});

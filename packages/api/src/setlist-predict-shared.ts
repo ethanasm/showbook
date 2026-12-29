@@ -43,14 +43,13 @@ export interface SetCountPrediction {
  * Returns null when fewer than 3 corpus rows are available.
  */
 export function computeSetCount(corpus: CorpusRow[]): SetCountPrediction | null {
-  const real = corpus.filter((row) => !row.isSynthetic);
-  if (real.length < 3) return null;
+  if (corpus.length < 3) return null;
 
   const songCounts: number[] = [];
   const setCounts: number[] = [];
   const durations: number[] = [];
 
-  for (const row of real) {
+  for (const row of corpus) {
     songCounts.push(row.songCount);
     const setCount = countSets(row);
     if (setCount > 0) setCounts.push(setCount);

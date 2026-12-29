@@ -41,7 +41,7 @@ export interface SetlistTabBadgePayload {
  */
 export type SetlistTrackPreviewMap = Record<
   string,
-  { previewUrl: string | null; spotifyTrackId: string | null }
+  { previewUrl: string | null }
 >;
 
 interface SetlistTabProps {
@@ -106,11 +106,10 @@ function resolveBadge(
 function resolvePreview(
   title: string,
   previews: SetlistTrackPreviewMap | null | undefined,
-): { previewUrl: string | null; spotifyTrackId: string | null } {
+): { previewUrl: string | null } {
   const hit = previews?.[title.toLowerCase()];
   return {
     previewUrl: hit?.previewUrl ?? null,
-    spotifyTrackId: hit?.spotifyTrackId ?? null,
   };
 }
 
@@ -261,7 +260,6 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
             evidence={song.evidence}
             showId={props.showId}
             previewUrl={preview.previewUrl}
-            spotifyTrackId={preview.spotifyTrackId}
           />
         );
       })}
@@ -278,7 +276,6 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
                 evidence={song.evidence}
                 showId={props.showId}
                 previewUrl={preview.previewUrl}
-                spotifyTrackId={preview.spotifyTrackId}
               />
             );
           })}
@@ -541,7 +538,6 @@ function SetlistTabPast({
                   songId={resolved.songId}
                   showId={showId}
                   previewUrl={preview.previewUrl}
-                  spotifyTrackId={preview.spotifyTrackId}
                 />
               );
             })}
@@ -561,7 +557,6 @@ function SetlistTabPast({
                       songId={resolved.songId}
                       showId={showId}
                       previewUrl={preview.previewUrl}
-                      spotifyTrackId={preview.spotifyTrackId}
                     />
                   );
                 })}

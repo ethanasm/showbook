@@ -10,18 +10,11 @@
  * rather than creating a duplicate. First-run inserts a fresh
  * playlist and records its id.
  *
- * Signature-track scorer:
- *   score = playedCount × spotifyPopularity × userListeningFrequency
- *   playedCount      = times the song was played in setlists this year
- *   spotifyPopularity = songs.spotify_popularity (when present) else 50
- *   listening        = +2 if the song is in the user's top tracks
- *                      (boost rather than multiplier so a zero doesn't
- *                       drop the track from the running)
+ * Each show's signature track is the song the user heard most often live that
+ * year and Spotify has. Everything is ranked by Showbook's own setlist data,
+ * never by what the user plays on Spotify: its terms bar listening metrics.
  *
- * Ordering: rough warm-up → peak → wind-down — we score by popularity
- * and then arrange so high-popularity tracks land mid-playlist with
- * lower-popularity bookends. (DJ-set heuristic, not a real valence/
- * energy curve until Phase 8 ships audio features.)
+ * Ordering: most-heard songs land mid-playlist, less-heard ones at the ends.
  */
 
 import './load-env-local';
@@ -40,7 +33,6 @@ import {
   addTracksToPlaylist,
   createPlaylist,
   ensureFreshUserToken,
-  getTopTracks,
   isTrackByArtist,
   lookupSpotifyTrack,
   replacePlaylistItems,
@@ -69,7 +61,6 @@ interface RunOptions {
 interface CandidateSong {
   songId: string;
   spotifyTrackId: string;
-  popularity: number;
   performerId: string;
   performerName: string;
   playedCount: number;
@@ -176,19 +167,6 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
     return { outcome: 'skipped' };
   }
 
-  // Pull the user's top tracks once — used by the scorer below to
-  // boost personally-loved songs.
-  let topIds = new Set<string>();
-  try {
-    const top = await getTopTracks(accessToken);
-    topIds = new Set(top.map((t) => t.id));
-  } catch (err) {
-    log.warn(
-      { event: 'year_end_soundtrack.top_tracks_failed', err, userId: input.userId },
-      'top-tracks pull failed; falling back to popularity-only scoring',
-    );
-  }
-
   const { picks: candidates, incomplete } = await pickSongPerShow(
     await loadPlayedSongs(input),
     accessToken,
@@ -202,7 +180,7 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
     return { outcome: 'skipped', incomplete };
   }
 
-  const signature = pickSignatureTracks(candidates, topIds);
+  const signature = pickSignatureTracks(candidates);
   const ordered = djSetOrder(signature);
 
   const uris = ordered.map((c) => `spotify:track:${c.spotifyTrackId}`);
@@ -335,10 +313,6 @@ async function loadPlayedSongs(input: RunForUserInput): Promise<PlayedSong[][]> 
       ),
     );
 
-  // Per-show pick. Without a real Spotify popularity column on songs
-  // yet (Phase 7 doesn't add one — Phase 11 / catalog metadata
-  // does), we proxy popularity from how often the song shows up in
-  // the user's setlist corpus.
   const perShow = new Map<string, PlayedSong[]>();
   const playedCounts = new Map<string, number>();
   for (const row of rows) {
@@ -348,7 +322,6 @@ async function loadPlayedSongs(input: RunForUserInput): Promise<PlayedSong[][]> 
     list.push({
       songId: row.songId,
       title: row.title,
-      popularity: 50, // backfilled by getTopTracks boost below
       performerId: row.performerId,
       performerName: row.performerName,
       playedCount: 0, // patched after we have the full corpus
@@ -399,29 +372,19 @@ export async function pickSongPerShow(
   return { picks, incomplete };
 }
 
-export function pickSignatureTracks(
-  candidates: CandidateSong[],
-  topIds: Set<string>,
-): CandidateSong[] {
-  // Deduplicate by spotifyTrackId — if the same signature track wins
-  // for two different shows, only the highest-scored one survives.
+/** One entry per Spotify track, most heard first. */
+export function pickSignatureTracks(candidates: CandidateSong[]): CandidateSong[] {
   const byId = new Map<string, CandidateSong>();
   for (const c of candidates) {
-    const boost = topIds.has(c.spotifyTrackId) ? 2 : 1;
-    const score = c.playedCount * c.popularity * boost;
     const existing = byId.get(c.spotifyTrackId);
-    if (!existing || score > existing.popularity) {
-      byId.set(c.spotifyTrackId, { ...c, popularity: score });
-    }
+    if (!existing || c.playedCount > existing.playedCount) byId.set(c.spotifyTrackId, c);
   }
-  return Array.from(byId.values()).sort(
-    (a, b) => b.popularity - a.popularity,
-  );
+  return Array.from(byId.values()).sort((a, b) => b.playedCount - a.playedCount);
 }
 
 /**
  * DJ-set order: warm-up → peak → wind-down. Achieved by splitting the
- * popularity-sorted array into two halves and arranging the higher
+ * sorted array into two halves and arranging the higher
  * scores toward the middle. Quieter tracks bookend the playlist.
  *
  * Input is sorted descending by score (highest first); output places

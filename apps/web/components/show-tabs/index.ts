@@ -18,9 +18,8 @@ export { HypePlaylistCard } from "./HypePlaylistCard";
 export { PredictedSetlistRow } from "./PredictedSetlistRow";
 export { TrackPreview } from "./TrackPreview";
 export { EncoreDivider } from "./EncoreDivider";
-export { FanLoyaltyRings } from "./FanLoyaltyRing";
+export { FanLoyaltyRing } from "./FanLoyaltyRing";
 export { DiscoveredRails } from "./DiscoveredRail";
-export { PrimingStat } from "./PrimingStat";
 export { useTrackTabView } from "./use-track-tab-view";
 export {
   parseShowTab,

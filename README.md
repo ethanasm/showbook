@@ -231,7 +231,6 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | Job (queue) | Time (ET) | Cadence | What it does |
 |-------------|-----------|---------|--------------|
 | `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes). |
-| `enrichment/album-metadata-fill` | 02:30 | Daily | Fills Spotify album/track metadata per performer (stalest-first), budget-bounded. |
 | `shows/nightly` | 03:00 | Daily | Show state transitions (watching → ticketed → past) and follow-on queueing. |
 | `eval/run-daily-backtest` | 03:15 | Daily | Prediction-eval back-test against stored `tour_setlists` (shadow mode). |
 | `enrichment/setlist-style-refresh` | 03:30 | Daily | Reclassifies each performer's setlist style from their corpus. |
@@ -241,12 +240,11 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4) + scrapers. Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |
 | `backfill/performer-images` | 05:30 | Daily | Backfills performer photos. |
 | `backfill/venue-photos` | 05:45 | Daily | Refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). Also re-fetches Google coordinates older than 25 days (Google allows 30) and looks up place IDs for venues not asked about in the last 30 days; those two passes are paid calls, capped at 60 and 40 per run and charged to the system allowance. |
-| `backfill/performer-ids` | 06:00 | Daily | Combined performer external-ID sweep, in order: Ticketmaster → Spotify → Wikidata catalog IDs. |
+| `backfill/performer-ids` | 06:00 | Daily | Combined performer external-ID sweep, in order: Ticketmaster → Wikidata catalog IDs. |
 | `backfill/show-cover-images` | 06:15 | Daily | Backfills show cover images. |
 | `backfill/show-ticket-urls` | 06:45 | Daily | Fills `ticket_url` for future shows imported without a TM link. |
 | `health/morning-check` | 07:00 | Daily | Runs all health checks and emails the operator (one hour before the digest). |
 | `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
-| `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
 | `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |
 | `spotify/purge-revoked-tokens` | 02:00 | Daily | Deletes the Spotify data of users who removed Showbook on Spotify's side more than 2 days ago (Spotify's terms allow 5) or whose Spotify switch is off. |
 | `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |

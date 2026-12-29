@@ -387,10 +387,7 @@ function Hero({
         {summary ? <Text style={[styles.summary, { color: colors.muted }]}>{summary}</Text> : null}
         <View style={styles.actions}>
           <FollowArtistButton performerId={performerId} isFollowed={performer.isFollowed} />
-          <OpenInSpotifyButton
-            spotifyArtistId={performer.spotifyArtistId}
-            performerName={performer.name}
-          />
+          <OpenInSpotifyButton performerName={performer.name} />
           <OpenInAppleMusicButton performerName={performer.name} />
           <OpenInSetlistfmButton performerName={performer.name} />
         </View>
@@ -400,19 +397,18 @@ function Hero({
 }
 
 function OpenInSpotifyButton({
-  spotifyArtistId,
   performerName,
 }: {
-  spotifyArtistId: string | null;
   performerName: string;
 }): React.JSX.Element | null {
   const { connection } = useSpotifyConnection();
-  if (!spotifyArtistId) return null;
   if (connection.status !== 'connected') return null;
 
   const open = async (): Promise<void> => {
-    const nativeUrl = `spotify://artist/${spotifyArtistId}`;
-    const webUrl = `https://open.spotify.com/artist/${spotifyArtistId}`;
+    // A search by name: Spotify's terms bar storing its artist ids.
+    const query = encodeURIComponent(performerName);
+    const nativeUrl = `spotify:search:${query}`;
+    const webUrl = `https://open.spotify.com/search/${query}/artists`;
     // Try the native scheme first, fall back when the Spotify app isn't
     // installed; the openURL rejection is the signal.
     try {
@@ -435,7 +431,7 @@ function OpenInSpotifyButton({
       onPress={() => {
         void open();
       }}
-      accessibilityLabel={`Open ${performerName} on Spotify`}
+      accessibilityLabel={`Find ${performerName} on Spotify`}
       testID="artist-open-in-spotify"
     />
   );

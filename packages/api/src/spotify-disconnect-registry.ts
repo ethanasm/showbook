@@ -55,11 +55,7 @@ export const USER_SCOPED_PURGE_COLUMNS: readonly UserScopedPurgeColumn[] = [
   // legacy stubs are kept here for plan-fidelity:
   //   { table: 'shows', column: 'spotify_playlist_url', filter: 'user_id' },
   //   { table: 'shows', column: 'spotify_attended_playlist_url', filter: 'user_id' },
-  // Phase 7 — per-show priming counts derived from the user's
-  // /me/player/recently-played history, plus the year-end-soundtrack
-  // playlist-id map on users. All three wipe on disconnect.
-  { table: 'shows', column: 'spotify_prep_track_count', filter: 'user_id' },
-  { table: 'shows', column: 'spotify_post_track_count', filter: 'user_id' },
+  // The year-end-soundtrack playlist-id map on users.
   { table: 'users', column: 'spotify_year_playlists', filter: 'id' },
 ];
 
@@ -90,20 +86,7 @@ export const USER_SCOPED_PURGE_TABLES: readonly UserScopedPurgeTable[] = [
  *
  * Format: 'tableName.columnName' (db column name, snake_case).
  */
-export const CATALOG_KEEP_COLUMNS: readonly string[] = [
-  // No longer written: track lookups live in memory only
-  // (`spotify-track-resolver.ts`). Still read by the album-drop boost.
-  'songs.spotify_track_id',
-  // Phase 11 §15m — Spotify artist id on `performers` is shared
-  // catalog data (looked up once per artist, reused for everyone) so
-  // disconnect leaves it intact.
-  'performers.spotify_artist_id',
-  // Phase 11 §15m — `albums` is a per-performer catalog (release
-  // dates / track lists) populated by the album-metadata-fill cron
-  // from public Spotify endpoints. Catalog-shared, no user
-  // attribution; disconnect leaves it alone.
-  'albums.spotify_album_id',
-];
+export const CATALOG_KEEP_COLUMNS: readonly string[] = [];
 
 /**
  * User-scoped Spotify tables/columns with their own handling, outside the

@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import {
   PreviewPlayerProvider,
-  usePreviewPlayer,
 } from "@/lib/preview-player";
-import { initFullTrackDriver } from "@/lib/spotify-playback";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   formatDateRangeLong,
@@ -46,8 +44,7 @@ import {
 } from "./FestivalSetlistTab";
 import { MediaTab } from "./MediaTab";
 import { NotesTab } from "./NotesTab";
-import { FanLoyaltyRings } from "./FanLoyaltyRing";
-import { PrimingStat } from "./PrimingStat";
+import { FanLoyaltyRing } from "./FanLoyaltyRing";
 import "./show-tabs.css";
 import { useTrackTabView } from "./use-track-tab-view";
 import { computeShowTabBadges, isHypePlaylistVisible, type ShowTabKey } from "./types";
@@ -401,7 +398,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   // The ring compares the setlist with the user's music library, so an
   // account with no music service on gets no slot (and no connect prompt).
   const musicLayerPlaceholder =
-    isPast && musicEnabled ? <FanLoyaltyRings showId={show.id} /> : null;
+    isPast && access.appleMusic ? <FanLoyaltyRing showId={show.id} /> : null;
 
   const showLikeForGate: ShowLike = show;
   const isUnsupportedKind =
@@ -531,7 +528,6 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   // The ticket is the page header; the tabs and their panels follow.
   return (
     <div className="sd-page" data-testid="show-detail-page">
-      <FullTrackDriverMount />
       {confirmingDelete && (
         <DeleteShowConfirmModal
           showName={headlinerName}
@@ -547,7 +543,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
         <ChevronLeft size={18} aria-hidden="true" />
         Shows
       </Link>
-      <ShowTicketHeader show={show} showPrimingStat={isPast} />
+      <ShowTicketHeader show={show} />
       <ShowTabs
         showId={show.id}
         badges={badges}
@@ -564,67 +560,10 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   );
 }
 
-/**
- * Phase 9 — mount the Web Playback SDK driver when the connected
- * user has Spotify Premium. Lazy: the SDK script tag is only
- * appended for premium accounts, so non-premium pages never pay
- * the load cost. Renders nothing.
- */
-function FullTrackDriverMount() {
-  const player = usePreviewPlayer();
-  const spotifyStatus = trpc.spotify.connectionStatus.useQuery(undefined, {
-    staleTime: 5 * 60_000,
-  });
-  const utils = trpc.useUtils();
-
-  useEffect(() => {
-    if (!spotifyStatus.data?.connected) return;
-    if (spotifyStatus.data.product !== "premium") return;
-
-    let cancelled = false;
-    let driverHandle: { stop: () => Promise<void> } | null = null;
-
-    void initFullTrackDriver({
-      // The SDK re-asks for a fresh access token whenever its
-      // internal one is near expiry. `spotify.playbackToken` is a
-      // server-side wrapper around `ensureFreshUserToken` that
-      // re-runs the refresh hop server-side and returns the bearer.
-      getAccessToken: async () => {
-        const token = await utils.spotify.playbackToken.fetch(undefined);
-        if (!token) {
-          throw new Error("Spotify playback token unavailable");
-        }
-        return token.accessToken;
-      },
-      onFatal: () => {
-        player.setFullTrackDriver(null);
-      },
-    }).then((driver) => {
-      if (cancelled) return;
-      if (driver) {
-        driverHandle = driver;
-        player.setFullTrackDriver(driver);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      if (driverHandle) {
-        void driverHandle.stop().catch(() => undefined);
-      }
-      player.setFullTrackDriver(null);
-    };
-  }, [player, spotifyStatus.data, utils.spotify.playbackToken]);
-
-  return null;
-}
-
 function ShowTicketHeader({
   show,
-  showPrimingStat = false,
 }: {
   show: ShowDetailTabsViewProps["show"];
-  showPrimingStat?: boolean;
 }) {
   const isPast =
     effectiveShowState(show.state, show.endDate ?? show.date) === "past";
@@ -656,7 +595,6 @@ function ShowTicketHeader({
     stub = (
       <div className="sd-ticket__stub">
         <span className="sd-ticket__big">Went</span>
-        {showPrimingStat && <PrimingStat showId={show.id} />}
       </div>
     );
   } else if (days === null) {

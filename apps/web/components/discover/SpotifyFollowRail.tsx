@@ -109,7 +109,7 @@ export function SpotifyFollowRail() {
             {
               tmAttractionId: match.tmMatch.tmAttractionId,
               name: match.tmMatch.name ?? name,
-              imageUrl: match.imageUrl ?? undefined,
+              imageUrl: match.tmMatch.imageUrl ?? undefined,
               musicbrainzId: match.tmMatch.musicbrainzId ?? undefined,
             },
           ],
@@ -140,7 +140,7 @@ export function SpotifyFollowRail() {
         artists: matched.map((a) => ({
           tmAttractionId: a.tmMatch!.tmAttractionId,
           name: a.tmMatch!.name ?? a.name,
-          imageUrl: a.imageUrl ?? undefined,
+          imageUrl: a.tmMatch!.imageUrl ?? undefined,
           musicbrainzId: a.tmMatch!.musicbrainzId ?? undefined,
         })),
       });

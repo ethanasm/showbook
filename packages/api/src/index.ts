@@ -60,7 +60,6 @@ export {
 export { geocodeVenue } from './geocode';
 export type { GeocodeResult } from './geocode';
 export { matchOrCreatePerformer } from './performer-matcher';
-export { resolvePerformerSpotifyId } from './resolve-performer-spotify-id';
 export { resolvePerformerWikidataId } from './resolve-performer-wikidata-id';
 export type { ResolvePerformerWikidataIdOutcome } from './resolve-performer-wikidata-id';
 export {
@@ -147,20 +146,12 @@ export {
   refreshSpotifyToken,
   getCurrentUser,
   searchTrack,
-  searchSpotifyArtist,
   createPlaylist,
   addTracksToPlaylist,
   tracksContains,
   saveTracksToLibrary,
-  getRecentlyPlayed,
-  getTopTracks,
   replacePlaylistItems,
   diffScopes,
-  getAppAccessToken,
-  invalidateAppAccessToken,
-  withAppToken,
-  getArtistAlbums,
-  getAlbumTracks,
 } from './spotify';
 export type {
   SpotifyArtist,
@@ -168,25 +159,17 @@ export type {
   SpotifyMe,
   SpotifyTrack,
   SpotifyPlaylist,
-  SpotifyRecentlyPlayedTrack,
-  SpotifyTopTrack,
-  SpotifyAlbum,
-  SpotifyAlbumTracks,
   MissingScopesResult,
 } from './spotify';
 export {
   __resetSavedCacheForTests as __resetMusicLayerCacheForTests,
-  fanLoyaltyForShow,
   discoveredLiveForShow,
   saveDiscoveredSong,
-  primingStatForShow,
   checkTracksSavedForUser,
 } from './spotify-music-layer';
 export type {
-  FanLoyaltyResult,
   DiscoveredLiveResult,
   DiscoveredTrack,
-  PrimingStatResult,
 } from './spotify-music-layer';
 export {
   buildPlaylistName,
@@ -430,13 +413,6 @@ export {
   type SpecialEventPastEvent,
   type SpecialEventRuleKind,
 } from './setlist-predict-special-event';
-export { synthesizeAlbumDropRows } from './album-drop-synthetic';
-export {
-  resolvePersonalChips,
-  __resetTopTracksCacheForTests,
-  type PersonalChipSet,
-} from './personal-chips';
-
 // Shared read-path normalizers for `shows.setlists`. The base
 // normalizer lives in `@showbook/shared`; this module re-exports it
 // alongside `resolveShowSetlistsMap`, which adds the legacy

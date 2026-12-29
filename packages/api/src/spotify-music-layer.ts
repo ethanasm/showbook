@@ -1,27 +1,15 @@
 /**
- * Phase 7 of setlist-intelligence — music-layer v2 helpers. Powers the
- * fan-loyalty ring, discovered-live rail, and save-discovered button on
- * the show-detail page.
+ * Songs heard live on Spotify: the discovered-live rail and its save button
+ * on the show-detail page.
  *
- * SI-12 decision: we do NOT cache the user's saved library in a local
- * table. Each show view calls Spotify's `/me/tracks/contains` on demand
- * — typical setlist size (15-25 songs) fits comfortably under the
- * 50-IDs-per-call ceiling. To avoid pounding Spotify on tab-flips, the
- * answers are cached in-process for 60s per (userId, trackId) tuple.
- *
- * The two public surfaces (`fanLoyaltyForShow`, `discoveredLiveForShow`)
- * walk the same path:
- *   1. Load the setlist's songs and look their titles up on Spotify
- *      (`spotify-track-resolver.ts`, cached in memory for 24 hours).
- *   2. Call `tracksContains` once for the set of resolved IDs.
- *   3. Return the rolled-up answer (ring + rail).
- *
- * Songs Spotify has no match for aren't counted in the totals. Nothing
- * Spotify returns is written to the database: its terms bar a lasting store.
+ * The user's saved library is never stored. Each view asks Spotify's
+ * `/me/tracks/contains`, cached in memory for 60s per (userId, trackId).
+ * Nothing Spotify returns is written to the database, and nothing is counted
+ * or scored: its terms bar both (`docs/specs/spotify-policy.md`).
  */
 
-import { and, eq } from 'drizzle-orm';
-import { performers, shows, songs, type Database } from '@showbook/db';
+import { eq } from 'drizzle-orm';
+import { performers, songs, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { ensureFreshUserToken } from './spotify-tokens';
 import { tracksContains, saveTracksToLibrary, SpotifyError } from './spotify';
@@ -32,7 +20,6 @@ import {
 } from './spotify-track-resolver';
 
 import {
-  countActualPlayed,
   hasHeardSong,
   loadActualSetlistSongs,
   loadAttendedShow,
@@ -151,98 +138,6 @@ async function resolveOnSpotify(
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Public — fan loyalty
-// ─────────────────────────────────────────────────────────────────────
-
-export interface FanLoyaltyResult {
-  /** True when the user has a connected, non-revoked Spotify token. */
-  connected: boolean;
-  /** True when we can't pin the setlist to Spotify (no resolved ids yet). */
-  noData: boolean;
-  /**
-   * Resolved songs we could ask Spotify about. Equal to the denominator
-   * on the ring. May be less than the played-track count when songs
-   * lack a Spotify track id.
-   */
-  totalCount: number;
-  /** Songs in the resolved set that were already in the user's library. */
-  savedCount: number;
-  /** Headliner name — display in the ring's label block. */
-  artistName: string;
-  /** Total played songs (denominator the user *sees* in the spec copy). */
-  playedCount: number;
-}
-
-export async function fanLoyaltyForShow(opts: {
-  db: Database;
-  userId: string;
-  showId: string;
-}): Promise<FanLoyaltyResult> {
-  const ctx = await loadAttendedShow(opts.db, opts.userId, opts.showId);
-  if (!ctx) {
-    return emptyLoyalty();
-  }
-  const setlistSongs = await loadActualSetlistSongs(opts.db, ctx.show, ctx.headlinerId);
-  const playedCount = countActualPlayed(ctx.show, ctx.headlinerId);
-  const accessToken = await ensureFreshUserToken(opts.userId);
-  if (!accessToken) {
-    return {
-      connected: false,
-      noData: false,
-      totalCount: 0,
-      savedCount: 0,
-      artistName: ctx.headlinerName,
-      playedCount,
-    };
-  }
-  const resolved = await resolveOnSpotify(accessToken, ctx.headlinerName, setlistSongs);
-  if (resolved.length === 0) {
-    return {
-      connected: true,
-      noData: true,
-      totalCount: 0,
-      savedCount: 0,
-      artistName: ctx.headlinerName,
-      playedCount,
-    };
-  }
-  const ids = resolved.map((r) => r.spotifyTrackId);
-  const saved = await checkTracksSavedForUser(opts.userId, accessToken, ids);
-  let savedCount = 0;
-  for (const id of ids) if (saved.get(id)) savedCount += 1;
-  log.info(
-    {
-      event: 'setlistIntel.fan_loyalty.computed',
-      userId: opts.userId,
-      showId: opts.showId,
-      played: playedCount,
-      resolved: resolved.length,
-      saved: savedCount,
-    },
-    'Fan loyalty computed',
-  );
-  return {
-    connected: true,
-    noData: false,
-    totalCount: resolved.length,
-    savedCount,
-    artistName: ctx.headlinerName,
-    playedCount,
-  };
-}
-
-function emptyLoyalty(): FanLoyaltyResult {
-  return {
-    connected: false,
-    noData: true,
-    totalCount: 0,
-    savedCount: 0,
-    artistName: '',
-    playedCount: 0,
-  };
-}
-
-// ─────────────────────────────────────────────────────────────────────
 // Public — discovered-live rail
 // ─────────────────────────────────────────────────────────────────────
 
@@ -312,7 +207,7 @@ export interface SaveDiscoveredResult {
 /**
  * Save a single song (by Showbook songs.id) to the user's Spotify
  * library. The mutation invalidates the per-(user, trackId) cache so
- * the next fan-loyalty/discovered-live render reflects the new state.
+ * the next discovered-live render reflects the new state.
  *
  * Ownership gate: the songId must appear in `setlist_song_appearances`
  * for at least one show the caller owns. The discovered-live rail only
@@ -388,39 +283,4 @@ export async function saveDiscoveredSong(opts: {
     'Save-discovered succeeded',
   );
   return { ok: true };
-}
-
-// ─────────────────────────────────────────────────────────────────────
-// Public — priming stat
-// ─────────────────────────────────────────────────────────────────────
-
-export interface PrimingStatResult {
-  /** Number of (user, performer) plays within 24h before the show. */
-  prepCount: number | null;
-  /** Number of (user, performer) plays within 24h after the show. */
-  postCount: number | null;
-}
-
-/**
- * Read the priming counts populated by the nightly
- * `spotify/recently-played` job. Returns nulls when the job hasn't yet
- * filled the show (typical: <6h post-show).
- */
-export async function primingStatForShow(opts: {
-  db: Database;
-  userId: string;
-  showId: string;
-}): Promise<PrimingStatResult> {
-  const [row] = await opts.db
-    .select({
-      spotifyPrepTrackCount: shows.spotifyPrepTrackCount,
-      spotifyPostTrackCount: shows.spotifyPostTrackCount,
-    })
-    .from(shows)
-    .where(and(eq(shows.id, opts.showId), eq(shows.userId, opts.userId)))
-    .limit(1);
-  return {
-    prepCount: row?.spotifyPrepTrackCount ?? null,
-    postCount: row?.spotifyPostTrackCount ?? null,
-  };
 }

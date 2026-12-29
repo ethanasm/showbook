@@ -1,7 +1,6 @@
 import { db, performers, type Database } from '@showbook/db';
 import { eq, sql } from 'drizzle-orm';
 import { child } from '@showbook/observability';
-import { resolvePerformerSpotifyId } from './resolve-performer-spotify-id';
 import { resolvePerformerWikidataId } from './resolve-performer-wikidata-id';
 
 const log = child({ component: 'api.performer-matcher' });
@@ -14,7 +13,6 @@ export interface PerformerInput {
   name: string;
   tmAttractionId?: string;
   musicbrainzId?: string;
-  spotifyArtistId?: string;
   wikidataQid?: string;
   imageUrl?: string;
 }
@@ -38,7 +36,6 @@ export function buildUpdate(
     | 'imageUrl'
     | 'musicbrainzId'
     | 'ticketmasterAttractionId'
-    | 'spotifyArtistId'
     | 'wikidataQid',
     string
   >
@@ -53,9 +50,6 @@ export function buildUpdate(
   }
   if (!existing.ticketmasterAttractionId && input.tmAttractionId) {
     updates.ticketmasterAttractionId = input.tmAttractionId;
-  }
-  if (!existing.spotifyArtistId && input.spotifyArtistId) {
-    updates.spotifyArtistId = input.spotifyArtistId;
   }
   if (!existing.wikidataQid && input.wikidataQid) {
     updates.wikidataQid = input.wikidataQid;
@@ -89,33 +83,6 @@ export async function matchOrCreatePerformer(
   input: PerformerInput,
 ): Promise<PerformerMatchResult> {
   const result = await matchOrCreatePerformerInner(input);
-  // Fire-and-forget Spotify ID resolution for newly-created rows that
-  // didn't already get a Spotify ID from the caller. This is the single
-  // hook that covers every ingest path — Add Show form/chat, scrapers,
-  // discover ingest, festival lineup picker, Spotify follow import —
-  // because every create funnels through here. Caller never waits on it;
-  // the nightly `backfill-performer-spotify-ids` cron is the safety net
-  // for failures. Errors are logged at warn inside the resolver.
-  if (result.created && !result.performer.spotifyArtistId) {
-    void resolvePerformerSpotifyId(
-      result.performer.id,
-      result.performer.name,
-    ).catch((err) => {
-      // Defence-in-depth — `resolvePerformerSpotifyId` already catches
-      // its own errors and returns a tagged outcome. This catch is for
-      // the bug where the function itself throws (e.g. import failure
-      // during HMR).
-      log.warn(
-        {
-          err,
-          event: 'performer.spotify_id.resolve_inline_uncaught',
-          performerId: result.performer.id,
-        },
-        'Inline Spotify ID resolver threw',
-      );
-    });
-  }
-
   // Fire-and-forget Wikidata enrichment for newly-created rows that have no
   // Ticketmaster id — i.e. theatre cast entered via the typeahead /
   // playbill extraction and other manual non-TM adds. TM-backed performers
@@ -223,7 +190,6 @@ async function matchOrCreatePerformerInner(
             name: input.name,
             ticketmasterAttractionId: input.tmAttractionId ?? null,
             musicbrainzId: input.musicbrainzId ?? null,
-            spotifyArtistId: input.spotifyArtistId ?? null,
             wikidataQid: input.wikidataQid ?? null,
             imageUrl: input.imageUrl ?? null,
           })
@@ -240,7 +206,6 @@ async function matchOrCreatePerformerInner(
           name: created.name,
           hasTm: !!input.tmAttractionId,
           hasMbid: !!input.musicbrainzId,
-          hasSpotify: !!input.spotifyArtistId,
           hasImage: !!input.imageUrl,
         },
         'Performer created',

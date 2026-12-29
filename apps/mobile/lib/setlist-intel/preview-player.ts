@@ -22,7 +22,6 @@
 export interface PreviewHandle {
   key: string;
   previewUrl: string | null;
-  spotifyTrackId: string | null;
   /** Display label for the floating mini-player. Falls back to the key. */
   label?: string;
 }
@@ -34,22 +33,6 @@ export interface PlaybackDriver {
   stop(): Promise<void>;
   /** Tear down underlying resources (sound object, etc.). */
   dispose(): Promise<void>;
-}
-
-/**
- * Optional full-track driver that plays a specific Spotify track id
- * through an external runtime (Spotify App Remote SDK on mobile, Web
- * Playback SDK on web). Mirrors `apps/web/lib/preview-player.tsx`'s
- * `FullTrackDriver` shape so the controller's branching logic stays
- * cross-platform-isomorphic. The controller consults this driver
- * before falling back to the 30s preview URL — `play(spotifyTrackId)`
- * either resolves (the SDK is connected, the user is Premium, the
- * track id is in Spotify's catalog) or throws and the controller falls
- * through to the deep-link / preview-URL path.
- */
-export interface FullTrackDriver {
-  play(spotifyTrackId: string): Promise<void>;
-  stop(): Promise<void>;
 }
 
 export interface PreviewPlayerState {
@@ -67,14 +50,9 @@ export interface PlayOptions {
    * Async resolver invoked when `handle.previewUrl` is null. Lets the
    * controller stay free of tRPC / network plumbing — the React layer
    * passes a closure that hits `setlistIntel.resolveTrackPreview` and
-   * writes the result back into the React Query cache. Return value
-   * mirrors the mutation's shape; only `previewUrl` is consumed by the
-   * driver, `spotifyTrackId` is returned for the caller to persist.
+   * writes the result back into the React Query cache.
    */
-  resolve?: () => Promise<{
-    previewUrl: string | null;
-    spotifyTrackId: string | null;
-  }>;
+  resolve?: () => Promise<{ previewUrl: string | null }>;
   /** Fires when no playable URL is reachable — even after `resolve`. */
   onUnavailable?: () => void;
 }
@@ -95,7 +73,6 @@ const INITIAL_STATE: PreviewPlayerState = {
 
 export class PreviewPlayerController {
   private driver: PlaybackDriver;
-  private fullTrackDriver: FullTrackDriver | null = null;
   private onStateChange?: (state: PreviewPlayerState) => void;
   private state: PreviewPlayerState = { ...INITIAL_STATE };
 
@@ -106,22 +83,6 @@ export class PreviewPlayerController {
 
   getState(): PreviewPlayerState {
     return this.state;
-  }
-
-  /**
-   * Inject (or clear) the full-track driver. Called from
-   * `FullTrackDriverMount` on `app/_layout.tsx` once the Spotify SDK
-   * has handshaken successfully — gated on
-   * `spotify.connectionStatus.product === 'premium'`. Pass `null` on
-   * tear-down (component unmount, SDK fatal error, user disconnect) so
-   * subsequent taps fall back to the preview-URL path.
-   */
-  setFullTrackDriver(driver: FullTrackDriver | null): void {
-    this.fullTrackDriver = driver;
-  }
-
-  hasFullTrackDriver(): boolean {
-    return this.fullTrackDriver !== null;
   }
 
   /**
@@ -182,27 +143,6 @@ export class PreviewPlayerController {
       this.setState({ ...INITIAL_STATE });
       options.onUnavailable?.();
     }
-  }
-
-  /**
-   * Hand a Spotify track id directly to the full-track driver (App
-   * Remote SDK on mobile, Web Playback SDK on web). Resolves on
-   * success, rejects on failure — the caller (`TrackPreviewButton`)
-   * decides whether to fall through to deep-link / preview-URL paths.
-   * The controller deliberately does NOT flip `currentTrackKey`: SDK
-   * playback runs in the Spotify app, not in-app, so the mini-player
-   * stays idle. A future polish pass can wire a "Playing on Spotify"
-   * indicator into the controller's state.
-   */
-  async playFullTrack(spotifyTrackId: string): Promise<void> {
-    if (!this.fullTrackDriver) {
-      throw new Error('PreviewPlayerController: no full-track driver mounted');
-    }
-    // Stop any in-flight preview clip + reset state so the mini-player
-    // doesn't keep a stale "playing" UI while audio is now in Spotify.
-    await this.driver.stop().catch(() => undefined);
-    this.setState({ ...INITIAL_STATE });
-    await this.fullTrackDriver.play(spotifyTrackId);
   }
 
   async stop(): Promise<void> {

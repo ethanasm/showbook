@@ -309,7 +309,7 @@ per-account switch the operator controls (limits checked 2026-12-12):
 
 | Feature | Provider limit | Showbook limit |
 |---------|----------------|----------------|
-| Spotify (connect, import followed artists, export playlists, playback) | An app in Spotify's development mode works for at most 5 users in total, each added by hand in the Spotify developer dashboard, and the app owner needs Premium. Extended quota is only granted to organisations with 250,000 monthly active users. | `SHOWBOOK_SPOTIFY_MAX_USERS`, default 5 |
+| Spotify (connect, import followed artists, export playlists, save songs) | An app in Spotify's development mode works for at most 5 users in total, each added by hand in the Spotify developer dashboard, and the app owner needs Premium. Extended quota is only granted to organisations with 250,000 monthly active users. | `SHOWBOOK_SPOTIFY_MAX_USERS`, default 5 |
 | Gmail scan (`gmail.readonly`, a restricted scope) | Google caps an app at 100 users until it passes restricted-scope verification, which includes a yearly CASA security assessment. | `SHOWBOOK_GMAIL_MAX_USERS`, default 100 |
 
 - The switches are `users.spotify_enabled` and `users.gmail_enabled`.

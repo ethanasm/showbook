@@ -157,11 +157,10 @@ export default function PrivacyPage() {
         <li>
           <strong>Spotify</strong> — only if you connect it. We read the
           artists you follow (when you import them), whether songs from
-          your shows are in your library, and your recent and most-played
-          tracks, and we create playlists and save songs when you ask. We
-          store your Spotify ID, display name, plan and encrypted tokens,
-          links to playlists we made, and counts of plays around your
-          shows. We don&apos;t sell it, use it for ads or send it to AI
+          your shows are in your library, and we create playlists and save
+          songs when you ask. We store your Spotify ID, display name, plan
+          and encrypted tokens, links to playlists we made, and artists
+          you dismissed from suggestions. We don&apos;t sell it, use it for ads or send it to AI
           services. Disconnect in Preferences and we delete it at once. If
           you remove Showbook in your Spotify account settings instead, we
           delete it within five days. Our database backups keep deleted

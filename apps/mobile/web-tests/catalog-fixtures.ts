@@ -222,7 +222,6 @@ const performerDetail = {
   id: ARTIST_ID,
   name: 'Wolf Parade',
   imageUrl: null,
-  spotifyArtistId: 'spotify-wolf-parade',
   musicbrainzId: null,
   ticketmasterAttractionId: null,
   isFollowed: true,

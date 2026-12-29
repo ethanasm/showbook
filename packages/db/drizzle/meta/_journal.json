@@ -512,6 +512,13 @@
       "when": 1798516800000,
       "tag": "0072_apple_music",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798520400000,
+      "tag": "0073_clear_spotify_data",
+      "breakpoints": true
     }
   ]
 }

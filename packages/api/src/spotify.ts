@@ -84,10 +84,8 @@ async function fetchWithTransientRetry(
  *
  *   user-follow-read           — Spotify-follow rail · Spotify artist import
  *   playlist-modify-private    — Hype + post-show + year-end playlists
- *   user-library-read          — Fan-loyalty ring · discovered-live rail
+ *   user-library-read          — Which songs heard live are already saved
  *   user-library-modify        — "Save this song" button
- *   user-read-recently-played  — Pre-show priming stat
- *   user-top-read              — Top-tracks blend into predicted setlists
  *
  * Request only what shipped code uses. Spotify's Developer Policy bars
  * asking for more, and the Business application lists each scope with the
@@ -99,8 +97,6 @@ export const SPOTIFY_SCOPES = [
   'playlist-modify-private',
   'user-library-read',
   'user-library-modify',
-  'user-read-recently-played',
-  'user-top-read',
 ] as const;
 
 export const SPOTIFY_SCOPE_STRING = SPOTIFY_SCOPES.join(' ');
@@ -332,177 +328,6 @@ export async function refreshSpotifyToken(
 }
 
 // ---------------------------------------------------------------------------
-// App-level (client-credentials) token — Phase 11 §15m album-metadata-fill
-// ---------------------------------------------------------------------------
-
-/**
- * Module-level cache for the app-level access token. Spotify hands out
- * ~1-hour tokens for the `client_credentials` grant. The cache `expiresAt`
- * is derived from Spotify's `expires_in` minus a small safety margin
- * (clock skew + the time it takes a long loop to reach its last call).
- * The token is harmless if leaked — it grants only public catalog reads.
- */
-let cachedAppToken: { token: string; expiresAt: number } | null = null;
-
-/**
- * Acquire an app-level access token via the `client_credentials` flow.
- * Used by the `album-metadata-fill` job to call public catalog
- * endpoints (`/v1/artists/{id}/albums`, `/v1/search`) without needing
- * any user's refresh token.
- */
-export async function getAppAccessToken(): Promise<string> {
-  if (cachedAppToken && cachedAppToken.expiresAt > Date.now()) {
-    return cachedAppToken.token;
-  }
-  const res = await fetchWithTransientRetry(
-    TOKEN_URL,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization: basicAuthHeader(),
-      },
-      body: new URLSearchParams({ grant_type: 'client_credentials' }),
-    },
-    'getAppAccessToken',
-  );
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new SpotifyError(
-      `Spotify app-token exchange ${res.status}`,
-      res.status,
-      detail.slice(0, 500),
-    );
-  }
-  const data = (await res.json()) as SpotifyTokenResponse;
-  // Trust Spotify's `expires_in` minus a 60s safety margin instead of
-  // a hard-coded 50-minute TTL. The hard-coded TTL was reused across
-  // runs of the album-metadata-fill cron and could outlive the actual
-  // Spotify-side expiry by ~10 minutes when a job started near the
-  // tail of the cached window, surfacing as a wave of 401s mid-loop.
-  const ttlMs = Math.max(60_000, (data.expires_in - 60) * 1000);
-  cachedAppToken = {
-    token: data.access_token,
-    expiresAt: Date.now() + ttlMs,
-  };
-  return data.access_token;
-}
-
-/**
- * Drop the cached app-level token so the next `getAppAccessToken()` call
- * re-fetches. Use after observing a 401 from a Spotify endpoint that took
- * an app-level token — the cache entry may still be within its computed
- * TTL but Spotify already considers the underlying token invalid (early
- * server-side expiry, key rotation, etc.).
- */
-export function invalidateAppAccessToken(): void {
-  cachedAppToken = null;
-}
-
-/**
- * Run `fn` with a fresh app-level token, retrying once on a 401 after
- * dropping the cache. The retry covers two cases that cropped up in the
- * album-metadata-fill cron: (1) a long loop that picked up a cached
- * token near its tail and outlived the Spotify-side expiry, (2) Spotify
- * returning the cached token to early server-side expiry. Other Spotify
- * errors (4xx/5xx/network) bubble unchanged so per-call handling and
- * error logs stay accurate.
- */
-export async function withAppToken<T>(
-  fn: (accessToken: string) => Promise<T>,
-): Promise<T> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const token = await getAppAccessToken();
-    try {
-      return await fn(token);
-    } catch (err) {
-      if (attempt === 0 && err instanceof SpotifyError && err.status === 401) {
-        invalidateAppAccessToken();
-        continue;
-      }
-      throw err;
-    }
-  }
-  // The for-loop above always returns or throws; this is unreachable
-  // but TypeScript can't see that.
-  throw new SpotifyError('withAppToken: exhausted retries', 0);
-}
-
-export interface SpotifyAlbum {
-  id: string;
-  name: string;
-  /** YYYY or YYYY-MM or YYYY-MM-DD; we round up to the 1st of the
-   *  month when only YYYY-MM is provided. */
-  releaseDate: string;
-  /** 'album' | 'single' | 'compilation' */
-  albumType: string;
-}
-
-interface SpotifyAlbumRaw {
-  id: string;
-  name: string;
-  release_date: string;
-  release_date_precision?: 'day' | 'month' | 'year';
-  album_type: string;
-}
-
-/**
- * Public catalog: fetch an artist's latest albums (newest first).
- * Excludes compilations + features. Used by `album-metadata-fill`.
- */
-export async function getArtistAlbums(
-  artistId: string,
-  accessToken: string,
-  opts: { limit?: number } = {},
-): Promise<SpotifyAlbum[]> {
-  const limit = Math.max(1, Math.min(50, opts.limit ?? 5));
-  const url = `${API_BASE}/artists/${encodeURIComponent(artistId)}/albums?include_groups=album,single&limit=${limit}&market=US`;
-  const res = await spotifyFetch(url, accessToken);
-  if (!res.ok) {
-    throw new SpotifyError(`Spotify getArtistAlbums ${res.status}`, res.status);
-  }
-  const data = (await res.json()) as { items: SpotifyAlbumRaw[] };
-  return data.items.map((a) => ({
-    id: a.id,
-    name: a.name,
-    releaseDate: normalizeReleaseDate(a.release_date, a.release_date_precision),
-    albumType: a.album_type,
-  }));
-}
-
-function normalizeReleaseDate(
-  raw: string,
-  precision: 'day' | 'month' | 'year' | undefined,
-): string {
-  if (!raw) return raw;
-  if (precision === 'year' || /^\d{4}$/.test(raw)) return `${raw}-01-01`;
-  if (precision === 'month' || /^\d{4}-\d{2}$/.test(raw)) return `${raw}-01`;
-  return raw;
-}
-
-export interface SpotifyAlbumTracks {
-  trackIds: string[];
-}
-
-/**
- * Fetch an album's track list (just the Spotify track ids — names are
- * resolved separately against the `songs` table when synthesizing
- * album-drop rows).
- */
-export async function getAlbumTracks(
-  albumId: string,
-  accessToken: string,
-): Promise<SpotifyAlbumTracks> {
-  const url = `${API_BASE}/albums/${encodeURIComponent(albumId)}/tracks?limit=50`;
-  const res = await spotifyFetch(url, accessToken);
-  if (!res.ok) {
-    throw new SpotifyError(`Spotify getAlbumTracks ${res.status}`, res.status);
-  }
-  const data = (await res.json()) as { items: Array<{ id: string }> };
-  return { trackIds: data.items.map((t) => t.id).filter(Boolean) };
-}
-
-// ---------------------------------------------------------------------------
 // /me — current user profile
 // ---------------------------------------------------------------------------
 
@@ -647,64 +472,6 @@ export async function searchTrack(
     artists: top.artists.map((a) => a.name),
     durationMs: top.duration_ms,
     previewUrl: top.preview_url ?? null,
-  };
-}
-
-interface SpotifyArtistSearchResponse {
-  artists: {
-    items: SpotifyArtistRaw[];
-  };
-}
-
-/**
- * Resolve a free-text artist name to a Spotify catalog artist via
- * `/v1/search?type=artist`. Returns the top match, or null when Spotify
- * has no result for the name. Used by:
- *
- *  - The fire-and-forget hook on `matchOrCreatePerformer` so every new
- *    performer row gets a `spotify_artist_id` shortly after creation.
- *  - The `backfill-performer-spotify-ids` nightly cron + admin one-shot.
- *
- * Disambiguation: Spotify's relevance ranking already biases toward the
- * most-followed exact-name match, which is correct for ~all of our
- * inputs (popular touring acts). We only override when the top result's
- * name doesn't match the query case-insensitively AND a later result
- * does — that catches cases where a tribute act outranks the original
- * for an exact-name query.
- *
- * Auth: pass either an app-level `client_credentials` token (preferred
- * for backfills) or a per-user OAuth token. Both work — this is public
- * catalog data.
- */
-export async function searchSpotifyArtist(
-  accessToken: string,
-  name: string,
-): Promise<SpotifyArtist | null> {
-  const trimmed = name.trim();
-  if (!trimmed) return null;
-  const url = `${API_BASE}/search?type=artist&limit=5&q=${encodeURIComponent(trimmed)}`;
-  const res = await spotifyFetch(url, accessToken);
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new SpotifyError(
-      `Spotify artist search ${res.status}`,
-      res.status,
-      detail.slice(0, 500),
-    );
-  }
-  const data = (await res.json()) as SpotifyArtistSearchResponse;
-  const items = data.artists?.items ?? [];
-  if (items.length === 0) return null;
-
-  const target = trimmed.toLowerCase();
-  const exact = items.find((a) => a.name.trim().toLowerCase() === target);
-  const pick = exact ?? items[0]!;
-
-  return {
-    id: pick.id,
-    name: pick.name,
-    imageUrl: pickImage(pick.images),
-    genres: pick.genres ?? [],
   };
 }
 
@@ -897,103 +664,6 @@ export async function saveTracksToLibrary(
       );
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// Recently played + top tracks (Phase 7 jobs)
-// ---------------------------------------------------------------------------
-
-export interface SpotifyRecentlyPlayedTrack {
-  trackId: string;
-  trackName: string;
-  artistNames: string[];
-  playedAt: Date;
-}
-
-interface RecentlyPlayedRaw {
-  items: Array<{
-    track: { id: string; name: string; artists: Array<{ name: string }> };
-    played_at: string;
-  }>;
-}
-
-/**
- * Pull the user's last 50 plays from `/me/player/recently-played`. The
- * Phase 7 priming job buckets the results against the user's shows.
- * `limit` is capped at 50 by Spotify; we forward the default.
- */
-export async function getRecentlyPlayed(
-  accessToken: string,
-  limit = 50,
-): Promise<SpotifyRecentlyPlayedTrack[]> {
-  const url = `${API_BASE}/me/player/recently-played?limit=${Math.min(
-    Math.max(limit, 1),
-    50,
-  )}`;
-  const res = await spotifyFetch(url, accessToken);
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new SpotifyError(
-      `Spotify recently-played ${res.status}`,
-      res.status,
-      detail.slice(0, 500),
-    );
-  }
-  const data = (await res.json()) as RecentlyPlayedRaw;
-  return (data.items ?? [])
-    .filter((item) => item?.track?.id && item?.played_at)
-    .map((item) => ({
-      trackId: item.track.id,
-      trackName: item.track.name,
-      artistNames: item.track.artists.map((a) => a.name),
-      playedAt: new Date(item.played_at),
-    }));
-}
-
-export interface SpotifyTopTrack {
-  id: string;
-  name: string;
-  popularity: number;
-  artists: string[];
-}
-
-interface TopTracksRaw {
-  items: Array<{
-    id: string;
-    name: string;
-    popularity: number;
-    artists: Array<{ name: string }>;
-  }>;
-}
-
-/**
- * Per-user `/me/top/tracks?time_range=long_term&limit=50`. Used by the
- * Phase 7 year-end soundtrack scorer (signature-track multiplier) and
- * the predicted-setlist ⭐ top-track chip on PersonalWeightChip overlays.
- */
-export async function getTopTracks(
-  accessToken: string,
-  opts: { timeRange?: 'short_term' | 'medium_term' | 'long_term'; limit?: number } = {},
-): Promise<SpotifyTopTrack[]> {
-  const timeRange = opts.timeRange ?? 'long_term';
-  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 50);
-  const url = `${API_BASE}/me/top/tracks?time_range=${timeRange}&limit=${limit}`;
-  const res = await spotifyFetch(url, accessToken);
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new SpotifyError(
-      `Spotify top-tracks ${res.status}`,
-      res.status,
-      detail.slice(0, 500),
-    );
-  }
-  const data = (await res.json()) as TopTracksRaw;
-  return (data.items ?? []).map((item) => ({
-    id: item.id,
-    name: item.name,
-    popularity: item.popularity ?? 0,
-    artists: item.artists.map((a) => a.name),
-  }));
 }
 
 // ---------------------------------------------------------------------------

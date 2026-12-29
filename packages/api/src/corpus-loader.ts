@@ -7,16 +7,14 @@
  * payload. Both queries are SELECT-only; REPEATABLE READ adds no
  * contention because postgres only serializes on write conflicts.
  *
- * Signature shape: `<tour_setlists.fetchedAt sig>|<albums.fetchedAt
- * sig>|<PREDICTION_LOGIC_VERSION>`. Bump `PREDICTION_LOGIC_VERSION`
+ * Signature shape: `<tour_setlists.fetchedAt sig>|<PREDICTION_LOGIC_VERSION>`. Bump `PREDICTION_LOGIC_VERSION`
  * whenever the prediction math, bucketing, or confidence formula
  * changes so every cached row invalidates on the next read.
  */
 
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
-import { albums, db, tourSetlists } from '@showbook/db';
+import { db, tourSetlists } from '@showbook/db';
 import { type PerformerSetlist } from '@showbook/shared';
-import { synthesizeAlbumDropRows } from './album-drop-synthetic';
 import { MS_PER_DAY, TIER_E_DAYS } from './predict-helpers';
 
 // ─────────────────────────────────────────────────────────────────────
@@ -38,15 +36,6 @@ export interface CorpusRow {
    *  snapshots, tests) may omit this field; consumers must tolerate
    *  null/undefined. */
   venueNameRaw?: string | null;
-  /** Phase 11 §15m — true when this row was synthesized by
-   *  `synthesizeAlbumDropRows` rather than loaded from `tour_setlists`.
-   *  Synthetic rows are excluded from `tourCoverage` /
-   *  `recentLegStart` calculations so they only contribute to per-song
-   *  probability, not the headline confidence. */
-  isSynthetic?: boolean;
-  /** Album name for synthetic rows — used to render the
-   *  "expected from new album {name}" evidence string. */
-  syntheticAlbumName?: string;
 }
 
 export interface CorpusLoadResult {
@@ -64,7 +53,7 @@ export interface CorpusLoadResult {
 // changes. Folded into `loadCorpusForPrediction`'s signature so the
 // in-DB prediction cache invalidates on the next read instead of
 // serving stale payloads through the 4-hour TTL fallback.
-export const PREDICTION_LOGIC_VERSION = 'v2';
+export const PREDICTION_LOGIC_VERSION = 'v3';
 
 // ─────────────────────────────────────────────────────────────────────
 // Loader
@@ -132,17 +121,6 @@ export async function loadCorpusForPrediction(opts: {
       .from(tourSetlists)
       .where(eq(tourSetlists.performerId, opts.performerId));
 
-    // Phase 11 §15r — extend the cache signature to include the latest
-    // `albums.fetched_at` so a fresh album-metadata-fill invalidates
-    // cached predictions on the next read (album-drop synthetic rows
-    // would otherwise stay invisible until tour_setlists changed).
-    const [albumSigRow] = await tx
-      .select({
-        signature: sql<Date | null>`MAX(${albums.fetchedAt})`,
-      })
-      .from(albums)
-      .where(eq(albums.performerId, opts.performerId));
-
     const allRows: CorpusRow[] = rows.map((r) => ({
       id: r.id,
       performerId: r.performerId,
@@ -168,34 +146,19 @@ export async function loadCorpusForPrediction(opts: {
       if (headlineRows.length >= 3) realRows = headlineRows;
     }
 
-    // Phase 11 §15m — append synthetic CorpusRow entries representing
-    // tracks from albums released within ±60 days of the target. The
-    // aggregator below treats synthetic rows as Tier-A in position but
-    // caps their weight via the `isSynthetic` flag.
-    const synthetic = await synthesizeAlbumDropRows({
-      performerId: opts.performerId,
-      targetDate: opts.targetDate,
-      existingCorpus: realRows,
-      tx,
-    });
-    const setlists = realRows.concat(synthetic);
-
     const realSig = sigRow?.signature
       ? new Date(sigRow.signature).toISOString()
       : 'empty';
-    const albumSig = albumSigRow?.signature
-      ? new Date(albumSigRow.signature).toISOString()
-      : 'empty';
 
     return {
-      setlists,
+      setlists: realRows,
       // PREDICTION_LOGIC_VERSION is stitched into the signature so a
       // confidence-math change invalidates every cached prediction —
       // otherwise rows whose corpus hasn't changed since the previous
       // logic version keep serving the old payload until either the
       // 4-hour TTL elapses or the artist's setlist.fm coverage shifts.
       // Bump when prediction confidence / bucketing changes.
-      signature: `${realSig}|${albumSig}|${PREDICTION_LOGIC_VERSION}`,
+      signature: `${realSig}|${PREDICTION_LOGIC_VERSION}`,
     };
   });
 }

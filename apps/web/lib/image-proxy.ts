@@ -13,13 +13,6 @@
 //     Place ID exists, shows.coverImageUrl, and performer.imageUrl
 //     populated via the Add flow + spotifyImport bulk
 //     paths (which use `tmMatch.imageUrl`).
-//   - Spotify CDN (`i.scdn.co`, `mosaic.scdn.co`) — written to
-//     performers.imageUrl by the Phase-9 Spotify-follow-rail in
-//     `apps/web/components/discover/SpotifyFollowRail.tsx`, which
-//     forwards the Spotify artist's own `match.imageUrl` (rather than
-//     the TM match's image) into `spotifyImport.importSelected`.
-//     Mirrors the `i.scdn.co` / `mosaic.scdn.co` entries in
-//     `next.config.ts` `images.remotePatterns`.
 // Google Places resolves through `getPlacePhotoMediaUrl` and never
 // lands here as a raw URL. Adding a host here without a security
 // review re-opens the SSRF vector previously closed by tightening the
@@ -34,8 +27,6 @@
 //     the SSRF surface.
 export const ALLOWED_PROXY_HOSTS: ReadonlySet<string> = new Set([
   's1.ticketm.net',
-  'i.scdn.co',
-  'mosaic.scdn.co',
   'commons.wikimedia.org',
 ]);
 
@@ -53,11 +44,6 @@ export const ALLOWED_REDIRECT_HOSTS: ReadonlySet<string> = new Set([
   'lh6.googleusercontent.com',
   // TM CDN may redirect within its own domain.
   's1.ticketm.net',
-  // Spotify's CDN serves bytes directly today but the redirect-allow
-  // list mirrors the proxy-host list so an in-domain hop wouldn't 502
-  // a legitimate artist photo.
-  'i.scdn.co',
-  'mosaic.scdn.co',
   // Wikimedia Commons Special:Redirect/file/<f>?width=N URLs 301 to a
   // thumbnail on thumb.wikimedia.org, or to the original on
   // upload.wikimedia.org when the file is narrower than Wikimedia's

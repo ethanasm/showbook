@@ -15,8 +15,6 @@ import { performers } from './performers';
 
 // First-class song entity, scoped per-performer. Keyed display by `(performer,
 // LOWER(title))` — case-folded so "Heroes" and "heroes" collapse.
-// `spotify_track_id` is no longer written (lookups are in memory only, see
-// packages/api/src/spotify-track-resolver.ts); '__none__' marks an old miss.
 //
 // The four `historical_*` / `current_gap_*` columns power the §15c gap-based
 // rotating-style prediction added in Phase 5; declared here so the schema
@@ -31,14 +29,12 @@ export const songs = pgTable(
     title: text('title').notNull(),
     isCover: boolean('is_cover').notNull().default(false),
     coverOf: text('cover_of'),
-    spotifyTrackId: text('spotify_track_id'),
     // 30-second preview clip from Apple's iTunes Search API. Never a
     // Spotify URL: Spotify's terms bar storing its content.
     previewUrl: text('preview_url'),
     // When the iTunes lookup last finished for this row. Lets the cache
     // check tell "iTunes has no clip" from "we never asked".
     previewCheckedAt: timestamp('preview_checked_at'),
-    durationMs: integer('duration_ms'),
     firstKnownPerformance: date('first_known_performance'),
     historicalPlayCount: integer('historical_play_count').notNull().default(0),
     historicalMeanGap: real('historical_mean_gap'),
@@ -51,9 +47,6 @@ export const songs = pgTable(
       table.performerId,
       sql`LOWER(${table.title})`,
     ),
-    index('songs_spotify_idx')
-      .on(table.spotifyTrackId)
-      .where(sql`${table.spotifyTrackId} IS NOT NULL`),
     // Hot path for the gap-based rotating prediction: rank a performer's
     // catalogue by current overdue-ness once the song has enough history to
     // mean something (≥3 plays).

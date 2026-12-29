@@ -34,17 +34,6 @@ export const performers = pgTable(
     // where the auto-classifier disagrees with a seed-table entry. At
     // ≥3 the cron flips `setlistStyle` to `computedStyle`.
     styleDisagreementCount: integer('style_disagreement_count').notNull().default(0),
-    // Phase 11 (§15m) — Spotify catalog id. Populated at create time by
-    // the fire-and-forget `resolvePerformerSpotifyId` hook in
-    // `matchOrCreatePerformer` (so every ingest path — Add Show, scrapers,
-    // discover ingest, festival lineup picker, Spotify follow import —
-    // ends up filling it). The `backfill-performer-spotify-ids` cron at
-    // 06:30 ET (and operator-triggered admin button) is the catch-up
-    // safety net for hook failures and the pre-existing backlog. Used
-    // to fetch `/v1/artists/{id}/albums` for the album-drop forward
-    // signal and to render the "Open in Spotify" button on the artist
-    // detail page.
-    spotifyArtistId: text('spotify_artist_id'),
     // Theatre cast — Wikidata QID (e.g. "Q40281836"). Populated at create
     // time by the fire-and-forget `resolvePerformerWikidataId` hook in
     // `matchOrCreatePerformer` for cast members entered via the theatre
@@ -75,9 +64,6 @@ export const performers = pgTable(
     uniqueIndex('performers_musicbrainz_uniq')
       .on(table.musicbrainzId)
       .where(sql`${table.musicbrainzId} IS NOT NULL`),
-    uniqueIndex('performers_spotify_artist_uniq')
-      .on(table.spotifyArtistId)
-      .where(sql`${table.spotifyArtistId} IS NOT NULL`),
     uniqueIndex('performers_wikidata_uniq')
       .on(table.wikidataQid)
       .where(sql`${table.wikidataQid} IS NOT NULL`),

@@ -2,100 +2,62 @@
 
 import type { ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
-import {
-  enabledMusicServices,
-  MUSIC_SERVICE_NAME,
-  musicServiceList,
-  type MusicService,
-} from "@/lib/account-access";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import "./show-tabs.css";
 
-interface FanLoyaltyRingsProps {
+interface FanLoyaltyRingProps {
   showId: string;
   /** Tighter ring + label for the right-rail variant. */
   compact?: boolean;
 }
 
 /**
- * "You knew X of N played" on the Overview tab of a past show: one ring per
- * music service the user has connected, or one prompt to connect.
+ * "You knew X of N played" on the Overview tab of a past show, from the
+ * user's Apple Music library. Spotify has no ring: its terms bar listening
+ * metrics (`docs/specs/spotify-policy.md`).
  */
-export function FanLoyaltyRings({ showId, compact = false }: FanLoyaltyRingsProps) {
-  const access = useAccountAccess();
-  const services = enabledMusicServices(access);
-  const spotify = trpc.spotify.connectionStatus.useQuery(undefined, {
-    enabled: access.spotify,
+export function FanLoyaltyRing({ showId, compact = false }: FanLoyaltyRingProps) {
+  const enabled = useAccountAccess().appleMusic;
+  const status = trpc.appleMusic.connectionStatus.useQuery(undefined, {
+    enabled,
     staleTime: 60_000,
   });
-  const apple = trpc.appleMusic.connectionStatus.useQuery(undefined, {
-    enabled: access.appleMusic,
-    staleTime: 60_000,
-  });
-  if ((access.spotify && spotify.isLoading) || (access.appleMusic && apple.isLoading)) {
-    return <RingLoading />;
-  }
-  const onSpotify = access.spotify && spotify.data?.connected === true;
-  const onApple = access.appleMusic && apple.data?.connected === true;
-  if (!onSpotify && !onApple) {
+  const connected = enabled && status.data?.connected === true;
+  const query = trpc.appleMusic.setlistInLibrary.useQuery(
+    { showId },
+    { enabled: connected, staleTime: 60_000, retry: false },
+  );
+  if (!enabled) return null;
+  if (status.isLoading) return <RingLoading />;
+  if (!connected) {
     return (
       <RingNote testId="fan-loyalty-ring-disconnected">
-        Connect {musicServiceList(services)} to see how many of these songs were already
-        in your library.
+        Connect Apple Music to see how many of these songs were already in your library.
       </RingNote>
     );
   }
-  const both = onSpotify && onApple;
-  return (
-    <>
-      {onSpotify && <SpotifyRing showId={showId} compact={compact} named={both} />}
-      {onApple && <AppleMusicRing showId={showId} compact={compact} named={both} />}
-    </>
-  );
-}
-
-interface ServiceRingProps {
-  showId: string;
-  compact: boolean;
-  /** Name the service in the heading, when both rings show. */
-  named: boolean;
-}
-
-function SpotifyRing({ showId, ...rest }: ServiceRingProps) {
-  const query = trpc.setlistIntel.fanLoyalty.useQuery({ showId }, { staleTime: 60_000 });
-  const counts = query.data?.connected
-    ? { ...query.data, totalCount: query.data.noData ? 0 : query.data.totalCount }
-    : null;
+  if (query.isLoading) return <RingLoading />;
+  if (query.isError) {
+    return (
+      <RingNote testId="fan-loyalty-ring-error">
+        Apple Music isn&rsquo;t answering right now. Try again later.
+      </RingNote>
+    );
+  }
+  if (!query.data) return null;
+  if (query.data.tracks.length === 0) {
+    return (
+      <RingNote testId="fan-loyalty-ring-no-data">
+        We couldn&rsquo;t find these songs on Apple Music.
+      </RingNote>
+    );
+  }
   return (
     <Ring
-      service="spotify"
-      isLoading={query.isLoading}
-      isError={query.isError}
-      counts={counts}
-      {...rest}
-    />
-  );
-}
-
-function AppleMusicRing({ showId, ...rest }: ServiceRingProps) {
-  const query = trpc.appleMusic.setlistInLibrary.useQuery(
-    { showId },
-    { staleTime: 60_000, retry: false },
-  );
-  const counts = query.data
-    ? {
-        totalCount: query.data.tracks.length,
-        savedCount: query.data.tracks.filter((t) => t.saved).length,
-        playedCount: query.data.playedCount,
-      }
-    : null;
-  return (
-    <Ring
-      service="appleMusic"
-      isLoading={query.isLoading}
-      isError={query.isError}
-      counts={counts}
-      {...rest}
+      totalCount={query.data.tracks.length}
+      savedCount={query.data.tracks.filter((t) => t.saved).length}
+      playedCount={query.data.playedCount}
+      compact={compact}
     />
   );
 }
@@ -110,58 +72,26 @@ function RingLoading() {
   );
 }
 
-function RingNote({
-  testId,
-  title = "Fan loyalty",
-  children,
-}: {
-  testId: string;
-  title?: string;
-  children: ReactNode;
-}) {
+function RingNote({ testId, children }: { testId: string; children: ReactNode }) {
   return (
     <div className="fan-loyalty-ring__empty" data-testid={testId}>
-      <div className="fan-loyalty-ring__empty-title">{title}</div>
+      <div className="fan-loyalty-ring__empty-title">Fan loyalty</div>
       <div className="fan-loyalty-ring__empty-body">{children}</div>
     </div>
   );
 }
 
 function Ring({
-  service,
-  isLoading,
-  isError,
-  counts,
+  savedCount,
+  totalCount,
+  playedCount,
   compact,
-  named,
 }: {
-  service: MusicService;
-  isLoading: boolean;
-  isError: boolean;
-  counts: { savedCount: number; totalCount: number; playedCount: number } | null;
+  savedCount: number;
+  totalCount: number;
+  playedCount: number;
   compact: boolean;
-  named: boolean;
 }) {
-  const name = MUSIC_SERVICE_NAME[service];
-  const title = named ? `Fan loyalty · ${name}` : "Fan loyalty";
-  if (isLoading) return <RingLoading />;
-  if (isError) {
-    return (
-      <RingNote testId="fan-loyalty-ring-error" title={title}>
-        {name} isn&rsquo;t answering right now. Try again later.
-      </RingNote>
-    );
-  }
-  if (!counts) return null;
-  if (counts.totalCount === 0) {
-    return (
-      <RingNote testId="fan-loyalty-ring-no-data" title={title}>
-        We couldn&rsquo;t find these songs on {name}.
-      </RingNote>
-    );
-  }
-
-  const { savedCount, totalCount, playedCount } = counts;
   const pct = Math.round((savedCount / totalCount) * 100);
   const size = compact ? 92 : 112;
   const stroke = compact ? 3 : 4;
@@ -214,13 +144,13 @@ function Ring({
         </text>
       </svg>
       <div className="fan-loyalty-ring__label">
-        <div className="fan-loyalty-ring__kicker">{title}</div>
+        <div className="fan-loyalty-ring__kicker">Fan loyalty</div>
         <div className="fan-loyalty-ring__count" data-testid="fan-loyalty-ring-count">
           You knew {savedCount} of {denominator} played
         </div>
         <div className="fan-loyalty-ring__sub">
           {totalCount < denominator
-            ? `${totalCount} matched on ${name}`
+            ? `${totalCount} matched on Apple Music`
             : "in your library before walking in"}
         </div>
       </div>

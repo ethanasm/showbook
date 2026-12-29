@@ -14,21 +14,19 @@ import {
 /**
  * Phase 9 of setlist-intelligence — single-stream preview player.
  *
- * One audio element per page. Tapping ▶ on row B stops row A. Premium
- * users that have wired the Web Playback SDK can register a `fullTrack`
- * driver; for everyone else, the 30-second `previewUrl` plays via the
- * shared `<audio>` element.
+ * One audio element per page. Tapping ▶ on row B stops row A. The 30-second
+ * `previewUrl` plays via the shared `<audio>` element.
  *
  * The contract:
- *   - `play(handle)` — start a new row. If `handle.previewUrl` is null
- *     AND no full-track driver is wired, calls onUnavailable; the row's
+ *   - `play(handle)` — start a new row. If `handle.previewUrl` is null,
+ *     calls onUnavailable; the row's
  *     UI should fall back to the disabled "no preview" tooltip state.
  *   - `stop()` — stop whatever's currently playing.
  *   - `currentTrackKey` — the `key` of the row that's playing (or null).
  *     Rows use this to flip the play glyph to the animated waveform.
  *
  * The provider deliberately holds zero React state in fast paths
- * (audio events + driver callbacks) so the playback loop doesn't
+ * (audio events) so the playback loop doesn't
  * thrash render. The single piece of state is `currentTrackKey`,
  * which fires once per row swap.
  */
@@ -42,33 +40,15 @@ export interface PreviewHandle {
   key: string;
   /** 30s iTunes preview clip URL. Null when there is none. */
   previewUrl: string | null;
-  /** Spotify track id, when known. Used by the Web Playback SDK driver. */
-  spotifyTrackId: string | null;
   /** Optional friendly label surfaced in logs / observability. */
   label?: string;
-}
-
-/**
- * Full-track playback driver — implemented by the Web Playback SDK
- * lazy-loader for Premium users. When set, `play` prefers full-track
- * over the 30s preview.
- */
-export interface FullTrackDriver {
-  /**
-   * Play the given Spotify URI through whatever transport this driver
-   * manages. Returns a promise that resolves once playback started.
-   * Throwing causes the provider to fall back to the 30s preview.
-   */
-  play: (spotifyTrackId: string) => Promise<void>;
-  /** Pause/stop whatever's playing. */
-  stop: () => Promise<void>;
 }
 
 interface PreviewPlayerContextValue {
   /**
    * Begin playback for the given handle. Stops the previously-playing
-   * row first (single-stream contract). When the row has no preview
-   * AND no full-track driver to fall back to, the optional
+   * row first (single-stream contract). When the row has no preview,
+   * the optional
    * `onUnavailable` callback fires so the caller can surface a toast.
    */
   play: (
@@ -91,13 +71,6 @@ interface PreviewPlayerContextValue {
   currentTrackKey: string | null;
   /** True while the active row is loading or playing. */
   isPlaying: boolean;
-  /**
-   * Register a Web Playback SDK driver. Returns a teardown.
-   * If `null` is passed, removes the previous driver.
-   */
-  setFullTrackDriver: (driver: FullTrackDriver | null) => void;
-  /** Whether a full-track driver is registered (Premium connected). */
-  hasFullTrackDriver: boolean;
 }
 
 /**
@@ -119,11 +92,9 @@ const PreviewPlayerContext = createContext<PreviewPlayerContextValue | null>(
  */
 export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const driverRef = useRef<FullTrackDriver | null>(null);
   const primedRef = useRef(false);
   const [currentTrackKey, setCurrentTrackKey] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [hasFullTrackDriver, setHasFullTrackDriver] = useState(false);
 
   // Lazy-create the audio element. Browsers throttle creation off the
   // main thread, so we wait until first play().
@@ -175,13 +146,6 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
     if (el && !el.paused) {
       el.pause();
     }
-    const driver = driverRef.current;
-    if (driver) {
-      void driver.stop().catch(() => {
-        // Driver stop failures are non-fatal — the new play() call
-        // either replaces the stream or the row's UI reverts.
-      });
-    }
     setCurrentTrackKey(null);
     setIsPlaying(false);
   }, []);
@@ -196,18 +160,6 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
 
       // Stop previous playback (single-stream contract).
       stop();
-
-      const driver = driverRef.current;
-      if (driver && handle.spotifyTrackId) {
-        try {
-          await driver.play(handle.spotifyTrackId);
-          setCurrentTrackKey(handle.key);
-          setIsPlaying(true);
-          return;
-        } catch {
-          // Driver failed — fall through to preview branch.
-        }
-      }
 
       if (!handle.previewUrl) {
         onUnavailable?.();
@@ -230,19 +182,6 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
     [currentTrackKey, getAudio, stop],
   );
 
-  const setFullTrackDriver = useCallback(
-    (driver: FullTrackDriver | null) => {
-      driverRef.current = driver;
-      setHasFullTrackDriver(!!driver);
-      // If the driver disappears while a row is playing through it,
-      // the easiest cleanup is to stop everything.
-      if (!driver && currentTrackKey) {
-        stop();
-      }
-    },
-    [currentTrackKey, stop],
-  );
-
   // Tear down audio on unmount so the provider can be remounted in
   // tests / route transitions without leaking the element.
   useEffect(() => {
@@ -263,8 +202,6 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
       prime,
       currentTrackKey,
       isPlaying,
-      setFullTrackDriver,
-      hasFullTrackDriver,
     }),
     [
       play,
@@ -272,8 +209,6 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
       prime,
       currentTrackKey,
       isPlaying,
-      setFullTrackDriver,
-      hasFullTrackDriver,
     ],
   );
 

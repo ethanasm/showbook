@@ -17,17 +17,15 @@ import {
 interface Cand {
   songId: string;
   spotifyTrackId: string;
-  popularity: number;
   performerId: string;
   performerName: string;
   playedCount: number;
 }
 
-function c(opts: Partial<Cand> & { id: string; played?: number; pop?: number }): Cand {
+function c(opts: Partial<Cand> & { id: string; played?: number }): Cand {
   return {
     songId: opts.id,
     spotifyTrackId: `tr-${opts.id}`,
-    popularity: opts.pop ?? 50,
     performerId: 'perf-1',
     performerName: 'Test Artist',
     playedCount: opts.played ?? 1,
@@ -35,40 +33,19 @@ function c(opts: Partial<Cand> & { id: string; played?: number; pop?: number }):
 }
 
 describe('pickSignatureTracks', () => {
-  it('boosts tracks in the user top set', () => {
-    const tracks = [
-      c({ id: 'a', played: 1, pop: 50 }),
-      c({ id: 'b', played: 1, pop: 50 }),
-    ];
-    // 'a' is in the top tracks → scores 1*50*2=100; 'b' scores 1*50*1=50.
-    const result = pickSignatureTracks(tracks, new Set(['tr-a']));
-    assert.equal(result[0]?.spotifyTrackId, 'tr-a');
-    assert.equal(result[1]?.spotifyTrackId, 'tr-b');
+  it('puts the song heard most often first', () => {
+    const result = pickSignatureTracks([c({ id: 'a', played: 1 }), c({ id: 'b', played: 5 })]);
+    assert.deepEqual(result.map((r) => r.spotifyTrackId), ['tr-b', 'tr-a']);
   });
 
-  it('weights by played count', () => {
-    const tracks = [
-      c({ id: 'a', played: 1, pop: 100 }),
-      c({ id: 'b', played: 5, pop: 50 }),
-    ];
-    // a: 1*100*1=100; b: 5*50*1=250 → b wins.
-    const result = pickSignatureTracks(tracks, new Set());
-    assert.equal(result[0]?.spotifyTrackId, 'tr-b');
-  });
-
-  it('dedupes by spotifyTrackId, keeping the highest-scored', () => {
-    const tracks = [
-      c({ id: 'a', played: 1, pop: 50 }),
-      c({ id: 'a', played: 3, pop: 50 }),
-    ];
-    const result = pickSignatureTracks(tracks, new Set());
+  it('keeps one entry per track, the most-heard one', () => {
+    const result = pickSignatureTracks([c({ id: 'a', played: 1 }), c({ id: 'a', played: 3 })]);
     assert.equal(result.length, 1);
-    // Score: 3*50*1=150 wins over 1*50*1=50.
-    assert.equal(result[0]?.popularity, 150);
+    assert.equal(result[0]?.playedCount, 3);
   });
 
   it('returns empty array for empty input', () => {
-    const result = pickSignatureTracks([], new Set());
+    const result = pickSignatureTracks([]);
     assert.deepEqual(result, []);
   });
 });
@@ -82,14 +59,13 @@ describe('djSetOrder', () => {
   });
 
   it('arranges peaks mid-playlist with quieter bookends', () => {
-    // popularity already encodes the score from pickSignatureTracks.
     const sorted = [
-      c({ id: 'pk1', pop: 100 }),
-      c({ id: 'pk2', pop: 95 }),
-      c({ id: 'pk3', pop: 90 }),
-      c({ id: 'mid', pop: 70 }),
-      c({ id: 'low1', pop: 50 }),
-      c({ id: 'low2', pop: 30 }),
+      c({ id: 'pk1', played: 100 }),
+      c({ id: 'pk2', played: 95 }),
+      c({ id: 'pk3', played: 90 }),
+      c({ id: 'mid', played: 70 }),
+      c({ id: 'low1', played: 50 }),
+      c({ id: 'low2', played: 30 }),
     ];
     const ordered = djSetOrder(sorted);
     // The full set is preserved.
@@ -104,12 +80,12 @@ describe('djSetOrder', () => {
       peakIndex > 0 && peakIndex < ordered.length - 1,
       `peak should land mid-playlist, got index ${peakIndex}`,
     );
-    const firstPop = ordered[0]?.popularity ?? 0;
-    const lastPop = ordered[ordered.length - 1]?.popularity ?? 0;
-    const midPop = ordered[Math.floor(ordered.length / 2)]?.popularity ?? 0;
+    const firstPop = ordered[0]?.playedCount ?? 0;
+    const lastPop = ordered[ordered.length - 1]?.playedCount ?? 0;
+    const midPop = ordered[Math.floor(ordered.length / 2)]?.playedCount ?? 0;
     assert.ok(
       midPop >= firstPop && midPop >= lastPop,
-      `mid popularity ${midPop} should peak vs bookends ${firstPop} / ${lastPop}`,
+      `mid count ${midPop} should peak vs bookends ${firstPop} / ${lastPop}`,
     );
   });
 });
@@ -124,7 +100,6 @@ describe('pickSongPerShow', () => {
   const song = (title: string): PlayedSong => ({
     songId: title,
     title,
-    popularity: 50,
     performerId: 'perf-1',
     performerName: 'Test Artist',
     playedCount: 1,

@@ -36,11 +36,6 @@ export interface TieredSetlist {
   tourName: string | null;
   tier: TierLabel;
   weight: number;
-  /** Phase 11 §15m — synthetic album-drop rows are tiered as 'a' for
-   *  positioning but weighted at 0.3. Aggregate uses this to detect
-   *  album-only songs and override their evidence string. */
-  isSynthetic?: boolean;
-  syntheticAlbumName?: string;
   songs: string[];
   songsLower: Set<string>;
   encoreSongsLower: Set<string>;
@@ -60,13 +55,6 @@ export interface SongAggregate {
   lastPlayedDate: string | null;
   /** Total appearances (encore + non-encore) — used for encore probability. */
   totalAppearances: number;
-  /** Phase 11 §15m — count of appearances that came from real
-   *  (non-synthetic) corpus rows. When this stays 0, the song only
-   *  has album-drop synthetic appearances and the evidence string
-   *  is overridden to "expected from new album {name}". */
-  realAppearances: number;
-  /** Album name attached to a synthetic appearance; first one wins. */
-  syntheticAlbumName: string | null;
 }
 
 export interface BucketedPredictions {
@@ -134,16 +122,13 @@ export function pickBucketingDate(opts: {
   // sit within ±30d of the target, the original target is the right
   // anchor and no slide is needed.
   for (const s of opts.setlists) {
-    if (s.isSynthetic) continue;
     const ts = new Date(s.performanceDate).getTime();
     if (Math.abs(ts - target) <= TIER_A_DAYS * MS_PER_DAY) return opts.targetDate;
   }
   // Slide to the most-recent past setlist; fall back to today when the
-  // corpus has nothing in the past (rare — a fresh corpus might only
-  // hold the synthesized future rows).
+  // corpus has nothing in the past.
   let mostRecent: number | null = null;
   for (const s of opts.setlists) {
-    if (s.isSynthetic) continue;
     const ts = new Date(s.performanceDate).getTime();
     if (ts > today) continue;
     if (mostRecent === null || ts > mostRecent) mostRecent = ts;
@@ -217,12 +202,7 @@ export function bucketTiers(opts: {
     if (distance > TIER_E_DAYS) continue;
 
     let tier: TierLabel;
-    // Phase 11 §15m — synthetic album-drop rows always land at Tier-A
-    // for position (they represent songs the artist is about to start
-    // playing), but their effective weight is capped at 0.3 below.
-    if (s.isSynthetic) {
-      tier = 'a';
-    } else if (opts.activeTourId && s.tourId === opts.activeTourId) {
+    if (opts.activeTourId && s.tourId === opts.activeTourId) {
       if (distance <= TIER_A_DAYS) tier = 'a';
       else if (distance <= TIER_B_DAYS) tier = 'b';
       else tier = 'c';
@@ -255,17 +235,11 @@ export function bucketTiers(opts: {
       tourId: s.tourId,
       tourName: s.tourName,
       tier,
-      // Synthetic album-drop rows are capped at 0.3 instead of
-      // Tier-A's natural 1.0 so a new-album track that hasn't been
-      // played yet caps out around ~0.3 probability rather than
-      // overwhelming the real corpus signal.
-      weight: s.isSynthetic ? 0.3 : TIER_WEIGHTS[tier],
+      weight: TIER_WEIGHTS[tier],
       songs,
       songsLower,
       encoreSongsLower,
       positions,
-      isSynthetic: s.isSynthetic,
-      syntheticAlbumName: s.syntheticAlbumName,
     });
   }
   // Sort Tier-A first by date desc (newest first) so caller can read
@@ -294,8 +268,6 @@ export function aggregate(tier: TieredSetlist[]): Map<string, SongAggregate> {
           encoreCount: 0,
           lastPlayedDate: null,
           totalAppearances: 0,
-          realAppearances: 0,
-          syntheticAlbumName: null,
         };
         out.set(lower, entry);
       }
@@ -320,13 +292,6 @@ export function aggregate(tier: TieredSetlist[]): Map<string, SongAggregate> {
       if (typeof pos === 'number') entry.positions.push(pos);
       if (!entry.lastPlayedDate || setlist.performanceDate > entry.lastPlayedDate) {
         entry.lastPlayedDate = setlist.performanceDate;
-      }
-      if (setlist.isSynthetic) {
-        if (!entry.syntheticAlbumName && setlist.syntheticAlbumName) {
-          entry.syntheticAlbumName = setlist.syntheticAlbumName;
-        }
-      } else {
-        entry.realAppearances += 1;
       }
     }
   }

@@ -181,7 +181,6 @@ export function useArtistImport(service: MusicService, opts: UseArtistImportOpti
         name: a.tmMatch!.name,
         imageUrl: a.tmMatch!.imageUrl ?? undefined,
         musicbrainzId: a.tmMatch!.musicbrainzId ?? undefined,
-        spotifyArtistId: a.id,
       }));
     if (payload.length === 0) return;
     if (service === 'spotify') {
@@ -190,9 +189,7 @@ export function useArtistImport(service: MusicService, opts: UseArtistImportOpti
       setError('Pick up to 500 artists at a time.');
     } else {
       setError(null);
-      appleImport.mutate({
-        artists: payload.map(({ spotifyArtistId: _id, ...artist }) => artist),
-      });
+      appleImport.mutate({ artists: payload });
     }
   }, [appleImport, artists, selected, service, spotifyImport]);
 

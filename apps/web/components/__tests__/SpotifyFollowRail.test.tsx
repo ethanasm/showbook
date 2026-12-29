@@ -7,7 +7,7 @@ type ListedArtist = {
   spotifyId: string;
   name: string;
   imageUrl: string | null;
-  tmMatch: { tmAttractionId: string; name: string | null; musicbrainzId: string | null } | null;
+  tmMatch: { tmAttractionId: string; name: string | null; imageUrl?: string | null; musicbrainzId: string | null } | null;
 };
 
 const state: {
@@ -147,7 +147,7 @@ describe('SpotifyFollowRail', () => {
         spotifyId: 'sp1',
         name: 'Phoebe Bridgers',
         imageUrl: 'https://i.scdn.co/a.jpg',
-        tmMatch: { tmAttractionId: 'tm1', name: null, musicbrainzId: 'mb1' },
+        tmMatch: { tmAttractionId: 'tm1', name: null, imageUrl: 'https://s1.ticketm.net/a.jpg', musicbrainzId: 'mb1' },
       },
     ];
     const { getByLabelText, getAllByTestId } = render(<Mod.SpotifyFollowRail />);
@@ -157,7 +157,7 @@ describe('SpotifyFollowRail', () => {
     assert.deepEqual(state.imported, [
       {
         artists: [
-          { tmAttractionId: 'tm1', name: 'Phoebe Bridgers', imageUrl: 'https://i.scdn.co/a.jpg', musicbrainzId: 'mb1' },
+          { tmAttractionId: 'tm1', name: 'Phoebe Bridgers', imageUrl: 'https://s1.ticketm.net/a.jpg', musicbrainzId: 'mb1' },
         ],
       },
     ]);

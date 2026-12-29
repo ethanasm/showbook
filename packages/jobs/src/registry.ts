@@ -12,7 +12,6 @@ import { runShowsNightly } from './shows-nightly';
 import { runBackfillPerformerImages } from './backfill-performer-images';
 import { runBackfillPerformerMbids } from './backfill-performer-mbids';
 import { runBackfillPerformerTicketmasterIds } from './backfill-performer-ticketmaster-ids';
-import { runBackfillPerformerSpotifyIds } from './backfill-performer-spotify-ids';
 import { runBackfillPerformerWikidataIds } from './backfill-performer-wikidata-ids';
 import { runBackfillVenuePhotos } from './backfill-venue-photos';
 import { runBackfillShowCoverImages } from './backfill-show-cover-images';
@@ -30,9 +29,7 @@ import {
 import { runAsSystem, runAsUserId, runSongIndexRebuild } from '@showbook/api';
 import { runDailyBacktest } from './prediction-eval';
 import { runSetlistStyleRefresh } from './setlist-style-refresh';
-import { runSpotifyRecentlyPlayed } from './spotify-recently-played';
 import { runYearEndSoundtrack } from './year-end-soundtrack';
-import { runAlbumMetadataFill } from './album-metadata-fill';
 import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
 // @showbook/scrapers pulls in Playwright, which the Next.js dev server
@@ -51,7 +48,6 @@ export const JOBS = {
   BACKFILL_PERFORMER_IMAGES: 'backfill/performer-images',
   BACKFILL_PERFORMER_MBIDS: 'backfill/performer-mbids',
   BACKFILL_PERFORMER_TICKETMASTER_IDS: 'backfill/performer-ticketmaster-ids',
-  BACKFILL_PERFORMER_SPOTIFY_IDS: 'backfill/performer-spotify-ids',
   BACKFILL_PERFORMER_WIKIDATA_IDS: 'backfill/performer-wikidata-ids',
   BACKFILL_VENUE_PHOTOS: 'backfill/venue-photos',
   BACKFILL_SHOW_COVER_IMAGES: 'backfill/show-cover-images',
@@ -65,18 +61,25 @@ export const JOBS = {
   SONG_INDEX_REBUILD: 'enrichment/song-index-rebuild',
   EVAL_RUN_DAILY_BACKTEST: 'eval/run-daily-backtest',
   SETLIST_STYLE_REFRESH: 'enrichment/setlist-style-refresh',
-  SPOTIFY_RECENTLY_PLAYED: 'spotify/recently-played',
   YEAR_END_SOUNDTRACK: 'spotify/year-end-soundtrack',
-  ALBUM_METADATA_FILL: 'enrichment/album-metadata-fill',
   SETLIST_TOUR_WATCH: 'enrichment/setlist-tour-watch',
   SPOTIFY_PURGE_REVOKED_TOKENS: 'spotify/purge-revoked-tokens',
   // Combined nightly sweeps. These own the cron schedule; the individual
   // queues they fan out to (prune/*, backfill/performer-{ticketmaster,
-  // spotify,wikidata}-ids) stay registered but unscheduled so the admin
+  // wikidata}-ids) stay registered but unscheduled so the admin
   // on-demand triggers still work.
   PRUNE_NIGHTLY: 'prune/nightly',
   BACKFILL_PERFORMER_IDS: 'backfill/performer-ids',
 } as const;
+
+/**
+ * Crons that no longer exist. pg-boss keeps a schedule until it is removed,
+ * and would go on queueing runs that nothing picks up.
+ */
+export const RETIRED_QUEUES = [
+  'enrichment/album-metadata-fill',
+  'spotify/recently-played',
+] as const;
 
 // pg-boss v10 ignores constructor-level retry/expiration options when
 // `createQueue` runs without them (see plans.js create_queue: it INSERTs
@@ -409,28 +412,6 @@ const JOBS_TABLE: JobEntry[] = [
       }),
     }),
   },
-  // Phase 11 §15m — album-metadata-fill at 02:30 ET nightly, before the
-  // 04:45 ET corpus-fill refresh so album-drop synthetic rows reference
-  // fresh `albums.fetched_at` signatures. (Previously shared the 02:30
-  // slot with prune/orphan-catalog; that prune now runs inside
-  // prune/nightly at 02:00, so 02:30 is uncontended.)
-  {
-    name: JOBS.ALBUM_METADATA_FILL,
-    queueOptions: LONG_BATCH_CRON,
-    schedule: '30 2 * * *',
-    handler: defineJobHandler({
-      name: JOBS.ALBUM_METADATA_FILL,
-      run: () => runAlbumMetadataFill(),
-      summary: (r) => ({
-        event: 'album_metadata_fill.summary',
-        msg: 'album-metadata-fill complete',
-        attempted: r.attempted,
-        performersUpdated: r.performersUpdated,
-        albumsUpserted: r.albumsUpserted,
-        failed: r.failed,
-      }),
-    }),
-  },
   // Prediction-eval back-test at 03:15 ET. Runs against `tour_setlists`
   // already on disk (no external API calls); the corpus-fill refresh at
   // 04:45 ET later that morning brings fresh setlists in for *tomorrow's*
@@ -624,10 +605,9 @@ const JOBS_TABLE: JobEntry[] = [
     }),
   },
   // Combined performer external-ID backfill at 06:00 ET. Resolves the
-  // three catalog IDs in one sweep, in dependency order — Ticketmaster
-  // first (it can also fill an MBID), then Spotify (relies on any
-  // TM-derived MBID), then Wikidata (theatre cast / non-TM performers).
-  // This used to be three separate crons at 06:00 / 06:30 / 07:15; the
+  // catalog IDs in one sweep, in dependency order: Ticketmaster first (it
+  // can also fill an MBID), then Wikidata (theatre cast / non-TM performers).
+  // These used to be separate crons at 06:00 and 07:15; the
   // Wikidata leg in particular ran *after* the 07:00 health check, so its
   // result was always a day stale in the morning health email. Folded
   // into one 06:00 slot, it lands before the health check. Each leg is
@@ -644,14 +624,11 @@ const JOBS_TABLE: JobEntry[] = [
         let tm:
           | Awaited<ReturnType<typeof runBackfillPerformerTicketmasterIds>>
           | null = null;
-        let spotify:
-          | Awaited<ReturnType<typeof runBackfillPerformerSpotifyIds>>
-          | null = null;
         let wikidata:
           | Awaited<ReturnType<typeof runBackfillPerformerWikidataIds>>
           | null = null;
-        // Each leg is isolated so a run-wide throw in one (e.g. a Spotify
-        // auth_rejected) doesn't rob the others of their daily run. But we
+        // Each leg is isolated so a run-wide throw in one (e.g. Ticketmaster
+        // being down) doesn't rob the others of their daily run. But we
         // collect the failures and re-throw at the end so the job still
         // lands in pg-boss `failed` state — that preserves the
         // `job.failed` signal the `failed_jobs` health check keys on, and
@@ -676,26 +653,6 @@ const JOBS_TABLE: JobEntry[] = [
           log.error(
             { err, event: 'performer.ticketmaster_id.fatal' },
             'Performer Ticketmaster ID backfill failed',
-          );
-          legErrors.push(err instanceof Error ? err : new Error(String(err)));
-        }
-        try {
-          spotify = await runBackfillPerformerSpotifyIds();
-          log.info(
-            {
-              event: 'backfill.performer_spotify_ids.summary',
-              total: spotify.total,
-              updated: spotify.updated,
-              missing: spotify.missing,
-              skipped: spotify.skipped,
-              failed: spotify.failed,
-            },
-            'Performer Spotify ID backfill complete',
-          );
-        } catch (err) {
-          log.error(
-            { err, event: 'performer.spotify_id.fatal' },
-            'Performer Spotify ID backfill failed',
           );
           legErrors.push(err instanceof Error ? err : new Error(String(err)));
         }
@@ -725,24 +682,22 @@ const JOBS_TABLE: JobEntry[] = [
             { cause: legErrors[0] },
           );
         }
-        return { tm, spotify, wikidata };
+        return { tm, wikidata };
       },
       summary: (r) => ({
         event: 'backfill.performer_ids.summary',
         msg: 'Performer ID backfill (combined) complete',
         tmUpdated: r.tm?.updated ?? null,
-        spotifyUpdated: r.spotify?.updated ?? null,
         wikidataUpdated: r.wikidata?.updated ?? null,
         failed:
           (r.tm?.failed ?? 0) +
-          (r.spotify?.failed ?? 0) +
           (r.wikidata?.failed ?? 0),
       }),
     }),
   },
   // Unscheduled — fanned out by backfill/performer-ids above. Kept
   // registered so the /admin on-demand triggers (enqueueBackfillPerformer
-  // {TicketmasterIds,SpotifyIds,WikidataIds}) still resolve to a worker.
+  // {TicketmasterIds,WikidataIds}) still resolve to a worker.
   {
     name: JOBS.BACKFILL_PERFORMER_TICKETMASTER_IDS,
     queueOptions: LONG_BATCH_CRON,
@@ -752,23 +707,6 @@ const JOBS_TABLE: JobEntry[] = [
       summary: (r) => ({
         event: 'backfill.performer_ticketmaster_ids.summary',
         msg: 'Performer Ticketmaster ID backfill complete',
-        total: r.total,
-        updated: r.updated,
-        missing: r.missing,
-        skipped: r.skipped,
-        failed: r.failed,
-      }),
-    }),
-  },
-  {
-    name: JOBS.BACKFILL_PERFORMER_SPOTIFY_IDS,
-    queueOptions: LONG_BATCH_CRON,
-    handler: defineJobHandler({
-      name: JOBS.BACKFILL_PERFORMER_SPOTIFY_IDS,
-      run: () => runBackfillPerformerSpotifyIds(),
-      summary: (r) => ({
-        event: 'backfill.performer_spotify_ids.summary',
-        msg: 'Performer Spotify ID backfill complete',
         total: r.total,
         updated: r.updated,
         missing: r.missing,
@@ -921,25 +859,6 @@ const JOBS_TABLE: JobEntry[] = [
         msg: 'Daily digest complete',
         sent: r.sent,
         skipped: r.skipped,
-      }),
-    }),
-  },
-  // Phase 7 — recently-played priming-stat sweep at 09:00 ET nightly,
-  // settling each show's prep/post counts 6h post-show.
-  {
-    name: JOBS.SPOTIFY_RECENTLY_PLAYED,
-    queueOptions: LONG_BATCH_CRON,
-    schedule: '0 9 * * *',
-    handler: defineJobHandler({
-      name: JOBS.SPOTIFY_RECENTLY_PLAYED,
-      run: () => runSpotifyRecentlyPlayed(),
-      summary: (r) => ({
-        event: 'spotify.recently_played.summary',
-        msg: 'Recently-played sweep complete',
-        attempted: r.attempted,
-        matched: r.matched,
-        noMatch: r.noMatch,
-        failed: r.failed,
       }),
     }),
   },
@@ -1167,6 +1086,8 @@ export async function registerAllJobs(boss: PgBoss): Promise<void> {
       await boss.unschedule(entry.name);
     }
   }
+
+  for (const name of RETIRED_QUEUES) await boss.unschedule(name);
 
   log.info(
     { event: 'pgboss.registered', jobs: Object.values(JOBS) },

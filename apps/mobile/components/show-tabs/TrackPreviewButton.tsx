@@ -1,25 +1,11 @@
 /**
  * TrackPreviewButton (mobile) — 24pt ▶ button that lives in the third
- * column of every setlist row. Mirrors the web `TrackPreview`, with one
- * key divergence: when the resolver returns a `spotify_track_id` but no
- * 30-second `preview_url` (the common post-deprecation case), the tap
- * hands off to the Spotify app via `spotify:track:<id>` instead of
- * silently marking the row unavailable. See
- * `lib/setlist-intel/spotify-deep-link.ts` for the open-plan helper.
+ * column of every setlist row. Mirrors the web `TrackPreview`.
  *
- *  - idle ▶ when a preview URL (or Spotify track id) is already cached
- *  - on tap with preview URL → plays the 30-second clip inline
- *  - on tap with only a track id → opens the track in the Spotify app
- *    (falls back to `open.spotify.com` when the app isn't installed)
- *  - on tap with neither cached: spins while `resolveTrackPreview`
- *    runs, then routes to one of the two branches above (or marks
- *    unavailable when both come back null)
- *  - active: hairline-thick disc with the controller's playback flag —
- *    only set when in-app preview is playing; deep-link taps leave the
- *    button idle since the user is now in Spotify
- *  - disabled only when both `preview_url` and `spotify_track_id` are
- *    confirmed null (either resolver short-circuit OR no Spotify match
- *    found at resolve time)
+ *  - idle ▶; a tap plays the 30-second iTunes clip inline
+ *  - with no cached URL: spins while `resolveTrackPreview` runs, then
+ *    plays the clip, or marks the row unavailable when there is none
+ *  - active: hairline-thick disc with the controller's playback flag
  *
  * The `PreviewPlayerProvider` itself lives in
  * `apps/mobile/lib/preview-player-provider.tsx` and is mounted by
@@ -28,15 +14,11 @@
  */
 
 import React from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
-import {
-  buildSpotifyTrackOpenPlan,
-  type PreviewHandle,
-} from '@/lib/setlist-intel';
+import type { PreviewHandle } from '@/lib/setlist-intel';
 import { usePreviewPlayer } from '@/lib/preview-player-provider';
 import { trpc } from '@/lib/trpc';
 
@@ -46,14 +28,12 @@ export interface TrackPreviewButtonProps {
   showId: string;
   title: string;
   previewUrl: string | null;
-  spotifyTrackId: string | null;
 }
 
 export function TrackPreviewButton({
   showId,
   title,
   previewUrl,
-  spotifyTrackId,
 }: TrackPreviewButtonProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -66,13 +46,9 @@ export function TrackPreviewButton({
   // Local override for the cached preview URL — when the resolver
   // returns one mid-session, hold onto it so a second tap on the same
   // row plays immediately without bouncing back through the cache.
-  const [resolved, setResolved] = React.useState<{
-    previewUrl: string | null;
-    spotifyTrackId: string | null;
-  } | null>(null);
+  const [resolved, setResolved] = React.useState<{ previewUrl: string | null } | null>(null);
 
   const effectivePreviewUrl = resolved?.previewUrl ?? previewUrl;
-  const effectiveSpotifyId = resolved?.spotifyTrackId ?? spotifyTrackId;
 
   const key = `${showId}:${title.toLowerCase()}`;
   const isActive = ctx?.state.currentTrackKey === key;
@@ -91,34 +67,6 @@ export function TrackPreviewButton({
   }
 
   const disabled = unavailable;
-
-  // Hand off a `spotify_track_id` to the Spotify app via the
-  // native deep-link, falling back to `open.spotify.com` in
-  // the in-app browser when the app isn't installed. Mirrors the
-  // pattern in `HypePlaylistCard.openExisting` — don't gate on
-  // `canOpenURL` (silently misroutes when the scheme isn't declared);
-  // try `openURL(primary)` and fall through on rejection.
-  const openInSpotify = async (trackId: string): Promise<boolean> => {
-    const plan = buildSpotifyTrackOpenPlan(trackId);
-    if (!plan) return false;
-    try {
-      await Linking.openURL(plan.primary);
-      return true;
-    } catch {
-      // Spotify app not installed — fall through to the web URL.
-    }
-    try {
-      await WebBrowser.openBrowserAsync(plan.fallback);
-      return true;
-    } catch {
-      try {
-        await Linking.openURL(plan.fallback);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  };
 
   const cacheResolved = (next: {
     previewUrl: string | null;
@@ -146,30 +94,11 @@ export function TrackPreviewButton({
     );
   };
 
-  const playPreview = async (handlePreviewUrl: string, trackId: string | null) => {
-    const handle: PreviewHandle = {
-      key,
-      previewUrl: handlePreviewUrl,
-      spotifyTrackId: trackId,
-      label: title,
-    };
+  const playPreview = async (url: string) => {
+    const handle: PreviewHandle = { key, previewUrl: url, label: title };
     await ctx.controller.play(handle, {
       onUnavailable: () => setUnavailable(true),
     });
-  };
-
-  // Try the full-track SDK if available + track id known. Returns true
-  // on success (Spotify is now playing in-app) so the caller can skip
-  // the preview / deep-link fallbacks. Mirrors web's `FullTrackDriver`
-  // call site at `apps/web/lib/preview-player.tsx:200`.
-  const tryFullTrack = async (trackId: string): Promise<boolean> => {
-    if (!ctx.controller.hasFullTrackDriver()) return false;
-    try {
-      await ctx.controller.playFullTrack(trackId);
-      return true;
-    } catch {
-      return false;
-    }
   };
 
   const onPress = async () => {
@@ -179,41 +108,18 @@ export function TrackPreviewButton({
     }
     if (disabled) return;
 
-    // Fast paths: route immediately when something is cached. Fallback
-    // chain is SDK (Premium full-track) → preview URL (30s clip) →
-    // deep-link (Spotify app handoff for any other state with a known
-    // track id). `unavailable` is only set when every branch fails.
-    if (effectiveSpotifyId && (await tryFullTrack(effectiveSpotifyId))) {
-      return;
-    }
     if (effectivePreviewUrl) {
-      await playPreview(effectivePreviewUrl, effectiveSpotifyId);
-      return;
-    }
-    if (effectiveSpotifyId) {
-      const opened = await openInSpotify(effectiveSpotifyId);
-      if (!opened) setUnavailable(true);
+      await playPreview(effectivePreviewUrl);
       return;
     }
 
-    // Cold path: nothing cached. Run the resolver, then route.
+    // Cold path: nothing cached. Run the resolver, then play.
     setResolving(true);
     try {
       const next = await resolveMutation.mutateAsync({ showId, title });
       cacheResolved(next);
-      if (next.spotifyTrackId && (await tryFullTrack(next.spotifyTrackId))) {
-        return;
-      }
-      if (next.previewUrl) {
-        await playPreview(next.previewUrl, next.spotifyTrackId);
-        return;
-      }
-      if (next.spotifyTrackId) {
-        const opened = await openInSpotify(next.spotifyTrackId);
-        if (!opened) setUnavailable(true);
-        return;
-      }
-      setUnavailable(true);
+      if (next.previewUrl) await playPreview(next.previewUrl);
+      else setUnavailable(true);
     } catch {
       setUnavailable(true);
     } finally {

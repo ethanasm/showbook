@@ -13,10 +13,6 @@ export {
   runBackfillShowTicketUrls,
   type BackfillShowTicketUrlsSummary,
 } from './backfill-show-ticket-urls';
-export {
-  runBackfillPerformerSpotifyIds,
-  type BackfillPerformerSpotifyIdsSummary,
-} from './backfill-performer-spotify-ids';
 export { runHealthCheck, type HealthCheckSummary } from './health-check';
 // Re-export from @showbook/api — the indexer lives in api so the tRPC
 // routers can call it inline on setlist writes without a circular

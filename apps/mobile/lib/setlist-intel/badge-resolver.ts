@@ -39,14 +39,12 @@ export function resolveBadge(
 
 export interface PreviewMatch {
   previewUrl: string | null;
-  spotifyTrackId: string | null;
 }
 
 export type PreviewMap = Record<string, PreviewMatch>;
 
 /**
- * Phase 9 — resolve a row title to its cached preview / Spotify URI
- * pair. Returns nulls when the title isn't in the catalog cache; the
+ * Phase 9 — resolve a row title to its cached preview. Null when the title isn't in the catalog cache; the
  * row's TrackPreview button kicks off a lazy resolve on tap.
  */
 export function resolvePreview(
@@ -56,6 +54,5 @@ export function resolvePreview(
   const hit = previews?.[title.toLowerCase()];
   return {
     previewUrl: hit?.previewUrl ?? null,
-    spotifyTrackId: hit?.spotifyTrackId ?? null,
   };
 }
