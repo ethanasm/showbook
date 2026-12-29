@@ -141,6 +141,11 @@ export async function ensureFreshUserToken(
   // reads as not connected everywhere a user token would be used: tRPC
   // procedures, the nightly Spotify crons, the mobile playback token.
   if (!(await userHasFeature(userId, 'spotify'))) return null;
+  return freshToken(userId);
+}
+
+/** `ensureFreshUserToken` without the switches. */
+async function freshToken(userId: string): Promise<string | null> {
   const [row] = await db
     .select()
     .from(userSpotifyTokens)
@@ -347,10 +352,42 @@ export async function disconnectSpotify(
 const REVOKED_RETENTION_DAYS = 2;
 
 /**
+ * Refresh every connection whose access token has run out. A refused refresh
+ * is the only way we learn that a user removed Showbook on Spotify's side,
+ * and nothing else refreshes for a user who turned Spotify off in
+ * Preferences, whose connection we keep.
+ */
+async function checkIdleConnections(): Promise<void> {
+  const idle = await db
+    .select({ userId: userSpotifyTokens.userId })
+    .from(userSpotifyTokens)
+    .innerJoin(users, eq(users.id, userSpotifyTokens.userId))
+    .where(
+      and(
+        isNull(userSpotifyTokens.revokedAt),
+        lt(userSpotifyTokens.expiresAt, sql`now()`),
+        eq(users.spotifyEnabled, true),
+        eq(users.approved, true),
+      ),
+    );
+  for (const { userId } of idle) {
+    try {
+      await freshToken(userId);
+    } catch (err) {
+      // An outage. Tomorrow's run tries again.
+      log.warn(
+        { err, event: 'spotify.connection_check.failed', userId },
+        'Spotify connection check failed',
+      );
+    }
+  }
+}
+
+/**
  * Delete Spotify data that has no live connection behind it:
  *
  * - connections revoked longer ago than the retention window;
- * - connections of accounts whose Spotify switch (or approval) is off. Their
+ * - connections of accounts whose operator switch (or approval) is off. Their
  *   tokens are never refreshed, so a removal on Spotify's side would go
  *   unnoticed;
  * - leftovers on accounts with no connection, written by work that was
@@ -359,6 +396,7 @@ const REVOKED_RETENTION_DAYS = 2;
  * Run daily. Returns the number of connections deleted.
  */
 export async function purgeRevokedSpotifyUsers(): Promise<number> {
+  await checkIdleConnections();
   const isDue = or(
     lt(
       userSpotifyTokens.revokedAt,

@@ -106,7 +106,7 @@ export default function HomeScreen(): React.JSX.Element {
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
-  // Whether this account gets the Spotify door in Get started.
+  // Whether this account gets the music-service doors in Get started.
   // Home stays mounted under the tabs, so this also keeps the persisted
   // answer warm for an offline launch.
   const access = useAccountAccess();

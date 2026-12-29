@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 // Copy below is a reasonable consumer-app default in plain English; it
 // covers the disclosures legally required for the third-party
-// processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Spotify,
+// processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music, Spotify,
 // Ticketmaster, setlist.fm, Groq, Langfuse, Resend, Cloudflare,
 // OpenStreetMap Nominatim, Axiom, Expo Updates, iTunes Search, Wikidata) and the MCP connector for AI
 // assistants. Keep it in step with those integrations: a new
@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         <li>
           <strong>Show data you create</strong> — the concerts, plays,
           comedy sets, and festivals you add (by typing, from a Gmail
-          import, a forwarded ticket email, Spotify import, an Apple
+          import, a forwarded ticket email, Spotify or Apple Music import, an Apple
           Wallet pass, a PDF ticket,
           or a photo of a playbill or festival poster), plus any notes,
           photos, videos, and setlists you attach.
@@ -65,7 +65,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Integration tokens</strong> — when you connect
-          Spotify, we store the OAuth tokens encrypted at rest
+          Spotify or Apple Music, we store the access tokens encrypted at rest
           (AES-256-GCM). When you sign in via Gmail import, we use the
           one-time access token and don&apos;t persist it. When you
           connect an AI assistant (see below), we store only hashes of
@@ -173,6 +173,17 @@ export default function PrivacyPage() {
           you remove Showbook in your Spotify account settings instead, we
           delete it within five days. Our database backups keep deleted
           data for up to 30 days before they expire.
+        </li>
+        <li>
+          <strong>Apple Music</strong> — only if you connect it. We read
+          the artists in your library and whether songs from your shows
+          are in it, and we create playlists and add songs when you ask.
+          We store an encrypted access token, your account&apos;s
+          country, links to playlists we made, and artists you hide. We
+          don&apos;t sell it, use it for ads or send it to AI services.
+          Disconnect in Preferences and we delete it at once; backups
+          keep it for up to 30 days. Playlists we made stay in your
+          Apple Music library until you delete them there.
         </li>
         <li>
           <strong>Ticketmaster Discovery API</strong> — discover
@@ -304,7 +315,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Integration revoke</strong> — disconnect Spotify,
-          Gmail, or any connected AI assistant, or turn off email
+          Apple Music, Gmail, or any connected AI assistant, or turn off email
           forwarding, any time from Preferences.
         </li>
       </ul>

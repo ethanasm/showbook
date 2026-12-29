@@ -3,25 +3,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { Button } from "@/components/design-system/Button";
-import type { useSpotifyImport } from "./useSpotifyImport";
+import { ARTIST_SOURCE, type ArtistImportFlow } from "./artist-import";
+import type { MusicService } from "@/lib/account-access";
 import "./settings.css";
 
 const LOADING_STAGES = [
-  "Fetching your followed artists",
+  "Fetching your artists",
   "Matching with Ticketmaster",
   "Almost ready",
 ];
 
-interface SpotifyImportPickerProps {
-  flow: ReturnType<typeof useSpotifyImport>;
+interface ArtistImportPickerProps {
+  flow: ArtistImportFlow;
   /** Render a compact body (max-height shrinks). Defaults to false. */
   compact?: boolean;
 }
 
-export function SpotifyImportPicker({
+export function ArtistImportPicker({
   flow,
   compact,
-}: SpotifyImportPickerProps) {
+}: ArtistImportPickerProps) {
   const [query, setQuery] = useState("");
   const trimmedQuery = query.trim().toLowerCase();
   const filteredArtists = useMemo(() => {
@@ -33,14 +34,14 @@ export function SpotifyImportPicker({
   }, [flow.artists, trimmedQuery]);
 
   if (flow.phase === "loading") {
-    return <SpotifyImportLoading compact={compact} />;
+    return <ArtistImportLoading service={flow.service} compact={compact} />;
   }
 
   if (!flow.artists) return null;
 
   const matchableIds = filteredArtists
     .filter((a) => a.tmMatch && !a.alreadyFollowed)
-    .map((a) => a.spotifyId);
+    .map((a) => a.id);
   const stats = {
     matchable: matchableIds.length,
     alreadyFollowed: filteredArtists.filter((a) => a.alreadyFollowed).length,
@@ -99,7 +100,7 @@ export function SpotifyImportPicker({
           <span className="set-picker__stat">{stats.noMatch} no match</span>
           {flow.meta?.truncated ? (
             <span className="set-picker__stat">
-              first {flow.meta.resolved} of {flow.meta.total}
+              checked {flow.meta.resolved} of {flow.meta.total}
             </span>
           ) : null}
         </div>
@@ -132,12 +133,14 @@ export function SpotifyImportPicker({
       <div className="set-picker__list">
         {filteredArtists.length === 0 && (
           <p className="set-hint">
-            {trimmedQuery ? "No artists match your filter." : "No artists."}
+            {trimmedQuery ? "No artists match your filter." : flow.meta?.truncated
+                ? "Couldn't check your artists on Ticketmaster yet. Try again later."
+                : "No artists."}
           </p>
         )}
         {filteredArtists.map((artist) => {
           const importable = Boolean(artist.tmMatch) && !artist.alreadyFollowed;
-          const isSelected = flow.selected.has(artist.spotifyId);
+          const isSelected = flow.selected.has(artist.id);
           const checked = artist.alreadyFollowed || (isSelected && importable);
           const status = artist.alreadyFollowed
             ? "already followed"
@@ -147,13 +150,13 @@ export function SpotifyImportPicker({
 
           return (
             <button
-              key={artist.spotifyId}
+              key={artist.id}
               type="button"
               role="checkbox"
               aria-checked={checked}
               disabled={!importable}
               className="set-pick"
-              onClick={() => flow.toggle(artist.spotifyId, importable)}
+              onClick={() => flow.toggle(artist.id, importable)}
             >
               <span
                 className={`set-pick__box${checked ? " set-pick__box--on" : ""}`}
@@ -208,7 +211,13 @@ export function SpotifyImportPicker({
   );
 }
 
-function SpotifyImportLoading({ compact }: { compact?: boolean }) {
+function ArtistImportLoading({
+  service,
+  compact,
+}: {
+  service: MusicService;
+  compact?: boolean;
+}) {
   const [stageIndex, setStageIndex] = useState(0);
 
   useEffect(() => {
@@ -226,7 +235,7 @@ function SpotifyImportLoading({ compact }: { compact?: boolean }) {
       <div
         role="status"
         aria-live="polite"
-        aria-label="Loading your Spotify followed artists"
+        aria-label={`Loading ${ARTIST_SOURCE[service]}`}
       >
         {Array.from({ length: rowCount }).map((_, i) => (
           <div key={i} className="set-skel">

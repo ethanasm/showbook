@@ -16,72 +16,123 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build
+  # Runners are the bottleneck when several PRs are open: the account runs 20
+  # jobs at once across all its repositories, and every job that waits for
+  # another one queues a second time. So jobs here don't share build output
+  # through `needs`; each builds what it uses, and small ones are combined.
+
+  # Pushes to main only (skipped on PRs, which takes no runner). A PR that
+  # merges without main having moved leaves main with the exact files its own
+  # run tested; then main skips the tests, builds the prod image and warms the
+  # caches. The mobile tests can still run (see the script).
+  reuse:
+    name: Reuse the PR's result
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tests: ${{ steps.reuse.outputs.tests }}
+      mobile: ${{ steps.reuse.outputs.mobile }}
     steps:
       - uses: actions/checkout@v7
 
+      - name: Look for a passed PR run of the same files
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-reuse-pr-result.sh | tee -a "$GITHUB_OUTPUT"
+
+      # Not when the mobile tests still have to run: they would wait for this,
+      # and they save the same caches themselves.
+      - name: Decide whether to warm the caches
+        id: warm
+        if: steps.reuse.outputs.tests == 'false' && steps.reuse.outputs.mobile == 'false'
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
+
+      # The rest warms the dependency caches. PRs can read main's caches but not
+      # each other's, and the test jobs that normally save them don't run when
+      # main reuses a PR's result; without this, every PR after a dependency
+      # bump would download everything again. Steps here, not a job: the deploy
+      # waits for the whole run, and a job would queue for a runner first. A
+      # failure must not turn main red, so every step may fail.
       - uses: pnpm/action-setup@v6
+        if: steps.warm.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
         with:
           version: 10.33.4
 
       - uses: actions/setup-node@v7
+        if: steps.warm.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        if: steps.warm.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        # Retried, because setup-node saves the store even if this fails.
+        run: pnpm install --frozen-lockfile || pnpm install --frozen-lockfile
 
-      - name: Restore Next.js incremental cache
-        uses: actions/cache@v6
+      - name: Resolve Playwright version
+        if: steps.warm.outputs.run == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        id: pw
+        run: |
+          v=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # Same key as the e2e and mobile-web-tests jobs. Separate lookup and save,
+      # so a failed download is never saved: those jobs would find the entry,
+      # skip the download and have no browser.
+      - name: Look for cached Playwright browsers
+        if: steps.warm.outputs.run == 'true' && steps.pw.outputs.version != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        id: pw-cache
+        uses: actions/cache/restore@v6
         with:
-          path: apps/web/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.[jt]s', 'apps/web/**/*.[jt]sx', 'packages/**/*.[jt]s', 'packages/**/*.[jt]sx') }}
-          restore-keys: |
-            nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          lookup-only: true
 
-      - name: Restore Nx cache
-        uses: actions/cache@v6
+      - name: Install Playwright browsers
+        if: steps.pw-cache.outcome == 'success' && steps.pw-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        id: pw-install
+        run: pnpm --filter web exec playwright install chromium
+
+      # `outcome`, because `conclusion` is success for a tolerated failure.
+      - name: Save Playwright browsers
+        if: steps.pw-install.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/save@v6
         with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-build-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            nx-${{ runner.os }}-build-${{ hashFiles('pnpm-lock.yaml') }}-
-            nx-${{ runner.os }}-build-
-
-      - name: Build web
-        run: pnpm build
-
-      - name: Upload web build output
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-next-build
-          # E2E runs `next start` against .next; the standalone copy (used
-          # only by the prod image) would add ~70 MB to every shard's download.
-          path: |
-            apps/web/.next
-            !apps/web/.next/standalone
-          if-no-files-found: error
-          retention-days: 1
-          include-hidden-files: true
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
   # verify:coverage is split into parallel jobs so the CI critical path is
   # the slowest slice (the api integration suite, ~3 min) instead of the
   # serial sum (~9 min). Each job runs one slice of scripts/verify-coverage.sh
   # via its SKIP_* / INTEGRATION_PROJECTS flags and uploads its coverage and
   # .verify-logs; the "Verify + Coverage" job merges them, enforces the 80%
-  # threshold and posts the sticky failure comment. None of these jobs need
-  # the build job: `next build` already type-checks the web app there, and
-  # lint / typecheck / tests don't read apps/web/.next.
+  # threshold and posts the sticky failure comment.
   verify-static:
-    name: Lint + Typecheck
+    name: Build + Lint + Typecheck
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SKIP_BUILD: "1"
       SKIP_UNIT: "1"
       SKIP_INTEGRATION: "1"
       SKIP_COVERAGE: "1"
@@ -99,15 +150,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Restore Nx cache
-        uses: actions/cache@v6
-        with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-static-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            nx-${{ runner.os }}-static-${{ hashFiles('pnpm-lock.yaml') }}-
-            nx-${{ runner.os }}-static-
 
       # The integration matrix is a hand-written list; fail loudly if a
       # project gains (or loses) an integration suite so it can't silently
@@ -133,13 +175,37 @@ jobs:
           node --test scripts/check-migration-journal.test.mjs
           node scripts/check-migration-journal.mjs
 
+      - name: Test when main reuses a PR's result
+        run: node --test scripts/ci-reuse-pr-result.test.mjs
+
       # The planner's own checks catch a lost or doubled test, not a wrong
       # price, which would only show up as slow shards.
       - name: Test the e2e shard planner
         run: node --test scripts/lib/e2e-shard-plan.test.mjs scripts/lib/e2e-timings.test.mjs
 
-      - name: Lint + typecheck
+      - name: Build + lint + typecheck
         run: pnpm verify:coverage
+
+      # Names the files this run tested, for scripts/ci-reuse-pr-result.sh.
+      # Uploading it claims nothing by itself: main also checks that this
+      # whole run passed.
+      - name: Record the tested tree
+        if: github.event_name == 'pull_request'
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+
+      - name: Upload the tested tree
+        if: github.event_name == 'pull_request'
+        # Without it main just runs the tests again.
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-tree-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
 
       - name: Upload verify logs
         if: always()
@@ -153,6 +219,8 @@ jobs:
 
   verify-unit:
     name: Unit tests
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -175,15 +243,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Restore Nx cache
-        uses: actions/cache@v6
-        with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-unit-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            nx-${{ runner.os }}-unit-${{ hashFiles('pnpm-lock.yaml') }}-
-            nx-${{ runner.os }}-unit-
 
       - name: Unit tests + coverage
         run: pnpm verify:coverage
@@ -217,19 +276,19 @@ jobs:
 
   verify-integration:
     name: Integration (${{ matrix.name }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # One job per project, each with its own Postgres. The suites share
-    # fixture tables and pg-boss queues, which is why the old single job
-    # ran them --parallel=1 against one database.
+    # Two jobs, each with its own Postgres. The api suite takes about as long
+    # as the other three together. Within a job the projects run one after
+    # another (--parallel=1): they share fixture tables and pg-boss queues.
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: api, project: "@showbook/api" }
-          - { name: jobs, project: "@showbook/jobs" }
-          - { name: mcp, project: "@showbook/mcp" }
-          - { name: web, project: web }
+          - { name: jobs-mcp-web, project: "@showbook/jobs,@showbook/mcp,web" }
     env:
       DEV_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook
       E2E_DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
@@ -264,20 +323,24 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Restore Nx cache
-        uses: actions/cache@v6
-        with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-integration-${{ matrix.name }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            nx-${{ runner.os }}-integration-${{ matrix.name }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            nx-${{ runner.os }}-integration-${{ matrix.name }}-
-
       - name: Start Postgres (with docker pull retry)
         uses: ./.github/actions/start-postgres
 
       - name: Integration tests + coverage (${{ matrix.name }})
         run: pnpm verify:coverage
+
+      # A suite whose test file was moved or renamed runs nothing and still
+      # passes. The gate job only checks that each matrix entry sent some
+      # coverage, so check every project here.
+      - name: Check every project wrote coverage
+        run: |
+          for project in $(echo "$INTEGRATION_PROJECTS" | tr ',' ' '); do
+            case "$project" in @showbook/*) dir="packages/${project#@showbook/}" ;; *) dir="apps/$project" ;; esac
+            if [ ! -s "$dir/coverage/integration.info" ]; then
+              echo "::error::$project ran no integration tests ($dir/coverage/integration.info is missing or empty)"
+              exit 1
+            fi
+          done
 
       - name: Pack coverage
         if: always()
@@ -304,10 +367,10 @@ jobs:
 
   verify-coverage:
     name: Verify + Coverage
-    needs: [verify-static, verify-unit, verify-integration]
+    needs: [reuse, verify-static, verify-unit, verify-integration]
     # Run even when a slice failed, so the sticky PR comment still gets
     # posted; skip on cancellation.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -443,51 +506,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  mobile-web-changes:
-    name: Detect mobile web changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      run: ${{ steps.diff.outputs.run }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      # What can change the Expo web bundle or its tests. packages/shared is
-      # the only workspace package the bundle contains (@showbook/api is
-      # imported for types only, which `tsc` covers). .npmrc holds the
-      # hoisting Metro's resolution depends on.
-      #
-      # On PRs the merge commit's first parent is the base branch. On main,
-      # compare with the last commit whose CI passed, not the previous one:
-      # after a mobile change fails, the next web-only merge has to run these
-      # tests too, or it would go green and mobile-deploy would ship the
-      # broken bundle. If the base can't be found or diffed, the tests run.
-      - name: Diff against the base
-        id: diff
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            base=$(git rev-parse HEAD^1)
-          else
-            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // ""') || base=""
-            if [ -n "$base" ]; then git fetch --quiet --depth=1 origin "$base" || base=""; fi
-          fi
-          echo "Base: ${base:-none}"
-          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- \
-            apps/mobile packages/shared pnpm-lock.yaml .npmrc .github/workflows/ci.yml; then
-            run=false
-          else
-            run=true
-          fi
-          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
-
   # The Expo app's Playwright specs (apps/mobile/web-tests), against the
   # exported web bundle with tRPC mocked. Unlike the web `e2e` job this one
   # gates: a failure fails CI, and so holds back the deploy. Each shard
@@ -495,8 +513,8 @@ jobs:
   # save runner time but make both shards wait for another job.
   mobile-web-tests:
     name: Mobile web tests (shard ${{ matrix.shard }}/2)
-    needs: mobile-web-changes
-    if: needs.mobile-web-changes.outputs.run == 'true'
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.mobile != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -509,25 +527,44 @@ jobs:
       MOBILE_WEB_GATE: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # On a PR the merge commit's first parent is the base branch. Checked
+      # here and not in a job of its own, so an app PR doesn't wait for a
+      # runner twice. On main the `reuse` job has already decided.
+      - name: Check whether the app changed
+        id: app
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            changed=$(scripts/ci-mobile-changed.sh "$(git rev-parse HEAD^1)")
+          fi
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v6
+        if: steps.app.outputs.changed == 'true'
         with:
           version: 10.33.4
 
       - uses: actions/setup-node@v7
+        if: steps.app.outputs.changed == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.app.outputs.changed == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Build Expo web bundle
+        if: steps.app.outputs.changed == 'true'
         run: pnpm --filter mobile web:build
 
       # The installed version, not the package.json range: a lockfile-only
       # bump needs a different browser build, so it needs a new cache key.
       - name: Resolve Playwright version
+        if: steps.app.outputs.changed == 'true'
         id: pw
         run: |
           v=$(node -p "require('./apps/mobile/node_modules/@playwright/test/package.json').version")
@@ -535,6 +572,7 @@ jobs:
 
       # Same key as the e2e job, so the two share one cache entry.
       - name: Cache Playwright browsers
+        if: steps.app.outputs.changed == 'true'
         id: pw-cache
         uses: actions/cache@v6
         with:
@@ -542,6 +580,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
       - name: Install Playwright browsers
+        if: steps.app.outputs.changed == 'true'
         run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
             pnpm --filter mobile exec playwright install-deps chromium
@@ -550,11 +589,12 @@ jobs:
           fi
 
       - name: Run mobile web tests (shard ${{ matrix.shard }}/2)
+        if: steps.app.outputs.changed == 'true'
         run: pnpm --filter mobile exec playwright test --shard=${{ matrix.shard }}/2
 
       # Not only on failure: a test that passes on its retry leaves a trace.
       - name: Upload Playwright artifacts
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.app.outputs.changed == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: mobile-web-results-shard-${{ matrix.shard }}
@@ -565,9 +605,27 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Record the tested tree
+        if: github.event_name == 'pull_request' && matrix.shard == 1 && steps.app.outputs.changed == 'true'
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
+          echo "$tree" > "$RUNNER_TEMP/tested-tree"
+
+      # See the same step in verify-static.
+      - name: Upload the tested tree
+        if: github.event_name == 'pull_request' && matrix.shard == 1 && steps.app.outputs.changed == 'true'
+        # Without it main just runs the tests again.
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-tree-mobile-${{ env.TESTED_TREE }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 7
+          overwrite: true
+
   build-prod-image:
     name: Build + push prod web image
-    needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -615,7 +673,8 @@ jobs:
 
   e2e:
     name: Playwright E2E (shard ${{ matrix.shard }}/4)
-    needs: build
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' }}
     runs-on: ubuntu-latest
     # 30, not 20: the responsive audit's touch pass made one shard run past
     # 20 minutes while every test still passed. The audit specs now run in
@@ -624,7 +683,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    # E2E still runs on every push/PR, but its failure does not fail the
+    # E2E runs unless main reuses a PR's result, but its failure does not fail the
     # workflow. The deploy workflow gates on the CI workflow_run conclusion,
     # so this keeps E2E from blocking prod deploys.
     continue-on-error: true
@@ -658,11 +717,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Download web build output
-        uses: actions/download-artifact@v8
-        with:
-          name: web-next-build
-          path: apps/web/.next
+      # Each shard builds the app itself (about 20s) instead of waiting for a
+      # shared build and then for a runner again. verify-static runs the full
+      # build, type check included.
+      - name: Build web
+        run: pnpm build
+        env:
+          NEXT_SKIP_TYPECHECK: "1"
 
       # The installed version, not the package.json range: a lockfile-only
       # bump needs a different browser build, so it needs a new cache key.

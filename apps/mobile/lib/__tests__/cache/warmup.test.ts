@@ -118,6 +118,11 @@ function buildClient(opts: BuildClientOptions = {}): {
         query: make('spotify.connectionStatus', { connected: false }),
       },
     },
+    appleMusic: {
+      connectionStatus: {
+        query: make('appleMusic.connectionStatus', { connected: false }),
+      },
+    },
     discover: {
       followedFeed: { query: make('discover.followedFeed', { items: [] }) },
       followedArtistsFeed: { query: make('discover.followedArtistsFeed', { items: [] }) },
@@ -182,6 +187,7 @@ describe('warmCacheForOfflineUse', () => {
     assert.equal(counts['performers.followed'], 1);
     assert.equal(counts['preferences.get'], 1);
     assert.equal(counts['spotify.connectionStatus'], 1);
+    assert.equal(counts['appleMusic.connectionStatus'], 1);
     assert.equal(counts['discover.followedFeed'], 1);
     assert.equal(counts['discover.followedArtistsFeed'], 1);
     assert.equal(counts['discover.nearbyFeed'], 1);

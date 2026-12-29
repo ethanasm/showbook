@@ -8,6 +8,7 @@ import {
   NOT_ENABLED_REASON,
   isFeatureOffError,
 } from "@/lib/account-access";
+import type { ArtistImportFlow, ArtistImportPhase, ListedArtist } from "./artist-import";
 
 // Shared with apps/web/app/api/spotify/callback/route.ts — both ends must
 // agree on this key for the localStorage fallback to work.
@@ -38,28 +39,6 @@ function messageForReason(reason: string | null): string {
   }
 }
 
-export type ListedArtist = {
-  spotifyId: string;
-  name: string;
-  imageUrl: string | null;
-  genres: string[];
-  tmMatch: {
-    tmAttractionId: string;
-    name: string;
-    imageUrl: string | null;
-    musicbrainzId: string | null;
-  } | null;
-  alreadyFollowed: boolean;
-};
-
-export type SpotifyImportPhase =
-  | "idle"
-  | "connecting"
-  | "loading"
-  | "picking"
-  | "importing"
-  | "done";
-
 export interface UseSpotifyImportOptions {
   /**
    * Called once an import succeeds. Receives the count of newly-followed
@@ -70,7 +49,7 @@ export interface UseSpotifyImportOptions {
   onImported?: (result: { count: number; performerIds: string[] }) => void;
 }
 
-export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
+export function useSpotifyImport(opts: UseSpotifyImportOptions = {}): ArtistImportFlow {
   const utils = trpc.useUtils();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +68,9 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
   const listFollowed = trpc.spotifyImport.listFollowed.useMutation({
     meta: { errorToast: false },
     onSuccess: (data) => {
-      setArtists(data.artists);
+      setArtists(
+        data.artists.map(({ spotifyId, ...rest }) => ({ id: spotifyId, ...rest })),
+      );
       setMeta({
         total: data.totalCount,
         resolved: data.resolvedCount,
@@ -300,7 +281,7 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
 
   const submitImport = useCallback(() => {
     if (!artists) return;
-    const byId = new Map(artists.map((a) => [a.spotifyId, a]));
+    const byId = new Map(artists.map((a) => [a.id, a]));
     const payload = Array.from(selected)
       .map((id) => byId.get(id))
       .filter((a): a is ListedArtist => Boolean(a?.tmMatch))
@@ -314,7 +295,7 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
         // `spotify_artist_id` set at create time without needing the
         // fire-and-forget hook in matchOrCreatePerformer to search by
         // name afterwards.
-        spotifyArtistId: a.spotifyId,
+        spotifyArtistId: a.id,
       }));
     if (payload.length === 0) return;
     importSelected.mutate({ artists: payload });
@@ -328,13 +309,14 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}) {
     setImportedCount(null);
   }, []);
 
-  let phase: SpotifyImportPhase = "idle";
+  let phase: ArtistImportPhase = "idle";
   if (importSelected.isPending) phase = "importing";
   else if (importedCount !== null && !artists) phase = "done";
   else if (artists) phase = "picking";
   else if (listFollowed.isPending) phase = "loading";
 
   return {
+    service: "spotify",
     phase,
     artists,
     meta,

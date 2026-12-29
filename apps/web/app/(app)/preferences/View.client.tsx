@@ -10,7 +10,11 @@ import { useTheme } from "@/components/design-system/ThemeProvider";
 import { SegmentedControl } from "@/components/design-system/SegmentedControl";
 import { Button, Modal, Tag, Toggle } from "@/components/design-system";
 import { SettingRow, SettingsCard } from "@/components/PreferencesPrimitives";
-import { SpotifyImport } from "@/components/preferences/SpotifyImport";
+import {
+  AppleMusicImport,
+  MusicServicesCard,
+  SpotifyImport,
+} from "@/components/preferences/MusicImportRows";
 import { AddRegionForm } from "@/components/preferences/AddRegionForm";
 import { RegionChip } from "@/components/preferences/RegionChip";
 import { VenueFollowModal } from "@/components/preferences/VenueFollowModal";
@@ -18,6 +22,7 @@ import { ArtistFollowModal } from "@/components/preferences/ArtistFollowModal";
 import { ConnectedApps } from "@/components/preferences/ConnectedApps";
 import { EmailForwardingCard } from "@/components/preferences/EmailForwarding";
 import { setlistSpoilersConverter, themeConverter } from "@/lib/enum-converters";
+import { enabledMusicServices, musicServiceList } from "@/lib/account-access";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   entityLimit,
@@ -44,8 +49,7 @@ export default function PreferencesView() {
   const { theme: currentTheme, setTheme } = useTheme();
   const { data: session } = useSession();
   const utils = trpc.useUtils();
-  // The Followed artists card mentions Spotify only when the account has it.
-  const access = useAccountAccess();
+  const importSources = musicServiceList(enabledMusicServices(useAccountAccess()));
   const [venuePage, setVenuePage] = useState(0);
   const [artistPage, setArtistPage] = useState(0);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -285,16 +289,20 @@ export default function PreferencesView() {
         </div>
 
         <div className="set-col">
-          {/* ── Followed artists, with Spotify import ── */}
+          {/* ── Music services ── */}
+          <MusicServicesCard />
+
+          {/* ── Followed artists, with music-service import ── */}
           <SettingsCard
             title="Followed artists"
             sub={
-              access.spotify
-                ? "import from Spotify or follow individual artists"
+              importSources
+                ? `import from ${importSources}, or follow individual artists`
                 : "follow individual artists"
             }
           >
             <SpotifyImport />
+            <AppleMusicImport />
             {followedArtists.length > 0 ? (
               <ul className="set-list">
                 {pageArtists.map((artist) => (

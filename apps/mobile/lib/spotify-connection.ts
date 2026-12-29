@@ -2,9 +2,8 @@
  * Mobile mirror of `apps/web/components/spotify/useSpotifyConnection.ts`.
  *
  * On mobile we don't have a popup window — `expo-web-browser` opens an
- * in-app auth session, the server-side callback persists the token, and
- * when the browser dismisses we invalidate `spotify.connectionStatus`
- * so the cached state flips to connected.
+ * in-app auth session, the callback returns to the app with a sealed claim,
+ * and the app hands that back over its own session to store the connection.
  *
  * Same `requireConnection(action)` API as the web hook so call sites in
  * Phase 3+ (Hype playlist, Save to Spotify, etc.) wrap their tap
@@ -16,7 +15,11 @@ import { useCallback, useRef, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { trpc } from './trpc';
 import { API_URL } from './env';
-import { describeSpotifyRedirectError, parseSpotifyRedirect } from './account-access';
+import {
+  describeSpotifyRedirectError,
+  featureErrorText,
+  parseSpotifyRedirect,
+} from './account-access';
 
 export type SpotifyConnectionStatus =
   | { status: 'loading' }
@@ -41,9 +44,8 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
   const pendingActionRef = useRef<(() => void | Promise<void>) | null>(null);
 
   /**
-   * Open the OAuth in-app browser, wait for it to dismiss, then
-   * re-resolve connection status. The web callback handles persistence
-   * — we just need to detect "user came back" and refetch.
+   * Open the OAuth in-app browser, wait for it to come back, finish the
+   * connection, then re-resolve the status.
    */
   const startConnect = useCallback(async () => {
     if (!API_URL) {
@@ -55,20 +57,21 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
     setError(null);
     setBusy(true);
     try {
-      // The web app's `/api/spotify` route requires an authed session;
-      // the mobile WebView shares the same Showbook session cookie set
-      // via the mobile token bridge. The `?mode=mobile` opt-in flips
-      // the callback's response shape: instead of the popup HTML used
-      // by the web flow, the server emits a
-      // `Location: showbook://spotify/connected?status=ok` 302 once
-      // `persistInitialToken` has completed. ASWebAuthenticationSession
-      // (iOS) and Chrome Custom Tabs (Android) both match the
-      // `showbook://` scheme as the return URL, dismiss the sheet, and
-      // hand control back to the app — guaranteeing the token row is
-      // committed before the dismiss fires (vs the https-return-URL
-      // path, where the sheet could dismiss mid-fetch).
+      // The in-app browser has no Showbook session (sign-in is native), so
+      // the server gives us a sealed ticket naming this account. The
+      // callback returns to `showbook://spotify/connected` with a claim that
+      // only this account can hand back.
+      let ticket: string;
+      try {
+        ({ ticket } = await utils.client.spotify.startMobileConnect.mutate());
+      } catch (err) {
+        const msg = featureErrorText(err, 'spotify');
+        setError(msg);
+        opts.onError?.(msg);
+        return;
+      }
       const result = await WebBrowser.openAuthSessionAsync(
-        `${API_URL}/api/spotify?mode=mobile`,
+        `${API_URL}/api/spotify?mode=mobile&ticket=${encodeURIComponent(ticket)}`,
         'showbook://spotify/connected',
       );
       if (result.type === 'cancel' || result.type === 'dismiss') {
@@ -97,6 +100,16 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
           opts.onError?.(msg);
           return;
         }
+        if (redirect?.claim) {
+          try {
+            await utils.client.spotify.finishMobileConnect.mutate({ claim: redirect.claim });
+          } catch {
+            const msg = describeSpotifyRedirectError('unknown');
+            setError(msg);
+            opts.onError?.(msg);
+            return;
+          }
+        }
       }
       await utils.spotify.connectionStatus.invalidate();
       setSheetOpen(false);
@@ -114,7 +127,7 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
     } finally {
       setBusy(false);
     }
-  }, [opts, utils.spotify.connectionStatus]);
+  }, [opts, utils]);
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {

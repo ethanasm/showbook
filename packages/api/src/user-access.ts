@@ -17,6 +17,9 @@
  * The limits are env-tunable for a deployment that has extended access:
  * `SHOWBOOK_SPOTIFY_MAX_USERS` (5), `SHOWBOOK_GMAIL_MAX_USERS` (100).
  *
+ * Spotify also has the user's own switch in Preferences (`users.spotify_on`),
+ * and so does Apple Music, which has no operator switch.
+ *
  * `approved = false` is how the operator takes an account away. Every
  * request path re-reads it (tRPC middleware, the mobile bearer decoder, the
  * cookie session's jwt callback), so a live session stops on its next
@@ -26,7 +29,9 @@
 import { TRPCError } from '@trpc/server';
 import { eq, sql } from 'drizzle-orm';
 import { db as defaultDb, users, type Database } from '@showbook/db';
+import { isAppleMusicConfigured } from './apple-music';
 
+/** The features an operator switches per account. */
 export type AccessFeature = 'gmail' | 'spotify';
 
 export const ACCESS_FEATURES: readonly AccessFeature[] = ['gmail', 'spotify'];
@@ -36,9 +41,10 @@ const FEATURE_LIMIT_ENV: Record<AccessFeature, { env: string; fallback: number }
   spotify: { env: 'SHOWBOOK_SPOTIFY_MAX_USERS', fallback: 5 },
 };
 
-const FEATURE_LABEL: Record<AccessFeature, string> = {
+const FEATURE_LABEL: Record<AccessFeature | 'appleMusic', string> = {
   gmail: 'Gmail import',
   spotify: 'Spotify',
+  appleMusic: 'Apple Music',
 };
 
 /** How many accounts may have `feature` switched on. */
@@ -51,7 +57,42 @@ export function featureUserLimit(feature: AccessFeature): number {
 export interface UserAccess {
   approved: boolean;
   gmail: boolean;
+  /** The operator's switch and the user's own, together. */
   spotify: boolean;
+  appleMusic: boolean;
+}
+
+/** One music service in Preferences: can the account have it, and is it on. */
+export interface MusicServiceSwitch {
+  available: boolean;
+  on: boolean;
+}
+
+export interface MusicServices {
+  spotify: MusicServiceSwitch;
+  appleMusic: MusicServiceSwitch;
+}
+
+/**
+ * Spotify needs the operator's switch, because of Spotify's user limit.
+ * Apple has no such limit, so Apple Music only needs the server to have a
+ * key. The user's own switches are on unless they turned one off.
+ */
+export function musicServices(user: {
+  spotifyEnabled: boolean;
+  spotifyOn?: boolean;
+  appleMusicOn?: boolean;
+}): MusicServices {
+  return {
+    spotify: {
+      available: user.spotifyEnabled === true,
+      on: user.spotifyOn !== false,
+    },
+    appleMusic: {
+      available: isAppleMusicConfigured(),
+      on: user.appleMusicOn !== false,
+    },
+  };
 }
 
 /** The account's access flags, or null when the row is gone. */
@@ -63,12 +104,21 @@ export async function getUserAccess(
     .select({
       approved: users.approved,
       gmail: users.gmailEnabled,
-      spotify: users.spotifyEnabled,
+      spotifyEnabled: users.spotifyEnabled,
+      spotifyOn: users.spotifyOn,
+      appleMusicOn: users.appleMusicOn,
     })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const music = musicServices(row);
+  return {
+    approved: row.approved,
+    gmail: row.gmail,
+    spotify: music.spotify.available && music.spotify.on,
+    appleMusic: music.appleMusic.available && music.appleMusic.on,
+  };
 }
 
 /** True while the account exists and has not been un-approved. */
@@ -86,7 +136,7 @@ export async function isUserActive(
  */
 export async function userHasFeature(
   userId: string,
-  feature: AccessFeature,
+  feature: AccessFeature | 'appleMusic',
   db: Database = defaultDb,
 ): Promise<boolean> {
   const access = await getUserAccess(userId, db);
@@ -94,7 +144,7 @@ export async function userHasFeature(
 }
 
 /** The refusal a caller without the switch gets from a gated procedure. */
-export function featureDisabledError(feature: AccessFeature): TRPCError {
+export function featureDisabledError(feature: AccessFeature | 'appleMusic'): TRPCError {
   return new TRPCError({
     code: 'FORBIDDEN',
     message: `${FEATURE_LABEL[feature]} is not enabled for this account.`,

@@ -31,12 +31,12 @@ beforeEach(() => {
 describe('useAccountAccess', () => {
   it('reads both switches as off while the query is loading', () => {
     const { result } = renderHook(() => useAccountAccess());
-    assert.deepEqual(result.current, { gmail: false, spotify: false, loaded: false });
+    assert.deepEqual(result.current, { gmail: false, spotify: false, appleMusic: false, loaded: false });
   });
 
   it('returns the switches once the query answers', () => {
     state.data = { gmail: true, spotify: false };
     const { result } = renderHook(() => useAccountAccess());
-    assert.deepEqual(result.current, { gmail: true, spotify: false, loaded: true });
+    assert.deepEqual(result.current, { gmail: true, spotify: false, appleMusic: false, loaded: true });
   });
 });

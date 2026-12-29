@@ -5,8 +5,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, ChevronRight, Compass, ListMusic, Music, Plus } from "lucide-react";
 import { useDismissableFlag } from "@/lib/dismissable-flag";
-import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
-import { withAccess, type AccessFeature } from "@/lib/account-access";
+import { ArtistImportModal } from "@/components/preferences/ArtistImportModal";
+import {
+  withAccess,
+  type AccessFeature,
+  type MusicService,
+} from "@/lib/account-access";
 import "./home.css";
 
 const STORAGE_KEY = "showbook:get-started-dismissed";
@@ -44,9 +48,9 @@ interface Door {
 /**
  * The Get started surfaces on Home (mockup C-Welcome).
  *
- * - `expanded`: the whole page for a user with no shows. Up to three
- *   primary doors (imports and Spotify), then two secondary ones. The
- *   Spotify door needs the account's Spotify switch (`access.spotify`);
+ * - `expanded`: the whole page for a user with no shows. Up to four
+ *   primary doors (imports and music services), then two secondary ones. A
+ *   music-service door needs the service to be on for the account;
  *   without it, or before the caller knows, it is left out.
  * - `card`: the checklist above the dashboard once a show exists, until
  *   every step is done or it is dismissed.
@@ -55,19 +59,19 @@ export function GetStartedHub({
   variant,
   onDismiss,
   steps,
-  access = { gmail: false, spotify: false },
+  access = { gmail: false, spotify: false, appleMusic: false },
 }: {
   variant: Variant;
   onDismiss?: () => void;
   /** Checklist rows for the card variant; ignored by `expanded`. */
   steps?: GetStartedStep[];
   /**
-   * The account's per-user switches; ignored by `card`. Only the Spotify
-   * door is gated on it.
+   * The account's per-user switches; ignored by `card`. Only the
+   * music-service doors are gated on it.
    */
   access?: Record<AccessFeature, boolean>;
 }) {
-  const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [importFrom, setImportFrom] = useState<MusicService | null>(null);
 
   if (variant === "card") {
     const checklist = steps ?? [];
@@ -164,7 +168,16 @@ export function GetStartedHub({
       title: "Follow your Spotify artists",
       subtitle: "Seeds Discover with their announcements. It won't add shows.",
       primary: true,
-      onClick: () => setSpotifyOpen(true),
+      onClick: () => setImportFrom("spotify"),
+    },
+    {
+      id: "apple-music",
+      feature: "appleMusic",
+      icon: <Music size={24} aria-hidden="true" />,
+      title: "Follow your Apple Music artists",
+      subtitle: "Picks from your library. Seeds Discover; it won't add shows.",
+      primary: true,
+      onClick: () => setImportFrom("appleMusic"),
     },
     {
       id: "discover",
@@ -238,10 +251,10 @@ export function GetStartedHub({
       <div className="hm-doors hm-doors--secondary">
         {doors.filter((d) => !d.primary).map(renderDoor)}
       </div>
-      {spotifyOpen && (
-        <SpotifyImportModal
-          open={spotifyOpen}
-          onClose={() => setSpotifyOpen(false)}
+      {importFrom && (
+        <ArtistImportModal
+          service={importFrom}
+          onClose={() => setImportFrom(null)}
         />
       )}
     </div>

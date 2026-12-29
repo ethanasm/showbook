@@ -11,7 +11,7 @@
  *   Phase 1 — roots (serial):
  *     shows.list, shows.listForMap, venues.list, venues.followed,
  *     performers.list, performers.followed, preferences.get,
- *     spotify.connectionStatus,
+ *     spotify.connectionStatus, appleMusic.connectionStatus,
  *     discover.followedFeed, discover.followedArtistsFeed,
  *     discover.nearbyFeed (added 2026-05-19 so the daily-digest
  *     deep-link into /discover renders meaningfully on a cold
@@ -94,6 +94,9 @@ export interface WarmupClientSurface {
     trackPreviewsForShow: AnyInputQuery;
   };
   spotify: {
+    connectionStatus: AnyInputQuery;
+  };
+  appleMusic: {
     connectionStatus: AnyInputQuery;
   };
   discover: {
@@ -432,6 +435,12 @@ export async function warmCacheForOfflineUse(
   await step('spotify.connectionStatus', async () => {
     const data = await c.spotify.connectionStatus.query();
     qc.setQueryData(trpcKey(['spotify', 'connectionStatus'], undefined), data);
+    return data;
+  });
+
+  await step('appleMusic.connectionStatus', async () => {
+    const data = await c.appleMusic.connectionStatus.query();
+    qc.setQueryData(trpcKey(['appleMusic', 'connectionStatus'], undefined), data);
     return data;
   });
 

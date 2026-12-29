@@ -41,7 +41,7 @@ export interface FakeDbOptions {
    * what every account that predates the switches has. Override to test a
    * refusal, e.g. `{ spotifyEnabled: false }` or `{ approved: false }`.
    */
-  authAccess?: Partial<{ approved: boolean; gmailEnabled: boolean; spotifyEnabled: boolean }>;
+  authAccess?: Partial<{ approved: boolean; gmailEnabled: boolean; spotifyEnabled: boolean; spotifyOn: boolean; appleMusicOn: boolean }>;
 }
 
 export interface FakeDb {
@@ -63,6 +63,8 @@ export function makeFakeDb(opts: FakeDbOptions = {}): FakeDb {
     approved: true,
     gmailEnabled: true,
     spotifyEnabled: true,
+    spotifyOn: true,
+    appleMusicOn: true,
     ...opts.authAccess,
   };
   const selects = [

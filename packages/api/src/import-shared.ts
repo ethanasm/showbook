@@ -1,9 +1,10 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { performers, userPerformerFollows, type Database } from '@showbook/db';
 import {
   searchAttractions,
   selectBestImage,
   extractMusicbrainzId,
+  isTmRateLimited,
   type TMAttraction,
 } from './ticketmaster';
 import { matchOrCreatePerformer } from './performer-matcher';
@@ -38,6 +39,8 @@ export interface ResolvedArtistItem {
     musicbrainzId: string | null;
   } | null;
   alreadyFollowed: boolean;
+  /** False when Ticketmaster wasn't asked or didn't answer. */
+  checked: boolean;
 }
 
 export interface ResolvedListResult {
@@ -45,13 +48,20 @@ export interface ResolvedListResult {
   totalCount: number;
   resolvedCount: number;
   truncated: boolean;
+  /** Why Ticketmaster stopped answering: rate limited, or today's share is used up. */
+  refusal: Error | null;
 }
+
+/** The match, null for none, or undefined where there was no answer. */
+type TmAnswer = TMAttraction | null | undefined;
 
 async function resolveTmInBatches(
   artistNames: string[],
-): Promise<(TMAttraction | null)[]> {
-  const results: (TMAttraction | null)[] = new Array(artistNames.length).fill(null);
-  for (let i = 0; i < artistNames.length; i += TM_RESOLVE_CONCURRENCY) {
+): Promise<{ answers: TmAnswer[]; refusal: Error | null }> {
+  const results: TmAnswer[] = new Array(artistNames.length).fill(undefined);
+  // Out of today's share, or Ticketmaster is throttling: the rest would fail too.
+  let refusal: Error | null = null;
+  for (let i = 0; i < artistNames.length && !refusal; i += TM_RESOLVE_CONCURRENCY) {
     const batch = artistNames
       .slice(i, i + TM_RESOLVE_CONCURRENCY)
       .map((name, j) =>
@@ -65,32 +75,33 @@ async function resolveTmInBatches(
             results[i + j] = exact ?? null;
           })
           .catch((err) => {
+            if (isTmRateLimited(err)) refusal = err as Error;
             log.warn(
               { err, event: 'import.tm_resolve.failed', name },
               'TM resolve failed for artist',
             );
-            results[i + j] = null;
           }),
       );
     await Promise.all(batch);
   }
-  return results;
+  return { answers: results, refusal };
 }
 
 /**
  * Given a provider's followed-artist list, resolve each name against
  * Ticketmaster and check which matches the user already follows. Returns
- * a structure ready for the provider import routers (today: Spotify);
+ * a structure ready for the provider import routers (Spotify, Apple Music);
  * each caller keeps its provider-specific id field name on top.
  */
 export async function resolveArtistsForImport(
   db: Database,
+  userId: string,
   sourceArtists: SourceArtist[],
 ): Promise<ResolvedListResult> {
   const head = sourceArtists.slice(0, TM_RESOLVE_CAP);
   const tail = sourceArtists.slice(TM_RESOLVE_CAP);
 
-  const tmMatches = await resolveTmInBatches(head.map((a) => a.name));
+  const { answers: tmMatches, refusal } = await resolveTmInBatches(head.map((a) => a.name));
 
   const matchedTmIds = tmMatches
     .map((m) => m?.id)
@@ -105,7 +116,12 @@ export async function resolveArtistsForImport(
         userPerformerFollows,
         eq(userPerformerFollows.performerId, performers.id),
       )
-      .where(inArray(performers.ticketmasterAttractionId, matchedTmIds));
+      .where(
+        and(
+          eq(userPerformerFollows.userId, userId),
+          inArray(performers.ticketmasterAttractionId, matchedTmIds),
+        ),
+      );
     for (const r of rows) {
       if (r.tmAttractionId) followedTmIds.add(r.tmAttractionId);
     }
@@ -127,6 +143,7 @@ export async function resolveArtistsForImport(
           }
         : null,
       alreadyFollowed: tm ? followedTmIds.has(tm.id) : false,
+      checked: tm !== undefined,
     };
   });
 
@@ -137,6 +154,7 @@ export async function resolveArtistsForImport(
     genres: artist.genres,
     tmMatch: null,
     alreadyFollowed: false,
+    checked: false,
   }));
 
   return {
@@ -144,6 +162,7 @@ export async function resolveArtistsForImport(
     totalCount: sourceArtists.length,
     resolvedCount: head.length,
     truncated: tail.length > 0,
+    refusal,
   };
 }
 

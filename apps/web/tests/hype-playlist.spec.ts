@@ -54,7 +54,8 @@ interface MockOverrides {
    * The account's per-user switches (`account.access`). Unset, the real
    * server answers; test users have both switches on.
    */
-  access?: { gmail: boolean; spotify: boolean };
+  access?: { gmail: boolean; spotify: boolean; appleMusic?: boolean };
+  appleMusic?: { connected: boolean; playlistUrl: string | null };
 }
 
 /**
@@ -135,6 +136,13 @@ function overrideFor(proc: string, overrides: MockOverrides): unknown {
   if (proc === 'account.access' && overrides.access) {
     return wrapResult(overrides.access);
   }
+  if (proc === 'appleMusic.connectionStatus' && overrides.appleMusic) {
+    return wrapResult({ enabled: true, connected: overrides.appleMusic.connected });
+  }
+  if (proc === 'appleMusic.existingPlaylist' && overrides.appleMusic) {
+    const url = overrides.appleMusic.playlistUrl;
+    return wrapResult(url ? { playlistId: 'p.1', url, trackCount: 2, durationMs: 1 } : null);
+  }
   if (proc === 'spotify.existingPlaylist' && overrides.existingPlaylist !== undefined) {
     return wrapResult(overrides.existingPlaylist);
   }
@@ -196,7 +204,35 @@ test.describe('Hype playlist card — pre-show variant', () => {
     ).toBeVisible();
   });
 
-  test('leaves the hype playlist section out without the Spotify switch', async ({ page }) => {
+  test('has a button per service, each with its own playlist', async ({ page }) => {
+    await installTrpcMocks(page, {
+      access: { gmail: true, spotify: true, appleMusic: true },
+      existingPlaylist: null,
+      connectionStatus: { connected: false },
+      appleMusic: { connected: true, playlistUrl: 'https://music.apple.com/library/playlist/p.1' },
+      predictionStable: true,
+    });
+    await gotoTicketedConcertSetlistTab(page);
+    await expect(inlinePrimary(page)).toHaveAttribute('data-existing', 'false');
+    await expect(inlineCard(page).getByTestId('hype-card-hype-apple-music')).toHaveAttribute(
+      'data-existing',
+      'true',
+    );
+  });
+
+  test('works with Apple Music alone, connecting on the first tap', async ({ page }) => {
+    await installTrpcMocks(page, {
+      access: { gmail: true, spotify: false, appleMusic: true },
+      appleMusic: { connected: false, playlistUrl: null },
+      predictionStable: true,
+    });
+    await gotoTicketedConcertSetlistTab(page);
+    await expect(inlinePrimary(page)).toHaveCount(0);
+    await inlineCard(page).getByTestId('hype-card-hype-apple-music').click();
+    await expect(page.getByRole('dialog')).toContainText('Connect Apple Music');
+  });
+
+  test('leaves the hype playlist section out with no music service', async ({ page }) => {
     await installTrpcMocks(page, {
       existingPlaylist: null,
       connectionStatus: { connected: false },
@@ -251,7 +287,7 @@ test.describe('Hype playlist card — pre-show variant', () => {
 
     await gotoTicketedConcertSetlistTab(page);
 
-    await expect(inlineCard(page)).toHaveAttribute('data-existing', 'true', { timeout: 15_000 });
+    await expect(inlinePrimary(page)).toHaveAttribute('data-existing', 'true', { timeout: 15_000 });
 
     // Capture window.open instead of allowing a real navigation.
     const opens: string[] = [];

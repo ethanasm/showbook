@@ -260,7 +260,7 @@ describe('SetlistTab — SI-05 hide rule for HypePlaylistCard (pre-show)', () =>
           prediction={stablePrediction()}
           predictionLoading={false}
           hypePlaylistEnabled={false}
-          spotifyEnabled={false}
+          musicEnabled={false}
         />
       </PreviewPlayerProvider>,
     );
@@ -284,15 +284,15 @@ describe('SetlistTab — SI-05 hide rule for HypePlaylistCard (pre-show)', () =>
           prediction={stablePrediction()}
           predictionLoading={false}
           hypePlaylistEnabled={false}
-          spotifyEnabled={false}
-          spotifyPending
+          musicEnabled={false}
+          musicPending
         />
       </PreviewPlayerProvider>,
     );
     // The second column is held open (so the page does not collapse and
     // re-expand for an account that has Spotify) but stays empty.
     assert.ok(container.querySelector('.sd-cols'));
-    assert.ok(queryByTestId('setlist-spotify-pending'));
+    assert.ok(queryByTestId('setlist-music-pending'));
     assert.equal(queryByTestId('hype-card-stub'), null);
     assert.equal(queryByTestId('hype-playlist-placeholder'), null);
     assert.equal(queryByText(/Spotify/), null);

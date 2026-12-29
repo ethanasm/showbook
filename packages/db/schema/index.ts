@@ -26,3 +26,4 @@ export * from './special-event-rules';
 export * from './user-digest-entries';
 export * from './mcp-oauth';
 export * from './email-forwarding';
+export * from './apple-music';

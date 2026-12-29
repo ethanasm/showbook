@@ -218,7 +218,7 @@ function SetlistTabUpcoming(props: SetlistTabProps): React.JSX.Element {
       ) : null}
       <Text style={[styles.lockNote, { color: colors.faint }]}>
         {hypePlaylistEnabled === true
-          ? 'Setlist locks in after the show. We’ll auto-pull the actual songs from setlist.fm and offer a “save tonight to Spotify” button.'
+          ? 'Setlist locks in after the show. We’ll auto-pull the actual songs from setlist.fm and offer to save tonight as a playlist.'
           : 'Setlist locks in after the show. We’ll auto-pull the actual songs from setlist.fm.'}
       </Text>
     </View>
