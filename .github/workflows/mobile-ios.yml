@@ -41,10 +41,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One Mac builds the app and checks iOS 27. GitHub drops a job that has
+  # waited 15 minutes for a Mac, and `xcode-27` ones are scarce, so a second
+  # job for iOS 27 was often dropped after a good build.
   build:
-    name: Build for the simulator
+    name: Build and launch on iOS 27
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 100
+    outputs:
+      built: ${{ steps.app.outcome }}
     env:
       EXPO_PUBLIC_API_URL: http://localhost:3004
       EXPO_PUBLIC_E2E_MODE: '1'
@@ -70,6 +75,7 @@ jobs:
           npx expo prebuild --platform ios --no-install
           cd ios && pod install
       - name: Build
+        id: app
         working-directory: apps/mobile/ios
         run: |
           set -o pipefail
@@ -92,20 +98,34 @@ jobs:
             apps/mobile/ios/showbook-app.tgz
             apps/mobile/ios/xcodebuild.log
           retention-days: 7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.14.0
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Launch on iOS 27
+        run: bash apps/mobile/e2e/ios-smoke/run.sh 27 "$PWD/apps/mobile/ios/showbook-app.tgz"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-27-screenshots
+          path: |
+            /tmp/shots
+            /tmp/maestro
+          retention-days: 14
 
-  launch:
-    name: Launch on iOS ${{ matrix.ios }}
+  # The xcode-27 image has no iOS 26 simulators. Runs even when iOS 27 failed.
+  launch-26:
+    name: Launch on iOS 26
     needs: build
-    runs-on: ${{ matrix.runner }}
+    if: ${{ !cancelled() && needs.build.outputs.built == 'success' }}
+    runs-on: macos-26
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - ios: '26'
-            runner: macos-26
-          - ios: '27'
-            runner: xcode-27
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -130,58 +150,12 @@ jobs:
         with:
           name: ios-build
           path: /tmp/ios-build
-      - name: Boot the simulator and install the app
-        run: |
-          xcrun simctl list runtimes
-          # The newest installed runtime of this major version, first numbered
-          # iPhone on it. Runtimes built for one device (iOS-27-2-iPhone19-4)
-          # and the folding iPhone are left out.
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg v 'iOS-${{ matrix.ios }}-[0-9]+$' '
-            .devices | to_entries | map(select((.key | test($v)) and (.value | any(.name | test("^iPhone [0-9]")))))
-            | sort_by(.key | split("-") | map(tonumber? // 0)) | (last | .value // [])
-            | map(select(.name | test("^iPhone [0-9]"))) | first | .udid // empty')
-          test -n "$UDID" || { echo "::error::No iPhone simulator with iOS ${{ matrix.ios }}"; exit 1; }
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$UDID" -b
-          tar -xzf "$(find /tmp/ios-build -name showbook-app.tgz)" -C /tmp
-          xcrun simctl install "$UDID" /tmp/Showbook.app
-      - name: Run the launch check
-        working-directory: apps/mobile
-        env:
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
-        run: |
-          npx tsx e2e/ios-smoke/stub-api.ts 3004 &
-          # Hosted Macs can take most of a minute to start Node right after a simulator boots.
-          curl -s -o /dev/null --retry 90 --retry-delay 2 --retry-connrefused http://localhost:3004/ || {
-            echo "::error::The stub API did not start"; exit 1; }
-          mkdir -p /tmp/shots
-          launch_check() {
-            maestro --device "$UDID" test --debug-output /tmp/maestro --test-output-dir /tmp/shots e2e/ios-smoke/launch.yaml
-          }
-          # Hosted Macs draw the Map tab in software. That can stall the simulator
-          # until Maestro's own driver gives up on a screenshot and exits. Only
-          # that failure gets a second try; a failed step or a crash report from
-          # the app never does. An app that hangs without a report looks the same
-          # as a slow Mac, so that would get one too.
-          launch_check || {
-            if grep -rqs --include=commands.json '"status" : "FAILED"' /tmp/shots; then exit 1; fi
-            if compgen -G "$HOME/Library/Logs/DiagnosticReports/Showbook*" > /dev/null; then exit 1; fi
-            grep -rqs --include='xctest_runner_*.log' 'Timed out while requesting screenshot' /tmp/shots || exit 1
-            echo "::warning::Maestro's driver stopped answering, so the check runs once more"
-            xcrun simctl shutdown "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            launch_check
-          }
-      - name: Collect crash reports
-        if: always()
-        run: |
-          mkdir -p /tmp/shots/crashes
-          cp ~/Library/Logs/DiagnosticReports/Showbook* /tmp/shots/crashes/ 2>/dev/null || true
-          head -c 6000 /tmp/shots/crashes/* 2>/dev/null || true
+      - name: Launch on iOS 26
+        run: bash apps/mobile/e2e/ios-smoke/run.sh 26 "$(find /tmp/ios-build -name showbook-app.tgz)"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ios-${{ matrix.ios }}-screenshots
+          name: ios-26-screenshots
           path: |
             /tmp/shots
             /tmp/maestro
