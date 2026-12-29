@@ -3,6 +3,7 @@
 import { Music } from "lucide-react";
 import { Button } from "@/components/design-system/Button";
 import { Modal } from "@/components/design-system/Modal";
+import { ExternalSourceDisclaimer } from "@/components/external-connection/ExternalSourceDisclaimer";
 import { MUSIC_SERVICE_NAME, type MusicService } from "@/lib/account-access";
 import { trpc } from "@/lib/trpc";
 import { ARTIST_SOURCE, type ArtistImportFlow } from "./artist-import";
@@ -43,7 +44,17 @@ function useImportOptions({ onClose, onImported }: ArtistImportModalProps) {
 }
 
 function SpotifyModal(props: ArtistImportModalProps) {
-  return <ModalBody flow={useSpotifyImport(useImportOptions(props))} onClose={props.onClose} />;
+  const flow = useSpotifyImport(useImportOptions(props));
+  const status = trpc.spotify.connectionStatus.useQuery(undefined, {
+    staleTime: 60_000,
+  });
+  return (
+    <ModalBody
+      flow={flow}
+      onClose={props.onClose}
+      connected={status.data?.connected === true}
+    />
+  );
 }
 
 function AppleMusicModal(props: ArtistImportModalProps) {
@@ -63,11 +74,11 @@ function AppleMusicModal(props: ArtistImportModalProps) {
 function ModalBody({
   flow,
   onClose,
-  connected = false,
+  connected,
 }: {
   flow: ArtistImportFlow;
   onClose: () => void;
-  connected?: boolean;
+  connected: boolean;
 }) {
   const name = MUSIC_SERVICE_NAME[flow.service];
   const showPicker =
@@ -93,6 +104,7 @@ function ModalBody({
               </p>
             )}
             {flow.error && <p className="set-error">{flow.error}</p>}
+            {!connected && <ExternalSourceDisclaimer source={flow.service} />}
             <div className="set-modal__actions">
               <Button
                 variant="ink"

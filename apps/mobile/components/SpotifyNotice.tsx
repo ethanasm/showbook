@@ -24,11 +24,11 @@ export function SpotifyNotice(): React.JSX.Element {
       {open ? (
         <View style={styles.body} testID="spotify-notice">
           <Text style={text}>{SPOTIFY_NOTICE.intro}</Text>
-          <Text style={[...text, styles.heading]}>Privacy</Text>
+          <Text accessibilityRole="header" style={[...text, styles.heading]}>Privacy</Text>
           {SPOTIFY_NOTICE.privacy.map((item) => (
             <Text key={item} style={text}>{`• ${item}`}</Text>
           ))}
-          <Text style={[...text, styles.heading]}>Terms</Text>
+          <Text accessibilityRole="header" style={[...text, styles.heading]}>Terms</Text>
           {SPOTIFY_NOTICE.terms.map((item) => (
             <Text key={item} style={text}>{`• ${item}`}</Text>
           ))}

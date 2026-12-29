@@ -34,6 +34,8 @@ async function mentions(page: Page): Promise<string[]> {
 
 async function expectNoMention(page: Page, name: string) {
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  // A page that never rendered has no mentions either.
+  await expect(page.locator('h1, h2, [role="heading"]').first(), name).toBeVisible();
   expect.soft(await mentions(page), name).toEqual([]);
 }
 
@@ -58,7 +60,8 @@ test('an account without Spotify never sees it', async ({ page, browser }) => {
     venueName: 'Madison Square Garden',
     state: 'ticketed',
   });
-  for (const id of [ids.showId, upcoming!]) {
+  expect(upcoming).toBeTruthy();
+  for (const id of [ids.showId, upcoming]) {
     for (const tab of ['setlist', 'media']) {
       await page.goto(`/shows/${id}?tab=${tab}`);
       await expectNoMention(page, `show ${tab}`);
@@ -103,4 +106,15 @@ test('an account with Spotify still gets the song link and the Spotify terms', a
   await page.goto('/preferences');
   await page.getByTestId('spotify-notice').getByText('Privacy and terms for Spotify').click();
   await expect(page.getByText('Spotify is a third-party beneficiary')).toBeVisible();
+});
+
+test('importing artists from an empty account shows the Spotify terms before connecting', async ({ page }) => {
+  const email = `e2e-empty-w${workerIndex()}@showbook.dev`;
+  await page.goto(`/api/test/login?email=${encodeURIComponent(email)}`);
+  await page.waitForURL('**/home');
+  await page.getByRole('button', { name: /spotify/i }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Import from Spotify' });
+  await expect(dialog.getByRole('button', { name: 'Connect Spotify' })).toBeVisible();
+  await dialog.getByText('Privacy and terms for Spotify').click();
+  await expect(dialog.getByText('Spotify is a third-party beneficiary')).toBeVisible();
 });

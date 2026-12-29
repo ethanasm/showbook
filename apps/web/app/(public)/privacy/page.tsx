@@ -97,10 +97,11 @@ export default function PrivacyPage() {
       <p>
         Showbook sends data to a handful of trusted services strictly to
         deliver features you&apos;ve enabled. Each is bound by its own
-        privacy policy. This list covers every account. Some accounts
-        can also connect a service that isn&apos;t open to everyone yet;
-        those accounts are shown what it receives and what we store
-        before they connect it.
+        privacy policy. Some accounts can also connect a service that
+        isn&apos;t open to everyone; they are shown what it receives and
+        what we store before they connect it. We also look artists up by
+        name in outside music and reference catalogs to find their photos
+        and IDs. Those requests carry the name only, never who you are.
       </p>
       <ul>
         <li>

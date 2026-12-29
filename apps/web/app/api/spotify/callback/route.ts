@@ -78,8 +78,8 @@ async function handleGet(req: NextRequest) {
       {
         message:
           errorParam === 'access_denied'
-            ? 'Spotify connection canceled. You can close this window.'
-            : 'Spotify rejected the request. You can close this window.',
+            ? 'Connection canceled. You can close this window.'
+            : 'The request was refused. You can close this window.',
       },
     );
   }
@@ -97,7 +97,7 @@ async function handleGet(req: NextRequest) {
     );
     return respond(
       { type: 'spotify-auth-error', reason: 'state_mismatch' },
-      { message: 'Spotify connection failed (state mismatch). Please try again.' },
+      { message: 'Connection failed (state mismatch). Please try again.' },
     );
   }
 

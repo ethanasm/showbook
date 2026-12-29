@@ -8,9 +8,9 @@
  * that lead here are hidden for the same accounts; this covers a deep link
  * or a row tapped just before the switch was turned off.
  *
- * Offline with no cached answer, the screen renders as well: it shows its
- * own "connect when online" state there, with no control on it, and the
- * gate decides once the connection is back.
+ * Offline with no cached answer, a screen other than Spotify renders as well:
+ * it shows its own "connect when online" state there, with no control on it,
+ * and the gate decides once the connection is back.
  */
 
 import React from 'react';
@@ -45,7 +45,9 @@ export function FeatureGate({ feature, title, children }: FeatureGateProps): Rea
   const utils = trpc.useUtils();
   const state = featureGateState(access, feature, network.online);
 
-  if (state === 'on' || state === 'offline') return <>{children}</>;
+  // Spotify is never named to an account that may not have it, so offline
+  // without an answer it gets the neutral shell instead of its own screen.
+  if (state === 'on' || (state === 'offline' && feature !== 'spotify')) return <>{children}</>;
 
   return (
     <SettingsScreen
@@ -57,7 +59,7 @@ export function FeatureGate({ feature, title, children }: FeatureGateProps): Rea
           <Text style={[styles.text, { color: tokens.colors.muted }]}>
             {FEATURE_OFF_COPY[feature]}
           </Text>
-        ) : state === 'error' ? (
+        ) : state === 'error' || state === 'offline' ? (
           <>
             <Text style={[styles.text, { color: tokens.colors.muted }]}>
               {FEATURE_CHECK_FAILED_COPY}

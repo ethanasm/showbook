@@ -1,4 +1,3 @@
-import { withoutSpotifyFields } from "@/lib/account-export";
 import { NextResponse } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import { auth } from "@/auth";
@@ -17,10 +16,12 @@ import {
   showSpotifyPlaylists,
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
+  userSpotifySkippedArtists,
   userSpotifyTokens,
   users,
 } from "@showbook/db";
 import { child } from "@showbook/observability";
+import { hasSpotifyData, withoutSpotifyFields } from "@/lib/account-export";
 import { withRequestLog } from "@/lib/request-log";
 
 const log = child({ component: "api.account.export" });
@@ -123,6 +124,11 @@ async function handleGet() {
     .from(showSpotifyPlaylists)
     .where(eq(showSpotifyPlaylists.userId, userId));
 
+  const spotifySkippedArtists = await db
+    .select({ spotifyArtistId: userSpotifySkippedArtists.spotifyArtistId })
+    .from(userSpotifySkippedArtists)
+    .where(eq(userSpotifySkippedArtists.userId, userId));
+
   // Spotify tokens are user-owned but never shipped raw — the AES-256
   // ciphertext is sealed with a process-wide key, and exporting the
   // ciphertext would let any user who exports re-import their own
@@ -159,6 +165,7 @@ async function handleGet() {
       spotify: users.spotifyOn,
       appleMusic: users.appleMusicOn,
       spotifyEnabled: users.spotifyEnabled,
+      spotifyYearPlaylists: users.spotifyYearPlaylists,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -182,6 +189,8 @@ async function handleGet() {
     regions,
     preferences: prefsRows[0] ?? null,
     spotifyPlaylists: playlists,
+    spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
+    spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),
     appleMusicPlaylists,
     appleMusicSkippedArtists: appleMusicSkippedArtists.map((r) => r.artistName),
     musicServices: account
@@ -202,11 +211,10 @@ async function handleGet() {
     },
   };
 
-  const hasSpotify =
-    account?.spotifyEnabled === true ||
-    playlists.length > 0 ||
-    spotifyTokenRows.length > 0;
-  const payload = hasSpotify ? fullPayload : withoutSpotifyFields(fullPayload);
+  const payload =
+    account?.spotifyEnabled || hasSpotifyData(fullPayload)
+      ? fullPayload
+      : withoutSpotifyFields(fullPayload);
 
   log.info(
     {

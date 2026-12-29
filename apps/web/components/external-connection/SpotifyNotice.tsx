@@ -18,7 +18,7 @@ export function SpotifyNotice() {
 function NoticeList({ title, items }: { title: string; items: readonly string[] }) {
   return (
     <>
-      <p style={{ fontWeight: 600, margin: "8px 0 4px" }}>{title}</p>
+      <h3 style={{ fontSize: "inherit", fontWeight: 600, margin: "8px 0 4px" }}>{title}</h3>
       <ul style={{ paddingLeft: 18, margin: 0, listStyle: "disc" }}>
         {items.map((item) => (
           <li key={item}>{item}</li>

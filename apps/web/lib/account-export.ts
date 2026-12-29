@@ -12,3 +12,20 @@ export function withoutSpotifyFields<T>(value: T): T {
       .map(([key, child]) => [key, withoutSpotifyFields(child)]),
   ) as T;
 }
+
+/** Whether an export holds anything that came from the user's Spotify. */
+export function hasSpotifyData(data: {
+  shows: readonly { spotifyPrepTrackCount: number | null; spotifyPostTrackCount: number | null }[];
+  spotifyPlaylists: readonly unknown[];
+  spotifySkippedArtists: readonly unknown[];
+  spotifyYearPlaylists: Record<string, string> | null;
+  integrations: { spotify: { connected: boolean } };
+}): boolean {
+  return (
+    data.integrations.spotify.connected ||
+    data.spotifyPlaylists.length > 0 ||
+    data.spotifySkippedArtists.length > 0 ||
+    Object.keys(data.spotifyYearPlaylists ?? {}).length > 0 ||
+    data.shows.some((s) => s.spotifyPrepTrackCount !== null || s.spotifyPostTrackCount !== null)
+  );
+}
