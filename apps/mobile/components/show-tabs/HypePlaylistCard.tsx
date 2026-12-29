@@ -210,6 +210,10 @@ function PlaylistRow({
     subCopy = `In your Library as “${kind === 'hype' ? 'Hype' : 'I Heard'}: ${artist}”`;
   }
 
+  let spokenLabel = named ? `${headlineText}, ${name}` : headlineText;
+  // The second line says which playlist to look for.
+  if (inLibrary) spokenLabel = `${headlineText}. ${subCopy}`;
+
   const performCreate = async (): Promise<void> => {
     setStatusMsg(null);
     setIsCreating(true);
@@ -273,7 +277,7 @@ function PlaylistRow({
       <Pressable
         testID={`${testPrefix}-primary`}
         accessibilityRole="button"
-        accessibilityLabel={named ? `${headlineText}, ${name}` : headlineText}
+        accessibilityLabel={spokenLabel}
         onPress={() => {
           void handlePress();
         }}

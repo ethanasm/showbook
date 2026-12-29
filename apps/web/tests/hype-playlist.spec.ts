@@ -252,7 +252,7 @@ test.describe('Hype playlist card — pre-show variant', () => {
           ? 'https://music.apple.com/library'
           : 'https://music.apple.com/library/playlist/p.1',
       );
-      await expect(page.getByText(/in your Apple Music library, under Playlists/)).toHaveCount(
+      await expect(page.getByText(/in your Apple Music library.*Look for "Hype: Taylor Swift"/)).toHaveCount(
         library ? 1 : 0,
       );
     });
