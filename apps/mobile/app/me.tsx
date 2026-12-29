@@ -102,11 +102,6 @@ const BUILTIN_INTEGRATIONS: readonly IntegrationRow[] = [
 
 const APP_VERSION = `v${Constants.expoConfig?.version ?? '0.1.0'}`;
 
-// Segment widths: inline beside the label from about 360pt of card width,
-// wrapped under it below that (SettingsRow `wrap`).
-const THEME_SEGMENT_WIDTH = 196;
-const DENSITY_SEGMENT_WIDTH = 212;
-
 export default function MeScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -224,21 +219,13 @@ export default function MeScreen(): React.JSX.Element {
           icon={Sun}
           label="Theme"
           wrap
-          accessory={
-            <View style={{ width: THEME_SEGMENT_WIDTH }}>
-              <ThemePreferenceSelector />
-            </View>
-          }
+          accessory={<ThemePreferenceSelector />}
         />
         <SettingsRow
           icon={List}
           label="Density"
           wrap
-          accessory={
-            <View style={{ width: DENSITY_SEGMENT_WIDTH }}>
-              <DensitySelector />
-            </View>
-          }
+          accessory={<DensitySelector />}
         />
       </SettingsSection>
 
@@ -379,6 +366,7 @@ function ThemePreferenceSelector(): React.JSX.Element {
   return (
     <SegmentedControl<ThemePreference>
       testID="me-theme"
+      segments="content"
       options={[
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
@@ -489,6 +477,7 @@ function DensitySelector(): React.JSX.Element {
   return (
     <SegmentedControl<Density>
       testID="me-density"
+      segments="content"
       options={[
         { value: 'comfortable', label: 'Comfortable' },
         { value: 'compact', label: 'Compact' },

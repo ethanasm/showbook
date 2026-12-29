@@ -171,6 +171,43 @@ async function columnWidth(page: Page): Promise<number> {
   return Math.max(...widths);
 }
 
+// The browser ignores the phone's text size, so the second pass sets the label
+// size itself: 19.5px is 13pt at the control's 1.5x cap.
+for (const width of [320, 390, 440]) {
+  for (const fontSize of [13, 19.5]) {
+    test(`Me: segment labels fit at ${width}pt, ${fontSize}px text`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await seedSession(page);
+      await mockTrpc(page);
+      await open(page, '/me', /built-in integrations/i);
+      for (const id of ['me-theme', 'me-density']) {
+        const labels = await page.getByTestId(id).evaluate((track, size) => {
+          const segments = Array.from(track.querySelectorAll<HTMLElement>('[role=button]'));
+          const texts = segments.map((s) => s.firstElementChild as HTMLElement);
+          for (const el of texts) el.style.fontSize = `${size}px`;
+          return texts.map((el, i) => {
+            const pad = getComputedStyle(segments[i]!);
+            const room =
+              segments[i]!.getBoundingClientRect().width -
+              parseFloat(pad.paddingLeft) -
+              parseFloat(pad.paddingRight);
+            // The label's full width on one line, before any ellipsis or wrap.
+            const probe = el.cloneNode(true) as HTMLElement;
+            probe.style.cssText += ';position:absolute;max-width:none;width:max-content';
+            document.body.appendChild(probe);
+            const needed = probe.getBoundingClientRect().width;
+            probe.remove();
+            return { text: el.textContent, over: needed - room };
+          });
+        }, fontSize);
+        expect(labels.length).toBeGreaterThan(1);
+        for (const l of labels) expect(l.over, `${l.text} overflows`).toBeLessThanOrEqual(0.5);
+      }
+      await noHorizontalOverflow(page);
+    });
+  }
+}
+
 for (const vp of VIEWPORTS) {
   test.describe(`Datebook Me at ${vp.width}x${vp.height}`, () => {
     test.beforeEach(async ({ page }) => {
