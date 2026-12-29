@@ -50,6 +50,7 @@ function nearbyFeedColumns() {
     sourceEventId: _sourceEventId,
     extraSourceEventIds: _extraSourceEventIds,
     discoveredAt: _discoveredAt,
+    source: _source,
     ...announcement
   } = getTableColumns(announcements);
   return {
@@ -62,8 +63,6 @@ function nearbyFeedColumns() {
       country: venues.country,
       latitude: venues.latitude,
       longitude: venues.longitude,
-      photoUrl: venues.photoUrl,
-      googlePlaceId: venues.googlePlaceId,
     },
   };
 }
@@ -668,7 +667,32 @@ export const discoverRouter = router({
     if (sourceClauses.length === 0) return [];
 
     const rows = await db
-      .select({ announcement: announcements, venue: venues })
+      // Only what the map reads: thousands of rows, and every extra column is
+      // decoded and mapped one value at a time.
+      .select({
+        announcement: {
+          id: announcements.id,
+          kind: announcements.kind,
+          showDate: announcements.showDate,
+          productionName: announcements.productionName,
+          headliner: announcements.headliner,
+          headlinerPerformerId: announcements.headlinerPerformerId,
+          ticketUrl: announcements.ticketUrl,
+          runStartDate: announcements.runStartDate,
+          runEndDate: announcements.runEndDate,
+          performanceDates: announcements.performanceDates,
+        },
+        venue: {
+          id: venues.id,
+          name: venues.name,
+          city: venues.city,
+          stateRegion: venues.stateRegion,
+          latitude: venues.latitude,
+          longitude: venues.longitude,
+          photoUrl: venues.photoUrl,
+          googlePlaceId: venues.googlePlaceId,
+        },
+      })
       .from(announcements)
       .innerJoin(venues, eq(announcements.venueId, venues.id))
       .where(
