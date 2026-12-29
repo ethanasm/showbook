@@ -60,11 +60,33 @@ test('hands the app a claim and takes the ticket out of the address', async ({ p
 });
 
 test('says so when the sign-in is canceled, and can try again', async ({ page }) => {
-  await stubApple(page, { token: null });
+  const bodies = await stubApple(page, { token: null });
   await page.goto('/connect/apple-music');
   await page.getByRole('button', { name: 'Continue to Apple' }).click();
   await expect(page.getByTestId('connect-apple-music').getByRole('alert')).toContainText(
     "wasn't connected",
   );
   await expect(page.getByRole('button', { name: 'Continue to Apple' })).toBeEnabled();
+  await expect.poll(() => bodies.at(-1)).toEqual({ failure: 'other' });
+});
+
+test("gives Apple's window what it needs: where it came from, and our icon", async ({ page, context }) => {
+  await stubApple(page, { token: 'user-token' });
+  await context.route('https://authorize.music.apple.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Apple</title>' }),
+  );
+  await page.goto('/connect/apple-music#ticket=the-ticket');
+  await expect(page.getByRole('button', { name: 'Continue to Apple' })).toBeEnabled();
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(() => void window.open('https://authorize.music.apple.com/woa', 'apple')),
+  ]);
+  await popup.waitForLoadState();
+  // Without a referrer Apple's page never answers ours.
+  expect(await popup.evaluate(() => document.referrer)).toBe(`${new URL(page.url()).origin}/`);
+
+  const icon = await page.locator('link[rel="apple-touch-icon"]').first().getAttribute('href');
+  const response = await page.request.get(icon!);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-type']).toContain('image/png');
 });

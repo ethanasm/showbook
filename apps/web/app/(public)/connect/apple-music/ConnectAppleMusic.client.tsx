@@ -48,6 +48,17 @@ async function post(path: string, body: object): Promise<Record<string, unknown>
   return data;
 }
 
+/**
+ * Why Apple's window gave no token. `storefront`: it did, but Apple then
+ * refused MusicKit's first call with it, and MusicKit signed out again.
+ */
+const failureOf = (err: unknown): string =>
+  /storefront/i.test(String(err))
+    ? "storefront"
+    : /unauthorized/i.test(String(err))
+      ? "no_answer"
+      : "other";
+
 const reasonOf = (err: unknown): string =>
   err instanceof Error && err.message in ERROR_COPY ? err.message : "unavailable";
 
@@ -86,24 +97,25 @@ export function ConnectAppleMusic() {
     const music = musicRef.current;
     if (!music) return;
     setState({ step: "working" });
+    const ticket = ticketRef.current;
+    const auth = ticket ? { ticket } : {};
     let userToken: string | undefined;
+    let failure = "no_answer";
     try {
       // Opens Apple's window, so nothing may be awaited before it: browsers
       // only allow a popup straight from the tap.
       userToken = await music.authorize();
-    } catch {
-      userToken = undefined;
+    } catch (err) {
+      failure = failureOf(err);
     }
     if (!userToken) {
+      // Our logs otherwise show nothing when Apple's window fails.
+      void post("/api/apple-music/connect", { ...auth, failure }).catch(() => {});
       setState({ step: "ready", error: ERROR_COPY.canceled });
       return;
     }
     try {
-      const ticket = ticketRef.current;
-      const result = await post("/api/apple-music/connect", {
-        userToken,
-        ...(ticket ? { ticket } : {}),
-      });
+      const result = await post("/api/apple-music/connect", { ...auth, userToken });
       forgetMusicKitLogin();
       if (ticket) {
         const returnUrl = `${APP_RETURN_URL}?claim=${encodeURIComponent(String(result.claim))}`;
