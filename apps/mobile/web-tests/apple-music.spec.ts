@@ -217,6 +217,8 @@ test('imports only the library artists that were ticked', async ({ page }) => {
   await page.getByRole('button', { name: 'Import selected' }).click();
   await expect(page.getByText('Imported 1 artist', { exact: true })).toBeVisible();
   expect(got.find((g) => g.procedure === 'appleMusic.importArtists')?.input).toEqual({
-    artists: [{ tmAttractionId: 'tm-r.2', name: 'The Beaches' }],
+    artists: [
+      { tmAttractionId: 'tm-r.2', name: 'The Beaches', imageUrl: null, musicbrainzId: null },
+    ],
   });
 });
