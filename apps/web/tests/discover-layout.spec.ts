@@ -405,9 +405,11 @@ test.describe('Discover filter menus', () => {
     await expect(menu).toHaveCount(0);
   });
 
-  test('compact: picking a region leaves its whole chip in view', async ({ page }) => {
+  test('compact: the chips fit, and picking a region leaves its whole chip in view', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDiscover(page);
+    // Unfiltered, all five chips fit.
+    await expect(page.getByTestId('discover-filter-regions')).toBeInViewport({ ratio: 1 });
     await page.getByTestId('discover-filter-regions').click();
     const menu = page.getByTestId('discover-menu-regions');
     await menu.getByRole('checkbox').nth(1).click();

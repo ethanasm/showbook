@@ -1411,17 +1411,17 @@ button.discover-day:hover {
   }
   /* All five fit a phone's width until one of them holds a name. */
   .discover-filters {
-    gap: 6px;
+    gap: 5px;
   }
   .discover-filter {
-    padding: 0 12px;
+    padding: 0 10px;
   }
-  .discover-filter--new .dbk-chip__count {
+  .discover-filter .dbk-chip__count {
     display: none;
   }
   .discover-menu__trigger {
     gap: 4px;
-    padding: 0 10px 0 12px;
+    padding: 0 8px 0 10px;
   }
   .discover-menu__label {
     max-width: 10rem;
