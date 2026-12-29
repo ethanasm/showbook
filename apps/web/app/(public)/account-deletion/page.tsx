@@ -72,7 +72,8 @@ export default function AccountDeletionPage() {
       <ul>
         <li>
           <strong>Your account</strong> — the user row plus your
-          stored Google profile (name, email, avatar).
+          stored Google profile (name, email, avatar) and the list of
+          days you used Showbook.
         </li>
         <li>
           <strong>Show data</strong> — every concert, theatre, comedy,

@@ -291,6 +291,8 @@ account that existed then. Design: `docs/GUARDRAILS.md` § "Gmail and Spotify
 access". Migration 0072 added the two `_on` switches and the Apple Music
 tables: `user_apple_music_tokens` (one sealed token and country per user),
 `show_apple_music_playlists` and `user_apple_music_skipped_artists`.
+Migration 0073 added `user_activity_days` (`user_id`, `day`), one row per user
+per UTC day they used Showbook, for the active-user counts.
 
 ---
 

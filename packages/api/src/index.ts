@@ -479,3 +479,4 @@ export {
   TIMESTAMP_HEADER,
   RECIPIENT_HEADER,
 } from './inbound-email/signature';
+export { startAppMetrics } from './app-metrics';

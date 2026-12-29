@@ -12,6 +12,10 @@ services:
   db:
     image: postgres:16-alpine
     container_name: showbook-dev-db
+    # Same as prod, so the integration tests cover the query-time readings.
+    # pg_stat_statements has to be preloaded to count anything. track_utility=off
+    # keeps out statements Postgres would store word for word, values included.
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track_utility=off
     restart: unless-stopped
     environment:
       POSTGRES_DB: showbook

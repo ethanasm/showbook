@@ -76,6 +76,11 @@ export async function register() {
       await flushObservability();
     }
 
+    // Database, memory and user numbers for the shared dashboard. A plain
+    // timer, so it keeps reporting when pg-boss did not start.
+    const { startAppMetrics } = await import('@showbook/api');
+    const stopAppMetrics = startAppMetrics();
+
     // Without graceful shutdown, jobs that are mid-handler when the
     // container dies stay in `pgboss.job` with state='active' until
     // expire-maintenance times them out (queue `expireInSeconds`, set
@@ -93,6 +98,7 @@ export async function register() {
     // 500+ shows) — the partial-send state then duplicated on the
     // next boot's retry. 20 s covers all observed long-handler tails.
     const shutdown = async (signal: NodeJS.Signals) => {
+      stopAppMetrics();
       logger.info({ event: 'pgboss.shutdown.start', signal }, 'pg-boss shutdown initiated');
       try {
         await stopBoss({ graceful: true, timeout: 20000 });

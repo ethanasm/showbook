@@ -8,6 +8,7 @@ import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
+import { noteUserActive } from './user-activity';
 import {
   featureDisabledError,
   musicServices,
@@ -227,6 +228,7 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED', message: 'User not found' });
   }
   refuseIfUnapproved(user);
+  noteUserActive(ctx.db, user.id);
   const session = ctx.session;
   const music = musicServices(user);
   const access = {

@@ -168,6 +168,10 @@ Everything below is off until its variable is set.
   run, because `deploy.yml` no longer can.
 - **Memory.** On a small host set `WEB_NODE_HEAP_MB`, `WEB_MEM_LIMIT` and
   `DB_MEM_LIMIT` in `.env.prod`. For 4 GB of RAM use `1536`, `2g` and `1g`.
+- **Database settings.** The `command` of the `db` service in
+  `infra/docker-compose.prod.yml` preloads `pg_stat_statements`, which the
+  query-time metrics need. Changing that line makes the next deploy recreate
+  the container, so the site is without its database for a few seconds.
 - **Old backups.** `prune-backups.yml` follows the deploys, so nothing prunes
   the old host any more, and `/privacy` promises 30 days. Set up the nightly
   backup on the new host, then within 30 days of the move delete
