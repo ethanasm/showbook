@@ -27,7 +27,9 @@ type State =
   | { step: "loading" }
   | { step: "ready"; error?: string }
   | { step: "working" }
-  | { step: "failed"; error: string }
+  | { step: "saving" }
+  /** `retry`: Apple allowed it, and only saving the answer failed. */
+  | { step: "failed"; error: string; retry?: boolean }
   | { step: "done"; returnUrl: string | null };
 
 async function post(path: string, body: object): Promise<Record<string, unknown>> {
@@ -64,10 +66,11 @@ const failureOf = (err: unknown): string =>
  * opens, and can come back to this page itself (see the effect below).
  */
 const ATTEMPT_KEY = "showbook:apple-music-attempt";
+const ATTEMPT_TTL_MS = 15 * 60_000;
 
 function rememberAttempt(ticket: string | null): void {
   try {
-    window.sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify({ ticket }));
+    window.sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify({ ticket, at: Date.now() }));
   } catch {
     // Storage is blocked. Only the way back described above needs it.
   }
@@ -77,8 +80,10 @@ function readAttempt(): { ticket: string | null } | null {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(ATTEMPT_KEY) ?? "null") as {
       ticket?: unknown;
+      at?: unknown;
     } | null;
-    return saved && { ticket: typeof saved.ticket === "string" ? saved.ticket : null };
+    if (!saved || !(Date.now() - Number(saved.at) < ATTEMPT_TTL_MS)) return null;
+    return { ticket: typeof saved.ticket === "string" ? saved.ticket : null };
   } catch {
     return null;
   }
@@ -89,6 +94,15 @@ function forgetAttempt(): void {
     window.sessionStorage.removeItem(ATTEMPT_KEY);
   } catch {
     // Storage is blocked, so nothing was kept.
+  }
+}
+
+/** Whether another window finished connecting since `since`. */
+function connectedElsewhere(since: number): boolean {
+  try {
+    return Number(window.localStorage.getItem(APPLE_MUSIC_CONNECTED_KEY)) >= since;
+  } catch {
+    return false;
   }
 }
 
@@ -109,17 +123,28 @@ export function ConnectAppleMusic() {
   const [state, setState] = useState<State>({ step: "loading" });
   const musicRef = useRef<MusicKitInstance | null>(null);
   const ticketRef = useRef<string | null>(null);
-  const attemptRef = useRef(0);
+  /** One tap on Continue and every "Start again" after it. */
+  const runRef = useRef<{ settled: boolean; startedAt: number } | null>(null);
+  /** Apple's answer, kept until it is saved. */
+  const tokenRef = useRef<string | null>(null);
 
   const finish = useCallback(async (userToken: string) => {
     const ticket = ticketRef.current;
+    tokenRef.current = userToken;
+    setState({ step: "saving" });
     try {
       const result = await post("/api/apple-music/connect", {
         ...(ticket ? { ticket } : {}),
         userToken,
       });
+      tokenRef.current = null;
       forgetMusicKitLogin();
       forgetAttempt();
+      try {
+        window.localStorage.setItem(APPLE_MUSIC_CONNECTED_KEY, String(Date.now()));
+      } catch {
+        // Private mode. The other tab also checks when this window closes.
+      }
       if (ticket) {
         const returnUrl = `${APP_RETURN_URL}?claim=${encodeURIComponent(String(result.claim))}`;
         setState({ step: "done", returnUrl });
@@ -127,22 +152,22 @@ export function ConnectAppleMusic() {
         return;
       }
       setState({ step: "done", returnUrl: null });
-      try {
-        window.localStorage.setItem(APPLE_MUSIC_CONNECTED_KEY, String(Date.now()));
-      } catch {
-        // Private mode. The other tab also checks when this window closes.
-      }
       window.setTimeout(() => window.close(), 400);
     } catch (err) {
-      setState(
-        musicRef.current
-          ? { step: "ready", error: ERROR_COPY[reasonOf(err)] }
-          : { step: "failed", error: ERROR_COPY[reasonOf(err)]! },
-      );
+      const reason = reasonOf(err);
+      const error = ERROR_COPY[reason]!;
+      if (reason === "unavailable") {
+        setState({ step: "failed", error, retry: true });
+        return;
+      }
+      tokenRef.current = null;
+      setState(musicRef.current ? { step: "ready", error } : { step: "failed", error });
     }
   }, []);
 
   useEffect(() => {
+    // Already saving an answer: in development React runs this twice.
+    if (tokenRef.current) return;
     let live = true;
     // The ticket comes after the `#`, so it never reaches a server log. Keep it
     // and take it out of the address bar.
@@ -189,9 +214,12 @@ export function ConnectAppleMusic() {
   const connect = useCallback(async () => {
     const music = musicRef.current;
     if (!music) return;
-    // Starting again reuses Apple's window, so the earlier attempt's result,
-    // whatever it is, no longer counts.
-    const attempt = ++attemptRef.current;
+    // Starting again reuses Apple's window, and only the first attempt notices
+    // it closing. So the first result from any of them settles the run.
+    if (!runRef.current || runRef.current.settled) {
+      runRef.current = { settled: false, startedAt: Date.now() };
+    }
+    const run = runRef.current;
     rememberAttempt(ticketRef.current);
     setState({ step: "working" });
     let userToken: string | undefined;
@@ -203,8 +231,13 @@ export function ConnectAppleMusic() {
     } catch (err) {
       failure = failureOf(err);
     }
-    if (attempt !== attemptRef.current) return;
+    if (run.settled) return;
+    run.settled = true;
     if (!userToken) {
+      if (connectedElsewhere(run.startedAt)) {
+        setState({ step: "done", returnUrl: null });
+        return;
+      }
       report(failure);
       forgetAttempt();
       setState({ step: "ready", error: ERROR_COPY.canceled });
@@ -244,6 +277,15 @@ export function ConnectAppleMusic() {
               {state.error}
             </p>
           )}
+          {state.step === "failed" && state.retry && (
+            <Button
+              onClick={() => {
+                if (tokenRef.current) void finish(tokenRef.current);
+              }}
+            >
+              Try again
+            </Button>
+          )}
           {state.step !== "failed" && (
             <Button
               icon={<Music aria-hidden="true" />}
@@ -252,6 +294,8 @@ export function ConnectAppleMusic() {
             >
               {state.step === "working"
                 ? "Waiting for Apple…"
+                : state.step === "saving"
+                  ? "Saving…"
                 : state.step === "loading"
                   ? "Loading…"
                   : "Continue to Apple"}

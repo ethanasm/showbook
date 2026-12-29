@@ -16,7 +16,10 @@ async function stubApple(page: Page, opts: { token: string | null; firstHangs?: 
         configure: async () => {},
         getInstance: () => ({ authorize: async () => {
           window.attempts = (window.attempts ?? 0) + 1;
-          if (${!!opts.firstHangs} && window.attempts === 1) return new Promise(() => {});
+          if (${!!opts.firstHangs} && window.attempts === 1) {
+            return new Promise((_, reject) => { window.closeApple = () => reject('Unauthorized'); });
+          }
+          if (window.secondHangs) return new Promise(() => {});
           const token = ${JSON.stringify(opts.token)};
           if (!token) throw new Error('canceled');
           localStorage.setItem('music.test', token);
@@ -102,6 +105,41 @@ test("can start again while Apple's window is stuck", async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Apple Music is connected' })).toBeVisible();
   expect(bodies).toContainEqual({ failure: 'restarted' });
   expect(bodies).toContainEqual({ userToken: 'user-token' });
+});
+
+test("notices Apple's window closing after starting again", async ({ page }) => {
+  const bodies = await stubApple(page, { token: 'user-token', firstHangs: true });
+  await page.goto('/connect/apple-music');
+  await page.evaluate(() => Object.assign(window, { secondHangs: true }));
+  await page.getByRole('button', { name: 'Continue to Apple' }).click();
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await page.evaluate(() => (window as unknown as { closeApple(): void }).closeApple());
+  await expect(page.getByRole('button', { name: 'Continue to Apple' })).toBeEnabled();
+  expect(bodies).toContainEqual({ failure: 'no_answer' });
+});
+
+test('says connected when another window finished it', async ({ page }) => {
+  await stubApple(page, { token: 'user-token', firstHangs: true });
+  await page.goto('/connect/apple-music');
+  await page.getByRole('button', { name: 'Continue to Apple' }).click();
+  await expect(page.getByRole('button', { name: 'Start again' })).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem('showbook:apple-music-connected', String(Date.now()));
+    (window as unknown as { closeApple(): void }).closeApple();
+  });
+  await expect(page.getByRole('heading', { name: 'Apple Music is connected' })).toBeVisible();
+});
+
+test('can retry a save that failed without asking Apple again', async ({ page }) => {
+  const bodies = await stubApple(page, { token: 'user-token' });
+  await page.goto('/connect/apple-music');
+  await expect(page.getByRole('button', { name: 'Continue to Apple' })).toBeEnabled();
+  await page.route('**/api/apple-music/connect', (route) =>
+    route.fulfill({ status: 502, json: { error: 'unavailable' } }), { times: 1 });
+  await page.getByRole('button', { name: 'Continue to Apple' }).click();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Apple Music is connected' })).toBeVisible();
+  expect(bodies.at(-1)).toEqual({ userToken: 'user-token' });
 });
 
 test.describe('when Apple comes back to the page itself', () => {
