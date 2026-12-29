@@ -187,6 +187,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
     };
     const linked = await upsertProviderUser({ ...apple, emailVerified: true });
     assert.equal(linked.id, google.id);
+    assert.deepEqual([google.isNewUser, linked.isNewUser], [true, false]);
     assert.equal(linked.name, 'Link');
     const [row] = await db
       .select()

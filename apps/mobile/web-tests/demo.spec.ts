@@ -11,10 +11,23 @@ const DEMO = {
 
 test('opens the demo and signs out of it', async ({ page }) => {
   await stubTrpc(page);
-  await page.route('**/api/auth/options', (route) => route.fulfill({ json: { demo: true } }));
-  await page.route('**/api/auth/demo-token', (route) => route.fulfill({ json: DEMO }));
+  // Apple is on for the server too, but this isn't an Apple device.
+  await page.route('**/api/auth/options', (route) => route.fulfill({ json: { demo: true, apple: true } }));
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/auth/demo-token', async (route) => {
+    await held;
+    await route.fulfill({ json: DEMO });
+  });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Try the demo' }).click();
+  const demo = page.getByRole('button', { name: 'Try the demo' });
+  await expect(demo).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with Apple' })).toHaveCount(0);
+  await demo.click();
+  // The spinner is on the button that was tapped, not on Google's.
+  await expect(demo.getByRole('progressbar')).toBeVisible();
+  await expect(page.getByText('Sign in with Google')).toBeVisible();
+  answer();
   const banner = page.getByText("You're in the demo. Changes aren't saved.");
   await expect(banner).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Step 1 of 3')).toHaveCount(0);

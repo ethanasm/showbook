@@ -82,6 +82,9 @@ export async function completeMobileSignIn(
   }
 
   // CLAUDE.md prohibits raw PII in logs. Operators correlate via userId.
+  if (user.isNewUser) {
+    log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
+  }
   log.info(
     { event: 'auth.mobile_signin', userId: user.id, provider: identity.provider },
     'Mobile sign-in successful',

@@ -25,7 +25,11 @@ Scope notes (keep the copy honest):
 - **Don't submit to Apple before the iPhone app has the "Sign in with Apple"
   button.** The description and the review note both mention it, and the button
   ships in a build of its own, after 0.9.0.
-- **No Apple Music claims** until a real account has connected in production.
+- **Apple Music: connecting it and making playlists only.** Both work with a
+  real account from the iPhone app (2026-12-29). Say that it needs a
+  subscription. Don't claim that it opens the playlist (on iPhone the button
+  opens the library), or anything about importing artists. Leave it out of
+  Google Play until someone has connected on Android.
 - Say only what a new account can do in the phone app. Website only, so not
   listed: adding to a calendar, data export.
 
@@ -79,6 +83,7 @@ RELIVE EVERY NIGHT
 KNOW THE SETLIST BEFORE DOORS
 • Predicted setlists for upcoming concerts, built from each artist's recent tour history, with a confidence score
 • Spot rare catches, songs you're hearing for the first time, and how many times you've heard a song live
+• Turn a setlist into an Apple Music playlist, before the show or after it (needs an Apple Music subscription)
 
 NEVER MISS AN ANNOUNCEMENT
 • Follow artists, venues, and your home region
@@ -157,7 +162,8 @@ the import bullet (the `.pkpass` share-sheet flow is iOS-only), leaving:
 ```
 
 Also change "Sign in with Apple or Google" to "Sign in with Google": the Apple
-button is on iPhone, iPad and the website only.
+button is on iPhone, iPad and the website only. And drop the Apple Music
+playlist bullet, which hasn't been tried on Android with a real account.
 
 ### App access
 
