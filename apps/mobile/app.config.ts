@@ -201,8 +201,11 @@ const config: ExpoConfig = {
   // expo-updates on the old binary refuses the incompatible bundle and
   // falls back to its embedded JS — a stale-but-consistent state instead
   // of a half-broken cross-SDK overlay. New SDK 56 builds land on 0.1.1
-  // and pick up OTAs normally.
-  version: '0.8.1',
+  // and pick up OTAs normally. Every SDK upgrade needs this in its own PR:
+  // the release job bumps the version only after approval, and until then
+  // any later JS-only merge publishes an OTA under the old runtime. Bumped
+  // 0.8.1 -> 0.8.2 with SDK 57 -> 58.
+  version: '0.8.2',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: ['showbook', ANDROID_PACKAGE],

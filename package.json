@@ -79,14 +79,6 @@
     "typescript": "~6.0.3"
   },
   "pnpm": {
-    "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-w3rx-r6r6-pgpr",
-        "GHSA-5p2g-fcmc-qvqq",
-        "GHSA-vcc3-ghjq-m6fr",
-        "GHSA-qr28-fpjm-wq7f"
-      ]
-    },
     "overrides": {
       "fast-xml-parser@<5.7.0": "^5.7.0",
       "postcss@<8.5.23": "^8.5.23",
@@ -131,6 +123,9 @@
       "nx",
       "sharp",
       "unrs-resolver"
-    ]
+    ],
+    "patchedDependencies": {
+      "react-native-draggable-flatlist@4.0.3": "patches/react-native-draggable-flatlist@4.0.3.patch"
+    }
   }
 }

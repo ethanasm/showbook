@@ -126,7 +126,7 @@ scope fails CI, and the report identifies which scope fell short.
 
 ## Maestro E2E flows
 
-The flows live under `e2e/flows/` (sign-in, add-show, sign-out, plus
+The flows live under `e2e/flows/` (sign-in, add-show, lineup-editor, sign-out, plus
 the Phase-10 show-detail / setlist / Spotify flows). The CI workflow
 is **self-provisioning** — it mints the session from the running
 backend and hardcodes the backend URL, so there are no
@@ -304,6 +304,10 @@ meaningfully on a cold offline open. The map screen uses cached
   it on by default, and `withR8Disabled` in `app.config.ts` turns it back
   off. It breaks reflection-only classes at runtime, in release builds
   only, so enable it as its own change, tested on a real phone.
+- `react-native-draggable-flatlist` (lineup and setlist reordering) is
+  unmaintained and patched in `patches/`: it called `InteractionManager`,
+  which React Native 0.88 removed, and its lists use gesture-handler 3's
+  `Legacy*` components, the 2.x behaviour it was written for.
 - Refs to host components use the instance types (`ScrollViewInstance`,
   `ViewInstance`, `TextInputInstance`) from `react-native`, not
   `useRef<ScrollView>`: React Native's strict TypeScript API (default

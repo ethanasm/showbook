@@ -1,0 +1,81 @@
+diff --git a/lib/module/components/DraggableFlatList.js b/lib/module/components/DraggableFlatList.js
+index 80185d0dc1eaf5f5d872459e743e20649d4c6eb7..466f0c2c164af03b6912618dfa3b093e290102d6 100644
+--- a/lib/module/components/DraggableFlatList.js
++++ b/lib/module/components/DraggableFlatList.js
+@@ -1,8 +1,7 @@
+ function _extends() { _extends = Object.assign || function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+ 
+ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+-import { InteractionManager } from "react-native";
+-import { FlatList, Gesture, GestureDetector } from "react-native-gesture-handler";
++import { LegacyFlatList as FlatList, Gesture, GestureDetector } from "react-native-gesture-handler";
+ import Animated, { runOnJS, useAnimatedReaction, useAnimatedScrollHandler, useSharedValue, withSpring } from "react-native-reanimated";
+ import CellRendererComponent from "./CellRendererComponent";
+ import { DEFAULT_PROPS } from "../constants";
+@@ -74,9 +73,10 @@ function DraggableFlatListInner(props) {
+   if (dataHasChanged) {
+     // When data changes make sure `activeKey` is nulled out in the same render pass
+     activeKey = null;
+-    InteractionManager.runAfterInteractions(() => {
++    // InteractionManager was removed in React Native 0.88.
++    setTimeout(() => {
+       reset();
+-    });
++    }, 0);
+   }
+ 
+   useEffect(() => {
+diff --git a/lib/module/components/NestableScrollContainer.js b/lib/module/components/NestableScrollContainer.js
+index f7b0e82a8a32209ad8b121b6b0b0fb9d9efc2dbd..e6aeef011af4a74dc281b39303f7e2a98e3d55bb 100644
+--- a/lib/module/components/NestableScrollContainer.js
++++ b/lib/module/components/NestableScrollContainer.js
+@@ -1,7 +1,7 @@
+ function _extends() { _extends = Object.assign || function (target) { for (var i = 1; i < arguments.length; i++) { var source = arguments[i]; for (var key in source) { if (Object.prototype.hasOwnProperty.call(source, key)) { target[key] = source[key]; } } } return target; }; return _extends.apply(this, arguments); }
+ 
+ import React from "react";
+-import { ScrollView } from "react-native-gesture-handler";
++import { LegacyScrollView as ScrollView } from "react-native-gesture-handler";
+ import Animated, { useAnimatedScrollHandler } from "react-native-reanimated";
+ import { NestableScrollContainerProvider, useSafeNestableScrollContainerContext } from "../context/nestableScrollContainerContext";
+ import { useStableCallback } from "../hooks/useStableCallback";
+diff --git a/src/components/DraggableFlatList.tsx b/src/components/DraggableFlatList.tsx
+index 7c88afc54e5d7db3dd8b15819d5833681757f039..2c401bd5421545bbbb8aad6a8a9876be8de2a162 100644
+--- a/src/components/DraggableFlatList.tsx
++++ b/src/components/DraggableFlatList.tsx
+@@ -10,10 +10,9 @@ import {
+   ListRenderItem,
+   FlatListProps,
+   LayoutChangeEvent,
+-  InteractionManager,
+ } from "react-native";
+ import {
+-  FlatList,
++  LegacyFlatList as FlatList,
+   Gesture,
+   GestureDetector,
+ } from "react-native-gesture-handler";
+@@ -119,9 +118,10 @@ function DraggableFlatListInner<T>(props: DraggableFlatListProps<T>) {
+   if (dataHasChanged) {
+     // When data changes make sure `activeKey` is nulled out in the same render pass
+     activeKey = null;
+-    InteractionManager.runAfterInteractions(() => {
++    // InteractionManager was removed in React Native 0.88.
++    setTimeout(() => {
+       reset();
+-    });
++    }, 0);
+   }
+ 
+   useEffect(() => {
+diff --git a/src/components/NestableScrollContainer.tsx b/src/components/NestableScrollContainer.tsx
+index 61054a72720e3b97e330372327495df72c62a040..3af38f5100e9d4bd0aedc9bd53fc887efdaba952 100644
+--- a/src/components/NestableScrollContainer.tsx
++++ b/src/components/NestableScrollContainer.tsx
+@@ -1,6 +1,6 @@
+ import React from "react";
+ import { LayoutChangeEvent, ScrollViewProps } from "react-native";
+-import { ScrollView } from "react-native-gesture-handler";
++import { LegacyScrollView as ScrollView } from "react-native-gesture-handler";
+ import Animated, { useAnimatedScrollHandler } from "react-native-reanimated";
+ import {
+   NestableScrollContainerProvider,

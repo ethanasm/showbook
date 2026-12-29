@@ -1,0 +1,102 @@
+# Lineup editor flow — Maestro
+#
+# Adds two support acts on the Add form, then removes one. The rows live in
+# react-native-draggable-flatlist, which re-renders through its own code path
+# whenever the row keys change. React Native 0.88 removed an API that path
+# called, and only native builds crashed: the web bundle renders a plain list
+# here. Nothing is saved, so the shared "Maestro Test Headliner" fixture is
+# untouched. Dragging isn't covered: Maestro can't hold and then move.
+appId: me.ethanasm.showbook
+name: lineup-editor
+tags:
+  - critical
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+
+# The signin CTA is below the fold on Pixel-6-sized AVDs — see
+# sign-in.yaml for context. Scroll into view before tapping. Accept
+# partial visibility + let each scroll settle so a cold-launch where
+# the CTA lands under the gesture nav doesn't time out at the default
+# 100% visibility.
+- scrollUntilVisible:
+    element:
+      text: "Sign in with Google"
+    direction: DOWN
+    visibilityPercentage: 60
+    waitToSettleTimeoutMs: 500
+    timeout: 30000
+
+- tapOn:
+    text: "Sign in with Google"
+# The index gate checks the server-side onboarding record (up to ~4s)
+# before routing, so wait until it lands on the welcome screen or the
+# tabs before deciding which one is up.
+- extendedWaitUntil:
+    visible: "Set up showbook|Home"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Set up showbook"
+    commands:
+      - tapOn: "Set up showbook"
+      # The first-run flow now shows a variable number of steps: the
+      # region step is dropped when the user already has a region and
+      # the gmail step when they already have shows (the persisted
+      # Maestro show makes hasShows true here, so onboarding is < 4
+      # screens). Tap "Skip" until no step screen remains instead of a
+      # fixed count, so the loop is resilient to the step total.
+      - repeat:
+          while:
+            visible: "Skip"
+          commands:
+            - tapOn: "Skip"
+
+- assertVisible:
+    text: "Home"
+
+# The Add tab is the form itself (chat is a bar docked under it), so
+# the fields are on screen as soon as the tab opens.
+- tapOn:
+    id: "add-tab"
+
+- assertVisible:
+    id: "title-input"
+
+- scrollUntilVisible:
+    element:
+      id: "lineup-editor-add"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
+
+# A new row focuses its own input, so type straight away.
+- tapOn:
+    id: "lineup-editor-add"
+- inputText: "Opener One"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "lineup-editor-add"
+    direction: DOWN
+    visibilityPercentage: 100
+    waitToSettleTimeoutMs: 500
+    timeout: 15000
+
+# The second row changes the keys of a list that is already on screen.
+- tapOn:
+    id: "lineup-editor-add"
+- inputText: "Opener Two"
+- hideKeyboard
+- assertVisible: "Opener One"
+- assertVisible: "Opener Two"
+
+- tapOn:
+    id: "lineup-editor-more-.*"
+    index: 0
+- tapOn:
+    id: "lineup-editor-remove-.*"
+- assertNotVisible: "Opener One"
+- assertVisible: "Opener Two"

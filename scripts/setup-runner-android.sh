@@ -40,7 +40,7 @@ step "Checking prerequisites…"
 for cmd in curl unzip java; do
   command -v "$cmd" &>/dev/null || fail "$cmd is required but not found"
 done
-# Java 17 is what AGP 8.x and the latest cmdline-tools want.
+# Java 17 is what AGP 9.x and the latest cmdline-tools want.
 JAVA_MAJOR=$(java -version 2>&1 | awk -F'"' '/version/ {split($2, a, "."); print (a[1]=="1") ? a[2] : a[1]}')
 if [ "$JAVA_MAJOR" -lt 17 ]; then
   fail "Java 17+ required (found $JAVA_MAJOR). On Ubuntu: sudo apt-get install -y openjdk-17-jdk"
