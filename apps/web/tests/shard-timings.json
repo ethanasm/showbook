@@ -1,10 +1,310 @@
 {
-  "about": "Cost estimates for scripts/e2e-shard-plan.mjs, in seconds of shard wall time per test (CI, 4 workers). Fit from the e2e jobs of PRs #824-#833 (21 runs, 65 shard jobs): each shard's reporter time regressed on its mix of tests. Median error 13%. Files not listed use defaultSecondsPerTest. splitDepth marks parallel-mode files whose describes at that depth are the real test groups, so the planner may spread them across shards. Refresh with scripts/e2e-timings-refresh.mjs.",
-  "overheadSeconds": 12.7,
-  "defaultSecondsPerTest": 0.62,
-  "alwaysIncludeProjects": ["setup"],
+  "about": "Cost estimates for scripts/e2e-shard-plan.mjs, in seconds of shard wall time per test (CI, 4 workers), per project. Measured from the e2e-timings artifacts of the latest CI run of 10 PRs (40 shard jobs), refreshed 2026-12-29. Files not listed use defaultSecondsPerTest. splitDepth marks parallel-mode files whose describes at that depth are the real test groups. Refresh with scripts/e2e-timings-refresh.mjs.",
+  "overheadSeconds": 23,
+  "defaultSecondsPerTest": 0.625,
+  "alwaysIncludeProjects": [
+    "setup"
+  ],
   "files": {
-    "responsive-audit.spec.ts": { "secondsPerTest": 0.39, "splitDepth": 2 },
-    "resize-sweep.spec.ts": { "secondsPerTest": 1.57, "splitDepth": 2 }
+    "add-controls.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.802,
+        "mobile": 0.049
+      }
+    },
+    "add-redesign.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.754,
+        "mobile": 0.591
+      }
+    },
+    "add-setlists.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.719,
+        "mobile": 0
+      }
+    },
+    "admin-eval-screenshot.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "artists-follow-toggle.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 1.488,
+        "mobile": 0.672
+      }
+    },
+    "artists-followed-only.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.661,
+        "mobile": 0.464
+      }
+    },
+    "bottom-nav.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.649,
+        "mobile": 0.369
+      }
+    },
+    "brand-preview.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "calendar.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 1.202,
+        "mobile": 0.981
+      }
+    },
+    "compact-visual.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 3.34,
+        "mobile": 2.292
+      }
+    },
+    "context-menu.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.549,
+        "mobile": 0.423
+      }
+    },
+    "contrastprobe.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 4.09,
+        "mobile": 3.277
+      }
+    },
+    "datebook-states.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.674,
+        "mobile": 0.048
+      }
+    },
+    "decompose-smoke.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 1.357,
+        "mobile": 1.129
+      }
+    },
+    "discover-auto-select.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 1.065,
+        "mobile": 0.837
+      }
+    },
+    "discover-improvements.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.855,
+        "mobile": 0.717
+      }
+    },
+    "discover-layout.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.729,
+        "mobile": 0.563
+      }
+    },
+    "discover-overhaul.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.853,
+        "mobile": 0.652
+      }
+    },
+    "empty-state-clearance.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.042,
+        "mobile": 0.82
+      }
+    },
+    "festival-poster-screenshots.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "global-search.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.945,
+        "mobile": 0.658
+      }
+    },
+    "home-improvements.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.388,
+        "mobile": 0.151
+      }
+    },
+    "hype-playlist.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.596,
+        "mobile": 0.439
+      }
+    },
+    "map-improvements.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.758,
+        "mobile": 0.529
+      }
+    },
+    "media-upload.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.978,
+        "mobile": 0.715
+      }
+    },
+    "pagination-footer.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.425,
+        "mobile": 0.38
+      }
+    },
+    "phase6-screenshot.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "playbill-cast-extract.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "pr-badges-tooltip.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "pr-screenshots.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.038,
+        "mobile": 0.052
+      }
+    },
+    "preferences-admin-datebook.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.572,
+        "mobile": 0.475
+      }
+    },
+    "preferences-fixes.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.729,
+        "mobile": 0.601
+      }
+    },
+    "readme-screenshots.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "refactor-smoke.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 1.583,
+        "mobile": 1.259
+      }
+    },
+    "resize-sweep.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.609
+      },
+      "splitDepth": 2
+    },
+    "responsive-audit.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.388
+      },
+      "splitDepth": 2
+    },
+    "row-menu.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.514,
+        "mobile": 0.616
+      }
+    },
+    "shell.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.415,
+        "mobile": 0.268
+      }
+    },
+    "show-detail-controls.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.632,
+        "mobile": 0.053
+      }
+    },
+    "show-detail.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.437,
+        "mobile": 0.467
+      }
+    },
+    "shows-header.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.63,
+        "mobile": 0.567
+      }
+    },
+    "shows-screen.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.447,
+        "mobile": 0.443
+      }
+    },
+    "signin.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.31,
+        "mobile": 0.242
+      }
+    },
+    "smoke.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.157,
+        "mobile": 0.181
+      }
+    },
+    "song-detail.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.85,
+        "mobile": 0.654
+      }
+    },
+    "spotify-connect.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.625,
+        "mobile": 0.602
+      }
+    },
+    "theatre-cast-screenshots.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "typography-capture.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0,
+        "mobile": 0
+      }
+    },
+    "venue-detail-improvements.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.565,
+        "mobile": 0.492
+      }
+    },
+    "venues-list.spec.ts": {
+      "secondsPerTest": {
+        "desktop-dark": 0.451,
+        "mobile": 0.353
+      }
+    }
   }
 }
