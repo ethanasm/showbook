@@ -394,7 +394,10 @@ export async function libraryPlaylistExists(
   return (await request(path, { userToken, quick: true })) !== null;
 }
 
-/** Opens a library playlist in the Apple Music app or on the web. */
+/**
+ * Opens a library playlist on the web. The iPhone Music app can't open one, so
+ * the clients send people there to their library instead.
+ */
 export function libraryPlaylistUrl(playlistId: string): string {
   return `https://music.apple.com/library/playlist/${encodeURIComponent(playlistId)}`;
 }

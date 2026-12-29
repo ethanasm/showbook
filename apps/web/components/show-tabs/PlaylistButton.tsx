@@ -43,6 +43,19 @@ interface CreateResult {
   missing: unknown[];
 }
 
+/**
+ * On an iPhone or iPad the Music app takes over music.apple.com links, and it
+ * can't open one playlist in the user's library, only the library
+ * (https://developer.apple.com/forums/thread/692903). An iPad says it is a Mac.
+ */
+function opensLibraryOnly(service: MusicService): boolean {
+  return (
+    service === "appleMusic" &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  );
+}
+
 /** What to tell the user when making the playlist failed. */
 export function playlistErrorStatus(err: unknown, service: MusicService): PlaylistStatus {
   const name = MUSIC_SERVICE_NAME[service];
@@ -126,11 +139,21 @@ function PlaylistButton({
 
   const handleClick = useCallback(() => {
     if (existingUrl) {
-      window.open(existingUrl, "_blank", "noopener,noreferrer");
+      const library = opensLibraryOnly(service);
+      if (library) {
+        onStatus(service, {
+          text: `It's in your Apple Music library, under Playlists. Look for "${kind === "hype" ? "Hype" : "I Heard"}".`,
+        });
+      }
+      window.open(
+        library ? "https://music.apple.com/library" : existingUrl,
+        "_blank",
+        "noopener,noreferrer",
+      );
       return;
     }
     void connection.requireConnection(handleCreate);
-  }, [connection, existingUrl, handleCreate]);
+  }, [connection, existingUrl, handleCreate, kind, onStatus, service]);
 
   return (
     <>

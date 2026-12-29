@@ -6,7 +6,8 @@
  *  - First tap without a connection slides up the `MusicConnectSheet` and
  *    resumes the action on success.
  *  - Once the playlist exists, tapping opens it in the service's app
- *    (`lib/open-playlist.ts`).
+ *    (`lib/open-playlist.ts`). On an iPhone, Apple Music can only open the
+ *    library, so the row says which playlist to look for.
  *  - SI-05 hide rule (rotating / improvised pre-show) is enforced at
  *    the caller — `pickSetlistView` + `shouldRenderHypePlaylistCard`
  *    already gate this card out of the layout.
@@ -18,7 +19,7 @@ import { ChevronRight } from '@/lib/icons';
 
 import { enabledMusicServices, MUSIC_SERVICE_NAME, type MusicService } from '@/lib/account-access';
 import { useAppleMusicConnection } from '@/lib/apple-music-connection';
-import { openPlaylist } from '@/lib/open-playlist';
+import { openPlaylist, opensLibraryOnly } from '@/lib/open-playlist';
 import { useTheme } from '@/lib/theme';
 import { useAccountAccess } from '@/lib/useAccountAccess';
 import { AppleMusicMark, SpotifyMark } from '../BrandIcons';
@@ -195,19 +196,19 @@ function PlaylistRow({
 
   const isQueued = existing?.pending === true;
   const songs = `${trackCount} song${trackCount === 1 ? '' : 's'}`;
-  const headlineText = existing?.url
-    ? kind === 'hype'
-      ? 'Open hype playlist'
-      : `Open in ${name}`
-    : kind === 'hype'
-      ? `Spin up ${songs} you'll hear`
-      : `Save ${songs} to ${name}`;
+  const inLibrary = Boolean(existing?.url) && opensLibraryOnly(service);
   const length = approxMinutes != null ? `~${approxMinutes} min · in show order` : 'In show order';
-  const subCopy = isQueued
-    ? "Queued — we'll create it when you're back online"
-    : named && kind === 'hype'
-      ? `On ${name} · ${length}`
-      : length;
+
+  let headlineText = kind === 'hype' ? `Spin up ${songs} you'll hear` : `Save ${songs} to ${name}`;
+  if (inLibrary) headlineText = `Find it in ${name}`;
+  else if (existing?.url) headlineText = kind === 'hype' ? 'Open hype playlist' : `Open in ${name}`;
+
+  let subCopy = named && kind === 'hype' ? `On ${name} · ${length}` : length;
+  if (isQueued) subCopy = "Queued — we'll create it when you're back online";
+  // The start of the name `buildPlaylistName` gives it.
+  else if (inLibrary) {
+    subCopy = `In your Library as “${kind === 'hype' ? 'Hype' : 'I Heard'}: ${artist}”`;
+  }
 
   const performCreate = async (): Promise<void> => {
     setStatusMsg(null);
@@ -292,7 +293,10 @@ function PlaylistRow({
           <Text style={[styles.headline, { color: colors.accentText }]} numberOfLines={1}>
             {headlineText}
           </Text>
-          <Text style={[styles.sub, { color: colors.accentText }]} numberOfLines={1}>
+          <Text
+            style={[styles.sub, { color: colors.accentText }]}
+            numberOfLines={inLibrary ? 2 : 1}
+          >
             {subCopy}
           </Text>
         </View>

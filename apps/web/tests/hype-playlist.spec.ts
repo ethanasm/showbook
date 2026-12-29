@@ -220,6 +220,44 @@ test.describe('Hype playlist card — pre-show variant', () => {
     );
   });
 
+  for (const device of ['iPhone', 'iPad', 'Mac'] as const) {
+    test(`opens an Apple Music playlist on ${device}`, async ({ page }) => {
+      const library = device !== 'Mac';
+      await page.addInitScript((name) => {
+        const set = (key: string, value: unknown) =>
+          Object.defineProperty(navigator, key, { get: () => value });
+        // An iPad's Safari says it is a Mac.
+        set('userAgent', name === 'iPhone' ? 'Mozilla/5.0 (iPhone)' : 'Mozilla/5.0 (Macintosh)');
+        set('maxTouchPoints', name === 'Mac' ? 0 : 5);
+        window.open = (url) => {
+          document.documentElement.dataset.opened = String(url);
+          return null;
+        };
+      }, device);
+      await installTrpcMocks(page, {
+        access: { gmail: true, spotify: false, appleMusic: true },
+        appleMusic: {
+          connected: true,
+          playlistUrl: 'https://music.apple.com/library/playlist/p.1',
+        },
+        predictionStable: true,
+      });
+      await gotoTicketedConcertSetlistTab(page);
+      const button = inlineCard(page).getByTestId('hype-card-hype-apple-music');
+      await expect(button).toHaveAttribute('data-existing', 'true');
+      await button.click();
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-opened',
+        library
+          ? 'https://music.apple.com/library'
+          : 'https://music.apple.com/library/playlist/p.1',
+      );
+      await expect(page.getByText(/in your Apple Music library, under Playlists/)).toHaveCount(
+        library ? 1 : 0,
+      );
+    });
+  }
+
   test('works with Apple Music alone, connecting on the first tap', async ({ page }) => {
     await installTrpcMocks(page, {
       access: { gmail: true, spotify: false, appleMusic: true },
