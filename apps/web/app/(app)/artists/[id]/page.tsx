@@ -214,16 +214,7 @@ export default function ArtistDetailPage() {
                   )}
                 </>
               }
-            >
-              <div className="cat-tags" data-testid="artist-links">
-                <Tag tone={performer.ticketmasterAttractionId ? "positive" : "neutral"}>
-                  {performer.ticketmasterAttractionId ? "Ticketmaster linked" : "No Ticketmaster ID"}
-                </Tag>
-                <Tag tone={performer.musicbrainzId ? "positive" : "neutral"}>
-                  {performer.musicbrainzId ? "MusicBrainz linked" : "No MusicBrainz ID"}
-                </Tag>
-              </div>
-            </DetailHero>
+            />
 
             <StatCards
               stats={[
@@ -343,6 +334,15 @@ export default function ArtistDetailPage() {
                   </Card>
                 </aside>
               )}
+            </div>
+
+            <div className="cat-tags" data-testid="artist-links">
+              <Tag tone={performer.ticketmasterAttractionId ? "positive" : "neutral"}>
+                {performer.ticketmasterAttractionId ? "Ticketmaster linked" : "No Ticketmaster ID"}
+              </Tag>
+              <Tag tone={performer.musicbrainzId ? "positive" : "neutral"}>
+                {performer.musicbrainzId ? "MusicBrainz linked" : "No MusicBrainz ID"}
+              </Tag>
             </div>
           </div>
         );
