@@ -41,14 +41,13 @@ export type Admission =
   | { admitted: false; reason: 'not_approved' };
 
 /**
- * `SHOWBOOK_MAX_USERS`, default 25. Parsed the same way as `maxUsers()` in
- * `packages/api/src/spend.ts`, which sizes the spend backstop and the
- * Ticketmaster share from it. Restated here because this module is loaded by
+ * `SHOWBOOK_MAX_USERS`, default 100. Parsed the same way as `maxUsers()` in
+ * `packages/api/src/spend.ts`, which sizes the spend backstop from it. Restated here because this module is loaded by
  * the auth handler, which should not pull in the tRPC server.
  */
 export function maxUsersFromEnv(): number {
   const parsed = Number.parseFloat(process.env.SHOWBOOK_MAX_USERS ?? '');
-  return Math.max(1, Math.floor(Number.isFinite(parsed) && parsed > 0 ? parsed : 25));
+  return Math.max(1, Math.floor(Number.isFinite(parsed) && parsed > 0 ? parsed : 100));
 }
 
 function exemptEmails(): string[] {

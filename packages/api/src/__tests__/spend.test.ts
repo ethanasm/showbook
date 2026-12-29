@@ -31,6 +31,7 @@ import {
   skuPriceMicros,
   takeTicketmasterCall,
   tmUserDailyShare,
+  tmUsersDailyPool,
   userDailyBudgetUsd,
   userDailyUsage,
   type PaidSku,
@@ -97,10 +98,10 @@ function mulberry32(seed: number): () => number {
 }
 
 describe('config', () => {
-  it('defaults: $2 per user, 25 users, backstop = users x cap + system allowance', () => {
-    assert.equal(userDailyBudgetUsd(), 2);
-    assert.equal(maxUsers(), 25);
-    assert.equal(backstopBudgetUsd(), 25 * 2 + 2);
+  it('defaults: $0.50 per user, 100 users, backstop = users x cap + system allowance', () => {
+    assert.equal(userDailyBudgetUsd(), 0.5);
+    assert.equal(maxUsers(), 100);
+    assert.equal(backstopBudgetUsd(), 100 * 0.5 + 2);
     process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1.5';
     process.env.SHOWBOOK_MAX_USERS = '10';
     process.env.SHOWBOOK_SYSTEM_DAILY_BUDGET_USD = '3';
@@ -160,6 +161,8 @@ describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 20 photos)', 
   }
 
   it('a user who maxes every Places sub-cap has spent about $0.52', async () => {
+    // Just over the default $0.50 cap, so raise it to see the sub-caps alone.
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1';
     const user = freshUser('all-places');
     for (const sku of SKUS) {
       for (let i = 0; i < placesSubcap(sku); i++) await asUser(user, () => chargePaidCall(sku));
@@ -182,7 +185,7 @@ describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 20 photos)', 
   });
 });
 
-describe('the cap: no mix of paid calls takes a user past $2/day', () => {
+describe('the cap: no mix of paid calls takes a user past $0.50/day', () => {
   /**
    * Spend as an adversary would: a random mix of Places calls and LLM calls,
    * each LLM call settling at the most its reservation allows, until every
@@ -226,14 +229,14 @@ describe('the cap: no mix of paid calls takes a user past $2/day', () => {
   }
 
   for (const seed of [1, 2, 3, 4, 5]) {
-    it(`random mix, seed ${seed}: the meter stops at or under $2.00`, async () => {
+    it(`random mix, seed ${seed}: the meter stops at or under $0.50`, async () => {
       liftPlacesSubcaps();
       const user = freshUser(`mix-${seed}`);
       const spent = await spendUntilRefused(user, seed);
-      assert.ok(spent <= 2_000_000, `spent ${spent} micros, over the $2 cap`);
+      assert.ok(spent <= 500_000, `spent ${spent} micros, over the $0.50 cap`);
       // And the cap was actually reached, not merely approached: less than
       // one autocomplete request of headroom is left.
-      assert.ok(spent > 2_000_000 - skuPriceMicros('places.autocomplete'));
+      assert.ok(spent > 500_000 - skuPriceMicros('places.autocomplete'));
 
       // Everything paid is now refused until the reset.
       for (const sku of SKUS) {
@@ -246,7 +249,7 @@ describe('the cap: no mix of paid calls takes a user past $2/day', () => {
   it('with default sub-caps, Places alone cannot reach the cap and LLM takes the rest', async () => {
     const user = freshUser('default-mix');
     const spent = await spendUntilRefusedDefault(user);
-    assert.ok(spent <= 2_000_000);
+    assert.ok(spent <= 500_000);
   });
 
   async function spendUntilRefusedDefault(user: string): Promise<number> {
@@ -292,7 +295,7 @@ describe('the cap: no mix of paid calls takes a user past $2/day', () => {
       assert.ok((r as PromiseRejectedResult).reason instanceof DailyLimitError);
     }
     const spent = Math.round((await userDailyUsage(user)).spentUsd * 1e6);
-    assert.ok(spent <= 2_000_000, `spent ${spent} micros`);
+    assert.ok(spent <= 500_000, `spent ${spent} micros`);
   });
 
   it('an in-flight LLM call holds its worst case, so parallel calls cannot share headroom', async () => {
@@ -364,7 +367,7 @@ describe('exempt accounts', () => {
   it('are never refused, by the spend cap or the Places sub-caps, and are still metered', async () => {
     const owner = freshUser('owner');
     const run = <T>(fn: () => Promise<T>) => runAsUser({ userId: owner, exempt: true }, fn);
-    // 500 photo fetches = $3.50, past both the $2 cap and the 20/day sub-cap.
+    // 500 photo fetches = $3.50, past both the $0.50 cap and the 20/day sub-cap.
     for (let i = 0; i < 500; i++) await run(() => chargePaidCall('places.photo'));
     const charge = await run(() => reserveLlmSpend(VISION));
     await charge.settle({ promptTokens: 100_000, completionTokens: 16_000 });
@@ -419,7 +422,7 @@ describe('deployment backstop', () => {
 });
 
 describe('Ticketmaster per-user daily share', () => {
-  it('defaults to (5000 - 2000 reserve) / 25 users = 120 calls per user per day', () => {
+  it('defaults to 120 calls per user per day, more where an even split is larger', () => {
     assert.equal(tmUserDailyShare(), 120);
     process.env.SHOWBOOK_MAX_USERS = '10';
     assert.equal(tmUserDailyShare(), 300);
@@ -437,11 +440,19 @@ describe('Ticketmaster per-user daily share', () => {
     assert.equal(await runAsUser({ userId: user, exempt: true }, takeTicketmasterCall), true);
   });
 
-  it('every admitted user at their share still leaves the cron reserve', () => {
-    for (const users of [1, 7, 25, 40, 100]) {
-      process.env.SHOWBOOK_MAX_USERS = String(users);
-      assert.ok(users * tmUserDailyShare() <= 5000 - 2000);
-    }
+  it('all users together stop at the pool, which leaves the cron reserve', async () => {
+    assert.equal(tmUsersDailyPool(), 5000 - 2000);
+    process.env.SHOWBOOK_TM_DAILY_QUOTA = '10';
+    process.env.SHOWBOOK_TM_CRON_RESERVE = '4';
+    process.env.SHOWBOOK_TM_CALLS_PER_USER_PER_DAY = '4';
+    await _resetBudgetCountersForTests();
+    const [first, second] = [freshUser('tm-pool-a'), freshUser('tm-pool-b')];
+    for (let i = 0; i < 4; i++) assert.equal(await asUser(first, takeTicketmasterCall), true);
+    for (let i = 0; i < 2; i++) assert.equal(await asUser(second, takeTicketmasterCall), true);
+    // Under their own share, but the pool of 6 is used up.
+    assert.equal(await asUser(second, takeTicketmasterCall), false);
+    assert.equal(await runAsSystem(takeTicketmasterCall), true);
+    assert.equal(await runAsUser({ userId: second, exempt: true }, takeTicketmasterCall), true);
   });
 });
 

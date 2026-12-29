@@ -2,7 +2,7 @@
  * The per-user daily spend cap.
  *
  * The rule: one user may cost the operator at most
- * `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $2) per UTC day, summed across
+ * `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $0.50) per UTC day, summed across
  * every paid API. There is no shared pool that users draw down together.
  *
  * How it holds:
@@ -15,7 +15,7 @@
  *   fit. An LLM call reserves the model's worst case, then settles to the real
  *   token cost. Either way the meter can never pass the cap: nothing is
  *   admitted on a promise to count it later.
- * - **Places sub-caps** sit well under the spend cap: per-user daily counts of
+ * - **Places sub-caps** sit under the spend cap one by one: per-user daily counts of
  *   autocomplete requests, details calls and photo fetches.
  * - **Exempt accounts** (`SHOWBOOK_COST_EXEMPT_EMAILS`) are metered for
  *   visibility and never refused.
@@ -63,9 +63,9 @@ import { COUNTED_LIMITS, recordLimitUse } from './limit-usage';
 // Config
 // ─────────────────────────────────────────────────────────────────────
 
-/** Per-user daily cap in dollars, summed across every paid API. Default $2. */
+/** Per-user daily cap in dollars, summed across every paid API. Default $0.50. */
 export function userDailyBudgetUsd(): number {
-  return readPositiveNumber('SHOWBOOK_USER_DAILY_BUDGET_USD', 2);
+  return readPositiveNumber('SHOWBOOK_USER_DAILY_BUDGET_USD', 0.5);
 }
 
 /** Daily allowance for work with no user behind it (crons). Default $2. */
@@ -76,10 +76,10 @@ export function systemDailyBudgetUsd(): number {
 /**
  * How many accounts the deployment admits. The admission gate
  * (`admission.ts`) stops creating accounts at this count, and the backstop
- * and the Ticketmaster share are both sized from it. Default 25.
+ * is sized from it. Default 100.
  */
 export function maxUsers(): number {
-  return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_MAX_USERS', 25)));
+  return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_MAX_USERS', 100)));
 }
 
 /**
@@ -158,6 +158,7 @@ export const SPEND_LIMITS = {
   system: 'system_spend',
   backstop: 'paid_spend',
   ticketmaster: 'tm_user_daily',
+  ticketmasterUsers: 'tm_users_daily',
   setlistfmUser: 'setlistfm_user_daily',
   setlistfmUsers: 'setlistfm_users_daily',
   festivalFills: 'festival_fills_user_daily',
@@ -609,22 +610,31 @@ export function tmCronReserve(): number {
   return Math.floor(readPositiveNumber('SHOWBOOK_TM_CRON_RESERVE', 2000));
 }
 
+/** What all users together may take in a day: the quota less the cron reserve. */
+export function tmUsersDailyPool(): number {
+  return Math.max(1, tmDailyQuota() - tmCronReserve());
+}
+
+/** One festival poster looks up as many as 50 artists, so 120 fits two and some searching. */
+const TM_USER_DAILY_CALLS = 120;
+
 /**
- * One user's daily share of the Ticketmaster key: what is left after the cron
- * reserve, split evenly across the admitted users. Even with every user at
- * their share, the crons still have their reserve.
+ * The most one user may take of the Ticketmaster key in a day: 120, or an even
+ * split of the pool when a small deployment makes that larger.
  */
 export function tmUserDailyShare(): number {
   const explicit = readPositiveNumber('SHOWBOOK_TM_CALLS_PER_USER_PER_DAY', 0);
-  if (explicit > 0) return Math.floor(explicit);
-  return Math.max(1, Math.floor(Math.max(0, tmDailyQuota() - tmCronReserve()) / maxUsers()));
+  if (explicit > 0) return Math.max(1, Math.floor(explicit));
+  return Math.max(TM_USER_DAILY_CALLS, Math.floor(tmUsersDailyPool() / maxUsers()));
 }
 
 /**
- * Take one Ticketmaster call from the current user's daily share. Returns
- * false when the share is used up. System work and exempt users are not
- * limited here: the reserve exists for the former, and Ticketmaster's own
- * quota is the stop for both.
+ * Take one Ticketmaster call for the current user. Two limits, both per UTC
+ * day: the user's own share, then a pool for all users together that leaves
+ * the cron reserve alone. An even split across 100 accounts would be 30 calls
+ * each, fewer than one festival poster can need. Returns false when either is
+ * used up. System work and exempt users are not limited here: the reserve
+ * exists for the former, and Ticketmaster's own quota is the stop for both.
  */
 export async function takeTicketmasterCall(): Promise<boolean> {
   const actor = currentCostActor();
@@ -636,7 +646,15 @@ export async function takeTicketmasterCall(): Promise<boolean> {
     scope: Scope.USER,
     failMode: COUNT_FAIL_MODE,
   });
-  const allowed = await admitCount(limit, { user: actor.userId });
+  const pool = new Limit({
+    name: SPEND_LIMITS.ticketmasterUsers,
+    cap: tmUsersDailyPool(),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    failMode: COUNT_FAIL_MODE,
+  });
+  const allowed =
+    (await admitCount(limit, { user: actor.userId })) && (await admitCount(pool, {}));
   if (!allowed) {
     log.info(
       { event: 'spend.rejected', limit: 'ticketmaster', userId: actor.userId, actor: 'user' },
@@ -737,7 +755,7 @@ export async function setlistfmCallsLeft(): Promise<number> {
 /**
  * Take one setlist.fm call for the current user. Two limits, both per UTC
  * day: the user's own cap, then a pool for all users together that leaves the
- * cron reserve alone. An even split like Ticketmaster's would be about 30
+ * cron reserve alone, as for Ticketmaster. An even split would be about 7
  * calls each, which one setlist.fm import can need, so the pool is shared and
  * the per-user cap stops one account from taking all of it. System work and
  * exempt users are not limited here.

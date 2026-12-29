@@ -12,7 +12,7 @@
  * Spotify's limit is far below the number of accounts a deployment admits,
  * so Spotify is off for a new account and the operator turns it on per user
  * from the admin page, which refuses to go past the limit. Gmail's limit is
- * above `SHOWBOOK_MAX_USERS` (default 25), so Gmail is on for a new account
+ * the same as `SHOWBOOK_MAX_USERS` (default 100), so Gmail is on for a new account
  * and the switch is there for the operator to turn it off for one account.
  * The limits are env-tunable for a deployment that has extended access:
  * `SHOWBOOK_SPOTIFY_MAX_USERS` (5), `SHOWBOOK_GMAIL_MAX_USERS` (100).

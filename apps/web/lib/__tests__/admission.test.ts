@@ -58,17 +58,17 @@ function fakeDb(results: unknown[][]): { db: Database; selects: () => number } {
 }
 
 describe('maxUsersFromEnv', () => {
-  it('defaults to 25 and ignores values that are not a positive number', () => {
-    assert.equal(maxUsersFromEnv(), 25);
+  it('defaults to 100 and ignores values that are not a positive number', () => {
+    assert.equal(maxUsersFromEnv(), 100);
     for (const bad of ['', 'banana', '0', '-3']) {
       process.env.SHOWBOOK_MAX_USERS = bad;
-      assert.equal(maxUsersFromEnv(), 25, `SHOWBOOK_MAX_USERS=${bad}`);
+      assert.equal(maxUsersFromEnv(), 100, `SHOWBOOK_MAX_USERS=${bad}`);
     }
   });
 
   it('reads a whole number of accounts, at least one', () => {
-    process.env.SHOWBOOK_MAX_USERS = '100';
-    assert.equal(maxUsersFromEnv(), 100);
+    process.env.SHOWBOOK_MAX_USERS = '40';
+    assert.equal(maxUsersFromEnv(), 40);
     process.env.SHOWBOOK_MAX_USERS = '7.9';
     assert.equal(maxUsersFromEnv(), 7);
     process.env.SHOWBOOK_MAX_USERS = '0.5';
@@ -125,15 +125,15 @@ describe('admitSignIn', () => {
     });
   });
 
-  it('defaults to 25 accounts', async () => {
-    const under = fakeDb([[], [{ n: 24 }]]);
+  it('defaults to 100 accounts', async () => {
+    const under = fakeDb([[], [{ n: 99 }]]);
     assert.equal((await admitSignIn({ db: under.db, email: 'a@example.com' })).admitted, true);
-    const at = fakeDb([[], [{ n: 25 }]]);
+    const at = fakeDb([[], [{ n: 100 }]]);
     assert.deepEqual(await admitSignIn({ db: at.db, email: 'b@example.com' }), {
       admitted: false,
       reason: 'at_capacity',
-      users: 25,
-      max: 25,
+      users: 100,
+      max: 100,
     });
   });
 
@@ -195,7 +195,7 @@ describe('gateSignIn', () => {
   });
 
   it('sends a refused first-time sign-in to the sign-in page with the capacity error', async () => {
-    const { fn } = admit({ admitted: false, reason: 'at_capacity', users: 25, max: 25 });
+    const { fn } = admit({ admitted: false, reason: 'at_capacity', users: 100, max: 25 });
     assert.equal(await gateSignIn(true, 'new@example.com', fn), AT_CAPACITY_REDIRECT);
     assert.equal(AT_CAPACITY_REDIRECT, '/signin?error=AtCapacity');
   });
