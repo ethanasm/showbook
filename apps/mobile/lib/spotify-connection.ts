@@ -131,7 +131,9 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {
-      const data = status.data;
+      // A tap can come before the app knows whether the account is connected.
+      const data =
+        status.data ?? (await utils.spotify.connectionStatus.fetch().catch(() => null));
       if (data?.connected) {
         await action();
         return;
@@ -139,7 +141,7 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
       pendingActionRef.current = action;
       setSheetOpen(true);
     },
-    [status.data],
+    [status.data, utils],
   );
 
   const closeSheet = useCallback(() => {

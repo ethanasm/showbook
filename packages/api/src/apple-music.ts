@@ -17,7 +17,7 @@ import { isTransientFetchError, transientErrorCode } from './transient-fetch';
 
 const log = child({ component: 'api.apple-music', provider: 'apple_music' });
 
-const BASE_URL = 'https://api.music.apple.com';
+const APPLE_URL = 'https://api.music.apple.com';
 const TIMEOUT_MS = 15_000;
 /** For a check the page can do without. */
 const QUICK_TIMEOUT_MS = 3_000;
@@ -26,6 +26,18 @@ const SERVER_TOKEN_TTL_S = 12 * 60 * 60;
 /** The browser's token only has to last one connect. */
 const BROWSER_TOKEN_TTL_S = 30 * 60;
 export const TRACKS_PER_REQUEST = 100;
+
+/**
+ * Apple, or the Playwright suite's stand-in for it. Users' tokens go to this
+ * address, so the override needs the test server's own flag and can only name
+ * this machine: a mistake in production's settings can't send them elsewhere.
+ */
+export function appleMusicBaseUrl(env: Env = process.env): string {
+  const override = env.APPLE_MUSIC_API_URL;
+  return env.ENABLE_TEST_ROUTES === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(override ?? '')
+    ? override!
+    : APPLE_URL;
+}
 
 /** Status 0 means no answer: Apple Music was unreachable. */
 export class AppleMusicError extends Error {
@@ -152,7 +164,7 @@ interface RequestOptions {
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T | null> {
   const method = opts.method ?? 'GET';
   const send = () =>
-    fetch(`${BASE_URL}${path}`, {
+    fetch(`${appleMusicBaseUrl()}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${developerToken()}`,
@@ -274,7 +286,7 @@ async function allPages<T>(
   pick: (body: unknown) => Page<T> | undefined,
 ): Promise<{ items: T[]; truncated: boolean }> {
   const items: T[] = [];
-  const limit = new URL(first, BASE_URL).searchParams.get('limit')!;
+  const limit = new URL(first, APPLE_URL).searchParams.get('limit')!;
   let path: string | undefined = first;
   for (let page = 0; path && page < maxPages; page += 1) {
     const result: Page<T> | undefined = pick(await request(path, { userToken }));
@@ -282,7 +294,7 @@ async function allPages<T>(
     // `next` is a path on the same host. Never follow anything else.
     if (!result?.next?.startsWith('/v1/me/')) return { items, truncated: false };
     // It leaves out our page size, which would drop to Apple's default.
-    const next = new URL(result.next, BASE_URL);
+    const next = new URL(result.next, APPLE_URL);
     next.searchParams.set('limit', limit);
     path = `${next.pathname}${next.search}`;
   }

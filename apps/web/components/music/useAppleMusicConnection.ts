@@ -78,7 +78,10 @@ export function useAppleMusicConnection() {
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {
-      if (status.data?.connected) {
+      // A tap can come before the page knows whether the account is connected.
+      const now =
+        status.data ?? (await utils.appleMusic.connectionStatus.fetch().catch(() => null));
+      if (now?.connected) {
         await action();
         return;
       }
@@ -86,7 +89,7 @@ export function useAppleMusicConnection() {
       setError(null);
       setModalOpen(true);
     },
-    [status.data],
+    [status.data, utils],
   );
 
   const closeModal = useCallback(() => {

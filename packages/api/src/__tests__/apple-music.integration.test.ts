@@ -14,6 +14,7 @@ import {
   shows,
   songs,
   setlistSongAppearances,
+  tourSetlists,
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
   userPerformerFollows,
@@ -259,6 +260,84 @@ describe('playlists', () => {
   });
 });
 
+describe('playlists for other shows', () => {
+  const songRows = (titles: string[]) => ({
+    sections: [{ kind: 'set' as const, songs: titles.map((title) => ({ title })) }],
+  });
+  const addShow = async (name: string, values: Partial<typeof shows.$inferInsert>) => {
+    const id = fakeUuid(PREFIX, name);
+    await db.insert(shows).values({
+      id,
+      userId: USER,
+      venueId: VENUE,
+      kind: 'concert',
+      state: 'past',
+      date: '2024-11-01',
+      ...values,
+    });
+    await db
+      .insert(showPerformers)
+      .values({ showId: id, performerId: ARTIST, role: 'headliner', sortOrder: 0 });
+    return id;
+  };
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  it('makes a hype playlist from the predicted setlist, in order', async () => {
+    const titles = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+    await db.insert(tourSetlists).values(
+      Array.from({ length: 8 }, (_, i) => ({
+        performerId: ARTIST,
+        tourId: 'applem-tour',
+        tourName: 'Applem Tour',
+        performanceDate: day(-3 - i),
+        setlistfmId: `${PREFIX}${i}`,
+        setlist: songRows(titles),
+        songCount: titles.length,
+      })),
+    );
+    const showId = await addShow('hype-show', { state: 'ticketed', date: day(5) });
+    await connect();
+    const made = await callerFor(USER).appleMusic.createPlaylist({ showId, kind: 'hype' });
+    assert.deepEqual([made.trackCount, made.missing], [5, []]);
+    const { body } = apple.calls.find((c) => c.path === '/v1/me/library/playlists')!;
+    const sent = body as {
+      attributes: { name: string };
+      relationships: { tracks: { data: { id: string }[] } };
+    };
+    assert.match(sent.attributes.name, /^Hype: Applem Test Band @ Applem Hall/);
+    assert.deepEqual(
+      sent.relationships.tracks.data.map((t) => t.id),
+      titles.map((t) => `c-${t}`),
+    );
+  });
+
+  it('sends more than 100 songs in parts, and keeps what fit when a part fails', async () => {
+    const titles = Array.from({ length: 130 }, (_, i) => `Long ${i}`);
+    const long = { setlists: { [ARTIST]: songRows(titles) } };
+    const parts: number[] = [];
+    let status = 202;
+    handler = (call) => {
+      if (call.path !== '/v1/me/library/playlists/p.1/tracks') return working(call);
+      parts.push((call.body as { data: unknown[] }).data.length);
+      return status;
+    };
+    await connect();
+    const create = async (name: string) =>
+      callerFor(USER).appleMusic.createPlaylist({
+        showId: await addShow(name, long),
+        kind: 'heard',
+      });
+    const whole = await create('long-show-1');
+    assert.deepEqual([whole.trackCount, whole.missing.length, parts], [130, 0, [30]]);
+
+    await db.delete(showAppleMusicPlaylists).where(eq(showAppleMusicPlaylists.userId, USER));
+    status = 500;
+    const cut = await create('long-show-2');
+    assert.deepEqual([cut.trackCount, cut.missing.length], [100, 30]);
+  });
+});
+
 describe('a playlist that goes wrong', () => {
   const input = { showId: SHOW, kind: 'heard' as const };
   const posts = () =>
@@ -427,6 +506,20 @@ describe('the library on a past show', () => {
       ['First', true],
       ['Second', true],
     ]);
+  });
+
+  it('reads the new library after connecting another Apple account', async () => {
+    const caller = callerFor(USER);
+    const saved = async () =>
+      (await caller.appleMusic.setlistInLibrary({ showId: SHOW })).tracks.filter((t) => t.saved)
+        .length;
+    await connect();
+    assert.equal(await saved(), 1);
+    await caller.appleMusic.disconnect();
+    handler = (call) =>
+      call.path === '/v1/me/library/search' ? { results: {} } : working(call);
+    await persistAppleMusicToken(USER, 'other-user-token');
+    assert.equal(await saved(), 0);
   });
 
   it("only saves songs from the user's own shows", async () => {

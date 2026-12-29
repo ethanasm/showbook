@@ -17,6 +17,7 @@ import { API_URL } from './env';
 import { trpc } from './trpc';
 
 export function useAppleMusicConnection() {
+  const utils = trpc.useUtils();
   const status = trpc.appleMusic.connectionStatus.useQuery();
   const start = trpc.appleMusic.startMobileConnect.useMutation();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -53,14 +54,17 @@ export function useAppleMusicConnection() {
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {
-      if (connected) {
+      // A tap can come before the app knows whether the account is connected.
+      const now =
+        status.data ?? (await utils.appleMusic.connectionStatus.fetch().catch(() => null));
+      if (now?.connected) {
         await action();
         return;
       }
       pendingActionRef.current = action;
       setSheetOpen(true);
     },
-    [connected],
+    [status.data, utils],
   );
 
   const closeSheet = useCallback(() => {
