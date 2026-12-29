@@ -71,9 +71,11 @@ async function trpcMutation<T = unknown>(request: APIRequestContext, proc: strin
   return body.result.data.json;
 }
 
+// `spotify=0`: signed in without Spotify, as nearly every real account is, so
+// the gallery shows Apple Music.
 async function login(page: Page) {
   await page.goto(
-    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}`,
+    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}&spotify=0`,
   );
   await page.waitForURL('**/home');
 }
