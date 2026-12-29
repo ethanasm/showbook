@@ -431,6 +431,7 @@ export {
   SPEND_COUNTER_RETENTION_DAYS,
 } from './spend-report';
 export type { DailySpendReport, UserSpend } from './spend-report';
+export { countersUsable } from './budget';
 export {
   ACCESS_FEATURES,
   featureCounts,

@@ -73,6 +73,13 @@ const nextConfig: NextConfig = {
   // workspace packages under packages/* are followed.
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
+  // Files a dependency opens by path at runtime, which import tracing can't
+  // see. mcp-budget-governor reads sql/mcpbg.sql before the first counter
+  // touch; without it the spend meter refuses every paid call.
+  // scripts/check-standalone.mjs (part of `build`) fails if one goes missing.
+  outputFileTracingIncludes: {
+    "/*": ["../../node_modules/.pnpm/mcp-budget-governor@*/node_modules/mcp-budget-governor/{sql,lua}/*"],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

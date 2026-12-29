@@ -16,6 +16,8 @@ import * as realDb from '@showbook/db';
 interface Script {
   selectResults: unknown[][];
   updateCalls: { set: Record<string, unknown> }[];
+  /** Rows an update's `.returning()` yields. */
+  updateRows: unknown[];
   refreshHandler: ((refreshToken: string) => Promise<unknown>) | null;
   /** The per-user Spotify switch (user-access.ts), as the token layer sees it. */
   spotifyEnabled: boolean;
@@ -24,6 +26,7 @@ interface Script {
 const SCRIPT: Script = {
   selectResults: [],
   updateCalls: [],
+  updateRows: [{ userId: 'user-1' }],
   refreshHandler: null,
   spotifyEnabled: true,
 };
@@ -31,6 +34,7 @@ const SCRIPT: Script = {
 function reset() {
   SCRIPT.selectResults = [];
   SCRIPT.updateCalls = [];
+  SCRIPT.updateRows = [{ userId: 'user-1' }];
   SCRIPT.refreshHandler = null;
   SCRIPT.spotifyEnabled = true;
 }
@@ -75,7 +79,7 @@ const fakeDb = {
         if (prop === 'then') {
           SCRIPT.updateCalls.push({ set: captured });
           return (resolve: (v: unknown) => unknown) =>
-            Promise.resolve([]).then(resolve);
+            Promise.resolve(SCRIPT.updateRows).then(resolve);
         }
         return () => proxy;
       },
@@ -276,6 +280,41 @@ describe('ensureFreshUserToken', () => {
     const set = SCRIPT.updateCalls[0]!.set;
     assert.equal(set.revokedReason, '401_from_spotify');
     assert.ok(set.revokedAt instanceof Date);
+  });
+
+  it('marks the row revoked when Spotify answers 400 invalid_grant', async () => {
+    SCRIPT.selectResults = [[tokenRow({ expiresAt: new Date(Date.now() + 30 * 1000) })]];
+    SCRIPT.refreshHandler = async () => {
+      throw new MockSpotifyError(
+        'Spotify token refresh 400',
+        400,
+        '{"error":"invalid_grant","error_description":"Refresh token revoked"}',
+      );
+    };
+    assert.equal(await mod.ensureFreshUserToken('user-1'), null);
+    const set = SCRIPT.updateCalls[0]!.set;
+    assert.equal(set.revokedReason, 'invalid_grant');
+    assert.ok(set.revokedAt instanceof Date);
+  });
+
+  it('returns the newer token when another request replaced the refused one', async () => {
+    const stale = tokenRow({ expiresAt: new Date(Date.now() + 30 * 1000) });
+    const fresh = tokenRow({ expiresAt: new Date(Date.now() + 3600 * 1000) });
+    SCRIPT.selectResults = [[stale], [fresh]];
+    SCRIPT.updateRows = [];
+    SCRIPT.refreshHandler = async () => {
+      throw new MockSpotifyError('Spotify token refresh 400', 400, '{"error":"invalid_grant"}');
+    };
+    assert.equal(typeof (await mod.ensureFreshUserToken('user-1')), 'string');
+  });
+
+  it('keeps the connection and rethrows on any other 400', async () => {
+    SCRIPT.selectResults = [[tokenRow({ expiresAt: new Date(Date.now() + 30 * 1000) })]];
+    SCRIPT.refreshHandler = async () => {
+      throw new MockSpotifyError('Spotify token refresh 400', 400, '{"error":"invalid_client"}');
+    };
+    await assert.rejects(() => mod.ensureFreshUserToken('user-1'), /refresh 400/);
+    assert.equal(SCRIPT.updateCalls.length, 0);
   });
 });
 

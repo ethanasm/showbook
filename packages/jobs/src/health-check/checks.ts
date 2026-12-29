@@ -281,6 +281,25 @@ export async function checkDatabaseConnectivity(): Promise<CheckResult> {
   }
 }
 
+/**
+ * Can the spend meter use its counters? When it can't, every paid Places and
+ * Groq call is refused for capped accounts and nightly jobs, and the
+ * count-based limits stop limiting. That ran unnoticed from 2026-12-13 to
+ * 2026-12-29, because a few error lines a day stay under `error_volume`.
+ */
+export async function checkCostMeter(
+  ready: () => Promise<boolean>,
+): Promise<CheckResult> {
+  const ok = await ready().catch(() => false);
+  return ok
+    ? { name: 'cost_meter', status: 'ok', summary: 'Spend counters ready' }
+    : {
+        name: 'cost_meter',
+        status: 'fail',
+        summary: 'Spend counters unavailable: paid API calls are being refused',
+      };
+}
+
 interface QueueRow {
   failed: number;
   active_stuck: number;

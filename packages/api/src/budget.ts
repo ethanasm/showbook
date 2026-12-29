@@ -179,6 +179,22 @@ export function ensureReady(): Promise<boolean> {
   return schemaReady;
 }
 
+/**
+ * Whether the counters can be written right now, for the health check.
+ * `ensureReady` remembers a success for the life of the process, so this also
+ * does a write that adds nothing.
+ */
+export async function countersUsable(): Promise<boolean> {
+  if (!(await ensureReady())) return false;
+  try {
+    await backend.accumulate('health:cost_meter', 0, 1, 60);
+    return true;
+  } catch (err) {
+    log.warn({ err, event: 'budget.probe_failed' }, 'Budget counter probe failed');
+    return false;
+  }
+}
+
 const governorLogger = {
   info: (message: string, fields?: Record<string, unknown>) => log.info(fields ?? {}, message),
   warn: (message: string, fields?: Record<string, unknown>) => log.warn(fields ?? {}, message),
