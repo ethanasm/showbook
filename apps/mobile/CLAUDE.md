@@ -246,8 +246,8 @@ The app is offline-first for the personal logbook. Three pieces:
   `trackPreviewsForShow`) and writes each into the React Query cache.
   The persister attached by `CacheBridge` then writes them to SQLite for
   free. Triggers: post sign-in (in `TrpcProviders`), foreground if
-  `lastWarmupAt > 6h` (`useForegroundWarmup`), and a "Sync now" button
-  on the Me tab.
+  `lastWarmupAt > 6h` (`useForegroundWarmup`), and the Offline
+  copy row on Me.
 - **Outbox** (`lib/cache/outbox.ts`) — `PendingMutation` covers show
   CRUD + setlist + notes + venue / performer follow-unfollow + every
   `preferences.*` mutation + the two Spotify playlist exports

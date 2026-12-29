@@ -28,7 +28,7 @@ import { getCacheOutbox, invalidateDiscoverFeeds, useCachedQuery } from '@/lib/c
 import { useFeedback } from '@/lib/feedback';
 import { followingRows, FOLLOWING_COPY } from '@/lib/following';
 import { Plus } from '@/lib/icons';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { runOptimisticMutation, wasRefused } from '@/lib/mutations';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc, type RouterOutput } from '@/lib/trpc';
@@ -86,6 +86,14 @@ export default function FollowingScreen(): React.JSX.Element {
     }
   };
 
+  const markResumed = (id: string): void => {
+    queryClient.setQueryData<Preferences>(['mobile', 'preferences', 'get'], (prev) =>
+      prev
+        ? { ...prev, regions: prev.regions.map((r) => (r.id === id ? { ...r, active: true } : r)) }
+        : prev,
+    );
+  };
+
   const resume = async (id: string): Promise<void> => {
     try {
       await runOptimisticMutation({
@@ -93,12 +101,21 @@ export default function FollowingScreen(): React.JSX.Element {
         input: { regionId: id },
         outbox: getCacheOutbox(),
         call: (input) => utils.client.preferences.toggleRegion.mutate(input),
+        dropOnFailure: wasRefused,
         reconcile: () => {
+          markResumed(id);
           invalidateDiscoverFeeds(queryClient);
           void utils.preferences.get.invalidate();
         },
       });
-    } catch {
+    } catch (err) {
+      if (wasRefused(err)) {
+        showToast({ kind: 'error', text: "Couldn't resume that region. Try again." });
+        void preferences.refetch();
+        return;
+      }
+      // Queued. The write is a toggle, so the row must not offer it again.
+      markResumed(id);
       showToast({ kind: 'info', text: "We'll resume it when you're back online." });
     }
   };

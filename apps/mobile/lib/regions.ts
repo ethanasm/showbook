@@ -28,19 +28,6 @@ export const DEFAULT_RADIUS_MILES = 25;
 /** Radius presets matching the first-run region picker. */
 export const RADIUS_OPTIONS: readonly number[] = [15, 25, 50, 100] as const;
 
-export interface RegionSummary {
-  cityName: string;
-  radiusMiles: number;
-}
-
-/**
- * Compact one-liner for a region row (e.g. "San Francisco · 25mi"). The
- * web app uses the same dot-separated pattern under the page heading.
- */
-export function formatRegionSummary(region: RegionSummary): string {
-  return `${region.cityName} · ${region.radiusMiles}mi`;
-}
-
 /**
  * `true` iff the user has fewer than `MAX_REGIONS` regions and can add
  * another. Negative or NaN inputs are treated as zero (the server is the

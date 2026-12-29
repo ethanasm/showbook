@@ -282,6 +282,8 @@ export default function MeScreen(): React.JSX.Element {
         <SettingsRow
           icon={EyeOff}
           label="Setlist spoilers"
+          // The app itself shows predicted songs without a reveal step.
+          detail="Website and daily email"
           wrap
           accessory={
             <SegmentedControl<SetlistSpoilers>

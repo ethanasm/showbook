@@ -382,6 +382,35 @@ for (const vp of VIEWPORTS) {
       if (vp.key !== 'phone') expect(await columnWidth(page)).toBeLessThanOrEqual(641);
     });
 
+    test('Following: a region resumed offline is not offered again', async ({ page }) => {
+      await seedSession(page);
+      await mockTrpc(page);
+      await page.route('**/api/trpc/preferences.toggleRegion**', (route) => route.abort());
+      await open(page, '/following', /Bon Iver/);
+      await page.getByTestId('following-tabs').getByRole('button', { name: 'Regions' }).click();
+      await page.getByTestId('following-resume-r-pdx').click();
+      await expect(page.getByText(/resume it when you're back online/)).toBeVisible();
+      await expect(page.getByTestId('following-resume-r-pdx')).toHaveCount(0);
+    });
+
+    test('Me: two quick preference changes are both saved', async ({ page }) => {
+      await seedSession(page);
+      const writes = await mockTrpc(page);
+      await page.route('**/api/trpc/preferences.update**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        await route.fallback();
+      });
+      await open(page, '/me', /Compact lists/);
+      const compact = page.getByRole('switch', { name: 'Compact lists' });
+      await expect(compact.locator('input')).toBeEnabled();
+      await compact.click();
+      await page.getByRole('switch', { name: 'Daily email' }).click();
+      const sent = () => writes.filter((w) => w.startsWith('preferences.update')).join();
+      await expect.poll(sent).toContain('"compactMode":true');
+      await expect.poll(sent).toContain('"emailNotifications":false');
+      await expect(compact.locator('input')).toBeChecked();
+    });
+
     test('Following: empty state', async ({ page }) => {
       await seedSession(page);
       await mockTrpc(page, { regions: [] });

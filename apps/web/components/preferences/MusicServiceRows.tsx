@@ -86,6 +86,8 @@ function SpotifyRow({ toggle }: { toggle: ReactNode }) {
       flow={flow}
       toggle={toggle}
       ready={status.data?.enabled === true}
+      failed={status.isError && !status.data}
+      onRetry={() => void status.refetch()}
       connected={status.data?.connected === true && !flow.needsConnect}
       displayName={status.data?.displayName ?? null}
       onDisconnect={() => disconnect.mutate({ reason: "user_disconnect" })}
@@ -111,6 +113,8 @@ function AppleMusicRow({ toggle }: { toggle: ReactNode }) {
       flow={flow}
       toggle={toggle}
       ready={status.data?.enabled === true}
+      failed={status.isError && !status.data}
+      onRetry={() => void status.refetch()}
       connected={status.data?.connected === true}
       displayName={null}
       onDisconnect={() => disconnect.mutate()}
@@ -124,6 +128,8 @@ function ServiceRow({
   flow,
   toggle,
   ready,
+  failed,
+  onRetry,
   connected,
   displayName,
   onDisconnect,
@@ -134,6 +140,9 @@ function ServiceRow({
   toggle: ReactNode;
   /** The connection status has loaded. */
   ready: boolean;
+  /** The connection status could not be read. */
+  failed: boolean;
+  onRetry: () => void;
   connected: boolean;
   displayName: string | null;
   onDisconnect: () => void;
@@ -151,17 +160,25 @@ function ServiceRow({
       icon={Music}
       label={name}
       detail={
-        !ready
-          ? "Checking…"
-          : !connected
-            ? "Not connected"
-            : displayName
-              ? `Connected as ${displayName}`
-              : "Connected"
+        failed
+          ? "Couldn't check"
+          : !ready
+            ? "Checking…"
+            : !connected
+              ? "Not connected"
+              : displayName
+                ? `Connected as ${displayName}`
+                : "Connected"
       }
       control={toggle}
     >
-      {!ready ? null : picking ? (
+      {failed ? (
+        <div className="set-actions">
+          <Button variant="soft" size="sm" onClick={onRetry} aria-label={`Check ${name} again`}>
+            Try again
+          </Button>
+        </div>
+      ) : !ready ? null : picking ? (
         <ArtistImportPicker flow={flow} />
       ) : (
         <>

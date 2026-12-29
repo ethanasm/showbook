@@ -395,13 +395,6 @@
   padding: 0;
   list-style: none;
 }
-.set-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  min-width: 0;
-}
 .set-item__text {
   flex: 1 1 auto;
   min-width: 0;
@@ -417,9 +410,6 @@
   font-size: var(--fs-body);
   color: var(--muted);
   overflow-wrap: anywhere;
-}
-.set-item > .dbk-btn {
-  flex: none;
 }
 
 /* ── Admin users list: one account per row, three switches each ── */
@@ -470,15 +460,6 @@
   flex: 1 1 100%;
 }
 
-.set-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
 .set-foot__over {
   color: var(--danger);
   font-weight: 600;

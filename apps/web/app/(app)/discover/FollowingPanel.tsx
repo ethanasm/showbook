@@ -138,9 +138,10 @@ export function FollowingPanel({
   const resumeRegion = trpc.preferences.toggleRegion.useMutation({
     meta: { successToast: "Region resumed" },
     onSuccess: () => {
-      utils.preferences.get.invalidate();
       utils.discover.nearbyFeed.invalidate();
       onFollowChanged();
+      // Awaited, so the button stays guarded until the row stops saying Paused.
+      return utils.preferences.get.invalidate();
     },
   });
 

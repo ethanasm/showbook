@@ -120,9 +120,8 @@ export default function PreferencesView() {
             disabled={updatePrefs.isPending}
           />
         </SettingsLine>
-        {/* Auto respects the per-prediction blur (stable and theatrical sets
-            hidden, rotating and improvised ones shown). Hide and Show force
-            it in the predicted setlist and the daily email. */}
+        {/* Auto hides the sets we can predict with confidence. Hide and Show
+            force it, on the show page and in the daily email. */}
         <SettingsLine icon={EyeOff} label="Setlist spoilers">
           <SegmentedControl
             ariaLabel="Setlist spoilers"

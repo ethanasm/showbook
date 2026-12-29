@@ -115,10 +115,10 @@ authenticated by its signature).
 
 ### 7. Verify
 
-1. Sign in, open Preferences > Forward tickets by email, press Turn on, and
-   copy the address.
+1. Sign in, open Settings > Ticket emails, press Turn on, and copy the
+   address.
 2. From a normal mailbox, forward a real ticket confirmation to it.
-3. Within a minute the ticket should be listed on that card. In Axiom:
+3. Within a minute the ticket should be listed in that row. In Axiom:
    `['showbook-prod'] | where event startswith "inbound_email." | order by _time desc`
    should show `inbound_email.processed` with `outcome: "pending"`.
 4. Check the Worker's logs (Workers & Pages > showbook-inbound-email > Logs)
