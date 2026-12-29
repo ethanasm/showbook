@@ -27,7 +27,7 @@
 
 import React from 'react';
 import { Appearance } from 'react-native';
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';

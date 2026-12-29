@@ -33,7 +33,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  type ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
@@ -150,7 +150,7 @@ export function AddShowScreen({
   const { showToast } = useFeedback();
   // NestableScrollContainer's ref type is gesture-handler's ScrollView
   // component type, not the instance; we only need scrollTo.
-  const scrollRef = React.useRef<Pick<ScrollView, 'scrollTo'> | null>(null);
+  const scrollRef = React.useRef<Pick<ScrollViewInstance, 'scrollTo'> | null>(null);
 
   const { values, set, reset } = useFormState<ShowFormValues>(initialValues);
   // Default Yes: watching-only shows mostly come from Discover, not Add.

@@ -6,7 +6,7 @@
  */
 
 import { useEffect } from 'react';
-import { AppState, type AppStateStatus, type NativeEventSubscription } from 'react-native';
+import { AppState, type NativeEventSubscription } from 'react-native';
 import type { QueryClient } from '@tanstack/react-query';
 
 import { triggerForegroundSync } from './sync';
@@ -23,7 +23,7 @@ export function useForegroundSync(
   const trigger = options.trigger ?? triggerForegroundSync;
   const appState = options.appState ?? AppState;
   useEffect(() => {
-    let last: AppStateStatus = appState.currentState;
+    let last: string | null | undefined = appState.currentState;
     const sub: NativeEventSubscription = appState.addEventListener(
       'change',
       (next) => {
