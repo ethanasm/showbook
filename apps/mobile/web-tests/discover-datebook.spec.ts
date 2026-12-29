@@ -165,7 +165,7 @@ async function setup(page: Page, opts: { watched?: string[] } = {}): Promise<Cal
         case 'discover.nearbyFeed':
           return { items: [], hasRegions: false, nextCursors: {} };
         case 'discover.digestFeed':
-          return { items: [] };
+          return { items: FOLLOWED_ITEMS.filter((i) => i.id === 'd-melissa') };
         case 'discover.watchedAnnouncementIds':
           return opts.watched ?? ['d-frights'];
         case 'discover.ingestStatus':
@@ -227,14 +227,26 @@ for (const vp of VIEWPORTS) {
       await setup(page);
       await openDiscover(page);
 
-      // Feed tabs, search, kind filter, the follow action and a follow chip.
-      for (const label of ['For You', 'Venues', 'Artists', 'Regions']) {
-        await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+      // Filters, search, kind filter, and a way to follow more.
+      for (const key of ['all', 'new']) {
+        await expect(page.getByTestId(`discover-filter-${key}`)).toBeVisible();
       }
       await expect(page.getByTestId('discover-search-input').first()).toBeVisible();
       await expect(page.getByTestId('discover-search-button').first()).toBeVisible();
-      await expect(page.getByTestId('discover-add-chip-venues').first()).toBeVisible();
-      await expect(page.getByTestId('discover-group-venue-echo').first()).toBeVisible();
+      if (vp.name === 'tablet') {
+        // The panel beside the list is the filter menu.
+        await expect(page.getByTestId('discover-filter-venues')).toHaveCount(0);
+        await expect(page.getByTestId('discover-follow-venues')).toBeVisible();
+        await expect(page.getByTestId('discover-option-venue-echo')).toBeVisible();
+      } else {
+        for (const key of ['venues', 'artists', 'regions']) {
+          const chip = page.getByTestId(`discover-filter-${key}`);
+          await expect(chip).toBeVisible();
+          // All five fit, nothing hangs off the edge.
+          const box = (await chip.boundingBox())!;
+          expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+        }
+      }
 
       // Day sections head the date-sorted feed.
       await expect(page.getByTestId('discover-day-section-0').first()).toBeVisible();
@@ -293,16 +305,84 @@ test('Watch toggles from the row', async ({ page }) => {
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
 });
 
-test('tablet Following panel filters the list and opens the follow sheet', async ({ page }) => {
+test('the Venue menu picks venues, and the chip and count follow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await openDiscover(page);
+  const chip = page.getByTestId('discover-filter-venues');
+  await chip.click();
+  await expect(page.getByTestId('discover-menu-venues')).toBeVisible();
+
+  // The search narrows the menu, not the feed.
+  await page.getByTestId('discover-menu-venues-search').fill('encore');
+  await expect(page.getByTestId('discover-option-venue-echo')).toHaveCount(0);
+  await page.getByTestId('discover-option-venue-encore').click();
+  await expect(page.getByTestId('discover-menu-done')).toHaveText('Show 1 show');
+
+  await page.getByTestId('discover-menu-venues-search').fill('');
+  await page.getByTestId('discover-option-venue-echoplex').click();
+  await page.getByTestId('discover-menu-done').click();
+  await expect(page.getByTestId('discover-menu-venues')).toHaveCount(0);
+
+  await expect(chip).toHaveText('2 venues');
+  await expect(page.getByTestId('discover-row-d-nate')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-frights')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await expect(page.getByTestId('discover-summary')).toContainText(
+    '3 shows at Encore Theater or Echoplex',
+  );
+
+  // Menus narrow each other: June McDoom isn't at either venue.
+  await page.getByTestId('discover-filter-artists').click();
+  await page.getByTestId('discover-option-p-june').click();
+  await page.getByTestId('discover-menu-done').click();
+  await expect(page.getByText(/^No upcoming shows at Encore Theater or Echoplex with June McDoom/)).toBeVisible();
+  await page.getByTestId('discover-filter-venues-clear').click();
+  await expect(page.getByTestId('discover-row-d-june')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-nate')).toHaveCount(0);
+
+  await page.getByTestId('discover-filter-all').click();
+  await expect(chip).toHaveText('Venue');
+  await expect(page.getByTestId('discover-row-d-nate')).toBeVisible();
+});
+
+test('New keeps the shows in the daily digest', async ({ page }) => {
+  await setup(page);
+  await openDiscover(page);
+  await expect(page.getByTestId('discover-row-d-melissa').getByText(/· New/)).toBeVisible();
+  await page.getByTestId('discover-filter-new').click();
+  await expect(page.getByTestId('discover-row-d-melissa')).toBeVisible();
+  await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
+  await expect(page.getByTestId('discover-summary')).toContainText('1 new show');
+});
+
+test('a venue can be unfollowed from its row in the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await setup(page);
+  await openDiscover(page);
+  await page.getByTestId('discover-filter-venues').click();
+  await page.getByLabel('More actions for Encore Theater').click();
+  // The menu goes first; the action sheet follows it.
+  await expect(page.getByTestId('discover-chip-rename')).toBeVisible();
+  await expect(page.getByTestId('discover-menu-venues')).toHaveCount(0);
+  await page.getByTestId('discover-chip-unfollow').click();
+  await expect.poll(() => calls.mutations).toContain('venues.unfollow');
+});
+
+test('tablet Following panel filters the list and switches kinds', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 1024 });
   await setup(page);
   await openDiscover(page);
   const panel = page.getByTestId('discover-following-panel').first();
-  await panel.getByTestId('discover-group-venue-encore').click();
+  await panel.getByTestId('discover-option-venue-encore').click();
   await expect(page.getByTestId('discover-row-d-nate').first()).toBeVisible();
   await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
-  await panel.getByTestId('discover-group-all').click();
+  await expect(page.getByTestId('discover-filter-venues')).toHaveText('Encore Theater');
+  await panel.getByRole('button', { name: 'Artists' }).click();
+  await expect(panel.getByTestId('discover-option-p-june')).toBeVisible();
+  await page.getByTestId('discover-filter-all').click();
   await expect(page.getByTestId('discover-row-d-june').first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Venues' }).click();
   await panel.getByLabel('More actions for Encore Theater').click();
   await expect(page.getByText(/Unfollow/i).first()).toBeVisible();
 });
@@ -340,6 +420,16 @@ test.describe('discover screenshots', () => {
           path: join(SHOTS_DIR!, `${base}-sheet.png`),
           animations: 'disabled',
         });
+        await closeSheet(page);
+        // A filter: the Venue menu, or the panel's list on tablet.
+        const menu = page.getByTestId('discover-filter-venues');
+        if (await menu.count()) await menu.click();
+        await page.getByTestId('discover-option-venue-echoplex').click();
+        await page.waitForTimeout(500);
+        await page.screenshot({
+          path: join(SHOTS_DIR!, `${base}-menu.png`),
+          animations: 'disabled',
+        });
       });
     }
   }
@@ -349,8 +439,11 @@ test('rotating across 900pt keeps the open sheet and the selected filter', async
   await page.setViewportSize({ width: 820, height: 1180 });
   await setup(page);
   await openDiscover(page);
-  // Medium: pick a venue in the chip rail, then open a row's sheet.
-  await page.getByTestId('discover-group-venue-encore').first().click();
+  // Medium: pick a venue in the menu, then open a row's sheet.
+  await page.getByTestId('discover-filter-venues').click();
+  await page.getByTestId('discover-option-venue-encore').click();
+  await page.getByTestId('discover-menu-done').click();
+  await expect(page.getByTestId('discover-menu-venues')).toHaveCount(0);
   await expect(page.getByTestId('discover-row-d-june')).toHaveCount(0);
   await page.getByLabel('More actions for Nate Bargatze').first().click();
   await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();

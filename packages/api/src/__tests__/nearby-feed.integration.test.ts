@@ -7,7 +7,7 @@
  *   reassigned).
  * - Per-region cursor pagination: the (perRegionLimit+1)th row that lands
  *   in a region becomes its nextCursor.
- * - Followed venues are filtered out of the feed.
+ * - Venues the user follows stay in the feed.
  *
  * Run with:
  *   DATABASE_URL=postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e \
@@ -17,7 +17,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, announcements, userRegions, venues } from '@showbook/db';
+import { db, announcements, userRegions, userVenueFollows, venues } from '@showbook/db';
 import { eq } from 'drizzle-orm';
 import {
   callerFor,
@@ -196,6 +196,17 @@ describe('discover.nearbyFeed', () => {
     assert.equal(innerOnPage2.length, 1);
     // Different inner announcement than page 1
     assert.notEqual(innerOnPage2[0]!.id, page1.items.find((i) => i.regionId === SMALL_REGION)!.id);
+  });
+
+  it('keeps shows at venues the user follows', async () => {
+    await db
+      .insert(userVenueFollows)
+      .values({ userId: USER_ID, venueId: VENUE_INNER })
+      .onConflictDoNothing();
+    const result = await callerFor(USER_ID).discover.nearbyFeed({});
+    const inner = result.items.find((i) => i.id === ANN_INNER);
+    assert.equal(inner?.regionId, SMALL_REGION);
+    await db.delete(userVenueFollows).where(eq(userVenueFollows.userId, USER_ID));
   });
 
   it('returns hasRegions: false when user has no active regions', async () => {

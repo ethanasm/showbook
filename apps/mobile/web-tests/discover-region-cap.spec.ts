@@ -139,11 +139,9 @@ async function openAddRegionSheet(
   await page.goto('/discover');
   await page.waitForLoadState('networkidle');
 
-  // Switch to the Regions sub-tab, then open the add sheet via the
-  // leading "Add a region" chip.
-  await page.getByRole('button', { name: 'Regions' }).first().click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: 'Add a region' }).first().click();
+  // Open the add sheet from the Region menu.
+  await page.getByTestId('discover-filter-regions').click();
+  await page.getByTestId('discover-follow-regions').click();
   await page.waitForTimeout(600);
 }
 

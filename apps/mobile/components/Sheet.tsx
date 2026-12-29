@@ -72,6 +72,7 @@ import {
 
 const OPEN_DURATION_MS = 320;
 const CLOSE_DURATION_MS = 240;
+const AFTER_CLOSE_MS = 50;
 const OPEN_EASING = Easing.out(Easing.cubic);
 const CLOSE_EASING = Easing.in(Easing.cubic);
 // When the keyboard is up the sheet shrinks to fit the visible area
@@ -89,6 +90,12 @@ const GLASS_SHEET_TINT_ALPHA = 0.7;
 export interface SheetProps {
   open: boolean;
   onClose: () => void;
+  /**
+   * The close animation has finished and the modal is gone. Open a second
+   * sheet from here rather than next to `onClose`: iOS can't present one
+   * modal while another is still up.
+   */
+  onClosed?: () => void;
   snapPoints?: (string | number)[];
   /**
    * Height of the body in pt. When set, the sheet fits it (plus its own
@@ -130,6 +137,7 @@ const SUPPORTED_ORIENTATIONS = [
 export function Sheet({
   open,
   onClose,
+  onClosed,
   snapPoints = ['50%'],
   contentHeight,
   fit = false,
@@ -197,6 +205,15 @@ export function Sheet({
 
   const [mounted, setMounted] = React.useState(open);
   const progress = useSharedValue(open ? 1 : 0);
+  const onClosedRef = React.useRef(onClosed);
+  React.useEffect(() => {
+    onClosedRef.current = onClosed;
+  });
+  const finishClose = React.useCallback(() => {
+    setMounted(false);
+    // Let the unmount reach the native side before anything else presents.
+    setTimeout(() => onClosedRef.current?.(), AFTER_CLOSE_MS);
+  }, []);
 
   React.useEffect(() => {
     if (open) {
@@ -210,11 +227,11 @@ export function Sheet({
         0,
         { duration: CLOSE_DURATION_MS, easing: CLOSE_EASING },
         (finished) => {
-          if (finished) runOnJS(setMounted)(false);
+          if (finished) runOnJS(finishClose)();
         },
       );
     }
-  }, [open, progress]);
+  }, [open, progress, finishClose]);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: progress.value,

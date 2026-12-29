@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { eq, and, inArray, asc, sql, notInArray, or, arrayOverlaps } from 'drizzle-orm';
+import { eq, and, inArray, asc, sql, or, arrayOverlaps } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { router, protectedProcedure } from '../trpc';
 import {
@@ -374,7 +374,9 @@ export const discoverRouter = router({
     }),
 
   /**
-   * Feed of upcoming announcements at nearby (but not followed) venues.
+   * Feed of upcoming announcements at every venue in the user's active
+   * regions. Venues they follow are included: a region means every show in
+   * it, and the clients dedupe against the followed-venue feed.
    *
    * Single OR'd bbox query against announcements ⨝ venues, then per-region
    * assignment in JS (smallest matching radius wins). Replaces the earlier
@@ -416,13 +418,6 @@ export const discoverRouter = router({
         return { items: [], nextCursors: {}, hasRegions: false };
       }
 
-      const followedVenues = await db
-        .select({ venueId: userVenueFollows.venueId })
-        .from(userVenueFollows)
-        .where(eq(userVenueFollows.userId, userId));
-
-      const followedVenueIds = followedVenues.map((v) => v.venueId);
-
       const regionBboxes = regions.map((region) => ({
         region,
         ...regionBbox(region),
@@ -446,9 +441,6 @@ export const discoverRouter = router({
         stillUpcoming(),
         or(...regionClauses)!,
       ];
-      if (followedVenueIds.length > 0) {
-        conditions.push(notInArray(announcements.venueId, followedVenueIds));
-      }
 
       // Generous global cap (regions × perRegionLimit + 1) capped at 10000 so
       // a dense region can't starve others while still not blowing memory.

@@ -12,7 +12,7 @@ import {
   formatRunRange,
   isRun,
 } from "./types";
-import { FEED_REASON_LABELS, effectiveShowDate, type FeedReason } from "./feed";
+import { FEED_REASON_LABELS, effectiveShowDate, type FeedReason } from "@showbook/shared";
 import { WatchButton } from "./WatchButton";
 
 /** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside

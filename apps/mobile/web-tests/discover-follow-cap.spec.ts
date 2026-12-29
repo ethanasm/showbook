@@ -121,9 +121,8 @@ test.describe('mobile web — discover follow caps', () => {
 
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Venues' }).first().click();
-    await page.waitForTimeout(400);
-    await page.getByRole('button', { name: 'Follow a venue' }).first().click();
+    await page.getByTestId('discover-filter-venues').click();
+    await page.getByTestId('discover-follow-venues').click();
     await page.waitForTimeout(600);
 
     await expect(
@@ -142,9 +141,8 @@ test.describe('mobile web — discover follow caps', () => {
 
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Artists' }).first().click();
-    await page.waitForTimeout(400);
-    await page.getByRole('button', { name: 'Follow an artist' }).first().click();
+    await page.getByTestId('discover-filter-artists').click();
+    await page.getByTestId('discover-follow-artists').click();
     await page.waitForTimeout(600);
 
     await expect(

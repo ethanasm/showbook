@@ -325,7 +325,7 @@ One row per user. All fields have defaults so the row can be sparse.
 
 ## User Regions
 
-Defines geographic areas for the "Near you" Discover feed. A user can have multiple regions (e.g. home city + frequent travel destination).
+Defines geographic areas for the Discover region feed and its Region filter. A user can have multiple regions (e.g. home city + frequent travel destination).
 
 | Field | Type | Nullable | Notes |
 |-------|------|----------|-------|
