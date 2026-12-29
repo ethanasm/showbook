@@ -219,18 +219,16 @@ export function MusicIntegrationScreen({
           <SettingsRow
             icon={LogOut}
             label={disconnect.isPending ? 'Disconnecting…' : 'Disconnect'}
-            detail={connection.account ? `Connected ${connection.account}` : 'Connected'}
+            detail={connection.account ? `Connected ${connection.account}` : null}
             destructive
             onPress={onDisconnect}
             disabled={disconnect.isPending}
             testID={`${testPrefix}-disconnect-primary`}
           />
         </SettingsSection>
-        <SettingsSection>
-          <View style={styles.cardBody}>
-            <ExternalSourceDisclaimer source={service} />
-          </View>
-        </SettingsSection>
+        <View style={styles.disclaimer}>
+          <ExternalSourceDisclaimer source={service} />
+        </View>
       </>
     );
   };
@@ -296,6 +294,7 @@ const styles = StyleSheet.create({
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: 21,
   },
+  disclaimer: { marginTop: 16, paddingHorizontal: 16 },
   cta: { marginTop: 6 },
   picker: {
     flex: 1,

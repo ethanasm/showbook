@@ -441,7 +441,7 @@ for (const vp of VIEWPORTS) {
       await reachable(page, 'me-appleMusic-row');
       await reachable(page, 'music-switch-spotify');
       await reachable(page, 'music-switch-appleMusic');
-      await open(page, '/integrations/apple-music', /Connected/);
+      await open(page, '/integrations/apple-music', /Use Apple Music/);
       await reachable(page, 'apple-music-import-artists');
       await reachable(page, 'apple-music-disconnect-primary');
       await noHorizontalOverflow(page);
