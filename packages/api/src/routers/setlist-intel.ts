@@ -772,7 +772,7 @@ export const setlistIntelRouter = router({
         await Promise.all(
           toEnqueue.map(async (e) => {
             try {
-              await enqueueSetlistCorpusFill(e.performerId, 'predict');
+              await enqueueSetlistCorpusFill(e.performerId, 'predict', { userId });
             } catch (err) {
               log.warn(
                 {

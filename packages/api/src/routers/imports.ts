@@ -80,6 +80,12 @@ export const importsRouter = router({
               message: "This user's attended list is private on setlist.fm",
             });
           }
+          if (err.status === 429) {
+            throw new TRPCError({
+              code: 'TOO_MANY_REQUESTS',
+              message: 'Too many setlist.fm lookups for now. Please try again tomorrow.',
+            });
+          }
         }
         log.warn({ err, event: 'imports.setlistfm.failed', userId }, 'setlist.fm import failed');
         throw new TRPCError({

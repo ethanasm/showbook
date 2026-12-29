@@ -13,6 +13,7 @@ import {
   setlistSongAppearances,
   songs,
   tourSetlists,
+  type Database,
 } from '@showbook/db';
 import { computeSongBadges, type SongBadgesMap } from '../song-badges';
 import {
@@ -36,6 +37,7 @@ import {
   type PerformerSetlist,
   type PerformerSetlistsMap,
   isSetlistEmpty,
+  InputMaxCount,
   InputMaxLength,
 } from '@showbook/shared';
 
@@ -57,21 +59,24 @@ const log = child({ component: 'api.shows' });
 // plant an arbitrary URL into the global `venues.photoUrl` column,
 // which the proxy route would then fetch — see the SSRF fix in
 // `apps/web/app/api/venue-photo/[venueId]/route.ts`.
+const EXTERNAL_ID_MAX_LEN = 300;
+const URL_MAX_LEN = 2048;
 const venueInputSchema = z.object({
   name: z.string().min(1).max(InputMaxLength.venueName),
   city: z.string().min(1).max(InputMaxLength.venueCity),
   stateRegion: z.string().max(InputMaxLength.venueRegion).optional(),
   country: z.string().max(InputMaxLength.venueCountry).optional(),
-  tmVenueId: z.string().optional(),
+  tmVenueId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
   lat: z.number().optional(),
   lng: z.number().optional(),
-  googlePlaceId: z.string().optional(),
+  googlePlaceId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
 });
 
 // Per-performer setlist payload. Sections preserve the encore boundary;
 // caps prevent absurd payloads. Total-song cap is enforced in code below
 // because Zod can't conveniently sum across nested arrays.
 const SETLIST_MAX_SONGS = 200;
+const SETLIST_MAX_SECTIONS = 50;
 const SETLIST_MAX_TITLE_LEN = InputMaxLength.setlistSongTitle;
 const SETLIST_MAX_NOTE_LEN = InputMaxLength.setlistSongNote;
 
@@ -83,12 +88,12 @@ const setlistSongSchema = z.object({
 const setlistSectionSchema = z.object({
   kind: z.enum(['set', 'encore']),
   name: z.string().max(80).optional(),
-  songs: z.array(setlistSongSchema),
+  songs: z.array(setlistSongSchema).max(SETLIST_MAX_SONGS),
 });
 
 const performerSetlistSchema = z
   .object({
-    sections: z.array(setlistSectionSchema),
+    sections: z.array(setlistSectionSchema).max(SETLIST_MAX_SECTIONS),
   })
   .superRefine((value, ctx) => {
     let total = 0;
@@ -126,24 +131,54 @@ const performerInputSchema = z.object({
   role: z.enum(['headliner', 'support', 'cast']),
   characterName: z.string().max(InputMaxLength.characterName).optional(),
   sortOrder: z.number().int(),
-  tmAttractionId: z.string().optional(),
-  musicbrainzId: z.string().optional(),
+  tmAttractionId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+  musicbrainzId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
   // Theatre cast picked from the Wikidata-backed typeahead carry a QID
   // (e.g. "Q40281836"); matchOrCreatePerformer dedupes on it and the
   // imageUrl here is a Wikimedia Commons headshot.
-  wikidataQid: z.string().optional(),
-  imageUrl: z.string().url().optional(),
+  wikidataQid: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+  imageUrl: z.string().url().max(URL_MAX_LEN).optional(),
   setlist: performerSetlistSchema.optional(),
 });
 
+/**
+ * A lineup, bounded: every entry is a catalog lookup and possibly a new
+ * catalog row, and its setlist is stored on the show.
+ */
+const LINEUP_MAX = InputMaxCount.showPerformers;
+const performerListSchema = z.array(performerInputSchema).max(LINEUP_MAX);
+
+/** Import provenance, stored as given; small by nature, so keep it small. */
+const SOURCE_REFS_MAX_CHARS = 8 * 1024;
+const sourceRefsSchema = z
+  .any()
+  .optional()
+  .refine((v) => v == null || JSON.stringify(v).length <= SOURCE_REFS_MAX_CHARS, {
+    message: 'sourceRefs is too large',
+  });
+
 const headlinerInputSchema = z.object({
   name: z.string().min(1).max(InputMaxLength.performerName),
-  tmAttractionId: z.string().optional(),
-  musicbrainzId: z.string().optional(),
-  wikidataQid: z.string().optional(),
-  imageUrl: z.string().url().optional(),
+  tmAttractionId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+  musicbrainzId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+  wikidataQid: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+  imageUrl: z.string().url().max(URL_MAX_LEN).optional(),
   setlist: performerSetlistSchema.optional(),
 });
+
+/** Refuse a new show once the user is at the (very generous) cap. */
+async function assertUnderShowCap(db: Database, userId: string): Promise<void> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(shows)
+    .where(eq(shows.userId, userId));
+  if ((row?.count ?? 0) >= InputMaxCount.shows) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `You can have at most ${InputMaxCount.shows} shows.`,
+    });
+  }
+}
 
 /**
  * Trim song titles + notes, drop empty songs, drop sections that end up
@@ -519,17 +554,17 @@ export const showsRouter = router({
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
-        date: z.string(), // ISO date string YYYY-MM-DD
-        endDate: z.string().optional(),
+        date: z.string().max(40), // ISO date string YYYY-MM-DD
+        endDate: z.string().max(40).optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: z.string().optional(), // decimal as string
+        pricePaid: z.string().max(20).optional(), // decimal as string
         ticketCount: z.number().int().min(1).default(1),
         tourName: z.string().max(InputMaxLength.tourName).optional(),
         productionName: z.string().max(InputMaxLength.productionName).optional(),
         notes: z.string().max(InputMaxLength.notes).optional(),
-        coverImageUrl: z.string().url().optional(),
-        performers: z.array(performerInputSchema).optional(),
-        sourceRefs: z.any().optional(),
+        coverImageUrl: z.string().url().max(URL_MAX_LEN).optional(),
+        performers: performerListSchema.optional(),
+        sourceRefs: sourceRefsSchema,
         /** "Got tickets?" from the Add form; only matters for upcoming dates. */
         hasTickets: z.boolean().optional(),
         /** The client's local calendar day, so "today" matches what the form showed. */
@@ -542,6 +577,8 @@ export const showsRouter = router({
       // Date decides past vs upcoming; for upcoming, an explicit
       // "Got tickets?" answer (or a seat / price) makes it ticketed.
       const state = deriveShowState(input);
+
+      await assertUnderShowCap(ctx.db, userId);
 
       // Match or create venue
       const venueResult = await matchOrCreateVenue(input.venue as VenueInput);
@@ -903,7 +940,7 @@ export const showsRouter = router({
     .input(
       z.object({
         showId: z.string().uuid(),
-        ticketUrl: z.string().url(),
+        ticketUrl: z.string().url().max(URL_MAX_LEN),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -948,7 +985,7 @@ export const showsRouter = router({
         showId: z.string().uuid(),
         newState: z.enum(['past', 'ticketed', 'watching']),
         seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: z.string().optional(),
+        pricePaid: z.string().max(20).optional(),
         ticketCount: z.number().int().min(1).optional(),
       })
     )
@@ -999,16 +1036,16 @@ export const showsRouter = router({
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
-        date: z.string(),
-        endDate: z.string().optional(),
+        date: z.string().max(40),
+        endDate: z.string().max(40).optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: z.string().optional(),
+        pricePaid: z.string().max(20).optional(),
         ticketCount: z.number().int().min(1).default(1),
         tourName: z.string().max(InputMaxLength.tourName).optional(),
         productionName: z.string().max(InputMaxLength.productionName).optional(),
         notes: z.string().max(InputMaxLength.notes).nullable().optional(),
-        performers: z.array(performerInputSchema).optional(),
-        sourceRefs: z.any().optional(),
+        performers: performerListSchema.optional(),
+        sourceRefs: sourceRefsSchema,
         clientToday: clientTodaySchema,
       })
     )
@@ -1197,10 +1234,10 @@ export const showsRouter = router({
         name: z.string().min(1).max(InputMaxLength.performerName),
         role: z.enum(['headliner', 'support', 'cast']),
         characterName: z.string().max(InputMaxLength.characterName).optional(),
-        tmAttractionId: z.string().optional(),
-        musicbrainzId: z.string().optional(),
-        wikidataQid: z.string().optional(),
-        imageUrl: z.string().optional(),
+        tmAttractionId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+        musicbrainzId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+        wikidataQid: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
+        imageUrl: z.string().max(URL_MAX_LEN).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -1223,12 +1260,19 @@ export const showsRouter = router({
         imageUrl: input.imageUrl,
       });
 
-      const [{ maxOrder } = { maxOrder: 0 }] = await ctx.db
+      const [{ maxOrder, lineup } = { maxOrder: 0, lineup: 0 }] = await ctx.db
         .select({
           maxOrder: sql<number>`coalesce(max(${showPerformers.sortOrder}), 0)::int`,
+          lineup: sql<number>`count(*)::int`,
         })
         .from(showPerformers)
         .where(eq(showPerformers.showId, input.showId));
+      if (lineup >= LINEUP_MAX) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `A show can have at most ${LINEUP_MAX} performers.`,
+        });
+      }
 
       await ctx.db
         .insert(showPerformers)

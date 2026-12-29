@@ -70,6 +70,7 @@ function caller(db: ReturnType<typeof makeFakeDb>, userId = 'test-user') {
 describe('showsRouter.create (unit)', () => {
   it('creates a concert show in past state with a single performer', async () => {
     const db = makeFakeDb({
+      selectResults: [[{ count: 0 }]], // the show-cap check
       insertResults: [[{ id: 'show-1' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -87,6 +88,7 @@ describe('showsRouter.create (unit)', () => {
 
   it('handles theatre with productionName on the show row', async () => {
     const db = makeFakeDb({
+      selectResults: [[{ count: 0 }]], // the show-cap check
       insertResults: [[{ id: 'show-2' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -107,6 +109,7 @@ describe('showsRouter.create (unit)', () => {
       .toISOString()
       .slice(0, 10);
     const db = makeFakeDb({
+      selectResults: [[{ count: 0 }]], // the show-cap check
       insertResults: [[{ id: 'show-3' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -128,6 +131,7 @@ describe('showsRouter.create (unit)', () => {
       .toISOString()
       .slice(0, 10);
     const db = makeFakeDb({
+      selectResults: [[{ count: 0 }]], // the show-cap check
       insertResults: [[{ id: 'show-4' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {
@@ -143,8 +147,35 @@ describe('showsRouter.create (unit)', () => {
     assert.ok(result);
   });
 
+  const minimal = {
+    kind: 'concert' as const,
+    headliner: { name: 'Capped Band' },
+    venue: { name: 'Hall', city: 'NYC' },
+    date: '2024-01-01',
+  };
+
+  it('refuses a show past the per-user cap', async () => {
+    const db = makeFakeDb({ selectResults: [[{ count: 5000 }]] });
+    await assert.rejects(() => caller(db).create(minimal), /at most 5000 shows/);
+  });
+
+  it('refuses an oversized lineup and oversized sourceRefs', async () => {
+    const performer = { name: 'X', role: 'support' as const, sortOrder: 1 };
+    for (const bad of [
+      { performers: Array.from({ length: 301 }, () => performer) },
+      { sourceRefs: { junk: 'x'.repeat(9000) } },
+      { headliner: { name: 'X', tmAttractionId: 'x'.repeat(301) } },
+    ]) {
+      await assert.rejects(
+        () => caller(makeFakeDb()).create({ ...minimal, ...bad }),
+        (err: unknown) => (err as { code?: string }).code === 'BAD_REQUEST',
+      );
+    }
+  });
+
   it('accepts performers list and a setlist, persists cleaned shape', async () => {
     const db = makeFakeDb({
+      selectResults: [[{ count: 0 }]], // the show-cap check
       insertResults: [[{ id: 'show-5' }]],
     });
     (db as unknown as { query: { shows: { findFirst: () => Promise<unknown> } } }).query = {

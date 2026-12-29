@@ -212,6 +212,50 @@ describe('media router', () => {
     assert.equal(row?.caption, 'A great moment');
   });
 
+  it('createUploadIntent refuses variants larger than the size charged to quota', async () => {
+    await assert.rejects(
+      () => callerFor(USER).media.createUploadIntent({
+        showId: SHOW_ID,
+        mediaType: 'video',
+        mimeType: 'video/mp4',
+        sourceBytes: 1,
+        storedBytes: 1,
+        variants: [{ name: 'source', mimeType: 'video/mp4', bytes: 5_000_000_000 }],
+      }),
+      (err) => err instanceof TRPCError && /add up/.test(err.message),
+    );
+  });
+
+  it('parallel intents cannot pass the quota together', async () => {
+    const before = process.env.MEDIA_SHOW_MAX_PHOTOS;
+    process.env.MEDIA_SHOW_MAX_PHOTOS = '3';
+    try {
+      const results = await Promise.allSettled(
+        Array.from({ length: 12 }, () =>
+          callerFor(USER).media.createUploadIntent({
+            showId: SHOW_2,
+            mediaType: 'photo',
+            mimeType: 'image/jpeg',
+            sourceBytes: 100,
+            storedBytes: 100,
+            variants: [{ name: 'large', mimeType: 'image/webp', bytes: 100 }],
+          }),
+        ),
+      );
+      const rows = await db
+        .select({ id: mediaAssets.id, status: mediaAssets.status })
+        .from(mediaAssets)
+        .where(eq(mediaAssets.showId, SHOW_2));
+      assert.equal(rows.length, 3);
+      assert.ok(results.filter((r) => r.status === 'rejected').length >= 9);
+      const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.assetId] : []));
+      if (created.length > 0) await db.delete(mediaAssets).where(inArray(mediaAssets.id, created));
+    } finally {
+      if (before === undefined) delete process.env.MEDIA_SHOW_MAX_PHOTOS;
+      else process.env.MEDIA_SHOW_MAX_PHOTOS = before;
+    }
+  });
+
   it('createUploadIntent rejects unsupported mime types', async () => {
     await assert.rejects(
       () => callerFor(USER).media.createUploadIntent({

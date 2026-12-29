@@ -4,6 +4,7 @@ import { child } from '@showbook/observability';
 import { auth } from '@/auth';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
+import { readCappedRequest, TRPC_MAX_BATCH_SIZE } from '@/lib/trpc-request-limits';
 import { resolveTrpcSession } from './resolve-session';
 
 const log = child({ component: 'web.trpc' });
@@ -65,9 +66,23 @@ const handler = async (req: Request) => {
     log,
   });
 
+  const capped = await readCappedRequest(req, { signedIn: session !== null });
+  if (!capped.ok) {
+    log.warn(
+      {
+        event: 'trpc.request.body_rejected',
+        reason: capped.reason,
+        userId: session?.user?.id ?? null,
+      },
+      'tRPC request body refused',
+    );
+    return new Response(null, { status: capped.reason === 'too_large' ? 413 : 400 });
+  }
+
   return fetchRequestHandler({
     endpoint: '/api/trpc',
-    req,
+    req: capped.request,
+    maxBatchSize: TRPC_MAX_BATCH_SIZE,
     router: appRouter,
     createContext: () => createContext({ session, ip: clientIp(req) }),
     onError: ({ path, error }) => {

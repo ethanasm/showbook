@@ -1,4 +1,4 @@
-import { pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { users } from './users';
 import { venues } from './venues';
 
@@ -11,8 +11,8 @@ import { venues } from './venues';
  * Both FKs cascade on delete: deleting a user drops their aliases, and the
  * `cleanup_orphaned_venue` trigger that hard-deletes an unreferenced venue
  * should take its aliases with it. The composite PK `(userId, venueId)`
- * serves every lookup (`WHERE user_id = ? AND venue_id IN (...)`), so no
- * extra index is needed.
+ * serves every lookup (`WHERE user_id = ? AND venue_id IN (...)`); the index
+ * on `venue_id` is there for the cascade when a venue is deleted.
  */
 export const userVenueNames = pgTable(
   'user_venue_names',
@@ -27,5 +27,8 @@ export const userVenueNames = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.venueId] })]
+  (table) => [
+    primaryKey({ columns: [table.userId, table.venueId] }),
+    index('user_venue_names_venue_idx').on(table.venueId),
+  ]
 );

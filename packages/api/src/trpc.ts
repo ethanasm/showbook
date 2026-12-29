@@ -6,6 +6,7 @@ import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
+import { enforceRateLimit } from './rate-limit';
 import { featureDisabledError, type AccessFeature } from './user-access';
 
 const log = child({ component: 'api.trpc' });
@@ -147,10 +148,27 @@ function refuseIfUnapproved(user: { id: string; approved: boolean }): void {
   }
 }
 
+/**
+ * Every protected call a user makes counts against one per-minute ceiling,
+ * whatever the procedure, so a script with a valid session can't keep the
+ * database busy through procedures that have no limit of their own. A page
+ * load is about 10 calls and a bulk import a few hundred a minute, so normal
+ * use stays far below it.
+ */
+export function requestsPerMinute(): number {
+  const parsed = Number(process.env.SHOWBOOK_REQUESTS_PER_MINUTE);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 1200;
+}
+
 const enforceAuth = t.middleware(async ({ ctx, next }) => {
   if (!ctx.session?.user) {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
+  // Before the user lookup, so a refused call costs no query.
+  enforceRateLimit(`api:${ctx.session.user.id}`, {
+    max: requestsPerMinute(),
+    windowMs: 60_000,
+  });
   const [user] = await ctx.db
     .select(AUTH_USER_COLUMNS)
     .from(users)

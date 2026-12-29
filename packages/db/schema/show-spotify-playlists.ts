@@ -1,4 +1,5 @@
 import {
+  index,
   integer,
   pgTable,
   text,
@@ -52,5 +53,6 @@ export const showSpotifyPlaylists = pgTable(
       table.kind,
       table.performerId,
     ),
+    index('show_spotify_playlists_performer_idx').on(table.performerId),
   ],
 );

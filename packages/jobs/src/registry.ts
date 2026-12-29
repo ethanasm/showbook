@@ -1055,14 +1055,16 @@ const JOBS_TABLE: JobEntry[] = [
   {
     name: JOBS.SETLIST_CORPUS_FILL,
     queueOptions: FAST_INGEST,
-    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode }>({
+    handler: defineJobHandler<{ performerId: string; mode: CorpusFillMode; userId?: string }>({
       name: JOBS.SETLIST_CORPUS_FILL,
       skipWhen: (job) => !job.data?.performerId,
       run: async (job) => {
-        const result = await runSetlistCorpusFill({
-          performerId: job.data.performerId,
-          mode: job.data.mode ?? 'predict',
-        });
+        const result = await runAsTrigger(job.data.userId, () =>
+          runSetlistCorpusFill({
+            performerId: job.data.performerId,
+            mode: job.data.mode ?? 'predict',
+          }),
+        );
         // Chain a performer-scoped song-index rebuild so the freshly
         // ingested corpus is queryable for the algorithm. Inline-await
         // rather than enqueue: the index rebuild for a single performer is

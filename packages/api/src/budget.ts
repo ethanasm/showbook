@@ -28,6 +28,8 @@
  */
 
 import {
+  BackendUnavailable,
+  FailMode,
   Governor,
   Limit,
   MemoryBackend,
@@ -154,8 +156,8 @@ export async function _resetBudgetCountersForTests(): Promise<void> {
 /**
  * Idempotent, awaited once per process before the first counter touch.
  * Resolves to whether the counter store is usable. It never rejects: the
- * count-based limiters below fail open on a broken store by design, so they
- * ignore the answer. The spend meter (`spend.ts`) does the opposite and
+ * count-based limiters below count in memory while the store is broken
+ * (`admitCount`). The spend meter (`spend.ts`) does the opposite and
  * refuses a paid call when this is false.
  */
 let schemaReady: Promise<boolean> | null = null;
@@ -183,6 +185,10 @@ const governorLogger = {
 };
 
 export function governorFor(...limits: Limit[]): Governor {
+  return governorOn(backend, limits);
+}
+
+function governorOn(on: Backend, limits: Limit[]): Governor {
   // Per-call policies, because the caps are env-derived at call time (tests
   // override them per test). A few small frozen objects per call.
   //
@@ -192,30 +198,60 @@ export function governorFor(...limits: Limit[]): Governor {
   // is waved through (and logged); a fail-closed one throws
   // `BackendUnavailable`.
   return new Governor(Policy.of(...limits), {
-    backend,
+    backend: on,
     prices: GROQ_PRICES,
     logger: governorLogger,
     localFallback: false,
   });
 }
 
+/**
+ * Where the count-based limits count while Postgres can't: one in-process
+ * store for the life of the process.
+ *
+ * These limits used to fail open, which is what turned a missing file in the
+ * production image into two weeks (2026-12) with no daily call quota, no
+ * bulk-scan quota and no Ticketmaster share for anyone. Counting in memory is
+ * weaker than Postgres (a restart clears it, and it starts from zero when the
+ * store breaks part-way through a day) but it is a limit, and a broken
+ * database still does not turn a request into a 500.
+ */
+const fallbackBackend = new MemoryBackend();
+
+/**
+ * Take one unit from a count-based limit. Returns whether it was admitted.
+ * Never throws and never fails open.
+ */
+export async function admitCount(limit: Limit, context: Context): Promise<boolean> {
+  if (await ensureReady()) {
+    try {
+      return (await governorFor(limit).check(context)).allowed;
+    } catch (err) {
+      if (!(err instanceof BackendUnavailable)) throw err;
+    }
+  }
+  return (await governorOn(fallbackBackend, [limit]).check(context)).allowed;
+}
+
+/**
+ * Count-based limits are declared fail-closed so the library reports a broken
+ * store to `admitCount` instead of waving the call through.
+ */
+export const COUNT_FAIL_MODE = FailMode.CLOSED;
+
 const tooMany = (message: string) =>
   new TRPCError({ code: 'TOO_MANY_REQUESTS', message });
 
 /**
  * Gated consume of one unit against a limit; throws TRPCError when refused.
- * Fails open when the backend errors (the governor logs it) — matching every
- * other limiter in this codebase: a broken database should degrade features,
- * not turn every request into a 500 via its rate limiter.
+ * Counts in memory when the backend errors (`admitCount`).
  */
 async function consumeOrThrow(
   limit: Limit,
   context: Context,
   refusal: string | (() => Error),
 ): Promise<void> {
-  await ensureReady();
-  const decision = await governorFor(limit).check(context);
-  if (!decision.allowed) throw typeof refusal === 'string' ? tooMany(refusal) : refusal();
+  if (!(await admitCount(limit, context))) throw typeof refusal === 'string' ? tooMany(refusal) : refusal();
 }
 
 /** Per-user daily LLM call quota. Durable: survives redeploys now. */
@@ -225,7 +261,13 @@ export async function enforceLLMCallQuota(userId: string, max: number): Promise<
   const actor = currentCostActor();
   if (actor.kind === 'user' && actor.exempt && actor.userId === userId) return;
   await consumeOrThrow(
-    new Limit({ name: LIMIT_NAMES.llmDaily, cap: max, window: Window.DAY, scope: Scope.USER }),
+    new Limit({
+      name: LIMIT_NAMES.llmDaily,
+      cap: max,
+      window: Window.DAY,
+      scope: Scope.USER,
+      failMode: COUNT_FAIL_MODE,
+    }),
     { user: userId },
     () => new DailyLimitError('ai'),
   );
@@ -239,6 +281,7 @@ export async function enforceBulkScanQuota(userId: string, max: number): Promise
       cap: max,
       window: Window.HOUR,
       scope: Scope.USER,
+      failMode: COUNT_FAIL_MODE,
     }),
     { user: userId },
     'Bulk-scan rate limit exceeded; please slow down.',
@@ -252,13 +295,12 @@ export async function enforceBulkScanQuota(userId: string, max: number): Promise
  * the `isRateLimited` shape the call site branches on.
  */
 export async function isItunesLookupLimited(): Promise<boolean> {
-  await ensureReady();
   const limit = new Limit({
     name: LIMIT_NAMES.itunesMinute,
     cap: readPositiveNumber('SHOWBOOK_ITUNES_LOOKUPS_PER_MINUTE', 20),
     window: Window.MINUTE,
     scope: Scope.GLOBAL,
+    failMode: COUNT_FAIL_MODE,
   });
-  const decision = await governorFor(limit).check({});
-  return !decision.allowed;
+  return !(await admitCount(limit, {}));
 }

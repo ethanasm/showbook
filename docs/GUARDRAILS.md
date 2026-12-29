@@ -72,9 +72,11 @@ $2 = $52 at the defaults. Implementation: `packages/api/src/spend.ts`.
   it in process memory), which for a money limit means unlimited spend
   during an outage, so every spend limit sets `failMode: CLOSED` and the
   governor is built without its in-memory fallback. Exempt accounts are not
-  stopped. The count-based limiters (the AI call quota, the bulk-scan and
-  search rate limits) still fail open: they bound abuse, and the dollar
-  meter behind them is what bounds cost.
+  stopped. The count-based limits (the AI call quota, the bulk-scan quota,
+  the iTunes limit, the Ticketmaster and setlist.fm shares) count in process
+  memory while the store is down (`admitCount` in `budget.ts`): weaker than
+  Postgres, since a restart clears it, but still a limit. The per-minute
+  search limits never touch the database.
 - **A retry is charged again.** The Places client retries a dropped
   connection, and the first request may already have been billed, so each
   retry takes a new charge first and is not sent if the charge is refused.
@@ -353,10 +355,17 @@ Implemented via `enforceRateLimit(key, { max, windowMs })` from
 `packages/api/src/rate-limit.ts`. Hitting the limit raises a tRPC
 `TOO_MANY_REQUESTS` (HTTP 429).
 
+### Every request
+
+| Limit | Default | Env override | Source |
+|-------|---------|--------------|--------|
+| Protected tRPC calls per user, all procedures together | 1,200 / min | `SHOWBOOK_REQUESTS_PER_MINUTE` | `packages/api/src/trpc.ts` (`enforceAuth`). Checked before the user lookup, so a refused call costs no query. |
+
 ### Per-minute (cheap searches)
 
 | Procedure / route | Limit | Source |
 |-------------------|-------|--------|
+| `discover.nearbyFeed`, `discover.mapFeed` | 30 / min each (the heaviest reads: up to 4 MB for a dense metro) | `packages/api/src/routers/discover.ts` |
 | `venues.search` | 60 / min | `packages/api/src/routers/venues.ts` |
 | `performers.search` | 60 / min | `packages/api/src/routers/performers.ts` |
 | `performers.searchExternal` | 30 / min | `packages/api/src/routers/performers.ts` |
@@ -421,6 +430,11 @@ calls.
 
 | Cap | Default | Env override | Source |
 |-----|---------|--------------|--------|
+| `/api/trpc` body | 20 MiB signed in, 64 KiB signed out; read as a stream and stopped at the cap (413) | hard-coded | `apps/web/lib/trpc-request-limits.ts` |
+| Calls in one batched `/api/trpc` request | 50 (the clients split at 20) | hard-coded | same, and `TRPC_CLIENT_BATCH_SIZE` in `packages/shared/src/trpc-batching.ts` |
+| Shows per user / lineup entries per show | 5,000 / 300 | hard-coded `InputMaxCount` | `packages/shared/src/input-limits.ts`, `packages/api/src/routers/shows.ts` |
+| `sourceRefs` on a show | 8 KiB as JSON | hard-coded | `packages/api/src/routers/shows.ts` |
+| Next image cache on disk (`/_next/image` is open to anyone) | 512 MiB | hard-coded `images.maximumDiskCacheSize` | `apps/web/next.config.ts` |
 | Gmail messages collected per `/api/gmail/scan` | 300 | hard-coded `MAX_MESSAGES_PER_SCAN` | `apps/web/app/api/gmail/scan/route.ts` |
 | Gmail messages collected per `bulkScanGmail` / `gmailCollectMessages` | 200 | `SHOWBOOK_BULK_SCAN_MESSAGE_CAP` | `packages/api/src/llm-quota.ts` |
 | `gmailProcessBatch` `messageIds[]` length | 50 | hard-coded zod `.max(50)` | `packages/api/src/routers/enrichment.ts` |
@@ -437,7 +451,10 @@ calls.
 
 All defaults are env-tunable (see `packages/api/src/media-config.ts`).
 Enforced server-side at the `createUploadIntent` mutation
-(`packages/api/src/routers/media.ts`).
+(`packages/api/src/routers/media.ts`). The declared variant sizes, which the
+upload route holds each write to, must fit inside the `storedBytes` charged
+to the quota, and the check and the insert run under one lock so parallel
+intents cannot pass a quota together.
 
 | Quota | Default | Env override |
 |-------|---------|--------------|
@@ -481,6 +498,7 @@ us, which keeps the operator's quota healthy.
 | Ticketmaster: 5 req/sec across all users (200 ms `MIN_INTERVAL_MS`, single in-process token) | `packages/api/src/ticketmaster.ts` |
 | Ticketmaster: automatic backoff + retry on HTTP 429 | same |
 | Ticketmaster: per-user daily share of the key. The key allows 5,000 calls a day (`SHOWBOOK_TM_DAILY_QUOTA`); 2,000 are held back for the nightly crons (`SHOWBOOK_TM_CRON_RESERVE`) and the rest is split evenly across `SHOWBOOK_MAX_USERS`: 120 calls per user per day at the defaults (`SHOWBOOK_TM_CALLS_PER_USER_PER_DAY` overrides). Counted in the client, so every call made on a user's behalf draws on it: search, event-by-URL, upcoming shows, the image proxies, and the ingest jobs a follow or a Discover refresh queues. Past the share the call fails as a Ticketmaster 429 (`TmDailyShareError`), so paths that already degrade on a rate limit degrade the same way; where a procedure surfaces it, the client shows the daily-limit state. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeTicketmasterCall`), `packages/api/src/ticketmaster.ts` |
+| setlist.fm: daily share of the key. The key allows 1,440 calls a day (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`); 700 are held back for the crons (`SHOWBOOK_SETLISTFM_CRON_RESERVE`), the rest is a pool for all users together, and one user may take at most 150 of it (`SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY`). Not an even split: that would be about 30 calls each, less than one setlist.fm import can need. Counted in the client. Past the share the call fails as a setlist.fm 429 (`SetlistFmDailyShareError`) without opening the process-wide cooldown, so other users and the crons carry on. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeSetlistFmCall`), `packages/api/src/setlistfm.ts` |
 | Groq email-extraction: up to 3 retries with `Retry-After` honoured | `packages/api/src/groq.ts` (`extractShowFromEmail`) |
 
 ---
@@ -536,6 +554,9 @@ Coverage for the cost-bearing guardrails lives in:
 - `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the backstop, the Ticketmaster share.
 - `packages/api/src/__tests__/spend.integration.test.ts` — the same cap against real Postgres, under concurrency.
 - `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is not stopped, and a store that recovers is used again.
+- `packages/api/src/__tests__/budget.test.ts` ("with the counter store down") — the call quotas and the Ticketmaster and setlist.fm shares still refuse at their caps when Postgres is unreachable.
+- `apps/web/lib/__tests__/trpc-request-limits.test.ts` — the tRPC body caps, including that reading stops at the cap.
+- `packages/api/src/__tests__/media.integration.test.ts` — variants larger than the charged size, and parallel intents against one quota.
 - `packages/api/src/__tests__/llm-call-metering.test.ts` — what `withLlmRetry` charges for a 4xx, a timeout, a completion with no usage, and a retried 5xx.
 - `scripts/check-migration-journal.test.mjs` — the migration journal order check that CI and `pnpm verify` run.
 - `packages/api/src/__tests__/google-places.test.ts`, `geocode.test.ts`, `venue-places.test.ts` — the pinned details field mask, session tokens, refusal before any request is sent, fallback to Nominatim, and when a stored venue may be looked up again.

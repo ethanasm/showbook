@@ -11,7 +11,7 @@
 import { httpBatchLink, httpLink, splitLink, type HTTPHeaders } from '@trpc/client';
 import superjson from 'superjson';
 import type { AppRouter } from '@showbook/api';
-import { shouldSkipTrpcBatch } from '@showbook/shared';
+import { shouldSkipTrpcBatch, TRPC_CLIENT_BATCH_SIZE } from '@showbook/shared';
 
 export function buildTrpcHttpLink(
   url: string,
@@ -21,6 +21,12 @@ export function buildTrpcHttpLink(
   return splitLink<AppRouter>({
     condition: (op) => shouldSkipTrpcBatch(op.path),
     true: httpLink({ url, transformer: superjson, headers, fetch: fetchImpl }),
-    false: httpBatchLink({ url, transformer: superjson, headers, fetch: fetchImpl }),
+    false: httpBatchLink({
+      url,
+      maxItems: TRPC_CLIENT_BATCH_SIZE,
+      transformer: superjson,
+      headers,
+      fetch: fetchImpl,
+    }),
   });
 }

@@ -36,6 +36,27 @@ describe('protectedProcedure auth middleware', () => {
     const caller = testRouter.createCaller(fakeCtx(db) as never);
     assert.equal(await caller.ping(), 'test-user');
   });
+
+  it('refuses a user past the per-minute request ceiling, before any query', async () => {
+    process.env.SHOWBOOK_REQUESTS_PER_MINUTE = '2';
+    try {
+      const as = (id: string) => {
+        const db = makeFakeDb({ authUserId: id });
+        return { db, call: () => testRouter.createCaller(fakeCtx(db, id) as never).ping() };
+      };
+      await as('flood').call();
+      await as('flood').call();
+      const third = as('flood');
+      await assert.rejects(
+        third.call,
+        (err: unknown) => err instanceof TRPCError && err.code === 'TOO_MANY_REQUESTS',
+      );
+      assert.equal(third.db._remainingSelects(), 1);
+      assert.equal(await as('someone-else').call(), 'someone-else');
+    } finally {
+      delete process.env.SHOWBOOK_REQUESTS_PER_MINUTE;
+    }
+  });
 });
 
 describe('adminProcedure auth middleware', () => {

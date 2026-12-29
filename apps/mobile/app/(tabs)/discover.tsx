@@ -103,8 +103,13 @@ type FollowedPerformers = RouterOutput<UtilsClient['performers']['followed']['qu
 type PreferencesPayload = RouterOutput<UtilsClient['preferences']['get']['query']>;
 type WatchedIds = RouterOutput<UtilsClient['discover']['watchedAnnouncementIds']['query']>;
 type DigestFeed = RouterOutput<UtilsClient['discover']['digestFeed']['query']>;
-type AnnouncementItem = FollowedFeed['items'][number];
 type NearbyAnnouncementItem = NearbyFeed['items'][number];
+// The fields every feed's rows carry. nearbyFeed sends the fewest, so it is
+// the common shape once its region fields are set aside.
+type AnnouncementItem = Omit<
+  NearbyAnnouncementItem,
+  'regionId' | 'regionCityName' | 'regionRadiusMiles'
+>;
 type DigestAnnouncementItem = DigestFeed['items'][number];
 
 type DiscoverTab = 'venues' | 'artists' | 'regions' | 'digest';
@@ -443,7 +448,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   // so re-apply the server's upcoming window client-side before
   // anything derives from the rows — list, chip counts, header count.
   const items = React.useMemo(
-    () => filterUpcomingAnnouncements(activeQuery.data?.items ?? []),
+    () => filterUpcomingAnnouncements<AnnouncementItem>(activeQuery.data?.items ?? []),
     [activeQuery.data?.items],
   );
   const nearbyHasRegions =

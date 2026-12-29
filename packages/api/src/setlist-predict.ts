@@ -17,7 +17,7 @@
  * the prediction cache, and only re-runs `predictSetlist` on a miss.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '@showbook/db';
 import { predictionCache, predictionSnapshots } from '@showbook/db';
 import { child } from '@showbook/observability';
@@ -585,8 +585,10 @@ export async function predictedSetlistCached(
   return result;
 }
 
-/** Append-only snapshot write. Failures don't propagate — losing an audit
- * row is preferable to dropping the user-facing prediction. */
+/** Snapshot write, one row per show, target date and corpus version: opening
+ * the same prediction again adds nothing, so a refresh loop can't grow the
+ * table. Failures don't propagate — losing an audit row is preferable to
+ * dropping the user-facing prediction. */
 async function writePredictionSnapshot(opts: {
   performerId: string;
   targetDate: string;
@@ -595,6 +597,24 @@ async function writePredictionSnapshot(opts: {
   context: { userId?: string | null; showId?: string | null };
 }): Promise<void> {
   try {
+    const [existing] = await db
+      .select({ id: predictionSnapshots.id })
+      .from(predictionSnapshots)
+      .where(
+        and(
+          eq(predictionSnapshots.performerId, opts.performerId),
+          eq(predictionSnapshots.targetDate, opts.targetDate),
+          eq(predictionSnapshots.corpusSignature, opts.corpusSignature),
+          opts.context.showId
+            ? eq(predictionSnapshots.showId, opts.context.showId)
+            : isNull(predictionSnapshots.showId),
+          opts.context.userId
+            ? eq(predictionSnapshots.servedToUserId, opts.context.userId)
+            : isNull(predictionSnapshots.servedToUserId),
+        ),
+      )
+      .limit(1);
+    if (existing) return;
     await db.insert(predictionSnapshots).values({
       performerId: opts.performerId,
       targetDate: opts.targetDate,
