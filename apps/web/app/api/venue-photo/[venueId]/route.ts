@@ -17,6 +17,7 @@ import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
+import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.api.venue-photo' });
 
@@ -45,7 +46,7 @@ async function persistPhotoName(venueId: string, photoName: string) {
     .where(eq(venues.id, venueId));
 }
 
-export async function GET(
+async function handleGet(
   req: Request,
   { params }: { params: Promise<{ venueId: string }> },
 ) {
@@ -296,3 +297,5 @@ export async function GET(
     },
   });
 }
+
+export const GET = withRequestLog('GET', '/api/venue-photo/[venueId]', handleGet);

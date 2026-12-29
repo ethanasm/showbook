@@ -16,6 +16,7 @@ import { recoverStaleImage } from '@/lib/performer-photo-recovery';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
+import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.api.performer-photo' });
 
@@ -85,7 +86,7 @@ async function persistImage(
   }
 }
 
-export async function GET(
+async function handleGet(
   req: Request,
   { params }: { params: Promise<{ performerId: string }> },
 ) {
@@ -302,3 +303,5 @@ export async function GET(
     },
   });
 }
+
+export const GET = withRequestLog('GET', '/api/performer-photo/[performerId]', handleGet);

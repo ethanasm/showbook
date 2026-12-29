@@ -18,9 +18,10 @@
  * edits.
  */
 
-import Groq from 'groq-sdk';
+import type Groq from 'groq-sdk';
 import { z } from 'zod';
 import type { ExtractedTicketInfo } from '../groq';
+import { createGroqClient } from '../groq-client';
 import {
   LlmCallError,
   LlmEmptyResponseError,
@@ -62,9 +63,7 @@ function groq(): Groq {
     // there when it is: an error with no status classifies as "retry".
     throw new LlmCallError('GROQ_API_KEY is not set');
   }
-  // No SDK retries (see ../groq.ts): `withLlmRetry` retries under one
-  // spend reservation, and a resent timed-out request can bill twice.
-  client = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
+  client = createGroqClient(process.env.GROQ_API_KEY);
   return client;
 }
 

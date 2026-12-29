@@ -29,6 +29,7 @@ import {
   upsertUserFromGoogle,
   encodeMobileToken,
 } from '@/lib/mobile-token';
+import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.auth.mobile' });
 
@@ -59,7 +60,7 @@ function clientIpKey(req: Request): string {
   return 'anonymous';
 }
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const ipKey = clientIpKey(req);
   if (
     isRateLimited(`auth.mobile_token:${ipKey}`, {
@@ -225,3 +226,5 @@ export async function POST(req: Request) {
     },
   });
 }
+
+export const POST = withRequestLog('POST', '/api/auth/mobile-token', handlePost);

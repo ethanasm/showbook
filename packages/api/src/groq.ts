@@ -1,7 +1,8 @@
-import Groq from 'groq-sdk';
+import type Groq from 'groq-sdk';
 import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isDailyLimitError } from './daily-limit';
+import { createGroqClient } from './groq-client';
 import {
   LlmCallError,
   LlmEmptyResponseError,
@@ -180,11 +181,7 @@ function groq(): Groq {
   if (!process.env.GROQ_API_KEY) {
     throw new Error('GROQ_API_KEY is not set — cannot use Groq features.');
   }
-  // No SDK retries: the SDK would resend a request that timed out, and a
-  // timed-out request may already have been billed. `withLlmRetry` retries
-  // the failures that cannot have been (5xx, 429, connection refused) under
-  // one spend reservation.
-  _groq = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
+  _groq = createGroqClient(process.env.GROQ_API_KEY);
   return _groq;
 }
 

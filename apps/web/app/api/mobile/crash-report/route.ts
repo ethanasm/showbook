@@ -25,6 +25,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isRateLimited } from '@showbook/api';
+import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.api.mobile.crash-report' });
 
@@ -54,7 +55,7 @@ const schema = z.object({
 
 export const runtime = 'nodejs';
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   if (isRateLimited(`crash-report:${clientIp(req)}`, RATE_LIMIT)) {
     return NextResponse.json(
       { ok: false },
@@ -89,3 +90,5 @@ export async function POST(req: Request) {
   );
   return NextResponse.json({ ok: true }, { status: 200 });
 }
+
+export const POST = withRequestLog('POST', '/api/mobile/crash-report', handlePost);

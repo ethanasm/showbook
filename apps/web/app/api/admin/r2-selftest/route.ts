@@ -47,6 +47,7 @@ import {
   uploadToR2,
 } from '@showbook/api';
 import { child } from '@showbook/observability';
+import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -229,7 +230,7 @@ async function presignedPut(key: string): Promise<StepResult> {
   };
 }
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const expected = process.env.ADMIN_QUERY_TOKEN;
   if (!expected || expected.length < 32) {
     log.error(
@@ -311,3 +312,5 @@ export async function POST(req: Request) {
     presign,
   });
 }
+
+export const POST = withRequestLog('POST', '/api/admin/r2-selftest', handlePost);

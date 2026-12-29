@@ -3,6 +3,7 @@ import { db } from '@showbook/db';
 import { decideAuthorization } from '@showbook/mcp';
 import { auth } from '@/auth';
 import { isSameOrigin, mcpBaseUrl, parseConsentBody } from '@/lib/mcp-web';
+import { withRequestLog } from '@/lib/request-log';
 
 // Approve/deny posted by the /oauth/authorize consent page. Returns
 // `{ redirectTo }` for the page to navigate to: a POST→302 to the client's
@@ -11,7 +12,7 @@ import { isSameOrigin, mcpBaseUrl, parseConsentBody } from '@/lib/mcp-web';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: Request): Promise<Response> {
+async function handlePost(req: Request): Promise<Response> {
   const baseUrl = mcpBaseUrl(req);
   if (!isSameOrigin(req, baseUrl)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -27,3 +28,5 @@ export async function POST(req: Request): Promise<Response> {
   }
   return decideAuthorization({ db, baseUrl }, { userId, ...body });
 }
+
+export const POST = withRequestLog('POST', '/api/oauth/authorize', handlePost);

@@ -6,6 +6,7 @@ import {
 } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { connectError, identifyConnecting } from '@/lib/apple-music-connect';
+import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 
@@ -16,7 +17,7 @@ const logger = child({ component: 'web.apple-music.connect', provider: 'apple_mu
  * stored here. From the mobile app it is sealed and handed back, and the app
  * finishes over its own session (`connect-ticket.ts` says why).
  */
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const who = await identifyConnecting(req);
   if (who instanceof NextResponse) return who;
   const { userToken } = who.body;
@@ -41,3 +42,5 @@ export async function POST(req: NextRequest) {
   }
   return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 }
+
+export const POST = withRequestLog('POST', '/api/apple-music/connect', handlePost);

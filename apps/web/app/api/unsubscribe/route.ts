@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db, userPreferences } from "@showbook/db";
 import { verifyUnsubscribeToken } from "@showbook/api";
 import { child } from "@showbook/observability";
+import { withRequestLog } from "@/lib/request-log";
 
 const log = child({ component: "api.unsubscribe" });
 
@@ -44,7 +45,7 @@ async function applyUnsubscribe(token: string | null) {
   return { ok: true as const, status: 200 as const };
 }
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const result = await applyUnsubscribe(req.nextUrl.searchParams.get("t"));
   if (!result.ok) {
     return new NextResponse(renderHtml({ ok: false, reason: result.reason }), {
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-export async function POST(req: NextRequest) {
+async function handlePost(req: NextRequest) {
   const result = await applyUnsubscribe(req.nextUrl.searchParams.get("t"));
   return new NextResponse(null, { status: result.ok ? 204 : result.status });
 }
@@ -107,3 +108,6 @@ function renderHtml({
   <p>You can always turn off email notifications from <a href="/preferences">Preferences</a> while signed in.</p>
 </div></body></html>`;
 }
+
+export const GET = withRequestLog("GET", "/api/unsubscribe", handleGet);
+export const POST = withRequestLog("POST", "/api/unsubscribe", handlePost);

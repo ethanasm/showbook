@@ -21,6 +21,7 @@ import {
   predictedSetlistCached,
   signUnsubscribeToken,
   loadVenueNameOverrides,
+  recordEmailsSent,
 } from '@showbook/api';
 import { child } from '@showbook/observability';
 import {
@@ -828,6 +829,7 @@ export async function runDailyDigest(
         .set({ lastDigestSentAt: new Date() })
         .where(eq(userPreferences.userId, user.userId));
 
+      await recordEmailsSent(1);
       sent++;
       log.info(
         {

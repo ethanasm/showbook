@@ -15,6 +15,7 @@ import type { MediaVariant } from "@showbook/db";
 import { child } from "@showbook/observability";
 import { matchPendingVariant } from "@/lib/media-upload-auth";
 import { drainCapped } from "@/lib/drain-capped";
+import { withRequestLog } from "@/lib/request-log";
 
 // Force the route onto the Node runtime + dynamic so Next.js doesn't try
 // to statically optimise it, and the `auth()` / AWS SDK calls run on a
@@ -122,7 +123,7 @@ function plainResponse(
  * response — iOS treats that as an unparseable response and surfaces
  * `NSURLErrorCannotParseResponse (-1017)`, which masks the real error.
  */
-export async function PUT(request: NextRequest) {
+async function handlePut(request: NextRequest) {
   const requestId = randomUUID();
   const startedAt = Date.now();
 
@@ -303,3 +304,5 @@ export async function PUT(request: NextRequest) {
     },
   });
 }
+
+export const PUT = withRequestLog("PUT", "/api/media/upload", handlePut);
