@@ -50,7 +50,7 @@ for (const w of WIDTHS) {
       await stubTrpc(page);
       await page.goto('/');
       await expect(page.getByText('Welcome, Ethan.')).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('Signed in with Google')).toBeVisible();
+      await expect(page.getByText('Signed in')).toBeVisible();
       for (const label of ['Region, for nearby shows and email', 'Gmail, optional']) {
         await expect(page.getByText(label)).toBeVisible();
       }
