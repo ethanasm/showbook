@@ -95,11 +95,11 @@ export default function AccountDeletionPage() {
           toggles.
         </li>
         <li>
-          <strong>Integration tokens</strong> — Spotify and Gmail
-          OAuth tokens are dropped; the connections at Spotify and
-          Google are not auto-revoked from their side, but the tokens
-          stored on our side are gone and we lose the ability to call
-          their APIs on your behalf.
+          <strong>Integration tokens</strong> — the Spotify, Apple
+          Music and Gmail access we stored is deleted. The connections
+          at Spotify, Apple and Google are not auto-revoked from their
+          side, but without it we can no longer call their APIs on your
+          behalf.
         </li>
       </ul>
 
@@ -124,10 +124,10 @@ export default function AccountDeletionPage() {
           stop sending the moment your account is deleted.
         </li>
         <li>
-          <strong>Third-party copies</strong> — Spotify playlists you
-          generated through Showbook stay on your Spotify account
-          until you delete them there. Public setlist.fm content we
-          referenced isn&apos;t ours to delete.
+          <strong>Third-party copies</strong> — Spotify and Apple
+          Music playlists you generated through Showbook stay in your
+          library there until you delete them. Public setlist.fm
+          content we referenced isn&apos;t ours to delete.
         </li>
       </ul>
       <p>

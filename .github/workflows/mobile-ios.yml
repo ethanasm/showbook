@@ -153,11 +153,12 @@ jobs:
           }
           # Hosted Macs draw the Map tab in software. That can stall the simulator
           # until Maestro's own driver gives up on a screenshot and exits. Only
-          # that failure gets a second try; a failed check never does.
+          # that failure gets a second try; a run with a failed step never does.
           launch_check || {
+            if grep -rqs --include=commands.json '"status" : "FAILED"' /tmp/shots; then exit 1; fi
             grep -rqs --include='xctest_runner_*.log' 'Timed out while requesting screenshot' /tmp/shots || exit 1
             echo "::warning::Maestro's driver stopped answering, so the check runs once more"
-            xcrun simctl shutdown "$UDID"
+            xcrun simctl shutdown "$UDID" || true
             xcrun simctl bootstatus "$UDID" -b
             launch_check
           }
