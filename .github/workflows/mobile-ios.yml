@@ -1,0 +1,156 @@
+name: Mobile iOS (build + launch)
+
+# Builds the iOS app once with Xcode 27 (what EAS uses for store builds, see
+# eas.json) and launches that same build on an iOS 26 and an iOS 27
+# simulator. The app supports both, and they take different paths: the glass
+# tab bar and the scene life cycle.
+#
+# GitHub's standard macOS runners are free for public repositories. The build
+# is slow, so PRs run it only when something native can change; JS-only
+# changes are covered by the Expo web tests in ci.yml.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/mobile-ios.yml'
+      - 'apps/mobile/app.config.ts'
+      - 'apps/mobile/eas.json'
+      - 'apps/mobile/package.json'
+      - 'apps/mobile/modules/**'
+      - 'apps/mobile/e2e/ios-smoke/**'
+      - 'patches/**'
+  schedule:
+    # Weekly, Mondays 08:00 UTC: picks up new Xcode and iOS images.
+    - cron: '0 8 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for the simulator
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:3004
+      EXPO_PUBLIC_E2E_MODE: '1'
+      # A made-up session: the stub API accepts any token.
+      EXPO_PUBLIC_E2E_TEST_TOKEN: ios-smoke
+      EXPO_PUBLIC_E2E_TEST_USER_JSON: '{"id":"ios-smoke","email":"ios-smoke@example.com","name":"Test User","image":null}'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the Xcode project
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+      - name: Build
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Showbook.xcworkspace -scheme Showbook \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            > xcodebuild.log 2>&1 || {
+              grep -nE 'error:|BUILD FAILED|fatal' xcodebuild.log | head -40
+              tail -60 xcodebuild.log
+              exit 1
+            }
+          # tar keeps the bundle's symlinks and executable bits.
+          tar -czf showbook-app.tgz -C build/Build/Products/Release-iphonesimulator Showbook.app
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-build
+          path: |
+            apps/mobile/ios/showbook-app.tgz
+            apps/mobile/ios/xcodebuild.log
+          retention-days: 7
+
+  launch:
+    name: Launch on iOS ${{ matrix.ios }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ios: '26'
+            runner: macos-26
+          - ios: '27'
+            runner: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ios-build
+          path: /tmp/ios-build
+      - name: Boot the simulator and install the app
+        run: |
+          xcrun simctl list runtimes
+          # The newest installed runtime of this major version, first plain iPhone on it.
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg v 'iOS-${{ matrix.ios }}-' '
+            .devices | to_entries | map(select((.key | contains($v)) and (.value | any(.name | startswith("iPhone")))))
+            | sort_by(.key | split("-") | map(tonumber? // 0)) | last | .value
+            | map(select(.name | startswith("iPhone"))) | first | .udid // empty')
+          test -n "$UDID" || { echo "::error::No iPhone simulator with iOS ${{ matrix.ios }}"; exit 1; }
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+          tar -xzf "$(find /tmp/ios-build -name showbook-app.tgz)" -C /tmp
+          xcrun simctl install "$UDID" /tmp/Showbook.app
+      - name: Run the launch check
+        working-directory: apps/mobile
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
+        run: |
+          npx tsx e2e/ios-smoke/stub-api.ts 3004 &
+          mkdir -p /tmp/shots
+          maestro --device "$UDID" test --debug-output /tmp/maestro --test-output-dir /tmp/shots e2e/ios-smoke/launch.yaml
+      - name: Collect crash reports
+        if: failure()
+        run: |
+          mkdir -p /tmp/shots/crashes
+          cp ~/Library/Logs/DiagnosticReports/Showbook* /tmp/shots/crashes/ 2>/dev/null || true
+          head -c 6000 /tmp/shots/crashes/* 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-${{ matrix.ios }}-screenshots
+          path: |
+            /tmp/shots
+            /tmp/maestro
+            apps/mobile/*.png
+          retention-days: 14

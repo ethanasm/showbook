@@ -1,0 +1,74 @@
+# iOS launch check: run on an iOS 26 and an iOS 27 simulator by
+# .github/workflows/mobile-ios.yml. Not under flows/, because the Android job
+# runs that whole directory against the real e2e backend and this one runs
+# against stub-api.ts.
+appId: me.ethanasm.showbook
+name: ios-launch
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- scrollUntilVisible:
+    element:
+      text: "Sign in with Google"
+    direction: DOWN
+    visibilityPercentage: 60
+    timeout: 60000
+- takeScreenshot: 1-signin
+- tapOn:
+    text: "Sign in with Google"
+- extendedWaitUntil:
+    visible: "Set up showbook|Home"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Set up showbook"
+    commands:
+      - tapOn: "Set up showbook"
+      - repeat:
+          while:
+            visible: "Skip"
+          commands:
+            - tapOn: "Skip"
+- extendedWaitUntil:
+    visible:
+      id: "add-tab"
+    timeout: 30000
+- takeScreenshot: 2-home
+
+- tapOn: "Shows"
+- extendedWaitUntil:
+    visible: ".*The Midnight.*"
+    timeout: 15000
+- takeScreenshot: 3-shows
+- tapOn: "Map"
+- waitForAnimationToEnd
+- takeScreenshot: 4-map
+- tapOn:
+    id: "add-tab"
+- waitForAnimationToEnd
+- takeScreenshot: 5-add
+
+# A row's action sheet: glass on iOS 26 and later.
+- tapOn: "Discover"
+- longPressOn:
+    id: "discover-row-sb-announcement-1"
+- extendedWaitUntil:
+    visible:
+      id: "announcement-action-ticketed"
+    timeout: 15000
+- takeScreenshot: 6-sheet
+
+# A link that starts the app from cold. Under the scene life cycle, which the
+# iOS 27 SDK requires, links arrive through the scene and not the app delegate.
+- stopApp
+- openLink: "showbook:///me"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Appearance"
+    timeout: 60000
+- takeScreenshot: 7-cold-link
