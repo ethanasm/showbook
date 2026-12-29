@@ -18,6 +18,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { useTheme, type Kind } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
+import { rowLinkHandlers } from '@/lib/row-link';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
 import { rowAccessibilityLabel } from '@/lib/sheet-headers';
 import { DateTile } from '../design-system/DateTile';
@@ -83,16 +84,18 @@ export function UpcomingRow({
     go();
   };
 
+  const onLongPress = (): void => {
+    void hapticImpactMedium();
+    onOpenSheet();
+  };
+
   return (
     <Pressable
       onPress={() => {
         void hapticSelection();
         onOpenSheet();
       }}
-      onLongPress={() => {
-        void hapticImpactMedium();
-        onOpenSheet();
-      }}
+      onLongPress={onLongPress}
       delayLongPress={300}
       accessibilityRole="button"
       accessibilityLabel={rowAccessibilityLabel({
@@ -128,7 +131,7 @@ export function UpcomingRow({
           numberOfLines={2}
           {...(titleLink
             ? {
-                onPress: (e: GestureResponderEvent) => claim(e, titleLink.onPress),
+                ...rowLinkHandlers((e: GestureResponderEvent) => claim(e, titleLink.onPress), onLongPress),
                 accessibilityRole: 'link' as const,
                 accessibilityLabel: titleLink.accessibilityLabel,
                 testID: titleLink.testID,
@@ -141,7 +144,7 @@ export function UpcomingRow({
           <Text style={[styles.sub, { color: colors.muted }]} numberOfLines={1}>
             {venueLink.onPress ? (
               <Text
-                onPress={(e) => claim(e, venueLink.onPress!)}
+                {...rowLinkHandlers((e: GestureResponderEvent) => claim(e, venueLink.onPress!), onLongPress)}
                 accessibilityRole="link"
                 accessibilityLabel={(venueLink as UpcomingRowLink).accessibilityLabel}
                 testID={(venueLink as UpcomingRowLink).testID}
