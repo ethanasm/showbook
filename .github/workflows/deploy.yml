@@ -188,6 +188,15 @@ jobs:
         # On failure the rollback step below fires.
         run: pnpm prod:health:ready
 
+      - name: Delete pre-migration backups older than 30 days
+        working-directory: ${{ env.PROD_DIR }}
+        # The privacy policy promises backups are gone after 30 days, and
+        # deleted accounts live on in these dumps. Runs only once the new
+        # version is healthy, and never fails a deploy that worked. The
+        # nightly dumps in backups/nightly prune themselves.
+        continue-on-error: true
+        run: find backups -maxdepth 1 -type f -name 'pre-migrate-*.dump' -mtime +30 -print -delete
+
       - name: Roll back web image on failure
         if: failure()
         working-directory: ${{ env.PROD_DIR }}

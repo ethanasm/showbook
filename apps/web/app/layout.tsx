@@ -5,6 +5,8 @@ import { SessionProvider } from "next-auth/react";
 import { Toaster } from "sonner";
 import { TRPCProvider } from "@/lib/trpc";
 import { NavigationProgress } from "@/components/NavigationProgress";
+import { BootFallback } from "@/components/BootFallback";
+import { BOOT_FALLBACK_SCRIPT } from "@/lib/boot-fallback";
 import "./globals.css";
 
 // Type system: Figtree, weights 400 to 800 (Datebook design system), exposed
@@ -71,7 +73,11 @@ export default function RootLayout({
       lang="en"
       className={sansFont.variable}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BOOT_FALLBACK_SCRIPT }} />
+      </head>
       <body style={{ fontFamily: "var(--font-sans), sans-serif" }}>
+        <BootFallback />
         <Suspense fallback={null}>
           <NavigationProgress />
         </Suspense>
