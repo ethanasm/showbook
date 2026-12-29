@@ -137,7 +137,7 @@ export default function PreferencesView() {
           {/* ── Account ── */}
           <SettingsCard title="Account">
             {userName && (
-              <SettingRow label="Name" description="from your Google account">
+              <SettingRow label="Name" description="from your sign-in">
                 <span className="set-row__value">{userName}</span>
               </SettingRow>
             )}

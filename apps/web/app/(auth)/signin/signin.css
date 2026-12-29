@@ -216,6 +216,22 @@
   display: block;
 }
 
+.signin__form + form {
+  margin-top: -4px;
+}
+
+.signin__demo {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-body);
+  text-align: center;
+}
+.signin__demo-button.dbk-btn {
+  width: 100%;
+  min-height: 48px;
+}
+
 .signin__legal {
   font-size: var(--fs-body);
   line-height: 1.5;

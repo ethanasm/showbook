@@ -50,6 +50,7 @@ import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
 import { loadAppFonts } from '@/lib/fonts';
 import { FeedbackProvider, useFeedback } from '@/lib/feedback';
+import { DEMO_READ_ONLY_MESSAGE } from '@showbook/shared';
 import { dailyLimitToastText } from '@/lib/daily-limit';
 import { replayPlaylistExport } from '@/lib/setlist-intel/playlist-export-failure';
 import {
@@ -63,6 +64,7 @@ import {
 import { ToastHost } from '../components/Toast';
 import { BannerHost } from '../components/Banner';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { DemoBanner } from '../components/DemoBanner';
 import { ForwardedTicketsBanner } from '../components/ForwardedTicketsBanner';
 import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -138,6 +140,7 @@ export default function RootLayout(): React.JSX.Element {
                           <BannerHost />
                           <OfflineBanner />
                           <ForwardedTicketsBanner />
+                          <DemoBanner />
                           <WalletShareBridge />
                           {/*
                            * Root <Stack>: see RootStack below.
@@ -467,7 +470,10 @@ function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.E
     }),
   );
   const [trpcClient] = React.useState(() =>
-    createTrpcClient(() => tokenRef.current),
+    createTrpcClient(
+      () => tokenRef.current,
+      () => showToastRef.current({ kind: 'info', text: DEMO_READ_ONLY_MESSAGE }),
+    ),
   );
   useSessionExpiredBanner(onUnauthorizedRef);
 

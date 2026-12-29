@@ -53,7 +53,7 @@ export async function exchangeGoogleIdTokenForSession(args: {
     lastEndpoint = endpoint;
     try {
       res = await fetchImpl(endpoint, init);
-      return await sessionFromMobileTokenResponse(res);
+      return await sessionFromTokenResponse(res);
     } catch (err) {
       if (!isNetworkError(err)) throw err;
       lastNetworkError = err;
@@ -63,7 +63,8 @@ export async function exchangeGoogleIdTokenForSession(args: {
   throw new Error(apiUnreachableErrorMessage(lastNetworkError, lastEndpoint));
 }
 
-async function sessionFromMobileTokenResponse(res: Response): Promise<SessionData> {
+/** Read a `{ token, user }` response, turning refusals into sign-in errors. */
+export async function sessionFromTokenResponse(res: Response): Promise<SessionData> {
   if (res.status === 401) throw new Error('invalid_google_token');
   if (res.status === 403) {
     // Two different refusals share the status: the allowlist, and a
@@ -201,6 +202,20 @@ export function isE2EMode(envValue: string | undefined = process.env.EXPO_PUBLIC
 }
 
 export function mobileTokenEndpoint(apiUrl: string): string {
+  return authEndpoint(apiUrl, 'mobile-token');
+}
+
+export type AuthRoute = 'options' | 'demo-token' | 'apple-token';
+
+/** A sign-in endpoint that has no localhost fallbacks (see above for Google's). */
+export function authRoute(apiUrl: string, name: AuthRoute): string {
+  // The browser-test bundle has no API URL and calls its own origin, as tRPC
+  // does there. On a phone a relative fetch fails, like any unreachable server.
+  if (!apiUrl) return `/api/auth/${name}`;
+  return authEndpoint(apiUrl, name);
+}
+
+function authEndpoint(apiUrl: string, name: string): string {
   let url: URL;
   try {
     url = new URL(apiUrl);
@@ -210,7 +225,7 @@ export function mobileTokenEndpoint(apiUrl: string): string {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error('api_url_invalid');
   }
-  url.pathname = `${url.pathname.replace(/\/+$/, '')}/api/auth/mobile-token`;
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/api/auth/${name}`;
   url.search = '';
   url.hash = '';
   return url.toString();

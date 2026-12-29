@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
-import { users } from '@showbook/db';
+import { accounts, users } from '@showbook/db';
+import { revokeAppleAccount } from '../apple-auth';
 import { router, protectedProcedure } from '../trpc';
 
 const log = child({ component: 'api.account' });
@@ -78,7 +79,7 @@ export const accountRouter = router({
       // Best-effort existence check so the audit log can distinguish
       // a real delete from a no-op against a stale session.
       const existing = await ctx.db
-        .select({ id: users.id, email: users.email })
+        .select({ id: users.id })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
@@ -89,6 +90,12 @@ export const accountRouter = router({
           message: 'Account no longer exists',
         });
       }
+
+      // Read before the cascade takes them.
+      const appleAccounts = await ctx.db
+        .select({ tokens: accounts.refresh_token })
+        .from(accounts)
+        .where(and(eq(accounts.userId, userId), eq(accounts.provider, 'apple')));
 
       // Cascade is owned by the FK chain — see migration 0022.
       const result = await ctx.db
@@ -110,10 +117,13 @@ export const accountRouter = router({
         {
           event: 'auth.user_deleted',
           userId,
-          email: existing[0].email,
         },
         'User account deleted',
       );
+
+      // Apple requires the sign-in itself to be revoked with the account.
+      // After the delete, so a slow or failing call can't block it.
+      await Promise.all(appleAccounts.map((a) => revokeAppleAccount(a.tokens, userId)));
 
       return { deleted: true } as const;
     }),

@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from '@showbook/db';
 import { OAUTH_PATHS, validateAuthorizeRequest } from '@showbook/mcp';
+import { isDemoUserId } from '@showbook/shared';
 import Link from 'next/link';
 import { auth } from '@/auth';
 import { ShowbookMark } from '@/components/design-system';
@@ -42,7 +43,8 @@ export default async function AuthorizePage({
   ).toString();
 
   const session = await auth();
-  if (!session?.user?.id) {
+  // The demo account can't connect apps, so ask for a real sign-in.
+  if (!session?.user?.id || isDemoUserId(session.user.id)) {
     const back = `${OAUTH_PATHS.authorizePage}${query ? `?${query}` : ''}`;
     redirect(`/signin?callbackUrl=${encodeURIComponent(back)}`);
   }
