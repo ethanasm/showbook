@@ -68,6 +68,12 @@ test('planShards balances by seconds, pins setup to every shard, and covers each
   assert.deepEqual(planShards(tests, timings, 2), plan, 'deterministic');
 });
 
+test('secondsPerTest can differ by project; a project not listed gets the default', () => {
+  const perProject = { ...timings, files: { 'a.spec.ts': { secondsPerTest: { desk: 3, mob: 0 } } } };
+  const units = buildUnits(['desk', 'mob', 'new'].map((p) => t(p, 'a.spec.ts', 'x')), perProject);
+  assert.deepEqual(units.map((u) => u.seconds), [3, 0, 1]);
+});
+
 test('verifyPlan flags a test selected twice', () => {
   const tests = [t('p', 'a.spec.ts', 'x')];
   const plan = [{ lines: ['[p] › a.spec.ts'] }, { lines: ['[p] › a.spec.ts › x'] }];

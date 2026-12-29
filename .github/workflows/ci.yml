@@ -133,6 +133,11 @@ jobs:
           node --test scripts/check-migration-journal.test.mjs
           node scripts/check-migration-journal.mjs
 
+      # The planner's own checks catch a lost or doubled test, not a wrong
+      # price, which would only show up as slow shards.
+      - name: Test the e2e shard planner
+        run: node --test scripts/lib/e2e-shard-plan.test.mjs scripts/lib/e2e-timings.test.mjs
+
       - name: Lint + typecheck
         run: pnpm verify:coverage
 
@@ -697,7 +702,7 @@ jobs:
           DATABASE_URL: postgresql://showbook:showbook_dev@localhost:5433/showbook_e2e
 
       # Shards are packed by estimated time, not Playwright's count-based
-      # --shard: test costs vary ~4x between specs, and count-balanced shards
+      # --shard: test costs vary widely between specs, and count-balanced shards
       # ran up to 2x apart (one hitting the job timeout). Estimates live in
       # apps/web/tests/shard-timings.json; every matrix job computes the same
       # plan and runs its own list. See scripts/e2e-shard-plan.mjs.
