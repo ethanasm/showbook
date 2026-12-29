@@ -36,6 +36,7 @@ import {
   View,
   Text,
   ScrollView,
+  type ScrollViewInstance,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -185,7 +186,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   // starts at page 1, and at its top rather than wherever the last one was
   // scrolled to.
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   React.useEffect(() => {
     setVisibleCount(PAGE_SIZE);
     scrollRef.current?.scrollTo({ y: 0, animated: false });

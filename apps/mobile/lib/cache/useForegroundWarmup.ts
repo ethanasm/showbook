@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { AppState, type AppStateStatus, type NativeEventSubscription } from 'react-native';
+import { AppState, type NativeEventSubscription } from 'react-native';
 import type { QueryClient } from '@tanstack/react-query';
 
 import {
@@ -59,7 +59,7 @@ export function useForegroundWarmup(
   }, [userId]);
 
   useEffect(() => {
-    let last: AppStateStatus = appState.currentState;
+    let last: string | null | undefined = appState.currentState;
     const sub: NativeEventSubscription = appState.addEventListener('change', (next) => {
       const wasInactive = last !== 'active';
       last = next;

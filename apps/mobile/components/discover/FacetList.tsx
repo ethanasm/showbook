@@ -90,7 +90,7 @@ export function FacetList({
         style={styles.fill}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
-          searching ? null : (
+          searching ? undefined : (
             <FacetRow
               label={copy.any}
               count={anyCount}

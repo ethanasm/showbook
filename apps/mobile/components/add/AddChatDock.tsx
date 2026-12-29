@@ -21,6 +21,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -126,7 +127,7 @@ export function AddChatDock({
   const [tmMatches, setTmMatches] = React.useState<TmChatMatch[] | null>(null);
   const [tmSearching, setTmSearching] = React.useState(false);
   const nextId = React.useRef(0);
-  const threadRef = React.useRef<ScrollView>(null);
+  const threadRef = React.useRef<ScrollViewInstance>(null);
 
   // The thread's height cap depends on whether the keyboard is up, so
   // the composer never ends up underneath it.

@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import {
   EMPTY_SELECTION,
   FACET_COPY,
@@ -50,7 +50,7 @@ export function FilterBar({
 
   // A pick widens its chip, which can push the clear button off the right
   // edge: scroll a chip that just started or changed filtering into view.
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   const view = React.useRef({ x: 0, width: 0 });
   const shown = React.useRef(selection);
   const onChipLayout = (key: FacetKey, x: number, width: number): void => {
