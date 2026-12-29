@@ -519,6 +519,13 @@
       "when": 1798520400000,
       "tag": "0073_user_activity_days",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798581600000,
+      "tag": "0074_apple_music_public_playlists",
+      "breakpoints": true
     }
   ]
 }

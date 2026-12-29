@@ -7,8 +7,8 @@ import { buildAppleMusicOpenPlan } from './apple-music-deep-link';
 import { buildSpotifyOpenPlan } from './setlist-intel/spotify-deep-link';
 
 /** Whether `openPlaylist` can only open the library, not the playlist. */
-export function opensLibraryOnly(service: MusicService): boolean {
-  return service === 'appleMusic' && buildAppleMusicOpenPlan('', Platform.OS).libraryOnly;
+export function opensLibraryOnly(service: MusicService, url: string): boolean {
+  return service === 'appleMusic' && buildAppleMusicOpenPlan(url, Platform.OS).libraryOnly;
 }
 
 export async function openPlaylist(service: MusicService, url: string): Promise<void> {

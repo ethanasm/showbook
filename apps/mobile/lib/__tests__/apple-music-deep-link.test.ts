@@ -14,6 +14,11 @@ describe('buildAppleMusicOpenPlan', () => {
     ]);
   });
 
+  it('opens a public playlist directly on iOS', () => {
+    const url = 'https://music.apple.com/us/playlist/pl.u-Ab1';
+    assert.deepEqual(buildAppleMusicOpenPlan(url, 'ios'), { urls: [url], libraryOnly: false });
+  });
+
   it('opens the playlist itself elsewhere', () => {
     for (const os of ['android', 'web']) {
       assert.deepEqual(buildAppleMusicOpenPlan(PLAYLIST, os), {

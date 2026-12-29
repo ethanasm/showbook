@@ -28,13 +28,21 @@ export const accountRouter = router({
    * the Gmail-import and Spotify entry points on an account that does not
    * have them. The server-side checks do not depend on this query.
    */
-  access: protectedProcedure.query(({ ctx }) => ({
-    gmail: ctx.access.gmail,
-    spotify: ctx.access.spotify,
-    appleMusic: ctx.access.appleMusic,
-    // For the settings switches: a service that is off can be turned on.
-    music: ctx.access.music,
-  })),
+  access: protectedProcedure.query(async ({ ctx }) => {
+    const [user] = await ctx.db
+      .select({ playlistsPublic: users.appleMusicPlaylistsPublic })
+      .from(users)
+      .where(eq(users.id, ctx.session.user.id))
+      .limit(1);
+    return {
+      gmail: ctx.access.gmail,
+      spotify: ctx.access.spotify,
+      appleMusic: ctx.access.appleMusic,
+      // For the settings switches: a service that is off can be turned on.
+      music: ctx.access.music,
+      appleMusicPlaylistsPublic: user?.playlistsPublic === true,
+    };
+  }),
 
   /** The user's own switch for a music service. Off keeps the connection. */
   setMusicService: protectedProcedure
@@ -54,6 +62,22 @@ export const accountRouter = router({
       log.info(
         { event: 'account.music_service', userId, service: input.service, on: input.on },
         'Music service switched',
+      );
+      return { ok: true as const };
+    }),
+
+  /** Whether new Apple Music playlists are public. Ones already made don't change. */
+  setAppleMusicPlaylistsPublic: protectedProcedure
+    .input(z.object({ on: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await ctx.db
+        .update(users)
+        .set({ appleMusicPlaylistsPublic: input.on })
+        .where(eq(users.id, userId));
+      log.info(
+        { event: 'account.apple_music_playlists_public', userId, on: input.on },
+        'Apple Music playlist visibility switched',
       );
       return { ok: true as const };
     }),

@@ -42,6 +42,8 @@ export const showAppleMusicPlaylists = pgTable(
       .references(() => performers.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     playlistId: text('playlist_id').notNull(),
+    // The playlist's catalog link, while it is public.
+    publicUrl: text('public_url'),
     trackCount: integer('track_count').notNull(),
     durationMs: integer('duration_ms').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),

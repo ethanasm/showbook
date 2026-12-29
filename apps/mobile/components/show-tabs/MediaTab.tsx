@@ -141,7 +141,7 @@ function PastNightRows({
               icon={service === 'spotify' ? SpotifyMark : AppleMusicMark}
               title="I Heard playlist"
               sub={
-                opensLibraryOnly(service)
+                opensLibraryOnly(service, url)
                   ? 'Find it in your Apple Music library'
                   : `Open in ${MUSIC_SERVICE_NAME[service]}`
               }
