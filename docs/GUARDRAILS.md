@@ -243,7 +243,9 @@ and mobile: one shared account anyone can open without signing in
   (`isDemoUserId` from `@showbook/shared`).
 - It is one user to the spend meter and the Ticketmaster share: all visitors
   together cost at most one user's daily cap. It takes one of the
-  `SHOWBOOK_MAX_USERS` places, which keeps the worst-day arithmetic true.
+  `SHOWBOOK_MAX_USERS` places, which keeps the worst-day arithmetic true as long as the
+  demo is first opened before the deployment is full: creating it doesn't
+  check the limit.
 - Opening it is limited to 10 a minute per IP. Sessions last a day, and
   switching the variable off ends them on their next request.
 - Its web cookie has no `sub`. Auth.js links a new Google account to the user
@@ -271,6 +273,13 @@ The first call the dollar cap refuses for a user in a UTC day logs
 `cost.cap.reached` once and writes a marker row, which is how the report
 knows who hit the cap. The health job deletes counter rows that expired more
 than 14 days ago.
+
+### Known gap: deleting an account resets its limits
+
+Every per-user meter is keyed by user id, and deleting an account and signing
+up again makes a new id with fresh limits. The deployment-wide limits still
+hold, but one person repeating it could use up the shared Ticketmaster pool.
+Close this before opening sign-up to anyone.
 
 ### Deployment backstop
 
