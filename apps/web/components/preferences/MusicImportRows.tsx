@@ -11,6 +11,7 @@ import {
   type MusicService,
 } from "@/lib/account-access";
 import { ExternalSourceDisclaimer } from "../external-connection/ExternalSourceDisclaimer";
+import { SpotifyNotice } from "../external-connection/SpotifyNotice";
 import { ARTIST_SOURCE, type ArtistImportFlow } from "./artist-import";
 import { ArtistImportPicker } from "./ArtistImportPicker";
 import { useAppleMusicImport } from "./useAppleMusicImport";
@@ -195,7 +196,11 @@ function ImportRow({
         </p>
       )}
       {error && <p className="set-error">{error}</p>}
-      {!connected && <ExternalSourceDisclaimer source={service} />}
+      {!connected ? (
+        <ExternalSourceDisclaimer source={service} />
+      ) : (
+        service === "spotify" && <SpotifyNotice />
+      )}
     </>
   );
 }

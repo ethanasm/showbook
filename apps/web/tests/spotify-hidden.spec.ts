@@ -1,0 +1,106 @@
+import { test, expect, type Page } from '@playwright/test';
+import { AUDIT_PROJECT, AUDIT_ROUTES, prepareAudit } from './helpers/audit';
+import { workerIndex, workerShowId } from './helpers/auth';
+
+/**
+ * Spotify is for a handful of accounts the operator picks. Nobody else should
+ * see the word: signed in without it, or signed out. The privacy and terms
+ * wording for it (SPOTIFY_NOTICE) is shown where those accounts connect it.
+ */
+
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== AUDIT_PROJECT, 'The copy is the same at every width.');
+});
+
+/** Everything a person or a link preview reads, plus where links go. */
+async function mentions(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const found: string[] = [];
+    const check = (where: string, text: string | null | undefined) => {
+      if (text && /spotify/i.test(text)) found.push(`${where}: ${text.trim().slice(0, 120)}`);
+    };
+    check('title', document.title);
+    check('text', document.body.innerText.split('\n').filter((l) => /spotify/i.test(l)).join(' | '));
+    for (const attr of ['content', 'href', 'aria-label', 'title', 'alt', 'placeholder']) {
+      for (const el of document.querySelectorAll(`[${attr}]`)) {
+        // Stylesheets and scripts are named after components.
+        if (el.tagName === 'LINK') continue;
+        check(attr, el.getAttribute(attr));
+      }
+    }
+    return found;
+  });
+}
+
+async function expectNoMention(page: Page, name: string) {
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  expect.soft(await mentions(page), name).toEqual([]);
+}
+
+test('an account without Spotify never sees it', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { ids } = await prepareAudit(browser);
+  await page.goto(`/api/test/login?worker=${workerIndex()}&spotify=0`);
+  await page.waitForURL('**/home');
+
+  for (const route of AUDIT_ROUTES) {
+    if (route.auth !== true || route.noFollows) continue;
+    await page.goto(route.path(ids), { waitUntil: 'domcontentloaded' });
+    if (route.after) {
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+      await route.after(page);
+    }
+    await expectNoMention(page, route.name);
+  }
+
+  const upcoming = await workerShowId(page, {
+    headliner: 'Taylor Swift',
+    venueName: 'Madison Square Garden',
+    state: 'ticketed',
+  });
+  for (const id of [ids.showId, upcoming!]) {
+    for (const tab of ['setlist', 'media']) {
+      await page.goto(`/shows/${id}?tab=${tab}`);
+      await expectNoMention(page, `show ${tab}`);
+    }
+  }
+
+  const refusal = await page.request.get('/api/spotify');
+  expect(refusal.status()).toBe(403);
+  const visible = (await refusal.text()).replace(/<script>[\s\S]*<\/script>/, '');
+  expect(visible).not.toMatch(/spotify/i);
+
+  const data = await page.request.get('/api/account/export');
+  expect(data.ok()).toBe(true);
+  expect(await data.text()).not.toMatch(/spotify/i);
+});
+
+test('a new account without Spotify never sees it', async ({ page }) => {
+  const email = `e2e-empty-w${workerIndex()}@showbook.dev`;
+  await page.goto(`/api/test/login?email=${encodeURIComponent(email)}&spotify=0`);
+  await page.waitForURL('**/home');
+  for (const path of ['/home', '/discover', '/artists', '/preferences']) {
+    await page.goto(path);
+    await expectNoMention(page, `empty ${path}`);
+  }
+});
+
+test('a signed-out visitor never sees it', async ({ page }) => {
+  for (const route of AUDIT_ROUTES) {
+    if (route.auth !== false) continue;
+    await page.goto(route.path({} as never));
+    await expectNoMention(page, route.name);
+  }
+});
+
+test('an account with Spotify still gets the song link and the Spotify terms', async ({ page, browser }) => {
+  const { ids, cookies } = await prepareAudit(browser);
+  await page.context().addCookies(cookies);
+  await page.goto(`/api/test/login?worker=${workerIndex()}`);
+  await page.waitForURL('**/home');
+  await page.goto(`/songs/${ids.songId}`);
+  await expect(page.getByTestId('song-spotify-link')).toBeVisible();
+  await page.goto('/preferences');
+  await page.getByTestId('spotify-notice').getByText('Privacy and terms for Spotify').click();
+  await expect(page.getByText('Spotify is a third-party beneficiary')).toBeVisible();
+});

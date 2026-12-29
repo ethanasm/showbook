@@ -67,7 +67,8 @@ export function appleMusicSearchUrl(term: string): string {
  */
 export const FEATURE_OFF_COPY: Record<AccessFeature, string> = {
   gmail: 'Gmail import is not turned on for this account.',
-  spotify: "Spotify isn't available on this account.",
+  // Unnamed on purpose: an account without Spotify never sees the word.
+  spotify: "This isn't available on this account.",
   appleMusic: "Apple Music isn't available on this account.",
 };
 

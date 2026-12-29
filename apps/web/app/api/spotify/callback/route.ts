@@ -120,7 +120,7 @@ async function handleGet(req: NextRequest) {
       { type: 'spotify-auth-error', reason: 'session_missing' },
       {
         message:
-          'Your Showbook session was lost during the Spotify hop. Please sign in again and retry.',
+          'Your Showbook session was lost while connecting. Please sign in again and retry.',
       },
     );
   }
@@ -134,7 +134,7 @@ async function handleGet(req: NextRequest) {
     );
     return respond(
       { type: 'spotify-auth-error', reason: 'not_enabled' },
-      { message: 'Spotify is not enabled for this account.' },
+      { message: "This isn't available on this account." },
     );
   }
 

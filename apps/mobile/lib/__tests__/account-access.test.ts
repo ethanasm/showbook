@@ -230,7 +230,7 @@ describe('parseSpotifyRedirect', () => {
 describe('describeSpotifyRedirectError', () => {
   it('maps not_enabled to the Spotify switch line', () => {
     assert.equal(describeSpotifyRedirectError(NOT_ENABLED_REASON), FEATURE_OFF_COPY.spotify);
-    assert.equal(FEATURE_OFF_COPY.spotify, "Spotify isn't available on this account.");
+    assert.equal(FEATURE_OFF_COPY.spotify, "This isn't available on this account.");
     assert.equal(FEATURE_OFF_COPY.gmail, 'Gmail import is not turned on for this account.');
   });
 

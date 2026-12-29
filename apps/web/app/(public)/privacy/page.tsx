@@ -11,10 +11,11 @@ export const metadata: Metadata = {
 
 // Copy below is a reasonable consumer-app default in plain English; it
 // covers the disclosures legally required for the third-party
-// processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music, Spotify,
+// processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music,
 // Ticketmaster, setlist.fm, Groq, Langfuse, Resend, Cloudflare,
 // OpenStreetMap Nominatim, Axiom) and the MCP connector for AI
-// assistants. Keep it in step with those integrations: a new
+// assistants. Services only some accounts can use are covered by wording
+// shown where they connect them (SPOTIFY_NOTICE in @showbook/shared). Keep it in step with those integrations: a new
 // processor or a new kind of data sent to one is a policy change.
 // Specifics that vary by deployment (operator contact, jurisdiction)
 // are env-driven so the operator fills them in once at deploy time
@@ -46,7 +47,7 @@ export default function PrivacyPage() {
         <li>
           <strong>Show data you create</strong> — the concerts, plays,
           comedy sets, and festivals you add (by typing, from a Gmail
-          import, a forwarded ticket email, Spotify or Apple Music import, an Apple
+          import, a forwarded ticket email, a music service import, an Apple
           Wallet pass, a PDF ticket,
           or a photo of a playbill or festival poster), plus any notes,
           photos, videos, and setlists you attach.
@@ -65,7 +66,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Integration tokens</strong> — when you connect
-          Spotify or Apple Music, we store the access tokens encrypted at rest
+          a music service, we store the access tokens encrypted at rest
           (AES-256-GCM). When you sign in via Gmail import, we use the
           one-time access token and don&apos;t persist it. When you
           connect an AI assistant (see below), we store only hashes of
@@ -96,7 +97,10 @@ export default function PrivacyPage() {
       <p>
         Showbook sends data to a handful of trusted services strictly to
         deliver features you&apos;ve enabled. Each is bound by its own
-        privacy policy.
+        privacy policy. This list covers every account. Some accounts
+        can also connect a service that isn&apos;t open to everyone yet;
+        those accounts are shown what it receives and what we store
+        before they connect it.
       </p>
       <ul>
         <li>
@@ -153,19 +157,6 @@ export default function PrivacyPage() {
           messages, playbill and poster photos, generated messages)
           the content sent and the response are recorded. Langfuse is
           not used for anything else.
-        </li>
-        <li>
-          <strong>Spotify</strong> — only if you connect it. We read the
-          artists you follow (when you import them), whether songs from
-          your shows are in your library, and your recent and most-played
-          tracks, and we create playlists and save songs when you ask. We
-          store your Spotify ID, display name, plan and encrypted tokens,
-          links to playlists we made, and counts of plays around your
-          shows. We don&apos;t sell it, use it for ads or send it to AI
-          services. Disconnect in Preferences and we delete it at once. If
-          you remove Showbook in your Spotify account settings instead, we
-          delete it within five days. Our database backups keep deleted
-          data for up to 30 days before they expire.
         </li>
         <li>
           <strong>Apple Music</strong> — only if you connect it. We read
@@ -289,8 +280,8 @@ export default function PrivacyPage() {
           plus a one-click unsubscribe link in every email.
         </li>
         <li>
-          <strong>Integration revoke</strong> — disconnect Spotify,
-          Apple Music, Gmail, or any connected AI assistant, or turn off email
+          <strong>Integration revoke</strong> — disconnect a
+          music service, Gmail, or any connected AI assistant, or turn off email
           forwarding, any time from Preferences.
         </li>
       </ul>

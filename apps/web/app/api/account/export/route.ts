@@ -1,3 +1,4 @@
+import { withoutSpotifyFields } from "@/lib/account-export";
 import { NextResponse } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import { auth } from "@/auth";
@@ -153,13 +154,17 @@ async function handleGet() {
     .from(userAppleMusicTokens)
     .where(eq(userAppleMusicTokens.userId, userId))
     .limit(1);
-  const [musicServices] = await db
-    .select({ spotify: users.spotifyOn, appleMusic: users.appleMusicOn })
+  const [account] = await db
+    .select({
+      spotify: users.spotifyOn,
+      appleMusic: users.appleMusicOn,
+      spotifyEnabled: users.spotifyEnabled,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
 
-  const payload = {
+  const fullPayload = {
     exportedAt: new Date().toISOString(),
     schemaVersion: 1,
     user: {
@@ -179,7 +184,9 @@ async function handleGet() {
     spotifyPlaylists: playlists,
     appleMusicPlaylists,
     appleMusicSkippedArtists: appleMusicSkippedArtists.map((r) => r.artistName),
-    musicServices: musicServices ?? null,
+    musicServices: account
+      ? { spotify: account.spotify, appleMusic: account.appleMusic }
+      : null,
     integrations: {
       spotify:
         spotifyTokenRows.length > 0
@@ -194,6 +201,12 @@ async function handleGet() {
         : { connected: false },
     },
   };
+
+  const hasSpotify =
+    account?.spotifyEnabled === true ||
+    playlists.length > 0 ||
+    spotifyTokenRows.length > 0;
+  const payload = hasSpotify ? fullPayload : withoutSpotifyFields(fullPayload);
 
   log.info(
     {

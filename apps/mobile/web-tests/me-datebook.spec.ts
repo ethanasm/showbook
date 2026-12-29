@@ -320,7 +320,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('integration-row-spotify')).toHaveCount(0);
 
       // The screen is still routable: it says one line and offers nothing.
-      await open(page, '/integrations/spotify', /Spotify isn't available on this account\./);
+      await open(page, '/integrations/spotify', /This isn't available on this account\./);
       await expect(page.getByTestId('spotify-connect-primary')).toHaveCount(0);
       await expect(page.getByTestId('spotify-import-artists')).toHaveCount(0);
     });
