@@ -199,6 +199,7 @@ export function useSpotifyImport(
         } catch {
           /* ignore */
         }
+        setNeedsConnect(false);
         utils.spotify.connectionStatus.invalidate();
         listFollowed.mutate({});
         return true;
