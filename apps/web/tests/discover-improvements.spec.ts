@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { gotoSettled } from './helpers/streaming';
 
 // The one-feed Discover page: filter chips over a single list, a reason chip
 // and "New" marker per row, and follow management in the Following panel.
@@ -11,7 +12,7 @@ import { loginAndSeedAsWorker } from './helpers/auth';
 // first six followed-venue announcements by date.
 
 async function openDiscover(page: Page, path = '/discover') {
-  await page.goto(path);
+  await gotoSettled(page, path);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('.discover-row').first()).toBeVisible({ timeout: 15_000 });
 }
@@ -120,7 +121,7 @@ test.describe('Discover one feed', () => {
     );
 
     // The link reopens the same list.
-    await page.reload();
+    await gotoSettled(page, page.url());
     await expect(chip).toHaveText('2 venues');
     await expect(page.locator('.discover-row')).toHaveCount(venues.length);
 
@@ -152,8 +153,6 @@ test.describe('Discover one feed', () => {
   });
 
   test('old ?tab= links land on the matching filter', async ({ page }) => {
-    // Not a bare goto: until the page settles, the streamed copy and the live one
-    // can both be in the DOM, and the filter's test id matches twice.
     await openDiscover(page, '/discover?tab=digest');
     await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'true');
     await openDiscover(page, '/discover?tab=regions');

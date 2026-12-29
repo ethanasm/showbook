@@ -29,7 +29,7 @@ jobs:
     name: Reuse the PR's result
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read
@@ -45,33 +45,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci-reuse-pr-result.sh | tee -a "$GITHUB_OUTPUT"
 
-  # PRs can read main's caches but not each other's, and the test jobs that
-  # normally save them don't run when main reuses a PR's result. Without this,
-  # every PR after a dependency bump would download everything again.
-  warm-caches:
-    name: Warm dependency caches
-    needs: reuse
-    if: needs.reuse.outputs.tests == 'false'
-    runs-on: ubuntu-latest
-    # A failed download here must not turn main red and hold back a deploy.
-    continue-on-error: true
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
+      # The rest warms the dependency caches. PRs can read main's caches but not
+      # each other's, and the test jobs that normally save them don't run when
+      # main reuses a PR's result; without this, every PR after a dependency
+      # bump would download everything again. Steps here, not a job: the deploy
+      # waits for the whole run, and a job would queue for a runner first. A
+      # failure must not turn main red, so every step may fail.
       - uses: pnpm/action-setup@v6
+        if: steps.reuse.outputs.tests == 'false'
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           version: 10.33.4
 
       - uses: actions/setup-node@v7
+        if: steps.reuse.outputs.tests == 'false'
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.reuse.outputs.tests == 'false'
+        continue-on-error: true
+        timeout-minutes: 3
         run: pnpm install --frozen-lockfile
 
       - name: Resolve Playwright version
+        if: steps.reuse.outputs.tests == 'false'
+        continue-on-error: true
+        timeout-minutes: 3
         id: pw
         run: |
           v=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")
@@ -79,6 +83,9 @@ jobs:
 
       # Same key as the e2e and mobile-web-tests jobs.
       - name: Cache Playwright browsers
+        if: steps.reuse.outputs.tests == 'false' && steps.pw.outputs.version != ''
+        continue-on-error: true
+        timeout-minutes: 3
         id: pw-cache
         uses: actions/cache@v6
         with:
@@ -86,7 +93,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
       - name: Install Playwright browsers
-        if: steps.pw-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        if: steps.reuse.outputs.tests == 'false' && steps.pw.outputs.version != '' && steps.pw-cache.outputs.cache-hit != 'true'
         run: pnpm --filter web exec playwright install chromium
 
   # verify:coverage is split into parallel jobs so the CI critical path is
