@@ -57,7 +57,7 @@ import {
 } from './budget';
 import { currentCostActor, type CostActor } from './cost-actor';
 import { DailyLimitError, nextUtcMidnight, type DailyLimitKind } from './daily-limit';
-import { recordLimitUse } from './limit-usage';
+import { COUNTED_LIMITS, recordLimitUse } from './limit-usage';
 
 // ─────────────────────────────────────────────────────────────────────
 // Config
@@ -652,7 +652,8 @@ export async function takeTicketmasterCall(): Promise<boolean> {
 
 /** setlist.fm's daily call quota for the deployment's one key. */
 export function setlistfmDailyQuota(): number {
-  return Math.floor(readPositiveNumber('SHOWBOOK_SETLISTFM_DAILY_QUOTA', 1440));
+  const { env, fallback } = COUNTED_LIMITS.setlistfm_requests;
+  return Math.floor(readPositiveNumber(env, fallback));
 }
 
 /** Calls per day held back for the crons (corpus refresh, MBIDs, retries). */

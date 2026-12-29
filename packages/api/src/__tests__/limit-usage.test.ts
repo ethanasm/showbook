@@ -121,6 +121,58 @@ describe('recordLimitUse', () => {
   });
 });
 
+describe('a counter store that answers late', () => {
+  // The count lands even though the caller stopped waiting, so the step and
+  // the warning it crossed must still be logged.
+  const late = (): (() => void) => {
+    const real = budget.budgetBackend();
+    const slow = <T>(work: Promise<T>) =>
+      new Promise<T>((resolve, reject) => {
+        setTimeout(() => work.then(resolve, reject), 2_300);
+      });
+    return budget._setBudgetBackendForTests({
+      consume: (...args) => slow(real.consume(...args)),
+      accumulate: (...args) => slow(real.accumulate(...args)),
+      release: (...args) => real.release(...args),
+      peek: (...args) => real.peek(...args),
+      close: async () => undefined,
+    });
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 600));
+
+  it('still warns for the count that crossed 80%', async () => {
+    await usage.recordLimitUse('resend_emails_day', 79, NOW);
+    const restore = late();
+    try {
+      await usage.recordLimitUse('resend_emails_day', 1, NOW);
+      assert.equal(events('limit.usage_failed').length, 1);
+      await settle();
+    } finally {
+      restore();
+    }
+    assert.equal(events('limit.warning').length, 1);
+    assert.equal(events('limit.warning')[0]!.used, 80);
+  });
+
+  it('still warns for Groq requests', async () => {
+    const restore = late();
+    try {
+      await usage.noteGroqRequestUsage(
+        'some-model',
+        new Headers({
+          'x-ratelimit-limit-requests': '100',
+          'x-ratelimit-remaining-requests': '10',
+        }),
+        NOW,
+      );
+      await settle();
+    } finally {
+      restore();
+    }
+    assert.equal(events('limit.warning').length, 1);
+  });
+});
+
 describe('a counter store that never answers', () => {
   it('gives up after two seconds', async () => {
     const hang = () => new Promise<never>(() => undefined);

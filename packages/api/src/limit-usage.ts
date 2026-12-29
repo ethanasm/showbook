@@ -46,7 +46,7 @@ interface CountedLimit {
 export const COUNTED_LIMITS = {
   setlistfm_requests: {
     window: 'day',
-    // The quota `takeSetlistFmCall` in spend.ts enforces.
+    // spend.ts reads this entry too, for the quota it enforces.
     env: 'SHOWBOOK_SETLISTFM_DAILY_QUOTA',
     fallback: 1440,
     unitsPer: 1,
@@ -158,6 +158,16 @@ function logFailure(err: unknown, limit: string): void {
   log.warn({ err, event: 'limit.usage_failed', limit }, 'Recording provider limit usage failed');
 }
 
+/**
+ * Run the counting, but let the caller go after `STORE_TIMEOUT_MS`. The work
+ * itself carries on: a slow add still lands, and only the call that made it
+ * can see that it crossed a step or the 80% line, so it has to finish and log.
+ */
+async function countWithin(limit: string, work: () => Promise<void>): Promise<void> {
+  const done = work().catch((err: unknown) => logFailure(err, limit));
+  await withTimeout(done).catch((err: unknown) => logFailure(err, limit));
+}
+
 function countedLine(
   name: CountedLimitName,
   units: number,
@@ -187,25 +197,21 @@ export async function recordLimitUse(
   const spec = COUNTED_LIMITS[name];
   const units = Math.round(amount * spec.unitsPer);
   if (units <= 0) return;
-  try {
-    if (!(await withTimeout(ensureReady()))) return;
+  await countWithin(name, async () => {
+    if (!(await ensureReady())) return;
     const period = periodOf(spec.window, now);
-    const { total } = await withTimeout(
-      budgetBackend().accumulate(
-        usageKey(name, period),
-        units,
-        Number.MAX_SAFE_INTEGER,
-        counterTtlSeconds(spec.window, now),
-      ),
+    const { total } = await budgetBackend().accumulate(
+      usageKey(name, period),
+      units,
+      Number.MAX_SAFE_INTEGER,
+      counterTtlSeconds(spec.window, now),
     );
     const line = countedLine(name, total, period);
     const before = (total - units) / spec.unitsPer;
     if (total === units || step(line.used, line.cap) > step(before, line.cap)) logUsage(line);
     const threshold = (line.cap * LIMIT_WARNING_PCT) / 100;
     if (before < threshold && line.used >= threshold) logWarning(line);
-  } catch (err) {
-    logFailure(err, name);
-  }
+  });
 }
 
 /** Count emails Resend accepted. It counts each recipient as one email. */
@@ -280,20 +286,16 @@ export async function noteGroqRequestUsage(
   logUsage(line);
 
   if (line.used < (cap * LIMIT_WARNING_PCT) / 100) return;
-  try {
-    if (!(await withTimeout(ensureReady()))) return;
-    const first = await withTimeout(
-      budgetBackend().consume(
-        `limit_warned:groq_requests:${model}:${period}`,
-        1,
-        1,
-        counterTtlSeconds('day', now),
-      ),
+  await countWithin('groq_requests', async () => {
+    if (!(await ensureReady())) return;
+    const first = await budgetBackend().consume(
+      `limit_warned:groq_requests:${model}:${period}`,
+      1,
+      1,
+      counterTtlSeconds('day', now),
     );
     if (first.allowed) logWarning(line);
-  } catch (err) {
-    logFailure(err, 'groq_requests');
-  }
+  });
 }
 
 /** The SDK serializes our params as written, and every call names `model` first. */
