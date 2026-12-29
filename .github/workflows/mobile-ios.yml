@@ -148,7 +148,19 @@ jobs:
           curl -s -o /dev/null --retry 90 --retry-delay 2 --retry-connrefused http://localhost:3004/ || {
             echo "::error::The stub API did not start"; exit 1; }
           mkdir -p /tmp/shots
-          maestro --device "$UDID" test --debug-output /tmp/maestro --test-output-dir /tmp/shots e2e/ios-smoke/launch.yaml
+          launch_check() {
+            maestro --device "$UDID" test --debug-output /tmp/maestro --test-output-dir /tmp/shots e2e/ios-smoke/launch.yaml
+          }
+          # Hosted Macs draw the Map tab in software. That can stall the simulator
+          # until Maestro's own driver gives up on a screenshot and exits. Only
+          # that failure gets a second try; a failed check never does.
+          launch_check || {
+            grep -rqs --include='xctest_runner_*.log' 'Timed out while requesting screenshot' /tmp/shots || exit 1
+            echo "::warning::Maestro's driver stopped answering, so the check runs once more"
+            xcrun simctl shutdown "$UDID"
+            xcrun simctl bootstatus "$UDID" -b
+            launch_check
+          }
       - name: Collect crash reports
         if: failure()
         run: |
