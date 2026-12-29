@@ -36,8 +36,14 @@ test.describe('Discover one feed', () => {
 
   test('shows filter chips, no tabs, and daily-digest copy', async ({ page }) => {
     await openDiscover(page);
-    for (const name of ['All', 'New', 'Venues', 'Artists', 'Near you']) {
-      await expect(page.getByTestId(`discover-filter-${name === 'Near you' ? 'near-you' : name.toLowerCase()}`)).toBeVisible();
+    for (const [key, name] of [
+      ['all', /^All/],
+      ['new', /^New/],
+      ['venues', 'Filter by venue'],
+      ['artists', 'Filter by artist'],
+      ['regions', 'Filter by region'],
+    ] as const) {
+      await expect(page.getByTestId(`discover-filter-${key}`)).toHaveAccessibleName(name);
     }
     await expect(page.getByTestId('discover-filter-all')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText(/daily digest · 08:00 ET/).first()).toBeVisible();
@@ -73,40 +79,85 @@ test.describe('Discover one feed', () => {
     expect(idx('Meghan Trainor')).toBeLessThan(idx('Bon Iver'));
   });
 
-  test('filter chips narrow the feed and keep ?tab= in step', async ({ page }) => {
+  test('the Region menu narrows the feed, followed venues included', async ({ page }) => {
     await openDiscover(page);
-    const reasons = page.locator('.discover-row [data-testid="discover-row-reason"]');
-
-    await page.getByTestId('discover-filter-near-you').click();
-    await expect(page).toHaveURL(/[?&]tab=near-you/);
+    await page.getByTestId('discover-filter-regions').click();
+    await page.getByTestId('discover-option-regions-any').click();
+    await expect(page).toHaveURL(/[?&]region=any/);
     await expect(page.locator('.discover-row', { hasText: 'Mitski' })).toBeVisible();
-    await expect(page.locator('.discover-row', { hasText: 'Bon Iver' })).toHaveCount(0);
-    for (const text of await reasons.allInnerTexts()) expect(text).toContain('Near you');
-
-    await page.getByTestId('discover-filter-venues').click();
-    await expect(page).toHaveURL(/[?&]tab=venues/);
-    await expect(page.locator('.discover-row', { hasText: 'Mitski' })).toHaveCount(0);
-    for (const text of await reasons.allInnerTexts()) expect(text).toContain('Venue you follow');
-
-    await page.getByTestId('discover-filter-new').click();
-    const rowCount = await page.locator('.discover-row').count();
-    expect(rowCount).toBeGreaterThan(0);
-    await expect(page.locator('.discover-row [data-testid="discover-row-new"]')).toHaveCount(rowCount);
-
-    await page.getByTestId('discover-filter-all').click();
-    await expect(page).not.toHaveURL(/[?&]tab=/);
+    // Madison Square Garden is followed and in the region: it counts for both.
+    const bonIver = page.locator('.discover-row', { hasText: 'Bon Iver' });
+    await expect(bonIver.getByTestId('discover-row-reason')).toContainText('Near you');
   });
 
-  test('old ?tab= links land on the matching chip', async ({ page }) => {
-    for (const [tab, chip] of [
-      ['digest', 'new'],
-      ['regions', 'near-you'],
-      ['venues', 'venues'],
-    ] as const) {
-      await page.goto(`/discover?tab=${tab}`);
-      await page.waitForLoadState('networkidle');
-      await expect(page.getByTestId(`discover-filter-${chip}`)).toHaveAttribute('aria-pressed', 'true');
-    }
+  test('the Venue menu picks one venue, then several, and keeps the URL in step', async ({ page }) => {
+    await openDiscover(page);
+    const chip = page.getByTestId('discover-filter-venues');
+    await chip.click();
+    const menu = page.getByTestId('discover-menu-venues');
+    await expect(menu).toBeVisible();
+
+    // Every followed venue is listed; the search narrows the menu only.
+    await expect(menu.getByRole('checkbox')).toHaveCount(5);
+    await menu.getByPlaceholder('Find a venue you follow').fill('madison');
+    await expect(menu.getByRole('checkbox')).toHaveCount(1);
+    const msg = menu.getByRole('checkbox', { name: /Madison Square Garden/ });
+    await msg.check();
+    await expect(chip).toHaveText('Madison Square Garden');
+    await expect(page).toHaveURL(/[?&]venue=[0-9a-f-]{36}$/);
+
+    await menu.getByPlaceholder('Find a venue you follow').fill('');
+    await menu.getByRole('checkbox', { name: /Beacon Theatre/ }).check();
+    await expect(chip).toHaveText('2 venues');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    const venues = await page.locator('.discover-row__venue-cell').allInnerTexts();
+    expect(venues.length).toBeGreaterThan(0);
+    for (const venue of venues) expect(venue).toMatch(/Madison Square Garden|Beacon Theatre/);
+    await expect(page.getByTestId('discover-summary')).toContainText(
+      new RegExp(`^${venues.length} shows? at `),
+    );
+
+    // The link reopens the same list.
+    await page.reload();
+    await expect(chip).toHaveText('2 venues');
+    await expect(page.locator('.discover-row')).toHaveCount(venues.length);
+
+    await page.getByTestId('discover-filter-venues-clear').click();
+    await expect(chip).toHaveText('Venue');
+    await expect(page).not.toHaveURL(/[?&]venue=/);
+    await expect(page.getByTestId('discover-summary')).toHaveCount(0);
+  });
+
+  test('New combines with a menu, and All clears everything', async ({ page }) => {
+    await openDiscover(page);
+    await page.getByTestId('discover-filter-new').click();
+    await expect(page).toHaveURL(/[?&]tab=new/);
+    const rows = page.locator('.discover-row');
+    const rowCount = await rows.count();
+    expect(rowCount).toBeGreaterThan(0);
+    await expect(rows.getByTestId('discover-row-new')).toHaveCount(rowCount);
+
+    await page.getByTestId('discover-filter-venues').click();
+    await page.getByTestId('discover-option-venues-any').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('discover-summary')).toContainText('at venues you follow');
+
+    await page.getByTestId('discover-filter-all').click();
+    await expect(page.getByTestId('discover-filter-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page).not.toHaveURL(/[?&](tab|venue)=/);
+  });
+
+  test('old ?tab= links land on the matching filter', async ({ page }) => {
+    await page.goto('/discover?tab=digest');
+    await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/discover?tab=regions');
+    await expect(page.getByTestId('discover-filter-regions')).toHaveText('My regions');
+    await page.goto('/discover?tab=venues');
+    await expect(page.getByTestId('discover-filter-venues')).toHaveText('My venues');
   });
 
   test('search still filters the feed', async ({ page }) => {

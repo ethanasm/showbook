@@ -16,8 +16,8 @@
  *     discover.nearbyFeed (added 2026-05-19 so the daily-digest
  *     deep-link into /discover renders meaningfully on a cold
  *     offline start instead of dropping straight to
- *     OfflineEmptyState), discover.digestFeed (the "New for you"
- *     snapshot tab), discover.mapFeed (the map's
+ *     OfflineEmptyState), discover.digestFeed (the daily-digest
+ *     snapshot behind the New filter), discover.mapFeed (the map's
  *     "Discoverable" layer).
  *   Phase 2 — per-show fan-out (concurrency-capped):
  *     shows.detail, media.listForShow, setlistIntel.predictedSetlist for
@@ -239,13 +239,28 @@ function feedItemCount(value: unknown): number {
   return 0;
 }
 
+/**
+ * The Discover screen reads a cursor as "complete up to the last row" and
+ * trims its merged feed there. A snapshot of a dozen rows per feed is
+ * complete through a few days at most, so offline that would hide most of
+ * what was saved.
+ */
+function withoutCursors(data: unknown): unknown {
+  if (!data || typeof data !== 'object') return data;
+  return {
+    ...data,
+    ...('nextCursor' in data ? { nextCursor: undefined } : null),
+    ...('nextCursors' in data ? { nextCursors: {} } : null),
+  };
+}
+
 function seedDiscoverFeed(
   qc: QueryClient,
   key: QueryKey,
   data: unknown,
 ): void {
   if (feedItemCount(data) >= feedItemCount(qc.getQueryData(key))) {
-    qc.setQueryData(key, data);
+    qc.setQueryData(key, withoutCursors(data));
   }
 }
 
@@ -450,7 +465,7 @@ export async function warmCacheForOfflineUse(
     return data;
   });
 
-  // The "New for you" snapshot is already small (≤50 rows), so seed it whole
+  // The daily-digest snapshot is already small (≤50 rows), so seed it whole
   // — a daily-digest deep-link into /discover?tab=digest then renders on a
   // cold offline open instead of dropping to the empty state.
   await step('discover.digestFeed', async () => {

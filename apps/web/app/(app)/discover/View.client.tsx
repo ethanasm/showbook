@@ -5,7 +5,33 @@ import { useSearchParams } from "next/navigation";
 import { ChevronDown, Music, RefreshCw, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useWidthClass } from "@/lib/useWidthClass";
-import { canAddEntity, matchesSearchQuery } from "@showbook/shared";
+import {
+  EMPTY_SELECTION,
+  FACET_KEYS,
+  applySelection,
+  buildDiscoverFeed,
+  describeSelection,
+  effectiveShowDate,
+  facetCounts,
+  cutoffNote,
+  feedCutoff,
+  isEmptySelection,
+  keepFollowed,
+  matchesSearchQuery,
+  reasonsForSelection,
+  regionLabels,
+  regionCutoffs,
+  regionsByAnnouncement,
+  selectionCutoff,
+  selectionFromParams,
+  selectionSummary,
+  sortFacetOptions,
+  writeSelectionParams,
+  type DiscoverSelection,
+  type FacetKey,
+  type FeedCutoffs,
+  type FeedEntry,
+} from "@showbook/shared";
 import { EmptyState } from "@/components/design-system";
 import { Button } from "@/components/design-system/Button";
 import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
@@ -19,24 +45,6 @@ import {
   DISCOVER_DEFAULT_SORT,
   compareAnnouncements,
 } from "./types";
-import {
-  type FeedEntry,
-  type FeedFilter,
-  FEED_FILTERS,
-  buildDiscoverFeed,
-  countByFilter,
-  effectiveShowDate,
-  filterFromParam,
-  feedCutoff,
-  matchesFilter,
-  paramForFilter,
-  reasonsForFilter,
-  countByRegion,
-  regionsByAnnouncement,
-  regionFromParam,
-  regionLabels,
-  regionsOf,
-} from "./feed";
 import { IngestStatusPoller } from "./IngestStatusPoller";
 import { AnnouncementRow } from "./AnnouncementRow";
 import {
@@ -45,7 +53,7 @@ import {
   type FollowingSection,
 } from "./FollowingPanel";
 import { DayStrip, addDays } from "./DayStrip";
-import { RegionPicker, type RegionOption } from "./RegionPicker";
+import { FilterMenu, type FilterOption } from "./FilterMenu";
 import "./discover.css";
 
 const DIGEST_COPY = "daily digest · 08:00 ET";
@@ -118,51 +126,29 @@ const PRESENTATION: Record<ReturnType<typeof useWidthClass>, FollowingPresentati
 
 export default function DiscoverView({ today }: { today: string }) {
   const searchParams = useSearchParams();
-  const tabParam = searchParams.get("tab");
   const widthClass = useWidthClass();
-  const regionParam = searchParams.get("region");
-  const [filter, setFilter] = useState<FeedFilter>(() => filterFromParam(tabParam));
-  // The region Near you is narrowed to, as asked for. Only a followed
-  // region under Near you takes effect (see `region` below).
-  const [requestedRegion, setRequestedRegion] = useState<string | null>(regionParam);
+  // What the filters ask for. Picks the user no longer follows are dropped
+  // below, once the follow lists are in.
+  const [requested, setRequested] = useState<DiscoverSelection>(() =>
+    selectionFromParams((name) => searchParams.get(name)),
+  );
   // Follow the URL while mounted: the Spotify importer soft-navigates to
   // /discover?tab=artists after an import, which reuses this view.
   useEffect(() => {
-    setFilter(filterFromParam(tabParam));
-    setRequestedRegion(regionParam);
-  }, [tabParam, regionParam]);
+    setRequested(selectionFromParams((name) => searchParams.get(name)));
+  }, [searchParams]);
 
-  // Keep ?tab= and ?region= in step so the view is linkable. replaceState
-  // (not router.replace) so a chip click doesn't re-run the server prefetch.
-  const writeUrl = useCallback((nextFilter: FeedFilter, nextRegion: string | null) => {
+  // Keep the URL in step so the view is linkable. replaceState (not
+  // router.replace) so a filter doesn't re-run the server prefetch.
+  const select = useCallback((next: DiscoverSelection) => {
+    setRequested(next);
     const url = new URL(window.location.href);
-    const param = paramForFilter(nextFilter);
-    if (param) url.searchParams.set("tab", param);
-    else url.searchParams.delete("tab");
-    if (nextRegion && nextFilter === "near-you") url.searchParams.set("region", nextRegion);
-    else url.searchParams.delete("region");
+    writeSelectionParams(url.searchParams, next);
+    // Commas between ids read better unescaped, and are allowed in a query.
+    url.search = url.search.replaceAll("%2C", ",");
     window.history.replaceState(window.history.state, "", url);
   }, []);
-
-  // A region choice belongs to Near you: any filter chip, Near you
-  // included, starts again from all regions, so the chips always mean
-  // what they show.
-  const selectFilter = useCallback(
-    (next: FeedFilter) => {
-      setFilter(next);
-      setRequestedRegion(null);
-      writeUrl(next, null);
-    },
-    [writeUrl],
-  );
-
-  const selectRegion = useCallback(
-    (next: string | null) => {
-      setRequestedRegion(next);
-      writeUrl("near-you", next);
-    },
-    [writeUrl],
-  );
+  const clearFilters = useCallback(() => select(EMPTY_SELECTION), [select]);
 
   const watchedAnnouncementIds = trpc.discover.watchedAnnouncementIds.useQuery(
     undefined,
@@ -275,27 +261,21 @@ export default function DiscoverView({ today }: { today: string }) {
     () => preferences.data?.regions?.filter((r) => r.active) ?? [],
     [preferences.data],
   );
-  // The picker shows under Near you once there are two regions to choose
-  // between. An unfollowed or unknown region falls back to all of them.
-  const showRegionPicker = filter === "near-you" && activeRegions.length > 1;
-  const region = showRegionPicker
-    ? regionFromParam(
-        requestedRegion,
-        activeRegions.map((r) => r.id),
-      )
-    : null;
-  const regionOptions = useMemo<RegionOption[]>(() => {
-    const labels = regionLabels(activeRegions);
-    return activeRegions.map((r) => ({
-      id: r.id,
-      label: labels.get(r.id) ?? r.cityName,
-      cityName: r.cityName,
-      radiusMiles: r.radiusMiles,
-    }));
-  }, [activeRegions]);
-  const regionName = region
-    ? regionOptions.find((r) => r.id === region)?.label ?? null
-    : null;
+  const followedVenues = followedVenuesList.data;
+  const followedArtists = followedArtistsList.data;
+  const followedIds = useMemo(
+    () => ({
+      venues: followedVenues && new Set(followedVenues.map((v) => v.id)),
+      artists: followedArtists && new Set(followedArtists.map((a) => a.id)),
+      regions: preferences.data && new Set(activeRegions.map((r) => r.id)),
+    }),
+    [followedVenues, followedArtists, preferences.data, activeRegions],
+  );
+  const selection = useMemo(
+    () => keepFollowed(requested, followedIds),
+    [requested, followedIds],
+  );
+  const filtered = !isEmptySelection(selection);
 
   const refreshNow = trpc.discover.refreshNow.useMutation({
     meta: { errorToast: false },
@@ -346,7 +326,7 @@ export default function DiscoverView({ today }: { today: string }) {
     requestAnimationFrame(() => followingButtonRef.current?.focus());
   }, []);
 
-  function handleToggleWatch(announcementId: string, watching: boolean) {
+  const handleToggleWatch = useCallback((announcementId: string, watching: boolean) => {
     setWatchedIds((prev) => {
       const next = new Set(prev);
       if (watching) {
@@ -356,7 +336,7 @@ export default function DiscoverView({ today }: { today: string }) {
       }
       return next;
     });
-  }
+  }, []);
 
   const venueItems = followedFeed.data?.items as Announcement[] | undefined;
   const artistItems = followedArtistsFeed.data?.items as Announcement[] | undefined;
@@ -367,25 +347,33 @@ export default function DiscoverView({ today }: { today: string }) {
   // exactly like the server render did (a browser in another timezone
   // would otherwise reorder in-progress runs and fail hydration).
 
-  // Each source is capped. Past the earliest last date of a capped source
-  // the union would only hold the uncapped sources, so trim there.
-  const cutoff = useMemo(() => {
-    const capped: Announcement[][] = [];
-    if (followedFeed.data?.nextCursor && venueItems) capped.push(venueItems);
-    if (followedArtistsFeed.data?.nextCursor && artistItems) capped.push(artistItems);
-    for (const regionId of Object.keys(nearbyFeed.data?.nextCursors ?? {})) {
-      capped.push((regionItems ?? []).filter((a) => a.regionId === regionId));
-    }
-    return feedCutoff(capped, today);
-  }, [
+  // Each source is capped; selectionCutoff decides what that means for the
+  // list being shown.
+  const cutoffs = useMemo<FeedCutoffs>(
+    () => ({
+      venues: followedFeed.data?.nextCursor ? feedCutoff([venueItems ?? []], today) : null,
+      artists: followedArtistsFeed.data?.nextCursor
+        ? feedCutoff([artistItems ?? []], today)
+        : null,
+      regions: regionCutoffs(
+        regionItems ?? [],
+        Object.keys(nearbyFeed.data?.nextCursors ?? {}),
+        activeRegions,
+        today,
+      ),
+    }),
+    [
     followedFeed.data?.nextCursor,
     followedArtistsFeed.data?.nextCursor,
     nearbyFeed.data?.nextCursors,
     venueItems,
     artistItems,
     regionItems,
+    activeRegions,
     today,
-  ]);
+    ],
+  );
+  const cutoff = selectionCutoff(selection, cutoffs);
 
   const feed = useMemo(
     () =>
@@ -397,9 +385,22 @@ export default function DiscoverView({ today }: { today: string }) {
           digest: digestItems,
         },
         today,
-        cutoff,
+        {
+          venueIds: followedIds.venues,
+          performerIds: followedIds.artists,
+          regions: preferences.data && activeRegions,
+        },
       ),
-    [venueItems, artistItems, regionItems, digestItems, today, cutoff],
+    [
+      venueItems,
+      artistItems,
+      regionItems,
+      digestItems,
+      today,
+      followedIds,
+      preferences.data,
+      activeRegions,
+    ],
   );
 
   // Free-text filter across headliner / support / show name / festival
@@ -418,27 +419,87 @@ export default function DiscoverView({ today }: { today: string }) {
     );
   }, [feed, searchQuery]);
 
-  const filterCounts = useMemo(() => countByFilter(searchedFeed), [searchedFeed]);
-
   const regionMemberships = useMemo(
-    () => regionsByAnnouncement(regionItems, activeRegions),
-    [regionItems, activeRegions],
+    () => regionsByAnnouncement([...feed, ...(regionItems ?? [])], activeRegions),
+    [feed, regionItems, activeRegions],
   );
-  const regionCounts = useMemo(
-    () => countByRegion(searchedFeed, regionMemberships),
-    [searchedFeed, regionMemberships],
+  const countOf = (sel: DiscoverSelection) =>
+    applySelection(searchedFeed, sel, regionMemberships, cutoffs, today).length;
+  const allCount = useMemo(
+    () => countOf(EMPTY_SELECTION),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- countOf closes over exactly these
+    [searchedFeed, regionMemberships, cutoffs, today],
   );
+  const newCount = useMemo(
+    () => countOf({ ...selection, newOnly: true }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- countOf closes over exactly these
+    [searchedFeed, selection, regionMemberships, cutoffs, today],
+  );
+
+  // Each menu lists what the user follows, counted against the search, New
+  // and the other two menus.
+  const menus = useMemo<Record<FacetKey, { any: number; options: FilterOption[] }>>(() => {
+    const countsFor = (key: FacetKey) =>
+      facetCounts(searchedFeed, selection, key, regionMemberships, cutoffs, today);
+    const venueCounts = countsFor("venues");
+    const artistCounts = countsFor("artists");
+    const regionCounts = countsFor("regions");
+    const labels = regionLabels(activeRegions);
+    return {
+      venues: {
+        any: venueCounts.any,
+        options: sortFacetOptions(
+          (followedVenues ?? []).map((v) => ({
+            id: v.id,
+            label: v.name,
+            detail: v.city,
+            count: venueCounts.byId.get(v.id) ?? 0,
+            pending: pendingIngest.venueIds.has(v.id),
+          })),
+        ),
+      },
+      artists: {
+        any: artistCounts.any,
+        options: sortFacetOptions(
+          (followedArtists ?? []).map((a) => ({
+            id: a.id,
+            label: a.name,
+            count: artistCounts.byId.get(a.id) ?? 0,
+            pending: pendingIngest.performerIds.has(a.id),
+          })),
+        ),
+      },
+      regions: {
+        any: regionCounts.any,
+        options: activeRegions.map((r) => ({
+          id: r.id,
+          label: labels.get(r.id) ?? r.cityName,
+          detail: `Within ${r.radiusMiles} mi`,
+          count: regionCounts.byId.get(r.id) ?? 0,
+          pending: pendingIngest.regionIds.has(r.id),
+        })),
+      },
+    };
+  }, [
+    searchedFeed,
+    selection,
+    regionMemberships,
+    cutoffs,
+    today,
+    followedVenues,
+    followedArtists,
+    activeRegions,
+    pendingIngest,
+  ]);
+  const nameOf = (key: FacetKey, id: string) =>
+    menus[key].options.find((option) => option.id === id)?.label;
 
   const visibleItems = useMemo(
     () =>
-      searchedFeed
-        .filter(
-          (entry) =>
-            matchesFilter(entry, filter) &&
-            (region === null || regionsOf(entry, regionMemberships).includes(region)),
-        )
-        .sort((a, b) => compareAnnouncements(a, b, sort, today)),
-    [searchedFeed, filter, region, regionMemberships, sort, today],
+      applySelection(searchedFeed, selection, regionMemberships, cutoffs, today).sort((a, b) =>
+        compareAnnouncements(a, b, sort, today),
+      ),
+    [searchedFeed, selection, regionMemberships, cutoffs, sort, today],
   );
 
   // Sorted by show date, the list falls into one section per day. Any
@@ -474,7 +535,7 @@ export default function DiscoverView({ today }: { today: string }) {
     [sort],
   );
   // Reset the feed scroll position whenever the visible list changes
-  // wholesale (filter chip or search query). The page-level scroll
+  // wholesale (a filter or the search query). The page-level scroll
   // container (.app-shell__content) scrolls the feed.
   const feedRef = useRef<HTMLDivElement>(null);
 
@@ -521,10 +582,10 @@ export default function DiscoverView({ today }: { today: string }) {
     }
     setJumpMessage(null);
     setSelectedDay(null);
-  }, [filter, region, searchQuery]);
+  }, [requested, searchQuery]);
 
-  const followedVenueCount = followedVenuesList.data?.length ?? 0;
-  const followedArtistCount = followedArtistsList.data?.length ?? 0;
+  const followedVenueCount = followedVenues?.length ?? 0;
+  const followedArtistCount = followedArtists?.length ?? 0;
   const followingCount = followedVenueCount + followedArtistCount + activeRegions.length;
   const followsLoaded =
     !!followedVenuesList.data && !!followedArtistsList.data && !!preferences.data;
@@ -597,17 +658,21 @@ export default function DiscoverView({ today }: { today: string }) {
 
   function renderEmpty() {
     const query = searchQuery.trim();
-    const allRegionsButton = (label: string) => (
-      <Button variant="soft" onClick={() => selectRegion(null)}>
+    const clearButton = (label: string) => (
+      <Button variant="soft" onClick={clearFilters}>
         {label}
       </Button>
     );
+    // "Nothing new at Punch Line": what the filters narrowed the list to.
+    const scope = [selection.newOnly ? "new" : "", describeSelection(selection, nameOf)]
+      .filter(Boolean)
+      .join(" ");
     if (query !== "") {
-      return regionName
+      return filtered
         ? {
             title: "No matches",
-            body: `Nothing near ${regionName} matches “${query}”`,
-            action: allRegionsButton("Search all regions"),
+            body: `Nothing ${scope} matches “${query}”`,
+            action: clearButton("Search everything"),
           }
         : {
             title: "No matches",
@@ -648,81 +713,73 @@ export default function DiscoverView({ today }: { today: string }) {
         ),
       };
     }
-    switch (filter) {
-      case "new":
-        return {
-          title: "Nothing new today",
-          body: `Today's daily digest had nothing new for you. ${NEXT_DIGEST_COPY}`,
-          action: null,
-        };
-      case "venues":
-        return followedVenueCount === 0
-          ? {
-              title: "Follow venues",
-              body: "Follow a venue to see everything it announces.",
-              action: openPanelButton("Follow a venue"),
-            }
-          : {
-              title: "Nothing upcoming at your venues",
-              body: `No upcoming shows at venues you follow. ${NEXT_DIGEST_COPY}`,
-              action: null,
-            };
-      case "artists":
-        return followedArtistCount === 0
-          ? {
-              title: "Follow artists",
-              body: "Follow an artist to see their tour dates here, wherever they play.",
-              action: (
-                <div className="discover-empty__actions">
-                  <FollowArtistSearch variant="cta" onFollowed={handleFollowChanged} />
-                  {spotifyButton}
-                </div>
-              ),
-            }
-          : {
-              title: "Nothing upcoming from your artists",
-              body: `No upcoming shows from artists you follow yet. ${NEXT_DIGEST_COPY}`,
-              action: null,
-            };
-      case "near-you":
-        if (region && regionName) {
-          return pendingIngest.regionIds.has(region)
-            ? {
-                title: `Loading shows near ${regionName}`,
-                body: "Shows for this region are still coming in. They appear here as they load.",
-                action: allRegionsButton("Show all regions"),
-              }
-            : {
-                title: `Nothing near ${regionName} yet`,
-                body: `No upcoming shows in this region. ${NEXT_DIGEST_COPY}`,
-                action: allRegionsButton("Show all regions"),
-              };
+    // Filtering by a kind of thing the user follows none of yet.
+    if (selection.venues !== null && followedVenues?.length === 0) {
+      return {
+        title: "Follow venues",
+        body: "Follow a venue to see everything it announces.",
+        action: openPanelButton("Follow a venue"),
+      };
+    }
+    if (selection.artists !== null && followedArtists?.length === 0) {
+      return {
+        title: "Follow artists",
+        body: "Follow an artist to see their tour dates here, wherever they play.",
+        action: (
+          <div className="discover-empty__actions">
+            <FollowArtistSearch variant="cta" onFollowed={handleFollowChanged} />
+            {spotifyButton}
+          </div>
+        ),
+      };
+    }
+    if (selection.regions !== null && preferences.data && activeRegions.length === 0) {
+      return {
+        title: "Set your radius",
+        body: "Follow a region to see shows at every venue near you.",
+        action: openPanelButton("Follow a region", "regions"),
+      };
+    }
+    const picksLoading = FACET_KEYS.some((key) => {
+      const facet = selection[key];
+      return (
+        Array.isArray(facet) &&
+        menus[key].options.some((option) => option.pending && facet.includes(option.id))
+      );
+    });
+    if (picksLoading) {
+      return {
+        title: `Loading shows ${describeSelection(selection, nameOf)}`,
+        body: "They are still coming in, and appear here as they load.",
+        action: clearButton("Clear filters"),
+      };
+    }
+    if (selection.newOnly) {
+      const onlyNew = isEmptySelection({ ...selection, newOnly: false });
+      return {
+        title: "Nothing new today",
+        body: `Today's daily digest had nothing new ${onlyNew ? "for you" : describeSelection(selection, nameOf)}. ${NEXT_DIGEST_COPY}`,
+        action: onlyNew ? null : clearButton("Clear filters"),
+      };
+    }
+    return filtered
+      ? {
+          title: "Nothing upcoming here",
+          body: `No upcoming shows ${scope}. ${NEXT_DIGEST_COPY}`,
+          action: clearButton("Clear filters"),
         }
-        return activeRegions.length === 0
-          ? {
-              title: "Set your radius",
-              body: "Follow a region to see shows at every venue near you.",
-              action: openPanelButton("Follow a region", "regions"),
-            }
-          : {
-              title: "Nothing near you yet",
-              body: `No upcoming shows in the regions you follow. ${NEXT_DIGEST_COPY}`,
-              action: null,
-            };
-      default:
-        return {
+      : {
           title: "Nothing upcoming yet",
           body: `Nothing upcoming from what you follow. ${NEXT_DIGEST_COPY}`,
           action: null,
         };
-    }
   }
 
   const renderRow = (item: FeedEntry<Announcement>) => (
     <AnnouncementRow
       key={item.id}
       announcement={item}
-      reasons={reasonsForFilter(item.reasons, filter)}
+      reasons={reasonsForSelection(item.reasons, selection)}
       isNew={item.isNew}
       isWatching={watchedIds.has(item.id)}
       onToggleWatch={handleToggleWatch}
@@ -804,9 +861,8 @@ export default function DiscoverView({ today }: { today: string }) {
         </div>
         <footer className="discover-footer">
           <span>
-            {cutoff
-              ? `Showing shows through ${formatCutoff(cutoff)}. Later ones appear as these pass.`
-              : "Past shows drop off after their date. No dismiss needed."}
+            {cutoffNote(cutoff, formatCutoff) ??
+              "Past shows drop off after their date. No dismiss needed."}
           </span>
           <span className="discover-footer__right">{DIGEST_COPY} &middot; email</span>
         </footer>
@@ -891,43 +947,45 @@ export default function DiscoverView({ today }: { today: string }) {
 
             <div className="discover-controls">
               <div className="discover-filters" role="toolbar" aria-label="Filter the feed">
-                {FEED_FILTERS.map(({ key, label }) => (
-                  <button
+                <button
+                  type="button"
+                  className={`dbk-chip discover-filter${filtered ? "" : " dbk-chip--on"}`}
+                  aria-pressed={!filtered}
+                  data-testid="discover-filter-all"
+                  onClick={clearFilters}
+                >
+                  All
+                  {!isLoading && <span className="dbk-chip__count">{allCount}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={`dbk-chip discover-filter discover-filter--new${selection.newOnly ? " dbk-chip--on" : ""}`}
+                  aria-pressed={selection.newOnly}
+                  title="Shows from today's daily digest"
+                  data-testid="discover-filter-new"
+                  onClick={() => select({ ...selection, newOnly: !selection.newOnly })}
+                >
+                  New
+                  {!isLoading && <span className="dbk-chip__count">{newCount}</span>}
+                </button>
+                {FACET_KEYS.map((key) => (
+                  <FilterMenu
                     key={key}
-                    type="button"
-                    className={`dbk-chip discover-filter${filter === key ? " dbk-chip--on discover-filter--active" : ""}`}
-                    aria-pressed={filter === key}
-                    data-testid={`discover-filter-${key}`}
-                    onClick={() => selectFilter(key)}
-                  >
-                    {label}
-                    {!isLoading && (
-                      <span className="dbk-chip__count discover-filter__count">
-                        {filterCounts[key]}
-                      </span>
-                    )}
-                  </button>
+                    facet={key}
+                    value={selection[key]}
+                    options={menus[key].options}
+                    anyCount={menus[key].any}
+                    showCounts={!isLoading}
+                    sheet={widthClass === "compact"}
+                    resultCount={visibleItems.length}
+                    onChange={(next) => select({ ...selection, [key]: next })}
+                    onFollow={() => {
+                      setPanelSection(key);
+                      setPanelOpen(true);
+                    }}
+                  />
                 ))}
               </div>
-              {showRegionPicker && (
-                <RegionPicker
-                  regions={regionOptions}
-                  counts={regionCounts}
-                  total={filterCounts["near-you"]}
-                  selected={region}
-                  pendingIds={pendingIngest.regionIds}
-                  showCounts={!isLoading}
-                  onSelect={selectRegion}
-                  onAddRegion={
-                    canAddEntity("regions", preferences.data?.regions?.length ?? 0)
-                      ? () => {
-                          setPanelSection("regions");
-                          setPanelOpen(true);
-                        }
-                      : undefined
-                  }
-                />
-              )}
               <div className="discover-controls__row">
                 <label className="discover-search">
                   <Search aria-hidden="true" className="discover-search__icon" />
@@ -975,7 +1033,16 @@ export default function DiscoverView({ today }: { today: string }) {
             </div>
           </div>
 
-          {filter === "artists" && access.spotify && <SpotifyFollowRail />}
+          {filtered && !isLoading && (
+            <p className="discover-summary" data-testid="discover-summary">
+              {selectionSummary(visibleItems.length, selection, nameOf)}
+              <button type="button" className="discover-summary__clear" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </p>
+          )}
+
+          {selection.artists !== null && access.spotify && <SpotifyFollowRail />}
 
           <div className="discover-feed" ref={feedRef}>
             {body}

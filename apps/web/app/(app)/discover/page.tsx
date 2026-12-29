@@ -5,7 +5,7 @@ import {
   prefetch,
 } from "@/lib/trpc-server";
 import DiscoverView from "./View.client";
-import { localToday } from "./feed";
+import { localToday } from "@showbook/shared";
 
 export default async function DiscoverPage() {
   const caller = await getServerCaller();

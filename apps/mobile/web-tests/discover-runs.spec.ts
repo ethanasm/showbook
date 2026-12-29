@@ -135,8 +135,7 @@ test.describe('mobile web — discover multi-night runs', () => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
 
-    // The Venues tab is the default and the Phantom run lives in
-    // followedFeed. The row should name the run's date count and last
+    // The Phantom run comes from followedFeed. The row should name the run's date count and last
     // night, not just a single night.
     const runRow = page.locator('[data-testid="discover-row-run-a-phantom"]').first();
     await expect(runRow).toBeVisible({ timeout: 5_000 });

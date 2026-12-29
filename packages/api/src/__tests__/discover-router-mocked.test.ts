@@ -305,7 +305,6 @@ describe('discoverRouter (with mocked db)', () => {
       reset({
         selectResults: [
           [r1, r2],
-          [], // followedVenues
           [{ announcement, venue }],
         ],
       });
