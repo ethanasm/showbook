@@ -36,6 +36,8 @@ name: showbook-prod
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 #   ADMIN_QUERY_TOKEN       Optional. Bearer for read-only /api/admin/sql.
 #                           See apps/web/.env.example. Disabled when unset.
+#   WEB_NODE_HEAP_MB, WEB_MEM_LIMIT, DB_MEM_LIMIT
+#                           Optional memory limits for a small host.
 #   plus any data-source / R2 / observability keys actually used.
 
 services:
@@ -47,6 +49,8 @@ services:
       POSTGRES_DB: showbook_prod
       POSTGRES_USER: showbook_prod
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.prod}
+    # 0 = no limit. See WEB_MEM_LIMIT below.
+    mem_limit: ${DB_MEM_LIMIT:-0}
     ports:
       - "127.0.0.1:5434:5432"
     volumes:
@@ -95,6 +99,11 @@ services:
     # docker escalates to SIGKILL. instrumentation.ts caps its own
     # stop at 8 s so flushObservability has time to drain after.
     stop_grace_period: 30s
+    # Set these in .env.prod on a small host. For 4 GB of RAM:
+    #   WEB_NODE_HEAP_MB=1536  WEB_MEM_LIMIT=2g  DB_MEM_LIMIT=1g
+    # Keep the heap below the container limit, or the kernel kills the
+    # container before Node collects garbage.
+    mem_limit: ${WEB_MEM_LIMIT:-0}
     env_file:
       - path: ../.env.prod
         required: true
@@ -102,7 +111,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://showbook_prod:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env.prod}@db:5432/showbook_prod
       PORT: "3001"
-      NODE_OPTIONS: "--max-old-space-size=4096"
+      NODE_OPTIONS: "--max-old-space-size=${WEB_NODE_HEAP_MB:-4096}"
       # AES-256-GCM key for encrypting persisted Spotify and Apple Music
       # tokens.
       # Required — every Phase 0+ Spotify flow goes through
