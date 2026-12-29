@@ -249,6 +249,30 @@ test.describe('mobile web — global search surfaces entities to follow', () => 
       await expect.poll(() => opened(page)).toEqual([TICKET_URL]);
     });
 
+    test('each swipe action is hidden until its own side is open', async ({ page }) => {
+      const add = page.getByTestId('search-future-show-reveal-add-tm-evt-linked');
+      const tickets = page.getByTestId('search-future-show-reveal-tickets-tm-evt-linked');
+      await expect(add).toHaveCSS('opacity', '0');
+      await expect(tickets).toHaveCSS('opacity', '0');
+
+      // Mid-drag right: only Add shows, with no Tickets button over it.
+      const box = await page.getByTestId('search-future-show-tm-evt-linked').boundingBox();
+      if (!box) throw new Error('row has no box');
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 40, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 180, y, { steps: 20 });
+      await expect(add).toHaveCSS('opacity', '1');
+      await expect(tickets).toHaveCSS('opacity', '0');
+      await page.mouse.move(box.x + 40, y, { steps: 10 });
+      await page.mouse.up();
+      await settle(page);
+
+      await swipe(page, true, 150);
+      await expect(tickets).toHaveCSS('opacity', '1');
+      await expect(add).toHaveCSS('opacity', '0');
+    });
+
     test('tapping the row while Tickets is revealed closes it instead of adding', async ({
       page,
     }) => {
