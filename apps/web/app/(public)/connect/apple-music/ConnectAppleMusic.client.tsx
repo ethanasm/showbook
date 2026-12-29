@@ -59,6 +59,49 @@ const failureOf = (err: unknown): string =>
       ? "no_answer"
       : "other";
 
+/**
+ * What this tab asked Apple for. Apple's window gets a copy of it when it
+ * opens, and can come back to this page itself (see the effect below).
+ */
+const ATTEMPT_KEY = "showbook:apple-music-attempt";
+
+function rememberAttempt(ticket: string | null): void {
+  try {
+    window.sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify({ ticket }));
+  } catch {
+    // Storage is blocked. Only the way back described above needs it.
+  }
+}
+
+function readAttempt(): { ticket: string | null } | null {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(ATTEMPT_KEY) ?? "null") as {
+      ticket?: unknown;
+    } | null;
+    return saved && { ticket: typeof saved.ticket === "string" ? saved.ticket : null };
+  } catch {
+    return null;
+  }
+}
+
+function forgetAttempt(): void {
+  try {
+    window.sessionStorage.removeItem(ATTEMPT_KEY);
+  } catch {
+    // Storage is blocked, so nothing was kept.
+  }
+}
+
+/** The user token in the base64 JSON that Apple's window comes back with. */
+function readReturnedToken(hash: string): string | null {
+  try {
+    const answer = JSON.parse(atob(decodeURIComponent(hash))) as { musicUserToken?: unknown };
+    return typeof answer.musicUserToken === "string" ? answer.musicUserToken : null;
+  } catch {
+    return null;
+  }
+}
+
 const reasonOf = (err: unknown): string =>
   err instanceof Error && err.message in ERROR_COPY ? err.message : "unavailable";
 
@@ -66,57 +109,17 @@ export function ConnectAppleMusic() {
   const [state, setState] = useState<State>({ step: "loading" });
   const musicRef = useRef<MusicKitInstance | null>(null);
   const ticketRef = useRef<string | null>(null);
+  const attemptRef = useRef(0);
 
-  useEffect(() => {
-    let live = true;
-    // The ticket comes after the `#`, so it never reaches a server log. Keep it
-    // and take it out of the address bar.
-    const fromUrl = new URLSearchParams(window.location.hash.slice(1)).get("ticket");
-    if (fromUrl) {
-      ticketRef.current = fromUrl;
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-    void (async () => {
-      try {
-        const ticket = ticketRef.current;
-        const session = await post("/api/apple-music/session", ticket ? { ticket } : {});
-        // A sign-in left by someone else on this browser must not be reused.
-        forgetMusicKitLogin();
-        musicRef.current = await loadMusicKit(String(session.developerToken));
-        if (live) setState({ step: "ready" });
-      } catch (err) {
-        if (live) setState({ step: "failed", error: ERROR_COPY[reasonOf(err)]! });
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const connect = useCallback(async () => {
-    const music = musicRef.current;
-    if (!music) return;
-    setState({ step: "working" });
+  const finish = useCallback(async (userToken: string) => {
     const ticket = ticketRef.current;
-    const auth = ticket ? { ticket } : {};
-    let userToken: string | undefined;
-    let failure = "no_answer";
     try {
-      // Opens Apple's window, so nothing may be awaited before it: browsers
-      // only allow a popup straight from the tap.
-      userToken = await music.authorize();
-    } catch (err) {
-      failure = failureOf(err);
-    }
-    if (!userToken) {
-      // Our logs otherwise show nothing when Apple's window fails.
-      void post("/api/apple-music/connect", { ...auth, failure }).catch(() => {});
-      setState({ step: "ready", error: ERROR_COPY.canceled });
-      return;
-    }
-    try {
-      const result = await post("/api/apple-music/connect", { ...auth, userToken });
+      const result = await post("/api/apple-music/connect", {
+        ...(ticket ? { ticket } : {}),
+        userToken,
+      });
       forgetMusicKitLogin();
+      forgetAttempt();
       if (ticket) {
         const returnUrl = `${APP_RETURN_URL}?claim=${encodeURIComponent(String(result.claim))}`;
         setState({ step: "done", returnUrl });
@@ -131,9 +134,84 @@ export function ConnectAppleMusic() {
       }
       window.setTimeout(() => window.close(), 400);
     } catch (err) {
-      setState({ step: "ready", error: ERROR_COPY[reasonOf(err)] });
+      setState(
+        musicRef.current
+          ? { step: "ready", error: ERROR_COPY[reasonOf(err)] }
+          : { step: "failed", error: ERROR_COPY[reasonOf(err)]! },
+      );
     }
   }, []);
+
+  useEffect(() => {
+    let live = true;
+    // The ticket comes after the `#`, so it never reaches a server log. Keep it
+    // and take it out of the address bar.
+    const hash = window.location.hash.slice(1);
+    if (hash) window.history.replaceState(null, "", window.location.pathname);
+    const fromUrl = new URLSearchParams(hash).get("ticket");
+    // Apple's window comes back here itself when it can't reach the page that
+    // opened it, with its answer after the `#`. Only taken when this browser
+    // tab asked for it: a link must not be able to connect someone else's
+    // Apple Music.
+    const attempt = fromUrl ? null : readAttempt();
+    const returned = attempt && hash ? readReturnedToken(hash) : null;
+    if (fromUrl) ticketRef.current = fromUrl;
+    else if (returned && attempt) ticketRef.current = attempt.ticket;
+    void (async () => {
+      if (returned) {
+        await finish(returned);
+        return;
+      }
+      try {
+        const ticket = ticketRef.current;
+        const session = await post("/api/apple-music/session", ticket ? { ticket } : {});
+        // A sign-in left by someone else on this browser must not be reused.
+        forgetMusicKitLogin();
+        musicRef.current = await loadMusicKit(String(session.developerToken));
+        if (live) setState({ step: "ready" });
+      } catch (err) {
+        if (live) setState({ step: "failed", error: ERROR_COPY[reasonOf(err)]! });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [finish]);
+
+  /** For our logs, which otherwise show nothing when Apple's window fails. */
+  const report = useCallback((failure: string) => {
+    const ticket = ticketRef.current;
+    void post("/api/apple-music/connect", { ...(ticket ? { ticket } : {}), failure }).catch(
+      () => {},
+    );
+  }, []);
+
+  const connect = useCallback(async () => {
+    const music = musicRef.current;
+    if (!music) return;
+    // Starting again reuses Apple's window, so the earlier attempt's result,
+    // whatever it is, no longer counts.
+    const attempt = ++attemptRef.current;
+    rememberAttempt(ticketRef.current);
+    setState({ step: "working" });
+    let userToken: string | undefined;
+    let failure = "no_answer";
+    try {
+      // Opens Apple's window, so nothing may be awaited before it: browsers
+      // only allow a popup straight from the tap.
+      userToken = await music.authorize();
+    } catch (err) {
+      failure = failureOf(err);
+    }
+    if (attempt !== attemptRef.current) return;
+    if (!userToken) {
+      report(failure);
+      forgetAttempt();
+      setState({ step: "ready", error: ERROR_COPY.canceled });
+      return;
+    }
+    await finish(userToken);
+  }, [finish, report]);
 
   return (
     <div className="connect-card" data-testid="connect-apple-music" data-step={state.step}>
@@ -178,6 +256,23 @@ export function ConnectAppleMusic() {
                   ? "Loading…"
                   : "Continue to Apple"}
             </Button>
+          )}
+          {state.step === "working" && (
+            <>
+              <p className="set-note">
+                If Apple&apos;s window shows a problem, start again. You may not have to
+                sign in a second time.
+              </p>
+              <Button
+                variant="soft"
+                onClick={() => {
+                  report("restarted");
+                  void connect();
+                }}
+              >
+                Start again
+              </Button>
+            </>
           )}
         </>
       )}

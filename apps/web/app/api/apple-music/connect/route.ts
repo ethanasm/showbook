@@ -10,7 +10,7 @@ import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 
-const PAGE_FAILURES = ['no_answer', 'storefront', 'other'];
+const PAGE_FAILURES = ['no_answer', 'restarted', 'storefront', 'other'];
 
 const logger = child({ component: 'web.apple-music.connect', provider: 'apple_music' });
 
