@@ -8,11 +8,11 @@
  * segment is an `ink` pill with `bg` text; inactive labels are `muted`.
  *
  * Labels never wrap. Text scaling stops at 1.5x inside the control, and a
- * label that still doesn't fit shrinks.
+ * label that still doesn't fit shrinks (iOS) or ends in an ellipsis (Android).
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
@@ -73,7 +73,8 @@ export function SegmentedControl<V extends string>({
           >
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
+              // Android's version rounds down even when the label already fits.
+              adjustsFontSizeToFit={Platform.OS === 'ios'}
               maxFontSizeMultiplier={MAX_LABEL_SCALE}
               style={{
                 color: active ? colors.bg : colors.muted,
@@ -90,7 +91,7 @@ export function SegmentedControl<V extends string>({
   );
 }
 
-/** Largest text scale at which Theme still fits a 320pt-wide phone. */
+/** Largest text scale at which Density, the widest, still fits a 320pt-wide phone. */
 const MAX_LABEL_SCALE = 1.5;
 
 const SEGMENT_HIT_SLOP = { top: 4, bottom: 4 } as const;

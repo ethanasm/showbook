@@ -172,7 +172,8 @@ async function columnWidth(page: Page): Promise<number> {
 }
 
 // The browser ignores the phone's text size, so the second pass sets the label
-// size itself: 19.5px is 13pt at the control's 1.5x cap.
+// size itself: 19.5px is 13pt at the control's 1.5x cap. Shrink-to-fit and the
+// row label's extra room at large text need a phone to check.
 for (const width of [320, 390, 440]) {
   for (const fontSize of [13, 19.5]) {
     test(`Me: segment labels fit at ${width}pt, ${fontSize}px text`, async ({ page }) => {
