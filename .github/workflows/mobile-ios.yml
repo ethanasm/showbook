@@ -126,11 +126,13 @@ jobs:
       - name: Boot the simulator and install the app
         run: |
           xcrun simctl list runtimes
-          # The newest installed runtime of this major version, first plain iPhone on it.
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg v 'iOS-${{ matrix.ios }}-' '
-            .devices | to_entries | map(select((.key | contains($v)) and (.value | any(.name | startswith("iPhone")))))
+          # The newest installed runtime of this major version, first numbered
+          # iPhone on it. Runtimes built for one device (iOS-27-2-iPhone19-4)
+          # and the folding iPhone are left out.
+          UDID=$(xcrun simctl list devices available -j | jq -r --arg v 'iOS-${{ matrix.ios }}-[0-9]+$' '
+            .devices | to_entries | map(select((.key | test($v)) and (.value | any(.name | test("^iPhone [0-9]")))))
             | sort_by(.key | split("-") | map(tonumber? // 0)) | last | .value
-            | map(select(.name | startswith("iPhone"))) | first | .udid // empty')
+            | map(select(.name | test("^iPhone [0-9]"))) | first | .udid // empty')
           test -n "$UDID" || { echo "::error::No iPhone simulator with iOS ${{ matrix.ios }}"; exit 1; }
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$UDID" -b
@@ -142,7 +144,8 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
         run: |
           npx tsx e2e/ios-smoke/stub-api.ts 3004 &
-          curl -s -o /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3004/ || {
+          # Hosted Macs can take most of a minute to start Node right after a simulator boots.
+          curl -s -o /dev/null --retry 90 --retry-delay 2 --retry-connrefused http://localhost:3004/ || {
             echo "::error::The stub API did not start"; exit 1; }
           mkdir -p /tmp/shots
           maestro --device "$UDID" test --debug-output /tmp/maestro --test-output-dir /tmp/shots e2e/ios-smoke/launch.yaml
