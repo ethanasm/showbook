@@ -95,8 +95,12 @@ const DATE = new RegExp(
 
 /** Whether the text holds anything that looks like a calendar date. */
 export function hasDates(text: string): boolean {
-  // Link addresses carry dates of their own (upload folders, archives).
-  return DATE.test(text.replace(/\(https?:[^)]*\)/g, ' '));
+  // Link addresses carry dates of their own (upload folders, archives), and
+  // small print has numbers that look like one ("WCAG 2.2").
+  return text
+    .replace(/\(https?:[^)]*\)/g, ' ')
+    .split('\n')
+    .some((line) => line.length <= 160 && DATE.test(line));
 }
 
 function resolve(href: string, base: string): string | null {
