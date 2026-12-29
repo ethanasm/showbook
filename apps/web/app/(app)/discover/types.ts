@@ -37,13 +37,12 @@ export type Announcement = {
   performanceDates: string[] | null;
   onSaleDate: string | null;
   onSaleStatus: "announced" | "presale" | "on_sale" | "sold_out" | "cancelled";
-  source: string;
   ticketUrl: string | null;
   venue: {
     id: string;
     name: string;
     city: string;
-    // Present on Near you rows, (`nearbyFeedColumns` sends them); the region
+    // Present on Near you rows (`nearbyFeedColumns` sends them); the region
     // picker places a row in every followed region that holds it.
     latitude?: number | null;
     longitude?: number | null;

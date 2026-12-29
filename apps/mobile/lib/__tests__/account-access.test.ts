@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import {
   FEATURE_OFF_COPY,
   NO_ACCESS,
+  appleMusicSearchUrl,
+  enabledMusicServices,
+  musicServiceList,
   accessFromQuery,
   NOT_ENABLED_REASON,
   describeSpotifyRedirectError,
@@ -35,11 +38,13 @@ describe('resolveAccountAccess', () => {
     assert.deepEqual(resolveAccountAccess({ gmail: true, spotify: false }), {
       gmail: true,
       spotify: false,
+      appleMusic: false,
       loaded: true,
     });
     assert.deepEqual(resolveAccountAccess({ gmail: false, spotify: true }), {
       gmail: false,
       spotify: true,
+      appleMusic: false,
       loaded: true,
     });
   });
@@ -48,9 +53,10 @@ describe('resolveAccountAccess', () => {
     assert.deepEqual(resolveAccountAccess({ gmail: 'yes', spotify: 1 }), {
       gmail: false,
       spotify: false,
+      appleMusic: false,
       loaded: true,
     });
-    assert.deepEqual(resolveAccountAccess({}), { gmail: false, spotify: false, loaded: true });
+    assert.deepEqual(resolveAccountAccess({}), { gmail: false, spotify: false, appleMusic: false, loaded: true });
     assert.deepEqual(resolveAccountAccess('true'), NO_ACCESS);
   });
 });
@@ -104,13 +110,13 @@ describe('withAccess', () => {
     { id: 'gmail', feature: 'gmail' as const },
     { id: 'spotify', feature: 'spotify' as const },
   ];
-  const ids = (access: { gmail: boolean; spotify: boolean }): string[] =>
+  const ids = (access: Parameters<typeof withAccess>[1]): string[] =>
     withAccess(rows, access, (r) => r.feature).map((r) => r.id);
 
   it('keeps ungated rows and the rows whose switch is on', () => {
-    assert.deepEqual(ids({ gmail: true, spotify: true }), ['add', 'gmail', 'spotify']);
-    assert.deepEqual(ids({ gmail: true, spotify: false }), ['add', 'gmail']);
-    assert.deepEqual(ids({ gmail: false, spotify: true }), ['add', 'spotify']);
+    assert.deepEqual(ids({ gmail: true, spotify: true, appleMusic: false }), ['add', 'gmail', 'spotify']);
+    assert.deepEqual(ids({ gmail: true, spotify: false, appleMusic: false }), ['add', 'gmail']);
+    assert.deepEqual(ids({ gmail: false, spotify: true, appleMusic: false }), ['add', 'spotify']);
   });
 
   it('drops every gated row before the answer is in', () => {
@@ -157,15 +163,47 @@ describe('accessFromQuery', () => {
     assert.deepEqual(accessFromQuery({ data: { gmail: true, spotify: true }, isError: true }), {
       gmail: true,
       spotify: true,
+      appleMusic: false,
       loaded: true,
     });
   });
 });
 
+describe('music services', () => {
+  it('lists the enabled ones in display order, by name', () => {
+    const both = enabledMusicServices(resolveAccountAccess({ appleMusic: true, spotify: true }));
+    assert.deepEqual(both, ['spotify', 'appleMusic']);
+    assert.equal(musicServiceList(both), 'Spotify or Apple Music');
+    assert.equal(musicServiceList(['appleMusic']), 'Apple Music');
+    assert.equal(musicServiceList([]), '');
+  });
+
+  it('escapes the Apple Music search term', () => {
+    assert.equal(
+      appleMusicSearchUrl('Simon & Garfunkel'),
+      'https://music.apple.com/search?term=Simon%20%26%20Garfunkel',
+    );
+  });
+
+  it('reads the Apple Music refusal', () => {
+    const err = trpcError('Apple Music is not enabled for this account.', 'FORBIDDEN');
+    assert.equal(isFeatureOffError(err, 'appleMusic'), true);
+    assert.equal(isFeatureOffError(err, 'spotify'), false);
+  });
+});
+
 describe('parseSpotifyRedirect', () => {
+  it('returns the claim for the app to hand back', () => {
+    assert.deepEqual(parseSpotifyRedirect('showbook://spotify/connected?status=ok&claim=a-b_c'), {
+      status: 'ok',
+      claim: 'a-b_c',
+    });
+  });
+
   it('reads a successful connect', () => {
     assert.deepEqual(parseSpotifyRedirect('showbook://spotify/connected?status=ok'), {
       status: 'ok',
+      claim: null,
     });
   });
 

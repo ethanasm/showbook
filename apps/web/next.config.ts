@@ -53,6 +53,13 @@ const cspDirectives = [
   "upgrade-insecure-requests",
 ].join("; ");
 
+// The Apple Music connect page runs MusicKit, which talks to Apple directly.
+// Only that page may.
+const APPLE_HOSTS = "https://*.apple.com https://*.itunes.apple.com https://*.mzstatic.com";
+const appleConnectCsp = cspDirectives
+  .replace("connect-src 'self'", `connect-src 'self' ${APPLE_HOSTS}`)
+  .replace("frame-src 'self'", `frame-src 'self' ${APPLE_HOSTS}`);
+
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -84,7 +91,14 @@ const nextConfig: NextConfig = {
     "/*": ["../../node_modules/.pnpm/mcp-budget-governor@*/node_modules/mcp-budget-governor/{sql,lua}/*"],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // A later match overrides an earlier one, header by header.
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        source: "/connect/apple-music",
+        headers: [{ key: "Content-Security-Policy", value: appleConnectCsp }],
+      },
+    ];
   },
   // Upcoming and Logbook merged into one Shows screen (2026-12). The old
   // URLs stay alive for bookmarks, emails and the Get Started links; the

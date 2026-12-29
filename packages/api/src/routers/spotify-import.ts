@@ -67,7 +67,11 @@ export const spotifyImportRouter = router({
         imageUrl: a.imageUrl,
         genres: a.genres,
       }));
-      const resolved = await resolveArtistsForImport(ctx.db, sourceArtists);
+      const resolved = await resolveArtistsForImport(
+        ctx.db,
+        userId,
+        sourceArtists,
+      );
 
       // Spotify-specific shape: rename externalId → spotifyId for backward
       // compatibility with the existing client.

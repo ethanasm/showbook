@@ -66,7 +66,8 @@ async function codeOf(fn: () => Promise<unknown>): Promise<string> {
 
 /** A db whose only scripted read is the access row. */
 function accessDb(row: Record<string, unknown> | null) {
-  return makeFakeDb({ authUserId: null, selectResults: [row ? [row] : []] }) as never;
+  const found = row && { spotifyEnabled: row.spotify, spotifyOn: true, appleMusicOn: true, ...row };
+  return makeFakeDb({ authUserId: null, selectResults: [found ? [found] : []] }) as never;
 }
 
 describe('featureUserLimit', () => {
@@ -94,7 +95,7 @@ describe('access readers', () => {
   it('getUserAccess returns the flags, or null for a missing row', async () => {
     assert.deepEqual(
       await getUserAccess('u1', accessDb({ approved: true, gmail: false, spotify: true })),
-      { approved: true, gmail: false, spotify: true },
+      { approved: true, gmail: false, spotify: true, appleMusic: false },
     );
     assert.equal(await getUserAccess('gone', accessDb(null)), null);
   });
@@ -135,6 +136,11 @@ describe('auth middleware', () => {
     assert.deepEqual(await accountRouter.createCaller(ctx as never).access(), {
       gmail: true,
       spotify: false,
+      appleMusic: false,
+      music: {
+        spotify: { available: false, on: true },
+        appleMusic: { available: false, on: true },
+      },
     });
   });
 

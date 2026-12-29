@@ -219,6 +219,21 @@ export {
   purgeRevokedSpotifyUsers,
 } from './spotify-tokens';
 export type { SpotifyConnectionStatus } from './spotify-tokens';
+export {
+  AppleMusicError,
+  appleMusicConfigProblem,
+  browserDeveloperToken,
+  isAppleMusicConfigured,
+  libraryPlaylistUrl,
+  __resetAppleMusicForTests,
+} from './apple-music';
+export { persistAppleMusicToken } from './apple-music-tokens';
+export {
+  mintConnectClaim,
+  mintConnectTicket,
+  readConnectClaim,
+  readConnectTicket,
+} from './connect-ticket';
 export { encrypt, decrypt, CryptoError } from './crypto';
 export {
   scrapeConfigSchema,

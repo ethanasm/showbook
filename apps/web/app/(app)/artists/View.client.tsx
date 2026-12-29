@@ -64,7 +64,7 @@ const SORT_FIELDS: Array<[SortField, string]> = [
 const EMPTY_COPY: Record<Scope, { title: string; body: string }> = {
   all: {
     title: "No artists yet",
-    body: "Artists show up here from the shows you log. Followed artists from Spotify and search live in Discover.",
+    body: "Artists show up here from the shows you log. Followed artists from your music service and search live in Discover.",
   },
   inShows: {
     title: "No artists from your shows yet",
@@ -76,12 +76,12 @@ const EMPTY_COPY: Record<Scope, { title: string; body: string }> = {
   },
   following: {
     title: "Not following any artists yet",
-    body: "Follow artists from Discover or Spotify to see them here.",
+    body: "Follow artists from Discover or your music service to see them here.",
   },
 };
 
-// The same two lines for an account without the Spotify switch.
-const EMPTY_BODY_NO_SPOTIFY: Partial<Record<Scope, string>> = {
+// The same two lines for an account with no music service on.
+const EMPTY_BODY_NO_MUSIC: Partial<Record<Scope, string>> = {
   all: "Artists show up here from the shows you log. Artists you follow from search live in Discover.",
   following: "Follow artists from Discover to see them here.",
 };
@@ -330,7 +330,7 @@ export default function ArtistsView() {
             body={
               search
                 ? "Try another spelling or clear the filter."
-                : (!access.spotify && EMPTY_BODY_NO_SPOTIFY[scope]) || EMPTY_COPY[scope].body
+                : (!access.spotify && !access.appleMusic && EMPTY_BODY_NO_MUSIC[scope]) || EMPTY_COPY[scope].body
             }
             action={search ? undefined : <ArtistsEmptyActions />}
           />

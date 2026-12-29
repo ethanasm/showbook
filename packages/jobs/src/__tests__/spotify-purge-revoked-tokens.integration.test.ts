@@ -16,6 +16,7 @@ import {
   userSpotifyTokens,
 } from '@showbook/db';
 import { eq, like } from 'drizzle-orm';
+import { encrypt } from '@showbook/api';
 import { runSpotifyPurgeRevokedTokens } from '../spotify-purge-revoked-tokens';
 
 const PREFIX = 'si10p042';
@@ -107,6 +108,49 @@ describe('SI-10 — runSpotifyPurgeRevokedTokens', () => {
       spotifyEnabled: false,
     });
     assert.equal((await runSpotifyPurgeRevokedTokens()).rowsDeleted, 1);
+  });
+
+  it('notices a removal by a user who turned Spotify off, and then deletes', async () => {
+    const env = {
+      TOKEN_KEY: 'b'.repeat(64),
+      SPOTIFY_CLIENT_ID: 'id',
+      SPOTIFY_CLIENT_SECRET: 'secret',
+    };
+    const origEnv = Object.keys(env).map((name) => [name, process.env[name]] as const);
+    const origFetch = globalThis.fetch;
+    Object.assign(process.env, env);
+    let refreshes = 0;
+    globalThis.fetch = (async () => {
+      refreshes += 1;
+      return Response.json({ error: 'invalid_grant' }, { status: 400 });
+    }) as typeof fetch;
+    try {
+      await seedTokensWithRevokedAt({ userId: USER_LIVE, revokedDaysAgo: null });
+      await db.update(users).set({ spotifyOn: false }).where(eq(users.id, USER_LIVE));
+      const mine = eq(userSpotifyTokens.userId, USER_LIVE);
+      await db
+        .update(userSpotifyTokens)
+        .set({ expiresAt: new Date(Date.now() - 1000), refreshTokenEnc: encrypt('r') })
+        .where(mine);
+
+      assert.equal((await runSpotifyPurgeRevokedTokens()).rowsDeleted, 0);
+      assert.equal(refreshes, 1);
+      const [row] = await db.select().from(userSpotifyTokens).where(mine);
+      assert.ok(row!.revokedAt);
+
+      await db
+        .update(userSpotifyTokens)
+        .set({ revokedAt: new Date(Date.now() - 3 * 24 * 60 * 60_000) })
+        .where(mine);
+      assert.equal((await runSpotifyPurgeRevokedTokens()).rowsDeleted, 1);
+      assert.equal(refreshes, 1);
+    } finally {
+      globalThis.fetch = origFetch;
+      for (const [name, value] of origEnv) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   });
 
   it('clears leftovers on an account with no connection', async () => {

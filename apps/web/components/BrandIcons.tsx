@@ -23,6 +23,31 @@ export function SpotifyMark({ size = 14 }: { size?: number }) {
   );
 }
 
+/** A plain note in Apple Music's red. Apple's own mark may only be used as its badge. */
+export function AppleMusicMark({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="12" fill="#D60017" />
+      <path
+        fill="none"
+        stroke="#fff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9.5 16.2V7.6l7-1.6v8.6"
+      />
+      <circle cx="7.8" cy="16.2" r="1.8" fill="#fff" />
+      <circle cx="14.8" cy="14.6" r="1.8" fill="#fff" />
+    </svg>
+  );
+}
+
 export function TicketmasterMark({ size = 14 }: { size?: number }) {
   return (
     <svg

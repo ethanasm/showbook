@@ -8,7 +8,8 @@
  *     (Comfortable / Compact). Density writes the server-synced
  *     `preferences.compactMode` (the field web's Preferences toggle uses)
  *     through the offline outbox.
- *   - Integrations: Spotify and Gmail, per account. Built-in
+ *   - Music services: a switch for each one the account can have.
+ *   - Integrations: Spotify, Apple Music and Gmail, per account. Built-in
  *     integrations: Ticketmaster, Google Places and Wikidata, app-wide.
  *     Every row pushes `/integrations/[id]`.
  *   - Connected apps: MCP clients approved on the web consent page.
@@ -45,6 +46,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { ConnectedAppsSection } from '../components/ConnectedAppsSection';
+import { MusicServicesSection } from '../components/MusicServicesSection';
 import {
   SettingsRow,
   SettingsScreen,
@@ -61,7 +63,7 @@ import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
-import { withAccess } from '@/lib/account-access';
+import { withAccess, type AccessFeature } from '@/lib/account-access';
 import { useAccountAccess } from '@/lib/useAccountAccess';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { forwardingRowStatus } from '@/lib/email-forwarding';
@@ -80,12 +82,14 @@ interface IntegrationRow {
   id: IntegrationId;
   label: string;
   icon: SettingsIcon;
+  /** The switch the row needs (`account.access`); left out without it. */
+  feature?: AccessFeature;
 }
 
-// Per-account connections the user signs in to. The Spotify row needs the
-// account's Spotify switch (`account.access`) and is left out without it.
+// Per-account connections the user signs in to.
 const USER_INTEGRATIONS: readonly IntegrationRow[] = [
-  { id: 'spotify', label: 'Spotify', icon: Music },
+  { id: 'spotify', label: 'Spotify', icon: Music, feature: 'spotify' },
+  { id: 'apple-music', label: 'Apple Music', icon: Music, feature: 'appleMusic' },
   { id: 'gmail', label: 'Gmail', icon: Mail },
 ];
 
@@ -114,6 +118,9 @@ export default function MeScreen(): React.JSX.Element {
   const { showToast, dismissToast } = useFeedback();
   const spotify = useSpotifyConnection();
   const access = useAccountAccess();
+  const appleMusicQuery = trpc.appleMusic.connectionStatus.useQuery(undefined, {
+    enabled: Boolean(token),
+  });
   const { count: pendingCount, openDrawer: openPendingDrawer, syncing } = useOfflineSync();
   const [warming, setWarming] = React.useState(false);
   const [lastWarmupAt, setLastWarmupAt] = React.useState<number | null>(() =>
@@ -175,12 +182,15 @@ export default function MeScreen(): React.JSX.Element {
     spotify.connection.status === 'connected'
       ? { status: 'connected' as const, displayName: spotify.connection.displayName }
       : spotify.connection;
+  const appleMusicStatus = !appleMusicQuery.data
+    ? { status: 'loading' as const }
+    : appleMusicQuery.data.connected
+      ? { status: 'connected' as const, displayName: null }
+      : { status: 'disconnected' as const };
 
-  // Spotify is switched on per account. Its row stays out until the access
-  // query answers (or its cached answer is read offline).
-  const userIntegrations = withAccess(USER_INTEGRATIONS, access, (row) =>
-    row.id === 'spotify' ? 'spotify' : null,
-  );
+  // The music rows stay out until the access query answers (or its cached
+  // answer is read offline).
+  const userIntegrations = withAccess(USER_INTEGRATIONS, access, (row) => row.feature ?? null);
 
   const regions = prefsQuery.data?.regions ?? [];
   const regionText = prefsQuery.isLoading ? 'Loading…' : regionSummary(regions);
@@ -232,13 +242,18 @@ export default function MeScreen(): React.JSX.Element {
         />
       </SettingsSection>
 
+      <MusicServicesSection />
+
       <SettingsSection title="Integrations">
         {userIntegrations.map((row) => (
           <SettingsRow
             key={row.id}
             icon={row.icon}
             label={row.label}
-            value={integrationStatus(row.id, spotifyStatus)}
+            value={integrationStatus(
+              row.id,
+              row.id === 'apple-music' ? appleMusicStatus : spotifyStatus,
+            )}
             accessory="chevron"
             onPress={() => router.push(`/integrations/${row.id}`)}
             accessibilityHint={`Manage ${row.label} integration`}

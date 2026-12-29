@@ -1,10 +1,9 @@
 /**
- * SpotifyConnectSheet — mobile mirror of
- * `apps/web/components/spotify/SpotifyConnectModal.tsx`. Bottom-sheet
+ * MusicConnectSheet — mobile mirror of
+ * `apps/web/components/music/MusicConnectModal.tsx`. Bottom-sheet
  * presentation via the existing `Sheet` primitive; same single-button
- * UX (Connect Spotify · Not now). Drives off
- * `apps/mobile/lib/spotify-connection.ts`'s `useSpotifyConnection` hook
- * — render this sheet anywhere a Spotify-using feature is invoked.
+ * UX (Connect · Not now). Drives off `useSpotifyConnection` or
+ * `useAppleMusicConnection`; render it anywhere a feature needs one of them.
  *
  * Datebook: sentence-case copy, the Button primitive for both actions.
  */
@@ -16,10 +15,12 @@ import { Music } from '@/lib/icons';
 import { ExternalSourceDisclaimer } from './ExternalSourceDisclaimer';
 import { Sheet } from './Sheet';
 import { Button } from './design-system';
+import { MUSIC_SERVICE_NAME, type MusicService } from '@/lib/account-access';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 
-export interface SpotifyConnectSheetProps {
+export interface MusicConnectSheetProps {
+  service: MusicService;
   open: boolean;
   /** Inline copy explaining what the user is about to do. */
   ctaLabel?: string;
@@ -31,39 +32,42 @@ export interface SpotifyConnectSheetProps {
   onClose: () => void;
 }
 
-export function SpotifyConnectSheet({
+export function MusicConnectSheet({
+  service,
   open,
   ctaLabel,
   error,
   busy,
   onConnect,
   onClose,
-}: SpotifyConnectSheetProps): React.JSX.Element {
+}: MusicConnectSheetProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
+  const testPrefix = service === 'spotify' ? 'spotify' : 'apple-music';
+  const name = MUSIC_SERVICE_NAME[service];
 
   return (
     <Sheet open={open} onClose={onClose} fit estimatedContentHeight={440}>
       <View style={styles.container}>
         <View style={styles.iconRow}>
           <Music size={20} color={colors.ink} />
-          <Text style={[styles.title, { color: colors.ink }]}>Connect Spotify</Text>
+          <Text style={[styles.title, { color: colors.ink }]}>Connect {name}</Text>
         </View>
 
         <Text style={[styles.body, { color: colors.ink }]}>
           {ctaLabel ??
-            "Showbook uses Spotify to make playlists, identify songs, and surface stats about your shows. Connect once and we'll handle the rest."}
+            `Showbook uses ${name} to make playlists and match your songs and artists. Connect once and we'll handle the rest.`}
         </Text>
 
-        <ExternalSourceDisclaimer source="spotify" />
+        <ExternalSourceDisclaimer source={service} />
 
         <Button
-          label={busy ? 'Connecting…' : 'Connect Spotify'}
+          label={busy ? 'Connecting…' : `Connect ${name}`}
           size="lg"
           fullWidth
           onPress={onConnect}
           disabled={busy}
-          testID="spotify-connect-button"
+          testID={`${testPrefix}-connect-button`}
         />
 
         {error ? (
@@ -77,7 +81,7 @@ export function SpotifyConnectSheet({
           variant="ghost"
           fullWidth
           onPress={onClose}
-          testID="spotify-connect-cancel"
+          testID={`${testPrefix}-connect-cancel`}
         />
       </View>
     </Sheet>

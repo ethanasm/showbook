@@ -34,8 +34,15 @@ import {
 } from "@showbook/shared";
 import { EmptyState } from "@/components/design-system";
 import { Button } from "@/components/design-system/Button";
-import { SpotifyImportModal } from "@/components/preferences/SpotifyImportModal";
+import { ArtistImportModal } from "@/components/preferences/ArtistImportModal";
+import {
+  enabledMusicServices,
+  MUSIC_SERVICE_NAME,
+  type MusicService,
+} from "@/lib/account-access";
 import { FollowArtistSearch } from "@/components/discover/FollowArtistSearch";
+import { ARTIST_SOURCE } from "@/components/preferences/artist-import";
+import { AppleMusicFollowRail } from "@/components/discover/AppleMusicFollowRail";
 import { SpotifyFollowRail } from "@/components/discover/SpotifyFollowRail";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
@@ -172,9 +179,10 @@ export default function DiscoverView({ today }: { today: string }) {
   const [sort, setSort] = useState<DiscoverSortConfig>(DISCOVER_DEFAULT_SORT);
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelSection, setPanelSection] = useState<FollowingSection>("venues");
-  const [spotifyModalOpen, setSpotifyModalOpen] = useState(false);
-  // The Spotify import entry points stay out until the access query answers.
+  const [importFrom, setImportFrom] = useState<MusicService | null>(null);
+  // The import entry points stay out until the access query answers.
   const access = useAccountAccess();
+  const importServices = enabledMusicServices(access);
   const [pendingIngest, setPendingIngest] = useState<{
     venueIds: Set<string>;
     performerIds: Set<string>;
@@ -301,7 +309,7 @@ export default function DiscoverView({ today }: { today: string }) {
   // import completes, so per-artist loading dots and the "Loading shows…"
   // status light up in the same render rather than waiting for the next
   // ingestStatus poll cycle.
-  const handleSpotifyImported = useCallback(
+  const handleArtistsImported = useCallback(
     ({ performerIds }: { count: number; performerIds: string[] }) => {
       if (performerIds.length === 0) return;
       setPendingIngest((prev) => {
@@ -691,16 +699,16 @@ export default function DiscoverView({ today }: { today: string }) {
         {label}
       </Button>
     );
-    // Spotify import needs the per-account Spotify switch.
-    const spotifyButton = access.spotify ? (
+    const importButtons = importServices.map((service) => (
       <Button
+        key={service}
         variant="soft"
         icon={<Music aria-hidden="true" />}
-        onClick={() => setSpotifyModalOpen(true)}
+        onClick={() => setImportFrom(service)}
       >
-        Import from Spotify
+        Import from {MUSIC_SERVICE_NAME[service]}
       </Button>
-    ) : null;
+    ));
     if (followsLoaded && followingCount === 0) {
       return {
         title: "Nothing followed yet",
@@ -708,7 +716,7 @@ export default function DiscoverView({ today }: { today: string }) {
         action: (
           <div className="discover-empty__actions">
             {openPanelButton("Start following")}
-            {spotifyButton}
+            {importButtons}
           </div>
         ),
       };
@@ -728,7 +736,7 @@ export default function DiscoverView({ today }: { today: string }) {
         action: (
           <div className="discover-empty__actions">
             <FollowArtistSearch variant="cta" onFollowed={handleFollowChanged} />
-            {spotifyButton}
+            {importButtons}
           </div>
         ),
       };
@@ -900,17 +908,18 @@ export default function DiscoverView({ today }: { today: string }) {
                   <span className="dbk-chip__count discover-header__count">{followingCount}</span>
                 )}
               </button>
-              {access.spotify && (
+              {importServices.map((service) => (
                 <button
+                  key={service}
                   type="button"
                   className="dbk-chip discover-header__chip"
-                  onClick={() => setSpotifyModalOpen(true)}
-                  title="Import the artists you follow on Spotify"
+                  onClick={() => setImportFrom(service)}
+                  title={`Import ${ARTIST_SOURCE[service]}`}
                 >
                   <Music aria-hidden="true" className="discover-header__icon" />
-                  Import from Spotify
+                  Import from {MUSIC_SERVICE_NAME[service]}
                 </button>
-              )}
+              ))}
               <button
                 type="button"
                 className="dbk-chip discover-header__chip discover-refresh-btn"
@@ -1043,6 +1052,9 @@ export default function DiscoverView({ today }: { today: string }) {
           )}
 
           {selection.artists !== null && access.spotify && <SpotifyFollowRail />}
+          {selection.artists !== null && access.appleMusic && (
+            <AppleMusicFollowRail onImport={() => setImportFrom("appleMusic")} />
+          )}
 
           <div className="discover-feed" ref={feedRef}>
             {body}
@@ -1068,24 +1080,21 @@ export default function DiscoverView({ today }: { today: string }) {
           pendingVenueIds={pendingIngest.venueIds}
           pendingPerformerIds={pendingIngest.performerIds}
           pendingRegionIds={pendingIngest.regionIds}
-          onImportSpotify={
-            access.spotify
-              ? () => {
-                  // Close the panel first so the import dialog owns Escape and focus.
-                  setPanelOpen(false);
-                  setSpotifyModalOpen(true);
-                }
-              : undefined
-          }
+          importServices={importServices}
+          onImport={(service) => {
+            // Close the panel first so the import dialog owns Escape and focus.
+            setPanelOpen(false);
+            setImportFrom(service);
+          }}
           onFollowChanged={handleFollowChanged}
         />
       </div>
 
-      {access.spotify && (
-        <SpotifyImportModal
-          open={spotifyModalOpen}
-          onClose={() => setSpotifyModalOpen(false)}
-          onImported={handleSpotifyImported}
+      {importFrom && access[importFrom] && (
+        <ArtistImportModal
+          service={importFrom}
+          onClose={() => setImportFrom(null)}
+          onImported={handleArtistsImported}
         />
       )}
     </div>

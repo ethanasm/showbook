@@ -27,7 +27,9 @@ import {
 import { DetailHero } from "@/components/catalog/DetailHero";
 import { AnnouncementRow, HistoryRow } from "@/components/catalog/DetailRows";
 import { MediaSection } from "@/components/media";
-import { SpotifyMark } from "@/components/BrandIcons";
+import { appleMusicSearchUrl } from "@/lib/account-access";
+import { useAccountAccess } from "@/lib/useAccountAccess";
+import { AppleMusicMark, SpotifyMark } from "@/components/BrandIcons";
 import { formatDateMedium, InputMaxLength } from "@showbook/shared";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
 import { lineupLinks } from "@/lib/catalog-format";
@@ -59,6 +61,7 @@ export default function ArtistDetailPage() {
 
   const utils = trpc.useUtils();
   const { connection } = useSpotifyConnection();
+  const access = useAccountAccess();
 
   const detailQuery = trpc.performers.detail.useQuery(
     { performerId },
@@ -210,6 +213,18 @@ export default function ArtistDetailPage() {
                       icon={<SpotifyMark size={20} />}
                     >
                       Open in Spotify
+                    </Button>
+                  )}
+                  {access.appleMusic && (
+                    <Button
+                      variant="soft"
+                      href={appleMusicSearchUrl(performer.name)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="artist-find-on-apple-music"
+                      icon={<AppleMusicMark size={20} />}
+                    >
+                      Find on Apple Music
                     </Button>
                   )}
                 </>

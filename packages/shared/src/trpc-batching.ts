@@ -1,6 +1,6 @@
 /**
- * tRPC procedures that call a third-party API (Ticketmaster today) inside
- * an interactive search surface. Both clients route these through a
+ * tRPC procedures that call a third-party API (Ticketmaster, Apple
+ * Music) while a page or search is waiting. Both clients route these through a
  * non-batched `httpLink` instead of `httpBatchLink`.
  *
  * Why: `httpBatchLink` sends every query fired in the same tick as ONE
@@ -22,6 +22,10 @@ export const UNBATCHED_TRPC_PROCEDURES: ReadonlySet<string> = new Set([
   'search.futureShows',
   // Mobile search "discoverable artists" tail (Ticketmaster attractions).
   'discover.searchArtists',
+  // Show page and Discover rail (Apple Music).
+  'appleMusic.existingPlaylist',
+  'appleMusic.setlistInLibrary',
+  'appleMusic.artistsToFollow',
 ]);
 
 /** True when a tRPC operation at `path` should bypass request batching. */

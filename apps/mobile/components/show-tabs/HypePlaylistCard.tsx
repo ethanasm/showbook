@@ -1,35 +1,38 @@
 /**
- * HypePlaylistCard (mobile) — single-row compact card. The whole card is
- * the tap target; no fake album-art tile, no separate CTA button below.
+ * HypePlaylistCard (mobile) — a compact row per music service the account
+ * uses. The whole row is the tap target; there is no separate button.
  *
  * Behavior parity with web:
- *  - First tap without a Spotify connection slides up the
- *    `SpotifyConnectSheet` and resumes the action on success.
- *  - When an existing playlist row exists, tapping hands off to the
- *    native Spotify app via `spotify://playlist/{id}` when installed;
- *    falls back to the in-app browser on the web URL.
+ *  - First tap without a connection slides up the `MusicConnectSheet` and
+ *    resumes the action on success.
+ *  - Once the playlist exists, tapping opens it in the service's app
+ *    (`lib/open-playlist.ts`).
  *  - SI-05 hide rule (rotating / improvised pre-show) is enforced at
  *    the caller — `pickSetlistView` + `shouldRenderHypePlaylistCard`
  *    already gate this card out of the layout.
  */
 
 import React from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronRight } from '@/lib/icons';
-import * as WebBrowser from 'expo-web-browser';
 
+import { enabledMusicServices, MUSIC_SERVICE_NAME, type MusicService } from '@/lib/account-access';
+import { useAppleMusicConnection } from '@/lib/apple-music-connection';
+import { openPlaylist } from '@/lib/open-playlist';
 import { useTheme } from '@/lib/theme';
-import { SpotifyMark } from '../BrandIcons';
+import { useAccountAccess } from '@/lib/useAccountAccess';
+import { AppleMusicMark, SpotifyMark } from '../BrandIcons';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSuccess } from '@/lib/haptics';
 import { trpc } from '@/lib/trpc';
 import { useNetwork } from '@/lib/network';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
-import { SpotifyConnectSheet } from '../SpotifyConnectSheet';
-import { buildSpotifyOpenPlan, describePlaylistExportFailure } from '@/lib/setlist-intel';
-import { useQueryClient } from '@tanstack/react-query';
+import { MusicConnectSheet } from '../MusicConnectSheet';
+import { describePlaylistExportFailure } from '@/lib/setlist-intel';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
+import type { PendingMutation } from '@/lib/cache/outbox';
 
 export interface HypePlaylistCardProps {
   showId: string;
@@ -44,221 +47,246 @@ export interface HypePlaylistCardProps {
   approxMinutes: number | null;
 }
 
-interface PlaylistRow {
-  playlistId: string;
-  spotifyUrl: string;
-  trackCount: number;
-  durationMs: number;
-  /** Internal sentinel — set when the create is queued in the outbox while
-   *  offline so the UI shows "Will create when online" instead of the
-   *  Create CTA. Cleared on reconcile. */
+/** An existing playlist, as far as the row needs it. */
+interface ExistingPlaylist {
+  url: string;
+  /** Internal sentinel — set while the create waits in the outbox, so the row
+   *  shows "Queued" instead of the create action. Cleared on reconcile. */
   pending?: boolean;
 }
 
-export function HypePlaylistCard({
+interface CreateResult {
+  missing: unknown[];
+  trackCount: number;
+  requested: number;
+}
+
+interface PlaylistInput {
+  showId: string;
+  performerId: string;
+  kind: 'hype' | 'heard';
+}
+
+interface RowConnection {
+  requireConnection: (action: () => void | Promise<void>) => Promise<void>;
+  sheetOpen: boolean;
+  closeSheet: () => void;
+  startConnect: () => Promise<void>;
+  busy: boolean;
+  error: string | null;
+}
+
+interface ServiceRowProps extends HypePlaylistCardProps {
+  /** Say which service the row is for, when the account uses both. */
+  named: boolean;
+}
+
+export function HypePlaylistCard(props: HypePlaylistCardProps): React.JSX.Element {
+  const services = enabledMusicServices(useAccountAccess());
+  const named = services.length > 1;
+  return (
+    <View testID={`hype-playlist-card-${props.kind}`} style={styles.stack}>
+      {services.map((service) =>
+        service === 'spotify' ? (
+          <SpotifyRow key={service} {...props} named={named} />
+        ) : (
+          <AppleMusicRow key={service} {...props} named={named} />
+        ),
+      )}
+    </View>
+  );
+}
+
+function SpotifyRow(props: ServiceRowProps): React.JSX.Element {
+  const { showId, performerId, kind } = props;
+  const utils = trpc.useUtils();
+  const query = trpc.spotify.existingPlaylist.useQuery({ showId, kind, performerId });
+  const row = query.data as { spotifyUrl: string; pending?: boolean } | null | undefined;
+  return (
+    <PlaylistRow
+      {...props}
+      service="spotify"
+      connection={useSpotifyConnection()}
+      existing={row ? { url: row.spotifyUrl, pending: row.pending } : null}
+      queryKey={[
+        ['spotify', 'existingPlaylist'],
+        { input: { showId, kind, performerId }, type: 'query' },
+      ]}
+      queuedRow={{ playlistId: 'pending', spotifyUrl: '', ...EMPTY_ROW }}
+      mutation={kind === 'hype' ? 'spotify.createHypePlaylist' : 'spotify.createHeardPlaylist'}
+      create={(input) =>
+        kind === 'hype'
+          ? utils.client.spotify.createHypePlaylist.mutate(input)
+          : utils.client.spotify.createHeardPlaylist.mutate(input)
+      }
+      refresh={() => void utils.spotify.existingPlaylist.invalidate({ showId, kind, performerId })}
+    />
+  );
+}
+
+function AppleMusicRow(props: ServiceRowProps): React.JSX.Element {
+  const { showId, performerId, kind } = props;
+  const utils = trpc.useUtils();
+  const query = trpc.appleMusic.existingPlaylist.useQuery({ showId, kind, performerId });
+  const row = query.data as ExistingPlaylist | null | undefined;
+  return (
+    <PlaylistRow
+      {...props}
+      service="appleMusic"
+      connection={useAppleMusicConnection()}
+      existing={row ?? null}
+      queryKey={[
+        ['appleMusic', 'existingPlaylist'],
+        { input: { showId, kind, performerId }, type: 'query' },
+      ]}
+      queuedRow={{ playlistId: 'pending', url: '', ...EMPTY_ROW }}
+      mutation="appleMusic.createPlaylist"
+      create={(input) => utils.client.appleMusic.createPlaylist.mutate(input)}
+      refresh={() => {
+        void utils.appleMusic.existingPlaylist.invalidate({ showId, kind, performerId });
+        // The server drops a connection Apple no longer accepts.
+        void utils.appleMusic.connectionStatus.invalidate();
+      }}
+    />
+  );
+}
+
+const EMPTY_ROW = { trackCount: 0, durationMs: 0, pending: true };
+
+function PlaylistRow({
+  service,
+  named,
   showId,
   performerId,
   artist,
   kind,
   trackCount,
   approxMinutes,
-}: HypePlaylistCardProps): React.JSX.Element {
+  connection,
+  existing,
+  queryKey,
+  queuedRow,
+  mutation,
+  create,
+  refresh,
+}: ServiceRowProps & {
+  service: MusicService;
+  connection: RowConnection;
+  existing: ExistingPlaylist | null;
+  /** The service's `existingPlaylist` cache entry, and what to park there
+   *  while the create is queued. */
+  queryKey: QueryKey;
+  queuedRow: object;
+  mutation: PendingMutation;
+  create: (input: PlaylistInput) => Promise<CreateResult>;
+  refresh: () => void;
+}): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const network = useNetwork();
-
-  const existingQuery = trpc.spotify.existingPlaylist.useQuery({
-    showId,
-    kind,
-    performerId,
-  });
-  const existing = (existingQuery.data ?? null) as PlaylistRow | null;
-
-  const {
-    requireConnection,
-    sheetOpen,
-    closeSheet,
-    startConnect,
-    busy: connectBusy,
-    error: connectError,
-  } = useSpotifyConnection();
+  const name = MUSIC_SERVICE_NAME[service];
+  const Mark = service === 'spotify' ? SpotifyMark : AppleMusicMark;
+  // Spotify's row keeps the ids it had when it was the only one.
+  const testPrefix = `hype-card-${kind}${service === 'spotify' ? '' : '-apple-music'}`;
 
   const [statusMsg, setStatusMsg] = React.useState<string | null>(null);
   const [isCreating, setIsCreating] = React.useState(false);
 
   const isQueued = existing?.pending === true;
-  const hasPlaylist = Boolean(existing && existing.spotifyUrl);
-  const headlineText = hasPlaylist
+  const songs = `${trackCount} song${trackCount === 1 ? '' : 's'}`;
+  const headlineText = existing?.url
     ? kind === 'hype'
       ? 'Open hype playlist'
-      : 'Open in Spotify'
+      : `Open in ${name}`
     : kind === 'hype'
-      ? `Spin up ${trackCount} song${trackCount === 1 ? '' : 's'} you'll hear`
-      : `Save ${trackCount} song${trackCount === 1 ? '' : 's'} to Spotify`;
+      ? `Spin up ${songs} you'll hear`
+      : `Save ${songs} to ${name}`;
+  const length = approxMinutes != null ? `~${approxMinutes} min · in show order` : 'In show order';
   const subCopy = isQueued
     ? "Queued — we'll create it when you're back online"
-    : approxMinutes != null
-      ? `~${approxMinutes} min · in show order`
-      : 'In show order';
+    : named && kind === 'hype'
+      ? `On ${name} · ${length}`
+      : length;
 
-  const performCreate = React.useCallback(async () => {
+  const performCreate = async (): Promise<void> => {
     setStatusMsg(null);
     setIsCreating(true);
-    // Optimistic sentinel: cache a `pending: true` PlaylistRow so the card
-    // immediately flips to the "Will create when online" state and the user
-    // doesn't double-tap. Reconcile invalidates the query to fetch the real
-    // Spotify URL.
-    const existingKey = [
-      ['spotify', 'existingPlaylist'],
-      { input: { showId, kind, performerId }, type: 'query' },
-    ];
-    type Cache = PlaylistRow | null | undefined;
-    const sentinel: PlaylistRow = {
-      playlistId: 'pending',
-      spotifyUrl: '',
-      trackCount: 0,
-      durationMs: 0,
-      pending: true,
+    const setRow = (row: unknown): void => {
+      queryClient.setQueryData(queryKey, row);
     };
     try {
-      const mutationKind =
-        kind === 'hype' ? 'spotify.createHypePlaylist' : 'spotify.createHeardPlaylist';
-      type CreateResult = {
-        missing: unknown[];
-        trackCount: number;
-        requested: number;
-      };
-      const { result } = await runOptimisticMutation<
-        { showId: string; performerId: string },
-        Cache,
-        CreateResult
-      >({
-        mutation: mutationKind,
-        input: { showId, performerId },
+      const { result } = await runOptimisticMutation<PlaylistInput, unknown, CreateResult>({
+        mutation,
+        input: { showId, performerId, kind },
         outbox: getCacheOutbox(),
-        call: (input) =>
-          (kind === 'hype'
-            ? utils.client.spotify.createHypePlaylist.mutate(input)
-            : utils.client.spotify.createHeardPlaylist.mutate(input)) as Promise<CreateResult>,
+        call: create,
+        // Flip to the queued state at once so nobody taps twice. Reconcile
+        // refetches the real URL.
         optimistic: {
-          snapshot: () => queryClient.getQueryData<Cache>(existingKey),
-          apply: () => {
-            queryClient.setQueryData<Cache>(existingKey, sentinel);
-          },
-          rollback: (snap) => {
-            // `setQueryData(key, undefined)` is a documented React Query
-            // no-op, so a bare `snap` left the "Queued" sentinel stuck
-            // (card disabled forever) whenever the pre-mutation cache was
-            // empty — e.g. the existingPlaylist query itself failed while
-            // the session was expired. Coalesce to `null`, the server's
-            // "no playlist yet" shape, so rollback always clears it.
-            queryClient.setQueryData<Cache>(existingKey, snap ?? null);
-          },
+          snapshot: () => queryClient.getQueryData(queryKey),
+          apply: () => setRow(queuedRow),
+          // `setQueryData(key, undefined)` is a React Query no-op, so an empty
+          // cache is rolled back to `null`, the server's "no playlist yet".
+          rollback: (snap) => setRow(snap ?? null),
         },
         // Terminal rejections (expired session, missing scopes, empty
         // setlist, …) would fail identically on replay — don't leave
         // them queued. Transport failures stay queued for the reconnect
         // replay.
         dropOnFailure: (err) =>
-          !describePlaylistExportFailure(err, network.online).keepQueued,
-        reconcile: () => {
-          void utils.spotify.existingPlaylist.invalidate({ showId, kind, performerId });
-        },
+          !describePlaylistExportFailure(err, network.online, service).keepQueued,
+        reconcile: refresh,
       });
-      const missing = result.missing.length;
-      const made = result.trackCount;
       void hapticSuccess();
+      const made = result.trackCount;
       setStatusMsg(
-        missing > 0
-          ? `Created — ${made} of ${result.requested} resolved`
-          : `Created — ${made} song${made === 1 ? '' : 's'} on Spotify`,
+        result.missing.length > 0
+          ? `Created — ${made} of ${result.requested} found on ${name}`
+          : `Created — ${made} song${made === 1 ? '' : 's'} on ${name}`,
       );
     } catch (err) {
-      const plan = describePlaylistExportFailure(err, network.online);
+      const plan = describePlaylistExportFailure(err, network.online, service);
       if (plan.keepQueued) {
         // The outbox row survives for the reconnect replay, so show the
-        // queued affordance deliberately: re-apply the sentinel AFTER the
-        // runner's rollback so the card reads "Queued — …" and stays
-        // disabled instead of inviting a second tap (= a second outbox
-        // row). The replay dispatcher invalidates `spotify.existingPlaylist`
-        // when the row settles, which clears or replaces the sentinel.
-        queryClient.setQueryData<Cache>(existingKey, sentinel);
+        // queued state again after the runner's rollback; it also keeps the
+        // row disabled, since a second tap would queue a second create. The
+        // replay dispatcher refetches `existingPlaylist` when the row settles.
+        setRow(queuedRow);
+      } else {
+        refresh();
       }
       setStatusMsg(plan.message);
     } finally {
       setIsCreating(false);
     }
-  }, [kind, network.online, performerId, queryClient, showId, utils]);
+  };
 
-  const openExisting = React.useCallback(async () => {
-    if (!existing) return;
-    const plan = buildSpotifyOpenPlan(existing.spotifyUrl);
-    // Try the native deep link directly rather than gating on
-    // `Linking.canOpenURL`. `canOpenURL` only returns true when the
-    // scheme is declared up front — `LSApplicationQueriesSchemes` on
-    // iOS, a `<queries>` element on Android 11+ — and a missing
-    // declaration silently sent every tap to the in-app browser even
-    // when the Spotify app was installed. `openURL` rejects when no
-    // handler is registered, which is exactly the signal we need to
-    // fall back to the web URL.
-    if (plan.primary && plan.primary !== plan.fallback) {
-      try {
-        await Linking.openURL(plan.primary);
-        return;
-      } catch {
-        // Spotify app not installed — fall through to the web URL.
-      }
-    }
-    if (plan.fallback) {
-      try {
-        await WebBrowser.openBrowserAsync(plan.fallback);
-      } catch {
-        await Linking.openURL(plan.fallback);
-      }
-    }
-  }, [existing]);
-
-  const handlePrimaryPress = React.useCallback(async () => {
-    if (isQueued) return;
-    if (existing && existing.spotifyUrl) {
-      await openExisting();
-      return;
-    }
-    await requireConnection(performCreate);
-  }, [existing, isQueued, openExisting, performCreate, requireConnection]);
-
-  const trailing = (() => {
-    if (isCreating) {
-      return <ActivityIndicator size="small" color={colors.accentText} />;
-    }
-    if (isQueued) return null;
-    return <ChevronRight size={18} color={colors.accentText} strokeWidth={2.25} />;
-  })();
-
-  const cardOpacity = isQueued ? 0.7 : 1;
+  const handlePress = async (): Promise<void> => {
+    if (existing?.url) await openPlaylist(service, existing.url);
+    else await connection.requireConnection(performCreate);
+  };
 
   return (
-    <View testID={`hype-playlist-card-${kind}`}>
+    <View>
       <Pressable
-        testID={`hype-card-${kind}-primary`}
+        testID={`${testPrefix}-primary`}
         accessibilityRole="button"
-        accessibilityLabel={headlineText}
+        accessibilityLabel={named ? `${headlineText}, ${name}` : headlineText}
         onPress={() => {
-          void handlePrimaryPress();
+          void handlePress();
         }}
         disabled={isCreating || isQueued}
         style={({ pressed }) => [
           styles.card,
           {
             backgroundColor: colors.accent,
-            opacity: pressed ? 0.88 : cardOpacity,
+            opacity: pressed ? 0.88 : isQueued ? 0.7 : 1,
           },
         ]}
       >
         <View style={[styles.iconCircle, { backgroundColor: colors.accentText }]}>
-          <SpotifyMark size={18} />
+          <Mark size={18} />
         </View>
         <View style={styles.copy}>
           <Text style={[styles.headline, { color: colors.accentText }]} numberOfLines={1}>
@@ -268,35 +296,38 @@ export function HypePlaylistCard({
             {subCopy}
           </Text>
         </View>
-        {trailing}
+        {isCreating ? (
+          <ActivityIndicator size="small" color={colors.accentText} />
+        ) : isQueued ? null : (
+          <ChevronRight size={18} color={colors.accentText} strokeWidth={2.25} />
+        )}
       </Pressable>
       {statusMsg ? (
-        <Text
-          testID={`hype-card-${kind}-status`}
-          style={[styles.status, { color: colors.muted }]}
-        >
-          {isCreating ? 'Building playlist on Spotify…' : statusMsg}
+        <Text testID={`${testPrefix}-status`} style={[styles.status, { color: colors.muted }]}>
+          {statusMsg}
         </Text>
       ) : null}
-      <SpotifyConnectSheet
-        open={sheetOpen}
+      <MusicConnectSheet
+        service={service}
+        open={connection.sheetOpen}
         ctaLabel={
           kind === 'hype'
-            ? `Connect Spotify to spin up the hype playlist for ${artist}.`
-            : `Connect Spotify to save tonight's setlist.`
+            ? `Connect ${name} to spin up the hype playlist for ${artist}.`
+            : `Connect ${name} to save tonight's setlist.`
         }
-        error={connectError}
-        busy={connectBusy}
+        error={connection.error}
+        busy={connection.busy}
         onConnect={() => {
-          void startConnect();
+          void connection.startConnect();
         }}
-        onClose={closeSheet}
+        onClose={connection.closeSheet}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: 8 },
   card: {
     marginHorizontal: 16,
     flexDirection: 'row',

@@ -10,7 +10,7 @@ import {
 const STORAGE_KEY = 'showbook:get-started-dismissed';
 
 // An account with both per-user switches on.
-const ALL_ACCESS = { gmail: true, spotify: true };
+const ALL_ACCESS = { gmail: true, spotify: true, appleMusic: false };
 
 const STEPS: GetStartedStep[] = [
   { id: 'add', label: 'Add your first show', done: true, href: '/add' },
@@ -37,7 +37,7 @@ describe('GetStartedHub', () => {
 
   it('expanded variant leaves out the Spotify door without the Spotify switch', () => {
     // No `access` prop is the loading state: the door must not flash.
-    for (const access of [undefined, { gmail: true, spotify: false }]) {
+    for (const access of [undefined, { gmail: true, spotify: false, appleMusic: false }]) {
       const { getByTestId, queryByTestId } = render(
         <GetStartedHub variant="expanded" access={access} />,
       );
@@ -52,7 +52,7 @@ describe('GetStartedHub', () => {
 
   it('expanded variant keeps the Gmail door whatever the Gmail switch says', () => {
     const { getByTestId } = render(
-      <GetStartedHub variant="expanded" access={{ gmail: false, spotify: true }} />,
+      <GetStartedHub variant="expanded" access={{ gmail: false, spotify: true, appleMusic: false }} />,
     );
     assert.ok(getByTestId('get-started-door-gmail'));
     assert.ok(getByTestId('get-started-door-spotify'));
