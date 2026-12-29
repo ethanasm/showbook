@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { randomBytes } from 'node:crypto';
-import { SPOTIFY_SCOPE_STRING, userHasFeature } from '@showbook/api';
+import { readConnectTicket, SPOTIFY_SCOPE_STRING, userHasFeature } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { auth } from '@/auth';
 import {
   mobileRedirectResponse,
   OAUTH_MODE_COOKIE,
   OAUTH_MODE_MOBILE,
+  OAUTH_TICKET_COOKIE,
   popupResponse,
   type OAuthMode,
   type PopupPayload,
@@ -52,14 +53,20 @@ export async function GET(req: NextRequest) {
     });
   };
 
-  // Require an authenticated Showbook session before kicking off the OAuth
+  // The app has no session in this browser and sends a ticket instead.
+  const ticket =
+    mode === OAUTH_MODE_MOBILE ? req.nextUrl.searchParams.get('ticket') : null;
+
+  // Require an authenticated Showbook account before kicking off the OAuth
   // flow, and bind the flow to that session via a `state` cookie verified in
   // /api/spotify/callback (RFC 6749 §10.12). If the session is missing,
   // surface a clear error to the caller — popup for web, deep-link redirect
   // for mobile — so the connect sheet unsticks instead of returning raw
   // 'Unauthorized'.
-  const session = await auth();
-  if (!session?.user?.id) {
+  const userId = ticket
+    ? readConnectTicket('spotify', ticket)
+    : (await auth())?.user?.id;
+  if (!userId) {
     logger.warn(
       { event: 'spotify.authorize.session_missing', mode },
       'Spotify connect popup opened without a Showbook session',
@@ -77,9 +84,9 @@ export async function GET(req: NextRequest) {
   // Spotify development mode allows 5 users per app, so connecting is a
   // per-user switch the operator turns on (user-access.ts). Refuse before
   // the Spotify consent screen.
-  if (!(await userHasFeature(session.user.id, 'spotify'))) {
+  if (!(await userHasFeature(userId, 'spotify'))) {
     logger.warn(
-      { event: 'spotify.authorize.not_enabled', userId: session.user.id, mode },
+      { event: 'spotify.authorize.not_enabled', userId, mode },
       'Spotify connect refused: Spotify is not enabled for this account',
     );
     return earlyError(
@@ -93,7 +100,7 @@ export async function GET(req: NextRequest) {
 
   if (!process.env.SPOTIFY_CLIENT_ID) {
     logger.error(
-      { event: 'spotify.authorize.client_id_missing', userId: session.user.id, mode },
+      { event: 'spotify.authorize.client_id_missing', userId, mode },
       'SPOTIFY_CLIENT_ID is not set in this environment',
     );
     return earlyError(
@@ -123,7 +130,7 @@ export async function GET(req: NextRequest) {
   logger.info(
     {
       event: 'spotify.connect.started',
-      userId: session.user.id,
+      userId,
       scopes: SPOTIFY_SCOPE_STRING.split(' ').length,
     },
     'Spotify OAuth started',
@@ -145,6 +152,15 @@ export async function GET(req: NextRequest) {
   // state cookie. Only set when the request explicitly opted in to
   // the mobile flow; the absence of this cookie at the callback
   // means "web popup, emit HTML."
+  if (ticket) {
+    response.cookies.set(OAUTH_TICKET_COOKIE, ticket, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isSecure,
+      path: '/api/spotify',
+      maxAge: STATE_TTL_SECONDS,
+    });
+  }
   if (mode === OAUTH_MODE_MOBILE) {
     response.cookies.set(OAUTH_MODE_COOKIE, OAUTH_MODE_MOBILE, {
       httpOnly: true,

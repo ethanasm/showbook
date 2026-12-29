@@ -37,6 +37,7 @@ export type PendingMutation =
   | 'preferences.toggleRegion'
   | 'spotify.createHypePlaylist'
   | 'spotify.createHeardPlaylist'
+  | 'appleMusic.createPlaylist'
   | 'discover.watchlist'
   | 'discover.unwatchlist';
 

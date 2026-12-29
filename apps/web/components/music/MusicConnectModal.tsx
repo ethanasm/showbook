@@ -3,13 +3,14 @@
 import { Button } from "@/components/design-system/Button";
 import { Modal } from "@/components/design-system/Modal";
 import { ExternalSourceDisclaimer } from "../external-connection/ExternalSourceDisclaimer";
+import { MUSIC_SERVICE_NAME, type MusicService } from "@/lib/account-access";
 import "@/components/preferences/settings.css";
 
 /**
- * The universal "Connect Spotify" modal. Mounted once per
- * `useSpotifyConnection()` consumer; the hook handles open/close +
+ * The "Connect Spotify" / "Connect Apple Music" modal. Mounted once per
+ * connection-hook consumer; the hook handles open/close +
  * popup wiring. Copy is generic so the same modal fits every entry
- * point (artist import, hype playlist, save-to-Spotify, etc.).
+ * point (artist import, hype playlist, save a song, etc.).
  *
  * One primary button (Connect) and a secondary "Not now"; an optional
  * inline error row when the popup post-back failed. A backdrop click,
@@ -19,7 +20,8 @@ import "@/components/preferences/settings.css";
  * to do (e.g. "Connect to make a hype playlist for tonight's show").
  * Falls back to a generic intro when not provided.
  */
-export interface SpotifyConnectModalProps {
+export interface MusicConnectModalProps {
+  service: MusicService;
   open: boolean;
   /** Inline copy below the title — context for the action that triggered the modal. */
   ctaLabel?: string;
@@ -29,17 +31,19 @@ export interface SpotifyConnectModalProps {
   onClose: () => void;
 }
 
-export function SpotifyConnectModal(props: SpotifyConnectModalProps) {
+export function MusicConnectModal(props: MusicConnectModalProps) {
   if (!props.open) return null;
+  const name = MUSIC_SERVICE_NAME[props.service];
+  const testId = props.service === "spotify" ? "spotify" : "apple-music";
 
   return (
-    <Modal title="Connect Spotify" onClose={props.onClose}>
+    <Modal title={`Connect ${name}`} onClose={props.onClose}>
       <div className="set-modal">
         <p className="set-note">
           {props.ctaLabel ??
-            "Showbook uses Spotify to make playlists, identify songs, and surface stats about your shows. Connect once and we'll handle the rest."}
+            `Showbook uses ${name} to make playlists and find the songs from your shows. Connect once and we'll handle the rest.`}
         </p>
-        <ExternalSourceDisclaimer source="spotify" />
+        <ExternalSourceDisclaimer source={props.service} />
         {props.error ? (
           <p role="alert" className="set-error">
             {props.error}
@@ -49,16 +53,16 @@ export function SpotifyConnectModal(props: SpotifyConnectModalProps) {
           <Button
             variant="soft"
             onClick={props.onClose}
-            data-testid="spotify-connect-cancel"
+            data-testid={`${testId}-connect-cancel`}
           >
             Not now
           </Button>
           <Button
             variant="ink"
             onClick={props.onConnect}
-            data-testid="spotify-connect-button"
+            data-testid={`${testId}-connect-button`}
           >
-            Connect Spotify →
+            Connect {name} →
           </Button>
         </div>
       </div>

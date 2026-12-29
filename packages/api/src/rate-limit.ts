@@ -37,6 +37,10 @@ export function isRateLimited(key: string, opts: RateLimitOptions): boolean {
   return !check(key, opts);
 }
 
+export function __resetRateLimitsForTests(): void {
+  buckets.clear();
+}
+
 if (typeof setInterval !== 'undefined') {
   const sweep = setInterval(() => {
     const now = Date.now();

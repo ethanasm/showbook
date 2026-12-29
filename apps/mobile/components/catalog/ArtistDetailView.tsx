@@ -35,7 +35,9 @@ import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 import { isNonWatchableKind } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
+import { appleMusicSearchUrl } from '@/lib/account-access';
 import { useSpotifyConnection } from '@/lib/spotify-connection';
+import { useAccountAccess } from '@/lib/useAccountAccess';
 import { headlinerDisplayName } from '@/lib/show-display';
 import { trpc, type RouterOutput } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
@@ -389,6 +391,7 @@ function Hero({
             spotifyArtistId={performer.spotifyArtistId}
             performerName={performer.name}
           />
+          <OpenInAppleMusicButton performerName={performer.name} />
           <OpenInSetlistfmButton performerName={performer.name} />
         </View>
       </View>
@@ -434,6 +437,27 @@ function OpenInSpotifyButton({
       }}
       accessibilityLabel={`Open ${performerName} on Spotify`}
       testID="artist-open-in-spotify"
+    />
+  );
+}
+
+function OpenInAppleMusicButton({
+  performerName,
+}: {
+  performerName: string;
+}): React.JSX.Element | null {
+  const access = useAccountAccess();
+  if (!access.appleMusic) return null;
+  return (
+    <HeroPill
+      label="Apple Music"
+      tone="soft"
+      // Opens the Apple Music app where it is installed.
+      onPress={() => {
+        void Linking.openURL(appleMusicSearchUrl(performerName));
+      }}
+      accessibilityLabel={`Find ${performerName} on Apple Music`}
+      testID="artist-open-in-apple-music"
     />
   );
 }

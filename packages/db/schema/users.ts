@@ -22,5 +22,10 @@ export const users = pgTable('users', {
   approved: boolean('approved').notNull().default(true),
   gmailEnabled: boolean('gmail_enabled').notNull().default(true),
   spotifyEnabled: boolean('spotify_enabled').notNull().default(false),
+  // The user's own switches in Preferences, on by default. Off hides the
+  // service everywhere and stops Showbook using it; the connection stays
+  // until the user disconnects.
+  spotifyOn: boolean('spotify_on').notNull().default(true),
+  appleMusicOn: boolean('apple_music_on').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

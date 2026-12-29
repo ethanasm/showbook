@@ -40,6 +40,16 @@ export async function register() {
       logger.info({ event: 'env.validate.ok' }, 'Environment validation passed');
     }
 
+    // Not fatal: without a working key Apple Music is simply not offered.
+    const { appleMusicConfigProblem } = await import('@showbook/api');
+    const appleMusicProblem = appleMusicConfigProblem();
+    if (appleMusicProblem) {
+      logger.warn(
+        { event: 'apple_music.misconfigured', reason: appleMusicProblem },
+        'Apple Music is off: its settings are incomplete or malformed',
+      );
+    }
+
     registerCallCount += 1;
     logger.info(
       { event: 'pgboss.register.invoked', call: registerCallCount, runtime: process.env.NEXT_RUNTIME },

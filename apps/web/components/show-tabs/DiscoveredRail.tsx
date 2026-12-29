@@ -2,43 +2,103 @@
 
 import { useCallback, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { MUSIC_SERVICE_NAME, type MusicService } from "@/lib/account-access";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import { SectionFrame } from "./SectionFrame";
 import "./show-tabs.css";
 
-interface DiscoveredRailProps {
-  showId: string;
+interface RailTrack {
+  songId: string;
+  title: string;
+  artistName: string;
+  year: number | null;
+  saved: boolean;
 }
 
 /**
- * Phase 7 — "songs you discovered live" rail. Lives on the Setlist tab
- * (past shows). The design handoff swapped the originally-spec'd
- * horizontal-scroll rail for a list-row layout — each row shows the
- * track, artist, year, the Phase-9 preview slot, and a save/saved
- * button.
- *
- * Rendering rules:
- *   - Spotify disconnected → don't render anything (the Overview tab's
- *     FanLoyaltyRing surfaces the connect CTA).
- *   - No resolved-to-Spotify songs → don't render anything.
- *   - All songs already saved → render a quiet "no discoveries" tile so
- *     the absence is intelligible.
- *   - Otherwise → list the unsaved subset with save buttons that flip
- *     to a "saved" state on success.
+ * "Songs you discovered live" on the Setlist tab of a past show: the songs
+ * missing from the user's library, each with a save button. One rail per
+ * connected music service; nothing for a service that isn't connected (the
+ * Overview tab's ring carries the connect prompt) or has none of the songs.
  */
-export function DiscoveredRail({ showId }: DiscoveredRailProps) {
-  const query = trpc.setlistIntel.discoveredLive.useQuery(
-    { showId },
-    { staleTime: 60_000 },
+export function DiscoveredRails({ showId }: { showId: string }) {
+  const access = useAccountAccess();
+  const spotify = trpc.spotify.connectionStatus.useQuery(undefined, {
+    enabled: access.spotify,
+    staleTime: 60_000,
+  });
+  const apple = trpc.appleMusic.connectionStatus.useQuery(undefined, {
+    enabled: access.appleMusic,
+    staleTime: 60_000,
+  });
+  const onSpotify = access.spotify && spotify.data?.connected === true;
+  const onApple = access.appleMusic && apple.data?.connected === true;
+  const named = onSpotify && onApple;
+  return (
+    <>
+      {onSpotify && <SpotifyRail showId={showId} named={named} />}
+      {onApple && <AppleMusicRail showId={showId} named={named} />}
+    </>
   );
-  const utils = trpc.useUtils();
+}
 
-  const saveMutation = trpc.setlistIntel.saveDiscoveredSong.useMutation({
+function SpotifyRail({ showId, named }: { showId: string; named: boolean }) {
+  const utils = trpc.useUtils();
+  const query = trpc.setlistIntel.discoveredLive.useQuery({ showId }, { staleTime: 60_000 });
+  const save = trpc.setlistIntel.saveDiscoveredSong.useMutation({
     onSuccess: () => {
       void utils.setlistIntel.discoveredLive.invalidate({ showId });
       void utils.setlistIntel.fanLoyalty.invalidate({ showId });
     },
   });
+  if (!query.data?.connected || query.data.noData) return null;
+  return (
+    <DiscoveredRail
+      service="spotify"
+      named={named}
+      tracks={query.data.tracks}
+      save={(songId) => save.mutateAsync({ songId })}
+      savingId={save.isPending ? save.variables.songId : null}
+    />
+  );
+}
 
+function AppleMusicRail({ showId, named }: { showId: string; named: boolean }) {
+  const utils = trpc.useUtils();
+  const query = trpc.appleMusic.setlistInLibrary.useQuery(
+    { showId },
+    { staleTime: 60_000, retry: false },
+  );
+  const save = trpc.appleMusic.saveSong.useMutation({
+    onSuccess: () => void utils.appleMusic.setlistInLibrary.invalidate({ showId }),
+  });
+  if (!query.data) return null;
+  return (
+    <DiscoveredRail
+      service="appleMusic"
+      named={named}
+      tracks={query.data.tracks}
+      save={(songId) => save.mutateAsync({ songId })}
+      savingId={save.isPending ? save.variables.songId : null}
+    />
+  );
+}
+
+function DiscoveredRail({
+  service,
+  named,
+  tracks,
+  save,
+  savingId,
+}: {
+  service: MusicService;
+  named: boolean;
+  tracks: readonly RailTrack[];
+  save: (songId: string) => Promise<unknown>;
+  savingId: string | null;
+}) {
+  const name = MUSIC_SERVICE_NAME[service];
+  const heading = named ? `Songs you discovered live · ${name}` : "Songs you discovered live";
   const [optimisticallySaved, setOptimisticallySaved] = useState<Set<string>>(
     () => new Set(),
   );
@@ -53,7 +113,7 @@ export function DiscoveredRail({ showId }: DiscoveredRailProps) {
       });
       setOptimisticallySaved((prev) => new Set(prev).add(songId));
       try {
-        await saveMutation.mutateAsync({ songId });
+        await save(songId);
       } catch (err) {
         setOptimisticallySaved((prev) => {
           const next = new Set(prev);
@@ -64,25 +124,23 @@ export function DiscoveredRail({ showId }: DiscoveredRailProps) {
         setErrorMap((prev) => ({ ...prev, [songId]: msg }));
       }
     },
-    [saveMutation],
+    [save],
   );
 
-  if (query.isLoading) return null;
-  if (!query.data || !query.data.connected || query.data.noData) return null;
-  if (query.data.tracks.length === 0) return null;
+  if (tracks.length === 0) return null;
 
-  const unsaved = query.data.tracks.filter(
+  const unsaved = tracks.filter(
     (t) => !t.saved && !optimisticallySaved.has(t.songId),
   );
-  const saved = query.data.tracks.filter(
+  const saved = tracks.filter(
     (t) => t.saved || optimisticallySaved.has(t.songId),
   );
 
   if (unsaved.length === 0) {
     return (
-      <SectionFrame title="Songs you discovered live">
+      <SectionFrame title={heading}>
         <div className="discovered-rail__empty" data-testid="discovered-rail-empty">
-          You walked in knowing every track we could match on Spotify.
+          You walked in knowing every track we could match on {name}.
           {saved.length > 0 && (
             <span className="discovered-rail__empty-sub">
               {" "}({saved.length} song{saved.length === 1 ? "" : "s"} already saved)
@@ -94,10 +152,10 @@ export function DiscoveredRail({ showId }: DiscoveredRailProps) {
   }
 
   return (
-    <SectionFrame title="Songs you discovered live">
+    <SectionFrame title={heading}>
     <div className="discovered-rail" data-testid="discovered-rail">
       {unsaved.map((track) => {
-        const isSaving = saveMutation.isPending && saveMutation.variables?.songId === track.songId;
+        const isSaving = savingId === track.songId;
         const errorMsg = errorMap[track.songId];
         return (
           <div
@@ -131,7 +189,7 @@ export function DiscoveredRail({ showId }: DiscoveredRailProps) {
               onClick={() => void handleSave(track.songId)}
               disabled={isSaving}
               data-testid={`discovered-row-save-${track.songId}`}
-              aria-label={`Save ${track.title} to your Spotify library`}
+              aria-label={`Save ${track.title} to your ${name} library`}
             >
               {isSaving ? "Saving…" : "+ save"}
             </button>

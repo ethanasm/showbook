@@ -54,11 +54,11 @@ export function isHypePlaylistVisible(opts: {
   isPast: boolean;
   /** The prediction's style, or `'stable'` when the query is empty. */
   setlistStyle: string;
-  /** The account's Spotify switch (`account.access`). Both playlist cards
-   *  write to the user's Spotify account, so neither shows without it. */
-  spotifyEnabled: boolean;
+  /** Whether the account has any music service on (`account.access`). Both
+   *  playlist cards write to one, so neither shows without it. */
+  musicEnabled: boolean;
 }): boolean {
-  if (!opts.spotifyEnabled) return false;
+  if (!opts.musicEnabled) return false;
   if (opts.isPast) return true;
   return opts.setlistStyle !== 'rotating' && opts.setlistStyle !== 'improvised';
 }

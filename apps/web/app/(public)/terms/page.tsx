@@ -119,6 +119,12 @@ export default function TermsPage() {
           See the Spotify section below.
         </li>
         <li>
+          The same features use <strong>Apple Music</strong>, for people
+          who connect an account with a subscription. Your use of Apple
+          Music stays under your own agreement with Apple. Showbook
+          isn&apos;t made, endorsed or sponsored by Apple.
+        </li>
+        <li>
           Song previews are provided courtesy of <strong>iTunes</strong>.
         </li>
         <li>
