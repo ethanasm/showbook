@@ -266,6 +266,26 @@ describe('warmCacheForOfflineUse', () => {
     });
   });
 
+  it("keeps the screen's cursor when the snapshot is the same length", async () => {
+    const { client } = buildClient();
+    const qc = new QueryClient();
+    client.discover.followedFeed.query = async () => ({ items: [{ id: 'v' }], nextCursor: 'more' });
+    client.discover.nearbyFeed.query = async () => ({
+      items: [{ id: 'n' }],
+      nextCursors: { nyc: 'more' },
+      hasRegions: true,
+    });
+    const followed = { items: [{ id: 'v' }], nextCursor: 'more' };
+    const nearby = { items: [{ id: 'n' }], nextCursors: { nyc: 'more' }, hasRegions: true };
+    qc.setQueryData(['mobile', 'discover', 'followedFeed'], followed);
+    qc.setQueryData(['mobile', 'discover', 'nearbyFeed'], nearby);
+
+    await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+
+    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'followedFeed']), followed);
+    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'nearbyFeed']), nearby);
+  });
+
   it('phase 2 walks every show id and includes past-only queries only for past shows', async () => {
     const { client, calls } = buildClient({
       showsList: [
