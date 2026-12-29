@@ -130,7 +130,7 @@ describe('dailyLimitCopy', () => {
   const copy = (limit: DailyLimitKind) => dailyLimitCopy({ limit, resetsAt: RESET }, NOW, NY);
 
   it('uses one title for every kind', () => {
-    for (const kind of ['spend', 'places', 'ai', 'ticketmaster', 'deployment'] as const) {
+    for (const kind of ['spend', 'places', 'ai', 'ticketmaster', 'setlistfm', 'deployment'] as const) {
       assert.equal(copy(kind).title, DAILY_LIMIT_TITLE);
       assert.equal(copy(kind).title, 'Daily limit reached');
     }
@@ -144,6 +144,7 @@ describe('dailyLimitCopy', () => {
     );
     assert.equal(copy('ai').body, 'AI-assisted features are paused until 7:00 PM.');
     assert.equal(copy('ticketmaster').body, 'Ticketmaster lookups are paused until 7:00 PM.');
+    assert.equal(copy('setlistfm').body, 'Setlist lookups are paused until 7:00 PM.');
     assert.equal(
       copy('deployment').body,
       'Showbook has hit its daily limit for paid lookups. It resets at 7:00 PM.',
@@ -151,7 +152,7 @@ describe('dailyLimitCopy', () => {
   });
 
   it('has no exclamation marks, emoji or em dashes', () => {
-    for (const kind of ['spend', 'places', 'ai', 'ticketmaster', 'deployment'] as const) {
+    for (const kind of ['spend', 'places', 'ai', 'ticketmaster', 'setlistfm', 'deployment'] as const) {
       const { title, body } = copy(kind);
       assert.doesNotMatch(`${title} ${body}`, /[!—–]|\p{Extended_Pictographic}/u);
     }

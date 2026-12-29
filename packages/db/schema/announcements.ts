@@ -75,5 +75,6 @@ export const showAnnouncementLinks = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.showId, table.announcementId] }),
+    index('show_announcement_links_announcement_idx').on(table.announcementId),
   ]
 );

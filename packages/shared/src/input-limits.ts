@@ -49,3 +49,15 @@ export const InputMaxLength = {
 } as const satisfies Record<string, number>;
 
 export type InputLimitKey = keyof typeof InputMaxLength;
+
+/**
+ * How many of something one user, or one show, may hold. These are abuse
+ * bounds, set far above real use (a heavy logbook is a few hundred shows, a
+ * large festival about 150 acts), so no client surfaces them ahead of time.
+ */
+export const InputMaxCount = {
+  /** Shows per user, all states. */
+  shows: 5000,
+  /** Lineup entries on one show. */
+  showPerformers: 300,
+} as const satisfies Record<string, number>;

@@ -231,12 +231,14 @@ export async function enqueueSetlistRetry(): Promise<string | null> {
 export async function enqueueSetlistCorpusFill(
   performerId: string,
   mode: CorpusFillMode = 'predict',
+  trigger: IngestTrigger = {},
 ): Promise<string | null> {
   try {
     const boss = await getSender();
     return await boss.send(JOB_NAMES.SETLIST_CORPUS_FILL, {
       performerId,
       mode,
+      ...(trigger.userId ? { userId: trigger.userId } : {}),
     });
   } catch (err) {
     log.error(

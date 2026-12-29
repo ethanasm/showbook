@@ -28,7 +28,7 @@ const log = child({ component: 'api.media' });
 const pendingOrReady: Array<'pending' | 'ready' | 'failed'> = ['pending', 'ready'];
 
 const variantInput = z.object({
-  name: z.string().min(1).max(20),
+  name: z.string().regex(/^[A-Za-z0-9_-]{1,20}$/),
   mimeType: z.string().min(1).max(100),
   bytes: z.number().int().positive(),
   width: z.number().int().positive().optional(),
@@ -40,7 +40,7 @@ function quotaExceeded(message: string) {
 }
 
 async function sumBytes(
-  db: Database,
+  db: Pick<Database, 'select'>,
   where: SQL | undefined,
 ): Promise<number> {
   const [{ total } = { total: 0 }] = await db
@@ -238,6 +238,18 @@ export const mediaRouter = router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Media uploads are disabled' });
       }
 
+      // Quota is charged on `storedBytes`, but the upload route lets each
+      // variant write up to its own declared `bytes` (and holds it in memory
+      // while it does). The two have to agree, or a caller declares one byte
+      // and uploads gigabytes.
+      const variantBytes = input.variants.reduce((sum, v) => sum + v.bytes, 0);
+      if (variantBytes > input.storedBytes) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Variant sizes add up to more than the declared size',
+        });
+      }
+
       const show = await getShowOwnedByUser(ctx.db, input.showId, userId);
 
       // Media may be attached from the moment the show starts (the assumed
@@ -278,55 +290,6 @@ export const mediaRouter = router({
         throw quotaExceeded(`Video is larger than ${formatBytes(config.videoMaxBytes)}`);
       }
 
-      const [globalUsed, userUsed, showUsed] = await Promise.all([
-        sumBytes(ctx.db, inArray(mediaAssets.status, pendingOrReady)),
-        sumBytes(
-          ctx.db,
-          and(eq(mediaAssets.userId, userId), inArray(mediaAssets.status, pendingOrReady)),
-        ),
-        sumBytes(
-          ctx.db,
-          and(
-            eq(mediaAssets.userId, userId),
-            eq(mediaAssets.showId, input.showId),
-            inArray(mediaAssets.status, pendingOrReady),
-          ),
-        ),
-      ]);
-
-      if (globalUsed + input.storedBytes > config.globalQuotaBytes) {
-        throw quotaExceeded('Showbook media storage is full');
-      }
-      if (userUsed + input.storedBytes > config.userQuotaBytes) {
-        throw quotaExceeded('Your media storage is full');
-      }
-      if (showUsed + input.storedBytes > config.showQuotaBytes) {
-        throw quotaExceeded('This show has reached its media storage limit');
-      }
-
-      const counts = await ctx.db
-        .select({
-          mediaType: mediaAssets.mediaType,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(mediaAssets)
-        .where(
-          and(
-            eq(mediaAssets.userId, userId),
-            eq(mediaAssets.showId, input.showId),
-            inArray(mediaAssets.status, pendingOrReady),
-          ),
-        )
-        .groupBy(mediaAssets.mediaType);
-      const sameTypeCount =
-        counts.find((row) => row.mediaType === input.mediaType)?.count ?? 0;
-      if (input.mediaType === 'photo' && sameTypeCount >= config.showMaxPhotos) {
-        throw quotaExceeded('This show has reached its photo limit');
-      }
-      if (input.mediaType === 'video' && sameTypeCount >= config.showMaxVideos) {
-        throw quotaExceeded('This show has reached its video limit');
-      }
-
       const assetId = randomUUID();
       const folder =
         input.mediaType === 'photo'
@@ -348,26 +311,85 @@ export const mediaRouter = router({
         };
       }
 
-      const [{ sortOrder } = { sortOrder: 0 }] = await ctx.db
-        .select({ sortOrder: sql<number>`count(*)::int` })
-        .from(mediaAssets)
-        .where(and(eq(mediaAssets.userId, userId), eq(mediaAssets.showId, input.showId)));
+      // The quota check and the insert that uses the quota up run as one step,
+      // one intent at a time, or a burst of parallel intents would each see
+      // the space as free. One lock for everyone because the global quota is
+      // shared; it is held for a few milliseconds.
+      await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext('showbook.media_quota'))`,
+        );
 
-      await ctx.db.insert(mediaAssets).values({
-        id: assetId,
-        userId,
-        showId: input.showId,
-        mediaType: input.mediaType,
-        status: 'pending',
-        storageKey: input.mediaType === 'photo' ? folder : variants.source?.key ?? folder,
-        mimeType,
-        bytes: input.storedBytes,
-        width: input.width ?? null,
-        height: input.height ?? null,
-        durationMs: input.durationMs ?? null,
-        caption: input.caption?.trim() || null,
-        variants,
-        sortOrder,
+        const [globalUsed, userUsed, showUsed] = await Promise.all([
+          sumBytes(tx, inArray(mediaAssets.status, pendingOrReady)),
+          sumBytes(
+            tx,
+            and(eq(mediaAssets.userId, userId), inArray(mediaAssets.status, pendingOrReady)),
+          ),
+          sumBytes(
+            tx,
+            and(
+              eq(mediaAssets.userId, userId),
+              eq(mediaAssets.showId, input.showId),
+              inArray(mediaAssets.status, pendingOrReady),
+            ),
+          ),
+        ]);
+
+        if (globalUsed + input.storedBytes > config.globalQuotaBytes) {
+          throw quotaExceeded('Showbook media storage is full');
+        }
+        if (userUsed + input.storedBytes > config.userQuotaBytes) {
+          throw quotaExceeded('Your media storage is full');
+        }
+        if (showUsed + input.storedBytes > config.showQuotaBytes) {
+          throw quotaExceeded('This show has reached its media storage limit');
+        }
+
+        const counts = await tx
+          .select({
+            mediaType: mediaAssets.mediaType,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(mediaAssets)
+          .where(
+            and(
+              eq(mediaAssets.userId, userId),
+              eq(mediaAssets.showId, input.showId),
+              inArray(mediaAssets.status, pendingOrReady),
+            ),
+          )
+          .groupBy(mediaAssets.mediaType);
+        const sameTypeCount =
+          counts.find((row) => row.mediaType === input.mediaType)?.count ?? 0;
+        if (input.mediaType === 'photo' && sameTypeCount >= config.showMaxPhotos) {
+          throw quotaExceeded('This show has reached its photo limit');
+        }
+        if (input.mediaType === 'video' && sameTypeCount >= config.showMaxVideos) {
+          throw quotaExceeded('This show has reached its video limit');
+        }
+
+        const [{ sortOrder } = { sortOrder: 0 }] = await tx
+          .select({ sortOrder: sql<number>`count(*)::int` })
+          .from(mediaAssets)
+          .where(and(eq(mediaAssets.userId, userId), eq(mediaAssets.showId, input.showId)));
+
+        await tx.insert(mediaAssets).values({
+          id: assetId,
+          userId,
+          showId: input.showId,
+          mediaType: input.mediaType,
+          status: 'pending',
+          storageKey: input.mediaType === 'photo' ? folder : variants.source?.key ?? folder,
+          mimeType,
+          bytes: input.storedBytes,
+          width: input.width ?? null,
+          height: input.height ?? null,
+          durationMs: input.durationMs ?? null,
+          caption: input.caption?.trim() || null,
+          variants,
+          sortOrder,
+        });
       });
 
       const performerIds = input.performerIds ?? [];

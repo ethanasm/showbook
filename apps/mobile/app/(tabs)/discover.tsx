@@ -121,8 +121,12 @@ type PreferencesPayload = RouterOutput<UtilsClient['preferences']['get']['query'
 type WatchedIds = RouterOutput<UtilsClient['discover']['watchedAnnouncementIds']['query']>;
 type DigestFeed = RouterOutput<UtilsClient['discover']['digestFeed']['query']>;
 // The four feeds share the announcement columns; the digest adds
-// `onSaleSoon`, the nearby feed the region that claimed the row.
-type AnnouncementItem = FollowedFeed['items'][number] & {
+// `onSaleSoon`, the nearby feed the region that claimed the row. The nearby
+// feed sends the fewest columns, so it is the common shape.
+type AnnouncementItem = Omit<
+  NearbyFeed['items'][number],
+  'regionId' | 'regionCityName' | 'regionRadiusMiles'
+> & {
   reason?: string;
   onSaleSoon?: boolean;
   regionId?: string | null;

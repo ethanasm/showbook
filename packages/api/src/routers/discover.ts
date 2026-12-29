@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { eq, and, inArray, asc, sql, or, arrayOverlaps } from 'drizzle-orm';
+import { eq, and, inArray, asc, sql, or, arrayOverlaps, getTableColumns } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { router, protectedProcedure } from '../trpc';
+import { enforceRateLimit } from '../rate-limit';
+import { assertUnderShowCap } from '../show-cap';
 import {
   db,
   announcements,
@@ -26,6 +28,45 @@ import {
   getPendingIngests,
 } from '../job-queue';
 import { searchAttractions, selectBestImage } from '../ticketmaster';
+
+/**
+ * The two region feeds are the heaviest reads in the app: about 200-400 ms
+ * and up to 5 MB each for a dense metro. Bounded on their own, well under the
+ * blanket per-user request ceiling in trpc.ts.
+ */
+const REGION_FEED_RATE_LIMIT = { max: 30, windowMs: 60_000 };
+
+/**
+ * What a nearbyFeed row carries. Whole rows made this the slowest response in
+ * the app: server-only columns, and three Dates per row that superjson then
+ * has to annotate one by one, across up to 2,500 rows a region.
+ *
+ * The Region filter needs the venue's latitude and longitude. The web casts
+ * this feed to a type where they are optional, so typecheck won't notice if
+ * they go.
+ */
+function nearbyFeedColumns() {
+  const {
+    sourceEventId: _sourceEventId,
+    extraSourceEventIds: _extraSourceEventIds,
+    discoveredAt: _discoveredAt,
+    ...announcement
+  } = getTableColumns(announcements);
+  return {
+    announcement,
+    venue: {
+      id: venues.id,
+      name: venues.name,
+      city: venues.city,
+      stateRegion: venues.stateRegion,
+      country: venues.country,
+      latitude: venues.latitude,
+      longitude: venues.longitude,
+      photoUrl: venues.photoUrl,
+      googlePlaceId: venues.googlePlaceId,
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Cursor-based pagination, composite (showDate, id) to match ORDER BY.
@@ -405,6 +446,7 @@ export const discoverRouter = router({
     )
     .query(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`discover.nearbyFeed:${userId}`, REGION_FEED_RATE_LIMIT);
       const { cursors = {}, perRegionLimit } = input;
 
       const regions = await db
@@ -451,8 +493,7 @@ export const discoverRouter = router({
 
       const rows = await db
         .select({
-          announcement: announcements,
-          venue: venues,
+          ...nearbyFeedColumns(),
           headlinerImageUrl: performers.imageUrl,
           effectiveShowDate: effectiveShowDateSql(),
         })
@@ -499,10 +540,9 @@ export const discoverRouter = router({
       >();
       const overflowed = new Set<string>();
       const items: Array<
-        (typeof announcements.$inferSelect) & {
-          ticketUrl: string | null;
+        (typeof rows)[number]['announcement'] & {
           headlinerImageUrl: string | null;
-          venue: typeof venues.$inferSelect;
+          venue: (typeof rows)[number]['venue'];
           regionId: string | null;
           regionCityName: string | null;
           regionRadiusMiles: number | null;
@@ -544,7 +584,6 @@ export const discoverRouter = router({
         });
         items.push({
           ...r.announcement,
-          ticketUrl: r.announcement.ticketUrl,
           headlinerImageUrl: r.headlinerImageUrl ?? null,
           venue: r.venue,
           regionId: match.region.id,
@@ -579,6 +618,7 @@ export const discoverRouter = router({
    */
   mapFeed: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
+    enforceRateLimit(`discover.mapFeed:${userId}`, REGION_FEED_RATE_LIMIT);
 
     const [followedVenues, followedPerformers, regions] = await Promise.all([
       db
@@ -827,6 +867,7 @@ export const discoverRouter = router({
       // Fast path for a repeat: no performer lookup, no transaction.
       const existing = await findLinkedShow(db, userId, input.announcementId);
       if (existing) return existing;
+      await assertUnderShowCap(db, userId);
 
       const isRun =
         announcement.runStartDate !== null &&

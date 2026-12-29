@@ -139,9 +139,16 @@ interface Calls {
 
 async function setup(
   page: Page,
-  opts: { watched?: string[]; data?: Record<string, unknown> } = {},
+  opts: {
+    watched?: string[];
+    watchedDelayMs?: number;
+    failWatch?: boolean;
+    data?: Record<string, unknown>;
+  } = {},
 ): Promise<Calls> {
   const calls: Calls = { mutations: [] };
+  // Watching sticks, as it does on the server: the app refetches after a tap.
+  let watched = opts.watched ?? ['d-frights'];
   await page.addInitScript(
     ({ token, userJson }) => {
       window.localStorage.setItem('secureStore::showbook.auth.token', token);
@@ -157,10 +164,33 @@ async function setup(
     const baseProcedure = procedurePath.split('?')[0] ?? '';
     const isBatch = url.searchParams.get('batch') === '1';
     const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
-    if (route.request().method() === 'POST') calls.mutations.push(...procedures);
+    if (route.request().method() === 'POST') {
+      calls.mutations.push(...procedures);
+      if (opts.failWatch && procedures.includes('discover.watchlist')) {
+        const error = { json: { message: 'boom', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 } } };
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify(isBatch ? [{ error }] : { error }),
+        });
+        return;
+      }
+      const id = (route.request().postData() ?? '').match(/d-[a-z]+/)?.[0];
+      if (id && procedures.includes('discover.watchlist')) watched = [...watched, id];
+      if (id && procedures.includes('discover.unwatchlist')) watched = watched.filter((w) => w !== id);
+    }
 
-    const dataFor = (proc: string): unknown => {
-      if (opts.data && proc in opts.data) return opts.data[proc];
+    const inputs = JSON.parse(url.searchParams.get('input') ?? '{}');
+    const dataFor = (proc: string, index: number): unknown => {
+      if (opts.data && proc in opts.data) {
+        const input = (isBatch ? inputs[index] : inputs)?.json ?? {};
+        const full = opts.data[proc] as { items?: unknown[] };
+        // The offline warm-up asks for a short page. The server never gives
+        // it as many rows as a capped feed has; equal lengths would let the
+        // warm-up replace the screen's feed.
+        const isWarmup = input.limit === 12 || input.perRegionLimit === 8;
+        return isWarmup && full.items ? { ...full, items: full.items.slice(0, 1) } : full;
+      }
       switch (proc) {
         case 'discover.followedFeed':
           return { items: FOLLOWED_ITEMS, nextCursor: null };
@@ -171,7 +201,7 @@ async function setup(
         case 'discover.digestFeed':
           return { items: FOLLOWED_ITEMS.filter((i) => i.id === 'd-melissa') };
         case 'discover.watchedAnnouncementIds':
-          return opts.watched ?? ['d-frights'];
+          return watched;
         case 'discover.ingestStatus':
           return { venueIds: [], performerIds: [], regionIds: [] };
         case 'preferences.get':
@@ -193,7 +223,10 @@ async function setup(
       }
     };
 
-    const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
+    const results = procedures.map((p, i) => ({ result: { data: { json: dataFor(p, i) } } }));
+    if (opts.watchedDelayMs && procedures.includes('discover.watchedAnnouncementIds')) {
+      await new Promise((resolve) => setTimeout(resolve, opts.watchedDelayMs));
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
