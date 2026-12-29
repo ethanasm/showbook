@@ -221,6 +221,11 @@ export async function recordLimitUse(
   });
 }
 
+/** What finished Groq calls have cost today, in USD millionths. Throws if the store is down. */
+export async function groqSettledTodayMicros(now: Date = new Date()): Promise<number> {
+  return withTimeout(budgetBackend().peek(usageKey('groq_spend_usd_day', periodOf('day', now))));
+}
+
 /** Count emails Resend accepted. It counts each recipient as one email. */
 export async function recordEmailsSent(recipients: number): Promise<void> {
   await recordLimitUse('resend_emails_day', recipients);

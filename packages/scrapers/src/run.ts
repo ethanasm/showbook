@@ -182,12 +182,12 @@ export async function runScrapers(opts: { venueId?: string } = {}): Promise<{
         .where(eq(venueScrapeRuns.id, run!.id));
       failed++;
       if (isDailyLimitError(err)) {
-        // The system's daily allowance for paid calls is used up. Every
+        // The system's daily allowance, or the app's daily Groq limit, is used up. Every
         // remaining venue would be refused the same way, so stop here with
         // one warn instead of an error per venue; tomorrow's run resumes.
         venueLog.warn(
           { event: 'scrape.daily_limit', limit: err.limit, attempted },
-          'Scrape run stopped at the daily system allowance',
+          'Scrape run stopped at a daily limit',
         );
         break;
       }

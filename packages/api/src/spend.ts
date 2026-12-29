@@ -67,7 +67,7 @@ import {
   nextUtcMidnight,
   type DailyLimitKind,
 } from './daily-limit';
-import { COUNTED_LIMITS, recordLimitUse } from './limit-usage';
+import { COUNTED_LIMITS, groqSettledTodayMicros, recordLimitUse } from './limit-usage';
 
 // ─────────────────────────────────────────────────────────────────────
 // Config
@@ -547,26 +547,53 @@ export function llmWorstCaseMicros(model: string, bounds: LlmCallBounds = {}): n
   });
 }
 
-/** The UTC day this process last warned that the app's Groq limit refused a call. */
-let groqWarnedDay = '';
+/** The UTC day this process last warned, per reason, that the app's Groq limit refused a call. */
+const groqWarnedDay = new Map<string, string>();
+
+/**
+ * Waits between tries when running calls, not money spent, fill the limit.
+ * They hold their worst case and give most of it back within seconds.
+ */
+let groqWaitsMs: readonly number[] = [2_000, 3_000, 5_000];
+
+export function _setGroqWaitsForTests(waits: readonly number[]): void {
+  groqWaitsMs = waits;
+}
 
 /**
  * Reserve `amountMicros` from the whole app's daily Groq limit, or refuse.
  * Unlike the per-user cap this one stops exempt accounts and system work too,
  * and refuses all of them when the counter cannot be read.
+ *
+ * A call that only fails to fit because of calls still running waits up to
+ * 10 seconds for them. If it still doesn't fit it is refused like any other:
+ * callers stop cleanly on a daily limit, and would read another error as "no
+ * ticket in this email".
  */
 async function reserveFromGroqLimit(
   actor: CostActor,
   amountMicros: number,
   model: string,
 ): Promise<Reservation> {
-  try {
-    return await governorFor(groqSpendLimit()).reserve(SPEND_LIMITS.groq, amountMicros, {});
-  } catch (err) {
-    if (!isGovernorRefusal(err)) meterUnavailable(actor, { model }, err);
+  for (let tries = 0; ; tries++) {
+    try {
+      return await governorFor(groqSpendLimit()).reserve(SPEND_LIMITS.groq, amountMicros, {});
+    } catch (err) {
+      if (!isGovernorRefusal(err)) meterUnavailable(actor, { model }, err);
+    }
+    const settled = await groqSettledTodayMicros().catch(() => null);
+    const inFlight = settled !== null && settled + amountMicros <= usd(groqDailyBudgetUsd());
+    const wait = groqWaitsMs[tries];
+    if (inFlight && wait !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      continue;
+    }
+    const reason = inFlight ? 'in_flight' : 'spent';
     const fields = {
       event: 'spend.rejected',
       limit: 'groq',
+      reason,
+      settledUsdMicros: settled,
       userId: actor.kind === 'user' ? actor.userId : null,
       actor: actor.kind,
       model,
@@ -574,12 +601,15 @@ async function reserveFromGroqLimit(
       budgetUsd: groqDailyBudgetUsd(),
     };
     const day = new Date().toISOString().slice(0, 10);
-    if (groqWarnedDay !== day) {
-      // The first of the day is a warn: AI is off for everyone, not one user.
-      groqWarnedDay = day;
-      log.warn(fields, "Groq calls refused for everyone: the app's daily limit is used up");
+    const message = inFlight
+      ? "Groq call refused: running calls hold the rest of the app's daily limit"
+      : "Groq call refused for everyone: the app's daily limit is used up";
+    if (groqWarnedDay.get(reason) !== day) {
+      // The first of the day is a warn: this affects everyone, not one user.
+      groqWarnedDay.set(reason, day);
+      log.warn(fields, message);
     } else {
-      log.info(fields, "Groq call refused: the app's daily limit is used up");
+      log.info(fields, message);
     }
     // The clients already say "AI-assisted features are paused until ..." for
     // `ai`, and app versions already installed would not know a new kind.

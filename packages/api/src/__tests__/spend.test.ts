@@ -24,6 +24,7 @@ import { runAsSystem, runAsUser } from '../cost-actor';
 import { DailyLimitError, isDailyLimitError } from '../daily-limit';
 import {
   backstopBudgetUsd,
+  _setGroqWaitsForTests,
   chargePaidCall,
   groqDailyBudgetUsd,
   llmWorstCaseMicros,
@@ -54,6 +55,7 @@ const ENV_KEYS = [
 
 beforeEach(async () => {
   for (const key of ENV_KEYS) delete process.env[key];
+  _setGroqWaitsForTests([]);
   await _resetBudgetCountersForTests();
 });
 
@@ -471,6 +473,18 @@ describe("the whole app's daily Groq limit", () => {
     process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = String(COST / 2 / 1e6);
     assert.equal(await refusedWith(() => asUser(user, reserve)), 'spend');
     await runAsSystem(reserve); // the whole limit is still there
+  });
+
+  it('waits for running calls to hand back what they hold', async () => {
+    limitTo(1);
+    _setGroqWaitsForTests([5, 200]);
+    const held = await runAsSystem(reserve);
+    const waiting = asUser(freshUser('groq'), reserve);
+    setTimeout(() => void held.settle(null), 50);
+    await (await waiting).settle(FULL);
+    // The money is really spent now, so the next call is refused without waiting.
+    _setGroqWaitsForTests([60_000]);
+    assert.equal(await refusedWith(() => runAsSystem(reserve)), 'ai');
   });
 
   it('holds under concurrency', async () => {

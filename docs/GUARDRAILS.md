@@ -194,24 +194,32 @@ alike, because they all bill the same Groq key.
   at the system allowance, and a forwarded ticket email bounces with a note to
   send it again tomorrow. Places, Ticketmaster and everything else carry on.
 - It is shared, so a few heavy users can pause AI for everyone. That is the
-  accepted trade for a fixed bill.
+  accepted trade for a fixed bill. Background jobs draw on it too and no part
+  is kept back for users: the nightly venue scraper runs at 05:00 ET, before
+  the US day starts. Set a share for jobs once their real cost is known.
 - Images stop first. A festival poster reserves $0.17, so posters are refused
   once $0.83 is spent or held, and five read at the same moment leave no room
-  for a sixth until one finishes. A text call reserves far less and carries on.
-- `limit.warning` with `limit: groq_spend_usd_day` fires at 80%, and the first
-  refusal of the day logs `spend.rejected` with `limit: groq` at warn.
+  for a sixth until one finishes. The sixth waits up to 10 seconds for that and
+  is then refused (`reason: in_flight`). A text call reserves far less and carries on.
+- `limit.warning` with `limit: groq_spend_usd_day` fires at 80% of
+  what finished calls cost, and the first refusal of the day logs
+  `spend.rejected` with `limit: groq` at warn. A server killed mid-call leaves
+  that call's worst case held until midnight UTC, which only the refusal shows
+  (`settledUsdMicros` well under the limit).
 - If the counter cannot be read, Groq calls are refused for everyone, exempt
   accounts included.
 
 The $1 is a first guess (2026-12-28), to be reset from a week of real
 `spend.paid_call` data. Changing it needs the variable and a restart, no release.
+It must be above 0 (0 falls back to the default); 0.000001 pauses AI.
 
 ### System allowance
 
 Work with no user behind it (the nightly venue job's Places calls, the venue
 scraper, the digest and health-check preambles, Places lookups for venues
 created by the nightly Ticketmaster ingest) draws on a fixed daily allowance,
-`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter.
+`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter. Its
+Groq calls also count toward the app-wide Groq limit above.
 When it is used up those jobs stop for the day: the scraper and the venue job
 stop with one warn, and the preambles fall back to their static text. The
 nightly venue job is limited to 40 place-ID lookups and 60 coordinate
@@ -518,7 +526,7 @@ what each request does is charged in dollars to the per-user spend meter
 | `enrichment.bulkScanGmail` | same |
 | `enrichment.gmailProcessBatch` | same |
 | `/api/gmail/scan` (REST) | `apps/web/app/api/gmail/scan/route.ts` |
-| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's call quota or daily dollar cap is spent, or while the spend meter is unavailable, is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503 and not recorded either, so the sending server delivers the message again. |
+| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's call quota or daily dollar cap or the app-wide Groq limit is spent, or while the spend meter is unavailable, is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503 and not recorded either, so the sending server delivers the message again. |
 
 | Limit | Env override |
 |-------|--------------|
