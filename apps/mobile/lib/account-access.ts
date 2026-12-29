@@ -67,7 +67,8 @@ export function appleMusicSearchUrl(term: string): string {
  */
 export const FEATURE_OFF_COPY: Record<AccessFeature, string> = {
   gmail: 'Gmail import is not turned on for this account.',
-  spotify: "Spotify isn't available on this account.",
+  // Unnamed on purpose: an account without Spotify never sees the word.
+  spotify: "This isn't available on this account.",
   appleMusic: "Apple Music isn't available on this account.",
 };
 
@@ -167,8 +168,9 @@ export function accessFromQuery(query: { data: unknown; isError: boolean }): Acc
  *  - `off`: the answer is known and the switch is off. One neutral line.
  *  - `offline`: no answer cached and no connection to ask. The flow needs a
  *    connection anyway, so the screen shows its own offline state, which
- *    has no connect or import control on it.
- *  - `error`: online, asked, and the request failed with nothing cached.
+ *    has no connect or import control on it. Never for Spotify, which isn't
+ *    named to an account that may not have it: that is an `error`.
+ *  - `error`: asked, and the request failed with nothing cached.
  *    One line and a retry; without this the gate would spin forever.
  *  - `loading`: asking.
  */
@@ -179,7 +181,7 @@ export function featureGateState(
 ): FeatureGateState {
   if (access[feature]) return 'on';
   if (access.loaded) return 'off';
-  if (!online) return 'offline';
+  if (!online) return feature === 'spotify' ? 'error' : 'offline';
   return access.failed ? 'error' : 'loading';
 }
 

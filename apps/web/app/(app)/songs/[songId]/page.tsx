@@ -79,19 +79,21 @@ export default function SongDetailPage() {
                 >
                   {song.performerName}
                 </Link>
-                <Button
-                  variant="soft"
-                  size="sm"
-                  href={`https://open.spotify.com/search/${encodeURIComponent(
-                    `${song.performerName} ${song.title}`,
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="song-spotify-link"
-                  icon={<SpotifyMark size={16} />}
-                >
-                  Find on Spotify
-                </Button>
+                {access.spotify && (
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    href={`https://open.spotify.com/search/${encodeURIComponent(
+                      `${song.performerName} ${song.title}`,
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="song-spotify-link"
+                    icon={<SpotifyMark size={16} />}
+                  >
+                    Find on Spotify
+                  </Button>
+                )}
                 {access.appleMusic && (
                   <Button
                     variant="soft"

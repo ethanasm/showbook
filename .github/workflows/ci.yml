@@ -178,6 +178,9 @@ jobs:
       - name: Test when main reuses a PR's result
         run: node --test scripts/ci-reuse-pr-result.test.mjs
 
+      - name: Test the pre-migration backup cleanup
+        run: node --test scripts/prune-pre-migrate-backups.test.mjs
+
       # The planner's own checks catch a lost or doubled test, not a wrong
       # price, which would only show up as slow shards.
       - name: Test the e2e shard planner

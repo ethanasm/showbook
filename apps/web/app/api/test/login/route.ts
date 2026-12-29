@@ -31,6 +31,13 @@ export async function GET(req: NextRequest) {
     user = created!;
   }
 
+  // `spotify=0` signs in without Spotify, as nearly every real account is.
+  // Set on every sign-in, so the next test gets the account back with it.
+  await db
+    .update(users)
+    .set({ spotifyEnabled: req.nextUrl.searchParams.get('spotify') !== '0' })
+    .where(eq(users.id, user.id));
+
   const baseUrl = process.env.NEXTAUTH_URL || 'https://localhost:3001';
   const isSecure = baseUrl.startsWith('https');
   const cookieName = isSecure ? '__Secure-authjs.session-token' : 'authjs.session-token';

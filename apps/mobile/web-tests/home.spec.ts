@@ -283,6 +283,7 @@ for (const vp of VIEWPORTS) {
         await expect(page.getByTestId(`get-started-door-${door}`)).toBeVisible();
       }
       await expect(page.getByTestId('get-started-door-spotify')).toHaveCount(0);
+      await expect(page.getByText(/spotify/i)).toHaveCount(0);
     });
 
     test('a failed load offers a retry', async ({ page }) => {

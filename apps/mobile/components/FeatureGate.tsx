@@ -8,9 +8,9 @@
  * that lead here are hidden for the same accounts; this covers a deep link
  * or a row tapped just before the switch was turned off.
  *
- * Offline with no cached answer, the screen renders as well: it shows its
- * own "connect when online" state there, with no control on it, and the
- * gate decides once the connection is back.
+ * Offline with no cached answer, a screen other than Spotify's renders too:
+ * it shows its own "connect when online" state there, with no control on it,
+ * and the gate decides once the connection is back.
  */
 
 import React from 'react';

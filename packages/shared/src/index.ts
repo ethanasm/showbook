@@ -14,3 +14,4 @@ export * from './discover-feed';
 // utils) don't pull React hooks into the server graph — the RSC
 // compiler would reject the `useEffect` / `useState` imports.
 export * from './trpc-batching';
+export * from './spotify-notice';

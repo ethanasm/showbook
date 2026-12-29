@@ -1,6 +1,7 @@
 "use client";
 
 import { Database, Sparkles, Shield } from "lucide-react";
+import { SpotifyNotice } from "./SpotifyNotice";
 
 export type ExternalSource = "spotify" | "appleMusic" | "setlistfm" | "gmail";
 
@@ -51,6 +52,7 @@ export function ExternalSourceDisclaimer({
       <Row icon={<Database size={12} aria-hidden />}>{copy.store}</Row>
       <Row icon={<Sparkles size={12} aria-hidden />}>{copy.use}</Row>
       <Row icon={<Shield size={12} aria-hidden />}>{copy.revoke}</Row>
+      {source === "spotify" && <SpotifyNotice />}
     </div>
   );
 }

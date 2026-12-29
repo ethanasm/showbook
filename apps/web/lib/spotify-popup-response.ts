@@ -99,7 +99,7 @@ function escapeHtml(value: string): string {
 function buildPopupHtml(payload: PopupPayload, message: string): string {
   const encoded = encodeForScript(payload);
   const safeMessage = escapeHtml(message);
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Showbook · Spotify</title></head><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111;background:#fafafa;text-align:center"><p style="font-size:14px;line-height:1.5">${safeMessage}</p><script>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Showbook</title></head><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111;background:#fafafa;text-align:center"><p style="font-size:14px;line-height:1.5">${safeMessage}</p><script>
 (function(){
   var payload = ${encoded};
   try { window.localStorage.setItem("showbook:spotify-auth", JSON.stringify(Object.assign({}, payload, { at: Date.now() }))); } catch (e) {}

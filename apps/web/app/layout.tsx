@@ -20,7 +20,7 @@ const sansFont = Figtree({
 });
 
 const SITE_DESCRIPTION =
-  "Personal tracker for concerts, theatre, comedy & festivals — with setlist predictions, Gmail ticket import, and Spotify and Apple Music playlists.";
+  "Personal tracker for concerts, theatre, comedy & festivals — with setlist predictions, Gmail ticket import, and Apple Music playlists.";
 
 export const metadata: Metadata = {
   // Link unfurlers need absolute image URLs. Every public page renders per

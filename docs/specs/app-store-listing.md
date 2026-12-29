@@ -17,8 +17,9 @@ Scope notes (keep the copy honest):
   only — the copy says exactly that.
 - **No social claims.** Showbook is deliberately personal — no friend graph,
   no sharing feed (decision history in `decisions.md`).
-- Spotify features require the user's own Spotify account; the copy says
-  "connect Spotify" rather than implying it's built-in.
+- **No Spotify.** Only the few accounts the operator picks have it, so no
+  public store text or screenshot names it. Apple Music goes in once it has
+  been checked with a real account.
 
 ---
 
@@ -46,7 +47,7 @@ Alternates (all ≤30):
 (Editable without a new binary — use it for seasonal angles later.)
 
 ```
-Log every concert, play, and comedy night. See predicted setlists before the show, turn what you heard into Spotify playlists, and catch every announcement.
+Log every concert, play, and comedy night. See predicted setlists before the show, keep the real ones after, and catch every announcement.
 ```
 
 ### Description — limit 4,000 chars
@@ -60,7 +61,7 @@ ADD SHOWS WITHOUT THE BUSYWORK
 • Just type it — "Phoebe Bridgers at the Greek on 8/15" becomes a complete entry, enriched with the venue, lineup, and tour
 • Snap a festival poster and Showbook reads the lineup for you
 • Import tickets from Apple Wallet passes, PDF playbills, and email confirmations
-• Pull your past shows from setlist.fm, or your followed artists from Spotify, in one pass
+• Pull your past shows from setlist.fm in one pass
 
 RELIVE EVERY NIGHT
 • Setlists: import what was actually played, or compose your own — song order, encores and all
@@ -70,8 +71,6 @@ RELIVE EVERY NIGHT
 
 KNOW THE SETLIST BEFORE DOORS
 • Predicted setlists for upcoming concerts, built from each artist's recent tour history — with a confidence score, and spoiler-blurred until you choose to peek
-• One tap builds a Hype playlist on Spotify so you know every word going in
-• Afterwards, save the songs you actually heard to a Heard playlist
 • Spot rare catches, tour debuts, and how many times you've heard a song live
 
 NEVER MISS AN ANNOUNCEMENT
@@ -100,7 +99,7 @@ Showbook is personal. No followers, no feeds, no algorithm — just every show y
 name is already indexed — and no third-party brand names.)
 
 ```
-concert,setlist,gig,live music,theatre,comedy,festival,tracker,playlist,venue,diary,logbook
+concert,setlist,gig,live music,theatre,comedy,festival,tracker,venue,diary,logbook
 ```
 
 ### Support / marketing URLs
