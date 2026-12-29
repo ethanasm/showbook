@@ -1,30 +1,34 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsWorker, seedForWorker } from './helpers/auth';
+import { gotoSettings } from './helpers/settings';
 
 // Verifies the post-review fixes:
 //   - Fix #1: Theme hydrates from server prefs on a fresh browser context
 //   - Fix #2: Digest time picker only allows whole hours and saves HH:00
-//   - Fix #5: AddRegionForm has a manual coords fallback + error surface
-//   - Fix #7: VenueFollowModal surfaces Places search errors
-//   - Fix #8: Account section shows name + sign-out; avatar menu shows real user
+//   - Fix #5: the region form has a manual coords fallback + error surface
+//   - Fix #7: the venue search surfaces Places search errors
+//   - Fix #8: Profile card shows name + sign-out; avatar menu shows real user
 //   - compactMode actually changes list-page row density
 
 async function login(page: Page, email?: string) {
   await loginAsWorker(page, email ? { email } : {});
 }
 
-async function gotoPrefs(page: Page) {
-  await page.goto('/preferences');
-  await expect(page.getByText('Account', { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Followed venues', { exact: true })).toBeVisible({ timeout: 15_000 });
+/** Regions and venues are followed from Discover's Following panel. */
+async function openFollowing(page: Page, section: 'regions' | 'venues', add: string) {
+  await page.goto(`/discover?following=${section}`);
+  await page
+    .getByTestId('discover-following-panel')
+    .getByRole('button', { name: add })
+    .click();
 }
 
-test.describe('Preferences fixes', () => {
+test.describe('Settings fixes', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('account section shows name and sign-out button', async ({ page }, testInfo) => {
+  test('the profile card shows name and sign-out button', async ({ page }, testInfo) => {
     await login(page);
-    await gotoPrefs(page);
+    await gotoSettings(page);
     const main = page.getByRole('main');
     const expectedEmail = `e2e-w${testInfo.parallelIndex}@showbook.dev`;
     const expectedName = `Worker ${testInfo.parallelIndex}`;
@@ -35,7 +39,7 @@ test.describe('Preferences fixes', () => {
 
   test('avatar menu shows the session user, not a placeholder', async ({ page }, testInfo) => {
     await login(page);
-    await gotoPrefs(page);
+    await gotoSettings(page);
     await page.getByRole('button', { name: /account menu/i }).click();
     const menuContent = await page.getByRole('menu').innerText();
     expect(menuContent).toContain(`Worker ${testInfo.parallelIndex}`);
@@ -46,10 +50,9 @@ test.describe('Preferences fixes', () => {
   // consolidated to fire at 08:00 ET (commit 058b410). The picker is
   // gone; nothing to assert here.
 
-  test('AddRegionForm has manual coords fallback', async ({ page }) => {
+  test('the region form has a coordinates fallback', async ({ page }) => {
     await login(page);
-    await gotoPrefs(page);
-    await page.getByText('Add a region').first().click();
+    await openFollowing(page, 'regions', 'Follow another region');
     const manualToggle = page.getByRole('button', { name: /Enter coordinates manually/i });
     await expect(manualToggle).toBeVisible();
     await manualToggle.click();
@@ -60,15 +63,14 @@ test.describe('Preferences fixes', () => {
     await page.locator('input[placeholder*="Nashville"]').fill('Nashville');
     await lat.fill('36.1627');
     await lng.fill('-86.7816');
-    const addBtn = page.getByRole('button', { name: /Add Region/i });
+    const addBtn = page.getByRole('button', { name: 'Follow Region', exact: true });
     await addBtn.click();
     await expect(page.getByText('Nashville', { exact: false }).first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('AddRegionForm surfaces search errors', async ({ page }) => {
+  test('the region form surfaces search errors', async ({ page }) => {
     await login(page);
-    await gotoPrefs(page);
-    await page.getByText('Add a region').first().click();
+    await openFollowing(page, 'regions', 'Follow another region');
     await page.locator('input[placeholder*="Nashville"]').fill('Boston');
     // The dropdown must reach a terminal state — never hang on "Searching…".
     // Poll until we observe one of the terminal outcomes.
@@ -81,10 +83,9 @@ test.describe('Preferences fixes', () => {
     }, { timeout: 5000 }).toBeTruthy();
   });
 
-  test('VenueFollowModal reaches a terminal state', async ({ page }) => {
+  test('the venue search reaches a terminal state', async ({ page }) => {
     await login(page);
-    await gotoPrefs(page);
-    await page.getByText('Follow a venue').first().click();
+    await openFollowing(page, 'venues', 'Follow another venue');
     await page.locator('input[placeholder*="Search venues"]').fill('Madison Square Garden');
     // Poll until the dropdown reaches a terminal state — error banner, real
     // results, or "No venues found". Never a permanent "Searching…" spinner.
@@ -103,9 +104,8 @@ test.describe('Preferences fixes', () => {
     await seedForWorker(page);
 
     // Force compactMode to a known starting value (off).
-    await gotoPrefs(page);
-    const compactRow = page.locator('div').filter({ hasText: /^Compact mode/ }).first();
-    const toggle = compactRow.getByRole('switch');
+    await gotoSettings(page);
+    const toggle = page.getByRole('switch', { name: 'Compact lists' });
     if ((await toggle.getAttribute('aria-checked')) === 'true') {
       await toggle.click();
       await page.waitForTimeout(600);
@@ -117,9 +117,9 @@ test.describe('Preferences fixes', () => {
     const looseHeight = (await page.locator('.show-row').first().boundingBox())!.height;
 
     // Turn compact mode ON.
-    await gotoPrefs(page);
-    const compactRow2 = page.locator('div').filter({ hasText: /^Compact mode/ }).first();
-    await compactRow2.getByRole('switch').click();
+    await gotoSettings(page);
+    const toggle2 = page.getByRole('switch', { name: 'Compact lists' });
+    await toggle2.click();
     await page.waitForTimeout(800);
 
     await page.goto('/shows?view=past');
@@ -137,10 +137,10 @@ test.describe('Preferences fixes', () => {
     });
 
     // Reset to off so other tests start clean.
-    await gotoPrefs(page);
-    const compactRow3 = page.locator('div').filter({ hasText: /^Compact mode/ }).first();
-    if ((await compactRow3.getByRole('switch').getAttribute('aria-checked')) === 'true') {
-      await compactRow3.getByRole('switch').click();
+    await gotoSettings(page);
+    const toggle3 = page.getByRole('switch', { name: 'Compact lists' });
+    if ((await toggle3.getAttribute('aria-checked')) === 'true') {
+      await toggle3.click();
       await page.waitForTimeout(500);
     }
   });
@@ -150,7 +150,7 @@ test.describe('Preferences fixes', () => {
     const ctxA = await browser.newContext({ ignoreHTTPSErrors: true });
     const a = await ctxA.newPage();
     await login(a);
-    await gotoPrefs(a);
+    await gotoSettings(a);
     const lightBtn = a.getByRole('button', { name: 'Light', exact: true });
     await lightBtn.click();
     // Wait for the prefs mutation to round-trip (button reflects active state).
@@ -168,4 +168,17 @@ test.describe('Preferences fixes', () => {
     await expect(b.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 5000 });
     await ctxB.close();
   });
+});
+
+test('the data download needs a signed-in user', async ({ page, playwright, baseURL }) => {
+  await login(page);
+  const mine = await page.request.get('/api/account/export');
+  expect(mine.ok()).toBe(true);
+  expect((await mine.json()).user.email).toContain('@showbook.dev');
+
+  const anonymous = await playwright.request.newContext({ baseURL, ignoreHTTPSErrors: true });
+  expect((await anonymous.get('/api/account/export')).status()).toBe(401);
+  const headers = { Authorization: 'Bearer nope' };
+  expect((await anonymous.get('/api/account/export', { headers })).status()).toBe(401);
+  await anonymous.dispose();
 });

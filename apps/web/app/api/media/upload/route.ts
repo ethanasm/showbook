@@ -1,20 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { auth } from "@/auth";
-import { decodeMobileToken } from "@/lib/mobile-token";
-import { isEmailAllowed, readAllowlistFromEnv } from "@/lib/auth-allowlist";
-import { resolveTrpcSession } from "../../trpc/[trpc]/resolve-session";
 import {
   getMediaConfig,
   storeLocalObject,
   uploadToR2,
-  isUserActive,
 } from "@showbook/api";
 import { and, db, eq, mediaAssets } from "@showbook/db";
 import type { MediaVariant } from "@showbook/db";
 import { child } from "@showbook/observability";
 import { matchPendingVariant } from "@/lib/media-upload-auth";
 import { drainCapped } from "@/lib/drain-capped";
+import { resolveRequestUserId } from "@/lib/request-user";
 import { withRequestLog } from "@/lib/request-log";
 
 // Force the route onto the Node runtime + dynamic so Next.js doesn't try
@@ -24,35 +20,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const log = child({ component: "web.api.media-upload" });
-
-const AUTH_SECRET = process.env.AUTH_SECRET;
-
-/**
- * Resolve the calling user. The mobile app authenticates with
- * `Authorization: Bearer <jwt>` (per the tRPC mount in
- * `app/api/trpc/[trpc]/route.ts`); the web app uses NextAuth cookies.
- * Reusing `resolveTrpcSession` keeps the two paths in sync — if a
- * removed-from-allowlist user can't hit tRPC, they can't hit this
- * route either.
- */
-async function resolveUserId(req: Request): Promise<string | null> {
-  const session = await resolveTrpcSession({
-    authHeader: req.headers.get("authorization"),
-    secret: AUTH_SECRET,
-    decode: decodeMobileToken,
-    isUserActive,
-    allowlist: readAllowlistFromEnv(),
-    isEmailAllowed,
-    getCookieSession: async () => {
-      const cookieSession = await auth();
-      return cookieSession?.user?.id
-        ? { user: { id: cookieSession.user.id } }
-        : null;
-    },
-    log,
-  });
-  return session?.user?.id ?? null;
-}
 
 /**
  * Return the `pending`-asset variant that owns `key` for `userId`, or null.
@@ -147,7 +114,7 @@ async function handlePut(request: NextRequest) {
     return plainResponse(404, "media uploads are disabled");
   }
 
-  const userId = await resolveUserId(request);
+  const userId = await resolveRequestUserId(request, log);
   if (!userId) {
     return plainResponse(401, "unauthorized");
   }

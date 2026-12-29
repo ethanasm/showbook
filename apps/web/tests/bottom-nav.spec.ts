@@ -6,7 +6,7 @@ async function loginSeeded(page: Page) {
 }
 
 // The bottom bar shows under 900px: Home, Shows, Add, Map, Discover.
-// Preferences (the old "Me" tab), Venues and Artists live in the header
+// Settings (the old "Me" tab), Venues and Artists live in the header
 // avatar menu.
 test.describe('Bottom nav — mobile viewport', () => {
   test.use({ viewport: { width: 390, height: 844 } });
@@ -46,10 +46,10 @@ test.describe('Bottom nav — mobile viewport', () => {
     await page.waitForURL('**/map', { timeout: 8000 });
   });
 
-  test('there is no Me tab; Preferences is in the avatar menu and opens /preferences', async ({ page }) => {
+  test('there is no Me tab; Settings is in the avatar menu and opens /preferences', async ({ page }) => {
     await expect(bar(page).getByRole('link', { name: /^Me$/i })).toHaveCount(0);
     await page.getByRole('button', { name: /account menu/i }).click();
-    await page.getByRole('menuitem', { name: 'Preferences' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
     await page.waitForURL('**/preferences', { timeout: 8000 });
     expect(page.url()).not.toContain('/me');
   });

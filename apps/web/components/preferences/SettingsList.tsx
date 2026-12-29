@@ -97,7 +97,7 @@ export function SettingsExpandLine({
   }, [id]);
 
   return (
-    <div ref={rootRef} id={id} data-testid={testId} className="set-expand">
+    <div ref={rootRef} id={id} data-testid={testId} className="set-more">
       <div className="set-line">
         <button
           type="button"
@@ -115,7 +115,7 @@ export function SettingsExpandLine({
         </button>
         {control && <div className="set-line__control">{control}</div>}
       </div>
-      <div id={`${id}-body`} className="set-expand__body" hidden={!open}>
+      <div id={`${id}-body`} className="set-more__body" hidden={!open}>
         {children}
       </div>
     </div>

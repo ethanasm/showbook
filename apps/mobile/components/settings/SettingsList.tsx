@@ -1,5 +1,5 @@
 /**
- * Settings-list kit for the Datebook Me, Regions, Admin and Integrations
+ * Settings-list kit for the Datebook Me, Following, Admin and Integrations
  * screens (plan Task 4.7, mockup `C-Mobile-Me`).
  *
  *   - `SettingsScreen`: safe area, the round back button, a 28pt title with
@@ -14,6 +14,7 @@
  *   - `SettingsRow`: icon, label, optional second line, optional trailing
  *     value, and a trailing slot (chevron, tag, switch or a text button).
  *     At least 56pt tall, so every row clears the 44pt touch target.
+ *   - `SettingsSwitch`: the on / off control for a row's trailing slot.
  *   - `SettingsTag`: the small filled pill used for "Connected".
  *   - `BackButton`: the 44pt round back control the mockups draw.
  *
@@ -26,6 +27,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
   useWindowDimensions,
@@ -217,6 +219,11 @@ export interface SettingsRowProps {
   value?: string | null;
   /** `chevron` for a row that navigates; a node for a tag, switch or button. */
   accessory?: 'chevron' | React.ReactNode;
+  /**
+   * A switch beside a row that also navigates. It sits outside the row's own
+   * press target, so each can be tapped and read out by itself.
+   */
+  control?: React.ReactNode;
   onPress?: () => void;
   disabled?: boolean;
   /** Danger-coloured label and icon (Sign out). */
@@ -244,6 +251,7 @@ export function SettingsRow({
   detail,
   value,
   accessory,
+  control,
   onPress,
   disabled = false,
   destructive = false,
@@ -264,7 +272,7 @@ export function SettingsRow({
           <Icon size={20} color={destructive ? colors.danger : colors.muted} strokeWidth={1.8} />
         ) : null}
         <View style={styles.rowText}>
-          <Text style={[styles.rowLabel, { color: ink }]} numberOfLines={1}>
+          <Text style={[styles.rowLabel, { color: ink }]} numberOfLines={wrap ? 2 : 1}>
             {label}
           </Text>
           {detail ? (
@@ -291,10 +299,11 @@ export function SettingsRow({
     return (
       <View testID={testID} style={[styles.row, wrap && styles.rowWrap]}>
         {content}
+        {control}
       </View>
     );
   }
-  return (
+  const row = (
     <Pressable
       onPress={onPress}
       disabled={disabled}
@@ -305,13 +314,64 @@ export function SettingsRow({
       testID={testID}
       style={({ pressed }) => [
         styles.row,
-        styles.rowPressable,
+        control ? styles.rowBesideControl : null,
         wrap && styles.rowWrap,
         pressed && { backgroundColor: colors.surfaceHover },
         disabled && styles.disabled,
       ]}
     >
       {content}
+    </Pressable>
+  );
+  if (!control) return row;
+  return (
+    <View style={styles.rowWithControl}>
+      {row}
+      {control}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SettingsSwitch
+// ---------------------------------------------------------------------------
+
+export function SettingsSwitch({
+  on,
+  onChange,
+  label,
+  disabled = false,
+  testID,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  /** Spoken name of the switch ("Use Apple Music"). */
+  label: string;
+  disabled?: boolean;
+  testID?: string;
+}): React.JSX.Element {
+  const { colors } = useTheme().tokens;
+  return (
+    // The Pressable is the 44pt target and carries the switch semantics; the
+    // Switch inside only draws the state.
+    <Pressable
+      onPress={() => onChange(!on)}
+      disabled={disabled}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on, disabled }}
+      accessibilityLabel={label}
+      testID={testID}
+      style={[styles.switchHit, disabled && styles.disabled]}
+    >
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <Switch
+          value={on}
+          disabled={disabled}
+          trackColor={{ false: colors.ruleStrong, true: colors.positive }}
+          thumbColor={colors.bg}
+          accessibilityElementsHidden
+        />
+      </View>
     </Pressable>
   );
 }
@@ -332,10 +392,7 @@ export function SettingsTag({
   return (
     <View style={[styles.tag, { backgroundColor: colors.bg }]}>
       <Text
-        style={[
-          styles.tagLabel,
-          { color: tone === 'positive' ? colors.positive : colors.muted },
-        ]}
+        style={[styles.tagLabel, { color: tone === 'positive' ? colors.positive : colors.muted }]}
       >
         {label}
       </Text>
@@ -449,7 +506,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  rowPressable: {},
+  rowWithControl: { flexDirection: 'row', alignItems: 'center', paddingRight: 16 },
+  rowBesideControl: { flex: 1, minWidth: 0, paddingRight: 8 },
+  switchHit: { minHeight: 44, minWidth: 52, alignItems: 'flex-end', justifyContent: 'center' },
   rowWrap: { flexWrap: 'wrap', rowGap: 8 },
   rowLead: {
     flex: 1,

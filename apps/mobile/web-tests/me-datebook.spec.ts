@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 
-// Datebook Me, Regions and Integrations (plan Task 4.7, M13 to M15).
+// Datebook Me, Following and the connection screens (M13 to M15).
 //
 // One assertion per control the screens had before the rebuild, at the three
 // size classes (390x844 phone, 820x1180 iPad medium, 1366x1024 iPad tablet),
@@ -51,6 +51,7 @@ function stubs(opts: StubOptions): Record<string, unknown> {
         compactMode: false,
         acceptedGmailScanAt: null,
         emailNotifications: true,
+        setlistSpoilers: 'style_default',
       },
       regions: opts.regions ?? REGIONS,
     },
@@ -95,6 +96,19 @@ function stubs(opts: StubOptions): Record<string, unknown> {
             },
           ],
     'admin.backfillVenueCoordinates': { total: 5, geocoded: 4, failed: 1 },
+    'emailForwarding.status': { configured: true, address: 'a@in.example.com', receivedToday: 0, dailyCap: 25 },
+    'emailForwarding.pendingCount': { count: 0 },
+    'venues.followed': [{ id: 'v-1', name: 'Fox Theater', city: 'Oakland' }],
+    'performers.followed': [
+      { id: 'p-1', name: 'Phoenix' },
+      { id: 'p-2', name: 'Bon Iver' },
+    ],
+    'preferences.update': {
+      compactMode: true,
+      acceptedGmailScanAt: null,
+      emailNotifications: true,
+      setlistSpoilers: 'style_default',
+    },
     'preferences.toggleRegion': { ok: true },
     'preferences.removeRegion': { ok: true },
   };
@@ -112,14 +126,19 @@ async function seedSession(page: Page, theme: 'light' | 'dark' = 'light'): Promi
   );
 }
 
-async function mockTrpc(page: Page, opts: StubOptions = {}): Promise<void> {
+/** Stubs tRPC and returns the mutations the page sent, as "name body". */
+async function mockTrpc(page: Page, opts: StubOptions = {}): Promise<string[]> {
   const data = stubs(opts);
+  const writes: string[] = [];
   await page.route('**/api/trpc/**', async (route: Route) => {
     const url = new URL(route.request().url());
     const procedurePath = url.pathname.split('/api/trpc/')[1] ?? '';
     const baseProcedure = procedurePath.split('?')[0] ?? '';
     const isBatch = url.searchParams.get('batch') === '1';
     const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
+    if (route.request().method() === 'POST') {
+      writes.push(`${baseProcedure} ${route.request().postData() ?? ''}`);
+    }
     const results = procedures.map((proc) => ({
       result: { data: { json: proc in data ? data[proc] : null } },
     }));
@@ -129,6 +148,7 @@ async function mockTrpc(page: Page, opts: StubOptions = {}): Promise<void> {
       body: JSON.stringify(isBatch ? results : results[0]),
     });
   });
+  return writes;
 }
 
 async function open(page: Page, path: string, ready: RegExp): Promise<void> {
@@ -180,8 +200,8 @@ for (const width of [320, 390, 440]) {
       await page.setViewportSize({ width, height: 844 });
       await seedSession(page);
       await mockTrpc(page);
-      await open(page, '/me', /built-in integrations/i);
-      for (const id of ['me-theme', 'me-density']) {
+      await open(page, '/me', /your stuff/i);
+      for (const id of ['me-theme', 'me-spoilers']) {
         const labels = await page.getByTestId(id).evaluate((track, size) => {
           const segments = Array.from(track.querySelectorAll<HTMLElement>('[role=button]'));
           const texts = segments.map((s) => s.firstElementChild as HTMLElement);
@@ -219,56 +239,92 @@ for (const vp of VIEWPORTS) {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await seedSession(page);
-      await mockTrpc(page);
-      await open(page, '/me', /built-in integrations/i);
+      await mockTrpc(page, { appleMusic: 'connected' });
+      await open(page, '/me', /your stuff/i);
 
       await expect(page.getByText('Ethan', { exact: true })).toBeVisible();
       await expect(page.getByText(/ethan@example\.com/)).toBeVisible();
       for (const id of [
+        'me-appleMusic-row',
+        'music-switch-appleMusic',
+        'me-spotify-row',
+        'music-switch-spotify',
+        'me-ticket-emails-row',
+        'me-assistants-row',
+        'me-daily-email',
         'me-theme',
-        'me-density',
-        'integration-row-spotify',
-        'integration-row-gmail',
-        'integration-row-ticketmaster',
-        'integration-row-google-places',
-        'integration-row-wikidata',
-        'connected-app-revoke-0',
-        'me-venues-row',
+        'me-compact',
+        'me-spoilers',
+        'me-following-row',
         'me-artists-row',
-        'me-regions-row',
-        'me-pending-row',
-        'me-sync-now',
+        'me-venues-row',
+        'me-offline-row',
         'me-admin-row',
+        'me-export',
         'me-sign-out',
+        'me-delete',
       ]) {
         await reachable(page, id);
       }
-      await expect(page.getByText(/Connected as ethan/)).toBeVisible();
-      await expect(page.getByText(/San Francisco · 40mi · \+2 more/)).toBeVisible();
-      await expect(page.getByText(/No changes pending/)).toBeVisible();
+      await expect(page.getByTestId('me-ticket-emails-row')).toContainText('Forwarding is on');
+      await expect(page.getByTestId('me-assistants-row')).toContainText('Claude is connected');
       await noHorizontalOverflow(page);
       if (vp.key !== 'phone') expect(await columnWidth(page)).toBeLessThanOrEqual(641);
       expect(errors).toEqual([]);
     });
 
-    test('Me: theme and density segments switch', async ({ page }) => {
+    test('Me: each preference saves', async ({ page }) => {
       await seedSession(page);
-      await mockTrpc(page);
-      await open(page, '/me', /built-in integrations/i);
-      const theme = page.getByTestId('me-theme');
-      await theme.getByRole('button', { name: 'Dark' }).click();
+      const writes = await mockTrpc(page);
+      await open(page, '/me', /your stuff/i);
+      await page.getByTestId('me-theme').getByRole('button', { name: 'Dark' }).click();
       await expect
         .poll(() => page.evaluate(() => localStorage.getItem('secureStore::showbook.theme.preference')))
         .toBe('dark');
-      const density = page.getByTestId('me-density');
-      await expect(density.getByRole('button', { name: 'Comfortable' })).toBeVisible();
-      await expect(density.getByRole('button', { name: 'Compact' })).toBeVisible();
+
+      const saved = (text: string) =>
+        expect.poll(() => writes.filter((w) => w.startsWith('preferences.update')).join()).toContain(text);
+      const compact = page.getByRole('switch', { name: 'Compact lists' });
+      await expect(compact.locator('input')).not.toBeChecked();
+      await compact.click();
+      await saved('"compactMode":true');
+      await expect(compact.locator('input')).toBeChecked();
+      await page.getByRole('switch', { name: 'Daily email' }).click();
+      await saved('"emailNotifications":false');
+      await page.getByTestId('me-spoilers').getByRole('button', { name: 'Hide' }).click();
+      await saved('"setlistSpoilers":"always_blur"');
+    });
+
+    test('Me: a music switch and its row do different things', async ({ page }) => {
+      await seedSession(page);
+      const writes = await mockTrpc(page, { appleMusic: 'connected' });
+      await open(page, '/me', /your stuff/i);
+      await page.getByTestId('music-switch-appleMusic').click();
+      await expect.poll(() => writes.join()).toContain('account.setMusicService');
+      await expect(page).toHaveURL(/\/me$/);
+      await page.getByTestId('me-appleMusic-row').click();
+      await expect(page.getByTestId('apple-music-import-artists')).toBeVisible();
+      // Turning it off there leaves the screen, which has nothing left to show.
+      await page.getByTestId('apple-music-use-switch').click();
+      await expect(page).toHaveURL(/\/me$/);
+    });
+
+    test('Me: rows open their screens', async ({ page }) => {
+      await seedSession(page);
+      await mockTrpc(page);
+      await open(page, '/me', /your stuff/i);
+      await page.getByTestId('me-assistants-row').click();
+      await reachable(page, 'connected-app-revoke-0');
+      await noHorizontalOverflow(page);
+      await page.goBack();
+      await page.getByTestId('me-ticket-emails-row').click();
+      await reachable(page, 'forwarding-scan-gmail');
     });
 
     test('Admin: the Me row opens every job, grouped like web', async ({ page }) => {
       await seedSession(page);
       await mockTrpc(page);
-      await open(page, '/me', /built-in integrations/i);
+      await open(page, '/me', /your stuff/i);
       await page.getByTestId('me-admin-row').click();
       await expect(page.getByTestId('admin-section')).toBeVisible({ timeout: 10_000 });
       for (const group of ['Venue maintenance', 'Performer enrichment', 'Setlist corpus']) {
@@ -296,38 +352,42 @@ for (const vp of VIEWPORTS) {
     test('Me: a non-admin has no Admin row', async ({ page }) => {
       await seedSession(page);
       await mockTrpc(page, { isAdmin: false });
-      await open(page, '/me', /built-in integrations/i);
+      await open(page, '/me', /your stuff/i);
       await expect(page.getByTestId('me-sign-out')).toBeVisible();
       await expect(page.getByTestId('me-admin-row')).toHaveCount(0);
     });
 
-    test('Regions: toggle, more sheet with remove, and add', async ({ page }) => {
+    test('Following: lists, unfollows and resumes', async ({ page }) => {
       await seedSession(page);
-      await mockTrpc(page);
-      await open(page, '/regions', /add a region/i);
-      for (const r of REGIONS) {
-        await reachable(page, `region-toggle-${r.id}`);
-        await reachable(page, `region-more-${r.id}`);
-      }
-      await expect(page.getByText('3 of 5 regions')).toBeVisible();
-      await page.getByTestId('region-more-r-la').click();
-      await expect(page.getByTestId('region-remove-r-la')).toBeVisible();
-      await expect(page.getByTestId('region-sheet-toggle')).toBeVisible();
-      await page.getByTestId('region-sheet-cancel').click();
-      await expect(page.getByTestId('region-remove-r-la')).toBeHidden();
-      await reachable(page, 'regions-add-button');
-      await page.getByTestId('regions-add-button').click();
+      const writes = await mockTrpc(page);
+      await open(page, '/following', /Bon Iver/);
+      await expect(page.getByText('2 of 250')).toBeVisible();
+      await reachable(page, 'following-add-artists');
+      await reachable(page, 'following-remove-p-1');
+      await page.getByTestId('following-remove-p-1').click();
+      await expect.poll(() => writes.join()).toContain('performers.unfollow');
+
+      const tabs = page.getByTestId('following-tabs');
+      await tabs.getByRole('button', { name: 'Venues' }).click();
+      await expect(page.getByText('Oakland')).toBeVisible();
+      await tabs.getByRole('button', { name: 'Regions' }).click();
+      await expect(page.getByText('Paused · within 25 miles')).toBeVisible();
+      await expect(page.getByTestId('following-resume-r-sf')).toHaveCount(0);
+      await reachable(page, 'following-resume-r-pdx');
+      await page.getByTestId('following-resume-r-pdx').click();
+      await expect.poll(() => writes.join()).toContain('preferences.toggleRegion');
+      await page.getByTestId('following-add-regions').click();
       await expect(page.getByTestId('regions-add-city-input')).toBeVisible();
       await noHorizontalOverflow(page);
       if (vp.key !== 'phone') expect(await columnWidth(page)).toBeLessThanOrEqual(641);
     });
 
-    test('Regions: empty state', async ({ page }) => {
+    test('Following: empty state', async ({ page }) => {
       await seedSession(page);
       await mockTrpc(page, { regions: [] });
-      await open(page, '/regions', /add a region/i);
+      await open(page, '/following', /Bon Iver/);
+      await page.getByTestId('following-tabs').getByRole('button', { name: 'Regions' }).click();
       await expect(page.getByText(/No regions yet/)).toBeVisible();
-      await reachable(page, 'regions-add-button');
     });
 
     test('Spotify: connected controls', async ({ page }) => {
@@ -353,9 +413,9 @@ for (const vp of VIEWPORTS) {
     }) => {
       await seedSession(page);
       await mockTrpc(page, { spotifyEnabled: false });
-      await open(page, '/me', /built-in integrations/i);
-      await expect(page.getByTestId('integration-row-gmail')).toBeVisible();
-      await expect(page.getByTestId('integration-row-spotify')).toHaveCount(0);
+      await open(page, '/me', /your stuff/i);
+      await expect(page.getByTestId('me-ticket-emails-row')).toBeVisible();
+      await expect(page.getByTestId('me-spotify-row')).toHaveCount(0);
       await expect(page.getByText(/spotify/i)).toHaveCount(0);
 
       // The screen is still routable: it says one line and offers nothing.
@@ -377,8 +437,8 @@ for (const vp of VIEWPORTS) {
     test('Apple Music: a row and a switch, connected and not', async ({ page }) => {
       await seedSession(page);
       await mockTrpc(page, { appleMusic: 'connected' });
-      await open(page, '/me', /built-in integrations/i);
-      await reachable(page, 'integration-row-apple-music');
+      await open(page, '/me', /your stuff/i);
+      await reachable(page, 'me-appleMusic-row');
       await reachable(page, 'music-switch-spotify');
       await reachable(page, 'music-switch-appleMusic');
       await open(page, '/integrations/apple-music', /Connected/);
@@ -394,12 +454,14 @@ for (const vp of VIEWPORTS) {
       await reachable(page, 'apple-music-connect-primary');
     });
 
-    test('Apple Music: switched off keeps the switch and drops the row', async ({ page }) => {
+    test('Apple Music: switched off keeps the switch and opens nothing', async ({ page }) => {
       await seedSession(page);
       await mockTrpc(page, { appleMusic: 'switched-off' });
-      await open(page, '/me', /built-in integrations/i);
+      await open(page, '/me', /your stuff/i);
       await reachable(page, 'music-switch-appleMusic');
-      await expect(page.getByTestId('integration-row-apple-music')).toHaveCount(0);
+      const row = page.getByTestId('me-appleMusic-row');
+      await expect(row).toContainText('Off, hidden everywhere');
+      await expect(row).not.toHaveAttribute('role', 'button');
     });
 
     test('Gmail: idle controls', async ({ page }) => {
@@ -407,15 +469,6 @@ for (const vp of VIEWPORTS) {
       await mockTrpc(page);
       await open(page, '/integrations/gmail', /what we store/i);
       await reachable(page, 'gmail-connect-primary');
-      await noHorizontalOverflow(page);
-      if (vp.key !== 'phone') expect(await columnWidth(page)).toBeLessThanOrEqual(641);
-    });
-
-    test('Built-in integration detail', async ({ page }) => {
-      await seedSession(page);
-      await mockTrpc(page);
-      await open(page, '/integrations/ticketmaster', /what it powers/i);
-      await expect(page.getByText('Connected', { exact: true }).first()).toBeVisible();
       await noHorizontalOverflow(page);
       if (vp.key !== 'phone') expect(await columnWidth(page)).toBeLessThanOrEqual(641);
     });
@@ -430,12 +483,13 @@ const SHOTS = process.env.DATEBOOK_SHOTS;
 const LABEL = process.env.DATEBOOK_SHOTS_LABEL ?? 'after';
 
 const SCREENS = [
-  { name: 'me', path: '/me', ready: /built-in integrations/i },
+  { name: 'me', path: '/me', ready: /your stuff/i },
   { name: 'admin', path: '/admin', ready: /backfill venue coordinates/i },
-  { name: 'regions', path: '/regions', ready: /add a region/i },
+  { name: 'following', path: '/following', ready: /follow an artist/i },
+  { name: 'assistants', path: '/integrations/assistants', ready: /Claude/ },
   { name: 'gmail', path: '/integrations/gmail', ready: /what we store/i },
-  { name: 'spotify', path: '/integrations/spotify', ready: /import followed artists/i },
-  { name: 'ticketmaster', path: '/integrations/ticketmaster', ready: /what it powers/i },
+  { name: 'spotify', path: '/integrations/spotify', ready: /choose artists to follow/i },
+  { name: 'apple-music', path: '/integrations/apple-music', ready: /choose artists to follow/i },
 ] as const;
 
 test.describe('captures', () => {
@@ -445,7 +499,7 @@ test.describe('captures', () => {
       test(`${theme} ${vp.width}x${vp.height}`, async ({ page }) => {
         test.setTimeout(120_000);
         await seedSession(page, theme);
-        await mockTrpc(page);
+        await mockTrpc(page, { appleMusic: 'connected' });
         for (const s of SCREENS) {
           await page.setViewportSize({ width: vp.width, height: vp.height });
           await page.goto(s.path);
@@ -473,9 +527,9 @@ test.describe('captures', () => {
             await page.screenshot({ path: `${base}-full.png` });
           }
         }
-        // Fit-sized sheets: the Regions action sheet and an admin confirm.
+        // Fit-sized sheets: the delete choice and an admin confirm.
         const sheets = [
-          { name: 'regions-sheet', path: '/regions', ready: /add a region/i, tap: ['region-more-r-la'] },
+          { name: 'delete-sheet', path: '/me', ready: /your stuff/i, tap: ['me-delete'] },
           {
             name: 'admin-sheet',
             path: '/admin',

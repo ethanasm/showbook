@@ -177,8 +177,9 @@ Before you finalise a change, ask:
   in BOTH `apps/web/app/(app)/admin/View.client.tsx` AND
   `apps/mobile/components/AdminSection.tsx`. Add new admin triggers
   to both, with matching copy and description.
-- **Preferences toggle / settings row** — both surfaces have a
-  Preferences screen; new settings need rows on both.
+- **Settings row** — web has Settings (`/preferences`), mobile has Me;
+  both are one short page of row groups. A new setting needs a row on
+  both, and a good reason: put anything longer than a switch behind it.
 - **Observability event** — if you add a structured-log event,
   update the catalog in this file so the next agent can find it.
 

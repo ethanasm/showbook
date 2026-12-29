@@ -101,10 +101,10 @@ Examples:
 - Venue inspector panel open
 - Inspector showing show history
 
-**Preferences:**
+**Settings (`/preferences`):**
 - Full page in dark mode
 - Full page after switching to light mode
-- Region list with active/inactive
+- Every row that opens, open
 
 ### README gallery
 

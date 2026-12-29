@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 
 // The app shell per width class: bottom bar + header avatar menu under
-// 900, top bar from 900. Venues, Artists, Preferences and Sign out stay
+// 900, top bar from 900. Venues, Artists, Settings and Sign out stay
 // reachable in at most two activations at every width.
 
 const PRIMARY = ['Home', 'Discover', 'Shows', 'Map', 'Venues', 'Artists'];
@@ -32,9 +32,9 @@ for (const width of [390, 744]) {
       await expect(page.locator('nav[aria-label="Primary"]')).toBeHidden();
     });
 
-    test('avatar menu reaches Venues, Artists, Preferences and Sign out', async ({ page }) => {
+    test('avatar menu reaches Venues, Artists, Settings and Sign out', async ({ page }) => {
       const menu = await openAvatarMenu(page);
-      for (const name of ['Venues', 'Artists', 'Preferences', 'Sign out']) {
+      for (const name of ['Venues', 'Artists', 'Settings', 'Sign out']) {
         await expect(menu.getByRole('menuitem', { name: new RegExp(`^${name}`) })).toBeVisible();
       }
       await menu.getByRole('menuitem', { name: /^Venues/ }).click();
@@ -67,9 +67,9 @@ test.describe('Shell at 1024', () => {
     await expect(page.getByTestId('bottom-bar')).toBeHidden();
   });
 
-  test('avatar menu holds Preferences and Sign out, not Venues or Artists', async ({ page }) => {
+  test('avatar menu holds Settings and Sign out, not Venues or Artists', async ({ page }) => {
     const menu = await openAvatarMenu(page);
-    await expect(menu.getByRole('menuitem', { name: 'Preferences' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: /^Venues/ })).toHaveCount(0);
   });
@@ -95,10 +95,10 @@ test.describe('Shell at 1366', () => {
     await expect(page.getByRole('link', { name: 'Add a show' })).toBeVisible();
   });
 
-  test('Venues and Artists are in the bar; Preferences and Sign out in the menu', async ({ page }) => {
+  test('Venues and Artists are in the bar; Settings and Sign out in the menu', async ({ page }) => {
     await expect(page.locator('nav[aria-label="Primary"]').getByRole('link', { name: /^Venues/ })).toBeVisible();
     const menu = await openAvatarMenu(page);
-    await expect(menu.getByRole('menuitem', { name: 'Preferences' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
   });
 

@@ -13,7 +13,7 @@ sender's mail server
   -> Email Worker (infra/email-worker): signs and POSTs the raw message
   -> POST https://<app host>/api/inbound-email
   -> packages/api/src/inbound-email/process.ts
-  -> email_imports row (pending) -> the user reviews it in Preferences / the app
+  -> email_imports row (pending) -> the user reviews it in Settings / the app
 ```
 
 Each user who turns the feature on gets a private address. The token in it
@@ -202,7 +202,7 @@ catalog in the root `CLAUDE.md`).
   endpoint answers 404 and the Worker reports a temporary failure, so
   senders retry for a while and then bounce. To stop accepting mail at all,
   disable the routing rule in Cloudflare.
-- **A user's address leaked.** They press New address in Preferences. The
+- **A user's address leaked.** They press New address in Settings. The
   old address stops working at once.
 - **The Worker logs `inbound.bad_answer`.** The app URL answered 200 with
   something that is not the endpoint's JSON, which means `INBOUND_URL` points

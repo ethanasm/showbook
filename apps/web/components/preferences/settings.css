@@ -32,6 +32,11 @@
 .set-page--capped {
   max-width: 704px;
 }
+@media (max-width: 899px) {
+  .set-page--capped {
+    max-width: 688px;
+  }
+}
 
 .set-head {
   display: flex;
@@ -243,7 +248,7 @@
   text-decoration: none;
 }
 .set-line--press,
-.set-expand > .set-line {
+.set-more > .set-line {
   flex-wrap: nowrap;
 }
 .set-line__main {
@@ -303,18 +308,18 @@
   align-items: center;
 }
 /* The opened part lines up with the labels, past the icon. */
-.set-expand__body {
+.set-more__body {
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
   padding: 0 0 18px 34px;
 }
-.set-expand__body[hidden] {
+.set-more__body[hidden] {
   display: none;
 }
 @media (max-width: 599px) {
-  .set-expand__body {
+  .set-more__body {
     padding-left: 0;
   }
 }
