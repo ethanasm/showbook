@@ -71,9 +71,11 @@ async function trpcMutation<T = unknown>(request: APIRequestContext, proc: strin
   return body.result.data.json;
 }
 
+// Signed in without Spotify (`spotify=0` and the update in seed()), as nearly
+// every real account is, so the gallery shows Apple Music.
 async function login(page: Page) {
   await page.goto(
-    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}`,
+    `/api/test/login?email=${encodeURIComponent(USER.email)}&name=${encodeURIComponent(USER.name)}&spotify=0`,
   );
   await page.waitForURL('**/home');
 }
@@ -209,6 +211,7 @@ async function seed(page: Page) {
 
     const [user] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = ${USER.email}`;
     const userId = user!.id;
+    await sql`UPDATE users SET spotify_enabled = false WHERE id = ${userId}`;
 
     // Drop the placeholder Place IDs so the venue-photo proxy serves
     // photo_url rather than asking Google Places.

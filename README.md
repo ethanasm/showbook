@@ -1,6 +1,6 @@
 # Showbook
 
-Personal tracker for live shows — concerts, theatre, comedy, and festivals. Predicts setlists for upcoming concerts, scans Gmail for tickets, turns setlists you've heard into Spotify and Apple Music playlists, and surfaces announcements at venues you follow. Self-hosted, with a feature-complete native mobile app.
+Personal tracker for live shows: concerts, theatre, comedy and festivals. It predicts setlists for upcoming concerts, finds your tickets in Gmail, turns setlists into Apple Music playlists, and tells you when venues and artists you follow announce a show. Self-hosted, with a web app and native apps for iPhone, iPad and Android.
 
 <p align="center">
   <img src="docs/screenshots/web-home-dark.webp" width="860" alt="Showbook web Home in dark mode: a ticket-style Next up card for Mitski at Radio City Music Hall in 16 days with seat and price, three more ticketed shows, and the most recent shows attended">
@@ -12,7 +12,7 @@ The screenshots below are one made-up New Yorker's account, about eighteen month
 
 ### Keep a logbook of every show
 
-Add a show by searching Ticketmaster, letting Showbook find the ticket in Gmail, or describing it in chat. Each one keeps its seat, price, setlist, notes and your own photos, and the stats add up as you go: shows by month, money spent, the venues you keep going back to and the artists you've seen most.
+Add a show by searching Ticketmaster, letting Showbook find the ticket in Gmail, forwarding the ticket email, or describing it in chat. Past shows can come over from setlist.fm in one go. Each one keeps its seat, price, setlist, notes and your own photos, and the stats add up as you go: shows by month, money spent, the venues you keep going back to and the artists you've seen most.
 
 <p align="center">
   <img src="docs/screenshots/web-stats-light.webp" width="425" alt="Showbook web Shows stats in light mode: 33 shows, money spent, 17 venues and 24 artists, a shows-by-month chart for 2026, and breakdowns by kind, most frequented venue and most seen artist">
@@ -21,19 +21,19 @@ Add a show by searching Ticketmaster, letting Showbook find the ticket in Gmail,
 
 ### Know what they'll play
 
-For an upcoming concert Showbook predicts the setlist from the tour's recent setlist.fm history, says how confident it is, hides it behind a spoiler blur until you ask, and builds a hype playlist in show order. After the show, the real setlist lands on the show page, songs you're hearing for the first time are marked, and the artist page counts every song you've heard live.
+For an upcoming concert Showbook predicts the setlist from the tour's recent setlist.fm history, says how confident it is, hides it behind a spoiler blur until you ask, and builds an Apple Music playlist in show order. After the show, the real setlist lands on the show page, songs you're hearing for the first time are marked, and the artist page counts every song you've heard live.
 
 <p align="center">
-  <img src="docs/screenshots/web-predicted-setlist-light.webp" width="425" alt="Showbook web show page in light mode for Mitski at Radio City Music Hall in 16 days, open on the Setlist tab: a confident predicted setlist from 12 recent shows on The Land Is Inhospitable Tour, with how many of those shows played each song, and a hype playlist card">
+  <img src="docs/screenshots/web-predicted-setlist-light.webp" width="425" alt="Showbook web show page in light mode for Mitski at Radio City Music Hall in 16 days, open on the Setlist tab: a confident predicted setlist from 12 recent shows on The Land Is Inhospitable Tour, with how many of those shows played each song, and a hype playlist card for Apple Music">
   <img src="docs/screenshots/web-artist-dark.webp" width="425" alt="Showbook web artist page in dark mode for Fontaines D.C.: two shows seen, an upcoming announced show at Forest Hills Stadium, the songs heard live ranked by count, and media from past shows">
 </p>
 
 ### Find the next one
 
-Follow venues and artists, and Discover lists what they've just announced, with on-sale and presale dates and one tap to start watching a show. The map puts every show you've been to in one place.
+Follow venues and artists, and Discover lists what they've just announced, with on-sale and presale dates and one tap to start watching a show. Filter the list by venue, artist or region. Most listings come from Ticketmaster; for a venue that isn't on it, an admin can point Showbook at the venue's own calendar page. The map puts every show you've been to in one place.
 
 <p align="center">
-  <img src="docs/screenshots/web-discover-light.webp" width="425" alt="Showbook web Discover in light mode: newly announced shows at followed venues and by followed artists, including Waxahatchee at Webster Hall (sold out), Caroline Polachek at Brooklyn Paramount (on sale) and Clairo at Radio City Music Hall (presale)">
+  <img src="docs/screenshots/web-discover-light.webp" width="425" alt="Showbook web Discover in light mode: newly announced shows at followed venues and by followed artists, with Venue, Artist and Region filters, including Waxahatchee at Webster Hall (sold out), Caroline Polachek at Brooklyn Paramount (on sale) and Clairo at Radio City Music Hall (presale)">
   <img src="docs/screenshots/web-map-dark.webp" width="425" alt="Showbook web Map in dark mode: past shows plotted across Manhattan, Brooklyn and Queens, colored by kind, with bigger circles for venues visited more often">
 </p>
 <p align="center">
@@ -49,21 +49,22 @@ The native app for iPhone, iPad and Android has the same features and works offl
   <tr>
     <td><img src="docs/screenshots/iphone-home-dark.webp" width="170" alt="Showbook iPhone Home in dark mode: Next up ticket for Mitski at Radio City Music Hall in 16 days, upcoming shows and recently attended"></td>
     <td><img src="docs/screenshots/iphone-show-detail-dark.webp" width="170" alt="Showbook iPhone show detail in dark mode for Fontaines D.C. at Brooklyn Paramount, 10 days ago, with price, seat, lineup and Setlist, Media and Notes tabs"></td>
-    <td><img src="docs/screenshots/ipad-shows-light.webp" width="525" alt="Showbook iPad Shows split view in light mode: the past-shows timeline beside the Fontaines D.C. show open on its confirmed 15-song setlist with play buttons and a Save to Spotify card"></td>
+    <td><img src="docs/screenshots/ipad-shows-light.webp" width="525" alt="Showbook iPad Shows split view in light mode: the past-shows timeline beside the Fontaines D.C. show open on its confirmed 15-song setlist with play buttons and an Apple Music playlist card"></td>
   </tr>
 </table>
 
 ## Tech Stack
 
 - **Web:** Next.js 15 (App Router) — see [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md)
-- **Mobile:** Expo SDK 58 + Expo Router (React Native) — feature-complete; see [`apps/mobile/CLAUDE.md`](apps/mobile/CLAUDE.md)
+- **Mobile:** Expo SDK 58 + Expo Router (React Native) — see [`apps/mobile/CLAUDE.md`](apps/mobile/CLAUDE.md)
 - **Language:** TypeScript
 - **Database:** PostgreSQL + Drizzle ORM
 - **API:** tRPC
 - **Background Jobs:** pg-boss
-- **LLM:** Groq (chat-mode Add, playbill cast extraction)
-- **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places
-- **Imports:** Spotify (followed artists), Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, setlist.fm attended (past shows)
+- **LLM:** Groq (chat-mode Add, ticket emails and PDFs, playbill casts, festival posters, venue calendar pages)
+- **Data Sources:** Ticketmaster Discovery API, setlist.fm, Google Places, MusicBrainz IDs, Wikidata, iTunes song previews, venue calendar pages
+- **Imports:** Apple Music (library artists), Gmail bulk scan, ticket emails forwarded to a private address, setlist.fm attended (past shows)
+- **Playlists:** Apple Music
 - **Auth:** Google OAuth (Auth.js)
 - **Media:** Cloudflare R2
 - **Monorepo:** Nx + pnpm
@@ -72,20 +73,28 @@ The native app for iPhone, iPad and Android has the same features and works offl
 
 - Docker
 - Node 22.12+
-- pnpm
+- pnpm 9+ (`corepack enable` picks up the pinned version)
 
 ## Quick Start (development)
 
 ```bash
-git clone <repo-url> && cd showbook
+git clone https://github.com/ethanasm/showbook.git && cd showbook
 cp apps/web/.env.example apps/web/.env.local   # for `pnpm dev` outside Docker
 cp apps/web/.env.example .env.dev              # for the dev compose
 pnpm install
 pnpm dev:up                                    # docker compose up -d (loopback only)
 pnpm dev:db:migrate
-pnpm dev:db:prepare:e2e
-open http://localhost:3001
+open http://localhost:3001                     # https:// once infra/certs holds a certificate
 ```
+
+Sign-in uses Google OAuth, so set `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` in the env file and add
+`<NEXTAUTH_URL>/api/auth/callback/google` to that client's redirect URIs.
+The template sets `NEXTAUTH_URL` to `https://localhost:3001`; create the
+local certificate with the steps in
+[`infra/certs/README.md`](infra/certs/README.md). Everything else is
+optional: a feature whose key is missing stays off. Run
+`pnpm dev:db:prepare:e2e` once before the integration or Playwright tests.
 
 The dev compose hardcodes the dev postgres credentials, so `.env.dev`
 doesn't need `DATABASE_URL` or `POSTGRES_PASSWORD`. Both env files are
@@ -93,7 +102,7 @@ gitignored.
 
 ## Production deployment
 
-The prod path uses a separate compose that builds a sealed image (no source
+The prod path uses a separate compose with a sealed image (no source
 bind-mounts), runs Next.js with `NODE_ENV=production`, and binds web +
 Postgres to `127.0.0.1` so only loopback (e.g. cloudflared) can reach
 them.
@@ -104,17 +113,21 @@ cp apps/web/.env.example .env.prod
 #   - comment out DATABASE_URL
 #   - set POSTGRES_PASSWORD ($(openssl rand -base64 32))
 #   - set AUTH_SECRET ($(openssl rand -base64 48))
+#   - set TOKEN_KEY ($(openssl rand -hex 32)); it encrypts stored music tokens
 #   - set NEXTAUTH_URL to your Cloudflare Tunnel hostname
 #     (and add it to your Google OAuth client's redirect URIs as
 #      <NEXTAUTH_URL>/api/auth/callback/google and /api/gmail/callback)
 #   - set AUTH_ALLOWED_EMAILS and/or AUTH_ALLOWED_DOMAINS
 #   - set real API keys, leave ENABLE_TEST_ROUTES unset
 
-pnpm prod:up              # build + start
+pnpm prod:up:build        # build the image from this checkout and start
 pnpm prod:db:migrate      # apply migrations against the prod DB (run once after up)
 pnpm prod:logs            # tail web logs
 pnpm prod:down            # stop
 ```
+
+`pnpm prod:up` pulls `ghcr.io/ethanasm/showbook-web` instead of building;
+the project's own deploy uses it.
 
 Operator runbook — self-hosted runner / continuous deployment, querying
 the prod DB from another machine via `/api/admin/sql`, and the dev/prod
@@ -124,9 +137,9 @@ port + volume layout — lives in
 ## Environment Variables
 
 See [`apps/web/.env.example`](apps/web/.env.example) for the full template with
-defaults and inline notes. The required groups are:
+defaults and inline notes. The groups are:
 
-- **Auth** — `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Self-hosters should also set `AUTH_ALLOWED_EMAILS` and/or `AUTH_ALLOWED_DOMAINS` (comma-separated) to gate sign-in. Both unset = open sign-up, up to `SHOWBOOK_MAX_USERS` accounts (default 25; existing accounts always pass). Optionally set `ADMIN_EMAILS` (comma-separated) to grant access to the in-app Admin tab; closed by default.
+- **Auth** — `NEXTAUTH_URL`, `AUTH_SECRET`, `TOKEN_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; the prod server refuses to start without them. The mobile app also needs `GOOGLE_OAUTH_MOBILE_AUDIENCES`. Self-hosters should also set `AUTH_ALLOWED_EMAILS` and/or `AUTH_ALLOWED_DOMAINS` (comma-separated) to gate sign-in. Both unset = open sign-up, up to `SHOWBOOK_MAX_USERS` accounts (default 25; existing accounts always pass). Optionally set `ADMIN_EMAILS` (comma-separated) to grant access to the in-app Admin tab; closed by default.
 - **Data sources** — `TICKETMASTER_API_KEY`, `SETLISTFM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_PLACES_API_KEY`. Google Places and Groq are the two paid APIs; every call to either is charged at list price to the calling user's daily meter (next bullet). Places details calls request Essentials fields only ($5 / 1,000) and the nightly photo refresh uses the free IDs-only SKU — see the field-mask cost contract in `packages/api/src/google-places.ts` before adding callers. Set a per-day quota on each Places method in the Google Cloud console as the outside hard stop; recommended numbers are in [`docs/GUARDRAILS.md`](./docs/GUARDRAILS.md).
 - **Apple Music (optional)** — `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID` and `APPLE_MUSIC_PRIVATE_KEY` (the `.p8` file as one base64 line: `base64 -w0 AuthKey_XXXX.p8`). Create a Media ID and a key with Media Services enabled in the Apple developer account; no App ID change is needed. All three set → every account can connect Apple Music; any unset or malformed → it is hidden everywhere and the boot log says what is wrong. The API is free. Each user connects their own account and needs an Apple Music subscription.
 - **Media (Cloudflare R2)** — `R2_*` plus `MEDIA_*` quotas/limits
@@ -166,6 +179,8 @@ showbook/
 ├── infra/                    # Docker compose files + local TLS certs
 │   ├── docker-compose.yml
 │   ├── docker-compose.prod.yml
+│   ├── docker-compose.e2e.yml  # long-lived backend for the Android e2e runs
+│   ├── email-worker/         #   Cloudflare Email Worker for ticket forwarding
 │   └── certs/                #   gitignored mkcert TLS for HTTPS dev
 └── nx.json
 ```
@@ -185,10 +200,12 @@ pnpm dev:logs           # Tail web container logs
 
 # Build / lint
 pnpm build              # Production build of the web app (also runs inside the prod image)
-pnpm lint               # Lint the web app
+pnpm lint               # ESLint across the apps and packages
+pnpm typecheck          # tsc across the apps and packages
 
 # Production (Docker only)
-pnpm prod:up            # docker compose -f infra/docker-compose.prod.yml up -d --build
+pnpm prod:up            # Pull the published web image and start
+pnpm prod:up:build      # Build the image from this checkout and start
 pnpm prod:down          # Stop prod services
 pnpm prod:logs          # Tail prod web container logs
 pnpm prod:db:migrate    # Run drizzle migrations against the prod DB (bundled migrator inside the web container)
@@ -198,9 +215,9 @@ pnpm prod:tools <cmd>   # Run a one-off workspace script against prod in a local
 pnpm prod:query         # Run a read-only query against prod via /api/admin/sql (see operations.md)
 
 # Verify / test
-pnpm verify             # build + lint + unit tests, with status summary
+pnpm verify             # build + lint + typecheck + unit tests + pnpm audit, with status summary
 pnpm verify:e2e         # verify + Playwright e2e (also: RUN_E2E=1 pnpm verify)
-pnpm verify:coverage    # build + lint + unit + integration + merged coverage (CI gate; 80% line/branch/function)
+pnpm verify:coverage    # build + lint + typecheck + unit + integration + merged coverage (CI gate; 80% line/branch/function)
 pnpm test:unit          # Unit tests across all packages
 pnpm test:integration   # Integration tests against the isolated showbook_e2e DB
 pnpm test:e2e           # Prepare showbook_e2e and run Playwright on port 3003
@@ -212,6 +229,9 @@ pnpm dev:db:generate    # Generate Drizzle migrations
 pnpm dev:db:migrate     # Run dev DB migrations against showbook
 pnpm dev:db:prepare:e2e # Reset/migrate the isolated showbook_e2e DB
 pnpm dev:db:studio      # Open Drizzle Studio
+
+# README gallery
+pnpm screenshots:readme # Retake docs/screenshots (needs the dev Postgres)
 ```
 
 ## CI workflows
@@ -219,6 +239,8 @@ pnpm dev:db:studio      # Open Drizzle Studio
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs `pnpm verify:coverage` on every push and PR to `main`, split into parallel jobs (build + lint + typecheck, unit, two integration jobs) that a final `Verify + Coverage` job merges; merges are blocked below the 80% line/branch/function threshold (web scope + `apps/mobile/lib/**` scoped independently). When `apps/mobile`, `packages/shared`, the lockfile, `.npmrc` or `ci.yml` changes (on `main`, since the last green run), it also exports the Expo web bundle and runs the mobile Playwright specs (`apps/mobile/web-tests`) against it; a failure there fails CI and holds back the deploy. A push to `main` whose files are exactly what a passed PR run tested skips the tests, builds the prod image and warms the dependency caches (`scripts/ci-reuse-pr-result.sh`; the mobile specs still run if an earlier app change never passed on `main`); the skipped jobs show as "skipped" on that run.
 - [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — redeploys the prod box on a green `main` via a self-hosted runner. It migrates with the new image before swapping the running container, so migrations must be additive (the previous image runs against the new schema for a few seconds); split a drop or rename across two deploys. Setup in [`operations.md`](docs/specs/operations.md).
 - [`.github/workflows/mobile-e2e.yml`](.github/workflows/mobile-e2e.yml) — Android Maestro smoke layer on `apps/mobile/**` changes (label-gated on PRs, scheduled on `main`).
+- [`.github/workflows/mobile-deploy.yml`](.github/workflows/mobile-deploy.yml) — after a green `main`, sends JavaScript-only mobile changes over the air to preview builds. Changes that need a new native build wait for approval, then bump the version, build with EAS and go to the stores' test tracks. See [`mobile-deployment.md`](docs/specs/mobile-deployment.md).
+- [`.github/workflows/prune-ghcr.yml`](.github/workflows/prune-ghcr.yml) — weekly, deletes old web images, keeping the newest 25.
 - [`.github/workflows/uptime.yml`](.github/workflows/uptime.yml) — every 15 minutes, a GitHub-hosted runner requests `/api/health/ready` on the prod hostname and fails if it isn't 200 after two minutes of retries. GitHub emails the failed run to the repo owner, which is the only alert that still works when the prod box itself is down. Override the URL with the `UPTIME_URL` repository variable.
 
 ## Scheduled jobs (cron)
@@ -226,7 +248,7 @@ pnpm dev:db:studio      # Open Drizzle Studio
 All background work runs as pg-boss cron jobs inside the Next.js process,
 registered in [`packages/jobs/src/registry.ts`](packages/jobs/src/registry.ts).
 **All times are America/New_York (ET)** — the `SCHEDULE_TZ` the scheduler uses.
-The morning health check at 07:00 ET reports any cron that didn't fire (see
+The morning health check at 07:00 ET reports the main ones if they didn't fire (see
 `SCHEDULED_EXPECTATIONS` in `packages/jobs/src/health-check/checks.ts`).
 
 | Job (queue) | Time (ET) | Cadence | What it does |
@@ -342,8 +364,8 @@ Operator notes:
 
 ## Mobile app
 
-The Expo app at [`apps/mobile/`](apps/mobile/) is feature-complete
-against the design handoff. It authenticates against the web backend
+The Expo app at [`apps/mobile/`](apps/mobile/) mirrors the web app's
+features. It authenticates against the web backend
 via the `POST /api/auth/mobile-token` bridge, then talks to the same
 `@showbook/api` tRPC routers as the web client.
 

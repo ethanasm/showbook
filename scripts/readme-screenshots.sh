@@ -15,6 +15,8 @@
 # External API keys are blanked for the server so a run never calls
 # Ticketmaster, setlist.fm, Google Places, Groq or Spotify: the screens
 # show exactly the fixture data and nothing a live lookup returned that day.
+# Apple Music gets a throwaway signing key, made for the run, so its buttons
+# show; Apple would refuse it, and no screen calls Apple before a tap.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,12 +56,16 @@ pnpm dev:db:prepare:e2e
 # dev session) are cleared so the gallery only holds this run's photos.
 rm -rf apps/web/public/media-uploads/showbook
 
+APPLE_MUSIC_TEST_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | base64 | tr -d '\n')"
+
 echo "==> Starting the web server on :$PORT"
 (
   cd apps/web
   TICKETMASTER_API_KEY= SETLISTFM_API_KEY= GROQ_API_KEY= GOOGLE_PLACES_API_KEY= \
   SPOTIFY_CLIENT_ID= SPOTIFY_CLIENT_SECRET= RESEND_API_KEY= AXIOM_TOKEN= \
   LANGFUSE_SECRET_KEY= LANGFUSE_PUBLIC_KEY= \
+  APPLE_MUSIC_TEAM_ID=README0000 APPLE_MUSIC_KEY_ID=README0000 \
+  APPLE_MUSIC_PRIVATE_KEY="$APPLE_MUSIC_TEST_KEY" \
   MEDIA_STORAGE_MODE=local WIKIDATA_ENRICHMENT_DISABLED=1 PLAYWRIGHT_PORT=$PORT \
     exec pnpm dev:e2e
 ) >"$SERVER_LOG" 2>&1 &
