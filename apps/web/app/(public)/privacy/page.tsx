@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 // covers the disclosures legally required for the third-party
 // processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music,
 // Ticketmaster, setlist.fm, Groq, Langfuse, Resend, Cloudflare,
-// OpenStreetMap Nominatim, Axiom) and the MCP connector for AI
+// OpenStreetMap Nominatim, Axiom, Expo Updates, iTunes Search, Wikidata) and the MCP connector for AI
 // assistants. Services only some accounts can use are covered by wording
 // shown where they connect them (SPOTIFY_NOTICE in @showbook/shared). Keep it in step with those integrations: a new
 // processor or a new kind of data sent to one is a policy change.
@@ -88,8 +88,15 @@ export default function PrivacyPage() {
         <li>
           <strong>Operational logs</strong> — error and event logs,
           including mobile app crash reports (error message, stack
-          trace, app version, platform). No email bodies, no auth
-          tokens. Kept for 30 days for troubleshooting.
+          trace, app version, platform). They can name the artist, venue
+          or show a request was about. No email bodies, no auth tokens.
+          Kept for 30 days for troubleshooting.
+        </li>
+        <li>
+          <strong>IP address</strong> — held briefly in memory to stop
+          one address from flooding the service. We don&apos;t save it
+          to your account. Cloudflare, which carries our traffic, also
+          sees it.
         </li>
       </ul>
 
@@ -207,7 +214,23 @@ export default function PrivacyPage() {
         <li>
           <strong>Axiom</strong> — operational log ingest. No email
           content is shipped to Axiom; we log event names, identifiers
-          (such as your account ID), and counters.
+          (such as your account ID), counters, and the names of artists,
+          venues and shows being looked up.
+        </li>
+        <li>
+          <strong>Expo</strong> — the mobile app checks Expo&apos;s
+          servers for updates when it starts, so Expo sees your IP
+          address, platform and app version.
+        </li>
+        <li>
+          <strong>Apple (song previews)</strong> — when you play a
+          song preview, we look up its title and artist in
+          Apple&apos;s iTunes catalog, and your device loads the clip
+          from Apple. We don&apos;t send who you are.
+        </li>
+        <li>
+          <strong>Wikidata</strong> — artist names, to find their photos
+          and catalog IDs. No personal data is sent.
         </li>
       </ul>
 
@@ -237,8 +260,10 @@ export default function PrivacyPage() {
           (per-show or whole-account).
         </li>
         <li>
-          <strong>Backups</strong> — encrypted daily snapshots, retained
-          for 30 days.
+          <strong>Backups</strong> — daily copies of the database, plus one
+          before each app update, kept on Showbook&apos;s own server and
+          deleted after 30 days. Data you delete stays in them until
+          then.
         </li>
         <li>
           <strong>Operational logs</strong> — 30 days.

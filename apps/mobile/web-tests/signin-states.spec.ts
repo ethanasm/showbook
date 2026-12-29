@@ -51,30 +51,20 @@ for (const w of WIDTHS) {
       await page.goto('/');
       await expect(page.getByText('Welcome, Ethan.')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('Signed in with Google')).toBeVisible();
-      for (const label of ['On-sale alerts', 'Region, for nearby shows and email', 'Gmail, optional']) {
+      for (const label of ['Region, for nearby shows and email', 'Gmail, optional']) {
         await expect(page.getByText(label)).toBeVisible();
       }
       await expectColumn(page, 'content-column', w.width);
       await page.getByRole('button', { name: 'Set up showbook' }).click();
-      await expect(page.getByText('Step 1 of 4')).toBeVisible();
+      await expect(page.getByText('Step 1 of 3')).toBeVisible();
     });
 
-    test('notifications and location steps: Skip, primary, secondary', async ({ page }) => {
+    test('location step: Skip, primary, secondary', async ({ page }) => {
       await seedSession(page, { firstRunComplete: false });
       await stubTrpc(page);
-      await page.goto('/first-run/notifications');
-      await expect(page.getByText("Don't miss the on-sale.")).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('Step 1 of 4')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Maybe later' })).toBeVisible();
-      for (const tag of ['On-sale alerts', 'Tour announcements', 'Doors at 7']) {
-        await expect(page.getByText(tag)).toBeVisible();
-      }
-      await expectColumn(page, 'content-column', w.width);
-
-      await page.getByRole('button', { name: 'Skip' }).click();
-      await expect(page.getByText('Shows near you.')).toBeVisible();
-      await expect(page.getByText('Step 2 of 4')).toBeVisible();
+      await page.goto('/first-run/location');
+      await expect(page.getByText('Shows near you.')).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText('Step 1 of 3')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Share my region' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Use city instead' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
@@ -110,7 +100,7 @@ for (const w of WIDTHS) {
       await stubTrpc(page);
       await page.goto('/first-run/gmail');
       await expect(page.getByText('Pull in past tickets.')).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('Step 4 of 4 · Optional')).toBeVisible();
+      await expect(page.getByText('Step 3 of 3 · Optional')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Got it' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Start with an empty showbook' })).toBeVisible();
       await expect(page.getByText('Ticketmaster').first()).toBeVisible();

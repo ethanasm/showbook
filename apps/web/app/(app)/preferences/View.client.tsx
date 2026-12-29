@@ -227,14 +227,6 @@ export default function PreferencesView() {
                 disabled={updatePrefs.isPending}
               />
             </SettingRow>
-            <SettingRow label="Push notifications" description="mobile app alerts">
-              <Toggle
-                ariaLabel="Push notifications"
-                checked={prefs?.pushNotifications ?? false}
-                onChange={(value) => updatePrefs.mutate({ pushNotifications: value })}
-                disabled={updatePrefs.isPending}
-              />
-            </SettingRow>
           </SettingsCard>
 
           {/* ── Regions ── */}

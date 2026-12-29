@@ -5,6 +5,8 @@ import { SessionProvider } from "next-auth/react";
 import { Toaster } from "sonner";
 import { TRPCProvider } from "@/lib/trpc";
 import { NavigationProgress } from "@/components/NavigationProgress";
+import { BootFallback } from "@/components/BootFallback";
+import { BOOT_FALLBACK_SCRIPT } from "@/lib/boot-fallback";
 import "./globals.css";
 
 // Type system: Figtree, weights 400 to 800 (Datebook design system), exposed
@@ -21,13 +23,13 @@ const SITE_DESCRIPTION =
   "Personal tracker for concerts, theatre, comedy & festivals — with setlist predictions, Gmail ticket import, and Apple Music playlists.";
 
 export const metadata: Metadata = {
+  // Link unfurlers need absolute image URLs. Every public page renders per
+  // request, so this reads the running server's origin, not the build's.
+  metadataBase: new URL(process.env.NEXTAUTH_URL || "http://localhost:3001"),
   title: "Showbook",
   description: SITE_DESCRIPTION,
-  // Discord / Slack / Twitter link unfurls. The /og.svg file is a
-  // static 1200×630 vector served from /public so the asset stays
-  // sharp at every preview scale and doesn't require a build-time
-  // render hop. SVG is widely accepted by social unfurlers in 2026;
-  // if a specific platform rejects it, replace with a PNG export.
+  // Discord / Slack / iMessage / X previews. They ignore SVG, so this is a
+  // PNG rendered from /public/og.svg; re-render it when the SVG changes.
   openGraph: {
     title: "Showbook",
     description: SITE_DESCRIPTION,
@@ -35,7 +37,7 @@ export const metadata: Metadata = {
     siteName: "Showbook",
     images: [
       {
-        url: "/og.svg",
+        url: "/og.png",
         width: 1200,
         height: 630,
         alt: "Showbook — track every show you've seen and every show you're going to.",
@@ -46,7 +48,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Showbook",
     description: SITE_DESCRIPTION,
-    images: ["/og.svg"],
+    images: ["/og.png"],
   },
 };
 
@@ -71,7 +73,11 @@ export default function RootLayout({
       lang="en"
       className={sansFont.variable}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: BOOT_FALLBACK_SCRIPT }} />
+      </head>
       <body style={{ fontFamily: "var(--font-sans), sans-serif" }}>
+        <BootFallback />
         <Suspense fallback={null}>
           <NavigationProgress />
         </Suspense>

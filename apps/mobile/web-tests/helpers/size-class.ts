@@ -229,7 +229,7 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
   { name: 'song-detail', path: `/songs/${IDS.song}`, screen: 'M16', shell: 'stack', ready: text(/Sunset/) },
   { name: 'search', path: '/search', screen: 'M17', cap: 'form', shell: 'stack', ready: text(/Search everything/i) },
   { name: 'signin', path: '/signin', screen: 'M18', cap: 'narrow', shell: 'stack', session: 'signed-out', ready: text(/Sign in with Google/i) },
-  ...(['welcome', 'location', 'notifications', 'region', 'gmail'] as const).map(
+  ...(['welcome', 'location', 'region', 'gmail'] as const).map(
     (step): SizeClassRoute => ({
       name: `first-run-${step}`,
       path: `/first-run/${step}`,

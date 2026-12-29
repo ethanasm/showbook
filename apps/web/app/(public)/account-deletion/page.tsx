@@ -21,7 +21,7 @@ export default function AccountDeletionPage() {
   const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-11</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-29</p>
       <h1>Delete your Showbook account</h1>
       <p>
         Showbook is a personal tracker for live shows. You can
@@ -106,15 +106,16 @@ export default function AccountDeletionPage() {
       <h2>What is retained, and for how long</h2>
       <ul>
         <li>
-          <strong>Encrypted database backups</strong> — daily
-          snapshots that include the deleted rows, retained for 30
-          days, then expired automatically. Backups are encrypted at
-          rest and never restored selectively.
+          <strong>Database backups</strong> — daily copies, plus one
+          before each app update, that still include the deleted rows.
+          They stay on Showbook&apos;s own server, are deleted after 30
+          days, and are never restored selectively.
         </li>
         <li>
-          <strong>Operational logs</strong> — anonymised event names
-          and identifiers (no email content, no auth tokens), retained
-          for 30 days. After deletion your user ID may still appear in
+          <strong>Operational logs</strong> — event names,
+          identifiers and the artists, venues or shows a request was
+          about (no email content, no auth tokens), retained for 30
+          days. After deletion your user ID may still appear in
           older log lines until the window rolls off.
         </li>
         <li>

@@ -264,6 +264,6 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | M15 | Gmail, Spotify, built-in integration detail, their sheets | `app/integrations/*`, `GmailConsentSheet.tsx`, `SpotifyConnectSheet.tsx`, `spotify-import/*` | `C-Mobile-Gmail`, `C-Mobile-Spotify`; detail from them |
 | M16 | Venues list and detail, Artists list and detail, Song detail | `app/venues/*`, `app/artists/*`, `app/songs/[id].tsx`, `VenueCard.tsx`, `ArtistCard.tsx` | `C-Mobile-Venues`, `-Venue`, `-Artists`, `-Artist`; Song detail from `C-Mobile-Artist` |
 | M17 | Search | `app/search.tsx`, `components/SearchBar.tsx` | sibling: `C-Mobile-Shows` |
-| M18 | Sign-in, first run (welcome, location, notifications, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | `C-Mobile-Signin`, `-Welcome`, `-Region` (template for every first-run step) |
+| M18 | Sign-in, first run (welcome, location, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | `C-Mobile-Signin`, `-Welcome`, `-Region` (template for every first-run step) |
 | M19 | Offline screen and banner, over quota, error boundary, banners, toast, skeletons, pull to refresh | `app/_offline.tsx`, `app/over-quota.tsx`, `components/OfflineBanner.tsx`, `ErrorBoundary.tsx`, `Banner.tsx`, `Toast.tsx`, `skeletons.tsx` | `C-Mobile-Shows-Empty` |
 | M20 | `index`, `oauthredirect` | `app/index.tsx`, `app/oauthredirect.tsx` | redirect only, no work |

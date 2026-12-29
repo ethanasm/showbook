@@ -3,7 +3,7 @@
 How to (1) run the Showbook mobile app on your own iPhone during development
 and (2) ship it to the App Store and Google Play. This is opinionated to the
 state of `apps/mobile` today (Expo SDK 58, Expo Router, native Google OAuth
-via `expo-auth-session`, `expo-secure-store`, `expo-notifications`).
+via `expo-auth-session`, `expo-secure-store`).
 
 > Status: written 2026-05-01, updated 2026-06-11. The app is now
 > feature-complete (M1–M6) and an EAS project + `eas.json` exist
@@ -15,9 +15,7 @@ via `expo-auth-session`, `expo-secure-store`, `expo-notifications`).
 > IDs, and the backend `/api/auth/mobile-token` audience are all proven
 > end-to-end. What remains before a first *store* submission is the
 > store-account setup (App Store Connect + Play app records, reviewer
-> demo account) and wiring the `production` EAS profile's `EXPO_PUBLIC_*`
-> env (it has no inline block — including the Maps key, which is already
-> wired for `preview`). See the checklist at the bottom. The steps below
+> demo account). See the checklist at the bottom. The steps below
 > are the path forward; the per-step notes call out what's already done.
 
 ---
@@ -88,18 +86,10 @@ up to 100 testers, no review.
 > generate the App Store distribution certificate + provisioning
 > profile).
 
-**3 — Production env (once, before any `production`-profile build).** The
-`production` profile has no inline `env`; set each var as an EAS env var
-(`eas env:create --help` for exact flags on your CLI version):
-
-```bash
-eas env:create --environment production --visibility plaintext --name EXPO_PUBLIC_API_URL                     --value https://showbook.ethanasm.me
-eas env:create --environment production --visibility plaintext --name EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS     --value <ios-client-id>
-eas env:create --environment production --visibility plaintext --name EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID --value <android-client-id>
-eas env:create --environment production --visibility plaintext --name EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_WEB     --value <web-client-id>
-eas env:create --environment production --visibility plaintext --name EXPO_PUBLIC_GOOGLE_MAPS_API_KEY            --value <maps-key>
-eas env:list   --environment production    # verify before building
-```
+**3 — Production env: nothing to do.** The `production` profile extends
+`preview` in `eas.json`, so it inherits the same `EXPO_PUBLIC_*` values
+(public by design: they ship inside the app). An OTA `eas update` does not
+read `eas.json`, so a production update still needs them in the shell.
 
 **4 — Store release (production).** Prereqs: App Store Connect + Play app
 records; legal URLs live (`/privacy`, `/terms`, `/account-deletion`) with
@@ -111,7 +101,7 @@ eas build  --profile production --platform all
 eas submit --profile production --platform all --latest
 ```
 
-- App Store Connect → new version → attach build → screenshots (6.7" / 6.1" / iPad) → demo account in *App Review Information* → Submit for Review.
+- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2064 × 2752) → demo account in *App Review Information* → Submit for Review.
 - Play Console → Production → new release → attach AAB → release notes → staged rollout (start 10–20%).
 
 **5 — Ongoing.**
@@ -333,10 +323,9 @@ custom native code; pick (A) for a 60-second smoke test.
 ### Option A — Expo Go (fastest, limited)
 
 Expo Go is Apple's hosted Expo runtime; it runs your JS bundle inside
-their pre-built shell. Caveats: `expo-notifications` push delivery is
-removed from Expo Go on SDK 53+, and any future native module we add
-(e.g. a custom Sentry integration) will silently no-op. Fine for UI
-work, not fine for auth + push end-to-end.
+their pre-built shell. Caveat: any native module we add that Expo Go
+doesn't ship will silently no-op. Fine for UI work, not fine for auth
+end-to-end.
 
 1. Install **Expo Go** from the App Store on your iPhone.
 2. Make sure your phone and laptop are on the same Wi-Fi (or use
@@ -475,7 +464,7 @@ When you're ready for the real submission:
 
 1. In App Store Connect, on the app's *App Store* tab, create a new
    version, attach the build from TestFlight, fill in screenshots
-   (6.7", 6.1", and iPad if `supportsTablet` is true — currently it
+   (iPhone 1206 × 2622 or 1179 × 2556, and iPad 13" if `supportsTablet` is true — currently it
    is), description, keywords, what's new.
 2. Click **Submit for Review**. Apple's median review time is ~24–48 h.
    Common rejection reasons for an app like this: broken sign-in for
@@ -523,8 +512,7 @@ commit.
      through Play. One key can hold multiple package+SHA-1 entries.
 5. **API restrictions → Restrict key → Maps SDK for Android** only. Save.
 6. Provide it to the build: `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` in `eas.json`
-   `preview.env` (and an EAS env var for `production`, which has no inline
-   `env`). **Rebuild** — the key is baked at build time, so an OTA
+   `preview.env` (`production` inherits it). **Rebuild** — the key is baked at build time, so an OTA
    `eas update` won't apply it.
 
 A restriction mismatch fails **silently** (blank gray map, no error), so
@@ -587,12 +575,8 @@ review gates:
   config targets the `internal` track). Internal testing is instantaneous.
   The Android Map tab needs `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` wired into the
   build (see the checklist) or it renders blank.
-- **Known beta caveat — push notifications.** The Preferences push toggle
-  and the permission prompt are live, but server-side delivery isn't wired
-  yet (tracked in the knowledge vault backlog,
-  `brain/projects/showbook/plans/planned-improvements.md`). Testers can flip the toggle
-  and will never receive a push — call this out in your beta notes, or hide
-  the toggle for the beta build.
+- **No push notifications.** Nothing in the app offers them, because the server
+  can't send any yet.
 
 Both beta tracks share the same backend prerequisites as production:
 `GOOGLE_OAUTH_MOBILE_AUDIENCES` set on the backend, and the backend
@@ -642,14 +626,8 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
       are real brand artwork (see § 2.1).
 - [x] `apps/mobile/eas.json` exists with a `production` profile and
       `autoIncrement: true`.
-- [ ] `production` EAS profile resolves the required client env —
-      `EXPO_PUBLIC_API_URL`, the iOS/Android/web `GOOGLE_OAUTH_CLIENT_ID_*`,
-      and `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`. Unlike `preview`, the
-      `production` profile carries no inline `env` block, so these must
-      come from EAS environment variables/secrets. Confirm with
-      `eas env:list --environment production` before the first build —
-      an unset `EXPO_PUBLIC_API_URL` ships a build with a broken backend
-      and dead sign-in.
+- [x] `production` EAS profile resolves the required client env: it
+      extends `preview`, which holds all five `EXPO_PUBLIC_*` values.
 - [x] Map tab on Android (preview): `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` is
       wired into `eas.json` `preview.env` (inherited by `preview-store`) —
       a *restricted* "Maps SDK for Android" key (Application restriction:
@@ -660,9 +638,7 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
       picks `PROVIDER_DEFAULT`) and needs no key.
 - [x] Play app-signing SHA-1 added to the restricted Maps key — covers
       Play-delivered Android installs (Play re-signs the app, so the EAS
-      keystore SHA-1 alone wouldn't). *(The `production` profile still
-      needs the Maps key as an EAS env var — covered by the `production`
-      env item above.)*
+      keystore SHA-1 alone wouldn't).
 - [ ] Legal pages reachable at public URLs and pasted into both consoles:
       `/privacy`, `/terms`, and `/account-deletion` (Google Play *requires*
       the data-deletion URL). They live under `apps/web/app/(public)/`; the
