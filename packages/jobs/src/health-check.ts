@@ -5,6 +5,7 @@ import {
   pingGroq,
   parseAdminEmails,
   generateHealthSummaryPreamble,
+  ensureBudgetReady,
 } from '@showbook/api';
 import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
@@ -13,6 +14,7 @@ import {
   checkMissedSchedules,
   checkErrorVolume,
   checkDatabaseConnectivity,
+  checkCostMeter,
   checkPgBossQueue,
   checkDataFreshness,
   checkStalledScrapes,
@@ -209,6 +211,7 @@ export async function runHealthCheck(
   // doesn't block the DB checks.
   const checks = await Promise.all([
     checkDatabaseConnectivity(),
+    checkCostMeter(ensureBudgetReady),
     checkPgBossQueue(),
     checkDataFreshness(),
     checkStalledScrapes(),

@@ -1,4 +1,4 @@
-import { chromium, type Browser } from 'playwright';
+import type { Browser } from 'playwright';
 
 const POLITE_USER_AGENT =
   'Mozilla/5.0 (compatible; ShowbookBot/1.0; +https://showbook.local/about)';
@@ -9,6 +9,10 @@ const MIN_INTERVAL_MS = 2000;
 
 export async function getBrowser(): Promise<Browser> {
   if (browser && browser.isConnected()) return browser;
+  // Loaded on first use: the prod image carries neither a browser nor all of
+  // Playwright's files, so a top-level import made the nightly ingest fail
+  // even when no venue has a scrape config.
+  const { chromium } = await import('playwright');
   browser = await chromium.launch({ headless: true });
   return browser;
 }

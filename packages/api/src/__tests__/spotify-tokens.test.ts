@@ -277,6 +277,30 @@ describe('ensureFreshUserToken', () => {
     assert.equal(set.revokedReason, '401_from_spotify');
     assert.ok(set.revokedAt instanceof Date);
   });
+
+  it('marks the row revoked when Spotify answers 400 invalid_grant', async () => {
+    SCRIPT.selectResults = [[tokenRow({ expiresAt: new Date(Date.now() + 30 * 1000) })]];
+    SCRIPT.refreshHandler = async () => {
+      throw new MockSpotifyError(
+        'Spotify token refresh 400',
+        400,
+        '{"error":"invalid_grant","error_description":"Refresh token revoked"}',
+      );
+    };
+    assert.equal(await mod.ensureFreshUserToken('user-1'), null);
+    const set = SCRIPT.updateCalls[0]!.set;
+    assert.equal(set.revokedReason, 'invalid_grant');
+    assert.ok(set.revokedAt instanceof Date);
+  });
+
+  it('keeps the connection and rethrows on any other 400', async () => {
+    SCRIPT.selectResults = [[tokenRow({ expiresAt: new Date(Date.now() + 30 * 1000) })]];
+    SCRIPT.refreshHandler = async () => {
+      throw new MockSpotifyError('Spotify token refresh 400', 400, '{"error":"invalid_client"}');
+    };
+    await assert.rejects(() => mod.ensureFreshUserToken('user-1'), /refresh 400/);
+    assert.equal(SCRIPT.updateCalls.length, 0);
+  });
 });
 
 describe('isSpotifyConnected', () => {

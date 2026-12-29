@@ -171,10 +171,10 @@ describe('runHealthCheck', () => {
     // 6 ok (db, queue, freshness, stalled, missed_schedules, external)
     // + 3 unknown (the token-gated checks: failed_jobs, error_volume,
     //   ci_health — Axiom + GitHub tokens are unset in the test env).
-    assert.equal(result.checks.length, 9);
+    assert.equal(result.checks.length, 10);
     assert.equal(result.failCount, 0);
     assert.equal(result.unknownCount, 3);
-    assert.equal(result.okCount, 6);
+    assert.equal(result.okCount, 7);
     assert.equal(result.status, 'ok');
     assert.equal(result.emailSent, false); // no recipient configured
   });
@@ -317,7 +317,7 @@ describe('runHealthCheck', () => {
       resend: fake,
       generatePreamble,
     });
-    assert.equal(capturedCount, 9);
+    assert.equal(capturedCount, 10);
     assert.ok(['ok', 'warn', 'fail', 'unknown'].includes(capturedStatus ?? ''));
   });
 
