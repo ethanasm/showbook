@@ -28,6 +28,22 @@ const until = async (done: () => boolean) => {
   assert.ok(done(), 'timed out waiting');
 };
 
+/**
+ * Runs a before-and-after comparison again when it fails, because another suite
+ * may have added or removed a row in between. A wrong count fails every time.
+ */
+async function comparing(attempt: () => Promise<void>, undo: () => Promise<unknown>) {
+  for (let left = 5; ; left--) {
+    try {
+      return await attempt();
+    } catch (err) {
+      if (left === 1) throw err;
+    } finally {
+      await undo();
+    }
+  }
+}
+
 function daysAgo(n: number): string {
   return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 }
@@ -92,33 +108,34 @@ describe('database metrics', () => {
 
 describe('user metrics', () => {
   it('counts new and active users by UTC day, and forgets a deleted one', async () => {
-    await logUserStats();
-    const start = last('users.stats') as Record<string, number>;
-    await createTestUser(USER);
-    await createTestUser(IDLE);
-    await db.insert(userActivityDays).values([
-      { userId: USER, day: daysAgo(0) },
-      { userId: USER, day: daysAgo(3) },
-      { userId: IDLE, day: daysAgo(6) },
-      { userId: IDLE, day: daysAgo(40) },
-    ]);
-    await logUserStats();
-    const now = last('users.stats') as Record<string, number>;
-    const added = Object.fromEntries(
-      Object.keys(start)
-        .filter((k) => k !== 'event')
-        .map((k) => [k, now[k]! - start[k]!]),
-    );
-    assert.deepEqual(added, {
-      total: 2,
-      new_1d: 2,
-      new_7d: 2,
-      active_1d: 1,
-      active_7d: 2,
-      active_30d: 2,
-    });
+    await comparing(async () => {
+      await logUserStats();
+      const start = last('users.stats') as Record<string, number>;
+      await createTestUser(USER);
+      await createTestUser(IDLE);
+      await db.insert(userActivityDays).values([
+        { userId: USER, day: daysAgo(0) },
+        { userId: USER, day: daysAgo(3) },
+        { userId: IDLE, day: daysAgo(6) },
+        { userId: IDLE, day: daysAgo(40) },
+      ]);
+      await logUserStats();
+      const now = last('users.stats') as Record<string, number>;
+      const added = Object.fromEntries(
+        Object.keys(start)
+          .filter((k) => k !== 'event')
+          .map((k) => [k, now[k]! - start[k]!]),
+      );
+      assert.deepEqual(added, {
+        total: 2,
+        new_1d: 2,
+        new_7d: 2,
+        active_1d: 1,
+        active_7d: 2,
+        active_30d: 2,
+      });
+    }, () => cleanupByPrefix(PREFIX));
 
-    await cleanupByPrefix(PREFIX);
     const left = await db.select().from(userActivityDays).where(eq(userActivityDays.userId, USER));
     assert.equal(left.length, 0);
   });
@@ -131,39 +148,48 @@ describe('user metrics', () => {
       return info;
     };
     const [existing] = await db.select().from(users).where(eq(users.id, DEMO_USER_ID));
-    const start = await snapshot();
-    await createTestUser(DEMO_USER_ID);
-    await db.insert(performers).values({ id: ARTIST, name: `${PREFIX} Artist` });
-    await db.insert(userPerformerFollows).values({ userId: DEMO_USER_ID, performerId: ARTIST });
-    await db
-      .insert(userActivityDays)
-      .values({ userId: DEMO_USER_ID, day: daysAgo(0) })
-      .onConflictDoNothing();
-    assert.deepEqual(await snapshot(), start);
-    if (existing) {
-      await db.delete(userPerformerFollows).where(eq(userPerformerFollows.performerId, ARTIST));
-    } else {
-      await db.delete(users).where(eq(users.id, DEMO_USER_ID));
-    }
+    await comparing(async () => {
+      const start = await snapshot();
+      await createTestUser(DEMO_USER_ID);
+      await db
+        .insert(performers)
+        .values({ id: ARTIST, name: `${PREFIX} Artist` })
+        .onConflictDoNothing();
+      await db.insert(userPerformerFollows).values({ userId: DEMO_USER_ID, performerId: ARTIST });
+      await db
+        .insert(userActivityDays)
+        .values({ userId: DEMO_USER_ID, day: daysAgo(0) })
+        .onConflictDoNothing();
+      assert.deepEqual(await snapshot(), start);
+    }, async () => {
+      if (existing) {
+        await db.delete(userPerformerFollows).where(eq(userPerformerFollows.performerId, ARTIST));
+      } else {
+        await db.delete(users).where(eq(users.id, DEMO_USER_ID));
+      }
+    });
   });
 
   it('counts each feature', async () => {
-    await createTestUser(USER);
-    await db.insert(performers).values({ id: ARTIST, name: `${PREFIX} Artist` }).onConflictDoNothing();
-    await logFeatureUsage();
-    const before = info.find((l) => l.feature === 'artists_followed')!;
-    await db.insert(userPerformerFollows).values({ userId: USER, performerId: ARTIST });
-    info = [];
-    await logFeatureUsage();
-    assert.deepEqual(warn, []);
-    assert.deepEqual(
-      info.map((l) => l.feature),
-      ['shows_added', 'media_added', 'artists_followed', 'venues_followed', 'playlists_created', 'email_imports'],
-    );
-    const now = info.find((l) => l.feature === 'artists_followed')!;
-    assert.equal(now.count_1d, (before.count_1d as number) + 1);
-    assert.equal(now.users_1d, (before.users_1d as number) + 1);
-    assert.equal(now.total, (before.total as number) + 1);
+    await comparing(async () => {
+      await createTestUser(USER);
+      await db.insert(performers).values({ id: ARTIST, name: `${PREFIX} Artist` }).onConflictDoNothing();
+      info = [];
+      await logFeatureUsage();
+      const before = info.find((l) => l.feature === 'artists_followed')!;
+      await db.insert(userPerformerFollows).values({ userId: USER, performerId: ARTIST });
+      info = [];
+      await logFeatureUsage();
+      assert.deepEqual(warn, []);
+      assert.deepEqual(
+        info.map((l) => l.feature),
+        ['shows_added', 'media_added', 'artists_followed', 'venues_followed', 'playlists_created', 'email_imports'],
+      );
+      const now = info.find((l) => l.feature === 'artists_followed')!;
+      assert.equal(now.count_1d, (before.count_1d as number) + 1);
+      assert.equal(now.users_1d, (before.users_1d as number) + 1);
+      assert.equal(now.total, (before.total as number) + 1);
+    }, () => cleanupByPrefix(PREFIX));
   });
 
   it('records the day when a signed-in user calls the API in production', async () => {

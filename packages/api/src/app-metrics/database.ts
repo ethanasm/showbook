@@ -68,7 +68,7 @@ export function slowestSince(before: SeenStatements, now: StatementTotals[]): St
  */
 export function loggableQuery(text: string): string {
   return text
-    .replace(/(?:'|\$[A-Za-z_]*\$)[\s\S]*$/, "'?'")
+    .replace(/(?:'|\$(?:[A-Za-z_]\w*)?\$)[\s\S]*$/, "'?'")
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, QUERY_TEXT_LENGTH);

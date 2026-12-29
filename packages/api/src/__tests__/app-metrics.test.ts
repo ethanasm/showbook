@@ -82,7 +82,8 @@ describe('loggableQuery', () => {
       "select * from users where email = '?'",
     );
     assert.equal(loggableQuery("select E'it\\'s bob@x.com', $1"), "select E'?'");
-    assert.equal(loggableQuery('select $1, $tag$bob@x.com$tag$'), "select $1, '?'");
+    assert.equal(loggableQuery('select $1, $$bob@x.com$$'), "select $1, '?'");
+    assert.equal(loggableQuery('select $1, $tag1$bob@x.com$tag1$'), "select $1, '?'");
     assert.equal(loggableQuery("select 'secret that was cut"), "select '?'");
     assert.equal(loggableQuery('x'.repeat(900)).length, 300);
   });
