@@ -254,21 +254,11 @@ function withoutCursors(data: unknown): unknown {
   };
 }
 
-/** Only the screen's own fetch stores a cursor; a snapshot never does. */
-function hasCursor(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  const { nextCursor, nextCursors } = value as { nextCursor?: unknown; nextCursors?: unknown };
-  return Boolean(nextCursor) || Object.keys(nextCursors ?? {}).length > 0;
-}
-
 function seedDiscoverFeed(
   qc: QueryClient,
   key: QueryKey,
   data: unknown,
 ): void {
-  // A snapshot of the same length would strip the cursor, and the screen
-  // would then show a cut-off feed as if it were complete.
-  if (hasCursor(qc.getQueryData(key))) return;
   if (feedItemCount(data) >= feedItemCount(qc.getQueryData(key))) {
     qc.setQueryData(key, withoutCursors(data));
   }

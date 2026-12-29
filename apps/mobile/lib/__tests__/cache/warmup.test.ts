@@ -266,24 +266,23 @@ describe('warmCacheForOfflineUse', () => {
     });
   });
 
-  it("keeps the screen's cursor when the snapshot is the same length", async () => {
+  it('replaces a snapshot saved with its cursor by an older version', async () => {
+    // 0.9.0 saved warm-up snapshots with their cursors, and the saved cache
+    // outlives an app update.
     const { client } = buildClient();
     const qc = new QueryClient();
-    client.discover.followedFeed.query = async () => ({ items: [{ id: 'v' }], nextCursor: 'more' });
-    client.discover.nearbyFeed.query = async () => ({
-      items: [{ id: 'n' }],
-      nextCursors: { nyc: 'more' },
-      hasRegions: true,
+    client.discover.followedFeed.query = async () => ({ items: [{ id: 'new' }], nextCursor: 'more' });
+    qc.setQueryData(['mobile', 'discover', 'followedFeed'], {
+      items: [{ id: 'old' }],
+      nextCursor: 'old-more',
     });
-    const followed = { items: [{ id: 'v' }], nextCursor: 'more' };
-    const nearby = { items: [{ id: 'n' }], nextCursors: { nyc: 'more' }, hasRegions: true };
-    qc.setQueryData(['mobile', 'discover', 'followedFeed'], followed);
-    qc.setQueryData(['mobile', 'discover', 'nearbyFeed'], nearby);
 
     await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
 
-    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'followedFeed']), followed);
-    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'nearbyFeed']), nearby);
+    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'followedFeed']), {
+      items: [{ id: 'new' }],
+      nextCursor: undefined,
+    });
   });
 
   it('phase 2 walks every show id and includes past-only queries only for past shows', async () => {

@@ -180,8 +180,17 @@ async function setup(
       if (id && procedures.includes('discover.unwatchlist')) watched = watched.filter((w) => w !== id);
     }
 
-    const dataFor = (proc: string): unknown => {
-      if (opts.data && proc in opts.data) return opts.data[proc];
+    const inputs = JSON.parse(url.searchParams.get('input') ?? '{}');
+    const dataFor = (proc: string, index: number): unknown => {
+      if (opts.data && proc in opts.data) {
+        const input = (isBatch ? inputs[index] : inputs)?.json ?? {};
+        const full = opts.data[proc] as { items?: unknown[] };
+        // The offline warm-up asks for a short page. The server never gives
+        // it as many rows as a capped feed has; equal lengths would let the
+        // warm-up replace the screen's feed.
+        const isWarmup = input.limit === 12 || input.perRegionLimit === 8;
+        return isWarmup && full.items ? { ...full, items: full.items.slice(0, 1) } : full;
+      }
       switch (proc) {
         case 'discover.followedFeed':
           return { items: FOLLOWED_ITEMS, nextCursor: null };
@@ -214,7 +223,7 @@ async function setup(
       }
     };
 
-    const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
+    const results = procedures.map((p, i) => ({ result: { data: { json: dataFor(p, i) } } }));
     if (opts.watchedDelayMs && procedures.includes('discover.watchedAnnouncementIds')) {
       await new Promise((resolve) => setTimeout(resolve, opts.watchedDelayMs));
     }
