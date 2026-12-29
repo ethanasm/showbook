@@ -265,10 +265,10 @@ async function spendUntilNothingGetsThrough(userId: string, seed: number): Promi
   }
 }
 
-describe('a user cannot cost more than $2 a day through the API', () => {
+describe('a user cannot cost more than $0.50 a day through the API', () => {
   for (const seed of [11, 12, 13]) {
     it(`random mix of Places and LLM procedures, sub-caps lifted, seed ${seed}`, async () => {
-      // Lift the Places sub-caps so Places can take as much of the $2 as the
+      // Lift the Places sub-caps so Places can take as much of the $0.50 as the
       // mix gives it; the dollar cap alone has to hold.
       process.env.SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY = '1000000';
       process.env.SHOWBOOK_PLACES_DETAILS_PER_DAY = '1000000';
@@ -277,20 +277,20 @@ describe('a user cannot cost more than $2 a day through the API', () => {
       await spendUntilNothingGetsThrough(userId, seed);
 
       const bill = providerBillUsd();
-      assert.ok(bill <= 2.0 + 1e-9, `providers were owed $${bill.toFixed(6)}, over the $2 cap`);
+      assert.ok(bill <= 0.5 + 1e-9, `providers were owed $${bill.toFixed(6)}, over the $0.50 cap`);
       // The cap was the thing that stopped the user, not an early failure.
-      assert.ok(bill > 1.5, `only $${bill.toFixed(6)} was spent before everything stopped`);
+      assert.ok(bill > 0.3, `only $${bill.toFixed(6)} was spent before everything stopped`);
       assert.ok(seen.autocomplete > 0 && seen.details > 0 && seen.groqCalls > 0);
 
       // The meter agrees with the independent bill to within rounding (each
       // charge is rounded to a whole millionth of a dollar).
       const usage = await api.userDailyUsage(userId);
-      assert.ok(usage.spentUsd <= 2.0);
+      assert.ok(usage.spentUsd <= 0.5);
       assert.ok(Math.abs(usage.spentUsd - bill) < 0.001, `meter $${usage.spentUsd} vs bill $${bill}`);
     });
   }
 
-  it('default sub-caps: Places stops at 100 autocomplete and 20 details, far under $2', async () => {
+  it('default sub-caps: Places stops at 100 autocomplete and 20 details, under the $0.50 cap', async () => {
     const userId = `cap-default-${Math.random()}`;
     await spendUntilNothingGetsThrough(userId, 21);
 
@@ -303,7 +303,7 @@ describe('a user cannot cost more than $2 a day through the API', () => {
     assert.ok(placesUsd <= 0.383 + 1e-9, `Places cost $${placesUsd}`);
 
     const bill = providerBillUsd();
-    assert.ok(bill <= 2.0 + 1e-9, `providers were owed $${bill.toFixed(6)}`);
+    assert.ok(bill <= 0.5 + 1e-9, `providers were owed $${bill.toFixed(6)}`);
     // A user at the cap still gets coordinates, from the free geocoder.
     assert.ok(seen.nominatim > 0);
   });
@@ -330,7 +330,7 @@ describe('the exempt list', () => {
     process.env.SHOWBOOK_COST_EXEMPT_EMAILS = ' Owner@Example.com , second@example.com';
     const owner = `exempt-owner-${Math.random()}`;
 
-    // Well past $2 and past every Places sub-cap.
+    // Well past $0.50 and past every Places sub-cap.
     let n = 0;
     for (let i = 0; i < 60; i++) {
       assert.equal(await act(owner, 'owner@example.com', 'extractCast', ++n), true);
