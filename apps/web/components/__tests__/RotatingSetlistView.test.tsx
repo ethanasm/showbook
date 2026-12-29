@@ -70,13 +70,13 @@ const PHISH_PREDICTION: RotatingPrediction = {
 };
 
 describe('RotatingSetlistView — Phish worked example', () => {
-  it('renders confidence banner with ROTATING archetype label', () => {
+  it('renders confidence banner with the kind of set', () => {
     const { getByTestId, queryByText } = render(
       <RotatingSetlistView prediction={PHISH_PREDICTION} />,
     );
     const banner = getByTestId('setlist-confidence-banner-rotating');
     assert.ok(banner);
-    assert.ok(banner.textContent?.includes('ROTATING'));
+    assert.ok(banner.textContent?.includes('Rotating set'));
     assert.ok(queryByText(/Spring Tour 2026/));
     cleanup();
   });

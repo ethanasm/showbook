@@ -9,7 +9,7 @@
  * `docs/specs/setlist-intelligence/worked-examples.md` §3 +
  * `phase-06-theatrical-improvised.md`):
  *
- *   - Confidence banner (THEATRICAL archetype label)
+ *   - Confidence banner (fixed-show label)
  *   - HypePlaylistCard (rendered by the parent — theatrical KEEPS the
  *     hype playlist since the deterministic setlist is hype-worthy
  *     and ordering-stable)
@@ -112,7 +112,7 @@ function ConfidenceBanner({ prediction }: { prediction: TheatricalPrediction }) 
         </div>
         <div className="setlist-banner__label-block">
           <div className="setlist-banner__small-label">Confidence</div>
-          <div className="setlist-banner__small-value">THEATRICAL archetype</div>
+          <div className="setlist-banner__small-value">Fixed show</div>
         </div>
       </div>
       <div className="setlist-banner__source">

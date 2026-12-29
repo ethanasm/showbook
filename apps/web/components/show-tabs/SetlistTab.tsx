@@ -379,7 +379,7 @@ function ConfidenceBanner({
         </div>
         <div className="setlist-banner__label-block">
           <div className="setlist-banner__small-label">Confidence</div>
-          <div className="setlist-banner__small-value">STABLE archetype</div>
+          <div className="setlist-banner__small-value">Steady set</div>
         </div>
       </div>
       <div className="setlist-banner__source">

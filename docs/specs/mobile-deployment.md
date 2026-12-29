@@ -93,21 +93,30 @@ read `eas.json`, so a production update still needs them in the shell.
 
 **4 — Store release (production).** Prereqs: App Store Connect + Play app
 records; legal URLs live (`/privacy`, `/terms`, `/account-deletion`) with
-`LEGAL_CONTACT_EMAIL` in `.env.prod`; a demo Google account for Apple's
-reviewer.
+`LEGAL_CONTACT_EMAIL` in `.env.prod`; `SHOWBOOK_DEMO_ENABLED=1` so reviewers
+can open "Try the demo".
+
+GitHub → Actions → Mobile Deploy → Run workflow, with target `production`,
+mode `build`, platform `all`. The version must already have been through
+TestFlight and Play internal testing; the workflow checks. For the first
+release, merge a PR that sets the version to `1.0.0`, approve its preview
+release, then run this. By hand it is:
 
 ```bash
 eas build  --profile production --platform all
 eas submit --profile production --platform all --latest
 ```
 
-- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2064 × 2752) → demo account in *App Review Information* → Submit for Review.
-- Play Console → Production → new release → attach AAB → release notes → staged rollout (start 10–20%).
+- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2752 × 2064; `pnpm screenshots:store` makes them) → "Tap Try the demo on the sign-in screen, no account needed" in *App Review Information* → Submit for Review.
+- Play Console → Production → open the draft release the workflow left → release notes → staged rollout (start 10–20%).
 
 **5 — Ongoing.**
 
+Mobile Deploy with target `production` and mode `update` ships JavaScript to
+the public apps, no store review. Merges to `main` only update testers.
+
 ```bash
-eas update --branch production --message "..."   # JS/asset only — ships in seconds, no store review
+eas update --branch production --message "..."   # the same thing by hand
 # native deps / app.config.ts / permissions changed → fresh build + submit (steps 1 + 4)
 ```
 

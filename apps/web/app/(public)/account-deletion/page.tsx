@@ -39,15 +39,12 @@ export default function AccountDeletionPage() {
           .
         </li>
         <li>
-          Open <strong>Preferences</strong> — the Me tab on mobile, or
-          the Preferences link in the navigation on web.
-        </li>
-        <li>
-          Scroll to the bottom and find the{" "}
+          In the app, tap the person icon to open <strong>Me</strong>. On
+          the website, open <strong>Preferences</strong> and find the{" "}
           <strong>Danger zone</strong> section.
         </li>
         <li>
-          Tap <strong>Delete account…</strong>, type{" "}
+          At the bottom, choose <strong>Delete account</strong>, type{" "}
           <code>DELETE</code> in the confirmation field, and submit.
           The deletion runs immediately as a single database
           transaction; there is no grace period or undo.

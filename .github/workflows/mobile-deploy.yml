@@ -1,4 +1,4 @@
-name: Mobile Deploy (preview)
+name: Mobile Deploy
 
 # Continuous mobile deployment, with an approval gate on store releases.
 #
@@ -81,6 +81,15 @@ name: Mobile Deploy (preview)
 # run in a group) — that's the right outcome, because the newest run's
 # range scan covers every commit the stale one would have shipped.
 #
+# **Public releases** use the same buttons: Run workflow with target
+# `production`. `build` makes the store build on the `production` update
+# channel, uploads it to App Store Connect, and leaves a draft on Play's
+# production track; nothing is public until the release is sent for review in
+# each console. `update` sends JavaScript to people who already have the app.
+# Neither bumps the version: a public release is always a version testers have
+# had, which scripts/mobile-production-guard.sh checks. Production is only
+# ever dispatched by hand.
+#
 # Runs on a GitHub-hosted runner — EAS Build/Submit/Update all
 # execute in Expo's cloud, so there's nothing to host locally. The
 # prod box is not involved.
@@ -126,8 +135,15 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      target:
+        description: "Who gets it: preview (testers) or production (the public stores; build uploads a draft, you send it for review)"
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
       mode:
-        description: "update (OTA JS) or build (new native binary; pauses at the mobile-release approval gate, then auto-submits to Play internal / TestFlight)"
+        description: "update (OTA JS) or build (new native binary; pauses at the mobile-release approval gate, then submits to the stores)"
         type: choice
         options:
           - update
@@ -142,7 +158,7 @@ on:
           - all
         default: android
       bump:
-        description: "Version bump (only used in build mode): auto scans commits since the last mobile-v* tag; none ships the version already in app.config.ts"
+        description: "Version bump (preview builds only; production never bumps): auto scans commits since the last mobile-v* tag; none ships the version already in app.config.ts"
         type: choice
         options:
           - auto
@@ -223,13 +239,7 @@ jobs:
         id: detect-native
         run: |
           if git rev-parse HEAD~1 >/dev/null 2>&1; then
-            CHANGED=$(git diff --name-only HEAD~1 HEAD -- \
-              'apps/mobile/package.json' \
-              'apps/mobile/app.config.ts' \
-              'apps/mobile/eas.json' \
-              'apps/mobile/modules/' \
-              'apps/mobile/assets/' \
-              || true)
+            CHANGED=$(bash scripts/mobile-native-changes.sh HEAD~1)
             if [ -n "$CHANGED" ]; then
               echo "needs_build=true" >> "$GITHUB_OUTPUT"
               {
@@ -273,13 +283,21 @@ jobs:
     concurrency:
       group: mobile-deploy-ota
       cancel-in-progress: false
+    # Also gated for production, where an update reaches everyone.
+    environment: ${{ inputs.target == 'production' && 'mobile-release' || '' }}
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      TARGET: ${{ inputs.target || 'preview' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: ${{ inputs.target == 'production' && 0 || 1 }}
+
+      - name: Check the native code matches the public build
+        if: inputs.target == 'production'
+        run: bash scripts/mobile-production-guard.sh
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -316,7 +334,7 @@ jobs:
           # bash` (the implicit default shell has NO pipefail), so a
           # failed eas-cli still fails the step despite the tee.
           pnpm dlx eas-cli update \
-            --branch preview \
+            --branch "$TARGET" \
             --message "$MSG" \
             --non-interactive 2>&1 | tee -a "$GITHUB_WORKSPACE/eas-output.log"
 
@@ -344,7 +362,7 @@ jobs:
             echo "- Trigger: ${{ github.event_name }}"
             echo "- Mode: update"
             echo "- Status: ${{ job.status }}"
-            echo "- Channel: preview"
+            echo "- Channel: $TARGET"
             echo "- Version: unchanged (OTA)"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -386,6 +404,9 @@ jobs:
     timeout-minutes: 75
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      TARGET: ${{ inputs.target || 'preview' }}
+      # Build and submit profile in eas.json.
+      PROFILE: ${{ inputs.target == 'production' && 'production' || 'preview-store' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -414,6 +435,10 @@ jobs:
           # conventional-commit prefixes, then pushes a bump commit back
           # to main — both need full history and tags.
           fetch-depth: 0
+
+      - name: Check testers have had this version
+        if: inputs.target == 'production'
+        run: bash scripts/mobile-production-guard.sh
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -444,6 +469,11 @@ jobs:
           BUMP_INPUT: ${{ inputs.bump || 'auto' }}
         run: |
           set -euo pipefail
+
+          if [ "$TARGET" = production ]; then
+            echo "version=$(node scripts/bump-mobile-version.mjs --print)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           # Safety: the bump-back targets main. If this run was dispatched
           # from a non-main ref, ship whatever version is in the file
@@ -575,7 +605,7 @@ jobs:
       # credentials — run `eas build --profile preview-store --platform
       # ios` once locally to let EAS generate them; CI can't answer the
       # credential prompts.
-      - name: Build store binaries (preview-store profile)
+      - name: Build store binaries
         id: build
         # workflow_run releases build both platforms; dispatch respects
         # the platform input.
@@ -584,12 +614,12 @@ jobs:
           PLATFORM: ${{ github.event_name == 'workflow_run' && 'all' || inputs.platform }}
         run: |
           pnpm dlx eas-cli build \
-            --profile preview-store \
+            --profile "$PROFILE" \
             --platform "$PLATFORM" \
             --non-interactive \
             --wait 2>&1 | tee -a "$GITHUB_WORKSPACE/eas-output.log"
 
-      - name: Submit Android AAB to Play internal track
+      - name: Submit Android AAB to Play (internal track, or a production draft)
         # Gate on the build succeeding so a build failure doesn't leak a
         # misleading "submit failed" line, and on Android being one of the
         # platforms built.
@@ -611,7 +641,7 @@ jobs:
           # submit profile in eas.json (`serviceAccountKeyPath`, relative to
           # eas.json itself). We write the secret to that exact relative path
           # in the working directory (which is `apps/mobile/`), chmod it, and
-          # let `eas submit --profile preview-store` resolve the path the
+          # let `eas submit --profile` resolve the path the
           # standard way.
           SA="./play-service-account.json"
           # printf, not echo, so a trailing newline doesn't break JSON parsing
@@ -621,14 +651,14 @@ jobs:
           printf '%s' "$PLAY_SA_JSON" > "$SA"
           chmod 600 "$SA"
           pnpm dlx eas-cli submit \
-            --profile preview-store \
+            --profile "$PROFILE" \
             --platform android \
             --latest \
             --non-interactive 2>&1 | tee -a "$GITHUB_WORKSPACE/eas-output.log"
           # Best-effort cleanup; runner is ephemeral anyway.
           rm -f "$SA"
 
-      - name: Submit iOS IPA to TestFlight internal testing
+      - name: Upload iOS IPA to App Store Connect (TestFlight)
         # Same gating as the Android submit step.
         if: >-
           steps.build.outcome == 'success'
@@ -662,10 +692,11 @@ jobs:
           jq --arg keyId "$ASC_API_KEY_ID" \
              --arg issuerId "$ASC_API_KEY_ISSUER_ID" \
              --arg appId "$ASC_APP_ID" \
-             '.submit."preview-store".ios += {ascApiKeyId: $keyId, ascApiKeyIssuerId: $issuerId, ascAppId: $appId}' \
+             --arg profile "$PROFILE" \
+             '.submit[$profile].ios += {ascApiKeyId: $keyId, ascApiKeyIssuerId: $issuerId, ascAppId: $appId}' \
              eas.json > eas.json.tmp && mv eas.json.tmp eas.json
           pnpm dlx eas-cli submit \
-            --profile preview-store \
+            --profile "$PROFILE" \
             --platform ios \
             --latest \
             --non-interactive 2>&1 | tee -a "$GITHUB_WORKSPACE/eas-output.log"
@@ -697,6 +728,6 @@ jobs:
             echo "- Trigger: ${{ github.event_name }}"
             echo "- Mode: build"
             echo "- Status: ${{ job.status }}"
-            echo "- Channel: preview"
+            echo "- Channel: $TARGET"
             echo "- Version: ${{ steps.bump-version.outputs.version || 'unknown' }}"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -2,6 +2,11 @@
 # Regenerate the README screenshot gallery in docs/screenshots/.
 #
 #   pnpm screenshots:readme
+#   pnpm screenshots:store [output dir]
+#
+# The second captures the App Store and Google Play screenshots instead, from
+# the same account, into /tmp/showbook-store unless told otherwise. They are
+# uploaded in the store consoles and not committed.
 #
 # Needs the dev Postgres (showbook-dev-db, port 5433) running and network
 # access to Wikimedia Commons, where every photo in the screenshots comes
@@ -20,6 +25,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+MODE="${1:-readme}"
+STORE_DIR="${2:-/tmp/showbook-store}"
 PORT=3003
 RAW_DIR="$(mktemp -d "${TMPDIR:-/tmp}/showbook-readme-shots.XXXXXX")"
 SERVER_LOG="$RAW_DIR/server.log"
@@ -79,8 +86,19 @@ echo "==> Seeding the account and capturing web screenshots"
 (
   cd apps/web
   PLAYWRIGHT_PORT=$PORT PLAYWRIGHT_WORKERS=1 PLAYWRIGHT_REUSE_SERVER=1 \
-    pnpm exec playwright test tests/readme-screenshots.spec.ts --project=desktop-dark --no-deps
+    pnpm exec playwright test tests/readme-screenshots.spec.ts --project=desktop-dark --no-deps \
+    $([ "$MODE" = store ] && echo "--grep artists") # any one test seeds the account
 )
+
+if [ "$MODE" = store ]; then
+  # New accounts have no Spotify, and the listing promises none.
+  (cd apps/web && node --input-type=module -e "
+    import postgres from 'postgres';
+    const sql = postgres(process.env.E2E_DATABASE_URL);
+    await sql\`UPDATE users SET spotify_enabled = false WHERE email = 'alex.rivera@showbook.dev'\`;
+    await sql.end();
+  ")
+fi
 
 echo "==> Exporting the Expo web bundle"
 pnpm mobile:web:build
@@ -89,8 +107,16 @@ echo "==> Capturing mobile screenshots (static server on :${MOBILE_WEB_PORT:-439
 (
   cd apps/mobile
   CI=true MOBILE_WEB_PORT="${MOBILE_WEB_PORT:-4391}" README_WEB_URL="https://localhost:$PORT" \
-    pnpm exec playwright test --config=playwright.config.ts web-tests/readme-screenshots.spec.ts
+    pnpm exec playwright test --config=playwright.config.ts "web-tests/$MODE-screenshots.spec.ts" \
+    $([ "$MODE" = store ] && echo "--workers=4")
 )
+
+if [ "$MODE" = store ]; then
+  mkdir -p "$STORE_DIR"
+  cp "$RAW_DIR"/store-*.png "$STORE_DIR/"
+  ls -l "$STORE_DIR"
+  exit 0
+fi
 
 echo "==> Converting to WebP"
 node scripts/readme-screenshots-webp.mjs "$RAW_DIR" docs/screenshots

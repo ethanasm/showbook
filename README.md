@@ -77,7 +77,7 @@ The native app for iPhone, iPad and Android has the same features and works offl
 ## Quick Start (development)
 
 ```bash
-git clone <repo-url> && cd showbook
+git clone https://github.com/ethanasm/showbook.git && cd showbook
 cp apps/web/.env.example apps/web/.env.local   # for `pnpm dev` outside Docker
 cp apps/web/.env.example .env.dev              # for the dev compose
 pnpm install

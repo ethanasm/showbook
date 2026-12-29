@@ -17,9 +17,11 @@ Scope notes (keep the copy honest):
   only — the copy says exactly that.
 - **No social claims.** Showbook is deliberately personal — no friend graph,
   no sharing feed (decision history in `decisions.md`).
-- **No Spotify.** Only the few accounts the operator picks have it, so no
-  public store text or screenshot names it. Apple Music goes in once it has
-  been checked with a real account.
+- **No Spotify claims until Spotify approves the app for everyone.** New
+  accounts don't get playlists yet, and Apple rejects a listing for features
+  the reviewer can't find. Never list listening stats: Spotify bars them.
+- Say only what a new account can do in the phone app. Website only, so not
+  listed: adding to a calendar, data export.
 
 ---
 
@@ -47,7 +49,7 @@ Alternates (all ≤30):
 (Editable without a new binary — use it for seasonal angles later.)
 
 ```
-Log every concert, play, and comedy night. See predicted setlists before the show, keep the real ones after, and catch every announcement.
+Log every concert, play, and comedy night. See the likely setlist before the show, keep your photos after it, and catch new dates from artists you follow.
 ```
 
 ### Description — limit 4,000 chars
@@ -61,7 +63,6 @@ ADD SHOWS WITHOUT THE BUSYWORK
 • Just type it — "Phoebe Bridgers at the Greek on 8/15" becomes a complete entry, enriched with the venue, lineup, and tour
 • Snap a festival poster and Showbook reads the lineup for you
 • Import tickets from Apple Wallet passes, PDF playbills, and email confirmations
-• Pull your past shows from setlist.fm in one pass
 
 RELIVE EVERY NIGHT
 • Setlists: import what was actually played, or compose your own — song order, encores and all
@@ -70,8 +71,8 @@ RELIVE EVERY NIGHT
 • Theatre casts with roles, comedy bills, full festival lineups
 
 KNOW THE SETLIST BEFORE DOORS
-• Predicted setlists for upcoming concerts, built from each artist's recent tour history — with a confidence score, and spoiler-blurred until you choose to peek
-• Spot rare catches, tour debuts, and how many times you've heard a song live
+• Predicted setlists for upcoming concerts, built from each artist's recent tour history, with a confidence score
+• Spot rare catches, songs you're hearing for the first time, and how many times you've heard a song live
 
 NEVER MISS AN ANNOUNCEMENT
 • Follow artists, venues, and your home region
@@ -81,16 +82,18 @@ NEVER MISS AN ANNOUNCEMENT
 YOUR HISTORY, MAPPED AND MEASURED
 • A map of every venue you've set foot in, clustered as you zoom
 • Timeline and calendar views of your entire show history
-• Stats: shows per year, top artists, top venues, spend, and your by-genre mix
+• Stats: shows by month, top artists, top venues, spend, and your mix of concerts, theatre and comedy
 • Artist and venue pages that tell the story of your history with them
 
 BUILT FOR REAL LIFE
 • Works offline — your whole logbook is on your device, and anything you add syncs when you're back online
-• Add to your calendar with one tap
 • Light and dark themes, phone and tablet layouts
-• Sign in with Google; export your data anytime
+• Sign in with Apple or Google
+• Look around first: the demo needs no account
 
 Showbook is personal. No followers, no feeds, no algorithm — just every show you've seen and every show you're chasing.
+
+Screenshot photo credits: github.com/ethanasm/showbook/blob/main/docs/screenshots/CREDITS.md
 ```
 
 ### Keywords — limit 100 chars
@@ -99,7 +102,7 @@ Showbook is personal. No followers, no feeds, no algorithm — just every show y
 name is already indexed — and no third-party brand names.)
 
 ```
-concert,setlist,gig,live music,theatre,comedy,festival,tracker,venue,diary,logbook
+concert,setlist,gig,live music,theatre,comedy,festival,tracker,tickets,venue,diary,logbook
 ```
 
 ### Support / marketing URLs
@@ -108,6 +111,16 @@ concert,setlist,gig,live music,theatre,comedy,festival,tracker,venue,diary,logbo
   `LEGAL_CONTACT_EMAIL` cover support; point this at the prod web origin.
 - Privacy Policy URL: prod `/privacy` (required; must be live before review —
   see the checklist in `mobile-deployment.md`).
+
+---
+
+### Notes for App Review
+
+```
+No account is needed. On the first screen, tap "Try the demo" to open a sample account with past and upcoming shows, setlists, followed artists and venues, and the map. The demo is shared and read-only, so saving changes shows a message instead. To test adding a show, sign in with Apple or Google; accounts are free and open immediately.
+
+To delete an account: tap the person icon on Home, then Delete account.
+```
 
 ---
 
@@ -134,6 +147,23 @@ the import bullet (the `.pkpass` share-sheet flow is iOS-only), leaving:
 ```
 • Import tickets from PDF playbills and email confirmations
 ```
+
+Also change "Sign in with Apple or Google" to "Sign in with Google": the Apple
+button is on iPhone, iPad and the website only.
+
+### App access
+
+Paste the review note above, without its mention of Apple.
+
+---
+
+## Screenshots and artwork
+
+`pnpm screenshots:store` writes all of them to `/tmp/showbook-store`: six each
+for iPhone (1206 × 2622), iPad (2752 × 2064) and Android (1080 × 1920, also
+usable as Play's 7 and 10 inch tablet shots), plus Play's 1024 × 500 feature
+graphic and 512 × 512 icon. The artist photos in them are Creative Commons
+files, so both descriptions end with a credits link.
 
 ---
 

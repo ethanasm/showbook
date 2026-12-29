@@ -24,6 +24,13 @@ export interface ConfidenceBannerProps {
   subCopy?: string;
 }
 
+const SET_KIND: Record<Archetype, string> = {
+  STABLE: 'Steady set',
+  ROTATING: 'Rotating set',
+  THEATRICAL: 'Fixed show',
+  IMPROVISED: 'Improvised set',
+};
+
 export function ConfidenceBanner({
   confidence,
   sampleSize,
@@ -52,7 +59,7 @@ export function ConfidenceBanner({
             Confidence
           </Text>
           <Text style={[styles.smallValue, { color: colors.muted }]}>
-            {archetype.charAt(0) + archetype.slice(1).toLowerCase()} archetype
+            {SET_KIND[archetype]}
           </Text>
         </View>
       </View>
@@ -62,7 +69,7 @@ export function ConfidenceBanner({
         </Text>
         <Text style={[styles.sourceLine, { color: colors.ink }]}>
           {tourName ? `${tourName} · ` : ''}
-          {sampleSize} setlist{sampleSize === 1 ? '' : 's'} in our corpus
+          {sampleSize} recent setlist{sampleSize === 1 ? '' : 's'}
         </Text>
         {subCopy ? (
           <Text style={[styles.sourceSub, { color: colors.muted }]}>

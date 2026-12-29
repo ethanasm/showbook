@@ -69,12 +69,12 @@ const BEYONCE_PREDICTION: TheatricalPrediction = {
 };
 
 describe('TheatricalSetlistView — Beyoncé worked example', () => {
-  it('renders the confidence banner with THEATRICAL archetype label', () => {
+  it('renders the confidence banner with the kind of set', () => {
     const { getByTestId } = render(
       <TheatricalSetlistView prediction={BEYONCE_PREDICTION} />,
     );
     const banner = getByTestId('setlist-confidence-banner-theatrical');
-    assert.ok(banner.textContent?.includes('THEATRICAL'));
+    assert.ok(banner.textContent?.includes('Fixed show'));
     assert.ok(banner.textContent?.includes('Cowboy Carter Tour'));
     cleanup();
   });
