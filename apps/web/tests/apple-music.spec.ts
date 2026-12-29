@@ -14,11 +14,13 @@ import { FakeApple, mutate } from './helpers/fake-apple';
 const RADIOHEAD = (name: string) => ({ name, artist: 'Radiohead' });
 
 /**
- * A seeded account of this file's own per project: connecting is limited to
- * 20 calls a minute per account, and one worker can run both projects.
+ * A seeded account for each test here: connecting is limited to 20 calls a
+ * minute per account, which one shared by the whole file would come close to.
  */
 const accountIndex = () =>
-  workerIndex() + (test.info().project.name === 'mobile' ? 200 : 100);
+  (test.info().project.name === 'mobile' ? 20_000 : 10_000) +
+  test.info().line * 10 +
+  workerIndex();
 
 test.beforeEach(async ({ page }) => {
   const seeded = await page.request.get(`/api/test/seed?worker=${accountIndex()}`);
@@ -109,11 +111,26 @@ test('a tap before the page has loaded the connection still makes the playlist',
     await tapped;
     await route.continue();
   });
+  let asked = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('appleMusic.createPlaylist')) asked += 1;
+  });
   await openPastShow(page, 'setlist');
+  await playlistButton(page).click();
   await playlistButton(page).click();
   answer();
   await expect(playlistStatus(page)).toContainText('Created');
+  expect(asked).toBe(1);
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a connection that could not be read is left to the server', async ({ page }) => {
+  const apple = await FakeApple.create();
+  await connect(page, apple);
+  await page.route(/appleMusic\.connectionStatus/, (route) => route.abort());
+  await openPastShow(page, 'setlist');
+  await playlistButton(page).click();
+  await expect(playlistStatus(page)).toContainText('Created', { timeout: 20_000 });
 });
 
 test('a past show counts the songs already in the library, and saves one', async ({ page }) => {

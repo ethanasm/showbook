@@ -155,7 +155,7 @@ test('a past show makes the playlist once and says what was found', async ({ pag
 });
 
 test('a tap before the app has loaded the connection still makes the playlist', async ({ page }) => {
-  await serve(page, account());
+  const got = await serve(page, account());
   let answer = () => {};
   const tapped = new Promise<void>((resolve) => (answer = resolve));
   await page.route(/appleMusic\.connectionStatus/, async (route) => {
@@ -165,11 +165,13 @@ test('a tap before the app has loaded the connection still makes the playlist', 
   await page.goto(`/show/${PAST_ID}?tab=setlist`);
   await page.getByRole('tab').and(page.getByTestId('show-tab-setlist')).click();
   await row(page).click();
+  await row(page).click();
   // Nothing asks to connect while that is still unknown.
   await page.waitForTimeout(300);
   await expect(page.getByTestId('apple-music-connect-button')).toHaveCount(0);
   answer();
   await expect(status(page)).toContainText('Created');
+  expect(got.filter((g) => g.procedure === 'appleMusic.createPlaylist')).toHaveLength(1);
 });
 
 test('without a connection the first tap asks to connect', async ({ page }) => {

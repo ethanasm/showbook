@@ -42,6 +42,7 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pendingActionRef = useRef<(() => void | Promise<void>) | null>(null);
+  const checking = useRef(false);
 
   /**
    * Open the OAuth in-app browser, wait for it to come back, finish the
@@ -131,10 +132,20 @@ export function useSpotifyConnection(opts: UseSpotifyConnectionOptions = {}) {
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {
-      // A tap can come before the app knows whether the account is connected.
-      const data =
-        status.data ?? (await utils.spotify.connectionStatus.fetch().catch(() => null));
-      if (data?.connected) {
+      let data = status.data;
+      if (!data) {
+        // A tap can come before the app knows whether the account is connected.
+        // One is enough, however many come while it finds out.
+        if (checking.current) return;
+        checking.current = true;
+        try {
+          data = await utils.spotify.connectionStatus.fetch().catch(() => undefined);
+        } finally {
+          checking.current = false;
+        }
+      }
+      // Still unknown: let the server say, rather than ask to connect again.
+      if (!data || data.connected) {
         await action();
         return;
       }

@@ -52,10 +52,13 @@ export TEST_DATABASE_NAME=showbook_e2e
 export README_SCREENSHOTS=1
 export README_SCREENSHOTS_DIR="$RAW_DIR"
 
-if lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "Port $PORT is already in use; stop that server first." >&2
-  exit 1
-fi
+# Playwright also starts its Apple Music stand-in, on the web port plus 1000.
+for port in "$PORT" "$((PORT + 1000))"; do
+  if lsof -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "Port $port is already in use; stop that server first." >&2
+    exit 1
+  fi
+done
 
 echo "==> Preparing the showbook_e2e database"
 pnpm dev:db:prepare:e2e

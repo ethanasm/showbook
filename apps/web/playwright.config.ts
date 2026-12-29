@@ -17,7 +17,8 @@ const protocol = isCI ? 'http' : 'https';
 const workers = Number(process.env.PLAYWRIGHT_WORKERS ?? 4);
 
 // A stand-in for Apple's Music API (tests/fake-apple-music), with a signing key
-// made for this run that both servers get. No test ever reaches Apple.
+// made for this run that both servers get. (A reused
+// server keeps its own settings; only the README screenshots use one.)
 const fakeApplePort = port + 1000;
 const appleMusicEnv = {
   APPLE_MUSIC_API_URL: `http://127.0.0.1:${fakeApplePort}`,
@@ -103,8 +104,8 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         ...appleMusicEnv,
-        // Seals the Apple Music token. CI sets its own.
-        TOKEN_KEY: process.env.TOKEN_KEY ?? '0'.repeat(64),
+        // Seals the Apple Music token.
+        TOKEN_KEY: '0'.repeat(64),
       },
     },
   ],
