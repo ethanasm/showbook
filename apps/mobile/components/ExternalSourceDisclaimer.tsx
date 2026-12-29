@@ -23,10 +23,10 @@ interface SourceCopy {
 const COPY: Record<ExternalSource, SourceCopy> = {
   spotify: {
     store:
-      "Your Spotify display name and an access token (we refresh it for you), plus the artists you've dismissed in import.",
+      "Your Spotify ID, display name, plan and encrypted access tokens, links to playlists we made, artists you've dismissed, and counts of plays around your shows.",
     use: 'Builds Hype and Heard playlists, identifies songs, and surfaces show stats. We never post on your behalf.',
     revoke:
-      'Disconnect anytime in Preferences — tokens are deleted within 30 days.',
+      'Disconnect anytime in Preferences and we delete it at once.',
   },
   setlistfm: {
     store:

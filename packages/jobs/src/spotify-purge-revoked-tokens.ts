@@ -1,45 +1,34 @@
 /**
- * SI-10 — weekly purge of revoked Spotify tokens older than 30 days.
+ * Nightly cleanup for Spotify connections the user removed on Spotify's
+ * side. We learn of those when a token refresh is refused, which marks the
+ * row revoked. Disconnecting inside Showbook deletes everything at once and
+ * never reaches this job.
  *
- * `/api/spotify/disconnect` flips `revoked_at` instead of deleting the
- * row so a security audit can confirm "the token was revoked at T". The
- * 30-day window is the documented audit lifetime; this cron clears
- * anything older. Runs Sunday 02:00 ET — well outside the digest
- * window (08:00 ET) so a slow DELETE can't block the morning send.
+ * Spotify's Developer Terms require a user's personal data gone within five
+ * days of a disconnect. `purgeRevokedSpotifyUsers` deletes after two, so the
+ * job has to run daily; the morning health check reports a missed run. It
+ * also clears accounts whose Spotify switch is off.
  *
- * Schedule: weekly, Sunday 02:00 ET.
+ * Schedule: daily, 02:00 ET.
  */
 
 import './load-env-local';
 
-import { and, isNotNull, lt, sql } from 'drizzle-orm';
-import { db, userSpotifyTokens } from '@showbook/db';
+import { purgeRevokedSpotifyUsers } from '@showbook/api';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'jobs.spotify-purge-revoked-tokens' });
 
 export interface PurgeRevokedSummary {
+  /** Users whose Spotify data was deleted. */
   rowsDeleted: number;
 }
 
 export async function runSpotifyPurgeRevokedTokens(): Promise<PurgeRevokedSummary> {
-  const result = await db
-    .delete(userSpotifyTokens)
-    .where(
-      and(
-        isNotNull(userSpotifyTokens.revokedAt),
-        lt(userSpotifyTokens.revokedAt, sql`now() - interval '30 days'`),
-      ),
-    )
-    .returning({ userId: userSpotifyTokens.userId });
-
-  const rowsDeleted = result.length;
+  const rowsDeleted = await purgeRevokedSpotifyUsers();
   log.info(
-    {
-      event: 'spotify.purge_revoked.summary',
-      rowsDeleted,
-    },
-    'Revoked-token purge complete',
+    { event: 'spotify.purge_revoked.summary', rowsDeleted },
+    'Revoked-connection purge complete',
   );
   return { rowsDeleted };
 }

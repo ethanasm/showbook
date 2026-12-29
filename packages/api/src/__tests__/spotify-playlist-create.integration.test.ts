@@ -34,9 +34,9 @@ import {
   createHeardPlaylist,
   createHypePlaylist,
   getExistingPlaylist,
-  __resetTrackResolveCacheForTests,
 } from '../spotify-playlist';
 import { persistInitialToken } from '../spotify-tokens';
+import { __resetTrackResolveCacheForTests } from '../spotify-track-resolver';
 import { disconnectSpotify } from '../spotify-tokens';
 import {
   cleanupByPrefix,

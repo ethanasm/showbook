@@ -11,18 +11,18 @@
  *
  * The two public surfaces (`fanLoyaltyForShow`, `discoveredLiveForShow`)
  * walk the same path:
- *   1. Load the setlist's songs.spotify_track_id where populated.
+ *   1. Load the setlist's songs and look their titles up on Spotify
+ *      (`spotify-track-resolver.ts`, cached in memory for 24 hours).
  *   2. Call `tracksContains` once for the set of resolved IDs.
  *   3. Return the rolled-up answer (ring + rail).
  *
- * Songs without a `spotify_track_id` aren't counted in the totals — we
- * can't know whether they're in the user's library when we can't pin
- * them to a Spotify track id. The Phase 3 resolver job covers most
- * titles; the gap is tolerable for a v1 surface.
+ * Songs Spotify has no match for aren't counted in the totals. Nothing
+ * Spotify returns is written to the database: its terms bar a lasting store.
  */
 
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
+  performers,
   setlistSongAppearances,
   shows,
   songs,
@@ -36,6 +36,11 @@ import {
 import { child } from '@showbook/observability';
 import { ensureFreshUserToken } from './spotify-tokens';
 import { tracksContains, saveTracksToLibrary, SpotifyError } from './spotify';
+import {
+  isTrackByArtist,
+  lookupSpotifyTrack,
+  lookupSpotifyTracks,
+} from './spotify-track-resolver';
 
 const log = child({ component: 'api.spotify-music-layer', provider: 'spotify' });
 
@@ -120,14 +125,16 @@ export async function checkTracksSavedForUser(
 // Setlist resolution — load the songs we can answer about
 // ─────────────────────────────────────────────────────────────────────
 
-export interface ResolvedSetlistSong {
+export interface SetlistSong {
   /** songs.id */
   songId: string;
   title: string;
-  /** Spotify track id; null when we don't have a resolved id yet. */
-  spotifyTrackId: string | null;
   /** Release year, when known (from songs.firstKnownPerformance) for the rail. */
   year: number | null;
+}
+
+export interface ResolvedSetlistSong extends SetlistSong {
+  spotifyTrackId: string;
 }
 
 interface ShowContext {
@@ -163,9 +170,8 @@ async function loadShowContext(
 
 /**
  * Walk the show's actual setlist (per-performer map; falls back to the
- * legacy text[] when the new map is empty) and return the per-song
- * rows we can answer about — i.e. those resolved to a Spotify track id
- * via the Phase 3 resolver.
+ * legacy text[] when the new map is empty) and return the matching
+ * `songs` rows.
  *
  * Two sources of titles:
  *   - `shows.setlists[headlinerId]` (new shape; populated by Phase 1+)
@@ -174,11 +180,11 @@ async function loadShowContext(
  * Title→song resolution is case-insensitive against the `songs` table
  * scoped to the show's headliner.
  */
-async function resolveActualSetlistSongs(
+async function loadActualSetlistSongs(
   db: Database,
   show: typeof shows.$inferSelect,
   headlinerId: string,
-): Promise<ResolvedSetlistSong[]> {
+): Promise<SetlistSong[]> {
   const titles = new Set<string>();
   const setlistsMap = normalizePerformerSetlistsMap(show.setlists);
   const headlinerSetlist = setlistsMap[headlinerId];
@@ -199,7 +205,6 @@ async function resolveActualSetlistSongs(
     .select({
       id: songs.id,
       title: songs.title,
-      spotifyTrackId: songs.spotifyTrackId,
       firstKnownPerformance: songs.firstKnownPerformance,
     })
     .from(songs)
@@ -212,22 +217,35 @@ async function resolveActualSetlistSongs(
         inArray(sql`LOWER(${songs.title})`, lowered),
       ),
     );
-  // Drop songs whose Spotify id is the negative-cache sentinel (means
-  // "we looked and couldn't find one"). We can't ask Spotify about an
-  // id we don't have.
-  return rows
-    .filter(
-      (row) =>
-        row.spotifyTrackId !== '__none__',
-    )
-    .map((row) => ({
-      songId: row.id,
-      title: row.title,
-      spotifyTrackId: row.spotifyTrackId,
-      year: row.firstKnownPerformance
-        ? new Date(row.firstKnownPerformance).getFullYear()
-        : null,
-    }));
+  return rows.map((row) => ({
+    songId: row.id,
+    title: row.title,
+    year: row.firstKnownPerformance
+      ? new Date(row.firstKnownPerformance).getFullYear()
+      : null,
+  }));
+}
+
+/**
+ * Keep the songs Spotify has a track for, with its id attached. Throws when
+ * Spotify failed on some of them: a count or list built from the rest would
+ * be wrong, and what was found stays cached for the retry.
+ */
+async function resolveOnSpotify(
+  accessToken: string,
+  artistName: string,
+  setlistSongs: SetlistSong[],
+): Promise<ResolvedSetlistSong[]> {
+  const { found: tracks, incomplete } = await lookupSpotifyTracks(
+    accessToken,
+    artistName,
+    setlistSongs.map((s) => s.title),
+  );
+  if (incomplete) throw new Error('Spotify track lookup incomplete');
+  return setlistSongs.flatMap((song) => {
+    const track = tracks.get(song.title.trim().toLowerCase());
+    return track ? [{ ...song, spotifyTrackId: track.id }] : [];
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -262,12 +280,23 @@ export async function fanLoyaltyForShow(opts: {
   if (!ctx) {
     return emptyLoyalty();
   }
-  const resolved = await resolveActualSetlistSongs(opts.db, ctx.show, ctx.headlinerId);
+  const setlistSongs = await loadActualSetlistSongs(opts.db, ctx.show, ctx.headlinerId);
   const playedCount = await countActualPlayed(opts.db, ctx.show, ctx.headlinerId);
-  const idMatchedSongs = resolved.filter((r) => Boolean(r.spotifyTrackId));
-  if (idMatchedSongs.length === 0) {
+  const accessToken = await ensureFreshUserToken(opts.userId);
+  if (!accessToken) {
     return {
-      connected: await hasConnection(opts.userId),
+      connected: false,
+      noData: false,
+      totalCount: 0,
+      savedCount: 0,
+      artistName: ctx.headlinerName,
+      playedCount,
+    };
+  }
+  const resolved = await resolveOnSpotify(accessToken, ctx.headlinerName, setlistSongs);
+  if (resolved.length === 0) {
+    return {
+      connected: true,
       noData: true,
       totalCount: 0,
       savedCount: 0,
@@ -275,18 +304,7 @@ export async function fanLoyaltyForShow(opts: {
       playedCount,
     };
   }
-  const accessToken = await ensureFreshUserToken(opts.userId);
-  if (!accessToken) {
-    return {
-      connected: false,
-      noData: false,
-      totalCount: idMatchedSongs.length,
-      savedCount: 0,
-      artistName: ctx.headlinerName,
-      playedCount,
-    };
-  }
-  const ids = idMatchedSongs.map((r) => r.spotifyTrackId!) as string[];
+  const ids = resolved.map((r) => r.spotifyTrackId);
   const saved = await checkTracksSavedForUser(opts.userId, accessToken, ids);
   let savedCount = 0;
   for (const id of ids) if (saved.get(id)) savedCount += 1;
@@ -296,7 +314,7 @@ export async function fanLoyaltyForShow(opts: {
       userId: opts.userId,
       showId: opts.showId,
       played: playedCount,
-      resolved: idMatchedSongs.length,
+      resolved: resolved.length,
       saved: savedCount,
     },
     'Fan loyalty computed',
@@ -304,7 +322,7 @@ export async function fanLoyaltyForShow(opts: {
   return {
     connected: true,
     noData: false,
-    totalCount: idMatchedSongs.length,
+    totalCount: resolved.length,
     savedCount,
     artistName: ctx.headlinerName,
     playedCount,
@@ -320,13 +338,6 @@ function emptyLoyalty(): FanLoyaltyResult {
     artistName: '',
     playedCount: 0,
   };
-}
-
-async function hasConnection(userId: string): Promise<boolean> {
-  // Cheap helper — re-use ensureFreshUserToken result without
-  // surfacing the access token to the caller.
-  const t = await ensureFreshUserToken(userId);
-  return Boolean(t);
 }
 
 async function countActualPlayed(
@@ -373,29 +384,25 @@ export async function discoveredLiveForShow(opts: {
   if (!ctx) {
     return { connected: false, noData: true, tracks: [] };
   }
-  const resolved = await resolveActualSetlistSongs(opts.db, ctx.show, ctx.headlinerId);
-  const idMatchedSongs = resolved.filter((r) => Boolean(r.spotifyTrackId));
-  if (idMatchedSongs.length === 0) {
-    return {
-      connected: await hasConnection(opts.userId),
-      noData: true,
-      tracks: [],
-    };
-  }
   const accessToken = await ensureFreshUserToken(opts.userId);
   if (!accessToken) {
     return { connected: false, noData: false, tracks: [] };
   }
-  const ids = idMatchedSongs.map((r) => r.spotifyTrackId!) as string[];
-  const saved = await checkTracksSavedForUser(opts.userId, accessToken, ids);
+  const setlistSongs = await loadActualSetlistSongs(opts.db, ctx.show, ctx.headlinerId);
+  const resolved = await resolveOnSpotify(accessToken, ctx.headlinerName, setlistSongs);
+  if (resolved.length === 0) {
+    return { connected: true, noData: true, tracks: [] };
+  }
+  const saved = await checkTracksSavedForUser(
+    opts.userId,
+    accessToken,
+    resolved.map((r) => r.spotifyTrackId),
+  );
 
-  const tracks: DiscoveredTrack[] = idMatchedSongs.map((r) => ({
-    songId: r.songId,
-    title: r.title,
+  const tracks: DiscoveredTrack[] = resolved.map((r) => ({
+    ...r,
     artistName: ctx.headlinerName,
-    year: r.year,
-    spotifyTrackId: r.spotifyTrackId!,
-    saved: saved.get(r.spotifyTrackId!) === true,
+    saved: saved.get(r.spotifyTrackId) === true,
   }));
 
   return { connected: true, noData: false, tracks };
@@ -424,9 +431,7 @@ export interface SaveDiscoveredResult {
  * for at least one show the caller owns. The discovered-live rail only
  * surfaces songs the user has heard live; without this gate the
  * mutation accepts any global catalog `songs.id` and writes it to the
- * caller's Spotify library — bypassing the rail's authorization model
- * and turning the endpoint into a catalog-enumeration oracle for rows
- * with a non-sentinel `spotify_track_id`.
+ * caller's Spotify library, bypassing the rail's authorization model.
  */
 export async function saveDiscoveredSong(opts: {
   db: Database;
@@ -458,22 +463,25 @@ export async function saveDiscoveredSong(opts: {
     );
     return { ok: false, reason: 'not_in_user_history' };
   }
-  const [row] = await opts.db
-    .select({
-      spotifyTrackId: songs.spotifyTrackId,
-    })
-    .from(songs)
-    .where(eq(songs.id, opts.songId))
-    .limit(1);
-  if (!row?.spotifyTrackId || row.spotifyTrackId === '__none__') {
-    return { ok: false, reason: 'no_spotify_id' };
-  }
   const accessToken = await ensureFreshUserToken(opts.userId);
   if (!accessToken) {
     return { ok: false, reason: 'not_connected' };
   }
+  const [row] = await opts.db
+    .select({ title: songs.title, artistName: performers.name })
+    .from(songs)
+    .innerJoin(performers, eq(performers.id, songs.performerId))
+    .where(eq(songs.id, opts.songId))
+    .limit(1);
+  if (!row) return { ok: false, reason: 'no_spotify_id' };
+  let trackId: string;
   try {
-    await saveTracksToLibrary(accessToken, [row.spotifyTrackId]);
+    const { track } = await lookupSpotifyTrack(accessToken, row.artistName, row.title);
+    if (!track || !isTrackByArtist(track, row.artistName)) {
+      return { ok: false, reason: 'no_spotify_id' };
+    }
+    trackId = track.id;
+    await saveTracksToLibrary(accessToken, [trackId]);
   } catch (err) {
     log.error(
       {
@@ -491,7 +499,7 @@ export async function saveDiscoveredSong(opts: {
   }
   // Optimistic cache patch so the next render reflects the new state
   // without waiting for the 60s TTL.
-  savedCache.set(cacheKey(opts.userId, row.spotifyTrackId), {
+  savedCache.set(cacheKey(opts.userId, trackId), {
     saved: true,
     expiresAt: Date.now() + SAVED_CACHE_TTL_MS,
   });
@@ -540,11 +548,3 @@ export async function primingStatForShow(opts: {
     postCount: row?.spotifyPostTrackCount ?? null,
   };
 }
-
-// ─────────────────────────────────────────────────────────────────────
-// Export referenced symbols for the test suite
-// ─────────────────────────────────────────────────────────────────────
-
-export const __internal = {
-  resolveActualSetlistSongs,
-};

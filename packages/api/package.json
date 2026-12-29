@@ -14,8 +14,8 @@
     "probe-audio-features": "tsx scripts/probe-audio-features.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1194.0",
-    "@aws-sdk/s3-request-presigner": "^3.1194.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
     "@showbook/db": "workspace:*",
     "@showbook/observability": "workspace:*",
     "@showbook/shared": "workspace:*",
@@ -23,10 +23,10 @@
     "drizzle-orm": "^0.45.3",
     "groq-sdk": "^1.6.0",
     "mcp-budget-governor": "^0.1.0",
-    "pg-boss": "^12.42.0",
+    "pg-boss": "^12.43.0",
     "postal-mime": "^4.2.1",
     "provider-router": "0.1.0",
-    "superjson": "^2.2.6",
+    "superjson": "^2.2.7",
     "unpdf": "^1.9.1",
     "zod": "^4.6.7"
   },

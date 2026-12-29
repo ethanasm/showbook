@@ -1,77 +1,29 @@
 /**
  * Unit tests for `spotify-playlist.ts`. Covers the pure helpers
- * (name + description templates, scope diff) and the side-effecting
- * `resolveTrackUris` path with a stubbed fetch + a mocked `@showbook/db`
- * for the `songs.spotify_track_id` short-circuit.
+ * (name + description templates, scope diff) and `resolveTrackUris`
+ * with a stubbed fetch.
  *
  * Integration coverage for the full `createHypePlaylist` flow against
  * a real Postgres lives in
  * `spotify-playlist-create.integration.test.ts`.
  */
 
-import { describe, it, before, beforeEach, afterEach, mock } from 'node:test';
+import { describe, it, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import * as realDb from '@showbook/db';
-
-interface DbScript {
-  songRows: Array<{
-    id: string;
-    spotifyTrackId: string | null;
-    durationMs: number | null;
-  }>;
-}
-
-const DB_SCRIPT: DbScript = { songRows: [] };
-
-function mkSelectChain(getResult: () => unknown) {
-  const handler: ProxyHandler<object> = {
-    get(_t, prop) {
-      if (prop === 'then') {
-        const value = getResult();
-        return (resolve: (v: unknown) => unknown) =>
-          Promise.resolve(value).then(resolve);
-      }
-      return () => proxy;
-    },
-  };
-  const proxy: object = new Proxy({}, handler);
-  return proxy;
-}
-
-const fakeDb = {
-  select: () => mkSelectChain(() => DB_SCRIPT.songRows),
-  insert: () => {
-    const handler: ProxyHandler<object> = {
-      get(_t, prop) {
-        if (prop === 'then') {
-          return (resolve: (v: unknown) => unknown) =>
-            Promise.resolve([]).then(resolve);
-        }
-        return () => proxy;
-      },
-    };
-    const proxy: object = new Proxy({}, handler);
-    return proxy;
-  },
-};
-
-mock.module('@showbook/db', {
-  namedExports: { ...realDb, db: fakeDb },
-});
-
 let playlistMod: typeof import('../spotify-playlist');
+let resolverMod: typeof import('../spotify-track-resolver');
 let spotifyMod: typeof import('../spotify');
 let origFetch: typeof globalThis.fetch;
 
 before(async () => {
   playlistMod = await import('../spotify-playlist');
+  resolverMod = await import('../spotify-track-resolver');
   spotifyMod = await import('../spotify');
 });
 
 beforeEach(() => {
   origFetch = globalThis.fetch;
-  DB_SCRIPT.songRows = [];
-  playlistMod.__resetTrackResolveCacheForTests();
+  resolverMod.__resetTrackResolveCacheForTests();
 });
 
 afterEach(() => {
@@ -170,7 +122,7 @@ describe('buildPlaylistDescription', () => {
 describe('diffScopes', () => {
   it('returns empty missing when every required scope is present', () => {
     const result = spotifyMod.diffScopes(
-      'playlist-modify-private playlist-modify-public user-follow-read',
+      'playlist-modify-private user-follow-read',
       spotifyMod.HYPE_PLAYLIST_SCOPES,
     );
     assert.deepEqual(result.missing, []);
@@ -179,10 +131,10 @@ describe('diffScopes', () => {
 
   it('flags missing scopes', () => {
     const result = spotifyMod.diffScopes(
-      'user-follow-read playlist-modify-private',
+      'user-follow-read playlist-modify-public',
       spotifyMod.HYPE_PLAYLIST_SCOPES,
     );
-    assert.deepEqual(result.missing, ['playlist-modify-public']);
+    assert.deepEqual(result.missing, ['playlist-modify-private']);
   });
 
   it('treats missing/null scope as everything missing', () => {
@@ -288,45 +240,6 @@ describe('resolveTrackUris', () => {
     await playlistMod.resolveTrackUris('token', 'Phoebe', [{ title: 'Nope' }]);
     await playlistMod.resolveTrackUris('token', 'Phoebe', [{ title: 'Nope' }]);
     assert.equal(calls, 1);
-  });
-
-  it('short-circuits via songs.spotify_track_id when populated and non-sentinel', async () => {
-    DB_SCRIPT.songRows = [
-      {
-        id: 'song-1',
-        spotifyTrackId: 'preresolved',
-        durationMs: 100_000,
-      },
-    ];
-    let fetchCalls = 0;
-    globalThis.fetch = (async () => {
-      fetchCalls += 1;
-      return trackSearchResponse({ tracks: { items: [] } });
-    }) as typeof globalThis.fetch;
-
-    const result = await playlistMod.resolveTrackUris('token', 'Phoebe', [
-      { title: 'Pre-resolved', songId: 'song-1' },
-    ]);
-    assert.deepEqual(result.uris, ['spotify:track:preresolved']);
-    assert.equal(result.durationMs, 100_000);
-    assert.equal(fetchCalls, 0, 'no fetch when songs row already has id');
-  });
-
-  it('does not short-circuit on the sentinel value __none__', async () => {
-    DB_SCRIPT.songRows = [
-      { id: 'song-2', spotifyTrackId: '__none__', durationMs: null },
-    ];
-    let fetchCalls = 0;
-    globalThis.fetch = (async () => {
-      fetchCalls += 1;
-      return trackSearchResponse({ tracks: { items: [makeTrack('s2', 'New')] } });
-    }) as typeof globalThis.fetch;
-
-    const result = await playlistMod.resolveTrackUris('token', 'Phoebe', [
-      { title: 'New', songId: 'song-2' },
-    ]);
-    assert.equal(fetchCalls, 1);
-    assert.deepEqual(result.uris, ['spotify:track:s2']);
   });
 
   it('does not poison the cache on search errors — next call retries', async () => {

@@ -27,7 +27,7 @@ export default function PrivacyPage() {
   const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-12</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-29</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
@@ -155,10 +155,17 @@ export default function PrivacyPage() {
           not used for anything else.
         </li>
         <li>
-          <strong>Spotify</strong> — playlist generation, in-app
-          playback for Premium users, and listening history (when you
-          import). Tokens are stored encrypted; you can revoke at any
-          time from Preferences or Spotify settings.
+          <strong>Spotify</strong> — only if you connect it. We read the
+          artists you follow (when you import them), whether songs from
+          your shows are in your library, and your recent and most-played
+          tracks, and we create playlists and save songs when you ask. We
+          store your Spotify ID, display name, plan and encrypted tokens,
+          links to playlists we made, and counts of plays around your
+          shows. We don&apos;t sell it, use it for ads or send it to AI
+          services. Disconnect in Preferences and we delete it at once. If
+          you remove Showbook in your Spotify account settings instead, we
+          delete it within five days. Our database backups keep deleted
+          data for up to 30 days before they expire.
         </li>
         <li>
           <strong>Ticketmaster Discovery API</strong> — discover

@@ -14,13 +14,9 @@
  *     unit tests
  *   - `resolveTrackUris` — exported for unit tests
  *
- * Caching: the per-(artist, title) lookup is 24h in-memory. The cache
- * is process-local on purpose — the Spotify search API has soft per-app
- * rate limits, so re-resolving the same setlist across many
- * concurrent users is cheap. A future SI-11 / Phase 3 background job
- * will persist resolutions to `songs.spotify_track_id`; this module
- * already consults that column on the way in and short-circuits when
- * a song already has a non-sentinel id.
+ * Caching: the per-(artist, title) lookup is 24h in-memory, in
+ * `spotify-track-resolver.ts`. It is never persisted: Spotify's terms bar
+ * a lasting store of its catalog data.
  *
  * Ordering: tracks are appended to the playlist in the same order as
  * the source setlist (openers → core → closers → encore). Spotify
@@ -28,7 +24,7 @@
  * multi-batch (>100 tracks).
  */
 
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child, withTrace } from '@showbook/observability';
 import {
@@ -37,7 +33,6 @@ import {
   shows,
   showPerformers,
   showSpotifyPlaylists,
-  songs,
   userSpotifyTokens,
   type Database,
 } from '@showbook/db';
@@ -52,10 +47,10 @@ import {
   createPlaylist,
   diffScopes,
   HYPE_PLAYLIST_SCOPES,
-  searchTrack,
   SpotifyError,
   type SpotifyTrack,
 } from './spotify';
+import { lookupSpotifyTrack } from './spotify-track-resolver';
 import {
   predictedSetlistCached,
   type HotPrediction,
@@ -68,39 +63,11 @@ import {
 
 const log = child({ component: 'api.spotify-playlist', provider: 'spotify' });
 
-const TRACK_RESOLVE_TTL_MS = 24 * 60 * 60 * 1000;
-const SPOTIFY_NEGATIVE_SENTINEL = '__none__';
-
-interface CacheEntry {
-  track: SpotifyTrack | null;
-  expiresAt: number;
-}
-
-// Module-scoped Map. Per-process — workers don't share, but a single Next.js
-// instance handles all hype-playlist calls for a given app server, so the
-// hit rate within a window is high enough to skip the Spotify hop on
-// repeat lookups.
-const trackResolveCache = new Map<string, CacheEntry>();
-
-function cacheKey(artist: string, title: string): string {
-  return `${artist.trim().toLowerCase()}|${title.trim().toLowerCase()}`;
-}
-
-/** Test-only — clears the in-memory cache between cases. */
-export function __resetTrackResolveCacheForTests(): void {
-  trackResolveCache.clear();
-}
-
 export type PlaylistKind = 'hype' | 'heard';
 
 export interface SetlistTrack {
   /** Display title — used for the Spotify search query. */
   title: string;
-  /**
-   * Optional songs.id when we already have a row. Lets us short-circuit
-   * the search when `songs.spotify_track_id` is populated.
-   */
-  songId?: string | null;
 }
 
 export interface PlaylistMetadata {
@@ -191,96 +158,42 @@ export async function resolveTrackUris(
   let hits = 0;
   let misses = 0;
 
-  // Pre-load any songs that already have a Spotify track id on the
-  // catalog row — saves the search hop entirely for performers we've
-  // already resolved once.
-  const songIds = tracks
-    .map((t) => t.songId)
-    .filter((id): id is string => Boolean(id));
-  const songRows = songIds.length
-    ? await db
-        .select({ id: songs.id, spotifyTrackId: songs.spotifyTrackId, durationMs: songs.durationMs })
-        .from(songs)
-        .where(inArray(songs.id, songIds))
-    : [];
-  const songLookup = new Map(songRows.map((r) => [r.id, r]));
-
   for (const track of tracks) {
-    const songRow = track.songId ? songLookup.get(track.songId) : null;
-    if (
-      songRow &&
-      songRow.spotifyTrackId &&
-      songRow.spotifyTrackId !== SPOTIFY_NEGATIVE_SENTINEL
-    ) {
-      uris.push(`spotify:track:${songRow.spotifyTrackId}`);
-      durationMs += songRow.durationMs ?? 0;
-      hits += 1;
-      log.debug(
-        {
-          event: 'spotify.track_resolve.hit',
-          source: 'songs_table',
-          title: track.title,
-        },
-        'Track resolved from songs table',
-      );
-      continue;
-    }
-
-    const key = cacheKey(artist, track.title);
-    const cached = trackResolveCache.get(key);
-    if (cached && cached.expiresAt > Date.now()) {
-      if (cached.track) {
-        uris.push(cached.track.uri);
-        durationMs += cached.track.durationMs;
-        hits += 1;
-      } else {
-        missing.push(track.title);
-        misses += 1;
-      }
-      log.debug(
-        {
-          event: 'spotify.track_resolve.hit',
-          source: 'memory_cache',
-          title: track.title,
-          found: !!cached.track,
-        },
-        'Track resolution served from cache',
-      );
-      continue;
-    }
-
-    let result: SpotifyTrack | null = null;
+    let match: SpotifyTrack | null;
+    let cached: boolean;
     try {
-      result = await searchTrack(accessToken, artist, track.title);
+      ({ track: match, cached } = await lookupSpotifyTrack(
+        accessToken,
+        artist,
+        track.title,
+      ));
     } catch (err) {
       log.error(
         { err, event: 'spotify.track_resolve.failed', title: track.title },
         'Spotify track search failed',
       );
-      // Don't poison the cache on failure — let the next caller retry.
       missing.push(track.title);
       continue;
     }
-    trackResolveCache.set(key, {
-      track: result,
-      expiresAt: Date.now() + TRACK_RESOLVE_TTL_MS,
-    });
-    if (result) {
-      uris.push(result.uri);
-      durationMs += result.durationMs;
-      misses += 1; // counted as miss for cache telemetry — we hit Spotify
-      log.debug(
-        { event: 'spotify.track_resolve.miss', title: track.title, source: 'spotify_search' },
-        'Track resolved via Spotify search',
-      );
+    if (match) {
+      uris.push(match.uri);
+      durationMs += match.durationMs;
     } else {
       missing.push(track.title);
-      misses += 1;
-      log.debug(
-        { event: 'spotify.track_resolve.miss', title: track.title, source: 'spotify_search', found: false },
-        'Track not found on Spotify',
-      );
     }
+    // Cache telemetry: a hit is a track served from memory; anything that
+    // needed Spotify, and a remembered "not on Spotify", is a miss.
+    if (cached && match) hits += 1;
+    else misses += 1;
+    log.debug(
+      {
+        event: cached ? 'spotify.track_resolve.hit' : 'spotify.track_resolve.miss',
+        source: cached ? 'memory_cache' : 'spotify_search',
+        title: track.title,
+        found: !!match,
+      },
+      'Track resolved',
+    );
   }
 
   return {
@@ -461,10 +374,7 @@ function predictedTracks(prediction: HotPrediction): SetlistTrack[] {
   const encore = core.filter(
     (s) => s.role === 'encore_open' || s.role === 'encore_close',
   );
-  return [...main, ...encore].map((song) => ({
-    title: song.title,
-    songId: song.songId,
-  }));
+  return [...main, ...encore].map((song) => ({ title: song.title }));
 }
 
 function actualTracksFromSetlist(setlist: PerformerSetlist): SetlistTrack[] {

@@ -341,8 +341,11 @@ per-account switch the operator controls (limits checked 2026-12-12):
   which is a convenience and not the gate. The Gmail entry points are not
   hidden; an account whose Gmail switch an admin turned off gets the refusal
   message.
-- A switch that is turned off leaves the stored Spotify tokens in place and
-  unused. Turning it back on restores the connection.
+- Turning the Spotify switch off (or un-approving the account) stops the
+  stored connection being used at once, and the daily
+  `spotify/purge-revoked-tokens` job (02:00 ET) deletes it with the user's
+  other Spotify data. Turned back on before that run, the connection still
+  works; after it, the user connects again.
 - The switch is Showbook's side only. For Spotify the operator also has to
   add the person's Spotify account under User Management in the Spotify
   developer dashboard, or Spotify itself refuses them.

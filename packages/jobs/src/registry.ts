@@ -986,12 +986,12 @@ const JOBS_TABLE: JobEntry[] = [
       }),
     }),
   },
-  // SI-10 — purge revoked Spotify tokens older than 30 days. Weekly on
-  // Sunday 02:00 ET, well clear of the morning digest window.
+  // Delete the data of users who removed Showbook on Spotify's side. Daily,
+  // because Spotify's terms allow five days.
   {
     name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
     queueOptions: LONG_BATCH_CRON,
-    schedule: '0 2 * * 0',
+    schedule: '0 2 * * *',
     handler: defineJobHandler({
       name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
       run: () => runSpotifyPurgeRevokedTokens(),

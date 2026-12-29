@@ -196,8 +196,13 @@ export {
   probePlaylistScopes,
   createHypePlaylist,
   createHeardPlaylist,
-  __resetTrackResolveCacheForTests,
 } from './spotify-playlist';
+export {
+  lookupSpotifyTrack,
+  lookupSpotifyTracks,
+  isTrackByArtist,
+  __resetTrackResolveCacheForTests,
+} from './spotify-track-resolver';
 export type {
   PlaylistKind,
   SetlistTrack,
@@ -211,6 +216,7 @@ export {
   getConnectionStatus,
   disconnectSpotify,
   persistInitialToken,
+  purgeRevokedSpotifyUsers,
 } from './spotify-tokens';
 export type { SpotifyConnectionStatus } from './spotify-tokens';
 export { encrypt, decrypt, CryptoError } from './crypto';

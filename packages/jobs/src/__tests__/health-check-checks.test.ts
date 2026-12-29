@@ -155,6 +155,7 @@ describe('checkMissedSchedules', () => {
     'backfill/venue-photos',
     'notifications/daily-digest',
     'discover/ingest',
+    'spotify/purge-revoked-tokens',
   ];
 
   function rowsFor(queues: string[], latest: Date): Array<{ name: string; latest: Date }> {
@@ -200,7 +201,7 @@ describe('checkMissedSchedules', () => {
     assert.equal(r.status, 'ok');
     const expectedLabels = (r.detail?.expected as string[] | undefined) ?? [];
     assert.ok(expectedLabels.includes('discover-ingest'));
-    assert.equal(expectedLabels.length, 6);
+    assert.equal(expectedLabels.length, 7);
   });
 
   it('flags discover-ingest when its last run is older than 24h (daily window)', async () => {

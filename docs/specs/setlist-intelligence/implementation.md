@@ -70,6 +70,12 @@ playlist for tonight's show"*) but the modal itself stays universal.
 
 ## 2. Scopes: ask for everything upfront
 
+> **Superseded in part (2026-12-29).** `ugc-image-upload` and
+> `user-read-currently-playing` are no longer requested: Spotify's policy
+> bars asking for scopes no shipped feature uses. See
+> [`../spotify-policy.md`](../spotify-policy.md), which also overrides the
+> stored track ids and 30-day audit rows described below.
+
 Spotify will show a consent screen listing every requested scope. To
 honor "connect once," we batch all the scopes setlist intelligence
 needs into a single OAuth.

@@ -101,6 +101,8 @@ const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
   // Mondays only). Treated like any other daily cron: a missing firing in
   // the last 24h flags.
   { label: 'discover-ingest', queueName: 'discover/ingest' },
+  // Spotify's terms give five days to delete a removed connection's data.
+  { label: 'spotify-purge', queueName: 'spotify/purge-revoked-tokens' },
 ];
 
 interface ScheduleLatestRow {

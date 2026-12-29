@@ -40,7 +40,7 @@ export interface PreviewHandle {
    * dedupe a tap on the row that's already playing.
    */
   key: string;
-  /** 30s preview clip URL. Null when Spotify has no preview. */
+  /** 30s iTunes preview clip URL. Null when there is none. */
   previewUrl: string | null;
   /** Spotify track id, when known. Used by the Web Playback SDK driver. */
   spotifyTrackId: string | null;
