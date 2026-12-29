@@ -206,7 +206,7 @@ const config: ExpoConfig = {
   // any later JS-only merge publishes an OTA under the old runtime. Bumped
   // 0.8.1 -> 0.9.0 with SDK 57 -> 58 (minor, because features had landed
   // since the 0.8.1 release).
-  version: '0.9.0',
+  version: '0.10.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: ['showbook', ANDROID_PACKAGE],
