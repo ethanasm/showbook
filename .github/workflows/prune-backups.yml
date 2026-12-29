@@ -18,7 +18,8 @@ concurrency:
 
 jobs:
   prune:
-    runs-on: [self-hosted, showbook-prod]
+    # Same host as deploy.yml, which writes the dumps.
+    runs-on: ${{ fromJSON(vars.DEPLOY_RUNNER_LABELS || '["self-hosted","showbook-prod"]') }}
     timeout-minutes: 5
     env:
       PROD_DIR: ${{ vars.PROD_DIR || '/opt/showbook' }}
