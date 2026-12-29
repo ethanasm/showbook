@@ -16,11 +16,11 @@ ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/opt/android-sdk}"
 CMDLINE_TOOLS_VERSION="${CMDLINE_TOOLS_VERSION:-13114758}" # latest as of 2026-05
 SYSTEM_IMAGE="${SYSTEM_IMAGE:-system-images;android-34;google_apis;x86_64}"
 PLATFORM="${PLATFORM:-platforms;android-34}"
-# Gradle build prerequisites — versions match what Expo SDK 57's prebuild
+# Gradle build prerequisites — versions match what Expo SDK 58's prebuild
 # emits (apps/mobile/android/build.gradle ext block). Keep these in sync
 # when bumping Expo.
-BUILD_TOOLS="${BUILD_TOOLS:-build-tools;36.0.0}"
-COMPILE_PLATFORM="${COMPILE_PLATFORM:-platforms;android-36}"
+BUILD_TOOLS="${BUILD_TOOLS:-build-tools;37.0.0}"
+COMPILE_PLATFORM="${COMPILE_PLATFORM:-platforms;android-37.0}"
 NDK="${NDK:-ndk;27.1.12297006}"
 AVD_NAME="${AVD_NAME:-showbook_e2e}"
 
@@ -40,7 +40,7 @@ step "Checking prerequisites…"
 for cmd in curl unzip java; do
   command -v "$cmd" &>/dev/null || fail "$cmd is required but not found"
 done
-# Java 17 is what AGP 8.x and the latest cmdline-tools want.
+# Java 17 is what AGP 9.x and the latest cmdline-tools want.
 JAVA_MAJOR=$(java -version 2>&1 | awk -F'"' '/version/ {split($2, a, "."); print (a[1]=="1") ? a[2] : a[1]}')
 if [ "$JAVA_MAJOR" -lt 17 ]; then
   fail "Java 17+ required (found $JAVA_MAJOR). On Ubuntu: sudo apt-get install -y openjdk-17-jdk"

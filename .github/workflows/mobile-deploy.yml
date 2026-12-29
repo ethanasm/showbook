@@ -456,6 +456,7 @@ jobs:
           fi
 
           BUMP="$BUMP_INPUT"
+          MANUAL_BUMP=false
 
           # Respect a manual bump: if the triggering commit already changed
           # the version line (e.g. the deliberate 1.0.0 jump), don't
@@ -467,6 +468,7 @@ jobs:
           if git diff HEAD~1 HEAD -- apps/mobile/app.config.ts | grep -E "^[+-][[:space:]]*version: '" >/dev/null; then
             echo "Version line changed in the triggering commit — respecting the manual bump."
             BUMP=none
+            MANUAL_BUMP=true
           fi
 
           # Highest existing release tag, by version sort (not reachability
@@ -498,6 +500,14 @@ jobs:
 
           if [ "$BUMP" = "none" ]; then
             VERSION=$(node scripts/bump-mobile-version.mjs --print)
+            # A manual bump still needs its release tag: the next run scans
+            # subjects since the last tag, so without one it would count
+            # this release's commits again. The triggering commit is
+            # already on main, so only the tag is pushed.
+            if [ "$MANUAL_BUMP" = "true" ] && ! git rev-parse -q --verify "refs/tags/mobile-v$VERSION" >/dev/null; then
+              git tag "mobile-v$VERSION"
+              git push origin "refs/tags/mobile-v$VERSION"
+            fi
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "### Version: ${VERSION} (no auto-bump)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
