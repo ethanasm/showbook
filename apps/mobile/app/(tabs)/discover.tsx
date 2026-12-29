@@ -2,17 +2,17 @@
  * Discover — bottom-nav tab.
  *
  * Mirrors the web Discover page (apps/web/app/(app)/discover/View.client.tsx):
- * a SegmentedControl across three feeds (Venues / Artists / Regions) plus a
- * horizontal chip rail with "All" + one chip per followed venue / artist /
- * region (the mobile-web parity that was missing pre-2026-05-19). Clicking a
- * chip filters the announcement list to that group; the active chip clears
- * on second tap.
+ * one feed built from the venues, artists and regions the user follows, plus
+ * today's daily-digest snapshot (the "New" filter), in day sections with a
+ * day strip above. A Venue, Artist and Region menu narrow it; the merge and
+ * the filter rules are shared with web (`@showbook/shared` discover-feed).
  *
- * Data: each tab uses `useCachedQuery` against the same procedures the web
- * shell calls — `discover.followedFeed`, `discover.followedArtistsFeed`,
- * `discover.nearbyFeed` — plus the followed-list / preferences queries so
- * the chip row is seeded with freshly-followed entries (count 0) the same
- * way the web rail is. Pull-to-refresh re-syncs whichever tab is active.
+ * The menus are sheets on phone and medium widths (`FilterSheet`). On tablet
+ * the Following panel beside the list holds the same lists instead.
+ *
+ * Data: `useCachedQuery` against the procedures the web page calls, plus the
+ * followed-list / preferences queries that fill the menus. Focus and
+ * pull-to-refresh re-sync every feed.
  *
  * Discover feeds joined the offline warm-up scope on 2026-05-19 (see
  * `apps/mobile/CLAUDE.md` "Offline mode" + `lib/cache/warmup.ts`). The
@@ -43,20 +43,40 @@ import {
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useFeedback } from '@/lib/feedback';
-import { matchesSearchQuery } from '@showbook/shared';
+import {
+  EMPTY_SELECTION,
+  applySelection,
+  buildDiscoverFeed,
+  cutoffNote,
+  describeSelection,
+  facetCounts,
+  feedCutoff,
+  isEmptySelection,
+  keepFollowed,
+  matchesSearchQuery,
+  regionLabels,
+  regionCutoffs,
+  regionsByAnnouncement,
+  selectionCutoff,
+  selectionSummary,
+  sortFacetOptions,
+  toggleFacetId,
+  type DiscoverSelection,
+  type Facet,
+  type FacetKey,
+  type FeedCutoffs,
+} from '@showbook/shared';
 import { ScreenWrapper } from '../../components/ScreenWrapper';
-import { SegmentedControl } from '../../components/SegmentedControl';
 import { SearchBar } from '../../components/SearchBar';
 import { EmptyState } from '../../components/EmptyState';
 import { EmptyStateHero } from '../../components/design-system';
 import { OfflineEmptyState } from '../../components/OfflineEmptyState';
-import { FilterChipsRow, type FilterGroup } from '../../components/FilterChipsRow';
-import {
-  AddToDiscoverSheet,
-  type AddDiscoverTab,
-} from '../../components/discover/AddToDiscoverSheet';
+import { AddToDiscoverSheet } from '../../components/discover/AddToDiscoverSheet';
 import { UnfollowChipSheet } from '../../components/discover/UnfollowChipSheet';
 import { DiscoverRow } from '../../components/discover/DiscoverRow';
+import { type FacetOption } from '../../components/discover/FacetList';
+import { FilterBar } from '../../components/discover/FilterBar';
+import { FilterSheet } from '../../components/discover/FilterSheet';
 import { DayStrip } from '../../components/discover/DayStrip';
 import { FollowingPanel } from '../../components/discover/FollowingPanel';
 import { RenameVenueSheet } from '../../components/RenameVenueSheet';
@@ -74,12 +94,9 @@ import { filterUpcomingAnnouncements } from '@/lib/discover/upcoming';
 import { runOptimisticMutation } from '@/lib/mutations';
 import { useIngestPolling } from '@/lib/discover/useIngestPolling';
 import {
-  DIGEST_REASON_HEADERS,
-  groupDigestByReason,
-} from '@/lib/discover/digest-grouping';
-import {
   dayStripDays,
   firstIndexOnOrAfter,
+  formatShortDay,
   groupByDay,
   localIsoDay,
   sectionKeyOnOrAfter,
@@ -87,7 +104,6 @@ import {
 import {
   WATCHED_IDS_CACHE_KEY,
   useToggleWatch,
-  type WatchToggle,
 } from '@/lib/discover-watch';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
 import { MeTopBarAction } from '../../components/MeTopBarAction';
@@ -104,65 +120,20 @@ type FollowedPerformers = RouterOutput<UtilsClient['performers']['followed']['qu
 type PreferencesPayload = RouterOutput<UtilsClient['preferences']['get']['query']>;
 type WatchedIds = RouterOutput<UtilsClient['discover']['watchedAnnouncementIds']['query']>;
 type DigestFeed = RouterOutput<UtilsClient['discover']['digestFeed']['query']>;
-type AnnouncementItem = FollowedFeed['items'][number];
-type NearbyAnnouncementItem = NearbyFeed['items'][number];
-type DigestAnnouncementItem = DigestFeed['items'][number];
+// The four feeds share the announcement columns; the digest adds
+// `onSaleSoon`, the nearby feed the region that claimed the row.
+type AnnouncementItem = FollowedFeed['items'][number] & {
+  reason?: string;
+  onSaleSoon?: boolean;
+  regionId?: string | null;
+};
 
-type DiscoverTab = 'venues' | 'artists' | 'regions' | 'digest';
-
-// Cap rendered rows per feed. The chip row and "N upcoming" summary still
-// reflect the full filtered set; only the DiscoverRow tree is sliced.
-// With 800+ Region announcements rendered into a non-virtualized ScrollView
-// the tab swap stalled for several seconds — paginating the render keeps
-// the totals honest without paying that cost. Flat views (a selected
-// region/venue chip, the Venues/Artists tabs) slice globally at PAGE_SIZE;
-// the grouped All-regions view pages each region independently at the
-// smaller REGION_GROUP_PAGE_SIZE so several regions' first pages fit on
-// screen without one region dominating (see `buildRegionGroupedNodes`).
+// Cap rendered rows. The counts still reflect the full filtered set; only
+// the DiscoverRow tree is sliced. With 800+ announcements rendered into a
+// non-virtualized ScrollView the screen stalled for several seconds.
 const PAGE_SIZE = 50;
-const REGION_GROUP_PAGE_SIZE = 25;
 
-/**
- * Group-key resolver, mirroring `apps/web/app/(app)/discover/grouping.ts`.
- * A single announcement may belong to multiple followed-artist groups (the
- * headliner plus any followed support acts); venue / region tabs have one
- * group key per item.
- */
-// The add / unfollow sheets only exist for the follow-backed tabs. The
-// "New for you" tab never opens them, but the JSX fallbacks (`addSheetTab ??
-// tab`) can be typed as `digest`, so coerce to a harmless follow tab.
-function asAddTab(tab: DiscoverTab): AddDiscoverTab {
-  return tab === 'digest' ? 'venues' : tab;
-}
-
-function getGroupKeys(
-  item: AnnouncementItem | NearbyAnnouncementItem,
-  tab: DiscoverTab,
-  followedArtistIds: Set<string> | null,
-): string[] {
-  // The "New for you" tab has no follow chips — it groups by reason, not by a
-  // followed entity — so it never participates in the chip/group machinery.
-  if (tab === 'digest') {
-    return [];
-  }
-  if (tab === 'venues') {
-    return item.venue.id ? [item.venue.id] : [];
-  }
-  if (tab === 'regions') {
-    const nearby = item as NearbyAnnouncementItem;
-    return nearby.regionId ? [nearby.regionId] : [];
-  }
-  // artists
-  const ids = new Set<string>();
-  if (item.headlinerPerformerId) ids.add(item.headlinerPerformerId);
-  if (item.supportPerformerIds) {
-    for (const id of item.supportPerformerIds) ids.add(id);
-  }
-  if (followedArtistIds) {
-    return [...ids].filter((id) => followedArtistIds.has(id));
-  }
-  return [...ids];
-}
+const NO_ITEMS: AnnouncementItem[] = [];
 
 export default function DiscoverScreen(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -178,102 +149,50 @@ export default function DiscoverScreen(): React.JSX.Element {
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();
-  // Tab state is split in two so a tab tap responds instantly. `tab` drives
-  // everything heavy (the active query, chip rail, and the 50-row feed
-  // render) and is updated inside a React transition; `displayTab` drives
-  // only the SegmentedControl pill and updates at urgent priority. Without
-  // the split, tapping a tab queued the pill flip behind the synchronous
-  // render of the next tab's full feed — on a dense Regions feed that froze
-  // the whole screen (pill included) for a couple of seconds. Now the pill
-  // flips immediately and the feed body shows the loading spinner
-  // (`isTabSwitching` below) until the transition render lands.
-  const [tab, setTab] = React.useState<DiscoverTab>('venues');
-  const [displayTab, setDisplayTab] = React.useState<DiscoverTab>('venues');
-  const [isTabSwitching, startTabTransition] = React.useTransition();
-  const handleTabChange = React.useCallback((next: DiscoverTab) => {
-    setDisplayTab(next);
-    startTabTransition(() => {
-      setTab(next);
-    });
-  }, []);
-  const [selectedGroupId, setSelectedGroupId] = React.useState<string | null>(null);
-  // Controls the inline add-typeahead sheet that mirrors web's
-  // VenueSearchModal / FollowArtistSearch / RegionSearchModal. Stored
-  // as the target tab (or null) so the sheet body can stay rendered
-  // through the close animation against whichever tab opened it.
-  const [addSheetTab, setAddSheetTab] = React.useState<DiscoverTab | null>(null);
-  // Long-press target for the unfollow action sheet. Captures the tab the
-  // chip belonged to so the sheet stays correct through its close
-  // animation even if the user switches tabs underneath it.
-  const [unfollowChip, setUnfollowChip] = React.useState<{
-    tab: DiscoverTab;
+  // What the filters ask for. Picks the user no longer follows are dropped
+  // below, once the follow lists are in.
+  const [requested, setRequested] = React.useState<DiscoverSelection>(EMPTY_SELECTION);
+  // The menu being shown: the sheet's kind, or the tablet panel's section.
+  // Kept through the sheet's close animation.
+  const [menu, setMenu] = React.useState<FacetKey>('venues');
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  // The follow search, by what it follows. `followKind` outlives the sheet's
+  // close animation the same way.
+  const [followKind, setFollowKind] = React.useState<FacetKey>('venues');
+  const [followOpen, setFollowOpen] = React.useState(false);
+  const openFollow = (key: FacetKey): void => {
+    setFollowKind(key);
+    setFollowOpen(true);
+  };
+  // The followed entry whose action sheet (unfollow / rename) is open.
+  const [actionsFor, setActionsFor] = React.useState<{
+    kind: FacetKey;
     id: string;
     name: string;
-    // Venue chips (Venues tab + Regions venue sub-rail) can be renamed.
-    canRename: boolean;
-    // Region-scoped venue sub-rail chips aren't followed → no unfollow.
-    canUnfollow: boolean;
   } | null>(null);
-  // Long-press → rename target. A venueId + its current (possibly aliased)
-  // display name, fed into the shared `RenameVenueSheet`.
+  // A venueId + its current (possibly aliased) display name, fed into the
+  // shared `RenameVenueSheet`.
   const [renameVenue, setRenameVenue] = React.useState<{
     venueId: string;
     name: string;
   } | null>(null);
-  // Secondary venue filter for the Regions tab — mirrors the web rail's
-  // region → venue drill-down. Always reset when switching tabs or
-  // regions so the chip row stays predictable.
-  const [selectedRegionVenueId, setSelectedRegionVenueId] = React.useState<
-    string | null
-  >(null);
 
   // Kind filter — `all` shows everything the feed surfaces; the four
   // watchable kinds narrow the list. Driven by the dropdown opened from the
   // filter button next to search.
   const [kindFilter, setKindFilter] = React.useState<KindFilterValue>('all');
-  // Pinned search bar query — filters the active feed in place.
+  // Pinned search bar query — filters the feed in place.
   const [searchQuery, setSearchQuery] = React.useState('');
 
-  // Render budget for the current feed. Reset whenever the tab or any
-  // chip filter changes so a freshly-selected scope always starts at
-  // page 1 rather than carrying the previous tab's expanded budget.
+  // Render budget. Reset whenever a filter changes so a new list always
+  // starts at page 1, and at its top rather than wherever the last one was
+  // scrolled to.
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
-
-  // Per-region render budgets for the grouped (All-regions) view. A single
-  // global slice let the densest region eat the whole first page, so the
-  // other regions looked like a subset of their real feed. Each region now
-  // paginates independently: first REGION_GROUP_PAGE_SIZE rows, then a
-  // per-section "load more" that reveals that region's next page. Keyed by
-  // region id; an absent entry means the default first page.
-  const [regionVisibleCounts, setRegionVisibleCounts] = React.useState<
-    Record<string, number>
-  >({});
-
-  // Clear filter when switching tabs — chips reset per-tab.
-  React.useEffect(() => {
-    setSelectedGroupId(null);
-    setSelectedRegionVenueId(null);
-  }, [tab]);
-
-  // Scrollable feed body. When the visible list changes wholesale — a new
-  // tab, a different chip (venue / artist / region), the venue sub-filter,
-  // or the kind filter — reset both the render budget and the scroll
-  // position. Without the scroll reset, picking a new entity while scrolled
-  // to the bottom of the previous list leaves the user parked at the bottom
-  // of the new (shorter or equal) list instead of at its top.
   const scrollRef = React.useRef<ScrollViewInstance>(null);
   React.useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-    setRegionVisibleCounts({});
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [tab, selectedGroupId, selectedRegionVenueId, kindFilter, searchQuery]);
-
-  // Clear the venue sub-filter whenever the user changes the region
-  // selection above it; otherwise a stale venue id could leave the
-  // result list empty after the user thought they had widened it.
-  React.useEffect(() => {
-    setSelectedRegionVenueId(null);
-  }, [selectedGroupId]);
+  }, [requested, kindFilter, searchQuery]);
 
   // While a background ingest job is in flight (new region just added, a
   // venue/artist follow whose first sync hasn't finished), poll
@@ -288,8 +207,7 @@ export default function DiscoverScreen(): React.JSX.Element {
 
   // Limits match the web Discover queries (apps/web/app/(app)/discover):
   // followedFeed / followedArtistsFeed page at 100, nearbyFeed takes the
-  // server default. Mobile previously capped these much tighter (50 / 50 / 25)
-  // which made Regions in particular look thin against the web equivalent.
+  // server default.
   //
   // `refetchOnMount: 'always'` is load-bearing: the offline warm-up
   // (`lib/cache/warmup.ts`) pre-seeds these exact query keys with a
@@ -325,7 +243,7 @@ export default function DiscoverScreen(): React.JSX.Element {
     refetchInterval: ingestPolling.intervals.nearby,
   });
 
-  // "New for you" tab — the persisted daily-digest snapshot. Read-only and
+  // The persisted daily-digest snapshot, behind the "New" filter. Read-only and
   // un-paginated (already capped at 50 by the digest job); no ingest poll
   // interval since the snapshot only refreshes when the job runs.
   const digestQuery = useCachedQuery<DigestFeed>({
@@ -384,48 +302,40 @@ export default function DiscoverScreen(): React.JSX.Element {
 
   const onToggleWatch = useToggleWatch();
 
-  const activeQuery =
-    tab === 'venues'
-      ? followedVenuesQuery
-      : tab === 'artists'
-        ? followedArtistsQuery
-        : tab === 'digest'
-          ? digestQuery
-          : nearbyQuery;
+  const feedQueries = [followedVenuesQuery, followedArtistsQuery, nearbyQuery, digestQuery];
 
   // Auto-refresh on focus. Tab screens mount once and stay mounted, so
   // `refetchOnMount: 'always'` only fires on the very first visit — and even
   // that first fetch raced the offline warm-up, which could clobber the full
   // feed back down to its tiny snapshot (now blocked by `seedDiscoverFeed` in
-  // warmup.ts). Refetching the active feed every time the tab regains focus
+  // warmup.ts). Refetching the feeds every time the tab regains focus
   // guarantees the full set loads in over the warm-up placeholder without a
   // manual pull-to-refresh — the behaviour the user expects and the same
   // pattern the Map tab uses. A "latest ref" (updated in a commit effect, not
   // during render) keeps the focus callback stable on `[token]` so it fires
   // on focus / sign-in rather than on every query-identity change.
-  const activeQueryRef = React.useRef(activeQuery);
+  const refetchFeeds = (): void => {
+    for (const query of feedQueries) void query.refetch();
+  };
+  const refetchFeedsRef = React.useRef(refetchFeeds);
   React.useEffect(() => {
-    activeQueryRef.current = activeQuery;
+    refetchFeedsRef.current = refetchFeeds;
   });
   useFocusEffect(
     React.useCallback(() => {
       if (!token) return;
-      void activeQueryRef.current.refetch();
+      refetchFeedsRef.current();
     }, [token]),
   );
 
-  // True while the active feed is refetching in the background with rows
-  // already on screen — the warm-up-placeholder → full-feed focus refetch,
-  // a pull-to-refresh, or a feed re-fetch the ingest poll triggered. Drives
-  // the inline "updating…" status so the count isn't silently stale while
-  // the full set loads in over the small warm-up snapshot.
-  const isBackgroundRefetching =
-    activeQuery.isFetching && !activeQuery.isLoading;
+  // True while a feed is refetching in the background with rows already on
+  // screen — the warm-up-placeholder → full-feed focus refetch, a
+  // pull-to-refresh, or a re-fetch the ingest poll triggered. Drives the
+  // inline "updating…" status so the count isn't silently stale while the
+  // full set loads in over the small warm-up snapshot.
+  const isBackgroundRefetching = feedQueries.some((q) => q.isFetching && !q.isLoading);
 
-  const refreshControl = useThemedRefreshControl(
-    isBackgroundRefetching,
-    () => activeQuery.refetch(),
-  );
+  const refreshControl = useThemedRefreshControl(isBackgroundRefetching, refetchFeeds);
 
   const searchAction = (
     <View style={styles.actions}>
@@ -439,210 +349,218 @@ export default function DiscoverScreen(): React.JSX.Element {
     </View>
   );
 
+  // Today as a string: the memos below only recompute when the date rolls.
+  const today = localIsoDay(new Date());
+
   // Stale-cache guard: the offline-first cache can serve a weeks-old
   // payload (e.g. an expired session silently 401-ing every refetch),
   // so re-apply the server's upcoming window client-side before
-  // anything derives from the rows — list, chip counts, header count.
-  const items = React.useMemo(
-    () => filterUpcomingAnnouncements(activeQuery.data?.items ?? []),
-    [activeQuery.data?.items],
+  // anything derives from the rows — list, menu counts, header count.
+  const upcoming = (items: AnnouncementItem[] | undefined): AnnouncementItem[] =>
+    items ? filterUpcomingAnnouncements(items, today) : NO_ITEMS;
+  const venueItems = React.useMemo(
+    () => upcoming(followedVenuesQuery.data?.items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `upcoming` closes over `today` only
+    [followedVenuesQuery.data?.items, today],
   );
-  const nearbyHasRegions =
-    tab === 'regions'
-      ? (nearbyQuery.data as NearbyFeed | undefined)?.hasRegions ?? null
-      : null;
+  const artistItems = React.useMemo(
+    () => upcoming(followedArtistsQuery.data?.items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `upcoming` closes over `today` only
+    [followedArtistsQuery.data?.items, today],
+  );
+  const regionItems = React.useMemo(
+    () => upcoming(nearbyQuery.data?.items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `upcoming` closes over `today` only
+    [nearbyQuery.data?.items, today],
+  );
+  const digestItems = React.useMemo(
+    () => upcoming(digestQuery.data?.items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `upcoming` closes over `today` only
+    [digestQuery.data?.items, today],
+  );
 
-  const followedArtistIdSet = React.useMemo(() => {
-    if (!followedArtistsList.data) return null;
-    return new Set(followedArtistsList.data.map((a) => a.id));
-  }, [followedArtistsList.data]);
+  const followedVenues = followedVenuesList.data;
+  const followedArtists = followedArtistsList.data;
+  const regions = preferencesQuery.data?.regions;
+  const activeRegions = React.useMemo(
+    () => regions?.filter((r) => r.active !== false),
+    [regions],
+  );
+  const followedIds = React.useMemo(
+    () => ({
+      venues: followedVenues && new Set(followedVenues.map((v) => v.id)),
+      artists: followedArtists && new Set(followedArtists.map((a) => a.id)),
+      regions: activeRegions && new Set(activeRegions.map((r) => r.id)),
+    }),
+    [followedVenues, followedArtists, activeRegions],
+  );
+  // Something just followed is in the filter before the followed list
+  // refetches with it; keep it there meanwhile.
+  const [justFollowed, setJustFollowed] = React.useState<{ key: FacetKey; id: string } | null>(
+    null,
+  );
+  const selection = React.useMemo(() => {
+    const known = justFollowed && followedIds[justFollowed.key];
+    return keepFollowed(
+      requested,
+      justFollowed && known
+        ? { ...followedIds, [justFollowed.key]: new Set([...known, justFollowed.id]) }
+        : followedIds,
+    );
+  }, [requested, followedIds, justFollowed]);
+  const setFacet = (key: FacetKey, value: Facet): void =>
+    setRequested({ ...selection, [key]: value });
 
-  // Build the chip list. Seed from the followed-list so unannounced entries
-  // still get a chip with count=0, then add any announcement-only groups
-  // (e.g. a Spotify-imported artist whose follow row hasn't synced yet).
-  const groupList = React.useMemo<FilterGroup[]>(() => {
-    const seen = new Map<string, FilterGroup>();
+  // Where each capped source stops; `selectionCutoff` decides what that
+  // means for the list being shown.
+  const cutoffs = React.useMemo<FeedCutoffs>(
+    () => ({
+      venues: followedVenuesQuery.data?.nextCursor ? feedCutoff([venueItems], today) : null,
+      artists: followedArtistsQuery.data?.nextCursor ? feedCutoff([artistItems], today) : null,
+      regions: regionCutoffs(
+        regionItems,
+        Object.keys(nearbyQuery.data?.nextCursors ?? {}),
+        activeRegions ?? [],
+        today,
+      ),
+    }),
+    [
+      followedVenuesQuery.data?.nextCursor,
+      followedArtistsQuery.data?.nextCursor,
+      nearbyQuery.data?.nextCursors,
+      venueItems,
+      artistItems,
+      regionItems,
+      activeRegions,
+      today,
+    ],
+  );
 
-    if (tab === 'venues' && followedVenuesList.data) {
-      for (const v of followedVenuesList.data) {
-        seen.set(v.id, { id: v.id, name: v.name, sublabel: v.city, count: 0 });
-      }
-    }
-    if (tab === 'artists' && followedArtistsList.data) {
-      for (const a of followedArtistsList.data) {
-        seen.set(a.id, { id: a.id, name: a.name, count: 0 });
-      }
-    }
-    if (tab === 'regions') {
-      const regions = preferencesQuery.data?.regions ?? [];
-      for (const r of regions) {
-        if (r.active === false) continue;
-        seen.set(r.id, {
+  const feed = React.useMemo(
+    () =>
+      buildDiscoverFeed(
+        { venue: venueItems, artist: artistItems, region: regionItems, digest: digestItems },
+        today,
+        {
+          venueIds: followedIds.venues,
+          performerIds: followedIds.artists,
+          regions: activeRegions,
+        },
+      ),
+    [venueItems, artistItems, regionItems, digestItems, today, followedIds, activeRegions],
+  );
+  const regionMemberships = React.useMemo(
+    () => regionsByAnnouncement([...feed, ...regionItems], activeRegions ?? []),
+    [feed, regionItems, activeRegions],
+  );
+
+  // Kind and free-text search (headliner / support / show or festival name /
+  // venue name + city, as on the Shows tab) come first, so the menus count
+  // what is left.
+  const scopedFeed = React.useMemo(
+    () =>
+      feed.filter(
+        (item) =>
+          (kindFilter === 'all' || item.kind === kindFilter) &&
+          (searchQuery.trim() === '' ||
+            matchesSearchQuery(searchQuery, [
+              item.headliner,
+              item.productionName,
+              item.venue.name,
+              item.venue.city,
+              ...(item.support ?? []),
+            ])),
+      ),
+    [feed, kindFilter, searchQuery],
+  );
+  const filteredItems = React.useMemo(
+    () => applySelection(scopedFeed, selection, regionMemberships, cutoffs, today),
+    [scopedFeed, selection, regionMemberships, cutoffs, today],
+  );
+  const allCount = React.useMemo(
+    () => applySelection(scopedFeed, EMPTY_SELECTION, regionMemberships, cutoffs, today).length,
+    [scopedFeed, regionMemberships, cutoffs, today],
+  );
+
+  // Each menu lists everything followed, a just-followed entry included, so
+  // it shows up (at 0) before its first ingest lands.
+  const menus = React.useMemo<Record<FacetKey, { any: number; options: FacetOption[] }>>(() => {
+    const countsFor = (key: FacetKey) =>
+      facetCounts(scopedFeed, selection, key, regionMemberships, cutoffs, today);
+    const venueCounts = countsFor('venues');
+    const artistCounts = countsFor('artists');
+    const regionCounts = countsFor('regions');
+    const labels = regionLabels(activeRegions ?? []);
+    return {
+      venues: {
+        any: venueCounts.any,
+        options: sortFacetOptions(
+          (followedVenues ?? []).map((v) => ({
+            id: v.id,
+            label: v.name,
+            detail: v.city,
+            count: venueCounts.byId.get(v.id) ?? 0,
+          })),
+        ),
+      },
+      artists: {
+        any: artistCounts.any,
+        options: sortFacetOptions(
+          (followedArtists ?? []).map((a) => ({
+            id: a.id,
+            label: a.name,
+            count: artistCounts.byId.get(a.id) ?? 0,
+          })),
+        ),
+      },
+      regions: {
+        any: regionCounts.any,
+        options: (activeRegions ?? []).map((r) => ({
           id: r.id,
-          name: r.cityName,
-          // Radius is suppressed on the inline pills (hideInlineSublabel)
-          // but kept here so the overflow "All regions" sheet still shows
-          // each region's search radius.
-          sublabel: `${r.radiusMiles}mi`,
-          count: 0,
-        });
-      }
-    }
-
-    for (const item of items) {
-      const keys = getGroupKeys(item, tab, followedArtistIdSet);
-      for (const key of keys) {
-        if (!seen.has(key)) {
-          const fallbackName =
-            tab === 'artists'
-              ? item.headliner
-              : tab === 'regions'
-                ? (item as NearbyAnnouncementItem).regionCityName ?? 'Region'
-                : item.venue.name;
-          const fallbackSub =
-            tab === 'venues'
-              ? item.venue.city
-              : tab === 'regions'
-                ? `${(item as NearbyAnnouncementItem).regionRadiusMiles ?? '?'}mi`
-                : undefined;
-          seen.set(key, {
-            id: key,
-            name: fallbackName,
-            sublabel: fallbackSub ?? undefined,
-            count: 0,
-          });
-        }
-        seen.get(key)!.count++;
-      }
-    }
-
-    return Array.from(seen.values()).sort((a, b) => {
-      if (b.count !== a.count) return b.count - a.count;
-      return a.name.localeCompare(b.name);
-    });
+          label: labels.get(r.id) ?? r.cityName,
+          detail: `Within ${r.radiusMiles} mi`,
+          count: regionCounts.byId.get(r.id) ?? 0,
+        })),
+      },
+    };
   }, [
-    items,
-    tab,
-    followedVenuesList.data,
-    followedArtistsList.data,
-    preferencesQuery.data,
-    followedArtistIdSet,
+    scopedFeed,
+    selection,
+    regionMemberships,
+    cutoffs,
+    today,
+    followedVenues,
+    followedArtists,
+    activeRegions,
   ]);
+  const nameOf = (key: FacetKey, id: string): string | undefined =>
+    menus[key].options.find((option) => option.id === id)?.label;
 
-  // Region-scoped venue chip list. Only meaningful on the Regions tab —
-  // when a region is selected we scope to that region's venues; with no
-  // region selected the chip row reflects every venue surfaced in the
-  // nearby feed so the user can still drill down without picking a
-  // region first. Mirrors the web `VenueRail` rail-under-region
-  // behaviour.
-  const regionVenueList = React.useMemo<FilterGroup[]>(() => {
-    if (tab !== 'regions') return [];
-    const nearbyItems = items as NearbyAnnouncementItem[];
-    const inScope = selectedGroupId
-      ? nearbyItems.filter((item) => item.regionId === selectedGroupId)
-      : nearbyItems;
-    const byVenue = new Map<string, FilterGroup>();
-    for (const item of inScope) {
-      const id = item.venue.id;
-      if (!id) continue;
-      const existing = byVenue.get(id);
-      if (existing) {
-        existing.count++;
-      } else {
-        // Region-scoped venue chips: omit the city sublabel — it's redundant
-        // under a region chip that already names the city, and the
-        // "Cobb's Comedy Club · San Francis…" truncation looked worse than
-        // the bare venue name does.
-        byVenue.set(id, {
-          id,
-          name: item.venue.name,
-          count: 1,
-        });
-      }
-    }
-    return Array.from(byVenue.values()).sort((a, b) => {
-      if (b.count !== a.count) return b.count - a.count;
-      return a.name.localeCompare(b.name);
-    });
-  }, [items, selectedGroupId, tab]);
+  const followingCount =
+    (followedVenues?.length ?? 0) + (followedArtists?.length ?? 0) + (activeRegions?.length ?? 0);
+  const filtered = !isEmptySelection(selection);
 
-  const filteredItems = React.useMemo(() => {
-    let result = items;
-    if (selectedGroupId) {
-      result = result.filter((item) =>
-        getGroupKeys(item, tab, followedArtistIdSet).includes(selectedGroupId),
-      );
-    }
-    if (tab === 'regions' && selectedRegionVenueId) {
-      result = result.filter(
-        (item) => item.venue.id === selectedRegionVenueId,
-      );
-    }
-    if (kindFilter !== 'all') {
-      result = result.filter((item) => item.kind === kindFilter);
-    }
-    if (searchQuery.trim() !== '') {
-      // Free-text filter across headliner / support / show name /
-      // festival name (`productionName`) / venue name + city. Mirrors
-      // the Shows tab's pinned filter so search behaves identically on
-      // both surfaces.
-      result = result.filter((item) =>
-        matchesSearchQuery(searchQuery, [
-          item.headliner,
-          item.productionName,
-          item.venue.name,
-          item.venue.city,
-          ...(item.support ?? []),
-        ]),
-      );
-    }
-    return result;
-  }, [
-    items,
-    selectedGroupId,
-    selectedRegionVenueId,
-    tab,
-    followedArtistIdSet,
-    kindFilter,
-    searchQuery,
-  ]);
-
-  // Does the user follow anything on this tab yet? Seeds the decision to
-  // keep the onboarding hero vs. drop into the chip-rail + "discovering
-  // more shows…" state. A freshly-followed entity (venue/artist/region)
-  // has a chip with count 0 before its first ingest lands, so we want the
-  // rail + status row rather than the first-run hero in that window.
-  const hasFollowedEntities =
-    tab === 'venues'
-      ? (followedVenuesList.data?.length ?? 0) > 0
-      : tab === 'artists'
-        ? (followedArtistsList.data?.length ?? 0) > 0
-        : tab === 'digest'
-          ? // No "followed entity" concept — an empty snapshot should fall
-            // through to the EmptyForTab "check back" hero, not the chip rail.
-            false
-          : (preferencesQuery.data?.regions?.filter((r) => r.active !== false)
-              .length ?? 0) > 0;
-
-  const showOfflineEmpty = !network.online && !activeQuery.data;
-  // `isTabSwitching` joins the loading gate so the urgent render right
-  // after a tab tap swaps the old tab's feed for the centered spinner —
-  // the heavy new-tab render then happens at transition priority behind it.
-  const isLoading = activeQuery.isLoading || isTabSwitching;
-  const isErrored = !isLoading && activeQuery.isError && !activeQuery.data;
+  const hasFeedData = feedQueries.some((q) => q.data);
+  const showOfflineEmpty = !network.online && !hasFeedData;
+  // The feeds land one by one; the spinner stays only until there is a row
+  // to show.
+  const followLists = [followedVenuesList, followedArtistsList, preferencesQuery];
+  const isLoading =
+    feed.length === 0 && [...feedQueries, ...followLists].some((q) => q.isLoading);
+  const failedQuery = feedQueries.find((q) => q.isError && !q.data);
+  const isErrored = !isLoading && feed.length === 0 && failedQuery !== undefined;
   // Reserve the full-bleed onboarding hero for true first-run: no
-  // announcements AND nothing followed on this tab AND no ingest job
-  // actually pending. Once the user follows something (chip seeded) or
-  // an ingest is reported in flight, we render the chip rail + summary so
-  // the just-added entity and the "discovering more shows…" status are
-  // visible immediately. We key off `isAnyPending` (a reported pending
-  // job) rather than `isPolling` (which is also true during the initial
-  // ingestStatus round-trip) so the hero doesn't flicker on cold open.
+  // announcements AND nothing followed AND no ingest job actually pending.
+  // Once the user follows something or an ingest is reported in flight, the
+  // summary's "discovering more shows…" status shows instead. We key off
+  // `isAnyPending` (a reported pending job) rather than `isPolling` (which
+  // is also true during the initial ingestStatus round-trip) so the hero
+  // doesn't flicker on cold open.
   const isEmpty =
     !isLoading &&
     !isErrored &&
-    items.length === 0 &&
-    !hasFollowedEntities &&
+    feed.length === 0 &&
+    followingCount === 0 &&
     !ingestPolling.isAnyPending;
   const filterCount = filteredItems.length;
 
@@ -652,25 +570,15 @@ export default function DiscoverScreen(): React.JSX.Element {
   // sticky subheaders inside it.
   const showContent = !showOfflineEmpty && !isLoading && !isErrored && !isEmpty;
 
-  // Whether the regions feed is showing its grouped (all-regions) view. A
-  // selected region / venue or a non-regions tab renders the flat feed.
-  const isRegionGrouped =
-    showContent && tab === 'regions' && !selectedGroupId && filterCount > 0;
-
-  // The flat feeds (Venues, Artists, a selected region) are grouped into day
-  // sections under a sticky heading, with the day strip above to jump
-  // between them. "For You" keeps its reason sections and the all-regions
-  // view its region sections.
-  const isDayGrouped = showContent && filterCount > 0 && !isRegionGrouped && tab !== 'digest';
-  // Today as a string: the memos below only recompute when the date rolls.
-  const today = localIsoDay(new Date());
+  // Day sections under a sticky heading, with the day strip above to jump
+  // between them.
   const daySectionsAll = React.useMemo(
-    () => (isDayGrouped ? groupByDay(filteredItems, today) : []),
-    [isDayGrouped, filteredItems, today],
+    () => groupByDay(filteredItems, today),
+    [filteredItems, today],
   );
   const orderedItems = React.useMemo(
-    () => (isDayGrouped ? daySectionsAll.flatMap((sec) => sec.items) : filteredItems),
-    [isDayGrouped, daySectionsAll, filteredItems],
+    () => daySectionsAll.flatMap((sec) => sec.items),
+    [daySectionsAll],
   );
   const allDayKeys = React.useMemo(() => daySectionsAll.map((sec) => sec.key), [daySectionsAll]);
   const stripDays = React.useMemo(() => dayStripDays(today, allDayKeys), [today, allDayKeys]);
@@ -681,6 +589,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   );
   const remainingCount = Math.max(0, filterCount - visibleItems.length);
   const hasMore = remainingCount > 0;
+  const note = cutoffNote(selectionCutoff(selection, cutoffs), formatShortDay);
 
   // Day strip → scroll to the first section on or after the picked day.
   // Section offsets come from each sticky header's onLayout; a jump past the
@@ -692,7 +601,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   React.useEffect(() => {
     setJumpDay(null);
     pendingJump.current = null;
-  }, [tab, selectedGroupId, selectedRegionVenueId, kindFilter, searchQuery]);
+  }, [requested, kindFilter, searchQuery]);
   const onPickDay = (iso: string): void => {
     setJumpDay(iso);
     const key = sectionKeyOnOrAfter(allDayKeys, iso);
@@ -716,9 +625,13 @@ export default function DiscoverScreen(): React.JSX.Element {
   };
 
   // Build the scrollable feed body as a flat sequence of direct ScrollView
-  // children — [header, rows, header, rows, …] — so the region and day
+  // children — [header, rows, header, rows, …] — so the day
   // subheaders can be pinned via `stickyHeaderIndices`: each header stays
   // put until the next one scrolls up to take its place.
+  // "Nothing new at Punch Line": what the filters narrowed the list to.
+  const scope = [selection.newOnly ? 'new' : '', describeSelection(selection, nameOf)]
+    .filter(Boolean)
+    .join(' ');
   let scrollBody: React.ReactNode = null;
   let stickyHeaderIndices: number[] | undefined;
   if (showContent) {
@@ -727,79 +640,28 @@ export default function DiscoverScreen(): React.JSX.Element {
         <View style={styles.inlineEmpty}>
           <Text style={[styles.inlineEmptyText, { color: colors.muted }]}>
             {searchQuery.trim() !== ''
-              ? `No announcements match "${searchQuery.trim()}".`
+              ? `Nothing ${filtered ? `${scope} ` : ''}matches “${searchQuery.trim()}”.`
               : ingestPolling.isPolling
                 ? 'Hang tight — pulling in shows for what you just followed.'
-                : 'No upcoming announcements yet. New ones land here automatically.'}
+                : filtered
+                  ? `No upcoming shows ${scope}. New ones land here automatically.`
+                  : 'No upcoming announcements yet. New ones land here automatically.'}
           </Text>
+          {filtered ? (
+            <Pressable
+              onPress={() => setRequested(EMPTY_SELECTION)}
+              accessibilityRole="button"
+              testID="discover-clear-filters"
+              style={({ pressed }) => [
+                styles.inlineEmptyButton,
+                { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+              ]}
+            >
+              <Text style={[styles.loadMoreLabel, { color: colors.ink }]}>Clear filters</Text>
+            </Pressable>
+          ) : null}
         </View>
       );
-    } else if (isRegionGrouped) {
-      // The grouped view paginates per region (not via the global
-      // `visibleItems` slice): every region renders its real total in the
-      // sticky header, its first REGION_GROUP_PAGE_SIZE rows, and its own
-      // "load more" button for the next page.
-      const built = buildRegionGroupedNodes({
-        items: filteredItems as NearbyAnnouncementItem[],
-        groups: groupList,
-        watchedSet,
-        onToggleWatch,
-        compact,
-        pageSize: REGION_GROUP_PAGE_SIZE,
-        visibleCounts: regionVisibleCounts,
-        onShowMore: (regionId) => {
-          hapticSelection();
-          setRegionVisibleCounts((prev) => ({
-            ...prev,
-            [regionId]:
-              (prev[regionId] ?? REGION_GROUP_PAGE_SIZE) +
-              REGION_GROUP_PAGE_SIZE,
-          }));
-        },
-        bg: colors.bg,
-        ink: colors.ink,
-        muted: colors.muted,
-      });
-      scrollBody = built.nodes;
-      stickyHeaderIndices = built.stickyIndices;
-    } else if (tab === 'digest') {
-      // "New for you": group the snapshot rows by reason into labeled
-      // sections (At venues you follow / By artists you follow / Near you),
-      // preserving the server's position order within each. No chips, no
-      // pagination — the snapshot is already capped.
-      const nodes: React.ReactNode[] = [];
-      const sticky: number[] = [];
-      for (const section of groupDigestByReason(filteredItems as DigestAnnouncementItem[])) {
-        sticky.push(nodes.length);
-        nodes.push(
-          <View
-            key={`reason-${section.reason}`}
-            style={[styles.sectionHeader, { backgroundColor: colors.bg }]}
-          >
-            <Text style={[styles.sectionHeading, { color: colors.ink }]} numberOfLines={1}>
-              {DIGEST_REASON_HEADERS[section.reason]}
-            </Text>
-            <Text style={[styles.sectionMeta, { color: colors.muted }]}>
-              {section.items.length} upcoming
-            </Text>
-          </View>,
-        );
-        nodes.push(
-          <View key={`reason-rows-${section.reason}`} style={[styles.list, compact && styles.listCompact]}>
-            {section.items.map((item) => (
-              <DiscoverRow
-                key={item.id}
-                item={item}
-                isWatching={watchedSet.has(item.id)}
-                onToggleWatch={onToggleWatch}
-                compact={compact}
-              />
-            ))}
-          </View>,
-        );
-      }
-      scrollBody = nodes;
-      stickyHeaderIndices = sticky;
     } else {
       const nodes: React.ReactNode[] = [];
       const sticky: number[] = [];
@@ -851,56 +713,32 @@ export default function DiscoverScreen(): React.JSX.Element {
           />,
         );
       }
+      if (!hasMore && note) {
+        nodes.push(
+          <Text key="cutoff" style={[styles.cutoff, { color: colors.muted }]}>
+            {note}
+          </Text>,
+        );
+      }
       scrollBody = nodes;
       stickyHeaderIndices = sticky;
     }
   }
 
-  // Long-press a chip → open the action sheet for that group. The "All"
-  // chip and the leading "+" action don't get this affordance (handled in
-  // FilterChipsRow, which only wires onLongPress to per-group chips).
-  // Venue chips additionally offer "Rename venue".
-  const handleChipLongPress = (id: string): void => {
-    const group = groupList.find((g) => g.id === id);
-    void hapticSelection();
-    setUnfollowChip({
-      tab,
-      id,
-      name: group?.name ?? '',
-      canRename: tab === 'venues',
-      canUnfollow: true,
-    });
-  };
-
-  // Long-press a Regions-tab venue sub-rail chip → rename only. These
-  // venues aren't followed (they're surfaced by the region feed), so the
-  // sheet skips the destructive action and just offers "Rename venue".
-  const handleRegionVenueLongPress = (id: string): void => {
-    const group = regionVenueList.find((g) => g.id === id);
-    void hapticSelection();
-    setUnfollowChip({
-      tab: 'regions',
-      id,
-      name: group?.name ?? '',
-      canRename: true,
-      canUnfollow: false,
-    });
-  };
-
-  // Unfollow / remove a single Discover entity, scoped to the tab it
-  // belongs to. Shared by the long-press confirm sheet and the overflow
-  // picker's trash affordance (which removes directly, no confirm sheet).
+  // Unfollow / remove one followed entry, after its action sheet.
   const performUnfollow = async (
-    target: DiscoverTab,
+    target: FacetKey,
     id: string,
     name: string,
   ): Promise<void> => {
-    // Drop the filter if it pointed at the chip we're removing so the feed
-    // doesn't get stuck filtered to a now-gone group.
-    setSelectedGroupId((prev) => (prev === id ? null : prev));
-    if (target === 'regions') {
-      setSelectedRegionVenueId(null);
-    }
+    // Drop it from the filter too, so following it again later doesn't
+    // bring an old pick back.
+    setRequested((prev) => {
+      const facet = prev[target];
+      return Array.isArray(facet) && facet.includes(id)
+        ? { ...prev, [target]: toggleFacetId(facet, id) }
+        : prev;
+    });
     try {
       if (target === 'venues') {
         const key = ['mobile', 'venues', 'followed'];
@@ -911,12 +749,12 @@ export default function DiscoverScreen(): React.JSX.Element {
           outbox: getCacheOutbox(),
           call: (input) => utils.client.venues.unfollow.mutate(input),
           optimistic: {
-            // Snapshot + prune the feed alongside the followed list: the
-            // chip rail re-seeds groups from the cached feed items, so
-            // dropping the follow row alone leaves the chip (and its rows)
-            // lingering until the background refetch. Each announcement
-            // belongs to exactly one venue, so pruning by venue id is
-            // unambiguous — the chip and its rows vanish on confirm.
+            // Snapshot + prune the feed alongside the followed list, so
+            // the venue's rows go with it rather than lingering until the
+            // background refetch. Each announcement belongs to exactly one
+            // venue, so pruning by venue id is unambiguous. A show inside
+            // a followed region stays, from the nearby feed. A digest row
+            // only this venue put there goes too (buildDiscoverFeed).
             snapshot: () => ({
               list: queryClient.getQueryData<{ id: string }[]>(key),
               feed: queryClient.getQueryData<FollowedFeed>(feedKey),
@@ -949,11 +787,10 @@ export default function DiscoverScreen(): React.JSX.Element {
           outbox: getCacheOutbox(),
           call: (input) => utils.client.performers.unfollow.mutate(input),
           optimistic: {
-            // Feed left untouched on purpose: the artist chip already
-            // vanishes immediately (the rail filters artist chips through
-            // the followed-set we prune here), and an announcement can
+            // Feed left untouched on purpose: the artist leaves the menu
+            // immediately with the followed list, and an announcement can
             // still belong to the followed-artists feed via a headliner
-            // you follow when only a support act was unfollowed — pruning
+            // you follow when only a support act was unfollowed: pruning
             // by performer id would wrongly drop those. The refetch in
             // reconcile clears any genuinely orphaned rows.
             snapshot: () => queryClient.getQueryData<{ id: string }[]>(key),
@@ -978,10 +815,10 @@ export default function DiscoverScreen(): React.JSX.Element {
           outbox: getCacheOutbox(),
           call: (input) => utils.client.preferences.removeRegion.mutate(input),
           optimistic: {
-            // As with venues: prune the nearby feed too so the region
-            // chip and its grouped rows clear on confirm rather than
-            // lingering until the refetch. Each nearby announcement
-            // carries a single owning regionId, so the prune is exact.
+            // As with venues: prune the nearby feed too so the region's
+            // rows clear on confirm rather than lingering until the
+            // refetch. Regions overlap, so a row another followed region
+            // also holds stays.
             snapshot: () => ({
               prefs: queryClient.getQueryData<PreferencesPayload>(key),
               feed: queryClient.getQueryData<NearbyFeed>(feedKey),
@@ -995,11 +832,15 @@ export default function DiscoverScreen(): React.JSX.Element {
                     }
                   : prev,
               );
-              queryClient.setQueryData<NearbyFeed>(feedKey, (prev) =>
-                prev
-                  ? { ...prev, items: prev.items.filter((it) => it.regionId !== id) }
-                  : prev,
-              );
+              const others = (activeRegions ?? []).filter((r) => r.id !== id);
+              queryClient.setQueryData<NearbyFeed>(feedKey, (prev) => {
+                if (!prev) return prev;
+                const items = prev.items.map((it) =>
+                  it.regionId === id ? { ...it, regionId: null } : it,
+                );
+                const held = regionsByAnnouncement(items, others);
+                return { ...prev, items: items.filter((it) => held.has(it.id)) };
+              });
             },
             rollback: (snap) => {
               queryClient.setQueryData(key, snap.prefs);
@@ -1037,10 +878,11 @@ export default function DiscoverScreen(): React.JSX.Element {
     }
   };
 
-  const showChrome = !showOfflineEmpty && !isLoading && !isEmpty;
-  // Tablet: the follow list moves out of the chip rail into the Following
-  // panel beside the feed. "For You" has nothing followed to list.
-  const showPanel = isTablet && tab !== 'digest' && showChrome && groupList.length > 0;
+  const showChrome = !showOfflineEmpty && !isLoading;
+  // Tablet: the menus' lists move into the Following panel beside the feed.
+  const showPanel = isTablet && showChrome && !isEmpty;
+  const openActions = (option: FacetOption): void =>
+    setActionsFor({ kind: menu, id: option.id, name: option.label });
 
   return (
     <>
@@ -1053,20 +895,7 @@ export default function DiscoverScreen(): React.JSX.Element {
       <View style={styles.body}>
       <View style={styles.main}>
       <ContentColumn kind="list">
-      <View style={styles.segmentWrap}>
-        <SegmentedControl<DiscoverTab>
-          value={displayTab}
-          onChange={handleTabChange}
-          options={[
-            { value: 'digest', label: 'For You' },
-            { value: 'venues', label: 'Venues' },
-            { value: 'artists', label: 'Artists' },
-            { value: 'regions', label: 'Regions' },
-          ]}
-        />
-      </View>
-
-      {showContent && items.length > 0 ? (
+      {showContent && feed.length > 0 ? (
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -1075,58 +904,21 @@ export default function DiscoverScreen(): React.JSX.Element {
         />
       ) : null}
 
-      {showChrome && !showPanel && groupList.length > 0 && (
-        <FilterChipsRow
-          groups={groupList}
-          selected={selectedGroupId}
-          onSelect={setSelectedGroupId}
-          onLongPress={handleChipLongPress}
-          onRemove={(id) => {
-            const group = groupList.find((g) => g.id === id);
-            void performUnfollow(tab, id, group?.name ?? '');
-          }}
-          totalCount={items.length}
-          hideCounts
-          hideInlineSublabel
-          testIdPrefix="discover-group"
-          pickerTitle={groupPickerTitle(tab)}
-          pickerSearchable
-          pickerSearchPlaceholder={groupSearchPlaceholder(tab)}
-          leadingAction={{
-            label: addChipLabel(tab),
-            onPress: () => setAddSheetTab(tab),
-            testID: `discover-add-chip-${tab}`,
-            accessibilityLabel: addChipAccessibilityLabel(tab),
+      {showChrome ? (
+        <FilterBar
+          selection={selection}
+          allCount={allCount}
+          nameOf={nameOf}
+          activeMenusOnly={showPanel}
+          onChange={setRequested}
+          onOpenMenu={(key) => {
+            setMenu(key);
+            if (!showPanel) setMenuOpen(true);
           }}
         />
-      )}
+      ) : null}
 
-      {/* Regions tab gets a second-tier venue chip row under the region
-          row so the user can drill region → venue without leaving the
-          tab. Matches web's `VenueRail` rail-under-region behaviour;
-          the "All venues" chip clears the venue sub-filter. Suppressed
-          when fewer than two venues exist (a single-venue chip row
-          adds clutter for no filter value). Stays a chip row on tablet. */}
-      {showChrome &&
-        tab === 'regions' &&
-        regionVenueList.length > 1 && (
-          <FilterChipsRow
-            groups={regionVenueList}
-            selected={selectedRegionVenueId}
-            onSelect={setSelectedRegionVenueId}
-            onLongPress={handleRegionVenueLongPress}
-            totalCount={regionVenueList.reduce((n, g) => n + g.count, 0)}
-            allLabel="All venues"
-            variant="sub"
-            hideCounts
-            pickerTitle="All venues"
-            pickerSearchable
-            pickerSearchPlaceholder="Search venues…"
-            testIdPrefix="discover-venue-chip"
-          />
-        )}
-
-      {isDayGrouped ? (
+      {showContent && filterCount > 0 ? (
         <View style={styles.stripWrap}>
           <DayStrip days={stripDays} selected={jumpDay} onPick={onPickDay} />
         </View>
@@ -1137,9 +929,12 @@ export default function DiscoverScreen(): React.JSX.Element {
           feed scrolls underneath. */}
       {showContent && (
         <View style={styles.summaryRow}>
-          <Text style={[styles.summaryText, { color: colors.muted }]}>
-            {filterCount} upcoming ·{' '}
-            {ingestPolling.isPolling
+          <Text style={[styles.summaryText, { color: colors.muted }]} testID="discover-summary">
+            {filtered ? selectionSummary(filterCount, selection, nameOf) : `${filterCount} upcoming`}
+            {' · '}
+            {failedQuery && !isBackgroundRefetching
+              ? "some shows didn't load, pull to retry"
+              : ingestPolling.isPolling
               ? 'discovering more shows…'
               : isBackgroundRefetching
                 ? 'updating…'
@@ -1186,22 +981,25 @@ export default function DiscoverScreen(): React.JSX.Element {
             <EmptyState
               title="Couldn't load Discover"
               subtitle={
-                activeQuery.error instanceof Error
-                  ? activeQuery.error.message
+                failedQuery?.error instanceof Error
+                  ? failedQuery.error.message
                   : 'Tap to try again.'
               }
               cta={{
                 label: 'Try again',
-                onPress: () => void activeQuery.refetch(),
+                onPress: refetchFeeds,
               }}
             />
           </View>
         ) : isEmpty ? (
-          <EmptyForTab
-            tab={tab}
-            hasRegions={nearbyHasRegions}
-            onOpenAdd={(t) => setAddSheetTab(t)}
-          />
+          <View style={styles.emptyHeroWrap}>
+            <EmptyStateHero
+              kind="discover"
+              title="Nothing followed yet"
+              body="Discover lists upcoming shows from the venues, artists and regions you follow. Start with a venue here, or open the Artist or Region filter above."
+              action={{ label: 'Follow a venue', onPress: () => openFollow('venues') }}
+            />
+          </View>
         ) : (
           scrollBody
         )}
@@ -1209,50 +1007,54 @@ export default function DiscoverScreen(): React.JSX.Element {
       </View>
       {showPanel ? (
         <FollowingPanel
-          title="Following"
-          groups={groupList}
-          selected={selectedGroupId}
-          onSelect={setSelectedGroupId}
-          onActions={handleChipLongPress}
-          totalCount={items.length}
-          addLabel={addChipLabel(tab)}
-          addAccessibilityLabel={addChipAccessibilityLabel(tab)}
-          addTestID={`discover-add-chip-${tab}`}
-          onAdd={() => setAddSheetTab(tab)}
-          searchPlaceholder={groupSearchPlaceholder(tab)}
+          facet={menu}
+          onSectionChange={setMenu}
+          value={selection[menu]}
+          options={menus[menu].options}
+          anyCount={menus[menu].any}
+          onChange={(value) => setFacet(menu, value)}
+          onActions={openActions}
+          onFollow={() => openFollow(menu)}
         />
       ) : null}
       </View>
     </ScreenWrapper>
+    <FilterSheet
+      open={menuOpen}
+      onClose={() => setMenuOpen(false)}
+      facet={menu}
+      value={selection[menu]}
+      options={menus[menu].options}
+      anyCount={menus[menu].any}
+      resultCount={filterCount}
+      onChange={(value) => setFacet(menu, value)}
+      onActions={openActions}
+      onFollow={() => openFollow(menu)}
+    />
     <AddToDiscoverSheet
-      tab={asAddTab(addSheetTab ?? tab)}
-      open={addSheetTab !== null}
-      onClose={() => setAddSheetTab(null)}
+      tab={followKind}
+      open={followOpen}
+      onClose={() => setFollowOpen(false)}
       onAdded={(id) => {
-        // The just-added entity becomes the selected chip so the feed
-        // scopes to it immediately (its ingest-pending state up front).
-        // Guarded on the sheet's tab still being the active one so a
-        // selection can't land on the wrong tab's chip row.
-        if (addSheetTab === null || addSheetTab === tab) {
-          setSelectedGroupId(id);
-        }
+        // Scope the feed to what was just followed, its first shows still
+        // loading, so it is clear the follow worked.
+        setMenu(followKind);
+        setJustFollowed({ key: followKind, id });
+        setRequested({ ...EMPTY_SELECTION, [followKind]: [id] });
       }}
     />
     <UnfollowChipSheet
-      open={unfollowChip !== null}
-      onClose={() => setUnfollowChip(null)}
-      tab={asAddTab(unfollowChip?.tab ?? tab)}
-      name={unfollowChip?.name ?? null}
-      canRename={unfollowChip?.canRename ?? false}
-      showUnfollow={unfollowChip?.canUnfollow ?? true}
+      open={actionsFor !== null}
+      onClose={() => setActionsFor(null)}
+      tab={actionsFor?.kind ?? menu}
+      name={actionsFor?.name ?? null}
+      canRename={actionsFor?.kind === 'venues'}
       onRename={() => {
-        if (unfollowChip) {
-          setRenameVenue({ venueId: unfollowChip.id, name: unfollowChip.name });
-        }
+        if (actionsFor) setRenameVenue({ venueId: actionsFor.id, name: actionsFor.name });
       }}
       onConfirm={() => {
-        if (unfollowChip) {
-          void performUnfollow(unfollowChip.tab, unfollowChip.id, unfollowChip.name);
+        if (actionsFor) {
+          void performUnfollow(actionsFor.kind, actionsFor.id, actionsFor.name);
         }
       }}
     />
@@ -1271,12 +1073,10 @@ function LoadMoreButton({
   remaining,
   pageSize,
   onPress,
-  testID = 'discover-load-more',
 }: {
   remaining: number;
   pageSize: number;
   onPress: () => void;
-  testID?: string;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -1287,7 +1087,7 @@ function LoadMoreButton({
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={`Load ${next} more`}
-        testID={testID}
+        testID="discover-load-more"
         style={({ pressed }) => [
           styles.loadMoreButton,
           { backgroundColor: colors.surfaceRaised },
@@ -1305,224 +1105,11 @@ function LoadMoreButton({
   );
 }
 
-/**
- * Build the regions-grouped feed as a flat sequence of direct ScrollView
- * children — `[header, rows, header, rows, …]` — alongside the indices of
- * the header nodes. The caller hands those indices to the ScrollView's
- * `stickyHeaderIndices` so each region subheader pins to the top of the
- * feed and stays there until the next subheader scrolls up to replace it.
- *
- * Returning flat nodes (rather than the nested `<View>` per group the
- * earlier `RegionGroupedList` used) is load-bearing: `stickyHeaderIndices`
- * only sees the ScrollView's *direct* children, so the headers can't be
- * wrapped in a per-group container if they're to stick.
- */
-function buildRegionGroupedNodes({
-  items,
-  groups,
-  watchedSet,
-  onToggleWatch,
-  compact,
-  pageSize,
-  visibleCounts,
-  onShowMore,
-  bg,
-  ink,
-  muted,
-}: {
-  items: NearbyAnnouncementItem[];
-  groups: FilterGroup[];
-  watchedSet: Set<string>;
-  onToggleWatch: WatchToggle;
-  compact?: boolean;
-  pageSize: number;
-  visibleCounts: Record<string, number>;
-  onShowMore: (regionId: string) => void;
-  bg: string;
-  ink: string;
-  muted: string;
-}): { nodes: React.ReactNode[]; stickyIndices: number[] } {
-  // Bucket items by region id; preserve the group order from the chip list
-  // (which is count-desc) so the densest region floats to the top.
-  const buckets = new Map<string, NearbyAnnouncementItem[]>();
-  for (const item of items) {
-    const key = item.regionId ?? '__unknown';
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key)!.push(item);
-  }
-
-  const orderedGroups = groups.filter((g) => buckets.has(g.id));
-  const nodes: React.ReactNode[] = [];
-  const stickyIndices: number[] = [];
-
-  for (const g of orderedGroups) {
-    const groupItems = buckets.get(g.id) ?? [];
-    // Each region paginates on its own budget. The header keeps the real
-    // total ("814 upcoming") while only the visible slice is rendered —
-    // the per-region button below reveals the next page for this region
-    // without touching the others.
-    const visible = visibleCounts[g.id] ?? pageSize;
-    const shownItems = groupItems.slice(0, visible);
-    const remaining = groupItems.length - shownItems.length;
-    // The header's index in the flat node list is what makes it sticky.
-    stickyIndices.push(nodes.length);
-    nodes.push(
-      <View
-        key={`region-header-${g.id}`}
-        style={[styles.sectionHeader, { backgroundColor: bg }]}
-        testID={`discover-region-header-${g.id}`}
-      >
-        <Text style={[styles.sectionHeading, { color: ink }]} numberOfLines={1}>
-          {g.name}
-        </Text>
-        <Text style={[styles.sectionMeta, { color: muted }]}>
-          {g.sublabel ? `${g.sublabel} · ` : ''}
-          {groupItems.length} upcoming
-        </Text>
-      </View>,
-    );
-    nodes.push(
-      <View
-        key={`region-rows-${g.id}`}
-        style={[styles.list, compact && styles.listCompact]}
-      >
-        {shownItems.map((item) => (
-          <DiscoverRow
-            key={item.id}
-            item={item}
-            isWatching={watchedSet.has(item.id)}
-            onToggleWatch={onToggleWatch}
-            compact={compact}
-          />
-        ))}
-      </View>,
-    );
-    if (remaining > 0) {
-      nodes.push(
-        <LoadMoreButton
-          key={`region-load-more-${g.id}`}
-          remaining={remaining}
-          pageSize={pageSize}
-          testID={`discover-load-more-${g.id}`}
-          onPress={() => onShowMore(g.id)}
-        />,
-      );
-    }
-  }
-
-  return { nodes, stickyIndices };
-}
-
-/**
- * Editorial empty state for the Discover tabs — mirrors the hero that
- * Home / Shows / Venues / Artists already use. EmptyStateHero is safe
- * to mount under iOS now that its title no longer hosts a `MaskedView`
- * inside a parent `<Text>` (see `EmptyStateHero.tsx` docblock).
- *
- * Falls back to the compact `EmptyState` for the "Quiet week" copy —
- * that one fires when the user already has regions configured but the
- * nearby feed is empty, so the editorial-onboarding visual would be
- * out of place (no setup action to drive towards).
- */
-function EmptyForTab({
-  tab,
-  hasRegions,
-  onOpenAdd,
-}: {
-  tab: DiscoverTab;
-  hasRegions: boolean | null;
-  onOpenAdd: (tab: DiscoverTab) => void;
-}): React.JSX.Element {
-  if (tab === 'digest') {
-    return (
-      <View style={styles.emptyHeroWrap}>
-        <EmptyStateHero
-          kind="discover"
-          title="Nothing new for you yet"
-          body="Your personalized feed refreshes each morning. Check back after the 08:00 ET digest — new shows at the venues, artists, and regions you follow will show up here."
-          action={{ label: 'Follow venues', onPress: () => onOpenAdd('venues') }}
-        />
-      </View>
-    );
-  }
-  if (tab === 'venues') {
-    return (
-      <View style={styles.emptyHeroWrap}>
-        <EmptyStateHero
-          kind="venues"
-          title="Follow a venue"
-          body="Search a hall, theatre, or dive bar and follow it — upcoming announcements land here as soon as they go on sale."
-          action={{ label: 'Search venues', onPress: () => onOpenAdd('venues') }}
-        />
-      </View>
-    );
-  }
-  if (tab === 'artists') {
-    return (
-      <View style={styles.emptyHeroWrap}>
-        <EmptyStateHero
-          kind="artists"
-          title="Follow an artist"
-          body="Search for an artist and follow them to see their tour announcements the moment they go on sale."
-          action={{ label: 'Search artists', onPress: () => onOpenAdd('artists') }}
-        />
-      </View>
-    );
-  }
-  if (hasRegions === false) {
-    return (
-      <View style={styles.emptyHeroWrap}>
-        <EmptyStateHero
-          kind="discover"
-          title="Add a region"
-          body="Pick a city + radius to surface nearby announcements and power your daily email digest. Up to five fit; start with the city you live in."
-          action={{ label: 'Pick a city', onPress: () => onOpenAdd('regions') }}
-        />
-      </View>
-    );
-  }
-  return (
-    <EmptyState
-      title="Quiet week"
-      subtitle="No new announcements in your saved regions yet. Check back after the next ingest."
-    />
-  );
-}
-
-function addChipLabel(tab: DiscoverTab): string {
-  if (tab === 'venues') return 'Follow venue';
-  if (tab === 'artists') return 'Follow artist';
-  return 'Add region';
-}
-
-function groupPickerTitle(tab: DiscoverTab): string {
-  if (tab === 'venues') return 'All venues';
-  if (tab === 'artists') return 'All artists';
-  return 'All regions';
-}
-
-function groupSearchPlaceholder(tab: DiscoverTab): string {
-  if (tab === 'venues') return 'Search venues…';
-  if (tab === 'artists') return 'Search artists…';
-  return 'Search regions…';
-}
-
-function addChipAccessibilityLabel(tab: DiscoverTab): string {
-  if (tab === 'venues') return 'Follow a venue';
-  if (tab === 'artists') return 'Follow an artist';
-  return 'Add a region';
-}
-
 const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-  },
-  segmentWrap: {
-    paddingHorizontal: 20,
-    paddingTop: 4,
-    paddingBottom: 12,
   },
   scrollContent: {
     paddingTop: 4,
@@ -1575,7 +1162,7 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     gap: LIST_ROW_GAP,
   },
-  // Sticky day / region / reason subheader. Needs an opaque background (set
+  // Sticky day subheader. Needs an opaque background (set
   // inline from the theme) so rows scrolling under the pinned header don't
   // bleed through.
   sectionHeader: {
@@ -1603,6 +1190,19 @@ const styles = StyleSheet.create({
   },
   inlineEmptyText: {
     ...TYPE_RAMP.bodySmall,
+  },
+  inlineEmptyButton: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minHeight: 44,
+    marginTop: 14,
+    paddingHorizontal: 18,
+    borderRadius: RADII.pill,
+  },
+  cutoff: {
+    ...TYPE_RAMP.bodySmall,
+    paddingHorizontal: 20,
+    paddingTop: 14,
   },
   loadMoreWrap: {
     paddingHorizontal: 16,

@@ -1,12 +1,8 @@
 /**
- * Action sheet shown when a Discover filter chip is long-pressed. Offers
- * a destructive "Unfollow / Remove" action scoped to whichever tab the
- * chip belongs to (venue / artist / region), mirroring the web rail's
- * right-click "Unfollow" affordance (`VenueRail` /
- * `discover-venue-group__header` context menu in
- * `apps/web/app/(app)/discover/View.client.tsx`). Venue chips (the
- * Venues tab and the Regions tab's venue sub-rail) additionally get a
- * "Rename venue" action that opens `RenameVenueSheet`.
+ * Action sheet for one followed venue, artist or region on Discover, opened
+ * from its row in a filter menu or the tablet Following panel. Offers
+ * "Unfollow / Remove", and "Rename venue" (opens `RenameVenueSheet`) for a
+ * venue.
  *
  * Callback-driven like `UpcomingAnnouncementActionSheet`: the parent
  * owns the optimistic mutation + cache invalidation; this component only
@@ -48,22 +44,18 @@ export function UnfollowChipSheet({
   onConfirm,
   canRename = false,
   onRename,
-  showUnfollow = true,
 }: {
   open: boolean;
   onClose: () => void;
   tab: AddDiscoverTab;
-  /** Display name of the chip target, shown in the sheet header. */
+  /** Display name of the entry, shown in the sheet header. */
   name: string | null;
   onConfirm: () => void;
-  /** Venue chips can be renamed (per-user alias via `venues.rename`). */
+  /** Venues can be renamed (per-user alias via `venues.rename`). */
   canRename?: boolean;
   /** Invoked when the "Rename venue" row is tapped. The sheet dismisses
    *  itself first so the rename sheet animates in cleanly. */
   onRename?: () => void;
-  /** Region-scoped venue sub-rail chips aren't followed, so they get no
-   *  destructive action — only rename. Defaults to true. */
-  showUnfollow?: boolean;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -75,21 +67,30 @@ export function UnfollowChipSheet({
     onConfirm();
   };
 
+  // iOS can't present the rename sheet while this one is still up, so hold
+  // it until this one has gone. The callback is kept from the tap: by then
+  // the parent has cleared the entry it was about.
+  const afterClose = React.useRef<(() => void) | null>(null);
   const handleRename = (): void => {
     void hapticSelection();
+    afterClose.current = onRename ?? null;
     onClose();
-    onRename?.();
   };
 
   // The sheet fits its rows (`fit`); this is only the first-frame estimate
   // (8 top padding, a 27pt name line, 52pt rows).
-  const rowCount = (canRename ? 1 : 0) + (showUnfollow ? 1 : 0);
+  const rowCount = (canRename ? 1 : 0) + 1;
   const estimatedBodyHeight = 8 + (name ? 27 : 0) + rowCount * 52;
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
+      onClosed={() => {
+        const next = afterClose.current;
+        afterClose.current = null;
+        next?.();
+      }}
       fit
       estimatedContentHeight={estimatedBodyHeight}
       bodyStyle={styles.body}
@@ -118,24 +119,22 @@ export function UnfollowChipSheet({
           <Text style={[styles.label, { color: colors.ink }]}>Rename venue</Text>
         </Pressable>
       ) : null}
-      {showUnfollow ? (
-        <Pressable
-          onPress={handleConfirm}
-          style={({ pressed }) => [
-            styles.row,
-            { borderBottomColor: colors.rule },
-            pressed && { backgroundColor: colors.surface },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={copy.action}
-          testID="discover-chip-unfollow"
-        >
-          <View style={styles.iconSlot}>{copy.icon(colors.danger)}</View>
-          <Text style={[styles.label, { color: colors.danger }]}>
-            {copy.action}
-          </Text>
-        </Pressable>
-      ) : null}
+      <Pressable
+        onPress={handleConfirm}
+        style={({ pressed }) => [
+          styles.row,
+          { borderBottomColor: colors.rule },
+          pressed && { backgroundColor: colors.surface },
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={copy.action}
+        testID="discover-chip-unfollow"
+      >
+        <View style={styles.iconSlot}>{copy.icon(colors.danger)}</View>
+        <Text style={[styles.label, { color: colors.danger }]}>
+          {copy.action}
+        </Text>
+      </Pressable>
     </Sheet>
   );
 }

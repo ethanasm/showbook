@@ -83,11 +83,9 @@ test('venue follow sheet does not loop searches after the query settles', async 
 
   await page.goto('/discover');
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: 'Venues' }).first().click();
-  await page.waitForTimeout(400);
   // With no followed venues the Discover empty state surfaces a
-  // "Search venues" CTA that opens the follow sheet.
-  await page.getByRole('button', { name: 'Search venues' }).first().click();
+  // "Follow a venue" CTA that opens the follow sheet.
+  await page.getByRole('button', { name: 'Follow a venue', exact: true }).first().click();
   await page.waitForTimeout(400);
 
   await page.getByTestId('discover-add-venue-input').fill('Smith Center Las Vegas');

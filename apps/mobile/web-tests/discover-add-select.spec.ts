@@ -1,15 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-// Regression coverage for "the just-added Discover entity becomes the
-// selected chip": following a venue / artist or adding a region from the
-// AddToDiscoverSheet must leave that entity's chip selected so the feed
-// scopes to it immediately (its ingest-pending state visible up front).
-//
-// Selection is asserted through its user-visible effect: each tab's feed
-// starts with one announcement for a *base* entity, and once the new
-// entity is auto-selected that row is filtered out and the scoped-empty
-// copy renders. (react-native-web doesn't surface accessibilityState as
-// aria-selected, so the DOM offers no direct selected attribute.)
+// Regression coverage for "the just-followed entity becomes the filter":
+// following a venue / artist or adding a region from a filter menu must
+// leave the feed scoped to it immediately (its ingest-pending state visible
+// up front). Each feed starts with one announcement for a *base* entity;
+// once the new one is the filter that row goes, the menu's chip reads its
+// name, and the scoped-empty copy renders.
 //
 // Mutations are mocked statefully — the followed-list / preferences mocks
 // include the new entity once the follow / add mutation lands, mirroring
@@ -163,71 +159,66 @@ async function installMocks(page: import('@playwright/test').Page): Promise<void
   });
 }
 
-const SCOPED_EMPTY_TEXT = 'No upcoming announcements yet';
+async function follow(
+  page: import('@playwright/test').Page,
+  kind: 'venues' | 'artists' | 'regions',
+): Promise<void> {
+  await page.getByTestId(`discover-filter-${kind}`).click();
+  await page.getByTestId(`discover-follow-${kind}`).click();
+  // The follow search opens once the menu has gone.
+  await expect(page.getByTestId(`discover-menu-${kind}`)).toHaveCount(0);
+}
 
-test.describe('mobile web — discover add auto-selects the new chip', () => {
+test.describe('mobile web — discover add filters to the new follow', () => {
   test.beforeEach(async ({ page }) => {
     await seedSession(page);
     await installMocks(page);
   });
 
-  test('following a venue selects its chip and scopes the feed', async ({ page }) => {
+  test('following a venue scopes the feed to it', async ({ page }) => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
 
     // Unfiltered feed shows the base venue's announcement.
     await expect(page.getByText('Base Venue Headliner').first()).toBeVisible();
 
-    await page.getByTestId('discover-add-chip-venues').first().click();
-    await page.waitForTimeout(600);
+    await follow(page, 'venues');
 
     await page.getByTestId('discover-add-venue-input').fill('Mercury');
     const result = page.getByTestId('discover-add-venue-result-venue-new');
     await expect(result).toBeVisible({ timeout: 5_000 });
     await result.click();
 
-    // The new venue's chip appears and is auto-selected: the feed scopes
-    // to it (no announcements yet), dropping the base venue's row.
-    await expect(page.getByTestId('discover-group-venue-new')).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(SCOPED_EMPTY_TEXT)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('discover-filter-venues')).toHaveText('Mercury Lounge', { timeout: 5_000 });
+    await expect(page.getByText(/^No upcoming shows at Mercury Lounge/)).toBeVisible();
     await expect(page.getByText('Base Venue Headliner')).toHaveCount(0);
   });
 
-  test('following an artist selects its chip and scopes the feed', async ({ page }) => {
+  test('following an artist scopes the feed to it', async ({ page }) => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Artists' }).first().click();
-    await page.waitForTimeout(400);
 
-    // The base artist's announcement row is visible (its venue line is
-    // unique to the row — chip labels only carry artist names).
-    await expect(page.getByText(BASE_VENUE.name).first()).toBeVisible();
+    await expect(page.getByTestId('discover-row-fa-2')).toBeVisible();
 
-    await page.getByTestId('discover-add-chip-artists').first().click();
-    await page.waitForTimeout(600);
+    await follow(page, 'artists');
 
     await page.getByTestId('discover-add-artist-input').fill('Radio');
     const result = page.getByTestId('discover-add-artist-result-tm-radiohead');
     await expect(result).toBeVisible({ timeout: 5_000 });
     await result.click();
 
-    await expect(page.getByTestId('discover-group-artist-new')).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(SCOPED_EMPTY_TEXT)).toBeVisible({ timeout: 5_000 });
-    // The base artist's announcement row (venue line) is filtered out;
-    // the artist's chip itself stays in the rail.
-    await expect(page.getByText(BASE_VENUE.name)).toHaveCount(0);
+    await expect(page.getByTestId('discover-filter-artists')).toHaveText('Radiohead', { timeout: 5_000 });
+    await expect(page.getByText(/^No upcoming shows with Radiohead/)).toBeVisible();
+    await expect(page.getByTestId('discover-row-fa-2')).toHaveCount(0);
   });
 
-  test('adding a region selects its chip and scopes the feed', async ({ page }) => {
+  test('adding a region scopes the feed to it', async ({ page }) => {
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Regions' }).first().click();
-    await page.waitForTimeout(400);
 
     await expect(page.getByText('Base Region Headliner').first()).toBeVisible();
 
-    await page.getByTestId('discover-add-chip-regions').first().click();
-    await page.waitForTimeout(600);
+    await follow(page, 'regions');
 
     await page.getByTestId('regions-add-city-input').fill('Hobo');
     const suggestion = page.getByTestId('regions-add-suggestion-place-hoboken');
@@ -238,8 +229,8 @@ test.describe('mobile web — discover add auto-selects the new chip', () => {
     await expect(submit).toBeEnabled({ timeout: 5_000 });
     await submit.click();
 
-    await expect(page.getByTestId('discover-group-region-new')).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(SCOPED_EMPTY_TEXT)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('discover-filter-regions')).toHaveText('Hoboken', { timeout: 5_000 });
+    await expect(page.getByText(/^No upcoming shows near Hoboken/)).toBeVisible();
     await expect(page.getByText('Base Region Headliner')).toHaveCount(0);
   });
 });

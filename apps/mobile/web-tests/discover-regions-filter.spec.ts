@@ -2,18 +2,10 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Visual + regression coverage for the Discover → Regions two-tier
-// filter (region chip row + venue chip row underneath). Verifies:
-//   - The region chip row renders chips from the user's followed
-//     regions, sourced from `preferences.get`.
-//   - With no region selected, the venue row reflects every venue
-//     surfaced by the nearby feed.
-//   - Picking a region narrows the venue row to that region's venues
-//     and clears the previous venue selection.
-//   - Picking a venue narrows the announcement list to that venue.
-// Output snapshot lands in `web-tests/.screenshots/` so reviewers can
-// see the new affordance inline on the PR. Same gitignored directory
-// the existing `pr-screenshots.spec.ts` writes to.
+// Discover → Region menu. Regions come from `preferences.get`; picking one
+// keeps every show in it, at venues the user follows and ones they don't,
+// and other venues are one search away. Screenshots land in
+// `web-tests/.screenshots/` (gitignored).
 
 const TEST_SESSION = {
   token: 'discover-filter-token',
@@ -118,8 +110,8 @@ test.beforeAll(() => {
   mkdirSync(OUT_DIR, { recursive: true });
 });
 
-test.describe('mobile web — discover regions venue filter', () => {
-  test('renders the two-tier region + venue chip rows and filters announcements', async ({
+test.describe('mobile web — discover region filter', () => {
+  test('one region keeps every show in it, and search finds a venue there', async ({
     page,
   }) => {
     await page.addInitScript(
@@ -169,228 +161,40 @@ test.describe('mobile web — discover regions venue filter', () => {
 
     await page.goto('/discover');
     await page.waitForLoadState('networkidle');
+    await expect(page.getByText('Jay Som').first()).toBeVisible();
 
-    // Switch to the Regions sub-tab. The SegmentedControl renders as a
-    // Pressable with accessibilityLabel="Regions".
-    await page.getByRole('button', { name: 'Regions' }).first().click();
-    await page.waitForTimeout(500);
-
-    // The region rail is the redesigned overflow rail: chips that fit
-    // render inline, the rest live behind the trailing "+N" dropdown.
-    // The rail picks a single id from the followed regions; assert both
-    // are reachable (inline or via the dropdown picker) by id.
-    await expect(filterOptionExists(page, 'discover-group', 'region-nyc')).resolves.toBe(true);
-    await expect(filterOptionExists(page, 'discover-group', 'region-bay')).resolves.toBe(true);
-
-    // The venue sub-rail underneath surfaces every venue from the nearby
-    // feed: Bowery (NYC), MSG (NYC), Fillmore (SF).
-    await expect(filterOptionExists(page, 'discover-venue-chip', 'venue-bowery')).resolves.toBe(true);
-    await expect(filterOptionExists(page, 'discover-venue-chip', 'venue-msg')).resolves.toBe(true);
-    await expect(filterOptionExists(page, 'discover-venue-chip', 'venue-fillmore')).resolves.toBe(true);
-
-    // Snapshot — two-tier overflow rail, no horizontal scroll.
+    await page.getByTestId('discover-filter-regions').click();
+    await expect(page.getByLabel('Any region I follow, 4 shows')).toBeVisible();
+    await expect(page.getByLabel('San Francisco, 1 show')).toBeVisible();
+    await page.getByLabel('New York, 3 shows').click();
+    await expect(page.getByTestId('discover-menu-done')).toHaveText('Show 3 shows');
     await page.waitForTimeout(300);
     await page.screenshot({
-      path: join(OUT_DIR, '12-discover-regions-filter-all-after.png'),
-      fullPage: true,
+      path: join(OUT_DIR, '12-discover-region-menu.png'),
       animations: 'disabled',
     });
+    await page.getByTestId('discover-menu-done').click();
 
-    // Pick the New York region — the venue rail narrows to NYC venues
-    // only (Bowery + MSG) and the Fillmore disappears entirely.
-    await pickFilter(page, 'discover-group', 'region-nyc');
-    await page.waitForTimeout(400);
+    await expect(page.getByTestId('discover-filter-regions')).toHaveText('New York');
+    // Picking widens the last chip; the row scrolls so its clear button shows.
+    await expect(page.getByTestId('discover-filter-regions-clear')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByText('John Mulaney').first()).toBeVisible();
+    await expect(page.getByText('Jay Som')).toHaveCount(0);
 
-    await expect(filterOptionExists(page, 'discover-venue-chip', 'venue-fillmore')).resolves.toBe(false);
-    await expect(filterOptionExists(page, 'discover-venue-chip', 'venue-bowery')).resolves.toBe(true);
-    await expect(filterOptionExists(page, 'discover-venue-chip', 'venue-msg')).resolves.toBe(true);
-
-    await page.screenshot({
-      path: join(OUT_DIR, '13-discover-regions-filter-nyc-after.png'),
-      fullPage: true,
-      animations: 'disabled',
-    });
-
-    // Pick Bowery — announcement list should narrow to the two Bowery
-    // shows. MSG-only headliners (John Mulaney) drop out.
-    await pickFilter(page, 'discover-venue-chip', 'venue-bowery');
-    await page.waitForTimeout(400);
-
+    // None of these venues is followed; the search still narrows to one.
+    await page.getByTestId('discover-search-input').fill('Bowery');
     await expect(page.getByText('Phoebe Bridgers').first()).toBeVisible();
     await expect(page.getByText('Black Country, New Road').first()).toBeVisible();
     await expect(page.getByText('John Mulaney')).toHaveCount(0);
-
     await page.screenshot({
-      path: join(OUT_DIR, '14-discover-regions-filter-nyc-bowery-after.png'),
-      fullPage: true,
-      animations: 'disabled',
-    });
-  });
-
-  // The venue sub-rail's overflow picker sheet carries a pinned search
-  // bar (parity with the Venues tab's "All venues" picker). Seed enough
-  // venues to force the rail past one line so the "+N" dropdown — and the
-  // sheet it opens — are reachable, then assert the search field filters.
-  test('regions venue picker sheet has a pinned search bar that filters', async ({ page }) => {
-    const MANY_VENUES = Array.from({ length: 12 }, (_, i) => {
-      const names = [
-        'Bowery Ballroom',
-        'Madison Square Garden',
-        'Brooklyn Steel',
-        'Webster Hall',
-        'Terminal 5',
-        'Music Hall of Williamsburg',
-        'Beacon Theatre',
-        'Radio City Music Hall',
-        'Irving Plaza',
-        'Mercury Lounge',
-        'Knockdown Center',
-        'Kings Theatre',
-      ];
-      const vid = `venue-${i}`;
-      return {
-        id: `m-${i}`,
-        showDate: FUTURE(5 + i),
-        kind: 'concert',
-        headliner: `Headliner ${i}`,
-        productionName: null,
-        support: [],
-        headlinerPerformerId: `mp-${i}`,
-        supportPerformerIds: [],
-        venue: { id: vid, name: names[i], city: 'New York' },
-        venueId: vid,
-        regionId: 'region-nyc',
-        regionCityName: 'New York',
-        regionRadiusMiles: 30,
-        onSaleDate: FUTURE(1),
-        onSaleStatus: 'on_sale',
-        sourceUrl: null,
-      };
-    });
-
-    await page.addInitScript(
-      ({ token, userJson }) => {
-        window.localStorage.setItem('secureStore::showbook.auth.token', token);
-        window.localStorage.setItem('secureStore::showbook.auth.user', userJson);
-        window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
-      },
-      { token: TEST_SESSION.token, userJson: JSON.stringify(TEST_SESSION.user) },
-    );
-
-    await page.route('**/api/trpc/**', async (route) => {
-      const url = new URL(route.request().url());
-      const procedurePath = url.pathname.split('/api/trpc/')[1] ?? '';
-      const baseProcedure = procedurePath.split('?')[0] ?? '';
-      const isBatch = url.searchParams.get('batch') === '1';
-      const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
-
-      const dataFor = (proc: string): unknown => {
-        if (proc === 'discover.nearbyFeed') {
-          return { items: MANY_VENUES, hasRegions: true, nextCursors: {} };
-        }
-        if (proc === 'discover.followedFeed' || proc === 'discover.followedArtistsFeed') {
-          return { items: [], nextCursor: null };
-        }
-        if (proc === 'preferences.get') {
-          return {
-            regions: REGIONS,
-            notifications: { email: false, push: false },
-            emailDigest: { enabled: false },
-          };
-        }
-        if (proc === 'venues.followed' || proc === 'performers.followed') {
-          return [];
-        }
-        if (proc === 'shows.list') return [];
-        return null;
-      };
-
-      const results = procedures.map((p) => ({ result: { data: { json: dataFor(p) } } }));
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(isBatch ? results : results[0]),
-      });
-    });
-
-    await page.goto('/discover');
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('button', { name: 'Regions' }).first().click();
-    await page.waitForTimeout(500);
-
-    // Open the venue rail's overflow sheet via the trailing "+N" dropdown.
-    const more = page.getByTestId('discover-venue-chip-more');
-    await expect(more).toHaveCount(1);
-    await more.first().click();
-    await page.waitForTimeout(300);
-
-    // The pinned search bar is present at the top of the sheet.
-    const search = page.getByTestId('discover-venue-chip-sheet-search');
-    await expect(search).toBeVisible();
-
-    await page.screenshot({
-      path: join(OUT_DIR, '15-discover-regions-venue-sheet-search.png'),
-      fullPage: true,
+      path: join(OUT_DIR, '13-discover-region-picked.png'),
       animations: 'disabled',
     });
 
-    // Typing narrows the list: "Beacon" leaves the Beacon Theatre row and
-    // drops the unrelated venues.
-    await search.fill('Beacon');
-    await page.waitForTimeout(200);
-    await expect(page.getByTestId('discover-venue-chip-sheet-venue-6')).toBeVisible();
-    await expect(page.getByTestId('discover-venue-chip-sheet-venue-0')).toHaveCount(0);
-
-    await page.screenshot({
-      path: join(OUT_DIR, '16-discover-regions-venue-sheet-search-filtered.png'),
-      fullPage: true,
-      animations: 'disabled',
-    });
+    // Nothing there: say so, and offer the way back.
+    await page.getByTestId('discover-search-input').fill('zzz');
+    await expect(page.getByText('Nothing near New York matches “zzz”.')).toBeVisible();
+    await page.getByTestId('discover-clear-filters').click();
+    await expect(page.getByTestId('discover-filter-regions')).toHaveText('Region');
   });
 });
-
-/**
- * Resolve whether a filter option is reachable in the redesigned rail —
- * either rendered inline as a chip, or listed in the overflow dropdown
- * sheet behind the trailing "+N" button. The off-screen measuring pass
- * the rail uses to decide what fits carries no testIDs, so chip / sheet
- * testIDs are unambiguous.
- */
-async function filterOptionExists(
-  page: import('@playwright/test').Page,
-  prefix: string,
-  id: string,
-): Promise<boolean> {
-  if ((await page.getByTestId(`${prefix}-${id}`).count()) > 0) return true;
-  const more = page.getByTestId(`${prefix}-more`);
-  if ((await more.count()) === 0) return false;
-  await more.first().click();
-  // The sheet mounts a render after the click (Sheet flips `mounted` in an
-  // effect, then the Modal portals in), so wait for its backdrop before
-  // reading the rows. Counting straight after the click races the mount
-  // and reports every overflow option as missing.
-  const backdrop = page.getByRole('button', { name: 'Close sheet' });
-  await expect(backdrop.first()).toBeVisible();
-  const present = (await page.getByTestId(`${prefix}-sheet-${id}`).count()) > 0;
-  // Close the sheet via the backdrop so the next interaction starts clean.
-  await backdrop.first().click();
-  await expect(backdrop).toHaveCount(0);
-  return present;
-}
-
-/** Select a filter option, clicking the inline chip when present and
- *  falling back to the overflow dropdown otherwise. */
-async function pickFilter(
-  page: import('@playwright/test').Page,
-  prefix: string,
-  id: string,
-): Promise<void> {
-  const inline = page.getByTestId(`${prefix}-${id}`);
-  if ((await inline.count()) > 0) {
-    await inline.first().click();
-    return;
-  }
-  await page.getByTestId(`${prefix}-more`).first().click();
-  await page.getByTestId(`${prefix}-sheet-${id}`).first().click();
-}

@@ -372,51 +372,233 @@ button.discover-day:hover {
   gap: 8px;
 }
 
-/* Near you, by region: a smaller row of chips on its own line right under
-   the filters, so it reads as a refinement of Near you. */
-.discover-regions {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+/* ── Venue, Artist and Region menus ── */
+
+.discover-menu {
+  position: relative;
+  flex: none;
+  min-width: 0;
 }
 
-.discover-regions__icon {
+/* One pill, two buttons: open the menu, and clear it once it filters. */
+.discover-menu__chip {
+  gap: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.discover-menu__trigger,
+.discover-menu__clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.discover-menu__trigger {
+  gap: 6px;
+  padding: 0 14px 0 18px;
+}
+
+.discover-menu__label {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discover-menu__chevron {
   width: 16px;
   height: 16px;
-  margin-right: 2px;
-  color: var(--muted);
   flex: none;
+  opacity: 0.7;
 }
 
-.discover-region {
-  min-height: 36px;
-  padding: 0 14px;
-  gap: 6px;
+.discover-menu__clear {
+  justify-content: center;
+  width: 40px;
+  margin-left: -8px;
+}
+
+.discover-menu__clear svg {
+  width: 16px;
+  height: 16px;
+}
+
+.discover-menu__trigger:focus-visible,
+.discover-menu__clear:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.discover-menu__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  border-radius: var(--r-xl);
+  background: var(--float);
+  box-shadow: var(--shadow-float), 0 0 0 1px var(--rule);
+}
+
+.discover-menu__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.discover-menu__body .discover-menu__search {
+  flex: none;
+  min-width: 0;
+}
+
+.discover-menu__list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 400px;
+  overflow-y: auto;
+  outline: 0;
+}
+
+.discover-menu__row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.discover-menu__row:hover {
+  background: var(--surface2);
+}
+
+.discover-menu__row:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.discover-menu__check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  outline: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.discover-menu__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.discover-menu__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: var(--fs-row);
+  font-weight: 600;
+}
+
+.discover-menu__detail,
+.discover-menu__count,
+.discover-menu__none {
+  color: var(--muted);
   font-size: var(--fs-body);
 }
 
-/* Smaller to the eye, not to the finger. */
-@media (pointer: coarse) {
-  .discover-region {
-    min-height: 44px;
-  }
+.discover-menu__none {
+  margin: 0;
+  padding: 12px 10px;
 }
 
-.discover-region--add {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--surface3);
-  color: var(--muted);
-}
-.discover-region--add:hover {
-  background: var(--surface2);
+.discover-menu__follow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
   color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
 
-.discover-region__plus {
-  width: 14px;
-  height: 14px;
+.discover-menu__follow:hover {
+  background: var(--surface2);
+}
+
+.discover-menu__follow svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* In the sheet the list takes the height and its button stays in view. */
+.discover-menu__sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.discover-menu__sheet .discover-menu__list {
+  flex: 1;
+  max-height: none;
+}
+.discover-menu__done {
+  display: flex;
+  flex: none;
+}
+.discover-menu__done > * {
+  flex: 1;
+}
+
+/* What the filters add up to, and the way back out of them. */
+.discover-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-body);
+}
+
+.discover-summary__clear {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .discover-controls__row {
@@ -427,13 +609,15 @@ button.discover-day:hover {
 }
 
 /* Never narrower than its placeholder: when the chips leave too little
-   room, the search and sort row wraps onto its own line instead. */
+   room, the search and sort row wraps onto its own line instead. A fixed
+   length, not a percentage: a percentage counts as zero when the row works
+   out its own minimum, which let the sort run past the list's edge. */
 .discover-search {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: 1 1 200px;
-  min-width: min(100%, 16rem);
+  min-width: 16rem;
   min-height: 44px;
   padding: 0 0 0 18px;
   border-radius: var(--r-pill);
@@ -1225,20 +1409,22 @@ button.discover-day:hover {
   .discover-filter {
     flex: none;
   }
-  /* Region chips scroll sideways too. */
-  .discover-regions {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 -16px;
-    padding: 0 16px;
-    scrollbar-width: none;
-    width: calc(100% + 32px);
+  /* All five fit a phone's width until one of them holds a name. */
+  .discover-filters {
+    gap: 5px;
   }
-  .discover-regions::-webkit-scrollbar {
+  .discover-filter {
+    padding: 0 10px;
+  }
+  .discover-filter .dbk-chip__count {
     display: none;
   }
-  .discover-region {
-    flex: none;
+  .discover-menu__trigger {
+    gap: 4px;
+    padding: 0 8px 0 10px;
+  }
+  .discover-menu__label {
+    max-width: 10rem;
   }
   /* Search gets its own line so the placeholder isn't cut short; the
      sort select sits under it at its natural width. */
@@ -1248,6 +1434,7 @@ button.discover-day:hover {
   }
   .discover-search {
     flex-basis: 100%;
+    min-width: 0;
   }
   .discover-footer__right {
     display: none;

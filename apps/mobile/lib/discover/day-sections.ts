@@ -2,7 +2,7 @@
  * Pure helpers for the Datebook Discover feed: day sections, the day strip
  * above the feed, and the text of an announcement row.
  *
- * The flat feeds (Venues, Artists, a selected region) are grouped into one
+ * The feed is grouped into one
  * section per calendar day under a heading ("Friday, December 11"); the day
  * strip (Today plus the next six days) jumps to the first section on or after
  * the day tapped. A multi-night run that is already under way files under

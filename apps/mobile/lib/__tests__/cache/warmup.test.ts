@@ -240,6 +240,32 @@ describe('warmCacheForOfflineUse', () => {
     );
   });
 
+  it('seeds the small Discover snapshots without their cursors', async () => {
+    // A cursor tells the screen its list is only complete up to the last
+    // row, and it trims the merged feed there: offline, that hid most of
+    // what warm-up had saved.
+    const { client } = buildClient();
+    const qc = new QueryClient();
+    client.discover.followedFeed.query = async () => ({ items: [{ id: 'v' }], nextCursor: 'more' });
+    client.discover.nearbyFeed.query = async () => ({
+      items: [{ id: 'n' }],
+      nextCursors: { nyc: 'more' },
+      hasRegions: true,
+    });
+
+    await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+
+    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'followedFeed']), {
+      items: [{ id: 'v' }],
+      nextCursor: undefined,
+    });
+    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'nearbyFeed']), {
+      items: [{ id: 'n' }],
+      nextCursors: {},
+      hasRegions: true,
+    });
+  });
+
   it('phase 2 walks every show id and includes past-only queries only for past shows', async () => {
     const { client, calls } = buildClient({
       showsList: [
