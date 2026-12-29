@@ -47,6 +47,7 @@ describe('requestAppleSession', () => {
     await assert.rejects(run(failing), /apple_error/);
     await assert.rejects(run(sheet({ authorizationCode: null })), /apple_error/);
     await assert.rejects(run(sheet(), 401), /apple_error/);
+    await assert.rejects(run(sheet(), 500), /apple_error/);
     await assert.rejects(run(sheet(), 403, { error: 'at_capacity' }), /at_capacity/);
   });
 });

@@ -22,10 +22,11 @@ export async function requestAppleSession(args: {
     credential = await args.openSheet();
   } catch (err) {
     if ((err as { code?: unknown } | null)?.code === 'ERR_REQUEST_CANCELED') return null;
-    throw new Error('apple_error');
+    throw new Error('apple_error', { cause: err });
   }
   if (!credential.authorizationCode) throw new Error('apple_error');
-  // Apple gives the name on the very first sign-in only, and only to the app.
+  // Apple gives the name on the very first sign-in only, and only to the app. If
+  // that request fails, the retry has no name and the account starts without one.
   const { givenName, familyName } = credential.fullName ?? {};
   const name = [givenName, familyName].filter(Boolean).join(' ') || null;
   const res = await (args.fetchImpl ?? fetch)(authRoute(args.apiUrl, 'apple-token'), {
@@ -33,6 +34,8 @@ export async function requestAppleSession(args: {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ code: credential.authorizationCode, name }),
   });
-  if (res.status === 401) throw new Error('apple_error');
+  // A 500 here is the exchange with Apple failing; the shared message for it
+  // talks about Google's settings.
+  if (res.status === 401 || res.status >= 500) throw new Error('apple_error');
   return sessionFromTokenResponse(res);
 }

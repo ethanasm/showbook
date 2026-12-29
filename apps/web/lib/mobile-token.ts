@@ -127,7 +127,14 @@ export async function upsertProviderUser(args: {
   name: string | null;
   image: string | null;
   emailVerified: boolean;
-}): Promise<{ id: string; email: string; name: string | null; image: string | null }> {
+}): Promise<{
+  id: string;
+  email: string;
+  name: string | null;
+  image: string | null;
+  /** True when this call made the account, not when it linked or found one. */
+  isNewUser: boolean;
+}> {
   const drizzle = args.db ?? defaultDb;
 
   return drizzle.transaction(async (tx) => {
@@ -152,6 +159,7 @@ export async function upsertProviderUser(args: {
         email: existingUser.email ?? args.email,
         name: existingUser.name ?? null,
         image: existingUser.image ?? null,
+        isNewUser: false,
       };
     }
 
@@ -209,6 +217,7 @@ export async function upsertProviderUser(args: {
         email: newUser.email ?? args.email,
         name: newUser.name ?? null,
         image: newUser.image ?? null,
+        isNewUser: !sameEmail,
       };
     }
 
@@ -224,6 +233,7 @@ export async function upsertProviderUser(args: {
       email: winningUser.email ?? args.email,
       name: winningUser.name ?? null,
       image: winningUser.image ?? null,
+      isNewUser: false,
     };
   });
 }

@@ -54,10 +54,17 @@ export default function SignInScreen(): React.JSX.Element {
   const { tokens, mode } = useTheme();
   const { colors } = tokens;
   const { signIn, signInWithApple, signInToDemo, isSigningIn, error, user } = useAuth();
+  const [method, setMethod] = React.useState<'google' | 'apple' | 'demo'>('google');
   const [options, setOptions] = React.useState({ demo: false, apple: false });
   const { breakpoint } = useLayout();
   const insets = useSafeAreaInsets();
   const isPhone = breakpoint === 'phone';
+  // Only the button that was tapped shows the spinner.
+  const busy = isSigningIn ? method : null;
+  const start = (next: typeof method, run: () => Promise<void>) => () => {
+    setMethod(next);
+    void run();
+  };
 
   React.useEffect(() => {
     let cancelled = false;
@@ -130,18 +137,18 @@ export default function SignInScreen(): React.JSX.Element {
           ) : null}
 
           <Pressable
-            onPress={signIn}
+            onPress={start('google', signIn)}
             disabled={isSigningIn}
             accessibilityRole="button"
             accessibilityLabel="Sign in with Google"
-            accessibilityState={{ busy: isSigningIn, disabled: isSigningIn }}
+            accessibilityState={{ busy: busy === 'google', disabled: isSigningIn }}
             style={({ pressed }) => [
               styles.signInButton,
               { backgroundColor: colors.ink },
               (pressed || isSigningIn) && styles.pressed,
             ]}
           >
-            {isSigningIn ? (
+            {busy === 'google' ? (
               <ActivityIndicator color={colors.bg} />
             ) : (
               <>
@@ -155,39 +162,49 @@ export default function SignInScreen(): React.JSX.Element {
 
           {options.apple ? (
             <Pressable
-              onPress={signInWithApple}
+              onPress={start('apple', signInWithApple)}
               disabled={isSigningIn}
               accessibilityRole="button"
               accessibilityLabel="Sign in with Apple"
-              accessibilityState={{ disabled: isSigningIn }}
+              accessibilityState={{ busy: busy === 'apple', disabled: isSigningIn }}
               style={({ pressed }) => [
                 styles.signInButton,
                 { backgroundColor: colors.ink },
                 (pressed || isSigningIn) && styles.pressed,
               ]}
             >
-              <Svg width={20} height={20} viewBox="0 0 24 24">
-                <Path d={APPLE_LOGO} fill={colors.bg} />
-              </Svg>
-              <Text style={[styles.signInLabel, { color: colors.bg }]}>Sign in with Apple</Text>
+              {busy === 'apple' ? (
+                <ActivityIndicator color={colors.bg} />
+              ) : (
+                <>
+                  <Svg width={20} height={20} viewBox="0 0 24 24">
+                    <Path d={APPLE_LOGO} fill={colors.bg} />
+                  </Svg>
+                  <Text style={[styles.signInLabel, { color: colors.bg }]}>Sign in with Apple</Text>
+                </>
+              )}
             </Pressable>
           ) : null}
 
           {options.demo ? (
             <>
               <Pressable
-                onPress={signInToDemo}
+                onPress={start('demo', signInToDemo)}
                 disabled={isSigningIn}
                 accessibilityRole="button"
                 accessibilityLabel="Try the demo"
-                accessibilityState={{ disabled: isSigningIn }}
+                accessibilityState={{ busy: busy === 'demo', disabled: isSigningIn }}
                 style={({ pressed }) => [
                   styles.demoButton,
                   { backgroundColor: colors.surfaceRaised },
                   (pressed || isSigningIn) && styles.pressed,
                 ]}
               >
-                <Text style={[styles.signInLabel, { color: colors.ink }]}>Try the demo</Text>
+                {busy === 'demo' ? (
+                  <ActivityIndicator color={colors.ink} />
+                ) : (
+                  <Text style={[styles.signInLabel, { color: colors.ink }]}>Try the demo</Text>
+                )}
               </Pressable>
               <Text style={[styles.footer, { color: colors.muted }]}>
                 Look around a sample account. No sign-in needed.
