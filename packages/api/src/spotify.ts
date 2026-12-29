@@ -84,30 +84,22 @@ async function fetchWithTransientRetry(
  *
  *   user-follow-read           — Spotify-follow rail · Spotify artist import
  *   playlist-modify-private    — Hype + post-show + year-end playlists
- *   playlist-modify-public     — Public-variant of the above (kept for
- *                                 future "share my hype" toggle; the
- *                                 default Phase 3 hype playlist is private)
- *   ugc-image-upload           — Branded covers on those playlists
  *   user-library-read          — Fan-loyalty ring · discovered-live rail
  *   user-library-modify        — "Save this song" button
  *   user-read-recently-played  — Pre-show priming stat
- *   user-read-currently-playing — Live-mode setlist capture (deferred)
  *   user-top-read              — Top-tracks blend into predicted setlists
  *
- * Adding a scope here requires every existing token to be re-OAuth'd
- * before the new scope's features work — Spotify scopes are baked into
- * the issued refresh token. Bias toward including future-need scopes
- * here at first connect rather than asking again.
+ * Request only what shipped code uses. Spotify's Developer Policy bars
+ * asking for more, and the Business application lists each scope with the
+ * feature behind it. Adding a scope means existing users reconnect before
+ * the feature works, because scopes are baked into the refresh token.
  */
 export const SPOTIFY_SCOPES = [
   'user-follow-read',
   'playlist-modify-private',
-  'playlist-modify-public',
-  'ugc-image-upload',
   'user-library-read',
   'user-library-modify',
   'user-read-recently-played',
-  'user-read-currently-playing',
   'user-top-read',
 ] as const;
 
@@ -1051,16 +1043,12 @@ export async function replacePlaylistItems(
 // ---------------------------------------------------------------------------
 
 /**
- * Required Spotify scopes for hype/heard playlist creation. Both are
- * batched in the initial OAuth dialog (see SPOTIFY_SCOPES); this helper
- * lets the playlist mutation surface a "re-connect Spotify" prompt if the
- * persisted row predates the scope addition (or the user revoked one of
- * them in their Spotify account settings).
+ * Required Spotify scopes for hype/heard playlist creation. Every playlist
+ * Showbook makes is private, so the private scope is enough. The playlist
+ * mutation surfaces a "re-connect Spotify" prompt when the stored grant
+ * lacks it.
  */
-export const HYPE_PLAYLIST_SCOPES = [
-  'playlist-modify-private',
-  'playlist-modify-public',
-] as const;
+export const HYPE_PLAYLIST_SCOPES = ['playlist-modify-private'] as const;
 
 export interface MissingScopesResult {
   granted: string[];

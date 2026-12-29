@@ -33,21 +33,41 @@ export interface ITunesTrackPreview {
   durationMs: number | null;
 }
 
+/** Results to look through for one by the right artist. */
+const SEARCH_LIMIT = 5;
+
+/** Lower-case words, with accents and punctuation removed. */
+function words(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f'\u2018\u2019]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** Whether `text` contains `wanted` as whole words. */
+function mentions(text: string | undefined, wanted: string): boolean {
+  const needle = words(wanted);
+  return needle.length > 0 && ` ${words(text ?? '')} `.includes(` ${needle} `);
+}
+
 /**
- * Search Apple's iTunes Search API for a track preview. The Showbook
- * fallback when Spotify's Search API returns a track without
- * `preview_url` — Spotify thinned previews from new-app API responses
- * starting Nov 2024; iTunes still serves 30s preview clips for the
- * overwhelming majority of mainstream catalogue. Note: the
- * `audio-ssl.itunes.apple.com` host does *not* return
+ * Search Apple's iTunes Search API for a track preview. The only source of
+ * the setlist rows' 30-second clips, for every user, with no account
+ * needed. The `audio-ssl.itunes.apple.com` host does *not* return
  * `Access-Control-Allow-Origin`, so the page-side <audio> element
  * must NOT set `crossOrigin = "anonymous"` (see preview-player.tsx)
  * or the playback `.play()` promise will reject.
  *
- * Returns `null` when the search has no song-kind result, or when
- * iTunes returns a non-OK / non-JSON response. Rate-limit (HTTP 403)
- * is surfaced as `ITunesError(status=403)` so the caller can decide
- * whether to cache the miss or treat it as transient.
+ * The clip is stored on a catalog row every user sees, so the result must
+ * name both the artist and the song. iTunes ranks loosely: a cover, or
+ * another song by the same artist, can come first. A credit or title may
+ * carry more ("X & Y", "Song (Live)").
+ *
+ * Returns `null` when iTunes answered and has no such clip, which callers
+ * may cache. Anything else throws an `ITunesError`: status 403 is Apple's
+ * rate limit, 0 a network failure.
  *
  * Apple's documented limit is ~20 req/min per IP; well above what a
  * single user clicking inline ▶ buttons can produce. The caller
@@ -59,7 +79,7 @@ export async function searchTrackPreview(
 ): Promise<ITunesTrackPreview | null> {
   const term = `${artist} ${title}`.trim();
   if (!term) return null;
-  const url = `${SEARCH_URL}?term=${encodeURIComponent(term)}&entity=song&limit=1&media=music`;
+  const url = `${SEARCH_URL}?term=${encodeURIComponent(term)}&entity=song&limit=${SEARCH_LIMIT}&media=music`;
   const startedAt = Date.now();
   let response: Response;
   try {
@@ -69,7 +89,7 @@ export async function searchTrackPreview(
       { err, event: 'itunes.request.network_error', term },
       'iTunes search network error',
     );
-    return null;
+    throw new ITunesError('iTunes unreachable', 0);
   }
   const durationMs = Date.now() - startedAt;
   if (response.status === 403) {
@@ -84,7 +104,7 @@ export async function searchTrackPreview(
       { event: 'itunes.request.error', status: response.status, durationMs },
       'iTunes non-OK response',
     );
-    return null;
+    throw new ITunesError(`iTunes search ${response.status}`, response.status);
   }
   let data: ITunesSearchResultRaw;
   try {
@@ -94,12 +114,16 @@ export async function searchTrackPreview(
       { err, event: 'itunes.request.parse_error', durationMs },
       'iTunes returned non-JSON body',
     );
-    return null;
+    throw new ITunesError('iTunes returned non-JSON body', response.status);
   }
-  const top = data.results?.[0];
-  if (!top || top.kind !== 'song' || !top.previewUrl) {
-    return null;
-  }
+  const top = data.results?.find(
+    (r) =>
+      r.kind === 'song' &&
+      r.previewUrl &&
+      mentions(r.artistName, artist) &&
+      mentions(r.trackName, title),
+  );
+  if (!top?.previewUrl) return null;
   return {
     artist: top.artistName ?? artist,
     title: top.trackName ?? title,

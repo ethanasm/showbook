@@ -8,8 +8,8 @@
  *   - `api.spotify.com/v1/me` (profile lookup)
  *
  * The point is the *DB hops*: the encrypted-at-rest row, the read +
- * decrypt cycle, the refresh-and-rewrite path, and the revoked-soft-
- * delete on disconnect.
+ * decrypt cycle, the refresh-and-rewrite path, and the delete on
+ * disconnect.
  */
 
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
@@ -222,7 +222,7 @@ describe('spotify connect → persist → ensureFreshUserToken', () => {
     assert.equal(await isSpotifyConnected(USER_ID), false);
   });
 
-  it('disconnect soft-deletes the row and flips the status', async () => {
+  it('disconnect deletes the row and flips the status', async () => {
     mockSpotifyHosts({});
     const tokens = await exchangeAuthorizationCode({
       code: 'fake-auth-code',
@@ -238,14 +238,12 @@ describe('spotify connect → persist → ensureFreshUserToken', () => {
       .select()
       .from(userSpotifyTokens)
       .where(eq(userSpotifyTokens.userId, USER_ID));
-    assert.ok(row, 'row should still exist (audit)');
-    assert.ok(row!.revokedAt instanceof Date);
-    assert.equal(row!.revokedReason, 'user_disconnect');
+    assert.equal(row, undefined);
     // Reading the token after disconnect returns null.
     assert.equal(await ensureFreshUserToken(USER_ID), null);
   });
 
-  it('re-connect after disconnect overwrites the existing row', async () => {
+  it('re-connect after disconnect works', async () => {
     mockSpotifyHosts({});
     let tokens = await exchangeAuthorizationCode({
       code: 'fake-auth-code',
@@ -256,7 +254,7 @@ describe('spotify connect → persist → ensureFreshUserToken', () => {
     await disconnectSpotify(USER_ID, 'user_disconnect');
     assert.equal(await isSpotifyConnected(USER_ID), false);
 
-    // Re-connect — second persist should clear revoked_at.
+    // Re-connect.
     tokens = await exchangeAuthorizationCode({
       code: 'fake-auth-code-2',
       redirectUri: 'https://example.test/api/spotify/callback',

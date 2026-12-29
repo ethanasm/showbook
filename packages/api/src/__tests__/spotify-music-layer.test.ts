@@ -16,7 +16,6 @@ interface DbState {
   songRows: Array<{
     id: string;
     title: string;
-    spotifyTrackId: string | null;
     firstKnownPerformance: string | null;
   }>;
   spotifyTokenRow: { accessTokenEnc?: string | null; expiresAt?: Date; revokedAt?: Date | null } | null;
@@ -93,10 +92,12 @@ mock.module('../spotify-tokens', {
 });
 
 let musicLayer: typeof import('../spotify-music-layer');
+let resolver: typeof import('../spotify-track-resolver');
 let origFetch: typeof globalThis.fetch;
 
 before(async () => {
   musicLayer = await import('../spotify-music-layer');
+  resolver = await import('../spotify-track-resolver');
 });
 
 beforeEach(() => {
@@ -106,6 +107,7 @@ beforeEach(() => {
   DB_STATE.selectQueue = null;
   nextAccessToken = 'fake-access-token';
   musicLayer.__resetSavedCacheForTests();
+  resolver.__resetTrackResolveCacheForTests();
 });
 
 afterEach(() => {
@@ -117,6 +119,51 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+/**
+ * Stub Spotify: search answers from `catalog` (title → track id), and the
+ * library check answers from `saved`. Returns the calls made.
+ */
+function stubSpotify(opts: {
+  catalog: Record<string, string>;
+  saved?: string[];
+  artist?: string;
+}) {
+  const calls = { search: 0, contains: 0, save: [] as string[] };
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/search')) {
+      calls.search += 1;
+      const title = /track:(.*)$/.exec(url.searchParams.get('q') ?? '')?.[1] ?? '';
+      const id = opts.catalog[title.toLowerCase()];
+      return jsonResponse({
+        tracks: {
+          items: id
+            ? [
+                {
+                  id,
+                  uri: `spotify:track:${id}`,
+                  name: title,
+                  artists: [{ name: opts.artist ?? 'Test Artist' }],
+                  duration_ms: 1000,
+                },
+              ]
+            : [],
+        },
+      });
+    }
+    if (init?.method === 'PUT') {
+      calls.save.push(...(JSON.parse(String(init.body)) as { uris: string[] }).uris);
+      return new Response(null, { status: 200 });
+    }
+    const uris = (url.searchParams.get('uris') ?? '').split(',');
+    calls.contains += 1;
+    return jsonResponse(
+      uris.map((u) => (opts.saved ?? []).includes(u.replace('spotify:track:', ''))),
+    );
+  }) as typeof globalThis.fetch;
+  return calls;
 }
 
 function makeShowRow(opts: {
@@ -207,8 +254,8 @@ describe('fanLoyaltyForShow', () => {
       setlistTitles: ['One', 'Two'],
     });
     DB_STATE.songRows = [
-      { id: 'song-1', title: 'One', spotifyTrackId: 'tr1', firstKnownPerformance: '2020-01-01' },
-      { id: 'song-2', title: 'Two', spotifyTrackId: 'tr2', firstKnownPerformance: '2021-01-01' },
+      { id: 'song-1', title: 'One', firstKnownPerformance: '2020-01-01' },
+      { id: 'song-2', title: 'Two', firstKnownPerformance: '2021-01-01' },
     ];
     const result = await musicLayer.fanLoyaltyForShow({
       db: fakeDb as unknown as realDb.Database,
@@ -216,23 +263,19 @@ describe('fanLoyaltyForShow', () => {
       showId: 'show-1',
     });
     assert.equal(result.connected, false);
-    assert.equal(result.totalCount, 2);
+    assert.equal(result.playedCount, 2);
     assert.equal(result.savedCount, 0);
   });
 
-  it('returns no-data state when setlist has no resolved Spotify ids', async () => {
+  it('returns no-data state when Spotify has none of the songs', async () => {
     DB_STATE.showRow = makeShowRow({
       headlinerId: 'perf-1',
       setlistTitles: ['One'],
     });
     DB_STATE.songRows = [
-      { id: 'song-1', title: 'One', spotifyTrackId: null, firstKnownPerformance: null },
+      { id: 'song-1', title: 'One', firstKnownPerformance: null },
     ];
-    let fetchCount = 0;
-    globalThis.fetch = (async () => {
-      fetchCount += 1;
-      return jsonResponse([]);
-    }) as typeof globalThis.fetch;
+    const calls = stubSpotify({ catalog: {} });
     const result = await musicLayer.fanLoyaltyForShow({
       db: fakeDb as unknown as realDb.Database,
       userId: 'user-1',
@@ -240,8 +283,7 @@ describe('fanLoyaltyForShow', () => {
     });
     assert.equal(result.noData, true);
     assert.equal(result.totalCount, 0);
-    // No fetch — we had nothing to ask about.
-    assert.equal(fetchCount, 0);
+    assert.equal(calls.contains, 0, 'no ids, so no library check');
   });
 
   it('counts saved/total against Spotify response', async () => {
@@ -250,12 +292,14 @@ describe('fanLoyaltyForShow', () => {
       setlistTitles: ['One', 'Two', 'Three'],
     });
     DB_STATE.songRows = [
-      { id: 'song-1', title: 'One', spotifyTrackId: 'tr1', firstKnownPerformance: '2020-01-01' },
-      { id: 'song-2', title: 'Two', spotifyTrackId: 'tr2', firstKnownPerformance: '2020-01-01' },
-      { id: 'song-3', title: 'Three', spotifyTrackId: 'tr3', firstKnownPerformance: '2020-01-01' },
+      { id: 'song-1', title: 'One', firstKnownPerformance: '2020-01-01' },
+      { id: 'song-2', title: 'Two', firstKnownPerformance: '2020-01-01' },
+      { id: 'song-3', title: 'Three', firstKnownPerformance: '2020-01-01' },
     ];
-    globalThis.fetch = (async () =>
-      jsonResponse([true, false, true])) as typeof globalThis.fetch;
+    stubSpotify({
+      catalog: { one: 'tr1', two: 'tr2', three: 'tr3' },
+      saved: ['tr1', 'tr3'],
+    });
     const result = await musicLayer.fanLoyaltyForShow({
       db: fakeDb as unknown as realDb.Database,
       userId: 'user-1',
@@ -268,17 +312,16 @@ describe('fanLoyaltyForShow', () => {
     assert.equal(result.playedCount, 3);
   });
 
-  it('skips negative-sentinel spotify ids in the count', async () => {
+  it('leaves songs Spotify has no match for out of the count', async () => {
     DB_STATE.showRow = makeShowRow({
       headlinerId: 'perf-1',
       setlistTitles: ['One', 'Two'],
     });
     DB_STATE.songRows = [
-      { id: 'song-1', title: 'One', spotifyTrackId: 'tr1', firstKnownPerformance: null },
-      { id: 'song-2', title: 'Two', spotifyTrackId: '__none__', firstKnownPerformance: null },
+      { id: 'song-1', title: 'One', firstKnownPerformance: null },
+      { id: 'song-2', title: 'Two', firstKnownPerformance: null },
     ];
-    globalThis.fetch = (async () =>
-      jsonResponse([true])) as typeof globalThis.fetch;
+    stubSpotify({ catalog: { one: 'tr1' }, saved: ['tr1'] });
     const result = await musicLayer.fanLoyaltyForShow({
       db: fakeDb as unknown as realDb.Database,
       userId: 'user-1',
@@ -297,11 +340,10 @@ describe('discoveredLiveForShow', () => {
       setlistTitles: ['One', 'Two'],
     });
     DB_STATE.songRows = [
-      { id: 'song-1', title: 'One', spotifyTrackId: 'tr1', firstKnownPerformance: '2020-01-01' },
-      { id: 'song-2', title: 'Two', spotifyTrackId: 'tr2', firstKnownPerformance: '2022-06-01' },
+      { id: 'song-1', title: 'One', firstKnownPerformance: '2020-01-01' },
+      { id: 'song-2', title: 'Two', firstKnownPerformance: '2022-06-01' },
     ];
-    globalThis.fetch = (async () =>
-      jsonResponse([true, false])) as typeof globalThis.fetch;
+    stubSpotify({ catalog: { one: 'tr1', two: 'tr2' }, saved: ['tr1'] });
     const result = await musicLayer.discoveredLiveForShow({
       db: fakeDb as unknown as realDb.Database,
       userId: 'user-1',
@@ -319,14 +361,15 @@ describe('discoveredLiveForShow', () => {
     assert.equal(result.tracks[1]?.year, 2022);
   });
 
-  it('returns empty when no resolvable Spotify ids', async () => {
+  it('returns empty when Spotify only has the song by someone else', async () => {
     DB_STATE.showRow = makeShowRow({
       headlinerId: 'perf-1',
       setlistTitles: ['One'],
     });
     DB_STATE.songRows = [
-      { id: 'song-1', title: 'One', spotifyTrackId: null, firstKnownPerformance: null },
+      { id: 'song-1', title: 'One', firstKnownPerformance: null },
     ];
+    stubSpotify({ catalog: { one: 'cover' }, artist: 'A Tribute Act' });
     const result = await musicLayer.discoveredLiveForShow({
       db: fakeDb as unknown as realDb.Database,
       userId: 'user-1',
@@ -362,51 +405,71 @@ describe('saveDiscoveredSong', () => {
   });
 
   it('proceeds when the song appears in one of the caller\'s attended setlists', async () => {
-    // First select() — ownership row present. Second select() — the
-    // songs-row lookup for the Spotify track id. Third select() —
-    // ensureFreshUserToken's stub (returns the access token directly,
-    // so no select happens here; the queue can be left short).
     DB_STATE.selectQueue = [
       [{ id: 'appearance-1' }],
-      [{ spotifyTrackId: 'tr-x' }],
+      [{ title: 'One', artistName: 'Test Artist' }],
     ];
-    let calls = 0;
-    globalThis.fetch = (async () => {
-      calls += 1;
-      return new Response(null, { status: 200 });
-    }) as typeof globalThis.fetch;
+    const calls = stubSpotify({ catalog: { one: 'tr-x' } });
     const result = await musicLayer.saveDiscoveredSong({
       db: fakeDb as unknown as realDb.Database,
       userId: 'user-1',
       songId: '00000000-0000-4000-8000-00000000abce',
     });
     assert.deepEqual(result, { ok: true });
-    assert.equal(calls, 1);
+    assert.deepEqual(calls.save, ['spotify:track:tr-x']);
   });
 
-  it('rejects with no_spotify_id when the song exists in user history but has no resolved Spotify id', async () => {
-    DB_STATE.selectQueue = [
-      [{ id: 'appearance-1' }],
-      [{ spotifyTrackId: null }],
-    ];
-    const result = await musicLayer.saveDiscoveredSong({
-      db: fakeDb as unknown as realDb.Database,
-      userId: 'user-1',
-      songId: '00000000-0000-4000-8000-00000000abcf',
+  for (const [name, stub] of [
+    ['has no match', { catalog: {} }],
+    ['only has the song by another artist', { catalog: { one: 'cover' }, artist: 'A Tribute Act' }],
+  ] as const) {
+    it(`rejects with no_spotify_id when Spotify ${name}`, async () => {
+      DB_STATE.selectQueue = [
+        [{ id: 'appearance-1' }],
+        [{ title: 'One', artistName: 'Test Artist' }],
+      ];
+      const calls = stubSpotify(stub);
+      const result = await musicLayer.saveDiscoveredSong({
+        db: fakeDb as unknown as realDb.Database,
+        userId: 'user-1',
+        songId: '00000000-0000-4000-8000-00000000abcf',
+      });
+      assert.deepEqual(result, { ok: false, reason: 'no_spotify_id' });
+      assert.deepEqual(calls.save, []);
     });
-    assert.deepEqual(result, { ok: false, reason: 'no_spotify_id' });
+  }
+});
+
+describe('lookupSpotifyTracks', () => {
+  it('shares one search between surfaces that load together', async () => {
+    const calls = stubSpotify({ catalog: { one: 'tr1' } });
+    const [a, b] = await Promise.all([
+      resolver.lookupSpotifyTracks('t', 'Test Artist', ['One']),
+      resolver.lookupSpotifyTracks('t', 'Test Artist', ['one', 'ONE ']),
+    ]);
+    assert.equal(a.get('one')?.id, 'tr1');
+    assert.equal(b.get('one')?.id, 'tr1');
+    assert.equal(calls.search, 1);
   });
 
-  it('treats the negative `__none__` sentinel as no_spotify_id, not a missing row', async () => {
-    DB_STATE.selectQueue = [
-      [{ id: 'appearance-1' }],
-      [{ spotifyTrackId: '__none__' }],
-    ];
-    const result = await musicLayer.saveDiscoveredSong({
-      db: fakeDb as unknown as realDb.Database,
-      userId: 'user-1',
-      songId: '00000000-0000-4000-8000-00000000abd0',
-    });
-    assert.deepEqual(result, { ok: false, reason: 'no_spotify_id' });
+  it('keeps what it found when Spotify starts refusing, and retries later', async () => {
+    let refuse = true;
+    stubSpotify({ catalog: { one: 'tr1', two: 'tr2' } });
+    const spotify = globalThis.fetch;
+    globalThis.fetch = (async (input: string, init?: RequestInit) =>
+      refuse && decodeURIComponent(input).includes('track:two')
+        ? new Response('no', { status: 401 })
+        : spotify(input, init)) as typeof globalThis.fetch;
+    const first = await resolver.lookupSpotifyTracks('t', 'Test Artist', ['One', 'Two']);
+    assert.deepEqual([...first.keys()], ['one']);
+    refuse = false;
+    const second = await resolver.lookupSpotifyTracks('t', 'Test Artist', ['One', 'Two']);
+    assert.equal(second.size, 2);
+  });
+
+  it('matches the artist whatever the accents and case', () => {
+    const track = { id: 'x', uri: '', name: '', artists: ['BEYONCÉ'], durationMs: 0, previewUrl: null };
+    assert.equal(resolver.isTrackByArtist(track, 'Beyonce'), true);
+    assert.equal(resolver.isTrackByArtist(track, ''), false);
   });
 });

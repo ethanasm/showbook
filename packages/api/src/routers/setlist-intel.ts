@@ -91,7 +91,6 @@ import {
 import { ensureFreshUserToken } from '../spotify-tokens';
 import {
   getFollowedArtists,
-  searchTrack,
   SpotifyError,
   type SpotifyArtist,
 } from '../spotify';
@@ -1132,21 +1131,18 @@ export const setlistIntelRouter = router({
     }),
 
   // ─────────────────────────────────────────────────────────────────
-  // Phase 9 — Track previews (30s clips + Spotify URIs)
+  // Phase 9 — Track previews (30s clips from iTunes)
   // ─────────────────────────────────────────────────────────────────
 
   /**
-   * Cached preview/URI map for every title in the show's predicted or
-   * actual setlist. Used by the row-play button to flip directly into
-   * "ready" without a Spotify hop on every render.
+   * Cached preview map for every title in the show's predicted or actual
+   * setlist, so the row-play button can start without a lookup.
    *
-   * Returns a record keyed by lower(title) so the client can resolve
-   * a row in O(1). Values:
-   *   - `previewUrl` — null if Spotify never had a preview (the row's
-   *     play button stays disabled with a "no preview available"
-   *     tooltip per the Phase-9 spec).
-   *   - `spotifyTrackId` — null until the song-resolution path has
-   *     cached one; Premium users use this to call Web Playback SDK.
+   * Returns a record keyed by lower(title). `previewUrl` is null when
+   * nobody has looked the song up yet or iTunes has no clip.
+   * `spotifyTrackId` is always null: previews are Apple content and carry
+   * no Spotify data. The field stays because installed mobile builds
+   * read it.
    */
   trackPreviewsForShow: protectedProcedure
     .input(z.object({ showId: z.string().uuid() }))
@@ -1184,8 +1180,7 @@ export const setlistIntelRouter = router({
       const rows = await ctx.db
         .select({
           title: songs.title,
-          previewUrl: songs.spotifyPreviewUrl,
-          spotifyTrackId: songs.spotifyTrackId,
+          previewUrl: songs.previewUrl,
         })
         .from(songs)
         .where(inArray(songs.performerId, performerIds));
@@ -1195,42 +1190,27 @@ export const setlistIntelRouter = router({
         { previewUrl: string | null; spotifyTrackId: string | null }
       > = {};
       for (const row of rows) {
-        const trackId =
-          row.spotifyTrackId && row.spotifyTrackId !== '__none__'
-            ? row.spotifyTrackId
-            : null;
         previews[row.title.toLowerCase()] = {
-          previewUrl: row.previewUrl ?? null,
-          spotifyTrackId: trackId,
+          previewUrl: row.previewUrl,
+          spotifyTrackId: null,
         };
       }
       return { previews };
     }),
 
   /**
-   * Lazy-resolve a single setlist row's preview clip + Spotify URI on
-   * tap. Tries Spotify Search first (so the Spotify track id is cached
-   * for "Open in Spotify" / Web Playback SDK use), then falls back to
-   * Apple's iTunes Search API when Spotify returns the track without a
-   * `preview_url` — a near-universal outcome since Spotify's Nov 2024
-   * deprecation of the field for new apps.
+   * Look up one setlist row's 30-second preview on tap, through Apple's
+   * iTunes Search API. Works for every user: no Spotify or Apple Music
+   * account is involved, and no Spotify data is mixed in (its terms bar
+   * combining its content with another service's).
    *
-   * Persists the final preview URL (Spotify-served OR iTunes-served)
-   * in `songs.spotify_preview_url` plus a `preview_resolved_at`
-   * timestamp so the cache check on the next tap can distinguish
-   * "we tried both sources and got nothing" from "we never tried".
+   * The result is stored on the song with `preview_resolved_at`, so the
+   * next tap can tell "iTunes has no clip" from "we never asked".
    *
-   * Returns `{ previewUrl, spotifyTrackId }`. Either can be null:
-   *   - `previewUrl: null` — both providers came up empty
-   *   - `spotifyTrackId: null` — Spotify had no match (iTunes URL may
-   *     still be present for inline playback)
-   *
-   * Rate-limit shape:
-   *   - 60/min per user on the procedure (existing).
-   *   - 20/min per user on the iTunes hop (mirrors Apple's IP limit).
-   *     iTunes 403 or per-user rate-limit hit leaves the row's
-   *     `preview_resolved_at` null so a subsequent tap can retry
-   *     instead of caching the transient miss as permanent.
+   * Limits: 60/min per user here, and a deployment-wide guard on the
+   * iTunes call (Apple throttles per IP). When either Apple or the guard
+   * refuses, or the request fails, the row stays unresolved so a later tap
+   * retries.
    */
   resolveTrackPreview: protectedProcedure
     .input(
@@ -1248,13 +1228,6 @@ export const setlistIntelRouter = router({
         max: 60,
         windowMs: 60_000,
       });
-      const accessToken = await ensureFreshUserToken(userId);
-      if (!accessToken) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'spotify_not_connected',
-        });
-      }
       const show = await ctx.db.query.shows.findFirst({
         where: and(eq(shows.id, input.showId), eq(shows.userId, userId)),
         with: { showPerformers: { with: { performer: true } } },
@@ -1277,8 +1250,7 @@ export const setlistIntelRouter = router({
       const [cached] = await ctx.db
         .select({
           id: songs.id,
-          previewUrl: songs.spotifyPreviewUrl,
-          spotifyTrackId: songs.spotifyTrackId,
+          previewUrl: songs.previewUrl,
           previewResolvedAt: songs.previewResolvedAt,
         })
         .from(songs)
@@ -1290,194 +1262,58 @@ export const setlistIntelRouter = router({
         )
         .limit(1);
 
-      // Cache hit: a previous run already settled this row. Either we
-      // have a playable URL OR we've recorded that both providers came
-      // up empty. `__none__` rows from before this change get a second
-      // chance via iTunes — they fall through to the lookup below.
       if (cached?.previewUrl || cached?.previewResolvedAt) {
-        return {
-          previewUrl: cached.previewUrl ?? null,
-          spotifyTrackId:
-            cached.spotifyTrackId && cached.spotifyTrackId !== '__none__'
-              ? cached.spotifyTrackId
-              : null,
-        };
+        return { previewUrl: cached.previewUrl, spotifyTrackId: null };
       }
 
-      // Step 1 — Spotify. Skip the network hop when we already cached
-      // the track id from a previous tap (the existing-row fallback
-      // path: Spotify ran before iTunes was wired in). The catalog-
-      // pollution guard from the security PR (#192) applies to fresh
-      // searches only — cached track ids were either vetted by the
-      // guard the first time around, or pre-date it (rare; the guard
-      // intentionally doesn't backfill).
-      let spotifyTrackId: string | null = null;
-      let spotifyPreviewUrl: string | null = null;
-      let spotifyDurationMs: number | null = null;
-      if (cached?.spotifyTrackId === '__none__') {
-        spotifyTrackId = null; // Confirmed Spotify miss in a prior run.
-      } else if (cached?.spotifyTrackId) {
-        spotifyTrackId = cached.spotifyTrackId;
-        spotifyPreviewUrl = cached.previewUrl ?? null;
-      } else {
-        let track;
-        try {
-          track = await searchTrack(accessToken, headlinerName, input.title);
-        } catch (err) {
-          log.warn(
-            {
-              err,
-              event: 'spotify.preview.unavailable',
-              userId,
-              showId: input.showId,
-              title: input.title,
-              reason: 'spotify_search_error',
-            },
-            'Spotify search threw',
-          );
-          // Surface the failure rather than caching as resolved — the
-          // next tap retries Spotify too.
-          return { previewUrl: null, spotifyTrackId: null };
-        }
-
-        // Catalog-pollution guard: Spotify's track search is fuzzy, and
-        // since `songs.spotify_track_id` is a global catalog column, a
-        // mismatched resolution (e.g. a cover by a different artist that
-        // happens to rank first) is visible to every Showbook user who
-        // views this performer's setlist. Require the resolved track's
-        // artist list to include the headliner before we persist anything
-        // — when no artist matches, treat as a miss without poisoning the
-        // catalog and without falling through to iTunes (the same title
-        // ambiguity would pollute the preview URL just as readily).
-        const headlinerLower = headlinerName.trim().toLowerCase();
-        const trackArtistMatch =
-          track !== null &&
-          headlinerLower.length > 0 &&
-          track.artists.some(
-            (a) => a.trim().toLowerCase() === headlinerLower,
-          );
-        if (track !== null && !trackArtistMatch) {
-          log.warn(
-            {
-              event: 'spotify.preview.artist_mismatch',
-              userId,
-              showId: input.showId,
-              title: input.title,
-              headlinerName,
-              resolvedArtists: track.artists,
-            },
-            'Spotify search returned a track whose artist does not match the headliner; refusing to persist',
-          );
-          return { previewUrl: null, spotifyTrackId: null };
-        }
-
-        if (track) {
-          spotifyTrackId = track.id;
-          spotifyPreviewUrl = track.previewUrl;
-          spotifyDurationMs = track.durationMs;
-        }
+      // Apple's ~20/min limit is per IP, and this deployment is one IP, so
+      // the guard is deployment-wide.
+      if (await isItunesLookupLimited()) {
+        log.warn(
+          { event: 'itunes.preview.user_rate_limited', userId, title: input.title },
+          'iTunes preview lookup skipped — deployment-wide rate limit',
+        );
+        return { previewUrl: null, spotifyTrackId: null };
       }
 
-      // Step 2 — iTunes fallback whenever we don't already have a URL.
-      let finalPreviewUrl: string | null = spotifyPreviewUrl;
-      let previewSource: 'spotify' | 'itunes' | 'none' = finalPreviewUrl
-        ? 'spotify'
-        : 'none';
-      let itunesDurationMs: number | null = null;
-      let itunesRateLimited = false;
-      if (!finalPreviewUrl) {
-        // Apple's ~20/min limit is per IP — global for this single-IP
-        // deployment — so the guard is deployment-wide, not per user. The old
-        // per-user bucket let N users collectively blow through it.
-        if (await isItunesLookupLimited()) {
-          itunesRateLimited = true;
+      let preview: Awaited<ReturnType<typeof searchITunesPreview>>;
+      try {
+        preview = await searchITunesPreview(headlinerName, input.title);
+      } catch (err) {
+        // The client has already logged its own failures.
+        if (!(err instanceof ITunesError)) {
           log.warn(
-            {
-              event: 'itunes.preview.user_rate_limited',
-              userId,
-              title: input.title,
-            },
-            'iTunes preview lookup skipped — deployment-wide rate limit',
+            { err, event: 'itunes.preview.failed', userId, title: input.title },
+            'iTunes preview lookup threw',
           );
-        } else {
-          try {
-            const itunes = await searchITunesPreview(
-              headlinerName,
-              input.title,
-            );
-            if (itunes?.previewUrl) {
-              finalPreviewUrl = itunes.previewUrl;
-              previewSource = 'itunes';
-              itunesDurationMs = itunes.durationMs;
-            }
-          } catch (err) {
-            if (err instanceof ITunesError && err.status === 403) {
-              itunesRateLimited = true;
-            } else {
-              log.warn(
-                {
-                  err,
-                  event: 'itunes.preview.failed',
-                  userId,
-                  title: input.title,
-                },
-                'iTunes preview lookup threw',
-              );
-            }
-          }
         }
+        return { previewUrl: null, spotifyTrackId: null };
       }
 
-      // Step 3 — persist. `preview_resolved_at` stays null when iTunes
-      // was rate-limited so the next tap retries instead of caching
-      // the transient miss as permanent.
-      const now = new Date();
-      const resolvedAt = itunesRateLimited ? null : now;
-      const trackIdToStore = spotifyTrackId ?? '__none__';
-      const durationMsToStore = spotifyDurationMs ?? itunesDurationMs;
-
+      const resolved = {
+        previewUrl: preview?.previewUrl ?? null,
+        previewResolvedAt: new Date(),
+        ...(preview?.durationMs != null && { durationMs: preview.durationMs }),
+      };
       if (cached) {
-        await ctx.db
-          .update(songs)
-          .set({
-            spotifyTrackId: trackIdToStore,
-            spotifyPreviewUrl: finalPreviewUrl,
-            ...(durationMsToStore != null && {
-              durationMs: durationMsToStore,
-            }),
-            previewResolvedAt: resolvedAt,
-          })
-          .where(eq(songs.id, cached.id));
+        await ctx.db.update(songs).set(resolved).where(eq(songs.id, cached.id));
       } else {
         await ctx.db
           .insert(songs)
-          .values({
-            performerId: headlinerId,
-            title: input.title,
-            spotifyTrackId: trackIdToStore,
-            spotifyPreviewUrl: finalPreviewUrl,
-            durationMs: durationMsToStore,
-            previewResolvedAt: resolvedAt,
-          })
+          .values({ performerId: headlinerId, title: input.title, ...resolved })
           .onConflictDoNothing();
       }
 
       log.info(
         {
-          event: 'spotify.preview.resolved',
+          event: 'itunes.preview.resolved',
           userId,
           title: input.title,
-          hasPreview: !!finalPreviewUrl,
-          source: previewSource,
-          itunesRateLimited,
+          hasPreview: !!preview,
         },
         'Track preview resolved',
       );
-
-      return {
-        previewUrl: finalPreviewUrl,
-        spotifyTrackId,
-      };
+      return { previewUrl: resolved.previewUrl, spotifyTrackId: null };
     }),
 
   /**

@@ -46,8 +46,7 @@ export function FanLoyaltyRing({ showId, compact = false }: FanLoyaltyRingProps)
       <div className="fan-loyalty-ring__empty" data-testid="fan-loyalty-ring-no-data">
         <div className="fan-loyalty-ring__empty-title">Fan loyalty</div>
         <div className="fan-loyalty-ring__empty-body">
-          We haven&rsquo;t pinned this setlist to Spotify yet — check back after
-          the next nightly resolver pass.
+          We couldn&rsquo;t find these songs on Spotify.
         </div>
       </div>
     );

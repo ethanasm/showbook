@@ -315,6 +315,8 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
           )}
         </SectionFrame>
 
+        <PreviewCredit />
+
         <p className="sd-footnote">
           {props.spotifyEnabled === false
             ? "The setlist locks in after the show. We\u2019ll pull the actual songs from setlist.fm."
@@ -344,6 +346,15 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
         </SectionFrame>
       )}
     </div>
+  );
+}
+
+/** Apple asks for this credit wherever its preview clips play. */
+function PreviewCredit() {
+  return (
+    <p className="sd-footnote" data-testid="preview-credit">
+      Song previews provided courtesy of iTunes.
+    </p>
   );
 }
 
@@ -558,6 +569,7 @@ function SetlistTabPast({
             )}
           </div>
         </SectionFrame>
+        <PreviewCredit />
       </div>
       {spotifyPending && <div className="sd-stack" data-testid="setlist-spotify-pending" />}
       {!spotifyOff && !spotifyPending && (

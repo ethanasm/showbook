@@ -41,6 +41,8 @@ import {
   createPlaylist,
   ensureFreshUserToken,
   getTopTracks,
+  isTrackByArtist,
+  lookupSpotifyTrack,
   replacePlaylistItems,
   SpotifyError,
 } from '@showbook/api';
@@ -175,7 +177,7 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
     );
   }
 
-  const candidates = await loadCandidateSongs(input);
+  const candidates = await loadCandidateSongs(input, accessToken);
   if (candidates.length === 0) {
     log.info(
       { event: 'year_end_soundtrack.no_candidates', userId: input.userId, year: input.year },
@@ -281,18 +283,19 @@ async function buildFresh(args: {
 // Scoring + ordering
 // ─────────────────────────────────────────────────────────────────────
 
+/** Most-played songs to try per show before giving up on it. */
+const LOOKUPS_PER_SHOW = 3;
+
 async function loadCandidateSongs(
   input: RunForUserInput,
+  accessToken: string,
 ): Promise<CandidateSong[]> {
-  // For each (showId attended this year, headliner performer), pick the
-  // songs that were played and have a resolved Spotify track id. We
-  // pick the signature track per *show*, so we group by showId
-  // downstream.
+  // Every song played at a show the user attended this year. The signature
+  // track is picked per *show*, so we group by showId below.
   const rows = await db
     .select({
       showId: setlistSongAppearances.showId,
       songId: setlistSongAppearances.songId,
-      spotifyTrackId: songs.spotifyTrackId,
       title: songs.title,
       performerId: setlistSongAppearances.performerId,
       performerName: performers.name,
@@ -315,16 +318,16 @@ async function loadCandidateSongs(
   // yet (Phase 7 doesn't add one — Phase 11 / catalog metadata
   // does), we proxy popularity from how often the song shows up in
   // the user's setlist corpus.
-  const perShow = new Map<string, CandidateSong[]>();
+  type PlayedSong = Omit<CandidateSong, 'spotifyTrackId'> & { title: string };
+  const perShow = new Map<string, PlayedSong[]>();
   const playedCounts = new Map<string, number>();
   for (const row of rows) {
-    if (!row.spotifyTrackId || row.spotifyTrackId === '__none__') continue;
     if (!row.showId) continue;
     playedCounts.set(row.songId, (playedCounts.get(row.songId) ?? 0) + 1);
     const list = perShow.get(row.showId) ?? [];
     list.push({
       songId: row.songId,
-      spotifyTrackId: row.spotifyTrackId,
+      title: row.title,
       popularity: 50, // backfilled by getTopTracks boost below
       performerId: row.performerId,
       performerName: row.performerName,
@@ -339,7 +342,13 @@ async function loadCandidateSongs(
       candidate.playedCount = playedCounts.get(candidate.songId) ?? 1;
     }
     list.sort((a, b) => b.playedCount - a.playedCount);
-    picks.push(list[0]!);
+    for (const { title, ...song } of list.slice(0, LOOKUPS_PER_SHOW)) {
+      const { track } = await lookupSpotifyTrack(accessToken, song.performerName, title);
+      if (track && isTrackByArtist(track, song.performerName)) {
+        picks.push({ ...song, spotifyTrackId: track.id });
+        break;
+      }
+    }
   }
   return picks;
 }

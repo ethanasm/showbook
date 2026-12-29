@@ -1,5 +1,5 @@
 /**
- * Unit tests for itunes.ts — preview-clip fallback for the row-play
+ * Unit tests for itunes.ts — preview clips for the row-play
  * button. Stubs globalThis.fetch with canned iTunes Search responses;
  * no real Apple API calls happen.
  */
@@ -25,7 +25,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('searchTrackPreview — happy path', () => {
-  it('returns the top song-kind result with its preview URL', async () => {
+  it('returns the matching song with its preview URL', async () => {
     let capturedUrl = '';
     globalThis.fetch = (async (url: string) => {
       capturedUrl = url;
@@ -72,6 +72,47 @@ describe('searchTrackPreview — happy path', () => {
     const result = await searchTrackPreview('X', 'Y');
     assert.ok(result);
     assert.equal(result.durationMs, null);
+  });
+});
+
+describe('searchTrackPreview — matching', () => {
+  const song = (artistName: string, trackName: string, id: string) => ({
+    artistName,
+    trackName,
+    previewUrl: `https://audio-ssl.itunes.apple.com/${id}.m4a`,
+    kind: 'song',
+  });
+  const answer = (...results: unknown[]) => {
+    globalThis.fetch = (async () =>
+      jsonResponse({ resultCount: results.length, results })) as typeof globalThis.fetch;
+  };
+
+  it('skips a cover that ranks first', async () => {
+    answer(song('Some Tribute Band', 'Just a Girl', 'cover'), song('No Doubt', 'Just a Girl', 'real'));
+    const result = await searchTrackPreview('No Doubt', 'Just a Girl');
+    assert.match(result?.previewUrl ?? '', /real/);
+  });
+
+  it('rejects another song by the same artist', async () => {
+    answer(song('No Doubt', "Don't Speak", 'other'));
+    assert.equal(await searchTrackPreview('No Doubt', 'Unreleased Jam'), null);
+  });
+
+  it('accepts guests, live versions, accents and punctuation', async () => {
+    answer(song('Beyoncé & JAŸ-Z', 'Crazy In Love (Live)', 'a'));
+    assert.ok(await searchTrackPreview('Beyonce', 'Crazy in Love'));
+    answer(song('Lana Del Rey', 'Doin’ Time', 'b'));
+    assert.ok(await searchTrackPreview('Lana Del Rey', "Doin' Time"));
+  });
+
+  it('matches whole words only', async () => {
+    answer(song('Airbourne', 'Home', 'x'));
+    assert.equal(await searchTrackPreview('Air', 'Home'), null);
+  });
+
+  it('matches names in other scripts', async () => {
+    answer(song('宇多田ヒカル', 'First Love', 'jp'));
+    assert.ok(await searchTrackPreview('宇多田ヒカル', 'First Love'));
   });
 });
 
@@ -147,31 +188,20 @@ describe('searchTrackPreview — error paths', () => {
     );
   });
 
-  it('returns null on non-OK / non-403 responses without throwing', async () => {
-    globalThis.fetch = (async () =>
-      new Response('server error', { status: 500 })) as typeof globalThis.fetch;
-
-    const result = await searchTrackPreview('X', 'Y');
-    assert.equal(result, null);
-  });
-
-  it('returns null on network errors (does not throw)', async () => {
-    globalThis.fetch = (async () => {
-      throw new TypeError('fetch failed');
-    }) as typeof globalThis.fetch;
-
-    const result = await searchTrackPreview('X', 'Y');
-    assert.equal(result, null);
-  });
-
-  it('returns null when iTunes responds with non-JSON body', async () => {
-    globalThis.fetch = (async () =>
-      new Response('<html>not json</html>', {
-        status: 200,
-        headers: { 'content-type': 'text/html' },
-      })) as typeof globalThis.fetch;
-
-    const result = await searchTrackPreview('X', 'Y');
-    assert.equal(result, null);
-  });
+  // A thrown error is what stops the caller from storing "no preview" for
+  // a song nobody managed to look up.
+  const failures: Array<[string, () => Promise<Response>, number]> = [
+    ['a server error', async () => new Response('server error', { status: 500 }), 500],
+    ['a network failure', async () => { throw new TypeError('fetch failed'); }, 0],
+    ['a non-JSON body', async () => new Response('<html>', { status: 200 }), 200],
+  ];
+  for (const [name, respond, status] of failures) {
+    it(`throws ITunesError on ${name}`, async () => {
+      globalThis.fetch = respond as typeof globalThis.fetch;
+      await assert.rejects(
+        () => searchTrackPreview('X', 'Y'),
+        (err: unknown) => err instanceof ITunesError && err.status === status,
+      );
+    });
+  }
 });
