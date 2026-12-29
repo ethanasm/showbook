@@ -4,7 +4,10 @@ import { ConnectAppleMusic } from "./ConnectAppleMusic.client";
 export const metadata: Metadata = {
   title: "Connect Apple Music · Showbook",
   robots: { index: false },
-  referrer: "no-referrer",
+  // Apple's window finds its way back to this page by its referrer. Without
+  // one it never answers, and nobody can connect. Only our origin is sent, and
+  // the ticket sits after the `#`, which a referrer never carries.
+  referrer: "strict-origin",
 };
 
 /**

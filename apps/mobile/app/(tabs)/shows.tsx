@@ -1684,6 +1684,7 @@ const styles = StyleSheet.create({
   },
   pills: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   pill: {

@@ -86,7 +86,7 @@ describe('per-user daily cap on Postgres', () => {
     process.env.SHOWBOOK_PLACES_PHOTOS_PER_DAY = '1000000';
     const userId = `${PREFIX}-burst`;
     const price = skuPriceMicros('places.photo');
-    const fits = Math.floor(2_000_000 / price);
+    const fits = Math.floor(500_000 / price);
 
     const { ok, refused } = await runAsUser({ userId }, () =>
       tally(Array.from({ length: 1_000 }, () => chargePaidCall('places.photo'))),
@@ -97,7 +97,7 @@ describe('per-user daily cap on Postgres', () => {
     assert.equal(refused, 1_000 - fits);
     const usage = await userDailyUsage(userId);
     assert.equal(Math.round(usage.spentUsd * 1e6), fits * price);
-    assert.ok(usage.spentUsd <= 2);
+    assert.ok(usage.spentUsd <= 0.5);
   });
 
   it('concurrent LLM reservations and Places calls together cannot pass the cap', async () => {
@@ -123,8 +123,8 @@ describe('per-user daily cap on Postgres', () => {
     );
 
     const usage = await userDailyUsage(userId);
-    assert.ok(usage.spentUsd <= 2, `meter at $${usage.spentUsd}`);
-    assert.ok(usage.spentUsd > 1.9, `the burst should have reached the cap, got $${usage.spentUsd}`);
+    assert.ok(usage.spentUsd <= 0.5, `meter at $${usage.spentUsd}`);
+    assert.ok(usage.spentUsd > 0.45, `the burst should have reached the cap, got $${usage.spentUsd}`);
     // Shut for everything paid.
     await assert.rejects(
       () => runAsUser({ userId }, () => chargePaidCall('places.details')),

@@ -159,6 +159,15 @@ describe('Apple Music connect', () => {
     persistError = new AppleMusicError('down', 0);
     assert.equal((await appleConnect(post({ userToken: 't' }))).status, 502);
   });
+
+  it("takes a report that Apple's window failed, and stores nothing", async () => {
+    assert.equal((await appleConnect(post({ failure: 'no_answer' }))).status, 401);
+    const response = await appleConnect(post({ ticket: 'apple_music:u1', failure: 'no_answer' }));
+    assert.deepEqual(await response.json(), { ok: true });
+    sessionUser = 'u1';
+    assert.equal((await appleConnect(post({ failure: 'anything else' }))).status, 400);
+    assert.equal(persisted.length, 0);
+  });
 });
 
 describe('Spotify connect from the app', () => {

@@ -122,9 +122,9 @@ export class TMError extends Error {
 }
 
 /**
- * The calling user has used their daily share of the Ticketmaster key
- * (`spend.ts`: the 5,000/day quota minus a reserve for the nightly crons,
- * split across the admitted users). A `TMError(429)` so every caller that
+ * The calling user has used their daily share of the Ticketmaster key, or
+ * all users together have used the pool it comes from (`spend.ts`: the
+ * 5,000/day quota minus a reserve for the nightly crons). A `TMError(429)` so every caller that
  * already degrades on a Ticketmaster rate limit degrades the same way here;
  * the tRPC layer turns an uncaught one into the daily-limit response.
  */

@@ -1,0 +1,5 @@
+apps/mobile/package.json
+apps/mobile/app.config.ts
+apps/mobile/eas.json
+apps/mobile/modules/
+apps/mobile/assets/
