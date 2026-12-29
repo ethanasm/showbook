@@ -52,7 +52,7 @@ function SpotifyModal(props: ArtistImportModalProps) {
     <ModalBody
       flow={flow}
       onClose={props.onClose}
-      connected={status.data?.connected === true}
+      connected={status.data?.connected === true && !flow.needsConnect}
     />
   );
 }

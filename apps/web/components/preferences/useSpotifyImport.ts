@@ -49,10 +49,17 @@ export interface UseSpotifyImportOptions {
   onImported?: (result: { count: number; performerIds: string[] }) => void;
 }
 
-export function useSpotifyImport(opts: UseSpotifyImportOptions = {}): ArtistImportFlow {
+/** What `listFollowed` answers when Spotify no longer accepts the connection. */
+const CONNECTION_LOST = ["spotify_not_connected", "Spotify token expired or invalid"];
+
+/** `needsConnect` is true once Spotify has refused the stored connection. */
+export function useSpotifyImport(
+  opts: UseSpotifyImportOptions = {},
+): ArtistImportFlow & { needsConnect: boolean } {
   const utils = trpc.useUtils();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [needsConnect, setNeedsConnect] = useState(false);
   const [artists, setArtists] = useState<ListedArtist[] | null>(null);
   const [meta, setMeta] = useState<{
     total: number;
@@ -68,6 +75,7 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}): ArtistImpo
   const listFollowed = trpc.spotifyImport.listFollowed.useMutation({
     meta: { errorToast: false },
     onSuccess: (data) => {
+      setNeedsConnect(false);
       setArtists(
         data.artists.map(({ spotifyId, ...rest }) => ({ id: spotifyId, ...rest })),
       );
@@ -84,8 +92,15 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}): ArtistImpo
         ),
       );
     },
-    onError: (err) =>
-      setError(isFeatureOffError(err, "spotify") ? FEATURE_OFF_COPY.spotify : err.message),
+    onError: (err) => {
+      if (CONNECTION_LOST.includes(err.message)) {
+        setNeedsConnect(true);
+        setError("Your Spotify connection has ended. Connect it again.");
+        void utils.spotify.connectionStatus.invalidate();
+        return;
+      }
+      setError(isFeatureOffError(err, "spotify") ? FEATURE_OFF_COPY.spotify : err.message);
+    },
   });
 
   const importSelected = trpc.spotifyImport.importSelected.useMutation({
@@ -317,6 +332,7 @@ export function useSpotifyImport(opts: UseSpotifyImportOptions = {}): ArtistImpo
 
   return {
     service: "spotify",
+    needsConnect,
     phase,
     artists,
     meta,

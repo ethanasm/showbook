@@ -99,7 +99,7 @@ Showbook is personal. No followers, no feeds, no algorithm — just every show y
 name is already indexed — and no third-party brand names.)
 
 ```
-concert,setlist,gig,live music,theatre,comedy,festival,tracker,playlist,venue,diary,logbook
+concert,setlist,gig,live music,theatre,comedy,festival,tracker,venue,diary,logbook
 ```
 
 ### Support / marketing URLs

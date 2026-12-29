@@ -50,7 +50,7 @@ function PageLink({ label, path }: { label: string; path: string }): React.JSX.E
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => void Linking.openURL(`${API_URL}${path}`)}
+      onPress={() => void Linking.openURL(`${API_URL}${path}`).catch(() => {})}
       style={styles.toggle}
     >
       <Text style={[styles.text, styles.link, { color: colors.ink }]}>{label}</Text>

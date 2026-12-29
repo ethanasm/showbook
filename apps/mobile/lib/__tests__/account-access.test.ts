@@ -146,7 +146,11 @@ describe('featureGateState', () => {
     const failed = accessFromQuery({ data: undefined, isError: true });
     assert.equal(featureGateState(failed, 'spotify', true), 'error');
     // Offline still wins: the screen shows its own offline state.
-    assert.equal(featureGateState(failed, 'spotify', false), 'offline');
+    assert.equal(featureGateState(failed, 'gmail', false), 'offline');
+  });
+
+  it('never opens the Spotify screen offline without an answer', () => {
+    assert.equal(featureGateState(NO_ACCESS, 'spotify', false), 'error');
   });
 });
 

@@ -338,9 +338,9 @@ per-account switch the operator controls (limits checked 2026-12-12):
   procedures, and the Spotify token helpers. The clients never name Spotify to
   an account without the switch (`account.access`,
   `spotify.connectionStatus.enabled`), and no public page does
-  (`spotify-hidden.spec.ts`). That is about what people see and is not the gate. The Gmail entry points are not
-  hidden; an account whose Gmail switch an admin turned off gets the refusal
-  message.
+  (`spotify-hidden.spec.ts`). That is about what people see and is not the
+  gate. The Gmail entry points are not hidden; an account whose Gmail switch
+  an admin turned off gets the refusal message.
 - Turning the Spotify switch off (or un-approving the account) stops the
   stored connection being used at once, and the daily
   `spotify/purge-revoked-tokens` job (02:00 ET) deletes it with the user's

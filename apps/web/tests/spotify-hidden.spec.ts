@@ -118,3 +118,36 @@ test('importing artists from an empty account shows the Spotify terms before con
   await dialog.getByText('Privacy and terms for Spotify').click();
   await expect(dialog.getByText('Spotify is a third-party beneficiary')).toBeVisible();
 });
+
+test('the import pop-up offers to connect again when Spotify refuses the connection', async ({ page }) => {
+  await page.route('**/api/trpc/**', async (route) => {
+    const paths = new URL(route.request().url()).pathname.slice('/api/trpc/'.length).split(',');
+    if (paths[0] === 'spotifyImport.listFollowed') {
+      const error = {
+        json: {
+          message: 'spotify_not_connected',
+          code: -32012,
+          data: { code: 'PRECONDITION_FAILED', httpStatus: 412, path: paths[0] },
+        },
+      };
+      return route.fulfill({ status: 412, json: [{ error }] });
+    }
+    const at = paths.indexOf('spotify.connectionStatus');
+    if (at === -1) return route.continue();
+    // A page change drops requests still in flight.
+    const response = await route.fetch().catch(() => null);
+    const body = await response?.json().catch(() => null);
+    if (!response || !body) return route.abort().catch(() => {});
+    body[at].result.data.json.connected = true;
+    return route.fulfill({ response, json: body });
+  });
+  const email = `e2e-empty-w${workerIndex()}@showbook.dev`;
+  await page.goto(`/api/test/login?email=${encodeURIComponent(email)}`);
+  await page.waitForURL('**/home');
+  await page.getByRole('button', { name: /spotify/i }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Import from Spotify' });
+  await dialog.getByRole('button', { name: 'Choose artists' }).click();
+  await expect(dialog.getByText('Your Spotify connection has ended. Connect it again.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Connect Spotify' })).toBeVisible();
+  await expect(dialog.getByTestId('spotify-notice')).toBeVisible();
+});
