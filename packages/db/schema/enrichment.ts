@@ -1,4 +1,5 @@
 import {
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -38,5 +39,6 @@ export const enrichmentQueue = pgTable(
       table.performerId,
       table.type,
     ),
+    index('enrichment_queue_performer_idx').on(table.performerId),
   ],
 );

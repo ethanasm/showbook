@@ -1,4 +1,4 @@
-import { pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { users } from './users';
 import { venues } from './venues';
 import { performers } from './performers';
@@ -14,7 +14,10 @@ export const userVenueFollows = pgTable(
       .references(() => venues.id),
     followedAt: timestamp('followed_at').defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.venueId] })]
+  (table) => [
+    primaryKey({ columns: [table.userId, table.venueId] }),
+    index('user_venue_follows_venue_idx').on(table.venueId),
+  ]
 );
 
 export const userPerformerFollows = pgTable(
@@ -28,5 +31,8 @@ export const userPerformerFollows = pgTable(
       .references(() => performers.id),
     followedAt: timestamp('followed_at').defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.performerId] })]
+  (table) => [
+    primaryKey({ columns: [table.userId, table.performerId] }),
+    index('user_performer_follows_performer_idx').on(table.performerId),
+  ]
 );

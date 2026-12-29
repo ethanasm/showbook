@@ -51,6 +51,7 @@ export interface FakeDb {
   update: () => unknown;
   delete: () => unknown;
   transaction: <T>(fn: (tx: FakeDb) => Promise<T>) => Promise<T>;
+  execute: () => Promise<unknown[]>;
   query: { shows: { findMany: () => Promise<unknown[]> } };
   /** Number of unconsumed select results — useful in assertions. */
   _remainingSelects(): number;
@@ -114,6 +115,7 @@ export function makeFakeDb(opts: FakeDbOptions = {}): FakeDb {
     update: () => chain(() => (updates.length ? shift('update', updates) : [])),
     delete: () => chain(() => (deletes.length ? shift('delete', deletes) : undefined)),
     transaction: async (fn) => fn(db),
+    execute: async () => [],
     query: { shows: { findMany: async () => [] } },
     _remainingSelects: () => selects.length,
   };
