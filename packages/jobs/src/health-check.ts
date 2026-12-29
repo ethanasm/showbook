@@ -5,7 +5,7 @@ import {
   pingGroq,
   parseAdminEmails,
   generateHealthSummaryPreamble,
-  ensureBudgetReady,
+  countersUsable,
 } from '@showbook/api';
 import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
@@ -190,6 +190,8 @@ export interface RunHealthCheckOptions {
   /** Override the spend section's loader for tests. Defaults to
    *  `loadSpendSummary` (yesterday's counters, UTC day). */
   loadSpend?: (now: Date) => Promise<HealthSpendSummary | null>;
+  /** Override the spend-counter probe for tests. */
+  costMeterReady?: () => Promise<boolean>;
 }
 
 /**
@@ -211,7 +213,7 @@ export async function runHealthCheck(
   // doesn't block the DB checks.
   const checks = await Promise.all([
     checkDatabaseConnectivity(),
-    checkCostMeter(ensureBudgetReady),
+    checkCostMeter(opts.costMeterReady ?? countersUsable),
     checkPgBossQueue(),
     checkDataFreshness(),
     checkStalledScrapes(),

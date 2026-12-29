@@ -65,6 +65,20 @@ function isRevokedRefresh(err: unknown): err is SpotifyError {
   return err.status === 400 && /"error"\s*:\s*"invalid_grant"/.test(err.detail ?? '');
 }
 
+/** The stored access token if it is live and unexpired. Never refreshes. */
+async function currentAccessToken(userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({
+      accessTokenEnc: userSpotifyTokens.accessTokenEnc,
+      expiresAt: userSpotifyTokens.expiresAt,
+    })
+    .from(userSpotifyTokens)
+    .where(and(eq(userSpotifyTokens.userId, userId), isNull(userSpotifyTokens.revokedAt)))
+    .limit(1);
+  if (!row || row.expiresAt.getTime() <= Date.now()) return null;
+  return decrypt(row.accessTokenEnc);
+}
+
 /**
  * Called by the OAuth callback after `exchangeAuthorizationCode`. Replaces
  * any existing row for the user (re-connect after disconnect creates a
@@ -167,14 +181,24 @@ export async function ensureFreshUserToken(
       const reason = err.status === 401 ? '401_from_spotify' : 'invalid_grant';
       // Spotify revoked us (user disconnected on their end, or scope
       // changed). Mark the row revoked and bail; UI surfaces re-connect.
-      await db
+      // Only the token that was refused: a concurrent refresh or reconnect
+      // may have stored a new one while this request was in flight.
+      const revoked = await db
         .update(userSpotifyTokens)
         .set({
           revokedAt: new Date(),
           revokedReason: reason,
           updatedAt: new Date(),
         })
-        .where(eq(userSpotifyTokens.userId, userId));
+        .where(
+          and(
+            eq(userSpotifyTokens.userId, userId),
+            eq(userSpotifyTokens.refreshTokenEnc, row.refreshTokenEnc),
+            isNull(userSpotifyTokens.revokedAt),
+          ),
+        )
+        .returning({ userId: userSpotifyTokens.userId });
+      if (revoked.length === 0) return currentAccessToken(userId);
       log.warn(
         { event: 'spotify.connect.revoked', userId, reason },
         'Spotify token revoked by provider',

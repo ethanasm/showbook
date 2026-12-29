@@ -124,7 +124,7 @@ CREATE TABLE "user_spotify_tokens" (
   last_used_at      timestamp,
   last_refreshed_at timestamp,
   revoked_at        timestamp,
-  revoked_reason    text,                      -- '401_from_spotify' | 'user_disconnect'
+  revoked_reason    text,                      -- '401_from_spotify' | 'invalid_grant' | 'user_disconnect'
   created_at        timestamp NOT NULL DEFAULT now(),
   updated_at        timestamp NOT NULL DEFAULT now()
 );
