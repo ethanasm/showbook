@@ -29,7 +29,7 @@ jobs:
     name: Reuse the PR's result
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -45,6 +45,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci-reuse-pr-result.sh | tee -a "$GITHUB_OUTPUT"
 
+      # Not when the mobile tests still have to run: they would wait for this,
+      # and they save the same caches themselves.
+      - name: Decide whether to warm the caches
+        id: warm
+        if: steps.reuse.outputs.tests == 'false' && steps.reuse.outputs.mobile == 'false'
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
+
       # The rest warms the dependency caches. PRs can read main's caches but not
       # each other's, and the test jobs that normally save them don't run when
       # main reuses a PR's result; without this, every PR after a dependency
@@ -52,14 +59,14 @@ jobs:
       # waits for the whole run, and a job would queue for a runner first. A
       # failure must not turn main red, so every step may fail.
       - uses: pnpm/action-setup@v6
-        if: steps.reuse.outputs.tests == 'false'
+        if: steps.warm.outputs.run == 'true'
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 1
         with:
           version: 10.33.4
 
       - uses: actions/setup-node@v7
-        if: steps.reuse.outputs.tests == 'false'
+        if: steps.warm.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 3
         with:
@@ -67,36 +74,51 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.reuse.outputs.tests == 'false'
+        if: steps.warm.outputs.run == 'true'
         continue-on-error: true
         timeout-minutes: 3
-        run: pnpm install --frozen-lockfile
+        # Retried, because setup-node saves the store even if this fails.
+        run: pnpm install --frozen-lockfile || pnpm install --frozen-lockfile
 
       - name: Resolve Playwright version
-        if: steps.reuse.outputs.tests == 'false'
+        if: steps.warm.outputs.run == 'true'
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 1
         id: pw
         run: |
           v=$(node -p "require('./apps/web/node_modules/@playwright/test/package.json').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
-      # Same key as the e2e and mobile-web-tests jobs.
-      - name: Cache Playwright browsers
-        if: steps.reuse.outputs.tests == 'false' && steps.pw.outputs.version != ''
+      # Same key as the e2e and mobile-web-tests jobs. Separate lookup and save,
+      # so a failed download is never saved: those jobs would find the entry,
+      # skip the download and have no browser.
+      - name: Look for cached Playwright browsers
+        if: steps.warm.outputs.run == 'true' && steps.pw.outputs.version != ''
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 1
         id: pw-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          lookup-only: true
 
       - name: Install Playwright browsers
+        if: steps.pw-cache.outcome == 'success' && steps.pw-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 3
-        if: steps.reuse.outputs.tests == 'false' && steps.pw.outputs.version != '' && steps.pw-cache.outputs.cache-hit != 'true'
+        id: pw-install
         run: pnpm --filter web exec playwright install chromium
+
+      # `outcome`, because `conclusion` is success for a tolerated failure.
+      - name: Save Playwright browsers
+        if: steps.pw-install.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
   # verify:coverage is split into parallel jobs so the CI critical path is
   # the slowest slice (the api integration suite, ~3 min) instead of the
