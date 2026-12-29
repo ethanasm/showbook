@@ -2,7 +2,7 @@
 
 How to (1) run the Showbook mobile app on your own iPhone during development
 and (2) ship it to the App Store and Google Play. This is opinionated to the
-state of `apps/mobile` today (Expo SDK 55, Expo Router, native Google OAuth
+state of `apps/mobile` today (Expo SDK 58, Expo Router, native Google OAuth
 via `expo-auth-session`, `expo-secure-store`, `expo-notifications`).
 
 > Status: written 2026-05-01, updated 2026-06-11. The app is now

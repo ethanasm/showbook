@@ -1,9 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 import {
   withAndroidManifest,
-  withAppDelegate,
   withGradleProperties,
-  withInfoPlist,
   withProjectBuildGradle,
   type ConfigPlugin,
 } from 'expo/config-plugins';
@@ -93,112 +91,6 @@ const withE2EAndroidCleartext: ConfigPlugin = (cfg) =>
     return manifestCfg;
   });
 
-// ── iOS scene life cycle ─────────────────────────────────────────────────
-// iOS 27 stops an app built with its SDK at launch unless the app adopts the
-// UIKit scene life cycle ("UIScene life cycle is required for apps built
-// with this SDK"). Expo SDK 57 ships the scene delegate
-// (`ExpoAppSceneDelegate`, `EXExpoAppSceneDelegate` to Objective-C) but its
-// prebuild template still creates the window in the app delegate and
-// declares no scene manifest. withIosSceneLifecycle declares the manifest
-// and hands window creation to the scene delegate, which builds the window
-// from the connecting UIWindowScene. The window then follows the scene's
-// size, so an iPhone Duo moving between its outer and inner screens (or an
-// iPad resizing a window) reaches `useLayout` as a size change.
-//
-// The helpers live here rather than in lib/ because the Expo config loader
-// transpiles only this file; a `.ts` import from it would need Node's own
-// TypeScript loader (22.18+). lib/__tests__/ios-scene-lifecycle.test.ts
-// imports them from this module.
-
-export const SCENE_DELEGATE_CLASS = 'EXExpoAppSceneDelegate';
-export const SCENE_CONFIGURATION_NAME = 'Default Configuration';
-
-export interface SceneManifest {
-  UIApplicationSupportsMultipleScenes: boolean;
-  UISceneConfigurations: {
-    UIWindowSceneSessionRoleApplication: {
-      UISceneConfigurationName: string;
-      UISceneDelegateClassName: string;
-    }[];
-  };
-}
-
-/** One window scene, delegated to Expo's scene delegate. */
-export function sceneManifest(): SceneManifest {
-  return {
-    UIApplicationSupportsMultipleScenes: false,
-    UISceneConfigurations: {
-      UIWindowSceneSessionRoleApplication: [
-        {
-          UISceneConfigurationName: SCENE_CONFIGURATION_NAME,
-          UISceneDelegateClassName: SCENE_DELEGATE_CLASS,
-        },
-      ],
-    },
-  };
-}
-
-/** The Info.plist with `UIApplicationSceneManifest` set; other keys are kept. */
-export function withSceneManifest<T extends Record<string, unknown>>(
-  infoPlist: T,
-): T & { UIApplicationSceneManifest: SceneManifest } {
-  return { ...infoPlist, UIApplicationSceneManifest: sceneManifest() };
-}
-
-const SCENE_ERROR_PREFIX = 'withIosSceneLifecycle: AppDelegate.swift';
-const SCENE_ERROR_SUFFIX = '; update the scene life cycle helpers in app.config.ts for the new template.';
-const FACTORY_PROVIDER = 'ExpoReactNativeFactoryProvider';
-const CLASS_DECLARATION = /class AppDelegate: ExpoAppDelegate(?:, ExpoReactNativeFactoryProvider)? \{/;
-// The template's window setup: create a window from the main screen and start
-// React Native into it. Under the scene life cycle the scene delegate does both.
-const WINDOW_SETUP =
-  /\n[ \t]*#if os\(iOS\) \|\| os\(tvOS\)\n[ \t]*window = UIWindow\(frame: UIScreen\.main\.bounds\)\n[ \t]*factory\.startReactNative\([\s\S]*?\)\n[ \t]*#endif\n/;
-
-/**
- * Rewrite the prebuild template's `AppDelegate.swift` for the scene life
- * cycle: conform to `ExpoReactNativeFactoryProvider`, so the scene delegate
- * can reach the React Native factory, and drop the window setup, which the
- * scene delegate now owns. Idempotent.
- *
- * Checks the result as well as the input: it throws unless the class is
- * recognised, nothing else still starts React Native (it would start twice),
- * and the factory is still stored in `reactNativeFactory`, where the scene
- * delegate reads it (Expo hits a fatalError at launch without it). A
- * template change then fails prebuild instead of shipping a broken app.
- */
-export function adoptSceneLifecycleInAppDelegate(source: string): string {
-  if (!CLASS_DECLARATION.test(source)) {
-    throw new Error(`${SCENE_ERROR_PREFIX} no longer declares \`class AppDelegate: ExpoAppDelegate\`${SCENE_ERROR_SUFFIX}`);
-  }
-  const next = source
-    .replace(CLASS_DECLARATION, `class AppDelegate: ExpoAppDelegate, ${FACTORY_PROVIDER} {`)
-    .replace(WINDOW_SETUP, '\n');
-  if (/UIWindow\(/.test(next) || /startReactNative\(/.test(next)) {
-    throw new Error(`${SCENE_ERROR_PREFIX} still creates a window or starts React Native in a shape this transform does not recognise${SCENE_ERROR_SUFFIX}`);
-  }
-  if (!/\breactNativeFactory\s*=/.test(next)) {
-    throw new Error(`${SCENE_ERROR_PREFIX} no longer stores the factory in \`reactNativeFactory\`, where the scene delegate reads it${SCENE_ERROR_SUFFIX}`);
-  }
-  return next;
-}
-
-const withIosSceneLifecycle: ConfigPlugin = (cfg) =>
-  withAppDelegate(
-    withInfoPlist(cfg, (plistCfg) => {
-      plistCfg.modResults = withSceneManifest(plistCfg.modResults);
-      return plistCfg;
-    }),
-    (delegateCfg) => {
-      if (delegateCfg.modResults.language !== 'swift') {
-        throw new Error('withIosSceneLifecycle expects a Swift AppDelegate');
-      }
-      delegateCfg.modResults.contents = adoptSceneLifecycleInAppDelegate(
-        delegateCfg.modResults.contents,
-      );
-      return delegateCfg;
-    },
-  );
-
 // GWP-ASan off for every Android build (`android:gwpAsanMode="never"`).
 //
 // Android 14+ turns on "recoverable" GWP-ASan for a random fraction of
@@ -235,6 +127,27 @@ const withGwpAsanDisabled: ConfigPlugin = (cfg) =>
     return manifestCfg;
   });
 
+// R8 off for Android release builds. SDK 58's prebuild template turns code
+// shrinking on by default (`android.enableMinifyInReleaseBuilds=true`); every
+// Showbook binary so far shipped without it. R8 strips classes that are only
+// reached by reflection or JNI, and that breaks at runtime in release builds
+// alone, so turn it on as its own change with a release-build pass on a real
+// phone, not as a side effect of the SDK bump.
+const withGradleProperty = (cfg: ExpoConfig, key: string, value: string): ExpoConfig =>
+  withGradleProperties(cfg, (gradleCfg) => {
+    const props = gradleCfg.modResults;
+    const existing = props.find((item) => item.type === 'property' && item.key === key);
+    if (existing && existing.type === 'property') {
+      existing.value = value;
+    } else {
+      props.push({ type: 'property', key, value });
+    }
+    return gradleCfg;
+  });
+
+const withR8Disabled: ConfigPlugin = (cfg) =>
+  withGradleProperty(cfg, 'android.enableMinifyInReleaseBuilds', 'false');
+
 // ── Store-build trims (Android) ──────────────────────────────────────────
 // EAS store builds spent ~20 of their ~22 min in Gradle, mostly compiling
 // the native modules' C++ for four ABIs and running Android lint's
@@ -258,18 +171,7 @@ const STORE_ABIS = 'armeabi-v7a,arm64-v8a';
 const LINT_VITAL_MARKER = '// showbook: skip lintVital on store builds';
 
 const withStoreAbis: ConfigPlugin = (cfg) =>
-  withGradleProperties(cfg, (gradleCfg) => {
-    const props = gradleCfg.modResults;
-    const existing = props.find(
-      (item) => item.type === 'property' && item.key === 'reactNativeArchitectures',
-    );
-    if (existing && existing.type === 'property') {
-      existing.value = STORE_ABIS;
-    } else {
-      props.push({ type: 'property', key: 'reactNativeArchitectures', value: STORE_ABIS });
-    }
-    return gradleCfg;
-  });
+  withGradleProperty(cfg, 'reactNativeArchitectures', STORE_ABIS);
 
 const withoutLintVital: ConfigPlugin = (cfg) =>
   withProjectBuildGradle(cfg, (gradleCfg) => {
@@ -405,8 +307,16 @@ const config: ExpoConfig = {
       'android.permission.READ_EXTERNAL_STORAGE',
     ],
   },
+  // The web bundle is a client-only page served by web-tests/serve.mjs. SDK 58
+  // defaults Expo Router projects to `server` output, which renders each route
+  // in Node and needs a server; `single` keeps one index.html.
+  web: {
+    output: 'single',
+  },
   plugins: [
-    'expo-router',
+    // SDK 58 splits web routes into async chunks by default. iOS and Android
+    // load every route up front, so the web test bundle does too.
+    ['expo-router', { asyncRoutes: { web: false } }],
     'expo-font',
     'expo-secure-store',
     // The plugin props are the ONLY live path for the Android Maps key on
@@ -506,11 +416,11 @@ const config: ExpoConfig = {
 // Config plugins are plain `config → config` functions, so the inline
 // mods are applied to the export directly rather than via the `plugins`
 // array (whose ExpoConfig type models app.json and only admits string /
-// tuple entries). The GWP-ASan and scene life cycle mods apply to every
-// build; the store-build trims only when SHOWBOOK_ANDROID_STORE_BUILD=1;
+// tuple entries). The GWP-ASan and R8 mods apply to every build; the
+// store-build trims only when SHOWBOOK_ANDROID_STORE_BUILD=1;
 // the cleartext mod only to e2e builds, so it never exists in a store
 // build's plugin graph.
-const withPlatformMods = withIosSceneLifecycle(withGwpAsanDisabled(config));
+const withPlatformMods = withR8Disabled(withGwpAsanDisabled(config));
 const withNativeMods = IS_STORE_BUILD
   ? withoutLintVital(withStoreAbis(withPlatformMods))
   : withPlatformMods;

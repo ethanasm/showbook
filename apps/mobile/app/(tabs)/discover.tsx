@@ -36,6 +36,7 @@ import {
   View,
   Text,
   ScrollView,
+  type ScrollViewInstance,
   Pressable,
   StyleSheet,
   ActivityIndicator,
@@ -260,7 +261,7 @@ export default function DiscoverScreen(): React.JSX.Element {
   // position. Without the scroll reset, picking a new entity while scrolled
   // to the bottom of the previous list leaves the user parked at the bottom
   // of the new (shorter or equal) list instead of at its top.
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   React.useEffect(() => {
     setVisibleCount(PAGE_SIZE);
     setRegionVisibleCounts({});
