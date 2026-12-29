@@ -12,7 +12,7 @@ export interface DetailHeroProps {
   /** Saves your own name for this venue or artist. */
   onRename: (name: string) => void;
   maxLength?: number;
-  /** Lines under the title: location, tags, reset link. */
+  /** Lines under the title: location, reset link. */
   children?: ReactNode;
   /** Follow and the other page actions. */
   actions: ReactNode;
