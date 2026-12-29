@@ -66,6 +66,7 @@ import {
   validateAdminQuery,
 } from '@/lib/admin-query';
 import { drainCapped } from '@/lib/drain-capped';
+import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -137,7 +138,7 @@ function unauthorized() {
   return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 }
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   // 1. Bearer-token gate.
   const expected = process.env.ADMIN_QUERY_TOKEN;
   if (!expected || expected.length < 32) {
@@ -358,3 +359,5 @@ export async function POST(req: Request) {
     elapsedMs,
   });
 }
+
+export const POST = withRequestLog('POST', '/api/admin/sql', handlePost);

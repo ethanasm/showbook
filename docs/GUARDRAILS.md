@@ -526,6 +526,28 @@ us, which keeps the operator's quota healthy.
 | setlist.fm: daily share of the key. The key allows 1,440 calls a day (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`); 700 are held back for the crons (`SHOWBOOK_SETLISTFM_CRON_RESERVE`), the rest is a pool for all users together, and one user may take at most 150 of it (`SHOWBOOK_SETLISTFM_CALLS_PER_USER_PER_DAY`). Not an even split: that would be about 30 calls each, less than one setlist.fm import can need. Counted in the client. Past the share the call fails as a setlist.fm 429 (`SetlistFmDailyShareError`) without opening the process-wide cooldown, so other users and the crons carry on. Festival pages queue setlist fills on the viewer's share: at most 10 a view and 20 per user per day (`takeFestivalFill`, counted when queued), none once the share is used up, and none for a festival that is over. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeSetlistFmCall`), `packages/api/src/setlistfm.ts` |
 | Groq email-extraction: up to 3 retries with `Retry-After` honoured | `packages/api/src/groq.ts` (`extractShowFromEmail`) |
 
+### How close we are to each provider's limit
+
+`packages/api/src/limit-usage.ts` logs how much of each account-wide limit is
+used, with one warning per period at 80%. It reports only: nothing here
+refuses a call.
+
+| Limit | Default (override) | Where the count comes from |
+|-------|--------------------|----------------------------|
+| Groq requests per day, per model | what Groq reports | `x-ratelimit-*` headers on every Groq response. Covers every app on the Groq organization. |
+| Groq spend per month | $50 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
+| Resend emails per day and month | 100 (`RESEND_DAILY_EMAIL_LIMIT`), 3,000 (`RESEND_MONTHLY_EMAIL_LIMIT`) | One per recipient on digests and health emails Resend accepted. Release emails sent from GitHub Actions are not counted. |
+| setlist.fm requests per day | 1,440 (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`) | Every request sent, retries included. |
+
+Days and months are UTC. The provider may reset at another hour, so treat the
+percentage as close rather than exact. Groq's request allowance appears to
+refill through the day, so that line is the level at that moment, not a total.
+
+Only the Groq request count sees other apps on the same account. The rest are
+this app's share: if two apps share a Groq or Resend account, neither warns
+until its own use passes 80%, even when the two together already have. Add the
+apps' `limit.usage` lines up in Axiom to see the real total.
+
 ---
 
 ## Admin-only mutations

@@ -18,7 +18,8 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BookmarkCheck, BookmarkPlus, Ticket, X } from '@/lib/icons';
+import { isTicketmasterUrl } from '@showbook/shared';
+import { BookmarkCheck, BookmarkPlus, ExternalLink, Ticket, X } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
 import { TicketmasterMark } from './BrandIcons';
@@ -95,12 +96,13 @@ export function UpcomingAnnouncementActionSheet({
     onMarkTicketed();
   };
 
+  const onTicketmaster = isTicketmasterUrl(ticketUrl);
   const handleOpenTickets = (): void => {
     if (!ticketUrl) return;
     void hapticSelection();
     onClose();
     Linking.openURL(ticketUrl).catch(() => {
-      showToast({ kind: 'error', text: "Couldn't open Ticketmaster." });
+      showToast({ kind: 'error', text: onTicketmaster ? "Couldn't open Ticketmaster." : "Couldn't open the ticket page." });
     });
   };
 
@@ -176,8 +178,14 @@ export function UpcomingAnnouncementActionSheet({
       />
       {ticketUrl ? (
         <ActionRow
-          icon={<TicketmasterMark size={20} />}
-          label="Buy tickets on Ticketmaster"
+          icon={
+            onTicketmaster ? (
+              <TicketmasterMark size={20} />
+            ) : (
+              <ExternalLink size={20} color={colors.ink} strokeWidth={2} />
+            )
+          }
+          label={onTicketmaster ? 'Buy tickets on Ticketmaster' : 'Buy tickets'}
           onPress={handleOpenTickets}
           testID="announcement-action-buy-tickets"
         />

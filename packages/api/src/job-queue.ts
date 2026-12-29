@@ -64,6 +64,7 @@ export const JOB_NAMES = {
   INGEST_VENUE: 'discover/ingest-venue',
   INGEST_PERFORMER: 'discover/ingest-performer',
   INGEST_REGION: 'discover/ingest-region',
+  SCRAPE_VENUE: 'discover/scrape-venue',
   PRUNE_ORPHAN_CATALOG: 'prune/orphan-catalog',
   SETLIST_RETRY: 'enrichment/setlist-retry',
   SETLIST_CORPUS_FILL: 'enrichment/setlist-corpus-fill',
@@ -195,6 +196,18 @@ export async function releaseIngestDedupe(
   } catch (err) {
     // Worst case the re-follow waits for the nightly discover run.
     log.warn({ err, event: 'job_queue.release.failed', queue, key }, 'releaseIngestDedupe failed');
+  }
+}
+
+/** Scrape one venue's calendar page now, right after an admin saves it. */
+export async function enqueueScrapeVenue(venueId: string): Promise<string | null> {
+  try {
+    const boss = await getSender();
+    return await boss.send(JOB_NAMES.SCRAPE_VENUE, { venueId });
+  } catch (err) {
+    // The page is saved; the nightly run picks it up.
+    log.error({ err, event: 'job_queue.enqueue.failed', queue: JOB_NAMES.SCRAPE_VENUE, venueId }, 'enqueueScrapeVenue failed');
+    return null;
   }
 }
 

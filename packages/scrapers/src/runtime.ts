@@ -1,32 +1,12 @@
-import type { Browser } from 'playwright';
+import { assertPublicHttpUrl } from '@showbook/api';
 
 const POLITE_USER_AGENT =
   'Mozilla/5.0 (compatible; ShowbookBot/1.0; +https://showbook.local/about)';
 
-let browser: Browser | null = null;
 const lastFetchByHost = new Map<string, number>();
 const MIN_INTERVAL_MS = 2000;
-
-export async function getBrowser(): Promise<Browser> {
-  if (browser && browser.isConnected()) return browser;
-  // Loaded on first use: the prod image carries neither a browser nor all of
-  // Playwright's files, so a top-level import made the nightly ingest fail
-  // even when no venue has a scrape config.
-  const { chromium } = await import('playwright');
-  browser = await chromium.launch({ headless: true });
-  return browser;
-}
-
-export async function closeBrowser(): Promise<void> {
-  if (browser) {
-    try {
-      await browser.close();
-    } catch {
-      // ignore
-    }
-    browser = null;
-  }
-}
+/** RFC 9309 asks readers to handle at least this much. */
+const MAX_ROBOTS_BYTES = 512_000;
 
 /**
  * Throttle to one request per `MIN_INTERVAL_MS` per host. Idle waits silently
@@ -49,50 +29,103 @@ export async function throttle(host: string): Promise<void> {
 export async function isAllowedByRobots(targetUrl: string): Promise<boolean> {
   try {
     const url = new URL(targetUrl);
-    const robotsUrl = `${url.protocol}//${url.host}/robots.txt`;
-    const res = await fetch(robotsUrl, {
-      headers: { 'User-Agent': POLITE_USER_AGENT },
-      signal: AbortSignal.timeout(5_000),
-    });
+    let robotsUrl = `${url.protocol}//${url.host}/robots.txt`;
+    let res: Response;
+    // Follow redirects by hand, so none can lead to a private address.
+    for (let hop = 0; ; hop++) {
+      await assertPublicHttpUrl(robotsUrl);
+      res = await fetch(robotsUrl, {
+        headers: { 'User-Agent': POLITE_USER_AGENT },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(5_000),
+      });
+      const location = res.headers.get('location');
+      if (res.status < 300 || res.status >= 400 || !location || hop === 3) break;
+      robotsUrl = new URL(location, robotsUrl).href;
+    }
     if (!res.ok) return true;
-    const body = await res.text();
-    return checkRobots(body, url.pathname);
+    return checkRobots(await readCapped(res, MAX_ROBOTS_BYTES), url.pathname + url.search);
   } catch {
     return true;
   }
 }
 
 /**
- * Tiny robots.txt parser — supports User-agent and Allow/Disallow only.
- * Good enough for the venues we'll target; full RFC compliance can wait.
+ * Whether robots.txt lets us read `path` (RFC 9309): the group that names us,
+ * or else the `*` groups; within it the longest matching rule wins, and Allow
+ * wins a tie. `*` and a closing `$` work in paths.
  */
 export function checkRobots(robotsTxt: string, path: string): boolean {
-  const lines = robotsTxt.split('\n').map((l) => l.trim());
-  let inOurGroup = false;
-  let inGlobalGroup = false;
-  let allowed = true;
-
-  // Parse "User-agent: *" sections; * applies if no specific group matches.
-  // We could add a "ShowbookBot" group later if needed.
-  for (const line of lines) {
-    if (line.startsWith('#') || line === '') continue;
-    const lower = line.toLowerCase();
-    if (lower.startsWith('user-agent:')) {
-      const ua = lower.slice('user-agent:'.length).trim();
-      inOurGroup = ua === 'showbookbot';
-      inGlobalGroup = ua === '*';
-      continue;
-    }
-    if (!inOurGroup && !inGlobalGroup) continue;
-    if (lower.startsWith('disallow:')) {
-      const disallow = line.slice('disallow:'.length).trim();
-      if (disallow && path.startsWith(disallow)) allowed = false;
-    } else if (lower.startsWith('allow:')) {
-      const allow = line.slice('allow:'.length).trim();
-      if (allow && path.startsWith(allow)) allowed = true;
+  const rules: Record<'ours' | 'everyone', Array<{ allow: boolean; pattern: string }>> = {
+    ours: [],
+    everyone: [],
+  };
+  let agents: string[] = [];
+  let named = false;
+  let inRules = false;
+  for (const raw of robotsTxt.split(/\r\n?|\n/)) {
+    const [, key, value] = /^\s*([a-z-]+)\s*:\s*([^#]*)/i.exec(raw) ?? [];
+    if (!key) continue;
+    const field = key.toLowerCase();
+    if (field === 'user-agent') {
+      // Agent lines in a row share the rules after them.
+      if (inRules) agents = [];
+      inRules = false;
+      agents.push(value!.trim().toLowerCase());
+      if (agents.includes('showbookbot')) named = true;
+    } else if (field === 'allow' || field === 'disallow') {
+      inRules = true;
+      const pattern = value!.trim();
+      if (!pattern) continue;
+      const rule = { allow: field === 'allow', pattern };
+      if (agents.includes('showbookbot')) rules.ours.push(rule);
+      if (agents.includes('*')) rules.everyone.push(rule);
     }
   }
-  return allowed;
+  const best = (named ? rules.ours : rules.everyone)
+    .filter((rule) => matchesRobotsPath(rule.pattern, path))
+    .sort((a, b) => b.pattern.length - a.pattern.length || Number(b.allow) - Number(a.allow))[0];
+  return best?.allow ?? true;
+}
+
+/** No regular expression: the site writes the pattern, and could write a slow one. */
+function matchesRobotsPath(pattern: string, path: string): boolean {
+  const toEnd = pattern.endsWith('$');
+  const [first = '', ...rest] = (toEnd ? pattern.slice(0, -1) : pattern).split('*');
+  if (!path.startsWith(first)) return false;
+  let at = first.length;
+  const last = toEnd ? rest.pop() : undefined;
+  for (const piece of rest) {
+    const found = path.indexOf(piece, at);
+    if (found === -1) return false;
+    at = found + piece.length;
+  }
+  if (!toEnd) return true;
+  if (last === undefined) return at === path.length;
+  return path.length - last.length >= at && path.endsWith(last);
+}
+
+/** Read at most `maxBytes`, then stop: the page's owner sets its size, not us. */
+export async function readCapped(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return '';
+  const charset = /charset=["']?([\w-]+)/i.exec(res.headers.get('content-type') ?? '')?.[1];
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(charset ?? 'utf-8');
+  } catch {
+    decoder = new TextDecoder();
+  }
+  const reader = res.body.getReader();
+  let html = '';
+  let total = 0;
+  while (total < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) return html + decoder.decode();
+    total += value.byteLength;
+    html += decoder.decode(value, { stream: true });
+  }
+  await reader.cancel();
+  return html;
 }
 
 export { POLITE_USER_AGENT };

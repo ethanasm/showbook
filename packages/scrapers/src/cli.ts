@@ -3,7 +3,6 @@
  * Runs the scraper job locally for ad-hoc verification.
  */
 import { runScrapers } from './run';
-import { closeBrowser } from './runtime';
 import { child, flushObservability } from '@showbook/observability';
 
 const log = child({ component: 'scrapers.cli' });
@@ -19,8 +18,6 @@ async function main() {
     log.error({ err, event: 'scrapers.cli.fatal' }, 'Scraper run fatal');
     await flushObservability();
     process.exit(1);
-  } finally {
-    await closeBrowser();
   }
 }
 

@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { db, shows, eq, and } from '@showbook/db';
 import { buildIcs, defaultShowTime, slugifyForFilename } from '@showbook/shared';
+import { withRequestLog } from '@/lib/request-log';
 
-export async function GET(
+async function handleGet(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -84,3 +85,5 @@ export async function GET(
     },
   });
 }
+
+export const GET = withRequestLog('GET', '/api/shows/[id]/ical', handleGet);

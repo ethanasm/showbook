@@ -173,3 +173,12 @@ export function menuShowTargets<T extends MenuShow>(
     .pop();
   return { watching, ticketed };
 }
+
+/** "Dec 11 – Feb 6" for a run's first and last night. */
+export function formatRunRange(start: string, end: string): string {
+  const fmt = (s: string) => {
+    const d = new Date(s + "T00:00:00");
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  };
+  return `${fmt(start)} – ${fmt(end)}`;
+}

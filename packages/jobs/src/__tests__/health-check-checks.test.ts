@@ -482,3 +482,40 @@ describe('CheckResult shape', () => {
     assert.equal(sample.summary, 'ok');
   });
 });
+
+describe('checkCriticalEvents', () => {
+  it('is ok when none were logged', async () => {
+    const r = await checks.checkCriticalEvents(fakeAxiom(ok([])));
+    assert.equal(r.status, 'ok');
+  });
+
+  it('fails on a single critical event, which error_volume would call noise', async () => {
+    const r = await checks.checkCriticalEvents(
+      fakeAxiom(ok([{ event: 'spend.meter_unavailable', cnt: 1 }])),
+    );
+    assert.equal(r.status, 'fail');
+    assert.match(r.summary, /spend\.meter_unavailable \(1\)/);
+  });
+
+  it('only warns when a provider limit passed 80%', async () => {
+    const r = await checks.checkCriticalEvents(fakeAxiom(ok([{ event: 'limit.warning', cnt: 2 }])));
+    assert.equal(r.status, 'warn');
+  });
+
+  it('asks for every event on the list', async () => {
+    let apl = '';
+    const spy = (async (q: string) => {
+      apl = q;
+      return ok([]);
+    }) as unknown as QueryAxiomFn;
+    await checks.checkCriticalEvents(spy);
+    for (const event of [...checks.CRITICAL_EVENTS, 'limit.warning']) {
+      assert.ok(apl.includes(`"${event}"`), event);
+    }
+  });
+
+  it('is unknown without a token and warns when Axiom errors', async () => {
+    assert.equal((await checks.checkCriticalEvents(fakeAxiom(unknown()))).status, 'unknown');
+    assert.equal((await checks.checkCriticalEvents(fakeAxiom(httpError()))).status, 'warn');
+  });
+});

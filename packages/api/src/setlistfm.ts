@@ -3,6 +3,7 @@
 
 import { child } from '@showbook/observability';
 import type { PerformerSetlist, SetlistSection } from '@showbook/shared';
+import { recordLimitUse } from './limit-usage';
 import { takeSetlistFmCall } from './spend';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
 
@@ -180,6 +181,9 @@ async function fetchWithRetry(
   let lastErr: unknown;
   for (let attempt = 1; attempt <= TRANSPORT_RETRY_ATTEMPTS; attempt++) {
     try {
+      // Counted per attempt: setlist.fm counts a request that then times out.
+      // Not awaited, so a slow write can't eat into the request spacing.
+      void recordLimitUse('setlistfm_requests');
       // Each attempt gets its own 10s deadline on a fresh connection.
       return await fetch(url, {
         headers: {

@@ -141,6 +141,7 @@ const nextConfig: NextConfig = {
     "@showbook/api",
     "@showbook/shared",
     "@showbook/jobs",
+    "@showbook/scrapers",
     "@showbook/mcp",
     "@showbook/emails",
     "@showbook/observability",
@@ -148,10 +149,6 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "sharp",
     "pg-boss",
-    "playwright",
-    "playwright-core",
-    "chromium-bidi",
-    "@showbook/scrapers",
     "pino",
     "pino-pretty",
     "thread-stream",

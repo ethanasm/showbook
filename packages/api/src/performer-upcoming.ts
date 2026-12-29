@@ -48,6 +48,9 @@ export interface PerformerUpcomingRow {
   support: string[] | null;
   productionName: string | null;
   showDate: string;
+  /** First and last night; the same day for a one-off. */
+  runStartDate: string | null;
+  runEndDate: string | null;
   onSaleStatus: OnSaleStatus;
   onSaleDate: Date | null;
   ticketUrl: string | null;
@@ -67,6 +70,9 @@ export interface StoredAnnouncementForShaping {
   support: string[] | null;
   productionName: string | null;
   showDate: string;
+  /** First and last night; the same day for a one-off. */
+  runStartDate: string | null;
+  runEndDate: string | null;
   onSaleStatus: OnSaleStatus;
   onSaleDate: Date | null;
   ticketUrl: string | null;
@@ -95,6 +101,8 @@ export function shapeStoredUpcoming(
     support: announcement.support,
     productionName: announcement.productionName,
     showDate: announcement.showDate,
+    runStartDate: announcement.runStartDate,
+    runEndDate: announcement.runEndDate,
     onSaleStatus: announcement.onSaleStatus,
     onSaleDate: announcement.onSaleDate,
     ticketUrl: announcement.ticketUrl,
@@ -171,6 +179,8 @@ export function normalizeLiveAttractionEvents(
       support: supportNames.length > 0 ? supportNames : null,
       productionName: isFestival ? headliner : null,
       showDate: date,
+      runStartDate: date,
+      runEndDate: date,
       onSaleStatus: determineOnSaleStatus(event),
       onSaleDate: parseOnSaleDate(event),
       // Drop the resale-marketplace bare /event/<id> URL — it 404s in the
@@ -210,6 +220,8 @@ export function dedupeUpcomingAgainstUserShows(
     return !userShows.some((show) =>
       showMatchesAnnouncement(show, {
         showDate: row.showDate,
+        runStartDate: row.runStartDate,
+        runEndDate: row.runEndDate,
         productionName: row.productionName,
         headliner: row.headliner,
       }),

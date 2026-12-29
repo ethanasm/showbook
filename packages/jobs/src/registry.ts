@@ -35,10 +35,7 @@ import { runYearEndSoundtrack } from './year-end-soundtrack';
 import { runAlbumMetadataFill } from './album-metadata-fill';
 import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
-// @showbook/scrapers pulls in Playwright, which the Next.js dev server
-// tries to bundle. Import it lazily inside the handler so it stays out of
-// the web app's static dependency graph.
-type ScrapersModule = typeof import('@showbook/scrapers');
+import { runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
   SHOWS_NIGHTLY: 'shows/nightly',
@@ -47,6 +44,7 @@ export const JOBS = {
   DISCOVER_INGEST_VENUE: 'discover/ingest-venue',
   DISCOVER_INGEST_PERFORMER: 'discover/ingest-performer',
   DISCOVER_INGEST_REGION: 'discover/ingest-region',
+  DISCOVER_SCRAPE_VENUE: 'discover/scrape-venue',
   NOTIFICATIONS_DAILY_DIGEST: 'notifications/daily-digest',
   BACKFILL_PERFORMER_IMAGES: 'backfill/performer-images',
   BACKFILL_PERFORMER_MBIDS: 'backfill/performer-mbids',
@@ -859,22 +857,11 @@ const JOBS_TABLE: JobEntry[] = [
         );
 
         try {
-          const scrapers: ScrapersModule = await import('@showbook/scrapers');
-          try {
-            const scrape = await scrapers.runScrapers();
-            log.info(
-              {
-                event: 'discover.ingest.scrapers.summary',
-                attempted: scrape.attempted,
-                succeeded: scrape.succeeded,
-                failed: scrape.failed,
-                eventsCreated: scrape.eventsCreated,
-              },
-              'Scrapers complete',
-            );
-          } finally {
-            await scrapers.closeBrowser();
-          }
+          const scrape = await runScrapers();
+          log.info(
+            { event: 'discover.ingest.scrapers.summary', ...scrape },
+            'Scrapers complete',
+          );
         } catch (err) {
           log.error({ err, event: 'discover.ingest.scrapers.failed' }, 'Scrapers failed');
         }
@@ -995,6 +982,23 @@ const JOBS_TABLE: JobEntry[] = [
     handler: defineJobHandler({
       name: JOBS.SPOTIFY_PURGE_REVOKED_TOKENS,
       run: () => runSpotifyPurgeRevokedTokens(),
+    }),
+  },
+  // Queued when an admin saves a venue's calendar page. No schedule: the
+  // nightly `discover/ingest` run scrapes every venue that is due.
+  {
+    name: JOBS.DISCOVER_SCRAPE_VENUE,
+    // A long calendar takes several LLM calls in a row.
+    queueOptions: { ...FAST_INGEST, expireInSeconds: 900 },
+    handler: defineJobHandler<{ venueId: string }, Awaited<ReturnType<typeof runScrapers>>>({
+      name: JOBS.DISCOVER_SCRAPE_VENUE,
+      skipWhen: (job) => !job.data?.venueId,
+      run: (job) => runScrapers({ venueId: job.data.venueId }),
+      summary: (r) => ({
+        event: 'discover.scrape_venue.complete',
+        msg: 'Venue scrape complete',
+        ...r,
+      }),
     }),
   },
   // User-triggered ingests — no schedule.

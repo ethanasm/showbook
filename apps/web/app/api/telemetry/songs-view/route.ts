@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { child } from "@showbook/observability";
 import { auth } from "@/auth";
+import { withRequestLog } from "@/lib/request-log";
 
 const log = child({ component: "web.telemetry.songs" });
 
@@ -20,7 +21,7 @@ const schema = z.object({
 
 export const runtime = "nodejs";
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   let body: unknown;
   try {
     body = await req.json();
@@ -43,3 +44,5 @@ export async function POST(req: Request) {
   );
   return NextResponse.json({ ok: true });
 }
+
+export const POST = withRequestLog("POST", "/api/telemetry/songs-view", handlePost);

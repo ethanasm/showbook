@@ -263,6 +263,73 @@ export async function checkErrorVolume(
   };
 }
 
+/**
+ * Events that mean something is broken however few of them there are, so
+ * `error_volume` would call them noise. The same list drives the "Critical
+ * event" Axiom monitor, so change both. `job.failed` is on that list too and
+ * is left to `failed_jobs`, which already fails on one.
+ */
+export const CRITICAL_EVENTS = [
+  'spend.meter_unavailable',
+  'spend.backstop.tripped',
+  'pgboss.boot.failed',
+  'env.validate.failed',
+  'health.check.email.failed',
+] as const;
+
+/** A provider limit at 80%: worth a look, but nothing has broken yet. */
+const LIMIT_WARNING_EVENT = 'limit.warning';
+
+interface CriticalEventRow {
+  event: string | null;
+  cnt: number | null;
+}
+
+export async function checkCriticalEvents(
+  queryAxiom: QueryAxiomFn = defaultQueryAxiom,
+): Promise<CheckResult> {
+  const events = [...CRITICAL_EVENTS, LIMIT_WARNING_EVENT].map((e) => `"${e}"`).join(', ');
+  // 25 hours, not 24: a run that starts a little late must not leave a gap
+  // that yesterday's `health.check.email.failed` can fall into.
+  const apl = `["${axiomDataset()}"]
+    | where _time > ago(25h) and event in (${events})
+    | summarize cnt = count() by event
+    | order by cnt desc`;
+
+  const res = await queryAxiom<CriticalEventRow>(apl);
+  if (res.skipped) {
+    return {
+      name: 'critical_events',
+      status: 'unknown',
+      summary: 'Axiom query token unset — skipped',
+    };
+  }
+  if (!res.ok || res.rows === null) {
+    return {
+      name: 'critical_events',
+      status: 'warn',
+      summary: `Axiom query failed: ${res.error ?? 'unknown error'}`,
+    };
+  }
+
+  const found = res.rows
+    .map((r) => ({ event: r.event ?? '(unset)', count: Number(r.cnt ?? 0) }))
+    .filter((r) => r.count > 0);
+  const critical = found.some((r) => r.event !== LIMIT_WARNING_EVENT);
+  const list = found.map((r) => `${r.event} (${r.count})`).join(', ');
+  return {
+    name: 'critical_events',
+    status: critical ? 'fail' : found.length > 0 ? 'warn' : 'ok',
+    summary:
+      found.length === 0
+        ? 'No critical events in the last day'
+        : critical
+          ? `Critical events in the last day: ${list}`
+          : `A provider limit passed 80%: ${list}`,
+    detail: { events: found },
+  };
+}
+
 // ── DB-backed checks (work without Axiom) ──────────────────────────────
 
 export async function checkDatabaseConnectivity(): Promise<CheckResult> {

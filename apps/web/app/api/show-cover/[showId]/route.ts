@@ -15,6 +15,7 @@ import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
+import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.api.show-cover' });
 
@@ -72,7 +73,7 @@ async function persistCover(showId: string, coverImageUrl: string) {
     .where(eq(shows.id, showId));
 }
 
-export async function GET(
+async function handleGet(
   req: Request,
   { params }: { params: Promise<{ showId: string }> },
 ) {
@@ -296,3 +297,5 @@ export async function GET(
     },
   });
 }
+
+export const GET = withRequestLog('GET', '/api/show-cover/[showId]', handleGet);

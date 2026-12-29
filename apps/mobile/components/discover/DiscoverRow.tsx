@@ -25,6 +25,8 @@ import {
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { useRouter } from 'expo-router';
+import { announcementDayKey } from '@/lib/discover/day-sections';
+import { localToday } from '@/lib/discover/upcoming';
 import { isNonWatchableKind } from '@showbook/shared';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -330,7 +332,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
             setPickDateOpen(true);
             return;
           }
-          navigateToAddForm(item.showDate);
+          navigateToAddForm(announcementDayKey(item, localToday()));
         }}
       />
       {isDatePickingRun ? (

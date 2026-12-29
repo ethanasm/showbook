@@ -526,7 +526,8 @@ export const performersRouter = router({
                 input.performerId,
               ]),
             ),
-            gte(announcements.showDate, today),
+            // A run that has opened stays until its last night.
+            gte(sql`coalesce(${announcements.runEndDate}, ${announcements.showDate})`, today),
           ),
         )
         .orderBy(asc(announcements.showDate), asc(announcements.id))

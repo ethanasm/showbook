@@ -57,6 +57,7 @@ import {
 } from './budget';
 import { currentCostActor, type CostActor } from './cost-actor';
 import { DailyLimitError, nextUtcMidnight, type DailyLimitKind } from './daily-limit';
+import { COUNTED_LIMITS, recordLimitUse } from './limit-usage';
 
 // ─────────────────────────────────────────────────────────────────────
 // Config
@@ -344,6 +345,42 @@ async function recordExempt(userId: string, amountMicros: number): Promise<void>
   }
 }
 
+/**
+ * One line per paid call, exempt accounts included. The snake_case keys are
+ * Vacation Price Tracker's, so one dashboard query reads both apps. `api` is
+ * the Places SKU or the Groq model.
+ */
+function logPaidCall(
+  actor: CostActor,
+  api: string,
+  costMicros: number,
+  reservedMicros: number,
+): void {
+  log.info(
+    {
+      event: 'spend.paid_call',
+      api,
+      userId: actor.kind === 'user' ? actor.userId : null,
+      actor: actor.kind,
+      cost_micros: costMicros,
+      reserved_micros: reservedMicros,
+      exempt: isExempt(actor),
+    },
+    'Paid call metered',
+  );
+}
+
+/** A Groq call's final cost: log it and count it toward the monthly limit. */
+async function finishLlmCall(
+  actor: CostActor,
+  model: string,
+  costMicros: number,
+  reservedMicros: number,
+): Promise<void> {
+  logPaidCall(actor, model, costMicros, reservedMicros);
+  await recordLimitUse('groq_spend_usd', costMicros / 1_000_000);
+}
+
 function isGovernorRefusal(err: unknown): boolean {
   return err instanceof LimitExceeded || err instanceof BudgetExceeded;
 }
@@ -398,6 +435,7 @@ export async function chargePaidCall(sku: PaidSku): Promise<void> {
 
   if (isExempt(actor)) {
     await recordExempt(actor.userId, price);
+    logPaidCall(actor, sku, price, price);
     return;
   }
 
@@ -423,6 +461,7 @@ export async function chargePaidCall(sku: PaidSku): Promise<void> {
   }
 
   await recordOnBackstop(price);
+  logPaidCall(actor, sku, price, price);
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -504,12 +543,15 @@ export async function reserveLlmSpend(
       async settle(usage) {
         if (settled) return;
         settled = true;
-        await recordExempt(actor.userId, actualCost(usage));
+        const actual = actualCost(usage);
+        await recordExempt(actor.userId, actual);
+        if (usage) await finishLlmCall(actor, model, actual, worstCase);
       },
       async keepWorstCase() {
         if (settled) return;
         settled = true;
         await recordExempt(actor.userId, worstCase);
+        await finishLlmCall(actor, model, worstCase, worstCase);
       },
     };
   }
@@ -525,6 +567,7 @@ export async function reserveLlmSpend(
       if (kept || reservation.settled) return;
       kept = true;
       await recordOnBackstop(worstCase);
+      await finishLlmCall(actor, model, worstCase, worstCase);
     },
     async settle(usage) {
       if (kept || reservation.settled) return;
@@ -546,6 +589,8 @@ export async function reserveLlmSpend(
         log.warn({ err, model, event: 'spend.meter_failed' }, 'LLM spend settle failed');
       }
       await recordOnBackstop(actual);
+      // No usage means Groq billed nothing, so there is no paid call to log.
+      if (usage) await finishLlmCall(actor, model, actual, worstCase);
     },
   };
 }
@@ -607,7 +652,8 @@ export async function takeTicketmasterCall(): Promise<boolean> {
 
 /** setlist.fm's daily call quota for the deployment's one key. */
 export function setlistfmDailyQuota(): number {
-  return Math.floor(readPositiveNumber('SHOWBOOK_SETLISTFM_DAILY_QUOTA', 1440));
+  const { env, fallback } = COUNTED_LIMITS.setlistfm_requests;
+  return Math.floor(readPositiveNumber(env, fallback));
 }
 
 /** Calls per day held back for the crons (corpus refresh, MBIDs, retries). */

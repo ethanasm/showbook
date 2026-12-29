@@ -235,7 +235,8 @@ export default function VenueDetailPage() {
           country: venue.country,
         });
         const canScrape =
-          !venue.ticketmasterVenueId && (venue.isFollowed || venue.userShowCount > 0);
+          (venue.isFollowed || venue.userShowCount > 0) &&
+          (amIAdmin || !venue.ticketmasterVenueId);
         return (
           <div className="cat-page cat-page--detail">
             <BackLink href="/venues">Venues</BackLink>
@@ -370,8 +371,9 @@ export default function VenueDetailPage() {
                   </div>
                 </Card>
 
-                {/* Only venues Ticketmaster does not cover, and only for users
-                    the scrape procedures allow (a follow or a show here). */}
+                {/* Only for users the scrape procedures allow (a follow or a
+                    show here). An admin can add a page to a venue Ticketmaster
+                    lists too: some are listed but sell elsewhere. */}
                 {canScrape && <ScrapeConfigSection venueId={venueId} venueName={venue.name} />}
 
                 {amIAdmin && (

@@ -1,5 +1,5 @@
 export { runScrapers } from './run';
-export { loadAndExtract } from './extract';
+export { fetchPage } from './fetch-page';
+export { htmlToText } from './html-text';
 export { extractEventsFromPage } from './llm';
 export type { ExtractedEvent } from './llm';
-export { closeBrowser } from './runtime';

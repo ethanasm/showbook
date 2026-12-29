@@ -254,14 +254,15 @@ test('whenLabel: multi-night run renders start – end (N dates)', () => {
   assert.match(out, /\(3 dates\)/);
 });
 
-test('whenLabel: defaults performanceDates length to 1 when null', () => {
+test('whenLabel: gives the range alone when the dates between are unknown', () => {
   const out = whenLabel({
     showDate: '2026-09-12',
     runStartDate: '2026-09-12',
     runEndDate: '2026-09-14',
     performanceDates: null,
   });
-  assert.match(out, /\(1 dates\)/);
+  assert.match(out, /Sep 12.*Sep 14/);
+  assert.doesNotMatch(out, /dates/);
 });
 
 test('whenLabel: collapses to single-date when start === end', () => {

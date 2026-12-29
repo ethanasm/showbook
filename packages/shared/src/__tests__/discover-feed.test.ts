@@ -4,7 +4,7 @@
  * menus over the result.
  */
 
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_SELECTION,
@@ -17,6 +17,7 @@ import {
   facetCounts,
   feedCutoff,
   isEmptySelection,
+  isTicketmasterUrl,
   keepFollowed,
   localToday,
   matchesSelection,
@@ -25,6 +26,7 @@ import {
   regionCutoffs,
   regionsByAnnouncement,
   regionsOf,
+  runDates,
   selectionCutoff,
   selectionFromParams,
   selectionSummary,
@@ -556,4 +558,26 @@ test('menu rows: most shows first, then by name', () => {
     { label: 'A', count: 1 },
   ];
   assert.deepEqual(sortFacetOptions(options).map((o) => o.label), ['C', 'A', 'B']);
+});
+
+describe('runDates', () => {
+  it('gives a run its first and last night, and nothing for a one-off', () => {
+    assert.deepEqual(runDates({ runStartDate: '2026-12-11', runEndDate: '2027-02-06' }), {
+      start: '2026-12-11',
+      end: '2027-02-06',
+    });
+    assert.equal(runDates({ runStartDate: '2026-12-11', runEndDate: '2026-12-11' }), null);
+    assert.equal(runDates({ runStartDate: '2026-12-11', runEndDate: null }), null);
+  });
+});
+
+describe('isTicketmasterUrl', () => {
+  it('goes by the host', () => {
+    assert.equal(isTicketmasterUrl('https://www.ticketmaster.com/rent/event/1'), true);
+    assert.equal(isTicketmasterUrl('https://www.ticketmaster.co.uk/event/1'), true);
+    assert.equal(isTicketmasterUrl('https://sfplayhouse.org/2026-2027-season/rent/'), false);
+    assert.equal(isTicketmasterUrl('https://notticketmaster.com/'), false);
+    assert.equal(isTicketmasterUrl('https://x.test/?u=ticketmaster.com'), false);
+    assert.equal(isTicketmasterUrl(null), false);
+  });
 });

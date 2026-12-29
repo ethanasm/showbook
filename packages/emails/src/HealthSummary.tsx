@@ -104,6 +104,7 @@ const SEVERITY: Record<HealthCheckStatus, number> = { fail: 0, warn: 1, unknown:
 const PRIORITY = [
   'database',
   'cost_meter',
+  'critical_events',
   'pgboss_queue',
   'missed_schedules',
   'failed_jobs',
@@ -114,7 +115,7 @@ const PRIORITY = [
   'error_volume',
 ];
 
-const AXIOM_CHECKS = new Set(['failed_jobs', 'error_volume']);
+const AXIOM_CHECKS = new Set(['failed_jobs', 'error_volume', 'critical_events']);
 
 const API_NAMES: Record<string, string> = {
   ticketmaster: 'Ticketmaster',
@@ -144,6 +145,11 @@ const COPY: Record<string, CheckCopy> = {
     label: 'Cost meter',
     down: 'the cost meter is down',
     fix: 'Look up budget.schema_init_failed and spend.meter_unavailable in Axiom.',
+  },
+  critical_events: {
+    label: 'Critical events',
+    down: 'critical events were logged',
+    fix: 'Look up the events in Axiom. A limit.warning line names the provider limit and how much is used.',
   },
   pgboss_queue: {
     label: 'Job queue',

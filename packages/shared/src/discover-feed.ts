@@ -67,6 +67,25 @@ export function effectiveShowDate(showDate: string, today: string): string {
   return showDate < today ? today : showDate;
 }
 
+/** First and last night when an announcement is a run, null for a one-off. */
+export function runDates(a: {
+  runStartDate?: string | null;
+  runEndDate?: string | null;
+}): { start: string; end: string } | null {
+  return a.runStartDate && a.runEndDate && a.runStartDate !== a.runEndDate
+    ? { start: a.runStartDate, end: a.runEndDate }
+    : null;
+}
+
+/** Whether a ticket link goes to Ticketmaster, rather than a venue's own site. */
+export function isTicketmasterUrl(url: string | null | undefined): boolean {
+  try {
+    return /(^|\.)ticketmaster\.[a-z.]+$/i.test(new URL(url ?? '').hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Today as a `YYYY-MM-DD` string in the browser's local timezone. */
 export function localToday(now: Date = new Date()): string {
   const y = now.getFullYear();

@@ -6,6 +6,8 @@ import {
   parseAdminEmails,
   generateHealthSummaryPreamble,
   countersUsable,
+  logDailyLimitUsage,
+  recordEmailsSent,
 } from '@showbook/api';
 import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
@@ -13,6 +15,7 @@ import {
   checkFailedJobs,
   checkMissedSchedules,
   checkErrorVolume,
+  checkCriticalEvents,
   checkDatabaseConnectivity,
   checkCostMeter,
   checkPgBossQueue,
@@ -220,6 +223,7 @@ export async function runHealthCheck(
     checkFailedJobs(),
     checkMissedSchedules(now),
     checkErrorVolume(),
+    checkCriticalEvents(),
     checkExternalApis(pings),
     checkCiHealth(),
   ]);
@@ -291,6 +295,7 @@ export async function runHealthCheck(
         throw new Error(sendResult.error.message);
       }
       emailSent = true;
+      await recordEmailsSent(recipients.length);
     } catch (err) {
       log.error(
         { err, event: 'health.check.email.failed' },
@@ -298,6 +303,10 @@ export async function runHealthCheck(
       );
     }
   }
+
+  // Yesterday's use of each provider limit, for the shared dashboard. After
+  // the email, so a hung database can't hold that up.
+  await logDailyLimitUsage(now);
 
   log.info(
     {

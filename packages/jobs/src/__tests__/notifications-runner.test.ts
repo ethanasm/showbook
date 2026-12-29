@@ -12,6 +12,7 @@ interface ScriptedDb {
   updateCalls: number;
 }
 
+const EMAILS_COUNTED: number[] = [];
 const SCRIPT: ScriptedDb = { selectResults: [], updateCalls: 0 };
 
 function reset(results: unknown[][]) {
@@ -139,6 +140,7 @@ mock.module('@showbook/api', {
     // No per-user venue aliases in these fixtures — the override resolver
     // is unit-tested directly in `packages/api/src/__tests__/venue-names.test.ts`.
     loadVenueNameOverrides: async () => new Map(),
+    recordEmailsSent: async (n: number) => void EMAILS_COUNTED.push(n),
   },
 });
 
@@ -159,6 +161,7 @@ before(async () => {
 });
 
 beforeEach(() => {
+  EMAILS_COUNTED.length = 0;
   resendMock.calls = [];
   resendMock.optionsCalls = [];
   resendMock.response = { data: { id: 'email-1' }, error: null };
@@ -221,6 +224,7 @@ describe('runDailyDigest', () => {
     // lastDigestComputedAt update runs inside the (no-op) transaction.
     assert.equal(SCRIPT.updateCalls, 1);
     assert.equal(resendMock.calls.length, 1);
+    assert.deepEqual(EMAILS_COUNTED, [1]);
     // Locks in the Week-3+4 idempotency fix: the per-user key must
     // land in the second-arg options object, not in the payload's
     // `headers` field (which Resend ignores). A regression here
@@ -308,6 +312,7 @@ describe('runDailyDigest', () => {
     ]);
 
     const result = await runDailyDigest({ resend: fakeResend });
+    assert.deepEqual(EMAILS_COUNTED, []);
     assert.equal(result.sent, 0);
     assert.equal(result.skipped, 1);
     assert.equal(resendMock.calls.length, 1);

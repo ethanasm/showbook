@@ -37,18 +37,26 @@ describe('isPrivateOrReservedIp', () => {
   });
 
   it('flags IPv6 loopback / ULA / link-local / mapped-private', () => {
-    for (const ip of ['::1', '::', 'fe80::1', 'fc00::1', 'fd12:3456::1', '::ffff:127.0.0.1']) {
+    for (const ip of ['::1', '::', 'fe80::1', 'fc00::1', 'fd12:3456::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '64:ff9b::7f00:1', '64:ff9b:1::1', '2002:7f00:1::', '0:0:0:0:0:0:0:1', 'fe80::1%eth0', 'ff02::1']) {
       assert.equal(isPrivateOrReservedIp(ip), true, `${ip} should be blocked`);
     }
   });
 
   it('allows public IPv6 and non-IP strings', () => {
     assert.equal(isPrivateOrReservedIp('2606:4700:4700::1111'), false);
+    assert.equal(isPrivateOrReservedIp('::ffff:8.8.8.8'), false);
+    assert.equal(isPrivateOrReservedIp('64:ff9b::808:808'), false);
     assert.equal(isPrivateOrReservedIp('example.com'), false); // not an IP literal
   });
 });
 
 describe('assertPublicHttpUrlSync', () => {
+  it('blocks private IPv4 addresses written as IPv6', () => {
+    for (const host of ['[::ffff:127.0.0.1]', '[::ffff:169.254.169.254]', '[64:ff9b::7f00:1]']) {
+      assert.throws(() => assertPublicHttpUrlSync(`http://${host}/`), BlockedUrlError, host);
+    }
+  });
+
   function reason(fn: () => void): string {
     try {
       fn();

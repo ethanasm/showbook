@@ -14,8 +14,9 @@ import {
   slugifyForFilename,
   type IcsEvent,
 } from '@showbook/shared';
+import { withRequestLog } from '@/lib/request-log';
 
-export async function GET(
+async function handleGet(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
@@ -114,3 +115,5 @@ export async function GET(
     },
   });
 }
+
+export const GET = withRequestLog('GET', '/api/announcements/[id]/ical', handleGet);

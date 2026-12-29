@@ -87,7 +87,7 @@ const handler = async (req: Request) => {
     req: capped.request,
     maxBatchSize: TRPC_MAX_BATCH_SIZE,
     router: appRouter,
-    createContext: () => createContext({ session, ip: clientIp(req) }),
+    createContext: () => createContext({ session, ip: clientIp(req), httpMethod: req.method }),
     onError: ({ path, error }) => {
       // 4xx-equivalent codes are expected client conditions (stale
       // session cookie after a user is deleted, missing required input,

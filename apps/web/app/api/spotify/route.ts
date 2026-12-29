@@ -12,12 +12,13 @@ import {
   type OAuthMode,
   type PopupPayload,
 } from '@/lib/spotify-popup-response';
+import { withRequestLog } from '@/lib/request-log';
 
 const logger = child({ component: 'web.spotify.authorize', provider: 'spotify' });
 const STATE_COOKIE = 'spotify_oauth_state';
 const STATE_TTL_SECONDS = 600;
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const baseUrl = process.env.NEXTAUTH_URL ?? '';
   const isSecure = baseUrl.startsWith('https');
 
@@ -173,3 +174,5 @@ export async function GET(req: NextRequest) {
 
   return response;
 }
+
+export const GET = withRequestLog('GET', '/api/spotify', handleGet);
