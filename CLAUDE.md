@@ -266,8 +266,9 @@ has no tunnel ingress at all.
   applies the threshold. A project that gains an integration suite must be
   added to the `verify-integration` matrix in `ci.yml` (a CI step fails
   until it is). When a merge leaves `main` with exactly the files a passed PR
-  run tested, the push to `main` skips the tests and only builds the prod
-  image (`scripts/ci-reuse-pr-result.sh`). GitHub runs 20 jobs at once for the
+  run tested, the push to `main` skips the tests and builds the prod image
+  (`scripts/ci-reuse-pr-result.sh`; the mobile specs still run if an earlier
+  app change never passed on `main`). GitHub runs 20 jobs at once for the
   whole account, so prefer adding a step to an existing CI job over a new job,
   and avoid `needs`: each one queues for a runner again.
 - **Lint and typecheck both fan out across every project.** `pnpm lint`

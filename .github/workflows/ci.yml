@@ -23,7 +23,8 @@ jobs:
 
   # Pushes to main only (skipped on PRs, which takes no runner). A PR that
   # merges without main having moved leaves main with the exact files its own
-  # run tested; then main skips the tests and only builds the prod image.
+  # run tested; then main skips the tests, builds the prod image and warms the
+  # caches. The mobile tests can still run (see the script).
   reuse:
     name: Reuse the PR's result
     if: github.event_name == 'push'
@@ -52,6 +53,8 @@ jobs:
     needs: reuse
     if: needs.reuse.outputs.tests == 'false'
     runs-on: ubuntu-latest
+    # A failed download here must not turn main red and hold back a deploy.
+    continue-on-error: true
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -164,6 +167,8 @@ jobs:
 
       - name: Upload the tested tree
         if: github.event_name == 'pull_request'
+        # Without it main just runs the tests again.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: tested-tree-${{ env.TESTED_TREE }}
@@ -292,6 +297,19 @@ jobs:
 
       - name: Integration tests + coverage (${{ matrix.name }})
         run: pnpm verify:coverage
+
+      # A suite whose test file was moved or renamed runs nothing and still
+      # passes. The gate job only checks that each matrix entry sent some
+      # coverage, so check every project here.
+      - name: Check every project wrote coverage
+        run: |
+          for project in $(echo "$INTEGRATION_PROJECTS" | tr ',' ' '); do
+            case "$project" in @showbook/*) dir="packages/${project#@showbook/}" ;; *) dir="apps/$project" ;; esac
+            if [ ! -s "$dir/coverage/integration.info" ]; then
+              echo "::error::$project ran no integration tests ($dir/coverage/integration.info is missing or empty)"
+              exit 1
+            fi
+          done
 
       - name: Pack coverage
         if: always()
@@ -566,6 +584,8 @@ jobs:
       # See the same step in verify-static.
       - name: Upload the tested tree
         if: github.event_name == 'pull_request' && matrix.shard == 1 && steps.app.outputs.changed == 'true'
+        # Without it main just runs the tests again.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: tested-tree-mobile-${{ env.TESTED_TREE }}
@@ -632,7 +652,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    # E2E still runs on every push/PR, but its failure does not fail the
+    # E2E runs unless main reuses a PR's result, but its failure does not fail the
     # workflow. The deploy workflow gates on the CI workflow_run conclusion,
     # so this keeps E2E from blocking prod deploys.
     continue-on-error: true
