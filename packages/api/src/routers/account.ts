@@ -93,7 +93,7 @@ export const accountRouter = router({
 
       // Read before the cascade takes them.
       const appleAccounts = await ctx.db
-        .select({ refresh_token: accounts.refresh_token, id_token: accounts.id_token })
+        .select({ tokens: accounts.refresh_token })
         .from(accounts)
         .where(and(eq(accounts.userId, userId), eq(accounts.provider, 'apple')));
 
@@ -123,7 +123,7 @@ export const accountRouter = router({
 
       // Apple requires the sign-in itself to be revoked with the account.
       // After the delete, so a slow or failing call can't block it.
-      for (const account of appleAccounts) await revokeAppleAccount(account, userId);
+      await Promise.all(appleAccounts.map((a) => revokeAppleAccount(a.tokens, userId)));
 
       return { deleted: true } as const;
     }),

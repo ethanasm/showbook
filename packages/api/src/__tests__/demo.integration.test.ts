@@ -86,6 +86,14 @@ describe('demo account', () => {
       string,
       Record<string, (input?: unknown) => Promise<unknown>>
     >;
+    // Admin procedures that live outside the admin router.
+    const adminElsewhere = [
+      'eval.deleteSpecialEventRule',
+      'eval.rerunShow',
+      'eval.upsertSpecialEventRule',
+      'venues.saveScrapeConfig',
+    ];
+    const isAdminPath = (path: string) => path.startsWith('admin.') || adminElsewhere.includes(path);
     const ran: string[] = [];
     for (const path of mutations) {
       const [router, name] = path.split('.') as [string, string];
@@ -95,7 +103,8 @@ describe('demo account', () => {
       );
       // Admin procedures refuse everyone but an operator, demo or not.
       const refused =
-        err instanceof DemoReadOnlyError || (err instanceof TRPCError && err.code === 'FORBIDDEN');
+        err instanceof DemoReadOnlyError ||
+        (isAdminPath(path) && err instanceof TRPCError && err.code === 'FORBIDDEN');
       if (!refused) ran.push(path);
     }
     // Public client telemetry writes a log line, not a row.

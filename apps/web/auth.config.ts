@@ -32,11 +32,9 @@ export const authConfig = {
       // Denial surface: NextAuth redirects to /signin?error=AccessDenied.
       return shouldAllowSignIn({
         email: user.email,
-        // Apple sends this claim as a boolean or as a string.
-        emailVerified:
-          profile?.email_verified == null
-            ? undefined
-            : String(profile.email_verified) === 'true',
+        // Apple sends this claim as a boolean or as a string. A missing one
+        // is refused too, because accounts are linked by address.
+        emailVerified: String(profile?.email_verified) === 'true',
         ...readAllowlistFromEnv(),
       });
     },

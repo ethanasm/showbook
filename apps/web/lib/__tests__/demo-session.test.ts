@@ -1,7 +1,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { decode } from 'next-auth/jwt';
-import { DEMO_USER_EMAIL, DEMO_USER_ID } from '@showbook/shared';
+import { DEMO_USER_EMAIL, DEMO_USER_ID, demoSessionOpen } from '@showbook/shared';
 import { isEmailAllowed, readAllowlistFromEnv } from '../auth-allowlist';
 import { clientIpKey } from '../client-ip';
 
@@ -47,7 +47,19 @@ describe('demo session', () => {
       assert.equal(payload?.id, DEMO_USER_ID);
       assert.equal(payload?.email, DEMO_USER_EMAIL);
       assert.equal(payload?.sub, undefined);
+      const left = (payload?.demoUntil as number) - Date.now();
+      assert.ok(left > 23 * 3_600_000 && left <= 24 * 3_600_000);
     }
+  });
+
+  it('ends after a day even though Auth.js keeps renewing the cookie', async () => {
+    const soon = { demoUntil: Date.now() + 1_000 };
+    await withEnv({ SHOWBOOK_DEMO_ENABLED: '1' }, () => {
+      assert.equal(demoSessionOpen(soon), true);
+      assert.equal(demoSessionOpen({ demoUntil: Date.now() - 1 }), false);
+      assert.equal(demoSessionOpen({}), false);
+    });
+    await withEnv({ SHOWBOOK_DEMO_ENABLED: undefined }, () => assert.equal(demoSessionOpen(soon), false));
   });
 
   it('is refused while the demo is off, and without a secret', async () => {

@@ -24,3 +24,8 @@ export function isDemoReadOnly(err: unknown): boolean {
   const data = (err as { data?: { demoReadOnly?: unknown } } | null | undefined)?.data;
   return data?.demoReadOnly === true;
 }
+
+/** Whether a demo cookie's payload may go on being used. */
+export function demoSessionOpen(token: Record<string, unknown>): boolean {
+  return isDemoEnabled() && typeof token.demoUntil === 'number' && Date.now() < token.demoUntil;
+}

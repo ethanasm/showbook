@@ -58,7 +58,14 @@ export async function encodeDemoCookie(args: {
   secure: boolean;
 }): Promise<string> {
   return encode({
-    token: { id: args.user.id, name: args.user.name, email: args.user.email },
+    token: {
+      id: args.user.id,
+      name: args.user.name,
+      email: args.user.email,
+      // Auth.js signs the cookie again for 30 days whenever the page asks for
+      // the session, so the day has to be in the payload.
+      demoUntil: Date.now() + DEMO_SESSION_SECONDS * 1000,
+    },
     secret: args.secret,
     salt: sessionCookieName(args.secure),
     maxAge: DEMO_SESSION_SECONDS,

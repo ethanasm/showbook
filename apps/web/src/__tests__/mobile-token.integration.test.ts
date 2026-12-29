@@ -14,7 +14,9 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, accounts, users, eq, and } from '@showbook/db';
 import { sql } from 'drizzle-orm';
+import { admitSignIn } from '../../lib/admission';
 import { upsertProviderUser } from '../../lib/mobile-token';
+import { findUserByEmail } from '../../lib/user-by-email';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
@@ -183,7 +185,6 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       email: email.toUpperCase(),
       name: null,
       image: null,
-      tokens: { refresh_token: 'r1', id_token: 'i1' },
     };
     const linked = await upsertProviderUser({ ...apple, emailVerified: true });
     assert.equal(linked.id, google.id);
@@ -192,7 +193,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       .select()
       .from(accounts)
       .where(and(eq(accounts.userId, google.id), eq(accounts.provider, 'apple')));
-    assert.equal(row?.refresh_token, 'r1');
+    assert.equal(row?.providerAccountId, apple.providerAccountId);
 
     const stranger = await upsertProviderUser({
       ...apple,
@@ -200,5 +201,29 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       emailVerified: false,
     });
     assert.notEqual(stranger.id, google.id);
+  });
+
+  it('stores addresses in lower case and finds old rows that are not', async () => {
+    const email = makeEmail('Case-001');
+    const args = { provider: 'google' as const, name: null, image: null, emailVerified: true };
+    const fresh = await upsertProviderUser({ ...args, email, providerAccountId: makeGoogleSub('case') });
+    assert.equal(fresh.email, email.toLowerCase());
+    await db.update(users).set({ email }).where(eq(users.id, fresh.id));
+    assert.equal((await findUserByEmail(db, email.toLowerCase()))?.id, fresh.id);
+  });
+
+  it('admits a linked account whose address changed at the provider, unless un-approved', async () => {
+    const account = { provider: 'google' as const, providerAccountId: makeGoogleSub('moved') };
+    const user = await upsertProviderUser({
+      ...account,
+      email: makeEmail('moved-old'),
+      name: null,
+      image: null,
+      emailVerified: true,
+    });
+    const admit = () => admitSignIn({ db, email: makeEmail('moved-new'), account });
+    assert.deepEqual(await admit(), { admitted: true, reason: 'existing' });
+    await db.update(users).set({ approved: false }).where(eq(users.id, user.id));
+    assert.deepEqual(await admit(), { admitted: false, reason: 'not_approved' });
   });
 });

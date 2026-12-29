@@ -10,11 +10,14 @@
 
 import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import { child } from '@showbook/observability';
+import { readAppleTokens } from './apple-tokens';
 
 const log = child({ component: 'api.apple' });
 
 const ISSUER = 'https://appleid.apple.com';
 const TIMEOUT_MS = 10_000;
+// Someone is waiting on the delete sheet, and their account is already gone.
+const REVOKE_TIMEOUT_MS = 4_000;
 // Apple accepts up to six months. Each secret is signed for one use.
 const SECRET_SECONDS = 10 * 60;
 
@@ -87,7 +90,6 @@ export interface AppleIdentity {
   sub: string;
   email: string;
   emailVerified: boolean;
-  idToken: string;
   refreshToken: string | null;
 }
 
@@ -140,23 +142,22 @@ export async function exchangeAppleAppCode(
     email: claims.email,
     // Apple sends this as a boolean or as a string.
     emailVerified: String(claims.email_verified) === 'true',
-    idToken: body.id_token,
     refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : null,
   };
 }
 
 /**
- * Tell Apple the account is gone. Best effort: a failure is logged and never
- * stops the deletion, and the person can still remove the app from their
- * Apple Account settings.
+ * Tell Apple the account is gone, once per client that holds a token. Best
+ * effort: a failure is logged and never stops the deletion, and the person can
+ * still remove the app from their Apple Account settings.
  */
 export async function revokeAppleAccount(
-  account: { refresh_token: string | null; id_token: string | null },
+  storedTokens: string | null,
   userId: string,
   opts: { config?: AppleConfig | null; fetchImpl?: typeof fetch } = {},
 ): Promise<boolean> {
   const config = opts.config === undefined ? appleConfig() : opts.config;
-  if (!config || !account.refresh_token) {
+  if (!config || !storedTokens) {
     log.warn(
       { event: 'apple.revoke_failed', userId, reason: config ? 'no_token' : 'not_configured' },
       'Apple sign-in was not revoked',
@@ -164,21 +165,23 @@ export async function revokeAppleAccount(
     return false;
   }
   try {
-    // A token can only be revoked by the client it was issued to.
-    const aud = account.id_token ? claimsOf(account.id_token).aud : null;
-    const clientId = aud === config.appClientId ? config.appClientId : config.webClientId;
-    const res = await (opts.fetchImpl ?? fetch)(`${ISSUER}/auth/revoke`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: appleClientSecret(config, clientId),
-        token: account.refresh_token,
-        token_type_hint: 'refresh_token',
+    await Promise.all(
+      readAppleTokens(storedTokens, config.webClientId).map(async ({ clientId, token }) => {
+        const res = await (opts.fetchImpl ?? fetch)(`${ISSUER}/auth/revoke`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: clientId,
+            // A token can only be revoked by the client it was issued to.
+            client_secret: appleClientSecret(config, clientId),
+            token,
+            token_type_hint: 'refresh_token',
+          }),
+          signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+        });
+        if (!res.ok) throw new Error(`Apple revoke answered ${res.status}`);
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`Apple revoke answered ${res.status}`);
+    );
     log.info({ event: 'apple.revoked', userId }, 'Apple sign-in revoked');
     return true;
   } catch (err) {

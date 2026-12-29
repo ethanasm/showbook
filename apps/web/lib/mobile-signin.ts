@@ -50,7 +50,11 @@ export async function completeMobileSignIn(
   // always pass, a new one only while the deployment is under
   // SHOWBOOK_MAX_USERS.
   try {
-    const admission = await admitSignIn({ db, email: identity.email });
+    const admission = await admitSignIn({
+      db,
+      email: identity.email,
+      account: identity,
+    });
     if (!admission.admitted) {
       // An account the operator un-approved reads as plain access_denied,
       // like an address that is not on the allowlist.

@@ -22,6 +22,9 @@ Scope notes (keep the copy honest):
   be told, because Apple bans undocumented features (guidelines 2.3.1 and
   2.5.19), so the review note names it. The store privacy answers count its
   data too.
+- **Don't submit to Apple before the iPhone app has the "Sign in with Apple"
+  button.** The description and the review note both mention it, and the button
+  ships in a build of its own, after 0.9.0.
 - **No Apple Music claims** until a real account has connected in production.
 - Say only what a new account can do in the phone app. Website only, so not
   listed: adding to a calendar, data export.

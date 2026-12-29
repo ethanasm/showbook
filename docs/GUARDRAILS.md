@@ -225,7 +225,7 @@ and mobile: one shared account anyone can open without signing in
   (`DemoReadOnlyError`, `data.demoReadOnly` on the wire), so a visitor
   changes nothing the next one sees. New mutations are covered without extra
   code; an integration test walks the whole router.
-- Gmail and Spotify answer "off" for it in `getUserAccess` whatever the admin
+- Gmail, Spotify and Apple Music answer "off" for it in `getUserAccess` whatever the admin
   page says, and it cannot authorize an MCP client. A new REST route that
   writes, or that connects an outside account, must refuse it too
   (`isDemoUserId` from `@showbook/shared`).

@@ -470,6 +470,7 @@ export {
   appleConfig,
   exchangeAppleAppCode,
 } from './apple-auth';
+export { saveAppleToken } from './apple-tokens';
 export { ensureDemoUser } from './demo';
 export type { DemoUser } from './demo';
 export { processInboundEmail, type InboundOutcome, type InboundResult } from './inbound-email/process';

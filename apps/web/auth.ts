@@ -2,12 +2,15 @@ import { cache } from 'react';
 import { eq } from 'drizzle-orm';
 import NextAuth from 'next-auth';
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
-import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
+import { demoSessionOpen, isDemoUserId } from '@showbook/shared';
 import { db, users, accounts, sessions, verificationTokens } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { authConfig } from './auth.config';
 import { gateSignIn } from './lib/admission';
 import { appleAuthOptions } from './lib/apple-provider';
+import { findUserByEmail } from './lib/user-by-email';
+import { appleConfig } from '@showbook/api/src/apple-auth';
+import { saveAppleToken } from '@showbook/api/src/apple-tokens';
 
 const log = child({ component: 'web.auth' });
 
@@ -16,12 +19,18 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
   // Node only, like the admission gate: signing Apple's client secret needs
   // node:crypto. Adds nothing until the APPLE_* variables are set.
   ...appleAuthOptions(authConfig.providers),
-  adapter: DrizzleAdapter(db, {
-    usersTable: users,
-    accountsTable: accounts,
-    sessionsTable: sessions,
-    verificationTokensTable: verificationTokens,
-  }),
+  adapter: {
+    ...DrizzleAdapter(db, {
+      usersTable: users,
+      accountsTable: accounts,
+      sessionsTable: sessions,
+      verificationTokensTable: verificationTokens,
+    }),
+    async getUserByEmail(email) {
+      const user = await findUserByEmail(db, email);
+      return user ? { ...user, email: user.email ?? email } : null;
+    },
+  },
   callbacks: {
     ...authConfig.callbacks,
     // The allowlist check in auth.config.ts is Edge-safe and stays there.
@@ -45,8 +54,8 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
           .where(eq(users.id, userId))
           .limit(1);
         if (!row) return null;
-        // The demo was switched off: end its sessions.
-        if (isDemoUserId(userId) && !isDemoEnabled()) return null;
+        // The demo was switched off, or this visit's day is up.
+        if (isDemoUserId(userId) && !demoSessionOpen(token)) return null;
         // The operator un-approved this account (admin page): end the
         // session on its next request, like a removal from the allowlist.
         if (row.approved === false) {
@@ -61,7 +70,15 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
     },
   },
   events: {
-    signIn({ user, isNewUser }) {
+    async signIn({ user, account, isNewUser }) {
+      const apple = account?.provider === 'apple' ? appleConfig() : null;
+      if (account && apple) {
+        await saveAppleToken({
+          sub: account.providerAccountId,
+          clientId: apple.webClientId,
+          token: account.refresh_token,
+        });
+      }
       log.info({ event: 'auth.signin', userId: user.id, isNewUser }, 'User signed in');
     },
     signOut(message) {

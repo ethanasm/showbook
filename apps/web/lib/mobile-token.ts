@@ -20,8 +20,9 @@
 
 import { encode, decode } from 'next-auth/jwt';
 import { OAuth2Client } from 'google-auth-library';
-import { db as defaultDb, users, accounts, eq, and, sql } from '@showbook/db';
+import { db as defaultDb, users, accounts, eq, and } from '@showbook/db';
 import type { Database } from '@showbook/db';
+import { findUserByEmail } from './user-by-email';
 
 // Salt used for all mobile Bearer JWTs. Must be the same in encode and decode.
 // We use the non-secure cookie name so it is stable regardless of protocol.
@@ -126,8 +127,6 @@ export async function upsertProviderUser(args: {
   name: string | null;
   image: string | null;
   emailVerified: boolean;
-  /** Apple only: kept so the sign-in can be revoked with the account. */
-  tokens?: { refresh_token: string | null; id_token: string | null };
 }): Promise<{ id: string; email: string; name: string | null; image: string | null }> {
   const drizzle = args.db ?? defaultDb;
 
@@ -160,21 +159,13 @@ export async function upsertProviderUser(args: {
     //    same person arriving through the other provider, so link to that user
     //    (the web flow does the same); otherwise insert a new user row.
     const [sameEmail] = args.emailVerified
-      ? await tx
-          .select()
-          .from(users)
-          .where(sql`lower(${users.email}) = ${args.email.toLowerCase()}`)
-          // Not the leftover row a lost first-login race can leave (above).
-          .orderBy(
-            sql`EXISTS (SELECT 1 FROM ${accounts} WHERE ${accounts.userId} = ${users.id}) DESC`,
-            users.createdAt,
-          )
-          .limit(1)
+      ? [await findUserByEmail(tx, args.email)]
       : [];
     const [newUser] = sameEmail ? [sameEmail] : await tx
       .insert(users)
       .values({
-        email: args.email,
+        // Auth.js lowercases addresses too.
+        email: args.email.toLowerCase(),
         name: args.name,
         image: args.image,
         emailVerified: args.emailVerified ? new Date() : null,
@@ -194,7 +185,6 @@ export async function upsertProviderUser(args: {
         type: 'oauth',
         provider: args.provider,
         providerAccountId: args.providerAccountId,
-        ...args.tokens,
       })
       .onConflictDoNothing();
 

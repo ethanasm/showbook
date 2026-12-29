@@ -13,7 +13,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { child } from '@showbook/observability';
-import { AppleCodeRejectedError, appleConfig, exchangeAppleAppCode } from '@showbook/api';
+import {
+  AppleCodeRejectedError,
+  appleConfig,
+  exchangeAppleAppCode,
+  saveAppleToken,
+} from '@showbook/api';
 import { completeMobileSignIn, mobileSignInRateLimit } from '@/lib/mobile-signin';
 import { withRequestLog } from '@/lib/request-log';
 
@@ -53,7 +58,7 @@ async function handlePost(req: Request) {
     return NextResponse.json({ error: 'server_error' }, { status: 500 });
   }
 
-  return completeMobileSignIn(
+  const response = await completeMobileSignIn(
     {
       provider: 'apple',
       providerAccountId: apple.sub,
@@ -61,10 +66,17 @@ async function handlePost(req: Request) {
       emailVerified: apple.emailVerified,
       name: body.data.name || null,
       image: null,
-      tokens: { refresh_token: apple.refreshToken, id_token: apple.idToken },
     },
     secret,
   );
+  if (response.ok) {
+    await saveAppleToken({
+      sub: apple.sub,
+      clientId: config.appClientId,
+      token: apple.refreshToken,
+    });
+  }
+  return response;
 }
 
 export const POST = withRequestLog('POST', '/api/auth/apple-token', handlePost);
