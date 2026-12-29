@@ -423,7 +423,7 @@ async function processForUser(
       // tomorrow must not be mistaken for a duplicate.
       return {
         ...finish('llm_limit'),
-        reject: 'Your Showbook daily limit is used up. Forward it again tomorrow.',
+        reject: "Showbook can't read this today: a daily limit is used up. Forward it again tomorrow.",
       };
     }
     if (failure === 'retry') {

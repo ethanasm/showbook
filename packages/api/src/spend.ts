@@ -3,7 +3,7 @@
  *
  * The rule: one user may cost the operator at most
  * `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $0.50) per UTC day, summed across
- * every paid API. There is no shared pool that users draw down together.
+ * every paid API.
  *
  * How it holds:
  *
@@ -18,9 +18,14 @@
  * - **Places sub-caps** sit under the spend cap one by one: per-user daily counts of
  *   autocomplete requests, details calls and photo fetches.
  * - **Exempt accounts** (`SHOWBOOK_COST_EXEMPT_EMAILS`) are metered for
- *   visibility and never refused.
+ *   visibility and refused only by the app-wide Groq limit below.
  * - **System work** (crons, anything with no user behind it) draws on a fixed
  *   daily allowance (`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`), not on users.
+ * - **Groq has a daily limit for the whole app** (`GROQ_DAILY_USD_LIMIT`,
+ *   default $1), on top of the limits above. Every Groq call reserves from it:
+ *   users, exempt accounts and system work, since they share one Groq key. It
+ *   is the one shared pool here, so heavy users can pause AI for everyone
+ *   until midnight UTC.
  * - **The deployment-wide ceiling is only a backstop.** It sums capped spend
  *   (users plus system), and its cap is max users x the per-user cap plus the
  *   system allowance, so it cannot trip unless a gate above it is broken.
@@ -56,7 +61,12 @@ import {
   readPositiveNumber,
 } from './budget';
 import { currentCostActor, type CostActor } from './cost-actor';
-import { DailyLimitError, nextUtcMidnight, type DailyLimitKind } from './daily-limit';
+import {
+  AI_PAUSED_MESSAGE,
+  DailyLimitError,
+  nextUtcMidnight,
+  type DailyLimitKind,
+} from './daily-limit';
 import { COUNTED_LIMITS, recordLimitUse } from './limit-usage';
 
 // ─────────────────────────────────────────────────────────────────────
@@ -71,6 +81,12 @@ export function userDailyBudgetUsd(): number {
 /** Daily allowance for work with no user behind it (crons). Default $2. */
 export function systemDailyBudgetUsd(): number {
   return readPositiveNumber('SHOWBOOK_SYSTEM_DAILY_BUDGET_USD', 2);
+}
+
+/** Daily limit in dollars on Groq for the whole app, exempt accounts included. Default $1. */
+export function groqDailyBudgetUsd(): number {
+  const { env, fallback } = COUNTED_LIMITS.groq_spend_usd_day;
+  return readPositiveNumber(env, fallback);
 }
 
 /**
@@ -156,6 +172,7 @@ export function placesSubcap(sku: PaidSku): number {
 export const SPEND_LIMITS = {
   user: 'user_spend',
   system: 'system_spend',
+  groq: 'groq_app_spend',
   backstop: 'paid_spend',
   ticketmaster: 'tm_user_daily',
   ticketmasterUsers: 'tm_users_daily',
@@ -181,6 +198,17 @@ function systemSpendLimit(): Limit {
   return new Limit({
     name: SPEND_LIMITS.system,
     cap: usd(systemDailyBudgetUsd()),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    unit: Unit.USD_MICROS,
+    failMode: FailMode.CLOSED,
+  });
+}
+
+function groqSpendLimit(): Limit {
+  return new Limit({
+    name: SPEND_LIMITS.groq,
+    cap: usd(groqDailyBudgetUsd()),
     window: Window.DAY,
     scope: Scope.GLOBAL,
     unit: Unit.USD_MICROS,
@@ -371,7 +399,7 @@ function logPaidCall(
   );
 }
 
-/** A Groq call's final cost: log it and count it toward the monthly limit. */
+/** A Groq call's final cost: log it and count it toward the daily and monthly totals. */
 async function finishLlmCall(
   actor: CostActor,
   model: string,
@@ -379,7 +407,11 @@ async function finishLlmCall(
   reservedMicros: number,
 ): Promise<void> {
   logPaidCall(actor, model, costMicros, reservedMicros);
-  await recordLimitUse('groq_spend_usd', costMicros / 1_000_000);
+  const costUsd = costMicros / 1_000_000;
+  // The first drives the 80% warning. The limit itself is `groqSpendLimit`,
+  // which also holds the reservations of calls still running.
+  await recordLimitUse('groq_spend_usd_day', costUsd);
+  await recordLimitUse('groq_spend_usd', costUsd);
 }
 
 function isGovernorRefusal(err: unknown): boolean {
@@ -515,9 +547,60 @@ export function llmWorstCaseMicros(model: string, bounds: LlmCallBounds = {}): n
   });
 }
 
+/** The UTC day this process last warned that the app's Groq limit refused a call. */
+let groqWarnedDay = '';
+
+/**
+ * Reserve `amountMicros` from the whole app's daily Groq limit, or refuse.
+ * Unlike the per-user cap this one stops exempt accounts and system work too,
+ * and refuses all of them when the counter cannot be read.
+ */
+async function reserveFromGroqLimit(
+  actor: CostActor,
+  amountMicros: number,
+  model: string,
+): Promise<Reservation> {
+  try {
+    return await governorFor(groqSpendLimit()).reserve(SPEND_LIMITS.groq, amountMicros, {});
+  } catch (err) {
+    if (!isGovernorRefusal(err)) meterUnavailable(actor, { model }, err);
+    const fields = {
+      event: 'spend.rejected',
+      limit: 'groq',
+      userId: actor.kind === 'user' ? actor.userId : null,
+      actor: actor.kind,
+      model,
+      reservedUsdMicros: amountMicros,
+      budgetUsd: groqDailyBudgetUsd(),
+    };
+    const day = new Date().toISOString().slice(0, 10);
+    if (groqWarnedDay !== day) {
+      // The first of the day is a warn: AI is off for everyone, not one user.
+      groqWarnedDay = day;
+      log.warn(fields, "Groq calls refused for everyone: the app's daily limit is used up");
+    } else {
+      log.info(fields, "Groq call refused: the app's daily limit is used up");
+    }
+    // The clients already say "AI-assisted features are paused until ..." for
+    // `ai`, and app versions already installed would not know a new kind.
+    throw new DailyLimitError('ai', new Date(), AI_PAUSED_MESSAGE);
+  }
+}
+
+/** Close the app-wide reservation at the call's cost. Never throws. */
+async function settleGroqLimit(reservation: Reservation, costMicros: number): Promise<void> {
+  try {
+    await governorFor(groqSpendLimit()).settle(reservation, costMicros);
+  } catch (err) {
+    // It stays charged at the worst case: over-counted, not lost.
+    log.warn({ err, event: 'spend.meter_failed' }, 'Groq app-wide settle failed');
+  }
+}
+
 /**
  * Admit one LLM call for the current cost actor: reserve the model's worst
- * case from their daily budget, to be settled to the real token cost.
+ * case from their daily budget and from the whole app's Groq limit, to be
+ * settled to the real token cost.
  *
  * Throws `DailyLimitError` when the reservation does not fit, and the price
  * table's `UnknownModel` when the model has no price (an unpriced model must
@@ -539,12 +622,14 @@ export async function reserveLlmSpend(
       : 0;
 
   if (isExempt(actor)) {
+    const appWide = await reserveFromGroqLimit(actor, worstCase, model);
     let settled = false;
     return {
       async settle(usage) {
         if (settled) return;
         settled = true;
         const actual = actualCost(usage);
+        await settleGroqLimit(appWide, actual);
         await recordExempt(actor.userId, actual);
         if (usage) await finishLlmCall(actor, model, actual, worstCase);
       },
@@ -559,6 +644,15 @@ export async function reserveLlmSpend(
 
   await assertBackstopIntact(actor, { model });
   const { reservation, limit } = await reserveFromActor(actor, worstCase, { model });
+  let appWide: Reservation;
+  try {
+    appWide = await reserveFromGroqLimit(actor, worstCase, model);
+  } catch (err) {
+    // The call is not going to happen, so give the actor's dollars back. Best
+    // effort: if this fails too, they are over-counted, never under.
+    await governorFor(limit).settle(reservation, 0).catch(() => undefined);
+    throw err;
+  }
   // Set by `keepWorstCase`: the reservation is left consumed at its full
   // amount, which is what "charged at the worst case" means on the meter.
   let kept = false;
@@ -589,6 +683,7 @@ export async function reserveLlmSpend(
         // The reservation stays charged at the worst case: over-counted, not lost.
         log.warn({ err, model, event: 'spend.meter_failed' }, 'LLM spend settle failed');
       }
+      await settleGroqLimit(appWide, actual);
       await recordOnBackstop(actual);
       // No usage means Groq billed nothing, so there is no paid call to log.
       if (usage) await finishLlmCall(actor, model, actual, worstCase);

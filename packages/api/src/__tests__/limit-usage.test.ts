@@ -45,6 +45,7 @@ beforeEach(async () => {
 afterEach(() => {
   delete process.env.SHOWBOOK_SETLISTFM_DAILY_QUOTA;
   delete process.env.GROQ_MONTHLY_USD_LIMIT;
+  delete process.env.GROQ_DAILY_USD_LIMIT;
   mock.restoreAll();
 });
 
@@ -288,7 +289,7 @@ describe('spend.paid_call', () => {
     ]);
   });
 
-  it('logs a Groq call at its real cost and counts it toward the month, exempt or not', async () => {
+  it('logs a Groq call at its real cost and counts it toward the day and the month, exempt or not', async () => {
     for (const exempt of [false, true]) {
       LOGS.length = 0;
       await budget._resetBudgetCountersForTests();
@@ -301,9 +302,31 @@ describe('spend.paid_call', () => {
       assert.equal(calls.length, 1);
       assert.equal(calls[0]!.cost_micros, 401);
       assert.equal(calls[0]!.exempt, exempt);
-      assert.equal(events('limit.usage')[0]!.limit, 'groq_spend_usd');
-      assert.equal(events('limit.usage')[0]!.used, 0.000401);
+      assert.deepEqual(
+        events('limit.usage').map((p) => [p.limit, p.used, p.cap, p.window]),
+        [
+          ['groq_spend_usd_day', 0.000401, 1, 'day'],
+          ['groq_spend_usd', 0.000401, 50, 'month'],
+        ],
+      );
     }
+  });
+
+  it("warns once when the app's Groq spend passes 80% of the day's limit", async () => {
+    process.env.GROQ_DAILY_USD_LIMIT = '0.002';
+    for (let i = 0; i < 4; i++) {
+      // $0.000401 each: 80% of $0.002 is crossed by the fourth.
+      assert.equal(events('limit.warning').length, 0);
+      const charge = await actor.runAsUser({ userId: `warn-${i}` }, () =>
+        spend.reserveLlmSpend(MODEL, { maxInputTokens: 1000, maxOutputTokens: 100 }),
+      );
+      await charge.settle({ promptTokens: 1000, completionTokens: 100 });
+    }
+    const [warning, ...rest] = events('limit.warning');
+    assert.equal(rest.length, 0);
+    assert.equal(warning!.limit, 'groq_spend_usd_day');
+    assert.equal(warning!.cap, 0.002);
+    assert.equal(warning!.scope, 'app');
   });
 
   it('logs the worst case when it is kept, and nothing when nothing was billed', async () => {
