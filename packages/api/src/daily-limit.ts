@@ -18,7 +18,7 @@ export type DailyLimitKind =
   | 'spend'
   /** A Google Places sub-cap (autocomplete, details or photos). */
   | 'places'
-  /** The per-user daily count of AI-assist calls. */
+  /** The per-user daily count of AI-assist calls, or the whole app's daily Groq limit. */
   | 'ai'
   /** The per-user daily share of the Ticketmaster key, or all users' pool. */
   | 'ticketmaster'
@@ -37,6 +37,9 @@ const MESSAGES: Record<DailyLimitKind, string> = {
   deployment: 'Showbook has reached its daily limit for paid lookups.',
 };
 
+/** The `ai` kind's message when the whole app's Groq limit is what refused. */
+export const AI_PAUSED_MESSAGE = 'AI features are paused for everyone until tomorrow.';
+
 /** The instant every daily counter rolls over: the next UTC midnight. */
 export function nextUtcMidnight(now: Date = new Date()): Date {
   return new Date(
@@ -54,10 +57,10 @@ export class DailyLimitError extends TRPCError {
   readonly limit: DailyLimitKind;
   readonly resetsAt: string;
 
-  constructor(limit: DailyLimitKind, now: Date = new Date()) {
+  constructor(limit: DailyLimitKind, now: Date = new Date(), message = MESSAGES[limit]) {
     super({
       code: 'TOO_MANY_REQUESTS',
-      message: `${MESSAGES[limit]} It resets at midnight UTC.`,
+      message: `${message} It resets at midnight UTC.`,
     });
     this.name = 'DailyLimitError';
     this.limit = limit;

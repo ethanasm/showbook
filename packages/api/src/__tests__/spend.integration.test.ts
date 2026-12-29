@@ -18,10 +18,20 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, pgClient, users } from '@showbook/db';
 import { like } from 'drizzle-orm';
+import { counterKey, Limit, Scope, Unit, Window } from 'mcp-budget-governor';
 
+import { budgetBackend } from '../budget';
 import { runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
-import { chargePaidCall, reserveLlmSpend, skuPriceMicros, userDailyUsage } from '../spend';
+import {
+  _setGroqWaitsForTests,
+  chargePaidCall,
+  llmWorstCaseMicros,
+  reserveLlmSpend,
+  skuPriceMicros,
+  SPEND_LIMITS,
+  userDailyUsage,
+} from '../spend';
 import { callerFor, withTimeout } from './_test-helpers';
 
 const PREFIX = `spendit-${Date.now().toString(36)}`;
@@ -30,6 +40,7 @@ const ORIGINAL_FETCH = globalThis.fetch;
 const ENV = [
   'SHOWBOOK_USER_DAILY_BUDGET_USD',
   'SHOWBOOK_MAX_USERS',
+  'GROQ_DAILY_USD_LIMIT',
   'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
   'SHOWBOOK_PLACES_DETAILS_PER_DAY',
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
@@ -65,10 +76,11 @@ describe('per-user daily cap on Postgres', () => {
 
   beforeEach(() => {
     for (const k of ENV) delete process.env[k];
-    // The backstop is a global counter that persists in this database across
-    // test runs in the same UTC day. Size it out of the way: the per-user
-    // gates are what this file tests.
+    // The backstop and the app's Groq limit are global counters that persist in
+    // this database across test runs in the same UTC day. Size them out of the
+    // way: the per-user gates are what this file tests.
     process.env.SHOWBOOK_MAX_USERS = '1000000';
+    process.env.GROQ_DAILY_USD_LIMIT = '1000000';
   });
 
   after(async () =>
@@ -134,6 +146,38 @@ describe('per-user daily cap on Postgres', () => {
       () => runAsUser({ userId }, () => reserveLlmSpend('qwen/qwen3.8-27b')),
       isDailyLimitError,
     );
+  });
+
+  it("concurrent calls from many accounts stop exactly at the app's daily Groq limit", async () => {
+    const model = 'openai/gpt-oss-120b';
+    const bounds = { maxInputTokens: 1_000, maxOutputTokens: 1_000 };
+    const cost = llmWorstCaseMicros(model, bounds);
+    // Earlier runs today may have left spend on this global counter: allow ten
+    // calls on top of it.
+    const key = counterKey(
+      new Limit({
+        name: SPEND_LIMITS.groq,
+        cap: 1,
+        window: Window.DAY,
+        scope: Scope.GLOBAL,
+        unit: Unit.USD_MICROS,
+      }),
+      {},
+      new Date(),
+    );
+    const before = await budgetBackend().peek(key);
+    process.env.GROQ_DAILY_USD_LIMIT = String((before + cost * 10) / 1e6);
+    _setGroqWaitsForTests([]);
+    const { ok, refused } = await tally(
+      Array.from({ length: 60 }, (_, i) =>
+        runAsUser({ userId: `${PREFIX}-groq-${i}`, exempt: i % 2 === 0 }, async () => {
+          const charge = await reserveLlmSpend(model, bounds);
+          await charge.settle({ promptTokens: 1_000, completionTokens: 1_000 });
+        }),
+      ),
+    );
+    assert.deepEqual({ ok, refused }, { ok: 10, refused: 50 });
+    assert.equal(await budgetBackend().peek(key), before + cost * 10);
   });
 
   it('the meter is a durable row, not process memory', async () => {

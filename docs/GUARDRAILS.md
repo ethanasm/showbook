@@ -40,8 +40,9 @@ lives in two tiers:
 
 The rule: **one user may cost the operator at most
 `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $0.50) per UTC day, summed across
-every paid API.** There is no shared pool that users draw down together, so
-one user at their cap changes nothing for anyone else. The worst day costs
+every paid API.** One user at their cap changes nothing for anyone else.
+Groq alone also has a daily limit for the whole app ([below](#groq-limit-for-the-whole-app)),
+which users do share. The worst day costs
 `SHOWBOOK_MAX_USERS` x the per-user cap plus the system allowance: 100 x $0.50
 + $2 = $52 at the defaults. Implementation: `packages/api/src/spend.ts`.
 
@@ -72,7 +73,8 @@ one user at their cap changes nothing for anyone else. The worst day costs
   it in process memory), which for a money limit means unlimited spend
   during an outage, so every spend limit sets `failMode: CLOSED` and the
   governor is built without its in-memory fallback. Exempt accounts are not
-  stopped. The count-based limits (the AI call quota, the bulk-scan quota,
+  stopped, except for Groq calls: the app-wide Groq limit cannot be checked
+  either, and it applies to them. The count-based limits (the AI call quota, the bulk-scan quota,
   the iTunes limit, the Ticketmaster and setlist.fm shares) count in process
   memory while the store is down (`admitCount` in `budget.ts`): weaker than
   Postgres, since a restart clears it, but still a limit. The per-minute
@@ -179,12 +181,45 @@ request that timed out, which can bill twice for one reservation.
 a 5xx or a refused connection up to twice, a timeout never. Only one attempt
 can produce a completion, so one reservation covers them all.
 
+### Groq limit for the whole app
+
+`GROQ_DAILY_USD_LIMIT` (default $1) is the most the whole app may spend on Groq
+in a UTC day. Every call reserves its worst case from it and settles to the real
+cost, on top of the caller's own budget: users, exempt accounts and system work
+alike, because they all bill the same Groq key.
+
+- Past it, Groq calls are refused for everyone until midnight UTC (4 PM Pacific
+  in winter, 5 PM in summer). The error has the `ai` kind, so web and mobile say
+  AI-assisted features are paused and when they return. Crons degrade as they do
+  at the system allowance, and a forwarded ticket email bounces with a note to
+  send it again tomorrow. Places, Ticketmaster and everything else carry on.
+- It is shared, so a few heavy users can pause AI for everyone. That is the
+  accepted trade for a fixed bill. Background jobs draw on it too and no part
+  is kept back for users: the nightly venue scraper runs at 05:00 ET, before
+  the US day starts. Set a share for jobs once their real cost is known.
+- Images stop first. A festival poster reserves $0.17, so posters are refused
+  once $0.83 is spent or held, and five read at the same moment leave no room
+  for a sixth until one finishes. The sixth waits up to 10 seconds for that and
+  is then refused (`reason: in_flight`). A text call reserves far less and carries on.
+- `limit.warning` with `limit: groq_spend_usd_day` fires at 80% of
+  what finished calls cost, and the first refusal of the day logs
+  `spend.rejected` with `limit: groq` at warn. A server killed mid-call leaves
+  that call's worst case held until midnight UTC, which only the refusal shows
+  (`settledUsdMicros` well under the limit).
+- If the counter cannot be read, Groq calls are refused for everyone, exempt
+  accounts included.
+
+The $1 is a first guess (2026-12-28), to be reset from a week of real
+`spend.paid_call` data. Changing it needs the variable and a restart, no release.
+It must be above 0 (0 falls back to the default); 0.000001 pauses AI.
+
 ### System allowance
 
 Work with no user behind it (the nightly venue job's Places calls, the venue
 scraper, the digest and health-check preambles, Places lookups for venues
 created by the nightly Ticketmaster ingest) draws on a fixed daily allowance,
-`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter.
+`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter. Its
+Groq calls also count toward the app-wide Groq limit above.
 When it is used up those jobs stop for the day: the scraper and the venue job
 stop with one warn, and the preambles fall back to their static text. The
 nightly venue job is limited to 40 place-ID lookups and 60 coordinate
@@ -193,8 +228,9 @@ refreshes per run, $0.61 at list price.
 ### Exempt accounts
 
 `SHOWBOOK_COST_EXEMPT_EMAILS` (comma-separated, case-insensitive, closed by
-default) lists addresses that skip every daily limit: the dollar cap, the
-Places sub-caps, the LLM call quota and the Ticketmaster share. Their spend
+default) lists addresses that skip the daily limits: the dollar cap, the
+Places sub-caps, the LLM call quota and the Ticketmaster share. They do not
+skip the app-wide Groq limit, and their Groq calls count toward it. Their spend
 is still metered so the operator can see it, and it is not counted toward the
 backstop below. The exemption is re-derived from the stored email on every
 request. The list lives in the deployment's env; do not commit addresses.
@@ -288,9 +324,9 @@ derived from config: `SHOWBOOK_MAX_USERS` x `SHOWBOOK_USER_DAILY_BUDGET_USD`
 + `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`. It cannot trip unless a gate above it
 is broken (a bug, or more accounts than the admission gate should have let
 in). If it does trip, every capped actor is refused until midnight UTC and
-`spend.backstop.tripped` is logged once. It replaces the old all-users LLM
-ceiling (`SHOWBOOK_LLM_DAILY_BUDGET_USD`), which was a shared pool: one user
-could spend it for everyone. That variable is no longer read.
+`spend.backstop.tripped` is logged once. The older all-users LLM
+ceiling, `SHOWBOOK_LLM_DAILY_BUDGET_USD`, is no longer read; `GROQ_DAILY_USD_LIMIT`
+is the app-wide Groq limit now.
 
 ### Outside hard stop: Google Cloud console quotas
 
@@ -490,7 +526,7 @@ what each request does is charged in dollars to the per-user spend meter
 | `enrichment.bulkScanGmail` | same |
 | `enrichment.gmailProcessBatch` | same |
 | `/api/gmail/scan` (REST) | `apps/web/app/api/gmail/scan/route.ts` |
-| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's call quota or daily dollar cap is spent, or while the spend meter is unavailable, is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503 and not recorded either, so the sending server delivers the message again. |
+| Forwarded email (`processInboundEmail`) | `packages/api/src/inbound-email/charge.ts`. Charged to the user who owns the address, once per Groq call (a message whose body gives nothing and whose PDF is then read costs two). A message that arrives after the user's call quota or daily dollar cap or the app-wide Groq limit is spent, or while the spend meter is unavailable, is bounced with a reason and not recorded, so it can be forwarded again the next day. A Groq outage is answered with a 503 and not recorded either, so the sending server delivers the message again. |
 
 | Limit | Env override |
 |-------|--------------|
@@ -579,12 +615,13 @@ us, which keeps the operator's quota healthy.
 ### How close we are to each provider's limit
 
 `packages/api/src/limit-usage.ts` logs how much of each account-wide limit is
-used, with one warning per period at 80%. It reports only: nothing here
-refuses a call.
+used, with one warning per period at 80%. It reports only: the refusing is
+done in `spend.ts`.
 
 | Limit | Default (override) | Where the count comes from |
 |-------|--------------------|----------------------------|
 | Groq requests per day, per model | what Groq reports | `x-ratelimit-*` headers on every Groq response. Covers every app on the Groq organization. |
+| Groq spend per day | $1 (`GROQ_DAILY_USD_LIMIT`) | This app's metered Groq cost, against [its own limit](#groq-limit-for-the-whole-app). |
 | Groq spend per month | $50 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
 | Resend emails per day and month | 100 (`RESEND_DAILY_EMAIL_LIMIT`), 3,000 (`RESEND_MONTHLY_EMAIL_LIMIT`) | One per recipient on digests and health emails Resend accepted. Release emails sent from GitHub Actions are not counted. |
 | setlist.fm requests per day | 1,440 (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`) | Every request sent, retries included. |
@@ -648,9 +685,9 @@ place.
 Coverage for the cost-bearing guardrails lives in:
 
 - `packages/api/src/__tests__/cost-cap-procedures.test.ts` — the proof that a user cannot cost more than $0.50 a day. Drives the real tRPC procedures with only Google and Groq stubbed, in random mixes, and adds up the bill from what reached the stubs. Also the exempt list.
-- `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the backstop, the Ticketmaster share.
+- `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the app-wide Groq limit, the backstop, the Ticketmaster share.
 - `packages/api/src/__tests__/spend.integration.test.ts` — the same cap against real Postgres, under concurrency.
-- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is not stopped, and a store that recovers is used again.
+- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is stopped for Groq only, and a store that recovers is used again.
 - `packages/api/src/__tests__/budget.test.ts` ("with the counter store down") — the call quotas and the Ticketmaster and setlist.fm shares still refuse at their caps when Postgres is unreachable.
 - `apps/web/lib/__tests__/trpc-request-limits.test.ts` — the tRPC body caps, including that reading stops at the cap.
 - `packages/api/src/__tests__/media.integration.test.ts` — variants larger than the charged size, and parallel intents against one quota.
