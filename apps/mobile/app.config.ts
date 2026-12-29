@@ -204,8 +204,9 @@ const config: ExpoConfig = {
   // and pick up OTAs normally. Every SDK upgrade needs this in its own PR:
   // the release job bumps the version only after approval, and until then
   // any later JS-only merge publishes an OTA under the old runtime. Bumped
-  // 0.8.1 -> 0.8.2 with SDK 57 -> 58.
-  version: '0.8.2',
+  // 0.8.1 -> 0.9.0 with SDK 57 -> 58 (minor, because features had landed
+  // since the 0.8.1 release).
+  version: '0.9.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: ['showbook', ANDROID_PACKAGE],

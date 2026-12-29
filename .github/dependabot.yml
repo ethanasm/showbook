@@ -101,8 +101,10 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "react-native-*"
         update-types: ["version-update:semver-major"]
+      # Minors too: expo pins netinfo exactly, and #881 raised a minor
+      # past SDK 58's pin.
       - dependency-name: "@react-native-community/*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "@react-native-masked-view/*"
         update-types: ["version-update:semver-major"]
       # ESLint 10 dropped `scopeManager.addGlobals`, which eslint-config-next

@@ -233,7 +233,12 @@ rule above):
   whatever version is already in `app.config.ts`.
 - A **manual** version edit in the triggering merge (e.g. the 1.0.0
   jump) is detected and respected — the workflow ships it without
-  bumping again.
+  bumping again, and tags it `mobile-vX.Y.Z` like an automatic one.
+- **An Expo SDK upgrade bumps the version in its own PR** (0.9.0 came with
+  SDK 58). The automatic bump runs only after approval, and until then a
+  later JS-only merge would publish the new SDK's bundle under the old
+  runtime, to phones still on the old SDK. Pick minor or patch by the same
+  scan rule.
 - **The bump-back push must get past `main`'s required-PR rule** (it
   rejected the first bump run, 2026-06-11, GH006), and the built-in
   **github-actions app cannot be added to a ruleset bypass list** — a
