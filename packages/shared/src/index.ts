@@ -15,3 +15,4 @@ export * from './discover-feed';
 // compiler would reject the `useEffect` / `useState` imports.
 export * from './trpc-batching';
 export * from './spotify-notice';
+export * from './demo';

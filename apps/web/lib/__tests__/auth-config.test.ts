@@ -60,6 +60,11 @@ describe('authConfig.signIn', () => {
     assert.equal(result, false);
   });
 
+  it('rejects a profile that says nothing about verification', async () => {
+    assert.equal(await callSignIn({ user: { email: 'alice@acme.com' }, profile: {} }), false);
+    assert.equal(await callSignIn({ user: { email: 'alice@acme.com' } }), false);
+  });
+
   it('allows a verified Google profile that matches the allowlist', async () => {
     const result = await callSignIn({
       user: { email: 'alice@acme.com' },

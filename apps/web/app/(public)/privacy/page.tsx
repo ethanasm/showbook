@@ -40,9 +40,10 @@ export default function PrivacyPage() {
       <h2>What we collect</h2>
       <ul>
         <li>
-          <strong>Account basics</strong> — your Google profile (name,
-          email, avatar) from the OAuth sign-in. We don&apos;t store
-          your Google password.
+          <strong>Account basics</strong> — what Google or Apple shares
+          when you sign in: name and email, plus your picture from
+          Google. With Apple you can hide your real address, and we only
+          see the relay address Apple makes. We never see your password.
         </li>
         <li>
           <strong>Show data you create</strong> — the concerts, plays,
@@ -122,6 +123,11 @@ export default function PrivacyPage() {
           when you trigger an import; Google Places for venue and city
           search (receives what you type in those search boxes) and
           venue photos.
+        </li>
+        <li>
+          <strong>Apple (sign-in)</strong> — the handshake when you use
+          Sign in with Apple. We keep the token Apple gives us only to
+          revoke that sign-in when you delete your account.
         </li>
         <li>
           <strong>Groq (AI)</strong> — Showbook uses Groq&apos;s API to

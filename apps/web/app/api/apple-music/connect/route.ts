@@ -10,17 +10,32 @@ import { withRequestLog } from '@/lib/request-log';
 
 export const runtime = 'nodejs';
 
+const PAGE_FAILURES = ['no_answer', 'restarted', 'storefront', 'other'];
+
 const logger = child({ component: 'web.apple-music.connect', provider: 'apple_music' });
 
 /**
  * The connect page's second call, with the Music User Token. On the web it is
  * stored here. From the mobile app it is sealed and handed back, and the app
- * finishes over its own session (`connect-ticket.ts` says why).
+ * finishes over its own session (`connect-ticket.ts` says why). When Apple's
+ * window gave no token, the page sends `failure` instead, for the log.
  */
 async function handlePost(req: NextRequest) {
   const who = await identifyConnecting(req);
   if (who instanceof NextResponse) return who;
-  const { userToken } = who.body;
+  const { userToken, failure } = who.body;
+  if (typeof failure === 'string' && PAGE_FAILURES.includes(failure)) {
+    logger.warn(
+      {
+        event: 'apple_music.connect.failed',
+        reason: `apple_${failure}`,
+        userId: who.userId,
+        mobile: who.mobile,
+      },
+      "Apple's sign-in window gave no token",
+    );
+    return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+  }
   if (typeof userToken !== 'string' || !userToken || userToken.length > 4096) {
     return connectError('refused', 400);
   }

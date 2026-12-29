@@ -464,6 +464,15 @@ export {
   userHasFeature,
 } from './user-access';
 export type { AccessFeature, FeatureCount, UserAccess } from './user-access';
+export {
+  AppleCodeRejectedError,
+  appleClientSecret,
+  appleConfig,
+  exchangeAppleAppCode,
+} from './apple-auth';
+export { saveAppleToken } from './apple-tokens';
+export { ensureDemoUser } from './demo';
+export type { DemoUser } from './demo';
 export { processInboundEmail, type InboundOutcome, type InboundResult } from './inbound-email/process';
 export { InboundRetryError } from './inbound-email/extract';
 export {

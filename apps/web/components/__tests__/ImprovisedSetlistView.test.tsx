@@ -54,12 +54,12 @@ const KING_GIZZARD_PREDICTION: ImprovisedPrediction = {
 };
 
 describe('ImprovisedSetlistView — King Gizzard worked example', () => {
-  it('renders the IMPROVISED confidence banner', () => {
+  it('renders the improvised confidence banner', () => {
     const { getByTestId } = render(
       <ImprovisedSetlistView prediction={KING_GIZZARD_PREDICTION} />,
     );
     const banner = getByTestId('setlist-confidence-banner-improvised');
-    assert.ok(banner.textContent?.includes('IMPROVISED'));
+    assert.ok(banner.textContent?.includes('Improvised set'));
     assert.ok(banner.textContent?.includes('psych-rock'));
     cleanup();
   });

@@ -41,12 +41,14 @@ import {
   Shield,
   Sun,
   Ticket,
+  Trash2,
   UserRound,
 } from '@/lib/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { ConnectedAppsSection } from '../components/ConnectedAppsSection';
 import { MusicServicesSection } from '../components/MusicServicesSection';
+import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
 import {
   SettingsRow,
   SettingsScreen,
@@ -57,6 +59,7 @@ import {
 import { useTheme, type ThemePreference, type Density } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
+import { isDemoUserId } from '@showbook/shared';
 import { trpc } from '@/lib/trpc';
 import { useNetwork, useOfflineSync } from '@/lib/network';
 import { useFeedback } from '@/lib/feedback';
@@ -101,11 +104,6 @@ const BUILTIN_INTEGRATIONS: readonly IntegrationRow[] = [
 ];
 
 const APP_VERSION = `v${Constants.expoConfig?.version ?? '0.1.0'}`;
-
-// Segment widths: inline beside the label from about 360pt of card width,
-// wrapped under it below that (SettingsRow `wrap`).
-const THEME_SEGMENT_WIDTH = 196;
-const DENSITY_SEGMENT_WIDTH = 212;
 
 export default function MeScreen(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -165,6 +163,7 @@ export default function MeScreen(): React.JSX.Element {
     }
   }, [warming, network.online, showToast, dismissToast, utils.client, queryClient]);
 
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const onSignOut = React.useCallback(() => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
@@ -224,21 +223,13 @@ export default function MeScreen(): React.JSX.Element {
           icon={Sun}
           label="Theme"
           wrap
-          accessory={
-            <View style={{ width: THEME_SEGMENT_WIDTH }}>
-              <ThemePreferenceSelector />
-            </View>
-          }
+          accessory={<ThemePreferenceSelector />}
         />
         <SettingsRow
           icon={List}
           label="Density"
           wrap
-          accessory={
-            <View style={{ width: DENSITY_SEGMENT_WIDTH }}>
-              <DensitySelector />
-            </View>
-          }
+          accessory={<DensitySelector />}
         />
       </SettingsSection>
 
@@ -367,7 +358,23 @@ export default function MeScreen(): React.JSX.Element {
           onPress={onSignOut}
           testID="me-sign-out"
         />
+        {isDemoUserId(user?.id) ? null : (
+          <SettingsRow
+            icon={Trash2}
+            label="Delete account"
+            detail="Erases everything, right away"
+            destructive
+            onPress={() => setDeleteOpen(true)}
+            testID="me-delete-account"
+          />
+        )}
       </SettingsSection>
+      <DeleteAccountSheet
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        email={user?.email ?? null}
+        onDeleted={() => void signOutAndRedirect(signOut, router)}
+      />
 
       <Text style={[styles.footer, { color: colors.muted }]}>Showbook {APP_VERSION}</Text>
     </SettingsScreen>
@@ -379,6 +386,7 @@ function ThemePreferenceSelector(): React.JSX.Element {
   return (
     <SegmentedControl<ThemePreference>
       testID="me-theme"
+      segments="content"
       options={[
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
@@ -489,6 +497,7 @@ function DensitySelector(): React.JSX.Element {
   return (
     <SegmentedControl<Density>
       testID="me-density"
+      segments="content"
       options={[
         { value: 'comfortable', label: 'Comfortable' },
         { value: 'compact', label: 'Compact' },

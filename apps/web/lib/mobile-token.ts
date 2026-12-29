@@ -4,7 +4,7 @@
  * Mobile clients perform Google OAuth natively (Expo AuthSession) and POST
  * the resulting Google ID token to /api/auth/mobile-token. This module:
  *  1. Verifies that ID token against Google's public keys (verifyGoogleIdToken)
- *  2. Upserts the user + account rows in the same shape the DrizzleAdapter uses (upsertUserFromGoogle)
+ *  2. Upserts the user + account rows in the same shape the DrizzleAdapter uses (upsertProviderUser)
  *  3. Mints a JWT compatible with NextAuth's cookie format (encodeMobileToken)
  *  4. Decodes / verifies that JWT for the tRPC Bearer path (decodeMobileToken)
  *
@@ -22,6 +22,7 @@ import { encode, decode } from 'next-auth/jwt';
 import { OAuth2Client } from 'google-auth-library';
 import { db as defaultDb, users, accounts, eq, and } from '@showbook/db';
 import type { Database } from '@showbook/db';
+import { findUserByEmail } from './user-by-email';
 
 // Salt used for all mobile Bearer JWTs. Must be the same in encode and decode.
 // We use the non-secure cookie name so it is stable regardless of protocol.
@@ -98,7 +99,7 @@ export async function verifyGoogleIdToken(
  * (migration 0022) is the single source of truth. The function wraps everything
  * in a transaction and handles the race like this:
  *
- *   1. Inside the transaction, look up the accounts row for this Google sub.
+ *   1. Inside the transaction, look up the accounts row for this provider id.
  *   2. If it already exists, return the linked user — done.
  *   3. If it doesn't exist, insert a new users row, then insert the accounts
  *      row with ON CONFLICT DO NOTHING (in case a concurrent transaction just
@@ -118,9 +119,10 @@ export async function verifyGoogleIdToken(
  * This mirrors the DrizzleAdapter's linkAccount + createUser flow so rows
  * are indistinguishable from those created by the web OAuth flow.
  */
-export async function upsertUserFromGoogle(args: {
+export async function upsertProviderUser(args: {
   db?: Database;
-  googleSub: string;
+  provider: 'google' | 'apple';
+  providerAccountId: string;
   email: string;
   name: string | null;
   image: string | null;
@@ -132,8 +134,8 @@ export async function upsertUserFromGoogle(args: {
     // 1. Check for existing account (inside tx for isolation)
     const existingAccount = await tx.query.accounts.findFirst({
       where: and(
-        eq(accounts.provider, 'google'),
-        eq(accounts.providerAccountId, args.googleSub),
+        eq(accounts.provider, args.provider),
+        eq(accounts.providerAccountId, args.providerAccountId),
       ),
     });
 
@@ -153,11 +155,17 @@ export async function upsertUserFromGoogle(args: {
       };
     }
 
-    // 2. No account yet — insert a new user row
-    const [newUser] = await tx
+    // 2. No account yet. A verified address that already has a user is the
+    //    same person arriving through the other provider, so link to that user
+    //    (the web flow does the same); otherwise insert a new user row.
+    const [sameEmail] = args.emailVerified
+      ? [await findUserByEmail(tx, args.email)]
+      : [];
+    const [newUser] = sameEmail ? [sameEmail] : await tx
       .insert(users)
       .values({
-        email: args.email,
+        // Auth.js lowercases addresses too.
+        email: args.email.toLowerCase(),
         name: args.name,
         image: args.image,
         emailVerified: args.emailVerified ? new Date() : null,
@@ -175,16 +183,16 @@ export async function upsertUserFromGoogle(args: {
       .values({
         userId: newUser.id,
         type: 'oauth',
-        provider: 'google',
-        providerAccountId: args.googleSub,
+        provider: args.provider,
+        providerAccountId: args.providerAccountId,
       })
       .onConflictDoNothing();
 
     // 4. Re-query to get the definitive accounts row (ours or the concurrent winner's)
     const finalAccount = await tx.query.accounts.findFirst({
       where: and(
-        eq(accounts.provider, 'google'),
-        eq(accounts.providerAccountId, args.googleSub),
+        eq(accounts.provider, args.provider),
+        eq(accounts.providerAccountId, args.providerAccountId),
       ),
     });
 

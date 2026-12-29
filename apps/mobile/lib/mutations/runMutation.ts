@@ -17,6 +17,7 @@
  * React Native, expo-sqlite, or a live tRPC client.
  */
 
+import { isDemoReadOnly } from '@showbook/shared';
 import type { Outbox, PendingMutation } from '../cache/outbox';
 
 export interface MutationContext<TInput, TSnapshot, TResult> {
@@ -81,8 +82,9 @@ export async function runOptimisticMutation<TInput, TSnapshot, TResult>(
     }
     // A throwing classifier must never mask the original error or skip
     // the outbox bookkeeping — treat it as "keep the row".
-    let drop = false;
-    if (ctx.dropOnFailure) {
+    // A demo refusal can never succeed on replay, so it is always dropped.
+    let drop = isDemoReadOnly(err);
+    if (!drop && ctx.dropOnFailure) {
       try {
         drop = ctx.dropOnFailure(err);
       } catch {

@@ -13,5 +13,5 @@ export default async function AppLayout({
     redirect("/signin");
   }
 
-  return <AppShell>{children}</AppShell>;
+  return <AppShell user={session.user}>{children}</AppShell>;
 }

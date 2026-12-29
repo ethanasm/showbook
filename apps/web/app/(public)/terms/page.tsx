@@ -39,7 +39,7 @@ export default function TermsPage() {
       <h2>Your account</h2>
       <ul>
         <li>
-          You sign in with Google. Keep that account secure — anyone
+          You sign in with Google or Apple. Keep that account secure — anyone
           with access to it can access your Showbook data.
         </li>
         <li>

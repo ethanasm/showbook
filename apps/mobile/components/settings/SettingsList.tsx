@@ -28,6 +28,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type ScrollViewProps,
   type StyleProp,
   type ViewStyle,
@@ -232,6 +233,11 @@ export interface SettingsRowProps {
   wrap?: boolean;
 }
 
+// Room a `wrap` row keeps for its icon and a short label ("Density") before the
+// accessory drops to its own line. The label part grows with the text size.
+const LEAD_ICON = 32;
+const LEAD_LABEL = 56;
+
 export function SettingsRow({
   label,
   icon: Icon,
@@ -248,11 +254,12 @@ export function SettingsRow({
 }: SettingsRowProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
+  const { fontScale } = useWindowDimensions();
   const ink = destructive ? colors.danger : colors.ink;
 
   const content = (
     <>
-      <View style={[styles.rowLead, wrap && styles.rowLeadWrap]}>
+      <View style={[styles.rowLead, wrap && { minWidth: LEAD_ICON + LEAD_LABEL * fontScale }]}>
         {Icon ? (
           <Icon size={20} color={destructive ? colors.danger : colors.muted} strokeWidth={1.8} />
         ) : null}
@@ -451,7 +458,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  rowLeadWrap: { minWidth: 88 },
   rowText: { flex: 1, minWidth: 0 },
   rowLabel: {
     fontFamily: 'Figtree 600',
@@ -472,7 +478,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   accessory: { flexShrink: 0 },
-  accessoryWrap: { flexGrow: 1, alignItems: 'flex-end' },
+  accessoryWrap: { flexGrow: 1, maxWidth: '100%', alignItems: 'flex-end' },
   disabled: { opacity: 0.5 },
   tag: {
     borderRadius: RADII.pill,

@@ -2,13 +2,12 @@
  * `users.stats` and `feature.usage`: counts only, no ids or names.
  *
  * `_1d`, `_7d` and `_30d` are UTC calendar days including today, because
- * `user_activity_days` holds dates.
+ * `user_activity_days` holds dates. The shared demo account is not a person, so
+ * it is left out of every count.
  */
 
+import { DEMO_USER_ID } from '@showbook/shared';
 import { METRICS_MARK, guarded, metricsLog, query } from './reading';
-
-/** The shared demo account is not a person, so it is left out of every count. */
-const DEMO_USER_ID = 'showbook-demo';
 
 /** Things people made, each as `user_id` and when (`at`). */
 const FEATURES: Record<string, string> = {

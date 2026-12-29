@@ -67,7 +67,7 @@ function ConfidenceBanner({ prediction }: { prediction: ImprovisedPrediction }) 
         </div>
         <div className="setlist-banner__label-block">
           <div className="setlist-banner__small-label">Confidence</div>
-          <div className="setlist-banner__small-value">IMPROVISED archetype</div>
+          <div className="setlist-banner__small-value">Improvised set</div>
         </div>
       </div>
       <div className="setlist-banner__source">
