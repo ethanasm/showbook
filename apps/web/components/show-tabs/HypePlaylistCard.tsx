@@ -108,6 +108,7 @@ export function HypePlaylistCard({
                 showId={showId}
                 performerId={performerId}
                 kind={kind}
+                artist={artist}
                 onStatus={onStatus}
               />
             );

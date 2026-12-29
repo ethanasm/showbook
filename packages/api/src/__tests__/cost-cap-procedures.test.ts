@@ -94,6 +94,7 @@ const ENV_KEYS = [
   'SHOWBOOK_PLACES_DETAILS_PER_DAY',
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
   'SHOWBOOK_USER_DAILY_BUDGET_USD',
+  'GROQ_DAILY_USD_LIMIT',
 ] as const;
 const savedEnv = new Map<string, string | undefined>();
 
@@ -114,6 +115,8 @@ beforeEach(() => {
   // The call-count quota is a separate limit with its own tests; lift it so
   // the dollar cap is the only thing in play.
   process.env.SHOWBOOK_LLM_CALLS_PER_DAY = '1000000';
+  // So is the whole app's Groq limit (`spend.test.ts`).
+  process.env.GROQ_DAILY_USD_LIMIT = '1000000';
   resetSeen();
   api.resetGeocodeRouter();
 
@@ -315,7 +318,7 @@ describe('a user cannot cost more than $0.50 a day through the API', () => {
     assert.ok(providerBillUsd() <= 0.25 + 1e-9, `providers were owed $${providerBillUsd()}`);
   });
 
-  it('one user at the cap does not stop another: there is no shared pool', async () => {
+  it('one user at the cap does not stop another: their caps are their own', async () => {
     const first = `cap-a-${Math.random()}`;
     await spendUntilNothingGetsThrough(first, 41);
     const second = `cap-b-${Math.random()}`;

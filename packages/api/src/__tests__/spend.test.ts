@@ -2,8 +2,9 @@
  * The per-user daily spend cap (`spend.ts`).
  *
  * The property under test is the owner's rule: no user can cost more than
- * the cap in a day through any mix of paid calls, there is no shared pool,
- * and exempt accounts are never refused. These run without DATABASE_URL, so
+ * the cap in a day through any mix of paid calls, one user's cap is not
+ * another's, exempt accounts skip the per-user limits, and Groq has a daily
+ * limit for the whole app that nothing skips. These run without DATABASE_URL, so
  * the governor sits on the in-process backend; the semantics (gated consume,
  * reserve/settle) are the same ones the Postgres backend implements, and
  * `spend.integration.test.ts` repeats the headline property against real
@@ -23,7 +24,9 @@ import { runAsSystem, runAsUser } from '../cost-actor';
 import { DailyLimitError, isDailyLimitError } from '../daily-limit';
 import {
   backstopBudgetUsd,
+  _setGroqWaitsForTests,
   chargePaidCall,
+  groqDailyBudgetUsd,
   llmWorstCaseMicros,
   maxUsers,
   placesSubcap,
@@ -41,6 +44,7 @@ const ENV_KEYS = [
   'SHOWBOOK_USER_DAILY_BUDGET_USD',
   'SHOWBOOK_SYSTEM_DAILY_BUDGET_USD',
   'SHOWBOOK_MAX_USERS',
+  'GROQ_DAILY_USD_LIMIT',
   'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
   'SHOWBOOK_PLACES_DETAILS_PER_DAY',
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
@@ -51,6 +55,7 @@ const ENV_KEYS = [
 
 beforeEach(async () => {
   for (const key of ENV_KEYS) delete process.env[key];
+  _setGroqWaitsForTests([]);
   await _resetBudgetCountersForTests();
 });
 
@@ -332,7 +337,7 @@ describe('the cap: no mix of paid calls takes a user past $0.50/day', () => {
   });
 });
 
-describe('no shared pool', () => {
+describe('separate caps', () => {
   it('one user at their cap does not affect another user', async () => {
     liftPlacesSubcaps();
     process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '0.05';
@@ -364,7 +369,7 @@ describe('no shared pool', () => {
 });
 
 describe('exempt accounts', () => {
-  it('are never refused, by the spend cap or the Places sub-caps, and are still metered', async () => {
+  it('are not refused by the spend cap or the Places sub-caps, and are still metered', async () => {
     const owner = freshUser('owner');
     const run = <T>(fn: () => Promise<T>) => runAsUser({ userId: owner, exempt: true }, fn);
     // 500 photo fetches = $3.50, past both the $0.50 cap and the 20/day sub-cap.
@@ -389,6 +394,111 @@ describe('exempt accounts', () => {
     }
     // A normal user is still served.
     await asUser(freshUser('normal'), () => chargePaidCall('places.details'));
+  });
+});
+
+describe("the whole app's daily Groq limit", () => {
+  const BOUNDS = { maxInputTokens: 1_000, maxOutputTokens: 1_000 };
+  const FULL = { promptTokens: 1_000, completionTokens: 1_000 };
+  const COST = llmWorstCaseMicros(TEXT, BOUNDS);
+  const limitTo = (calls: number) => {
+    process.env.GROQ_DAILY_USD_LIMIT = String((COST * calls) / 1e6);
+  };
+  const reserve = () => reserveLlmSpend(TEXT, BOUNDS);
+  const asOwner = <T>(fn: () => Promise<T>) =>
+    runAsUser({ userId: 'groq-limit-owner', exempt: true }, fn);
+
+  it('defaults to $1 and follows its setting', () => {
+    assert.equal(groqDailyBudgetUsd(), 1);
+    process.env.GROQ_DAILY_USD_LIMIT = '2.5';
+    assert.equal(groqDailyBudgetUsd(), 2.5);
+  });
+
+  it('counts users, system work and exempt accounts together, then refuses all three', async () => {
+    limitTo(3);
+    for (const run of [
+      <T>(fn: () => Promise<T>) => asUser(freshUser('groq'), fn),
+      runAsSystem,
+      asOwner,
+    ]) {
+      await (await run(reserve)).settle(FULL);
+    }
+    assert.equal(await refusedWith(() => asUser(freshUser('groq'), reserve)), 'ai');
+    assert.equal(await refusedWith(() => runAsSystem(reserve)), 'ai');
+    assert.equal(await refusedWith(() => asOwner(reserve)), 'ai');
+    // Only Groq is paused.
+    await asUser(freshUser('groq'), () => chargePaidCall('places.details'));
+  });
+
+  it('says AI is paused for everyone until tomorrow', async () => {
+    limitTo(0.5);
+    await assert.rejects(
+      () => asUser(freshUser('groq'), reserve),
+      (err) =>
+        err instanceof DailyLimitError &&
+        /AI features are paused for everyone until tomorrow/.test(err.message) &&
+        /resets at midnight UTC/.test(err.message),
+    );
+  });
+
+  it('gives back what a call did not use, on every kind of account', async () => {
+    limitTo(1);
+    // Each reservation takes the whole limit, so the next only fits if the
+    // one before it was handed back.
+    for (let i = 0; i < 3; i++) {
+      await (await asUser(freshUser('groq'), reserve)).settle(null);
+      await (await asOwner(reserve)).settle(null);
+      await (await runAsSystem(reserve)).settle(null);
+    }
+    await (await asOwner(reserve)).keepWorstCase();
+    assert.equal(await refusedWith(() => asUser(freshUser('groq'), reserve)), 'ai');
+  });
+
+  it('keeps the worst case of a call whose cost is unknown', async () => {
+    limitTo(1);
+    const charge = await asUser(freshUser('groq'), reserve);
+    await charge.keepWorstCase();
+    await charge.settle(null); // too late to change it
+    assert.equal(await refusedWith(() => runAsSystem(reserve)), 'ai');
+  });
+
+  it('a refusal costs the user nothing, and their own cap takes nothing from the app', async () => {
+    limitTo(1);
+    const held = await runAsSystem(reserve);
+    const user = freshUser('groq-refused');
+    assert.equal(await refusedWith(() => asUser(user, reserve)), 'ai');
+    assert.equal((await userDailyUsage(user)).spentUsd, 0);
+    await held.settle(null);
+
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = String(COST / 2 / 1e6);
+    assert.equal(await refusedWith(() => asUser(user, reserve)), 'spend');
+    await runAsSystem(reserve); // the whole limit is still there
+  });
+
+  it('waits for running calls to hand back what they hold', async () => {
+    limitTo(1);
+    _setGroqWaitsForTests([5, 200]);
+    const held = await runAsSystem(reserve);
+    const waiting = asUser(freshUser('groq'), reserve);
+    setTimeout(() => void held.settle(null), 50);
+    await (await waiting).settle(FULL);
+    // The money is really spent now, so the next call is refused without waiting.
+    _setGroqWaitsForTests([60_000]);
+    assert.equal(await refusedWith(() => runAsSystem(reserve)), 'ai');
+  });
+
+  it('holds under concurrency', async () => {
+    limitTo(10);
+    const results = await Promise.all(
+      Array.from({ length: 60 }, (_, i) =>
+        refusedWith(async () => {
+          const run = i % 2 ? asOwner : <T>(fn: () => Promise<T>) => asUser(freshUser('groq-many'), fn);
+          await (await run(reserve)).settle(FULL);
+        }),
+      ),
+    );
+    assert.equal(results.filter((r) => r === null).length, 10);
+    assert.equal(results.filter((r) => r === 'ai').length, 50);
   });
 });
 
@@ -523,14 +633,12 @@ describe('the meter fails closed', () => {
     });
   });
 
-  it('leaves an exempt account open: its metering is best effort', async () => {
+  it('leaves Places open to an exempt account, but not Groq: the app-wide limit cannot be checked', async () => {
     await withBrokenStore(async () => {
       const owner = freshUser('store-down-exempt');
       await runAsUser({ userId: owner, exempt: true }, async () => {
         await chargePaidCall('places.details');
-        const charge = await reserveLlmSpend(TEXT);
-        await charge.settle({ promptTokens: 10, completionTokens: 10 });
-        await charge.keepWorstCase();
+        assert.equal(await refusedWith(() => reserveLlmSpend(TEXT)), 'deployment');
       });
     });
   });
