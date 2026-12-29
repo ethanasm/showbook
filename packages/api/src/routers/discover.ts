@@ -40,6 +40,10 @@ const REGION_FEED_RATE_LIMIT = { max: 30, windowMs: 60_000 };
  * What a nearbyFeed row carries. Whole rows made this the slowest response in
  * the app: server-only columns, and three Dates per row that superjson then
  * has to annotate one by one, across up to 2,500 rows a region.
+ *
+ * The Region filter needs the venue's latitude and longitude. The web casts
+ * this feed to a type where they are optional, so typecheck won't notice if
+ * they go.
  */
 function nearbyFeedColumns() {
   const {
