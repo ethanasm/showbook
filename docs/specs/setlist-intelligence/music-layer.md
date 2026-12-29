@@ -694,10 +694,10 @@ they'd be easy to add:
   situation is messy, the catalog is artist-by-artist, and Spotify
   is the wrong source for it. Future feature, separate plan.
 
-- **Sharing playlists publicly.** All Showbook-made playlists are
-  *private* by default. You can change a playlist's visibility in
-  Spotify itself if you want to share it; Showbook doesn't make
-  that decision for you.
+- **Sharing Spotify playlists publicly.** Showbook makes them
+  *private*. You can change a playlist's visibility in Spotify itself
+  if you want to share it. New Apple Music playlists are public,
+  because a private one has no link that opens on an iPhone.
 
 ---
 

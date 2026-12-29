@@ -298,10 +298,10 @@ describe('public playlists', () => {
   });
 
   it('keeps an app that still has the switch from promising private playlists', async () => {
-    await assert.rejects(
-      callerFor(USER).account.setAppleMusicPlaylistsPublic({ on: false }),
-      /setting_removed/,
-    );
+    const { account } = callerFor(USER);
+    await assert.rejects(account.setAppleMusicPlaylistsPublic({ on: false }), /always public now/);
+    // It may still show an old "off".
+    assert.deepEqual(await account.setAppleMusicPlaylistsPublic({ on: true }), { ok: true });
     assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, true);
   });
 

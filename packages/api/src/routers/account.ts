@@ -64,13 +64,17 @@ export const accountRouter = router({
 
   /**
    * The removed "Make my playlists public" switch, for apps from 2026-12-29
-   * that still show it. It fails, so the switch goes back to on instead of
-   * promising private playlists.
+   * that still show it. Turning it off fails, so the switch goes back to on
+   * instead of promising private playlists. The website shows the message.
    */
   setAppleMusicPlaylistsPublic: protectedProcedure
     .input(z.object({ on: z.boolean() }))
-    .mutation(() => {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'setting_removed' });
+    .mutation(({ input }) => {
+      if (input.on) return { ok: true as const };
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'New Apple Music playlists are always public now. Reload the page.',
+      });
     }),
 
   /**
