@@ -17,9 +17,12 @@ Scope notes (keep the copy honest):
   only — the copy says exactly that.
 - **No social claims.** Showbook is deliberately personal — no friend graph,
   no sharing feed (decision history in `decisions.md`).
-- **No Spotify claims until Spotify approves the app for everyone.** New
-  accounts don't get playlists yet, and Apple rejects a listing for features
-  the reviewer can't find. Never list listening stats: Spotify bars them.
+- **Never mention or show Spotify** in the listing, screenshots or demo. It
+  stays on for five accounts only (Spotify's limit). App Review still has to
+  be told, because Apple bans undocumented features (guidelines 2.3.1 and
+  2.5.19), so the review note names it. The store privacy answers count its
+  data too.
+- **No Apple Music claims** until a real account has connected in production.
 - Say only what a new account can do in the phone app. Website only, so not
   listed: adding to a calendar, data export.
 
@@ -120,6 +123,8 @@ concert,setlist,gig,live music,theatre,comedy,festival,tracker,tickets,venue,dia
 No account is needed. On the first screen, tap "Try the demo" to open a sample account with past and upcoming shows, setlists, followed artists and venues, and the map. The demo is shared and read-only, so saving changes shows a message instead. To test adding a show, sign in with Apple or Google; accounts are free and open immediately.
 
 To delete an account: tap the person icon on Home, then Delete account.
+
+One optional feature is on for only a few accounts: connecting Spotify, to follow artists from it and make playlists. Spotify limits our app to five users, so it is off for every other account, including the demo, and its screens don't appear there. We can switch it on for an account you use to review it.
 ```
 
 ---
@@ -153,7 +158,7 @@ button is on iPhone, iPad and the website only.
 
 ### App access
 
-Paste the review note above, without its mention of Apple.
+Paste the review note above, without its mention of signing in with Apple.
 
 ---
 
