@@ -72,6 +72,9 @@ const nextConfig: NextConfig = {
   // drizzle-orm's expo-sqlite peer). Tracing starts at the repo root so the
   // workspace packages under packages/* are followed.
   output: "standalone",
+  // Set only by CI's e2e shards, which each build the app; the Build + Lint +
+  // Typecheck job type-checks the same commit.
+  typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === "1" },
   outputFileTracingRoot: path.join(__dirname, "../.."),
   // Files a dependency opens by path at runtime, which import tracing can't
   // see. mcp-budget-governor reads sql/mcpbg.sql before the first counter

@@ -261,11 +261,16 @@ has no tunnel ingress at all.
   functions is below 80%**, scored independently for the web scope and the
   mobile scope (`apps/mobile/lib/**`). CI runs this on every push and PR to
   `main`, split into parallel jobs through the script's `SKIP_*` /
-  `INTEGRATION_PROJECTS` flags (one integration job per project, each with
-  its own Postgres); the `Verify + Coverage` job merges their coverage and
+  `INTEGRATION_PROJECTS` flags (two integration jobs, api and the rest, each
+  with its own Postgres); the `Verify + Coverage` job merges their coverage and
   applies the threshold. A project that gains an integration suite must be
   added to the `verify-integration` matrix in `ci.yml` (a CI step fails
-  until it is).
+  until it is). When a merge leaves `main` with exactly the files a passed PR
+  run tested, the push to `main` skips the tests and builds the prod image
+  (`scripts/ci-reuse-pr-result.sh`; the mobile specs still run if an earlier
+  app change never passed on `main`). GitHub runs 20 jobs at once for the
+  whole account, so prefer adding a step to an existing CI job over a new job,
+  and avoid `needs`: each one queues for a runner again.
 - **Lint and typecheck both fan out across every project.** `pnpm lint`
   (`nx run-many -t lint`) runs eslint on web (`eslint-config-next`), mobile
   (`eslint-config-expo`), and every package under `packages/*` (the shared

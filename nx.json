@@ -3,7 +3,8 @@
   "targetDefaults": {
     "build": {
       "dependsOn": ["^build"],
-      "cache": true
+      "cache": true,
+      "inputs": ["default", "^default", { "env": "NEXT_SKIP_TYPECHECK" }]
     },
     "dev": {
       "dependsOn": ["^build"]
