@@ -2,8 +2,8 @@
  * The per-user daily spend cap.
  *
  * The rule: one user may cost the operator at most
- * `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $2) per UTC day, summed across
- * every paid API. There is no shared pool that users draw down together.
+ * `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $0.50) per UTC day, summed across
+ * every paid API.
  *
  * How it holds:
  *
@@ -15,12 +15,17 @@
  *   fit. An LLM call reserves the model's worst case, then settles to the real
  *   token cost. Either way the meter can never pass the cap: nothing is
  *   admitted on a promise to count it later.
- * - **Places sub-caps** sit well under the spend cap: per-user daily counts of
+ * - **Places sub-caps** sit under the spend cap one by one: per-user daily counts of
  *   autocomplete requests, details calls and photo fetches.
  * - **Exempt accounts** (`SHOWBOOK_COST_EXEMPT_EMAILS`) are metered for
- *   visibility and never refused.
+ *   visibility and refused only by the app-wide Groq limit below.
  * - **System work** (crons, anything with no user behind it) draws on a fixed
  *   daily allowance (`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`), not on users.
+ * - **Groq has a daily limit for the whole app** (`GROQ_DAILY_USD_LIMIT`,
+ *   default $1), on top of the limits above. Every Groq call reserves from it:
+ *   users, exempt accounts and system work, since they share one Groq key. It
+ *   is the one shared pool here, so heavy users can pause AI for everyone
+ *   until midnight UTC.
  * - **The deployment-wide ceiling is only a backstop.** It sums capped spend
  *   (users plus system), and its cap is max users x the per-user cap plus the
  *   system allowance, so it cannot trip unless a gate above it is broken.
@@ -56,16 +61,21 @@ import {
   readPositiveNumber,
 } from './budget';
 import { currentCostActor, type CostActor } from './cost-actor';
-import { DailyLimitError, nextUtcMidnight, type DailyLimitKind } from './daily-limit';
-import { COUNTED_LIMITS, recordLimitUse } from './limit-usage';
+import {
+  AI_PAUSED_MESSAGE,
+  DailyLimitError,
+  nextUtcMidnight,
+  type DailyLimitKind,
+} from './daily-limit';
+import { COUNTED_LIMITS, groqSettledTodayMicros, recordLimitUse } from './limit-usage';
 
 // ─────────────────────────────────────────────────────────────────────
 // Config
 // ─────────────────────────────────────────────────────────────────────
 
-/** Per-user daily cap in dollars, summed across every paid API. Default $2. */
+/** Per-user daily cap in dollars, summed across every paid API. Default $0.50. */
 export function userDailyBudgetUsd(): number {
-  return readPositiveNumber('SHOWBOOK_USER_DAILY_BUDGET_USD', 2);
+  return readPositiveNumber('SHOWBOOK_USER_DAILY_BUDGET_USD', 0.5);
 }
 
 /** Daily allowance for work with no user behind it (crons). Default $2. */
@@ -73,13 +83,19 @@ export function systemDailyBudgetUsd(): number {
   return readPositiveNumber('SHOWBOOK_SYSTEM_DAILY_BUDGET_USD', 2);
 }
 
+/** Daily limit in dollars on Groq for the whole app, exempt accounts included. Default $1. */
+export function groqDailyBudgetUsd(): number {
+  const { env, fallback } = COUNTED_LIMITS.groq_spend_usd_day;
+  return readPositiveNumber(env, fallback);
+}
+
 /**
  * How many accounts the deployment admits. The admission gate
  * (`admission.ts`) stops creating accounts at this count, and the backstop
- * and the Ticketmaster share are both sized from it. Default 25.
+ * is sized from it. Default 100.
  */
 export function maxUsers(): number {
-  return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_MAX_USERS', 25)));
+  return Math.max(1, Math.floor(readPositiveNumber('SHOWBOOK_MAX_USERS', 100)));
 }
 
 /**
@@ -156,8 +172,10 @@ export function placesSubcap(sku: PaidSku): number {
 export const SPEND_LIMITS = {
   user: 'user_spend',
   system: 'system_spend',
+  groq: 'groq_app_spend',
   backstop: 'paid_spend',
   ticketmaster: 'tm_user_daily',
+  ticketmasterUsers: 'tm_users_daily',
   setlistfmUser: 'setlistfm_user_daily',
   setlistfmUsers: 'setlistfm_users_daily',
   festivalFills: 'festival_fills_user_daily',
@@ -180,6 +198,17 @@ function systemSpendLimit(): Limit {
   return new Limit({
     name: SPEND_LIMITS.system,
     cap: usd(systemDailyBudgetUsd()),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    unit: Unit.USD_MICROS,
+    failMode: FailMode.CLOSED,
+  });
+}
+
+function groqSpendLimit(): Limit {
+  return new Limit({
+    name: SPEND_LIMITS.groq,
+    cap: usd(groqDailyBudgetUsd()),
     window: Window.DAY,
     scope: Scope.GLOBAL,
     unit: Unit.USD_MICROS,
@@ -370,7 +399,7 @@ function logPaidCall(
   );
 }
 
-/** A Groq call's final cost: log it and count it toward the monthly limit. */
+/** A Groq call's final cost: log it and count it toward the daily and monthly totals. */
 async function finishLlmCall(
   actor: CostActor,
   model: string,
@@ -378,7 +407,11 @@ async function finishLlmCall(
   reservedMicros: number,
 ): Promise<void> {
   logPaidCall(actor, model, costMicros, reservedMicros);
-  await recordLimitUse('groq_spend_usd', costMicros / 1_000_000);
+  const costUsd = costMicros / 1_000_000;
+  // The first drives the 80% warning. The limit itself is `groqSpendLimit`,
+  // which also holds the reservations of calls still running.
+  await recordLimitUse('groq_spend_usd_day', costUsd);
+  await recordLimitUse('groq_spend_usd', costUsd);
 }
 
 function isGovernorRefusal(err: unknown): boolean {
@@ -514,9 +547,90 @@ export function llmWorstCaseMicros(model: string, bounds: LlmCallBounds = {}): n
   });
 }
 
+/** The UTC day this process last warned, per reason, that the app's Groq limit refused a call. */
+const groqWarnedDay = new Map<string, string>();
+
+/**
+ * Waits between tries when running calls, not money spent, fill the limit.
+ * They hold their worst case and give most of it back within seconds.
+ */
+let groqWaitsMs: readonly number[] = [2_000, 3_000, 5_000];
+
+export function _setGroqWaitsForTests(waits: readonly number[]): void {
+  groqWaitsMs = waits;
+}
+
+/**
+ * Reserve `amountMicros` from the whole app's daily Groq limit, or refuse.
+ * Unlike the per-user cap this one stops exempt accounts and system work too,
+ * and refuses all of them when the counter cannot be read.
+ *
+ * A call that only fails to fit because of calls still running waits up to
+ * 10 seconds for them. If it still doesn't fit it is refused like any other:
+ * callers stop cleanly on a daily limit, and would read another error as "no
+ * ticket in this email".
+ */
+async function reserveFromGroqLimit(
+  actor: CostActor,
+  amountMicros: number,
+  model: string,
+): Promise<Reservation> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await governorFor(groqSpendLimit()).reserve(SPEND_LIMITS.groq, amountMicros, {});
+    } catch (err) {
+      if (!isGovernorRefusal(err)) meterUnavailable(actor, { model }, err);
+    }
+    const settled = await groqSettledTodayMicros().catch(() => null);
+    const inFlight = settled !== null && settled + amountMicros <= usd(groqDailyBudgetUsd());
+    const wait = groqWaitsMs[tries];
+    if (inFlight && wait !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      continue;
+    }
+    const reason = inFlight ? 'in_flight' : 'spent';
+    const fields = {
+      event: 'spend.rejected',
+      limit: 'groq',
+      reason,
+      settledUsdMicros: settled,
+      userId: actor.kind === 'user' ? actor.userId : null,
+      actor: actor.kind,
+      model,
+      reservedUsdMicros: amountMicros,
+      budgetUsd: groqDailyBudgetUsd(),
+    };
+    const day = new Date().toISOString().slice(0, 10);
+    const message = inFlight
+      ? "Groq call refused: running calls hold the rest of the app's daily limit"
+      : "Groq call refused for everyone: the app's daily limit is used up";
+    if (groqWarnedDay.get(reason) !== day) {
+      // The first of the day is a warn: this affects everyone, not one user.
+      groqWarnedDay.set(reason, day);
+      log.warn(fields, message);
+    } else {
+      log.info(fields, message);
+    }
+    // The clients already say "AI-assisted features are paused until ..." for
+    // `ai`, and app versions already installed would not know a new kind.
+    throw new DailyLimitError('ai', new Date(), AI_PAUSED_MESSAGE);
+  }
+}
+
+/** Close the app-wide reservation at the call's cost. Never throws. */
+async function settleGroqLimit(reservation: Reservation, costMicros: number): Promise<void> {
+  try {
+    await governorFor(groqSpendLimit()).settle(reservation, costMicros);
+  } catch (err) {
+    // It stays charged at the worst case: over-counted, not lost.
+    log.warn({ err, event: 'spend.meter_failed' }, 'Groq app-wide settle failed');
+  }
+}
+
 /**
  * Admit one LLM call for the current cost actor: reserve the model's worst
- * case from their daily budget, to be settled to the real token cost.
+ * case from their daily budget and from the whole app's Groq limit, to be
+ * settled to the real token cost.
  *
  * Throws `DailyLimitError` when the reservation does not fit, and the price
  * table's `UnknownModel` when the model has no price (an unpriced model must
@@ -538,12 +652,14 @@ export async function reserveLlmSpend(
       : 0;
 
   if (isExempt(actor)) {
+    const appWide = await reserveFromGroqLimit(actor, worstCase, model);
     let settled = false;
     return {
       async settle(usage) {
         if (settled) return;
         settled = true;
         const actual = actualCost(usage);
+        await settleGroqLimit(appWide, actual);
         await recordExempt(actor.userId, actual);
         if (usage) await finishLlmCall(actor, model, actual, worstCase);
       },
@@ -558,6 +674,15 @@ export async function reserveLlmSpend(
 
   await assertBackstopIntact(actor, { model });
   const { reservation, limit } = await reserveFromActor(actor, worstCase, { model });
+  let appWide: Reservation;
+  try {
+    appWide = await reserveFromGroqLimit(actor, worstCase, model);
+  } catch (err) {
+    // The call is not going to happen, so give the actor's dollars back. Best
+    // effort: if this fails too, they are over-counted, never under.
+    await governorFor(limit).settle(reservation, 0).catch(() => undefined);
+    throw err;
+  }
   // Set by `keepWorstCase`: the reservation is left consumed at its full
   // amount, which is what "charged at the worst case" means on the meter.
   let kept = false;
@@ -588,6 +713,7 @@ export async function reserveLlmSpend(
         // The reservation stays charged at the worst case: over-counted, not lost.
         log.warn({ err, model, event: 'spend.meter_failed' }, 'LLM spend settle failed');
       }
+      await settleGroqLimit(appWide, actual);
       await recordOnBackstop(actual);
       // No usage means Groq billed nothing, so there is no paid call to log.
       if (usage) await finishLlmCall(actor, model, actual, worstCase);
@@ -609,22 +735,34 @@ export function tmCronReserve(): number {
   return Math.floor(readPositiveNumber('SHOWBOOK_TM_CRON_RESERVE', 2000));
 }
 
+/** What all users together may take in a day: the quota less the cron reserve. */
+export function tmUsersDailyPool(): number {
+  return Math.max(1, tmDailyQuota() - tmCronReserve());
+}
+
+/** One festival poster looks up as many as 50 artists, so 120 fits two and some searching. */
+const TM_USER_DAILY_CALLS = 120;
+
 /**
- * One user's daily share of the Ticketmaster key: what is left after the cron
- * reserve, split evenly across the admitted users. Even with every user at
- * their share, the crons still have their reserve.
+ * The most one user may take of the Ticketmaster key in a day: 120, or an even
+ * split of the pool when a small deployment makes that larger.
  */
 export function tmUserDailyShare(): number {
   const explicit = readPositiveNumber('SHOWBOOK_TM_CALLS_PER_USER_PER_DAY', 0);
-  if (explicit > 0) return Math.floor(explicit);
-  return Math.max(1, Math.floor(Math.max(0, tmDailyQuota() - tmCronReserve()) / maxUsers()));
+  if (explicit > 0) return Math.max(1, Math.floor(explicit));
+  return Math.max(TM_USER_DAILY_CALLS, Math.floor(tmUsersDailyPool() / maxUsers()));
 }
 
+/** The UTC day this process last warned that the pool ran out. */
+let tmPoolWarnedDay = '';
+
 /**
- * Take one Ticketmaster call from the current user's daily share. Returns
- * false when the share is used up. System work and exempt users are not
- * limited here: the reserve exists for the former, and Ticketmaster's own
- * quota is the stop for both.
+ * Take one Ticketmaster call for the current user. Two limits, both per UTC
+ * day: the user's own share, then a pool for all users together that leaves
+ * the cron reserve alone. An even split across 100 accounts would be 30 calls
+ * each, fewer than one festival poster can need. Returns false when either is
+ * used up. System work and exempt users are not limited here: the reserve
+ * exists for the former, and Ticketmaster's own quota is the stop for both.
  */
 export async function takeTicketmasterCall(): Promise<boolean> {
   const actor = currentCostActor();
@@ -636,14 +774,29 @@ export async function takeTicketmasterCall(): Promise<boolean> {
     scope: Scope.USER,
     failMode: COUNT_FAIL_MODE,
   });
-  const allowed = await admitCount(limit, { user: actor.userId });
-  if (!allowed) {
-    log.info(
-      { event: 'spend.rejected', limit: 'ticketmaster', userId: actor.userId, actor: 'user' },
-      'Ticketmaster call refused: daily share used',
-    );
+  const pool = new Limit({
+    name: SPEND_LIMITS.ticketmasterUsers,
+    cap: tmUsersDailyPool(),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    failMode: COUNT_FAIL_MODE,
+  });
+  const refused = !(await admitCount(limit, { user: actor.userId }))
+    ? 'user'
+    : !(await admitCount(pool, {}))
+      ? 'pool'
+      : null;
+  if (!refused) return true;
+  const fields = { event: 'spend.rejected', limit: 'ticketmaster', scope: refused, userId: actor.userId, actor: 'user' };
+  const day = new Date().toISOString().slice(0, 10);
+  if (refused === 'pool' && tmPoolWarnedDay !== day) {
+    // The first of the day is a warn: every user is affected, not just this one.
+    tmPoolWarnedDay = day;
+    log.warn(fields, 'Ticketmaster calls refused for all users: the daily pool is used up');
+  } else {
+    log.info(fields, 'Ticketmaster call refused: daily share used');
   }
-  return allowed;
+  return false;
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -737,7 +890,7 @@ export async function setlistfmCallsLeft(): Promise<number> {
 /**
  * Take one setlist.fm call for the current user. Two limits, both per UTC
  * day: the user's own cap, then a pool for all users together that leaves the
- * cron reserve alone. An even split like Ticketmaster's would be about 30
+ * cron reserve alone, as for Ticketmaster. An even split would be about 7
  * calls each, which one setlist.fm import can need, so the pool is shared and
  * the per-user cap stops one account from taking all of it. System work and
  * exempt users are not limited here.

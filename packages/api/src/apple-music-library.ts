@@ -52,6 +52,10 @@ export function __resetAppleMusicLibraryCacheForTests(): void {
   lookups.byUser.clear();
 }
 
+/** By token as well: the user may disconnect and connect another Apple account. */
+const libraryKey = (userId: string, session: AppleMusicSession, artist: string) =>
+  `${userId}|${session.userToken}|${artist.toLowerCase()}`;
+
 async function librarySongsBy(
   userId: string,
   session: AppleMusicSession,
@@ -61,7 +65,7 @@ async function librarySongsBy(
   for (const [key, entry] of libraryCache) {
     if (entry.expiresAt <= now) libraryCache.delete(key);
   }
-  const key = `${userId}|${artist.toLowerCase()}`;
+  const key = libraryKey(userId, session, artist);
   const hit = libraryCache.get(key);
   if (hit) return hit.songs;
   const found = await searchLibrarySongs(session.userToken, artist);
@@ -150,7 +154,7 @@ export async function saveSongToAppleMusic(opts: {
     if (!song) return 'not_on_apple_music';
     await addSongToLibrary(session.userToken, song.id);
     // Apple adds it after a delay, so the next read may not show it yet.
-    libraryCache.get(`${opts.userId}|${row.artist.toLowerCase()}`)?.songs.push(row);
+    libraryCache.get(libraryKey(opts.userId, session, row.artist))?.songs.push(row);
     log.info(
       { event: 'apple_music.song.saved', userId: opts.userId, songId: opts.songId },
       'Song saved to Apple Music',

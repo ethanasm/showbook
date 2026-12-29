@@ -86,6 +86,14 @@ up to 100 testers, no review.
 > generate the App Store distribution certificate + provisioning
 > profile).
 
+**A new iOS capability needs one signing refresh.** Turning a capability on
+for the App ID (Sign in with Apple, for example) makes the provisioning
+profile EAS stored invalid, and CI builds can't log in to Apple to make a new
+one, so they fail at signing. After the change is on `main`, and before
+approving its release, run the iOS `eas build` command above once on a laptop
+from an up-to-date `main`, log in to Apple when asked and accept the new
+profile. CI reuses it from then on.
+
 **3 — Production env: nothing to do.** The `production` profile extends
 `preview` in `eas.json`, so it inherits the same `EXPO_PUBLIC_*` values
 (public by design: they ship inside the app). An OTA `eas update` does not

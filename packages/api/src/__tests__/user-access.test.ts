@@ -199,7 +199,7 @@ describe('spend report without a database', () => {
     assert.equal(report.day, '2026-12-11');
     assert.equal(report.totalUsd, 0);
     assert.deepEqual(report.users, []);
-    assert.equal(report.budgetUsd, 2);
+    assert.equal(report.budgetUsd, 0.5);
     assert.equal(await pruneOldSpendCounters(), 0);
   });
 

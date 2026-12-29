@@ -22,6 +22,7 @@ export function useAppleMusicConnection() {
   const [modalOpen, setModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingAction = useRef<(() => void | Promise<void>) | null>(null);
+  const checking = useRef(false);
   const stopWaiting = useRef<(() => void) | null>(null);
 
   useEffect(() => () => stopWaiting.current?.(), []);
@@ -78,7 +79,20 @@ export function useAppleMusicConnection() {
 
   const requireConnection = useCallback(
     async (action: () => void | Promise<void>) => {
-      if (status.data?.connected) {
+      let now = status.data;
+      if (!now) {
+        // A tap can come before the page knows whether the account is connected.
+        // One is enough, however many come while it finds out.
+        if (checking.current) return;
+        checking.current = true;
+        try {
+          now = await utils.appleMusic.connectionStatus.fetch().catch(() => undefined);
+        } finally {
+          checking.current = false;
+        }
+      }
+      // Still unknown: let the server say, rather than ask to connect again.
+      if (!now || now.connected) {
         await action();
         return;
       }
@@ -86,7 +100,7 @@ export function useAppleMusicConnection() {
       setError(null);
       setModalOpen(true);
     },
-    [status.data],
+    [status.data, utils],
   );
 
   const closeModal = useCallback(() => {

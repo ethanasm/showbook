@@ -2,8 +2,9 @@ name: Mobile E2E (Maestro, Android)
 
 # Mobile e2e ran on Maestro Cloud until 2026-05; that service is paid
 # only (free trial only, no free tier), so the automated path is now
-# Android-only on a self-hosted runner inside the prod WSL box. iOS
-# coverage is manual via `pnpm mobile:e2e:ios` on the dev Mac — see
+# Android-only on a self-hosted runner inside the prod WSL box. On iOS
+# these flows are manual (`pnpm mobile:e2e:ios` on the dev Mac), and
+# mobile-ios.yml runs a launch check — see
 # docs/specs/mobile-testing-strategy.md § Wave F for the rationale.
 #
 # The e2e tier is a smoke layer above the unit / component / integration

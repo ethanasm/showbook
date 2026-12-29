@@ -79,14 +79,16 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
           token: account.refresh_token,
         });
       }
+      // Not the createUser event: Auth.js also fires that when it links a second
+      // provider to an account that already exists.
+      if (isNewUser) {
+        log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
+      }
       log.info({ event: 'auth.signin', userId: user.id, isNewUser }, 'User signed in');
     },
     signOut(message) {
       const userId = 'token' in message ? message.token?.id : undefined;
       log.info({ event: 'auth.signout', userId }, 'User signed out');
-    },
-    createUser({ user }) {
-      log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
     },
   },
 });

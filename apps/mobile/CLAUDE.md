@@ -41,7 +41,8 @@ been fully addressed).
   Reduce Transparency. Android, older iOS and the Expo web bundle
   keep the solid look.
 - `lib/` — non-UI code:
-  - `auth.ts` — Google ID token round-trip + token storage
+  - `auth.ts` — sign-in (Google, Apple, demo) + token storage;
+    `apple-signin.ts` is the Apple half
   - `trpc.ts` — bearer-auth tRPC client targeting `@showbook/api`
   - `cache/` — `expo-sqlite` cache + `useCachedQuery` + outbox +
     `warmup.ts` (offline pre-fetch walker) + `useForegroundWarmup`
@@ -62,6 +63,8 @@ Native Google OAuth via `expo-auth-session`. The Google ID token is
 sent to the web app's `POST /api/auth/mobile-token` endpoint, which
 returns a NextAuth-compatible JWT stored in `expo-secure-store`.
 Every tRPC request attaches that JWT as `Authorization: Bearer`.
+Sign in with Apple (iPhone and iPad) sends the system sheet's one-time
+code to `POST /api/auth/apple-token` and gets the same JWT back.
 
 Google sign-in cannot be validated in Expo Go because Expo Go produces
 an `exp://...` redirect URI that Google rejects for this native flow.
@@ -209,9 +212,12 @@ bash scripts/setup-runner.sh           # GH Actions runner itself
 bash scripts/setup-runner-android.sh   # Android SDK + AVD + Maestro
 ```
 
-**Manual (iOS):** the dev Mac is the only Apple hardware in the loop
-and isn't always on, so iOS e2e is a pre-push hygiene step rather
-than CI gate. From the repo root with the iOS Simulator booted:
+**iOS:** `.github/workflows/mobile-ios.yml` builds the app and
+launches it on iOS 26 and iOS 27 simulators against stubbed data, on
+native changes and weekly. The full flows are manual: they need the
+e2e backend, which a hosted Mac can't reach, so they are a pre-push
+hygiene step on the dev Mac. From the repo root with the iOS Simulator
+booted:
 
 ```bash
 pnpm mobile:ios            # boot the simulator + start Metro
@@ -369,7 +375,7 @@ same data is in flight; both have caused flakes.
 The web loop is below the existing Maestro gate, not a replacement:
 real e2e still runs on the Android emulator via
 `.github/workflows/mobile-e2e.yml` whenever the PR carries the
-`mobile-visual` label, and iOS coverage is still the manual
+`mobile-visual` label, and the full iOS flows are still the manual
 `pnpm mobile:e2e:ios` step on the dev Mac. Use the web loop to iterate
 fast; Maestro is the check on native behaviour.
 

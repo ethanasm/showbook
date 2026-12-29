@@ -3,7 +3,7 @@
  * "Apps overview" dashboard and its near-limit alert.
  *
  * This only reports. It never refuses a call: the limits that do are in
- * `spend.ts` and `budget.ts`. Every function here swallows its own errors,
+ * `spend.ts` and `budget.ts`, which read the caps of two entries below. Every function here swallows its own errors,
  * because a missed usage line must not fail the call it describes.
  *
  * Two events, with the same fields in Showbook and Vacation Price Tracker
@@ -67,6 +67,13 @@ export const COUNTED_LIMITS = {
     window: 'month',
     env: 'GROQ_MONTHLY_USD_LIMIT',
     fallback: 50,
+    unitsPer: 1_000_000,
+  },
+  groq_spend_usd_day: {
+    window: 'day',
+    // Our own limit, not Groq's: spend.ts reads this entry and enforces it.
+    env: 'GROQ_DAILY_USD_LIMIT',
+    fallback: 1,
     unitsPer: 1_000_000,
   },
 } as const satisfies Record<string, CountedLimit>;
@@ -212,6 +219,11 @@ export async function recordLimitUse(
     const threshold = (line.cap * LIMIT_WARNING_PCT) / 100;
     if (before < threshold && line.used >= threshold) logWarning(line);
   });
+}
+
+/** What finished Groq calls have cost today, in USD millionths. Throws if the store is down. */
+export async function groqSettledTodayMicros(now: Date = new Date()): Promise<number> {
+  return withTimeout(budgetBackend().peek(usageKey('groq_spend_usd_day', periodOf('day', now))));
 }
 
 /** Count emails Resend accepted. It counts each recipient as one email. */

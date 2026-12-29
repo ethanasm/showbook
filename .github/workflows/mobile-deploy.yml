@@ -218,7 +218,7 @@ jobs:
       # under `apps/mobile/` (app/, components/, lib/, web-shims/, web-tests/,
       # e2e/, tests/, docs) is OTA-shippable.
       #
-      # Paths that force a build:
+      # Paths that force a build (listed in scripts/mobile-native-paths.txt):
       #   - apps/mobile/package.json       — npm deps incl. native autolinking
       #   - apps/mobile/app.config.ts      — plugin list, permissions, version,
       #                                      android.blockedPermissions, etc.
@@ -239,7 +239,9 @@ jobs:
         id: detect-native
         run: |
           if git rev-parse HEAD~1 >/dev/null 2>&1; then
-            CHANGED=$(bash scripts/mobile-native-changes.sh HEAD~1)
+            # Not scripts/mobile-native-changes.sh: CodeQL flags running a
+            # script from the checkout in this job as cache poisoning.
+            CHANGED=$(xargs git diff --name-only HEAD~1 HEAD -- < scripts/mobile-native-paths.txt)
             if [ -n "$CHANGED" ]; then
               echo "needs_build=true" >> "$GITHUB_OUTPUT"
               {
