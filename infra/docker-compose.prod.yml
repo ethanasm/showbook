@@ -44,6 +44,11 @@ services:
   db:
     image: postgres:16-alpine
     container_name: showbook-prod-db
+    # Query times for the `db.stats` and `db.slow_query` log lines.
+    # pg_stat_statements has to be preloaded to count anything. track_utility=off
+    # keeps out statements Postgres would store word for word, values included.
+    # Changing this line makes the next deploy recreate the container.
+    command: postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track_utility=off
     restart: unless-stopped
     environment:
       POSTGRES_DB: showbook_prod

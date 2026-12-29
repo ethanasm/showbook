@@ -9,6 +9,7 @@ import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError } from './demo';
+import { noteUserActive } from './user-activity';
 import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
 import {
   featureDisabledError,
@@ -239,6 +240,7 @@ const enforceAuth = t.middleware(async ({ ctx, type, next }) => {
     // to it. Queries stay open and draw on its one per-user daily cap.
     if (type !== 'query') throw new DemoReadOnlyError();
   }
+  noteUserActive(ctx.db, user.id);
   const session = ctx.session;
   const music = musicServices(user);
   const access = {

@@ -87,6 +87,11 @@ export default function PrivacyPage() {
           off deletes the address.
         </li>
         <li>
+          <strong>Days you use Showbook</strong> — the dates (in UTC)
+          you used your account, one entry per day, so we can count how
+          many people use Showbook. Not what you did or when in the day.
+        </li>
+        <li>
           <strong>Operational logs</strong> — error and event logs,
           including mobile app crash reports (error message, stack
           trace, app version, platform). They can name the artist, venue
@@ -270,6 +275,10 @@ export default function PrivacyPage() {
           before each app update, kept on Showbook&apos;s own server and
           deleted after 30 days. Data you delete stays in them until
           then.
+        </li>
+        <li>
+          <strong>Days you use Showbook</strong> — kept until you
+          delete your account.
         </li>
         <li>
           <strong>Operational logs</strong> — 30 days.

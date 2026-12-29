@@ -14,6 +14,7 @@ import {
   userPreferences,
   showAppleMusicPlaylists,
   showSpotifyPlaylists,
+  userActivityDays,
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
   userSpotifySkippedArtists,
@@ -160,6 +161,11 @@ async function handleGet() {
     .from(userAppleMusicTokens)
     .where(eq(userAppleMusicTokens.userId, userId))
     .limit(1);
+  const activeDays = await db
+    .select({ day: userActivityDays.day })
+    .from(userActivityDays)
+    .where(eq(userActivityDays.userId, userId))
+    .orderBy(userActivityDays.day);
   const [account] = await db
     .select({
       spotify: users.spotifyOn,
@@ -188,6 +194,7 @@ async function handleGet() {
     performerFollows,
     regions,
     preferences: prefsRows[0] ?? null,
+    activeDays: activeDays.map((r) => r.day),
     spotifyPlaylists: playlists,
     spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
     spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),
