@@ -26,6 +26,8 @@ export interface PlaylistTarget {
 }
 
 interface PlaylistButtonProps extends PlaylistTarget {
+  /** Named in the playlist's title. */
+  artist: string;
   onStatus: (service: MusicService, status: PlaylistStatus | null) => void;
 }
 
@@ -41,6 +43,19 @@ interface CreateResult {
   trackCount: number;
   requested: number;
   missing: unknown[];
+}
+
+/**
+ * On an iPhone or iPad the Music app takes over music.apple.com links, and it
+ * can't open one playlist in the user's library, only the library
+ * (https://developer.apple.com/forums/thread/692903). An iPad says it is a Mac.
+ */
+function opensLibraryOnly(service: MusicService): boolean {
+  return (
+    service === "appleMusic" &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  );
 }
 
 /** What to tell the user when making the playlist failed. */
@@ -89,6 +104,7 @@ export function playlistErrorStatus(err: unknown, service: MusicService): Playli
 function PlaylistButton({
   service,
   kind,
+  artist,
   existingUrl,
   isCreating,
   create,
@@ -97,6 +113,7 @@ function PlaylistButton({
 }: {
   service: MusicService;
   kind: PlaylistTarget["kind"];
+  artist: string;
   existingUrl: string | null;
   isCreating: boolean;
   create: () => Promise<CreateResult>;
@@ -126,11 +143,21 @@ function PlaylistButton({
 
   const handleClick = useCallback(() => {
     if (existingUrl) {
-      window.open(existingUrl, "_blank", "noopener,noreferrer");
+      const library = opensLibraryOnly(service);
+      if (library) {
+        onStatus(service, {
+          text: `It's in your Apple Music library, under Playlists. Look for "${kind === "hype" ? "Hype" : "I Heard"}: ${artist}".`,
+        });
+      }
+      window.open(
+        library ? "https://music.apple.com/library" : existingUrl,
+        "_blank",
+        "noopener,noreferrer",
+      );
       return;
     }
     void connection.requireConnection(handleCreate);
-  }, [connection, existingUrl, handleCreate]);
+  }, [artist, connection, existingUrl, handleCreate, kind, onStatus, service]);
 
   return (
     <>
@@ -165,6 +192,7 @@ export function SpotifyPlaylistButton({
   showId,
   performerId,
   kind,
+  artist,
   onStatus,
 }: PlaylistButtonProps) {
   const utils = trpc.useUtils();
@@ -180,6 +208,7 @@ export function SpotifyPlaylistButton({
     <PlaylistButton
       service="spotify"
       kind={kind}
+      artist={artist}
       existingUrl={existing.data?.spotifyUrl ?? null}
       isCreating={hype.isPending || heard.isPending}
       create={() =>
@@ -195,6 +224,7 @@ export function AppleMusicPlaylistButton({
   showId,
   performerId,
   kind,
+  artist,
   onStatus,
 }: PlaylistButtonProps) {
   const utils = trpc.useUtils();
@@ -215,6 +245,7 @@ export function AppleMusicPlaylistButton({
     <PlaylistButton
       service="appleMusic"
       kind={kind}
+      artist={artist}
       existingUrl={existing.data?.url ?? null}
       isCreating={create.isPending}
       create={() => create.mutateAsync(input)}

@@ -31,7 +31,7 @@ import {
   musicServiceList,
   type MusicService,
 } from '@/lib/account-access';
-import { openPlaylist } from '@/lib/open-playlist';
+import { openPlaylist, opensLibraryOnly } from '@/lib/open-playlist';
 import { useAccountAccess } from '@/lib/useAccountAccess';
 import { SectionFrame } from './SectionFrame';
 import { WalletShareHowToSheet } from '../WalletShareHowToSheet';
@@ -140,7 +140,11 @@ function PastNightRows({
               key={service}
               icon={service === 'spotify' ? SpotifyMark : AppleMusicMark}
               title="I Heard playlist"
-              sub={`Open in ${MUSIC_SERVICE_NAME[service]}`}
+              sub={
+                opensLibraryOnly(service)
+                  ? 'Find it in your Apple Music library'
+                  : `Open in ${MUSIC_SERVICE_NAME[service]}`
+              }
               onPress={() => {
                 void openPlaylist(service, url);
               }}
