@@ -29,6 +29,7 @@ import {
   type ImprovisedPredictionLike,
 } from './ImprovisedSetlistView';
 import { PlayedCountBanner } from './ConfidenceBanner';
+import { PreviewCredit } from './PreviewCredit';
 import { PredictedSetlistRow } from './PredictedSetlistRow';
 import { EncoreDivider } from './EncoreDivider';
 import { SetCountStrip } from './SetCountStrip';
@@ -340,6 +341,7 @@ function SetlistTabPast({
           ) : null}
         </View>
       </SectionFrame>
+      <PreviewCredit />
     </View>
   );
 }

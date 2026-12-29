@@ -12,6 +12,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { ConfidenceBanner } from './ConfidenceBanner';
 import { SectionFrame } from './SectionFrame';
+import { PreviewCredit } from './PreviewCredit';
 import { PredictedSetlistRow } from './PredictedSetlistRow';
 import { EncoreDivider } from './EncoreDivider';
 import {
@@ -133,6 +134,7 @@ export function StableSetlistView({
           </Text>
         ) : null}
       </SectionFrame>
+      {total > 0 ? <PreviewCredit /> : null}
     </View>
   );
 }

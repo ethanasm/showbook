@@ -12,12 +12,18 @@
 import { describe, it, before, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as realDb from '@showbook/db';
+import {
+  USER_SCOPED_PURGE_COLUMNS,
+  USER_SCOPED_PURGE_TABLES,
+} from '../spotify-disconnect-registry';
 
 interface Script {
   selectResults: unknown[][];
   updateCalls: { set: Record<string, unknown> }[];
   /** Rows an update's `.returning()` yields. */
   updateRows: unknown[];
+  deletes: number;
+  executes: number;
   refreshHandler: ((refreshToken: string) => Promise<unknown>) | null;
   /** The per-user Spotify switch (user-access.ts), as the token layer sees it. */
   spotifyEnabled: boolean;
@@ -27,6 +33,8 @@ const SCRIPT: Script = {
   selectResults: [],
   updateCalls: [],
   updateRows: [{ userId: 'user-1' }],
+  deletes: 0,
+  executes: 0,
   refreshHandler: null,
   spotifyEnabled: true,
 };
@@ -35,6 +43,8 @@ function reset() {
   SCRIPT.selectResults = [];
   SCRIPT.updateCalls = [];
   SCRIPT.updateRows = [{ userId: 'user-1' }];
+  SCRIPT.deletes = 0;
+  SCRIPT.executes = 0;
   SCRIPT.refreshHandler = null;
   SCRIPT.spotifyEnabled = true;
 }
@@ -101,7 +111,14 @@ const fakeDb = {
     return proxy;
   },
   transaction: async (fn: (tx: unknown) => unknown) => fn(fakeDb),
-  execute: async () => undefined,
+  delete: () =>
+    mkChain(() => {
+      SCRIPT.deletes += 1;
+      return [];
+    }),
+  execute: async () => {
+    SCRIPT.executes += 1;
+  },
 };
 
 mock.module('@showbook/db', {
@@ -373,11 +390,13 @@ describe('getConnectionStatus', () => {
 });
 
 describe('disconnectSpotify', () => {
-  it('issues an update setting revokedAt + revokedReason', async () => {
+  it('deletes the token row and clears every registered column and table', async () => {
     await mod.disconnectSpotify('user-1', 'user_disconnect');
-    assert.equal(SCRIPT.updateCalls.length, 1);
-    const set = SCRIPT.updateCalls[0]!.set;
-    assert.ok(set.revokedAt instanceof Date);
-    assert.equal(set.revokedReason, 'user_disconnect');
+    assert.equal(SCRIPT.deletes, 1);
+    assert.equal(SCRIPT.updateCalls.length, 0, 'no soft delete');
+    assert.equal(
+      SCRIPT.executes,
+      USER_SCOPED_PURGE_COLUMNS.length + USER_SCOPED_PURGE_TABLES.length,
+    );
   });
 });

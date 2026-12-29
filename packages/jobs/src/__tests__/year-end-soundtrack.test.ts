@@ -4,9 +4,15 @@
  * (or future schema-scan); here we just verify the pure logic.
  */
 
-import { describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickSignatureTracks, djSetOrder } from '../year-end-soundtrack';
+import { __resetTrackResolveCacheForTests } from '@showbook/api';
+import {
+  djSetOrder,
+  pickSignatureTracks,
+  pickSongPerShow,
+  type PlayedSong,
+} from '../year-end-soundtrack';
 
 interface Cand {
   songId: string;
@@ -105,5 +111,72 @@ describe('djSetOrder', () => {
       midPop >= firstPop && midPop >= lastPop,
       `mid popularity ${midPop} should peak vs bookends ${firstPop} / ${lastPop}`,
     );
+  });
+});
+
+describe('pickSongPerShow', () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(() => __resetTrackResolveCacheForTests());
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  const song = (title: string): PlayedSong => ({
+    songId: title,
+    title,
+    popularity: 50,
+    performerId: 'perf-1',
+    performerName: 'Test Artist',
+    playedCount: 1,
+  });
+
+  /** Spotify search: every title exists except those with a status here. */
+  function stubSearch(failing: Record<string, number>): string[] {
+    const asked: string[] = [];
+    globalThis.fetch = (async (input: string | URL) => {
+      const q = new URL(String(input)).searchParams.get('q') ?? '';
+      const title = /track:(.+)$/.exec(q)?.[1] ?? q;
+      asked.push(title);
+      const status = failing[title];
+      if (status) return new Response('no', { status });
+      const track = {
+        id: `id-${title}`,
+        uri: `spotify:track:id-${title}`,
+        name: title,
+        artists: [{ name: 'Test Artist' }],
+        duration_ms: 1000,
+      };
+      return Response.json({ tracks: { items: [track] } });
+    }) as typeof globalThis.fetch;
+    return asked;
+  }
+
+  it('moves on to the next song when a lookup fails', async () => {
+    stubSearch({ a1: 500 });
+    const result = await pickSongPerShow(
+      [[song('a1'), song('a2')], [song('b1')]],
+      'token',
+      'user-1',
+    );
+    assert.deepEqual(result.picks.map((p) => p.spotifyTrackId), ['id-a2', 'id-b1']);
+    assert.equal(result.incomplete, true);
+  });
+
+  it('stops on a refused token but keeps what it found', async () => {
+    const asked = stubSearch({ b1: 401 });
+    const result = await pickSongPerShow(
+      [[song('a1')], [song('b1'), song('b2')], [song('c1')]],
+      'token',
+      'user-1',
+    );
+    assert.deepEqual(result.picks.map((p) => p.spotifyTrackId), ['id-a1']);
+    assert.equal(result.incomplete, true);
+    assert.equal(asked.includes('c1'), false);
+  });
+
+  it('is complete when Spotify answered every lookup', async () => {
+    stubSearch({});
+    const result = await pickSongPerShow([[song('a1')]], 'token', 'user-1');
+    assert.equal(result.incomplete, false);
   });
 });

@@ -30,6 +30,16 @@ export function FanLoyaltyRing({ showId, compact = false }: FanLoyaltyRingProps)
       />
     );
   }
+  if (query.isError) {
+    return (
+      <div className="fan-loyalty-ring__empty" data-testid="fan-loyalty-ring-error">
+        <div className="fan-loyalty-ring__empty-title">Fan loyalty</div>
+        <div className="fan-loyalty-ring__empty-body">
+          Spotify isn&rsquo;t answering right now. Try again later.
+        </div>
+      </div>
+    );
+  }
   if (!query.data) return null;
   if (!query.data.connected) {
     return (
@@ -46,8 +56,7 @@ export function FanLoyaltyRing({ showId, compact = false }: FanLoyaltyRingProps)
       <div className="fan-loyalty-ring__empty" data-testid="fan-loyalty-ring-no-data">
         <div className="fan-loyalty-ring__empty-title">Fan loyalty</div>
         <div className="fan-loyalty-ring__empty-body">
-          We haven&rsquo;t pinned this setlist to Spotify yet — check back after
-          the next nightly resolver pass.
+          We couldn&rsquo;t find these songs on Spotify.
         </div>
       </div>
     );

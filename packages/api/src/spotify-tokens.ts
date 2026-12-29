@@ -8,25 +8,22 @@
  * stale tokens. The token text columns are AES-256-GCM ciphertext;
  * `decrypt` lives in `crypto.ts`.
  *
- * The four exports cover every legitimate touchpoint:
+ * These exports cover every legitimate touchpoint:
  *   - `persistInitialToken` — called once by the OAuth callback after
  *     `exchangeAuthorizationCode` (Phase 0).
  *   - `ensureFreshUserToken` — read path; auto-refreshes within 60s of
  *     expiry; sets `revoked_at` on Spotify 401 or `invalid_grant`.
  *   - `isSpotifyConnected` — cheap "is there a non-revoked row?" check
  *     for UI gating.
- *   - `disconnectSpotify` — operator/user-initiated revoke; sets
- *     `revoked_at`, leaves the row for audit.
- *
- * Phase 0 keeps the surface deliberately small: the catalog of
- * Spotify-derived stats this would need to purge on disconnect (fan
- * loyalty, priming counts, playlist URLs) doesn't exist yet, so the
- * disconnect path is a soft mark only.
+ *   - `disconnectSpotify` — operator/user-initiated disconnect; deletes
+ *     the row and the user's other Spotify data at once.
+ *   - `purgeRevokedSpotifyUsers` — the same for connections removed on
+ *     Spotify's side or switched off by the operator, run nightly.
  */
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { child } from '@showbook/observability';
-import { db, userSpotifyTokens } from '@showbook/db';
+import { db, users, userSpotifyTokens } from '@showbook/db';
 import { decrypt, encrypt } from './crypto';
 import { userHasFeature } from './user-access';
 import {
@@ -82,54 +79,48 @@ async function currentAccessToken(userId: string): Promise<string | null> {
 /**
  * Called by the OAuth callback after `exchangeAuthorizationCode`. Replaces
  * any existing row for the user (re-connect after disconnect creates a
- * new connection, not a stale half-state).
+ * new connection, not a stale half-state). Connecting a different Spotify
+ * account first deletes what was kept about the previous one.
  */
 export async function persistInitialToken(
   input: PersistInitialTokenInput,
 ): Promise<void> {
   const expiresAt = new Date(Date.now() + input.tokens.expiresIn * 1000);
   const now = new Date();
-  await db
-    .insert(userSpotifyTokens)
-    .values({
-      userId: input.userId,
-      accessTokenEnc: encrypt(input.tokens.accessToken),
-      refreshTokenEnc: encrypt(input.tokens.refreshToken),
-      scope: input.tokens.scope,
-      expiresAt,
-      spotifyUserId: input.profile.id,
-      displayName: input.profile.displayName,
-      product: input.profile.product,
-      lastRefreshedAt: now,
-      createdAt: now,
-      updatedAt: now,
-      // Reset audit columns so a re-connect after a previous disconnect
-      // looks like a fresh row rather than a "revoked but somehow
-      // working" hybrid.
-      revokedAt: null,
-      revokedReason: null,
-    })
-    .onConflictDoUpdate({
-      target: userSpotifyTokens.userId,
-      set: {
-        accessTokenEnc: encrypt(input.tokens.accessToken),
-        refreshTokenEnc: encrypt(input.tokens.refreshToken),
-        scope: input.tokens.scope,
-        expiresAt,
-        spotifyUserId: input.profile.id,
-        displayName: input.profile.displayName,
-        product: input.profile.product,
-        lastRefreshedAt: now,
-        updatedAt: now,
-        revokedAt: null,
-        revokedReason: null,
-      },
-    });
+  const row = {
+    accessTokenEnc: encrypt(input.tokens.accessToken),
+    refreshTokenEnc: encrypt(input.tokens.refreshToken),
+    scope: input.tokens.scope,
+    expiresAt,
+    spotifyUserId: input.profile.id,
+    displayName: input.profile.displayName,
+    product: input.profile.product,
+    lastRefreshedAt: now,
+    updatedAt: now,
+    // Reset audit columns so a re-connect after a revocation looks like a
+    // fresh row rather than a "revoked but somehow working" hybrid.
+    revokedAt: null,
+    revokedReason: null,
+  };
+  await db.transaction(async (tx) => {
+    const [previous] = await tx
+      .select({ spotifyUserId: userSpotifyTokens.spotifyUserId })
+      .from(userSpotifyTokens)
+      .where(eq(userSpotifyTokens.userId, input.userId))
+      .for('update')
+      .limit(1);
+    if (previous && previous.spotifyUserId !== input.profile.id) {
+      await deleteUserSpotifyData(tx, input.userId);
+    }
+    await tx
+      .insert(userSpotifyTokens)
+      .values({ userId: input.userId, createdAt: now, ...row })
+      .onConflictDoUpdate({ target: userSpotifyTokens.userId, set: row });
+  });
   log.info(
     {
       event: 'spotify.connect.success',
       userId: input.userId,
-      spotifyUserId: input.profile.id,
       scopes: input.tokens.scope.split(' ').length,
     },
     'Spotify connection persisted',
@@ -294,72 +285,45 @@ export async function getConnectionStatus(
 }
 
 /**
- * User- or operator-initiated disconnect. Sets `revoked_at` rather than
- * deleting the row so the audit trail survives; a separate hard-delete
- * job (Phase 11+) drops rows that have been revoked > 30 days. Idempotent
- * — re-running on an already-revoked row is a no-op.
- *
- * Cascading purge of Spotify-derived columns on `shows` / `users` /
- * Spotify-scoped tables is driven by the SI-09 registry in
- * `spotify-disconnect-registry.ts`. Phase 0 ships the scaffold with
- * empty arrays; Phases 3, 7, 9 add entries as their columns land.
- * The companion schema-scan test fails the build if a new
- * Spotify-shaped column is added without being categorized.
+ * Delete everything Showbook holds about a user's Spotify account: the
+ * token row, and the Spotify-derived columns and tables listed in
+ * `spotify-disconnect-registry.ts`. The companion schema-scan test fails
+ * the build if a new Spotify-shaped column isn't categorized there.
+ */
+async function deleteUserSpotifyData(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  userId: string,
+): Promise<void> {
+  await tx.delete(userSpotifyTokens).where(eq(userSpotifyTokens.userId, userId));
+
+  // Table, column and filter names come from the hardcoded registry, never
+  // from user input, so `sql.raw` is safe. The user id is parameterized.
+  for (const entry of USER_SCOPED_PURGE_COLUMNS) {
+    await tx.execute(sql`
+      UPDATE ${sql.raw(`"${entry.table}"`)}
+      SET ${sql.raw(`"${entry.column}"`)} = NULL
+      WHERE ${sql.raw(`"${entry.filter}"`)} = ${userId}
+    `);
+  }
+  for (const entry of USER_SCOPED_PURGE_TABLES) {
+    await tx.execute(sql`
+      DELETE FROM ${sql.raw(`"${entry.table}"`)}
+      WHERE ${sql.raw(`"${entry.filter}"`)} = ${userId}
+    `);
+  }
+}
+
+/**
+ * User- or operator-initiated disconnect. Deletes the user's Spotify data
+ * at once: Spotify's Developer Terms allow five days, and nothing here
+ * needs the row afterwards. The `spotify.connect.revoked` log line is the
+ * audit trail. Safe to repeat.
  */
 export async function disconnectSpotify(
   userId: string,
   reason: string,
 ): Promise<void> {
-  const now = new Date();
-
-  await db.transaction(async (tx) => {
-    // 1. Mark the token row revoked (the soft-delete; Phase 11's
-    //    cron hard-deletes after 30 days).
-    await tx
-      .update(userSpotifyTokens)
-      .set({
-        revokedAt: now,
-        revokedReason: reason,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(userSpotifyTokens.userId, userId),
-          // Only flip rows that aren't already revoked — keeps the
-          // original revoked_at / revoked_reason for auditing the
-          // first event.
-          sql`${userSpotifyTokens.revokedAt} IS NULL`,
-        ),
-      );
-
-    // Identifier names (table / column / filter) come from the
-    // hardcoded registry — never user input — so quoting them via
-    // `sql.raw` is safe. The userId value is parameterized via the
-    // `sql` tag (no string concatenation), so it goes through
-    // postgres-js's parameter binding.
-
-    // 2. Clear every user-personal Spotify-derived column registered
-    //    in USER_SCOPED_PURGE_COLUMNS. Empty in Phase 0; Phases 3, 7
-    //    add entries.
-    for (const entry of USER_SCOPED_PURGE_COLUMNS) {
-      await tx.execute(sql`
-        UPDATE ${sql.raw(`"${entry.table}"`)}
-        SET ${sql.raw(`"${entry.column}"`)} = NULL
-        WHERE ${sql.raw(`"${entry.filter}"`)} = ${userId}
-      `);
-    }
-
-    // 3. Delete user-scoped Spotify tables registered in
-    //    USER_SCOPED_PURGE_TABLES. Empty in Phase 0; Phase 9 adds
-    //    `user_spotify_skipped_artists`.
-    for (const entry of USER_SCOPED_PURGE_TABLES) {
-      await tx.execute(sql`
-        DELETE FROM ${sql.raw(`"${entry.table}"`)}
-        WHERE ${sql.raw(`"${entry.filter}"`)} = ${userId}
-      `);
-    }
-  });
-
+  await db.transaction((tx) => deleteUserSpotifyData(tx, userId));
   log.info(
     {
       event: 'spotify.connect.revoked',
@@ -370,4 +334,79 @@ export async function disconnectSpotify(
     },
     'Spotify connection revoked',
   );
+}
+
+/**
+ * How long a connection the user removed on Spotify's side stays on file.
+ * We learn of it when a token refresh is refused, up to a day later, and
+ * keep the row this long so that reconnecting straight away keeps the
+ * user's playlist links. Detection (1 day), this window (2) and the wait for
+ * the next run (1) leave a day for a missed run inside Spotify's five-day
+ * deletion limit.
+ */
+const REVOKED_RETENTION_DAYS = 2;
+
+/**
+ * Delete Spotify data that has no live connection behind it:
+ *
+ * - connections revoked longer ago than the retention window;
+ * - connections of accounts whose Spotify switch (or approval) is off. Their
+ *   tokens are never refreshed, so a removal on Spotify's side would go
+ *   unnoticed;
+ * - leftovers on accounts with no connection, written by work that was
+ *   under way when the user disconnected.
+ *
+ * Run daily. Returns the number of connections deleted.
+ */
+export async function purgeRevokedSpotifyUsers(): Promise<number> {
+  const isDue = or(
+    lt(
+      userSpotifyTokens.revokedAt,
+      sql`now() - make_interval(days => ${REVOKED_RETENTION_DAYS})`,
+    ),
+    eq(users.spotifyEnabled, false),
+    eq(users.approved, false),
+  );
+  const due = await db
+    .select({ userId: userSpotifyTokens.userId })
+    .from(userSpotifyTokens)
+    .innerJoin(users, eq(users.id, userSpotifyTokens.userId))
+    .where(isDue);
+  let purged = 0;
+  for (const { userId } of due) {
+    await db.transaction(async (tx) => {
+      // Lock and re-check: the user may have reconnected since the scan.
+      const [still] = await tx
+        .select({ userId: userSpotifyTokens.userId })
+        .from(userSpotifyTokens)
+        .innerJoin(users, eq(users.id, userSpotifyTokens.userId))
+        .where(and(eq(userSpotifyTokens.userId, userId), isDue))
+        .for('update', { of: userSpotifyTokens });
+      if (!still) return;
+      await deleteUserSpotifyData(tx, userId);
+      purged += 1;
+    });
+  }
+
+  // Names come from the hardcoded registry, as in deleteUserSpotifyData.
+  const unconnected = (filter: string) => sql`
+    NOT EXISTS (
+      SELECT 1 FROM "user_spotify_tokens" t
+      WHERE t."user_id" = ${sql.raw(`target."${filter}"`)}
+    )`;
+  for (const entry of USER_SCOPED_PURGE_COLUMNS) {
+    await db.execute(sql`
+      UPDATE ${sql.raw(`"${entry.table}"`)} AS target
+      SET ${sql.raw(`"${entry.column}"`)} = NULL
+      WHERE ${sql.raw(`target."${entry.column}"`)} IS NOT NULL
+        AND ${unconnected(entry.filter)}
+    `);
+  }
+  for (const entry of USER_SCOPED_PURGE_TABLES) {
+    await db.execute(sql`
+      DELETE FROM ${sql.raw(`"${entry.table}"`)} AS target
+      WHERE ${unconnected(entry.filter)}
+    `);
+  }
+  return purged;
 }

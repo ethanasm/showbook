@@ -76,19 +76,19 @@ export default function SongDetailPage() {
                 >
                   {song.performerName}
                 </Link>
-                {song.spotifyTrackId && song.spotifyTrackId !== "__none__" && (
-                  <Button
-                    variant="soft"
-                    size="sm"
-                    href={`https://open.spotify.com/track/${song.spotifyTrackId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="song-spotify-link"
-                    icon={<SpotifyMark size={16} />}
-                  >
-                    Open in Spotify
-                  </Button>
-                )}
+                <Button
+                  variant="soft"
+                  size="sm"
+                  href={`https://open.spotify.com/search/${encodeURIComponent(
+                    `${song.performerName} ${song.title}`,
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="song-spotify-link"
+                  icon={<SpotifyMark size={16} />}
+                >
+                  Find on Spotify
+                </Button>
               </div>
             </header>
 

@@ -329,7 +329,7 @@ describe('predictedFestivalSetlists — per-artist fan-out', () => {
 
 function makeTrackPreviewsDb(
   show: { id: string; userId: string; showPerformers: Array<{ role: string; sortOrder: number; performer: { id: string; name: string } }> },
-  songRows: Array<{ title: string; previewUrl: string | null; spotifyTrackId: string | null }>,
+  songRows: Array<{ title: string; previewUrl: string | null }>,
 ) {
   const db = makeFakeDb({
     selectResults: [
@@ -345,7 +345,7 @@ function makeTrackPreviewsDb(
 }
 
 describe('trackPreviewsForShow — resolver wiring (P10 fix #1)', () => {
-  test('returns a map keyed by lowercase title with cached preview + trackId', async () => {
+  test('returns a map keyed by lowercase title with cached previews, and never a Spotify id', async () => {
     const headlinerId = fakeUuid('p', 'headline');
     const showId = fakeUuid('s', 'tp1');
     const db = makeTrackPreviewsDb(
@@ -364,20 +364,14 @@ describe('trackPreviewsForShow — resolver wiring (P10 fix #1)', () => {
         {
           title: 'Big Opener',
           previewUrl: 'https://p/opener.mp3',
-          spotifyTrackId: 'sp_track_1',
         },
         {
           title: 'CASE Insensitive',
           previewUrl: 'https://p/case.mp3',
-          spotifyTrackId: null,
         },
-        // Negative-cache sentinel from the lazy resolver — should
-        // surface as `null` trackId on the way out (the row UI degrades
-        // to disabled, but won't keep re-firing the Spotify search).
         {
           title: 'Missing Track',
           previewUrl: null,
-          spotifyTrackId: '__none__',
         },
       ],
     );
@@ -392,14 +386,12 @@ describe('trackPreviewsForShow — resolver wiring (P10 fix #1)', () => {
     ]);
     assert.deepEqual(result.previews['big opener'], {
       previewUrl: 'https://p/opener.mp3',
-      spotifyTrackId: 'sp_track_1',
+      spotifyTrackId: null,
     });
-    // Null trackId stays null — the sentinel never leaks to the client.
     assert.deepEqual(result.previews['case insensitive'], {
       previewUrl: 'https://p/case.mp3',
       spotifyTrackId: null,
     });
-    // `__none__` sentinel is scrubbed to null.
     assert.deepEqual(result.previews['missing track'], {
       previewUrl: null,
       spotifyTrackId: null,

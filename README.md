@@ -247,7 +247,7 @@ The morning health check at 07:00 ET reports any cron that didn't fire (see
 | `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
 | `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
 | `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |
-| `spotify/purge-revoked-tokens` | Sun 02:00 | Weekly | Purges revoked Spotify tokens older than 30 days. |
+| `spotify/purge-revoked-tokens` | 02:00 | Daily | Deletes the Spotify data of users who removed Showbook on Spotify's side more than 2 days ago (Spotify's terms allow 5) or whose Spotify switch is off. |
 | `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |
 
 **Media orphaned before migration 0065.** Account and show deletes used to

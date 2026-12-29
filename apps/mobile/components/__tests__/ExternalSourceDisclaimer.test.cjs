@@ -39,7 +39,7 @@ function allText(renderer) {
 describe('ExternalSourceDisclaimer', () => {
   it('renders the spotify disclaimer with all three bullets', () => {
     const text = allText(renderDisclaimer('spotify'));
-    assert.match(text, /Spotify display name and an access token/);
+    assert.match(text, /Your Spotify ID, display name, plan and encrypted access tokens/);
     assert.match(text, /Builds Hype and Heard playlists/);
     assert.match(text, /Disconnect anytime in Preferences/);
   });

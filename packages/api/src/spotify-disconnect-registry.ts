@@ -91,17 +91,9 @@ export const USER_SCOPED_PURGE_TABLES: readonly UserScopedPurgeTable[] = [
  * Format: 'tableName.columnName' (db column name, snake_case).
  */
 export const CATALOG_KEEP_COLUMNS: readonly string[] = [
-  // Phase 0 shipped the column on `songs` even though the
-  // resolver job lands in Phase 3 — kept here so the scan-test
-  // passes from day 1.
+  // No longer written: track lookups live in memory only
+  // (`spotify-track-resolver.ts`). Still read by the album-drop boost.
   'songs.spotify_track_id',
-  // Phase 3 will add:
-  //   'songs.spotify_track_id_resolved_at',
-  // Phase 7 (catalog audio metadata):
-  //   'songs.spotify_audio_features',
-  // Phase 9 — cached 30-second preview clip URL; catalog data shared
-  // across users, so disconnect leaves the column intact.
-  'songs.spotify_preview_url',
   // Phase 11 §15m — Spotify artist id on `performers` is shared
   // catalog data (looked up once per artist, reused for everyone) so
   // disconnect leaves it intact.
@@ -114,21 +106,15 @@ export const CATALOG_KEEP_COLUMNS: readonly string[] = [
 ];
 
 /**
- * User-scoped Spotify tables/columns intentionally NOT purged on
- * disconnect. Typically because they hold an audit trail (the token
- * row itself stays for 30 days after revoke for support visibility;
- * Phase 11's `spotify/purge-revoked-tokens` cron hard-deletes after
- * that).
+ * User-scoped Spotify tables/columns with their own handling, outside the
+ * two purge lists.
  *
- * Format: 'tableName' for whole-table keep,
- * 'tableName.columnName' for column-level keep.
+ * Format: 'tableName' for whole-table,
+ * 'tableName.columnName' for column-level.
  */
 export const USER_SCOPED_AUDIT: readonly string[] = [
-  // The token row itself. `disconnectSpotify` marks revoked_at but
-  // doesn't delete; Phase 11's hard-delete cron handles cleanup
-  // after 30 days. The scan test covers every column on this table
-  // by listing the table here (no need to enumerate
-  // spotifyUserId, accessTokenEnc, etc. individually).
+  // The token row itself: `spotify-tokens.ts` deletes it directly, at once
+  // on disconnect and within days when the user revoked on Spotify's side.
   'user_spotify_tokens',
   // The operator's per-user Spotify switch (user-access.ts). It says
   // whether the account may connect at all, so a disconnect leaves it: the
