@@ -1,9 +1,10 @@
 /** The Spotify privacy and terms wording, closed until it is opened. */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SPOTIFY_NOTICE } from '@showbook/shared';
 
+import { API_URL } from '@/lib/env';
 import { useTheme } from '@/lib/theme';
 
 export function SpotifyNotice(): React.JSX.Element {
@@ -24,6 +25,12 @@ export function SpotifyNotice(): React.JSX.Element {
       {open ? (
         <View style={styles.body} testID="spotify-notice">
           <Text style={text}>{SPOTIFY_NOTICE.intro}</Text>
+          {API_URL ? (
+            <View style={styles.links}>
+              <PageLink label="Privacy policy" path="/privacy" />
+              <PageLink label="Terms" path="/terms" />
+            </View>
+          ) : null}
           <Text accessibilityRole="header" style={[...text, styles.heading]}>Privacy</Text>
           {SPOTIFY_NOTICE.privacy.map((item) => (
             <Text key={item} style={text}>{`• ${item}`}</Text>
@@ -38,10 +45,24 @@ export function SpotifyNotice(): React.JSX.Element {
   );
 }
 
+function PageLink({ label, path }: { label: string; path: string }): React.JSX.Element {
+  const { colors } = useTheme().tokens;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => void Linking.openURL(`${API_URL}${path}`)}
+      style={styles.toggle}
+    >
+      <Text style={[styles.text, styles.link, { color: colors.ink }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   toggle: { minHeight: 44, justifyContent: 'center' },
   link: { textDecorationLine: 'underline' },
   body: { gap: 8 },
+  links: { flexDirection: 'row', gap: 20 },
   heading: { fontFamily: 'Figtree 600' },
   text: { fontFamily: 'Figtree 400', fontSize: 13, lineHeight: 19 },
 });

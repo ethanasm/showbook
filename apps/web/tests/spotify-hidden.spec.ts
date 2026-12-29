@@ -68,10 +68,10 @@ test('an account without Spotify never sees it', async ({ page, browser }) => {
     }
   }
 
-  const refusal = await page.request.get('/api/spotify');
-  expect(refusal.status()).toBe(403);
-  const visible = (await refusal.text()).replace(/<script>[\s\S]*<\/script>/, '');
-  expect(visible).not.toMatch(/spotify/i);
+  const refusal = await page.goto('/api/spotify');
+  expect(refusal?.status()).toBe(403);
+  await expect(page.getByText("This isn't available on this account.")).toBeVisible();
+  expect(await mentions(page)).toEqual([]);
 
   const data = await page.request.get('/api/account/export');
   expect(data.ok()).toBe(true);

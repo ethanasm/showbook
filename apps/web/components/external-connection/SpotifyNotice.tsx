@@ -9,6 +9,11 @@ export function SpotifyNotice() {
     >
       <summary style={{ cursor: "pointer", minHeight: 24 }}>{SPOTIFY_NOTICE.title}</summary>
       <p>{SPOTIFY_NOTICE.intro}</p>
+      <p>
+        <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a>
+        {" · "}
+        <a href="/terms" target="_blank" rel="noopener">Terms</a>
+      </p>
       <NoticeList title="Privacy" items={SPOTIFY_NOTICE.privacy} />
       <NoticeList title="Terms" items={SPOTIFY_NOTICE.terms} />
     </details>
