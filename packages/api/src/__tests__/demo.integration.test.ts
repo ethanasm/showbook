@@ -17,7 +17,8 @@ import { DEMO_USER_ID } from '@showbook/shared';
 import { DemoReadOnlyError, ensureDemoUser } from '../demo';
 import { DEMO_SHOWS } from '../demo-data';
 import { appRouter } from '../root';
-import { getUserAccess } from '../user-access';
+import { getUserAccess, musicServices } from '../user-access';
+import { APPLE_ENV } from './_fake-apple-music';
 import { callerFor, withTimeout } from './_test-helpers';
 
 const savedFlag = process.env.SHOWBOOK_DEMO_ENABLED;
@@ -101,7 +102,15 @@ describe('demo account', () => {
     assert.deepEqual(ran, ['telemetry.logEvent']);
   });
 
-  it('never has Gmail or Spotify, whatever the switches say', async () => {
+  it('never has Gmail, Spotify or Apple Music, whatever the switches say', async (t) => {
+    const saved = Object.keys(APPLE_ENV).map((name) => [name, process.env[name]] as const);
+    t.after(() => {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+    Object.assign(process.env, APPLE_ENV);
     await db
       .update(users)
       .set({ gmailEnabled: true, spotifyEnabled: true })
@@ -110,7 +119,18 @@ describe('demo account', () => {
       approved: true,
       gmail: false,
       spotify: false,
+      appleMusic: false,
     });
+    const demoServices = musicServices({ id: DEMO_USER_ID, spotifyEnabled: true });
+    const otherServices = musicServices({ id: 'someone-else', spotifyEnabled: true });
+    assert.deepEqual(
+      [demoServices.spotify.available, demoServices.appleMusic.available],
+      [false, false],
+    );
+    assert.deepEqual(
+      [otherServices.spotify.available, otherServices.appleMusic.available],
+      [true, true],
+    );
   });
 
   it('ends its sessions when the demo is switched off', async () => {
