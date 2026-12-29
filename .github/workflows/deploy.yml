@@ -233,9 +233,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
-      # Each deploy leaves a full DB dump in backups/ and nothing else removes
-      # them. Off unless PRE_MIGRATE_BACKUPS_KEEP (a repo variable, 1 or more)
-      # is set. Runs after the health gate, so a failed deploy never deletes a
+      # Each deploy leaves a full DB dump in backups/. prune-backups.yml removes
+      # them at 30 days; this step also caps how many there are. Off unless
+      # PRE_MIGRATE_BACKUPS_KEEP (a repo variable, 1 or more) is set. Runs after the health gate, so a failed deploy never deletes a
       # recovery point. Nightly dumps live elsewhere and are not touched.
       - name: Prune old pre-migration backups
         if: vars.PRE_MIGRATE_BACKUPS_KEEP != ''

@@ -29,4 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           # -mtime +29 is "30 full days or more".
-          find "$PROD_DIR/backups" -maxdepth 1 -type f -name 'pre-migrate-*.dump' -mtime +29 -print -delete
+          # .partial is a dump that was cut off midway; it holds user data too.
+          find "$PROD_DIR/backups" -maxdepth 1 -type f \
+            \( -name 'pre-migrate-*.dump' -o -name 'pre-migrate-*.dump.partial' \) \
+            -mtime +29 -print -delete

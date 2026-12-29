@@ -112,9 +112,10 @@ export default function AccountDeletionPage() {
           days, and are never restored selectively.
         </li>
         <li>
-          <strong>Operational logs</strong> — anonymised event names
-          and identifiers (no email content, no auth tokens), retained
-          for 30 days. After deletion your user ID may still appear in
+          <strong>Operational logs</strong> — event names,
+          identifiers and the artists, venues or shows a request was
+          about (no email content, no auth tokens), retained for 30
+          days. After deletion your user ID may still appear in
           older log lines until the window rolls off.
         </li>
         <li>

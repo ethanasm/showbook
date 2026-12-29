@@ -168,6 +168,10 @@ Everything below is off until its variable is set.
   run, because `deploy.yml` no longer can.
 - **Memory.** On a small host set `WEB_NODE_HEAP_MB`, `WEB_MEM_LIMIT` and
   `DB_MEM_LIMIT` in `.env.prod`. For 4 GB of RAM use `1536`, `2g` and `1g`.
+- **Old backups.** `prune-backups.yml` follows the deploys, so nothing prunes
+  the old host any more, and `/privacy` promises 30 days. Set up the nightly
+  backup on the new host, then within 30 days of the move delete
+  `$PROD_DIR/backups/pre-migrate-*` and `/var/backups/showbook` on the old one.
 - **Disk.** Set the `PRE_MIGRATE_BACKUPS_KEEP` repo variable (for example
   `10`) and each healthy deploy deletes older `pre-migrate-*.dump` files.
 
