@@ -1,4 +1,5 @@
 import { initTRPC, TRPCError } from '@trpc/server';
+import { getHTTPStatusCodeFromError } from '@trpc/server/http';
 import superjson from 'superjson';
 import { eq } from 'drizzle-orm';
 import { db, users } from '@showbook/db';
@@ -26,6 +27,12 @@ export interface CreateContextOptions {
    * (RSC prefetch) don't supply it.
    */
   ip?: string | null;
+  /**
+   * HTTP method of the API request being served. Set only by the
+   * `/api/trpc` route, and it is what turns on the `http.request` log:
+   * server-side callers (RSC prefetch, MCP tools) are not API requests.
+   */
+  httpMethod?: string;
 }
 
 export function createContext(opts: CreateContextOptions) {
@@ -33,6 +40,7 @@ export function createContext(opts: CreateContextOptions) {
     db,
     session: opts.session,
     ip: opts.ip ?? null,
+    ...(opts.httpMethod ? { httpMethod: opts.httpMethod } : {}),
   };
 }
 
@@ -97,7 +105,31 @@ const logSlowProcedures = t.middleware(async ({ ctx, path, type, next }) => {
   return result;
 });
 
-export const publicProcedure = t.procedure.use(logSlowProcedures);
+/**
+ * `http.request`, one line per procedure. Clients batch several procedures
+ * into one HTTP request, so the procedure is the useful "route"; logging the
+ * batch would hide which one was slow or failed. `withRequestLog` in
+ * apps/web writes the same event for the plain route handlers.
+ */
+const logHttpRequests = t.middleware(async ({ ctx, path, next }) => {
+  if (!ctx.httpMethod) return next();
+  const startedAt = Date.now();
+  const result = await next();
+  log.info(
+    {
+      event: 'http.request',
+      method: ctx.httpMethod,
+      route: `trpc/${path}`,
+      status: result.ok ? 200 : getHTTPStatusCodeFromError(result.error),
+      durationMs: Date.now() - startedAt,
+      userId: ctx.session?.user?.id ?? null,
+    },
+    'API request',
+  );
+  return result;
+});
+
+export const publicProcedure = t.procedure.use(logHttpRequests).use(logSlowProcedures);
 
 /**
  * A Ticketmaster call refused because the user's daily share of the key is
@@ -180,6 +212,7 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
 });
 
 export const protectedProcedure = t.procedure
+  .use(logHttpRequests)
   .use(logSlowProcedures)
   .use(surfaceDailyLimits)
   .use(enforceAuth);
@@ -239,4 +272,4 @@ const enforceAdmin = t.middleware(async ({ ctx, next }) => {
   );
 });
 
-export const adminProcedure = t.procedure.use(enforceAdmin);
+export const adminProcedure = t.procedure.use(logHttpRequests).use(enforceAdmin);

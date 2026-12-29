@@ -16,11 +16,12 @@ import {
   popupResponse,
   type PopupPayload,
 } from '@/lib/spotify-popup-response';
+import { withRequestLog } from '@/lib/request-log';
 
 const logger = child({ component: 'web.spotify.callback', provider: 'spotify' });
 const STATE_COOKIE = 'spotify_oauth_state';
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const baseUrl = process.env.NEXTAUTH_URL ?? '';
   const isSecure = baseUrl.startsWith('https');
 
@@ -197,3 +198,5 @@ export async function GET(req: NextRequest) {
     { message: 'Connected to Spotify. You can close this window.' },
   );
 }
+
+export const GET = withRequestLog('GET', '/api/spotify/callback', handleGet);

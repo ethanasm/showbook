@@ -16,6 +16,7 @@ import {
   userSpotifyTokens,
 } from "@showbook/db";
 import { child } from "@showbook/observability";
+import { withRequestLog } from "@/lib/request-log";
 
 const log = child({ component: "api.account.export" });
 
@@ -39,7 +40,7 @@ const log = child({ component: "api.account.export" });
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+async function handleGet() {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) {
@@ -188,3 +189,4 @@ export async function GET() {
   });
 }
 
+export const GET = withRequestLog("GET", "/api/account/export", handleGet);

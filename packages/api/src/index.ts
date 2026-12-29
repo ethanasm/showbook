@@ -438,6 +438,7 @@ export {
 } from './spend-report';
 export type { DailySpendReport, UserSpend } from './spend-report';
 export { countersUsable } from './budget';
+export { groqFetch, logDailyLimitUsage, recordEmailsSent } from './limit-usage';
 export {
   ACCESS_FEATURES,
   featureCounts,

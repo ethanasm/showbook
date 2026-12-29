@@ -486,6 +486,22 @@ us, which keeps the operator's quota healthy.
 | Ticketmaster: per-user daily share of the key. The key allows 5,000 calls a day (`SHOWBOOK_TM_DAILY_QUOTA`); 2,000 are held back for the nightly crons (`SHOWBOOK_TM_CRON_RESERVE`) and the rest is split evenly across `SHOWBOOK_MAX_USERS`: 120 calls per user per day at the defaults (`SHOWBOOK_TM_CALLS_PER_USER_PER_DAY` overrides). Counted in the client, so every call made on a user's behalf draws on it: search, event-by-URL, upcoming shows, the image proxies, and the ingest jobs a follow or a Discover refresh queues. Past the share the call fails as a Ticketmaster 429 (`TmDailyShareError`), so paths that already degrade on a rate limit degrade the same way; where a procedure surfaces it, the client shows the daily-limit state. System jobs and exempt accounts are not limited here. | `packages/api/src/spend.ts` (`takeTicketmasterCall`), `packages/api/src/ticketmaster.ts` |
 | Groq email-extraction: up to 3 retries with `Retry-After` honoured | `packages/api/src/groq.ts` (`extractShowFromEmail`) |
 
+### How close we are to each provider's limit
+
+`packages/api/src/limit-usage.ts` logs how much of each account-wide limit is
+used, with one warning per period at 80%. It reports only: nothing here
+refuses a call.
+
+| Limit | Default (override) | Where the count comes from |
+|-------|--------------------|----------------------------|
+| Groq requests per day, per model | what Groq reports | `x-ratelimit-*` headers on every Groq response. Covers every app on the Groq organization. |
+| Groq spend per month | $25 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
+| Resend emails per day and month | 100 (`RESEND_DAILY_EMAIL_LIMIT`), 3,000 (`RESEND_MONTHLY_EMAIL_LIMIT`) | One per recipient on digests and health emails Resend accepted. Release emails sent from GitHub Actions are not counted. |
+| setlist.fm requests per day | 1,440 (`SETLISTFM_DAILY_REQUEST_LIMIT`) | Every request sent, retries included. |
+
+Days and months are UTC. The provider may reset at another hour, so treat the
+percentage as close rather than exact.
+
 ---
 
 ## Admin-only mutations

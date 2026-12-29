@@ -6,6 +6,8 @@ import {
   parseAdminEmails,
   generateHealthSummaryPreamble,
   countersUsable,
+  logDailyLimitUsage,
+  recordEmailsSent,
 } from '@showbook/api';
 import { renderHealthSummary, type HealthSpendSummary } from '@showbook/emails';
 import { child } from '@showbook/observability';
@@ -13,6 +15,7 @@ import {
   checkFailedJobs,
   checkMissedSchedules,
   checkErrorVolume,
+  checkCriticalEvents,
   checkDatabaseConnectivity,
   checkCostMeter,
   checkPgBossQueue,
@@ -220,6 +223,7 @@ export async function runHealthCheck(
     checkFailedJobs(),
     checkMissedSchedules(now),
     checkErrorVolume(),
+    checkCriticalEvents(),
     checkExternalApis(pings),
     checkCiHealth(),
   ]);
@@ -229,6 +233,9 @@ export async function runHealthCheck(
   // Yesterday's paid-API spend. A readout, not a check: it never changes
   // the status, and a failure to read it only drops the section.
   const spend = await (opts.loadSpend ?? loadSpendSummary)(now).catch(() => null);
+
+  // Yesterday's use of each provider limit, for the shared dashboard.
+  await logDailyLimitUsage(now);
 
   const okCount = checks.filter((c) => c.status === 'ok').length;
   const warnCount = checks.filter((c) => c.status === 'warn').length;
@@ -291,6 +298,7 @@ export async function runHealthCheck(
         throw new Error(sendResult.error.message);
       }
       emailSent = true;
+      await recordEmailsSent(recipients.length);
     } catch (err) {
       log.error(
         { err, event: 'health.check.email.failed' },

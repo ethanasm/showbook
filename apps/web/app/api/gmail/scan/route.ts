@@ -24,6 +24,7 @@ import { sql } from 'drizzle-orm';
 import { child } from '@showbook/observability';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
+import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.gmail.scan' });
 
@@ -247,7 +248,7 @@ function dailyLimitResponse(info: DailyLimitInfo): Response {
   );
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   // The middleware excludes /api/*; this endpoint drives Groq calls so
   // unauthenticated access would be a direct cost vector. Accepts either
   // a NextAuth cookie session (web) or a mobile Bearer JWT.
@@ -508,3 +509,5 @@ export async function POST(request: Request) {
     },
   });
 }
+
+export const POST = withRequestLog('POST', '/api/gmail/scan', handlePost);

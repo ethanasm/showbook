@@ -1,2 +1,5 @@
 import { handlers } from '@/auth';
-export const { GET, POST } = handlers;
+import { withRequestLog } from '@/lib/request-log';
+
+export const GET = withRequestLog('GET', '/api/auth/[...nextauth]', handlers.GET);
+export const POST = withRequestLog('POST', '/api/auth/[...nextauth]', handlers.POST);

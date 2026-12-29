@@ -6,6 +6,7 @@ import {
   LlmEmptyResponseError,
   LlmParseError,
   LlmValidationError,
+  groqFetch,
   promptTokenBound,
   withLlmRetry,
 } from '@showbook/api';
@@ -19,7 +20,7 @@ let _groq: Pick<Groq, 'chat'> | null = null;
 function groq(): Pick<Groq, 'chat'> {
   // No SDK retries, for the reason given in packages/api/src/groq.ts:
   // `withLlmRetry` owns retrying, under one spend reservation.
-  if (!_groq) _groq = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
+  if (!_groq) _groq = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0, fetch: groqFetch });
   return _groq;
 }
 const log = child({ component: 'scrapers.llm' });

@@ -7,6 +7,7 @@ import {
   OAUTH_MODE_COOKIE,
   OAUTH_MODE_MOBILE,
 } from '@/lib/gmail-popup-response';
+import { withRequestLog } from '@/lib/request-log';
 
 const logger = child({ component: 'web.gmail.callback' });
 const STATE_COOKIE = 'gmail_oauth_state';
@@ -30,7 +31,7 @@ function clearStateCookie(response: NextResponse, isSecure: boolean): NextRespon
   return response;
 }
 
-export async function GET(req: NextRequest) {
+async function handleGet(req: NextRequest) {
   const baseUrl = process.env.NEXTAUTH_URL ?? '';
   const isSecure = baseUrl.startsWith('https');
 
@@ -286,3 +287,5 @@ export async function GET(req: NextRequest) {
     isSecure,
   );
 }
+
+export const GET = withRequestLog('GET', '/api/gmail/callback', handleGet);

@@ -2,6 +2,7 @@ import Groq from 'groq-sdk';
 import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isDailyLimitError } from './daily-limit';
+import { groqFetch } from './limit-usage';
 import {
   LlmCallError,
   LlmEmptyResponseError,
@@ -184,7 +185,7 @@ function groq(): Groq {
   // timed-out request may already have been billed. `withLlmRetry` retries
   // the failures that cannot have been (5xx, 429, connection refused) under
   // one spend reservation.
-  _groq = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
+  _groq = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0, fetch: groqFetch });
   return _groq;
 }
 
