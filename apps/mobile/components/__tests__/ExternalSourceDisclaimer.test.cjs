@@ -44,6 +44,11 @@ describe('ExternalSourceDisclaimer', () => {
     assert.match(text, /Disconnect anytime in Preferences/);
   });
 
+  it('renders the Apple Music disclaimer', () => {
+    const text = allText(renderDisclaimer('appleMusic'));
+    assert.match(text, /An encrypted Apple Music access token/);
+  });
+
   it('renders the setlist.fm disclaimer (no token / username only)', () => {
     const text = allText(renderDisclaimer('setlistfm'));
     assert.match(text, /setlist\.fm username/);
@@ -57,7 +62,7 @@ describe('ExternalSourceDisclaimer', () => {
   });
 
   it('renders the shared eyebrow on every source', () => {
-    for (const source of ['spotify', 'setlistfm', 'gmail']) {
+    for (const source of ['spotify', 'appleMusic', 'setlistfm', 'gmail']) {
       const text = allText(renderDisclaimer(source));
       assert.match(text, /WHAT WE STORE/, `eyebrow missing for ${source}`);
     }

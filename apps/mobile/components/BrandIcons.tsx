@@ -31,6 +31,25 @@ export function SpotifyMark({ size = 14 }: MarkProps): React.JSX.Element {
   );
 }
 
+/** A plain note in Apple Music's red. Apple's own mark may only be used as its badge. */
+export function AppleMusicMark({ size = 14 }: MarkProps): React.JSX.Element {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={12} fill="#D60017" />
+      <Path
+        fill="none"
+        stroke="#fff"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9.5 16.2V7.6l7-1.6v8.6"
+      />
+      <Circle cx={7.8} cy={16.2} r={1.8} fill="#fff" />
+      <Circle cx={14.8} cy={14.6} r={1.8} fill="#fff" />
+    </Svg>
+  );
+}
+
 export function GoogleMapsMark({ size = 14 }: MarkProps): React.JSX.Element {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

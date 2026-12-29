@@ -1,7 +1,7 @@
 /**
- * SpotifyImportPicker (mobile) — list of resolved Spotify-followed
+ * ArtistImportPicker (mobile) — list of a music service's
  * artists with checkboxes + TM-match status. Mirrors the web
- * `apps/web/components/preferences/SpotifyImportPicker.tsx`.
+ * `apps/web/components/preferences/ArtistImportPicker.tsx`.
  *
  * Datebook (plan Task 4.7): sentence-case labels, a filled filter field,
  * sub-labels in `muted` (not `faint`, which is for placeholders only).
@@ -18,19 +18,20 @@ import {
   View,
 } from 'react-native';
 import { Check, Search, X } from '@/lib/icons';
+import { MUSIC_SERVICE_NAME } from '@/lib/account-access';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { RemoteImage } from '../design-system';
 import type {
-  SpotifyImportArtist,
-  SpotifyImportFlow,
-} from '@/lib/spotify-import/useSpotifyImport';
+  ImportableArtist,
+  ArtistImportFlow,
+} from '@/lib/artist-import/useArtistImport';
 
-interface SpotifyImportPickerProps {
-  flow: SpotifyImportFlow;
+interface ArtistImportPickerProps {
+  flow: ArtistImportFlow;
 }
 
-export function SpotifyImportPicker({ flow }: SpotifyImportPickerProps): React.JSX.Element {
+export function ArtistImportPicker({ flow }: ArtistImportPickerProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const [query, setQuery] = useState('');
@@ -47,7 +48,9 @@ export function SpotifyImportPicker({ flow }: SpotifyImportPickerProps): React.J
       <View style={styles.center}>
         <ActivityIndicator color={colors.muted} />
         <Text style={[styles.centerLabel, { color: colors.muted }]}>
-          Reading your Spotify follows…
+          {flow.service === 'spotify'
+            ? 'Reading your Spotify follows…'
+            : 'Reading your Apple Music library…'}
         </Text>
       </View>
     );
@@ -84,7 +87,7 @@ export function SpotifyImportPicker({ flow }: SpotifyImportPickerProps): React.J
           <Sep />
           <Stat value={flow.counts.importable} label="importable" />
           <Sep />
-          <Stat value={flow.counts.total} label="from spotify" faint />
+          <Stat value={flow.counts.total} label={`from ${MUSIC_SERVICE_NAME[flow.service]}`} faint />
         </View>
         {flow.counts.importable > 0 ? (
           <View style={styles.bulkActions}>
@@ -125,10 +128,12 @@ export function SpotifyImportPicker({ flow }: SpotifyImportPickerProps): React.J
           <Text style={[styles.empty, { color: colors.muted }]}>
             {trimmed
               ? 'No artists match your filter.'
-              : 'Spotify returned no followed artists.'}
+              : flow.service === 'spotify'
+                ? 'Spotify returned no followed artists.'
+                : 'There are no artists in your Apple Music library.'}
           </Text>
         ) : (
-          filtered.map((row) => <ImportRow key={row.spotifyId} row={row} flow={flow} />)
+          filtered.map((row) => <ImportRow key={row.id} row={row} flow={flow} />)
         )}
       </ScrollView>
     </View>
@@ -139,13 +144,13 @@ function ImportRow({
   row,
   flow,
 }: {
-  row: SpotifyImportArtist;
-  flow: SpotifyImportFlow;
+  row: ImportableArtist;
+  flow: ArtistImportFlow;
 }): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const importable = Boolean(row.tmMatch) && !row.alreadyFollowed;
-  const checked = flow.selected.has(row.spotifyId);
+  const checked = flow.selected.has(row.id);
 
   // Three states — already followed (locked, faded), unmatched (locked,
   // amber sub-label), importable (interactive). Match web semantics.
@@ -156,7 +161,7 @@ function ImportRow({
 
   return (
     <Pressable
-      onPress={() => flow.toggle(row.spotifyId, importable)}
+      onPress={() => flow.toggle(row.id, importable)}
       disabled={!importable}
       style={({ pressed }) => [
         styles.row,

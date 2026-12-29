@@ -347,6 +347,20 @@ per-account switch the operator controls (limits checked 2026-12-12):
 - The switch is Showbook's side only. For Spotify the operator also has to
   add the person's Spotify account under User Management in the Spotify
   developer dashboard, or Spotify itself refuses them.
+- Each user also has their own switch for Spotify and for Apple Music in
+  Preferences (`users.spotify_on`, `users.apple_music_on`, both on by
+  default). Off hides the service and refuses its calls like the operator's
+  switch does, but keeps the connection; only disconnecting deletes it.
+
+Apple Music has no user limit and costs nothing, so there is no operator
+switch: it is on for everyone once `APPLE_MUSIC_*` is set. Its procedures
+carry per-user rate limits, because the developer token is shared.
+
+Connecting from the mobile app goes through a browser with no Showbook
+session. The app gets a sealed ten-minute ticket naming the account, and the
+browser returns a sealed claim that only that account can hand back
+(`packages/api/src/connect-ticket.ts`), so a planted link can't attach one
+person's music account to another person's Showbook.
 
 ---
 

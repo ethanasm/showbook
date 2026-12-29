@@ -40,7 +40,7 @@ export function HypePlaylistCardPlaceholder({
           </div>
           <div className="hype-card__sub">
             {approxMinutes != null ? `~${approxMinutes} min · ` : ""}ordered
-            like the show · drops onto your Spotify
+            like the show
           </div>
         </div>
         <div className="hype-card__buttons">

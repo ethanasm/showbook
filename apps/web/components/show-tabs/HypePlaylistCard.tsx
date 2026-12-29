@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { trpc } from "@/lib/trpc";
+import { useCallback, useState } from "react";
 import {
-  SpotifyConnectModal,
-  useSpotifyConnection,
-} from "@/components/spotify";
-import { SpotifyMark } from "@/components/BrandIcons";
-import { FEATURE_OFF_COPY, isFeatureOffError } from "@/lib/account-access";
+  enabledMusicServices,
+  MUSIC_SERVICES,
+  musicServiceList,
+  type MusicService,
+} from "@/lib/account-access";
+import { useAccountAccess } from "@/lib/useAccountAccess";
+import {
+  AppleMusicPlaylistButton,
+  SpotifyPlaylistButton,
+  type PlaylistStatus,
+} from "./PlaylistButton";
 import "./show-tabs.css";
 
 interface HypePlaylistCardProps {
@@ -28,24 +33,16 @@ interface HypePlaylistCardProps {
   compact?: boolean;
 }
 
-interface PlaylistRow {
-  playlistId: string;
-  spotifyUrl: string;
-  trackCount: number;
-  durationMs: number;
-}
+const BUTTONS = {
+  spotify: SpotifyPlaylistButton,
+  appleMusic: AppleMusicPlaylistButton,
+};
 
 /**
- * Phase 3 hype/heard playlist hero. Replaces the P1 placeholder. The
- * shape is identical for both `kind`s — only the headline text and
- * the mutation called on click differ.
- *
- * UX:
- *   - First tap on a fresh account → connect modal → OAuth (popup) →
- *     mutation auto-fires once the connection lands → toast.
- *   - Subsequent taps after the row exists → "Open in Spotify" link,
- *     opens existing playlist in a new tab.
- *   - Errors are surfaced as inline status text under the buttons.
+ * The hype / heard playlist card, with one button per music service the
+ * account uses. Each service keeps its own playlist: one can exist without
+ * the other. The first tap on a fresh account connects, then makes the
+ * playlist; once it exists the button opens it in a new tab.
  */
 export function HypePlaylistCard({
   showId,
@@ -56,206 +53,79 @@ export function HypePlaylistCard({
   approxMinutes,
   compact = false,
 }: HypePlaylistCardProps) {
-  const existingQuery = trpc.spotify.existingPlaylist.useQuery({
-    showId,
-    kind,
-    performerId,
-  });
-  const utils = trpc.useUtils();
+  const services = enabledMusicServices(useAccountAccess());
+  const [statuses, setStatuses] = useState<
+    Partial<Record<MusicService, PlaylistStatus | null>>
+  >({});
+  const onStatus = useCallback(
+    (service: MusicService, status: PlaylistStatus | null) =>
+      setStatuses((prev) => ({ ...prev, [service]: status })),
+    [],
+  );
 
-  const createHype = trpc.spotify.createHypePlaylist.useMutation({
-    onSuccess: () => {
-      void utils.spotify.existingPlaylist.invalidate({ showId, kind, performerId });
-    },
-  });
-  const createHeard = trpc.spotify.createHeardPlaylist.useMutation({
-    onSuccess: () => {
-      void utils.spotify.existingPlaylist.invalidate({ showId, kind, performerId });
-    },
-  });
-
-  const { requireConnection, modalOpen, closeModal, startConnect, error: connectError } =
-    useSpotifyConnection();
-
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [scopeMissing, setScopeMissing] = useState<string[]>([]);
-
-  const existing: PlaylistRow | null = existingQuery.data ?? null;
-  const isCreating = createHype.isPending || createHeard.isPending;
-  const createKindLabel = kind === "hype" ? "Hype playlist" : "I Heard";
-
+  const names = musicServiceList(services);
+  const songs = `${trackCount} song${trackCount === 1 ? "" : "s"}`;
   const headline =
-    kind === "hype"
-      ? `Spin up ${trackCount} song${trackCount === 1 ? "" : "s"} you'll hear`
-      : `Save ${trackCount} song${trackCount === 1 ? "" : "s"} to Spotify`;
+    kind === "hype" ? `Spin up ${songs} you'll hear` : `Save ${songs} to ${names}`;
 
-  const sub = useMemo(() => {
-    if (approxMinutes != null) {
-      return kind === "hype"
-        ? `~${approxMinutes} min · ordered like the show · drops onto your Spotify`
-        : `~${approxMinutes} min · in show order · drops onto your Spotify`;
-    }
-    return kind === "hype"
-      ? "Ordered like the show · drops onto your Spotify"
-      : "In show order · drops onto your Spotify";
-  }, [approxMinutes, kind]);
+  const order = kind === "hype" ? "ordered like the show" : "in show order";
+  const length = approxMinutes != null ? `~${approxMinutes} min · ` : "";
+  const text = `${length}${order} · drops onto your ${names}`;
+  const sub = text.charAt(0).toUpperCase() + text.slice(1);
 
   const coverWord = artist.toLowerCase().split(" ")[0] ?? "hype";
+  const shown = MUSIC_SERVICES.flatMap((service) => {
+    const status = statuses[service];
+    return status ? [{ service, ...status }] : [];
+  });
 
-  const handleCreate = useCallback(async () => {
-    setStatusMsg(null);
-    setScopeMissing([]);
-    try {
-      if (kind === "hype") {
-        const result = await createHype.mutateAsync({ showId, performerId });
-        if (result.missing.length > 0) {
-          setStatusMsg(
-            `Created — ${result.trackCount} of ${result.requested} resolved`,
-          );
-        } else {
-          setStatusMsg(
-            `Created — ${result.trackCount} song${result.trackCount === 1 ? "" : "s"} on Spotify`,
-          );
-        }
-      } else {
-        const result = await createHeard.mutateAsync({ showId, performerId });
-        setStatusMsg(
-          result.missing.length > 0
-            ? `Created — ${result.trackCount} of ${result.requested} resolved`
-            : `Created — ${result.trackCount} song${result.trackCount === 1 ? "" : "s"} on Spotify`,
-        );
-      }
-    } catch (err) {
-      // The per-account Spotify switch was turned off after this card
-      // rendered. Retrying cannot fix that.
-      if (isFeatureOffError(err, "spotify")) {
-        setStatusMsg(FEATURE_OFF_COPY.spotify);
-        return;
-      }
-      const msg = err instanceof Error ? err.message : "Failed";
-      const scopePrefix = "spotify_scopes_missing:";
-      if (msg.includes(scopePrefix)) {
-        const missing = msg
-          .slice(msg.indexOf(scopePrefix) + scopePrefix.length)
-          .split(",")
-          .filter(Boolean);
-        setScopeMissing(missing);
-        setStatusMsg(
-          "Spotify needs an updated permission. Reconnect to continue.",
-        );
-        return;
-      }
-      if (msg.includes("spotify_not_connected")) {
-        setStatusMsg("Connect Spotify to create this playlist.");
-        return;
-      }
-      if (msg.includes("prediction_cold") || msg.includes("prediction_empty")) {
-        setStatusMsg("Not enough setlist data yet — try again closer to the show.");
-        return;
-      }
-      if (msg.includes("setlist_empty")) {
-        setStatusMsg("No setlist on file yet — add songs from the Edit panel.");
-        return;
-      }
-      // Mirrors the mobile card's session-expired classification
-      // (`describePlaylistExportFailure`) — a dead session used to show
-      // the generic retry copy, which retrying can't fix.
-      const code = (err as { data?: { code?: string; httpStatus?: number } })
-        ?.data;
-      if (code?.code === "UNAUTHORIZED" || code?.httpStatus === 401) {
-        setStatusMsg("Session expired — sign in again to export.");
-        return;
-      }
-      setStatusMsg("Spotify export failed. Try again in a moment.");
-    }
-  }, [kind, createHype, createHeard, showId, performerId]);
-
-  const handleOpenClick = useCallback(async () => {
-    if (existing) {
-      window.open(existing.spotifyUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-    await requireConnection(handleCreate);
-  }, [existing, handleCreate, requireConnection]);
-
-  const ctaLabel = existing ? "Open in Spotify" : isCreating ? "Working…" : "Open in Spotify";
-
-  // The "Preview here" button is a secondary affordance — inline 30s
-  // previews ship on each setlist row via `<TrackPreview>` (Phase 9),
-  // so this card-level button is a no-op placeholder kept for layout
-  // parity with the design handoff.
   return (
-    <>
-      <div
-        className="hype-card"
-        data-testid={`hype-playlist-card-${kind}`}
-        data-existing={existing ? "true" : "false"}
-        style={compact ? { padding: 16 } : undefined}
-      >
-        <div className="hype-card__cover" aria-hidden="true">
-          <div className="hype-card__brand">SHOWBOOK</div>
-          <div className="hype-card__cover-title">
-            {kind === "hype" ? "hype" : "heard"}
-            <br />
-            {coverWord}
-          </div>
-          <div className="hype-card__bar" />
+    <div
+      className="hype-card"
+      data-testid={`hype-playlist-card-${kind}`}
+      style={compact ? { padding: 16 } : undefined}
+    >
+      <div className="hype-card__cover" aria-hidden="true">
+        <div className="hype-card__brand">SHOWBOOK</div>
+        <div className="hype-card__cover-title">
+          {kind === "hype" ? "hype" : "heard"}
+          <br />
+          {coverWord}
         </div>
-        <div className="hype-card__body">
-          <div>
-            <div className="hype-card__headline">{headline}</div>
-            <div className="hype-card__sub">{sub}</div>
-          </div>
-          <div className="hype-card__buttons">
-            <button
-              type="button"
-              className="hype-card__cta hype-card__cta--active"
-              onClick={() => void handleOpenClick()}
-              disabled={isCreating}
-              data-testid={`hype-card-${kind}-primary`}
-              aria-label={
-                existing
-                  ? `Open ${createKindLabel} on Spotify`
-                  : `Create ${createKindLabel} on Spotify`
-              }
+        <div className="hype-card__bar" />
+      </div>
+      <div className="hype-card__body">
+        <div>
+          <div className="hype-card__headline">{headline}</div>
+          <div className="hype-card__sub">{sub}</div>
+        </div>
+        <div className="hype-card__buttons">
+          {services.map((service) => {
+            const ServiceButton = BUTTONS[service];
+            return (
+              <ServiceButton
+                key={service}
+                showId={showId}
+                performerId={performerId}
+                kind={kind}
+                onStatus={onStatus}
+              />
+            );
+          })}
+        </div>
+        {/* The live region stays mounted so screen readers announce text
+            that appears in it; the messages themselves mount on demand. */}
+        <div role="status" data-testid={`hype-card-${kind}-status`}>
+          {shown.map(({ service, text, isError }) => (
+            <div
+              key={service}
+              className={`hype-card__status${isError ? " hype-card__status--error" : ""}`}
             >
-              <SpotifyMark size={13} /> {ctaLabel}
-            </button>
-            <button
-              type="button"
-              className="hype-card__cta-secondary"
-              disabled
-              title="Preview each track inline via the ▶ button on the setlist rows below."
-            >
-              Preview here
-            </button>
-          </div>
-          {/* The live region stays mounted so screen readers announce text
-              that appears in it; the message itself mounts on demand. */}
-          <div role="status">
-            {(statusMsg || isCreating || scopeMissing.length > 0) && (
-              <div
-                data-testid={`hype-card-${kind}-status`}
-                className={`hype-card__status${scopeMissing.length > 0 ? " hype-card__status--error" : ""}`}
-              >
-                {isCreating ? "Building playlist on Spotify…" : statusMsg}
-              </div>
-            )}
-          </div>
+              {text}
+            </div>
+          ))}
         </div>
       </div>
-      <SpotifyConnectModal
-        open={modalOpen}
-        ctaLabel={
-          kind === "hype"
-            ? "Connect to make a hype playlist for tonight's show."
-            : `Connect to save tonight's setlist to Spotify.`
-        }
-        error={connectError}
-        onConnect={startConnect}
-        onClose={closeModal}
-      />
-    </>
+    </div>
   );
 }
-

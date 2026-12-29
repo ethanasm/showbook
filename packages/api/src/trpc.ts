@@ -6,7 +6,11 @@ import { child } from '@showbook/observability';
 import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
-import { featureDisabledError, type AccessFeature } from './user-access';
+import {
+  featureDisabledError,
+  musicServices,
+  type AccessFeature,
+} from './user-access';
 
 const log = child({ component: 'api.trpc' });
 
@@ -129,6 +133,8 @@ const AUTH_USER_COLUMNS = {
   approved: users.approved,
   gmailEnabled: users.gmailEnabled,
   spotifyEnabled: users.spotifyEnabled,
+  spotifyOn: users.spotifyOn,
+  appleMusicOn: users.appleMusicOn,
 };
 
 /**
@@ -161,9 +167,12 @@ const enforceAuth = t.middleware(async ({ ctx, next }) => {
   }
   refuseIfUnapproved(user);
   const session = ctx.session;
+  const music = musicServices(user);
   const access = {
     gmail: user.gmailEnabled === true,
-    spotify: user.spotifyEnabled === true,
+    spotify: music.spotify.available && music.spotify.on,
+    appleMusic: music.appleMusic.available && music.appleMusic.on,
+    music,
   };
   // Everything below this point that spends money (Places, Groq) or draws on
   // the Ticketmaster key is charged to this user (cost-actor.ts). The
@@ -189,7 +198,7 @@ export const protectedProcedure = t.procedure
  * switches (user-access.ts). The clients hide the entry points for an
  * account without the switch; this is the check that holds when they don't.
  */
-function requireFeature(feature: AccessFeature) {
+function requireFeature(feature: AccessFeature | 'appleMusic') {
   return protectedProcedure.use(async ({ ctx, next }) => {
     if (!ctx.access[feature]) {
       log.info(
@@ -206,6 +215,8 @@ function requireFeature(feature: AccessFeature) {
 export const gmailProcedure = requireFeature('gmail');
 /** Procedures that act on the user's Spotify account. */
 export const spotifyProcedure = requireFeature('spotify');
+/** Procedures that act on the user's Apple Music account. */
+export const appleMusicProcedure = requireFeature('appleMusic');
 
 // Admin gate. Independent of `enforceAuth` so the intent is obvious at the
 // call site. Re-derives admin status from the DB on every call (rather than

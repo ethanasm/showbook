@@ -28,7 +28,9 @@ import {
   persistInitialToken,
 } from '../spotify-tokens';
 import { __resetKeyCacheForTests } from '../crypto';
+import { mintConnectClaim, readConnectTicket } from '../connect-ticket';
 import {
+  callerFor,
   cleanupByPrefix,
   createTestUser,
   withTimeout,
@@ -309,5 +311,19 @@ describe('spotify connect → persist → ensureFreshUserToken', () => {
       .where(eq(userSpotifyTokens.userId, USER_ID));
     assert.equal(row!.revokedAt, null);
     assert.equal(row!.revokedReason, null);
+  });
+
+  it('stores a connection from the app only for the account on the claim', async () => {
+    mockSpotifyHosts({});
+    const { ticket } = await callerFor(USER_ID).spotify.startMobileConnect();
+    assert.equal(readConnectTicket('spotify', ticket), USER_ID);
+    const finish = (userId: string) =>
+      callerFor(USER_ID).spotify.finishMobileConnect({
+        claim: mintConnectClaim('spotify', userId, 'code'),
+      });
+    await assert.rejects(finish('someone-else'), /connect_expired/);
+    assert.equal(await isSpotifyConnected(USER_ID), false);
+    await finish(USER_ID);
+    assert.equal(await isSpotifyConnected(USER_ID), true);
   });
 });

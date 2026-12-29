@@ -1,9 +1,11 @@
 /**
- * Client side of the per-user feature switches (Gmail import, Spotify).
+ * Client side of the per-user feature switches (Gmail import and the music
+ * services).
  *
- * An admin sets them per user (`packages/api/src/user-access.ts`) and the
+ * An admin sets Gmail and Spotify per user, and each user can turn Spotify
+ * and Apple Music off for themselves (`packages/api/src/user-access.ts`). The
  * server refuses a gated call from an account without the switch. The UI
- * gates Spotify only: its entry points are hidden without the switch so
+ * gates the music services: their entry points are hidden without the switch so
  * nobody is offered something that will be refused. Gmail entry points are
  * not hidden; the Gmail values here are for reading the refusal. No caller
  * should treat these values as a security check.
@@ -15,14 +17,23 @@
  * Pure (no RN/Expo imports) so it runs under node:test.
  */
 
-export type AccessFeature = 'gmail' | 'spotify';
+export type MusicService = 'spotify' | 'appleMusic';
+export type AccessFeature = 'gmail' | MusicService;
+
+export const MUSIC_SERVICES: readonly MusicService[] = ['spotify', 'appleMusic'];
+
+export const MUSIC_SERVICE_NAME: Record<MusicService, string> = {
+  spotify: 'Spotify',
+  appleMusic: 'Apple Music',
+};
 
 export interface AccountAccess {
   gmail: boolean;
   spotify: boolean;
+  appleMusic: boolean;
   /**
    * False until `account.access` has answered or a cached answer was read
-   * from disk. Both flags are false then.
+   * from disk. Every flag is false then.
    */
   loaded: boolean;
   /**
@@ -40,8 +51,14 @@ export interface AccountAccess {
 export const NO_ACCESS: AccountAccess = {
   gmail: false,
   spotify: false,
+  appleMusic: false,
   loaded: false,
 };
+
+/** Apple Music's own search, which needs no account or key. */
+export function appleMusicSearchUrl(term: string): string {
+  return `https://music.apple.com/search?term=${encodeURIComponent(term)}`;
+}
 
 /**
  * The one line shown where a flow was reached without the switch. The Gmail
@@ -51,6 +68,7 @@ export const NO_ACCESS: AccountAccess = {
 export const FEATURE_OFF_COPY: Record<AccessFeature, string> = {
   gmail: 'Gmail import is not turned on for this account.',
   spotify: "Spotify isn't available on this account.",
+  appleMusic: "Apple Music isn't available on this account.",
 };
 
 /**
@@ -66,8 +84,23 @@ export const NOT_ENABLED_REASON = 'not_enabled';
  */
 export function resolveAccountAccess(data: unknown): AccountAccess {
   if (!data || typeof data !== 'object') return NO_ACCESS;
-  const d = data as { gmail?: unknown; spotify?: unknown };
-  return { gmail: d.gmail === true, spotify: d.spotify === true, loaded: true };
+  const d = data as { gmail?: unknown; spotify?: unknown; appleMusic?: unknown };
+  return {
+    gmail: d.gmail === true,
+    spotify: d.spotify === true,
+    appleMusic: d.appleMusic === true,
+    loaded: true,
+  };
+}
+
+/** The music services this account may use, in display order. */
+export function enabledMusicServices(access: Pick<AccountAccess, MusicService>): MusicService[] {
+  return MUSIC_SERVICES.filter((service) => access[service]);
+}
+
+/** "Spotify", "Apple Music" or "Spotify or Apple Music"; "" when neither. */
+export function musicServiceList(services: readonly MusicService[]): string {
+  return services.map((service) => MUSIC_SERVICE_NAME[service]).join(' or ');
 }
 
 /**
@@ -83,8 +116,11 @@ export function isFeatureOffError(err: unknown, feature: AccessFeature): boolean
       ? (e.data as { code?: unknown }).code
       : undefined;
   if (code !== 'FORBIDDEN') return false;
-  const needle =
-    feature === 'gmail' ? 'gmail import is not enabled' : 'spotify is not enabled';
+  const needle = {
+    gmail: 'gmail import is not enabled',
+    spotify: 'spotify is not enabled',
+    appleMusic: 'apple music is not enabled',
+  }[feature];
   return typeof e.message === 'string' && e.message.toLowerCase().includes(needle);
 }
 
@@ -125,7 +161,7 @@ export function accessFromQuery(query: { data: unknown; isError: boolean }): Acc
 }
 
 /**
- * What a screen reached by a direct route (the Spotify integration screen)
+ * What a screen reached by a direct route (a music service's screen)
  * renders:
  *  - `on`: the flow.
  *  - `off`: the answer is known and the switch is off. One neutral line.
@@ -148,7 +184,8 @@ export function featureGateState(
 }
 
 export type SpotifyRedirectResult =
-  | { status: 'ok' }
+  /** `claim` goes to `spotify.finishMobileConnect`; absent when the server already stored the connection. */
+  | { status: 'ok'; claim: string | null }
   | { status: 'error'; reason: string };
 
 /**
@@ -162,7 +199,7 @@ export function parseSpotifyRedirect(url: string | null | undefined): SpotifyRed
   if (queryStart === -1) return null;
   const params = new URLSearchParams(url.slice(queryStart + 1));
   const status = params.get('status');
-  if (status === 'ok') return { status: 'ok' };
+  if (status === 'ok') return { status: 'ok', claim: params.get('claim') };
   if (status === 'error') {
     return { status: 'error', reason: params.get('reason') ?? 'unknown' };
   }

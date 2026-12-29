@@ -20,11 +20,15 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
+import { SpotifyError, exchangeAuthorizationCode, getCurrentUser } from '../spotify';
+import { mintConnectTicket, readConnectClaim } from '../connect-ticket';
+import { enforceRateLimit } from '../rate-limit';
 import { router, protectedProcedure, spotifyProcedure } from '../trpc';
 import {
   disconnectSpotify,
   ensureFreshUserToken,
   getConnectionStatus,
+  persistInitialToken,
 } from '../spotify-tokens';
 import {
   createHeardPlaylist,
@@ -62,6 +66,55 @@ export const spotifyRouter = router({
     const status = await getConnectionStatus(ctx.session.user.id);
     return { ...status, enabled: ctx.access.spotify };
   }),
+
+  /**
+   * A ticket the app opens `/api/spotify` with. The app signs in natively, so
+   * that browser has no Showbook session to say who is connecting.
+   */
+  startMobileConnect: spotifyProcedure.mutation(({ ctx }) => {
+    enforceRateLimit(`connect.ticket:${ctx.session.user.id}`, {
+      max: 10,
+      windowMs: 60_000,
+    });
+    return { ticket: mintConnectTicket('spotify', ctx.session.user.id) };
+  }),
+
+  /** Exchange and store the authorization code the callback sealed for the app. */
+  finishMobileConnect: spotifyProcedure
+    .input(z.object({ claim: z.string().min(1).max(8192) }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      const code = readConnectClaim('spotify', userId, input.claim);
+      if (!code) {
+        log.warn(
+          { event: 'spotify.connect.failed', reason: 'bad_claim', userId },
+          'Spotify connect claim refused',
+        );
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'connect_expired' });
+      }
+      try {
+        const tokens = await exchangeAuthorizationCode({
+          code,
+          redirectUri: `${process.env.NEXTAUTH_URL ?? ''}/api/spotify/callback`,
+        });
+        const profile = await getCurrentUser(tokens.accessToken);
+        await persistInitialToken({ userId, tokens, profile });
+      } catch (err) {
+        if (!(err instanceof SpotifyError)) throw err;
+        log.warn(
+          {
+            err,
+            event: 'spotify.connect.failed',
+            reason: 'token_exchange_failed',
+            status: err.status,
+            userId,
+          },
+          'Spotify token exchange failed',
+        );
+        throw new TRPCError({ code: 'BAD_GATEWAY', message: 'token_exchange_failed' });
+      }
+      return { ok: true as const };
+    }),
 
   /**
    * Phase 9 — return a fresh Spotify access token for the Web

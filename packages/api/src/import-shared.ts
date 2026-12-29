@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { performers, userPerformerFollows, type Database } from '@showbook/db';
 import {
   searchAttractions,
@@ -80,11 +80,12 @@ async function resolveTmInBatches(
 /**
  * Given a provider's followed-artist list, resolve each name against
  * Ticketmaster and check which matches the user already follows. Returns
- * a structure ready for the provider import routers (today: Spotify);
+ * a structure ready for the provider import routers (Spotify, Apple Music);
  * each caller keeps its provider-specific id field name on top.
  */
 export async function resolveArtistsForImport(
   db: Database,
+  userId: string,
   sourceArtists: SourceArtist[],
 ): Promise<ResolvedListResult> {
   const head = sourceArtists.slice(0, TM_RESOLVE_CAP);
@@ -105,7 +106,12 @@ export async function resolveArtistsForImport(
         userPerformerFollows,
         eq(userPerformerFollows.performerId, performers.id),
       )
-      .where(inArray(performers.ticketmasterAttractionId, matchedTmIds));
+      .where(
+        and(
+          eq(userPerformerFollows.userId, userId),
+          inArray(performers.ticketmasterAttractionId, matchedTmIds),
+        ),
+      );
     for (const r of rows) {
       if (r.tmAttractionId) followedTmIds.add(r.tmAttractionId);
     }

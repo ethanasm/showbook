@@ -22,14 +22,16 @@ describe('resolveAccountAccess', () => {
   });
 
   it('reads the two switches once loaded', () => {
-    assert.deepEqual(resolveAccountAccess({ gmail: true, spotify: false }), {
+    assert.deepEqual(resolveAccountAccess({ gmail: true, spotify: false, appleMusic: false }), {
       gmail: true,
       spotify: false,
+      appleMusic: false,
       loaded: true,
     });
-    assert.deepEqual(resolveAccountAccess({ gmail: false, spotify: true }), {
+    assert.deepEqual(resolveAccountAccess({ gmail: false, spotify: true, appleMusic: false }), {
       gmail: false,
       spotify: true,
+      appleMusic: false,
       loaded: true,
     });
   });
@@ -38,9 +40,10 @@ describe('resolveAccountAccess', () => {
     assert.deepEqual(resolveAccountAccess({ gmail: 'true', spotify: 1 }), {
       gmail: false,
       spotify: false,
+      appleMusic: false,
       loaded: true,
     });
-    assert.deepEqual(resolveAccountAccess({}), { gmail: false, spotify: false, loaded: true });
+    assert.deepEqual(resolveAccountAccess({}), { gmail: false, spotify: false, appleMusic: false, loaded: true });
   });
 });
 
@@ -90,13 +93,13 @@ describe('withAccess', () => {
     { id: 'setlistfm', feature: null },
     { id: 'spotify', feature: 'spotify' as const },
   ];
-  const ids = (access: { gmail: boolean; spotify: boolean }) =>
+  const ids = (access: Parameters<typeof withAccess>[1]) =>
     withAccess(items, access, (i) => i.feature).map((i) => i.id);
 
   it('keeps ungated rows and the rows whose switch is on', () => {
-    assert.deepEqual(ids({ gmail: true, spotify: true }), ['gmail', 'setlistfm', 'spotify']);
-    assert.deepEqual(ids({ gmail: true, spotify: false }), ['gmail', 'setlistfm']);
-    assert.deepEqual(ids({ gmail: false, spotify: true }), ['setlistfm', 'spotify']);
+    assert.deepEqual(ids({ gmail: true, spotify: true, appleMusic: false }), ['gmail', 'setlistfm', 'spotify']);
+    assert.deepEqual(ids({ gmail: true, spotify: false, appleMusic: false }), ['gmail', 'setlistfm']);
+    assert.deepEqual(ids({ gmail: false, spotify: true, appleMusic: false }), ['setlistfm', 'spotify']);
     assert.deepEqual(ids(NO_ACCESS), ['setlistfm']);
   });
 });

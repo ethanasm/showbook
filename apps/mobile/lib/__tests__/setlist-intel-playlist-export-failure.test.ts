@@ -99,4 +99,19 @@ describe('describePlaylistExportFailure', () => {
     const plan = describePlaylistExportFailure('boom', false);
     assert.equal(plan.keepQueued, true); // offline, no terminal marker
   });
+
+  it('names Apple Music in its own failures', () => {
+    const plan = (message: string, online = true) =>
+      describePlaylistExportFailure(trpcError(message), online, 'appleMusic');
+    assert.deepEqual(plan('apple_music_not_connected'), {
+      message: 'Connect Apple Music to create this playlist.',
+      keepQueued: false,
+    });
+    assert.match(plan('apple_music_subscription_required').message, /active subscription/);
+    assert.match(plan('no_tracks_resolved').message, /any of these songs on Apple Music/);
+    assert.deepEqual(plan('fetch failed', false), {
+      message: "Queued — we'll create it on Apple Music when you're back online.",
+      keepQueued: true,
+    });
+  });
 });

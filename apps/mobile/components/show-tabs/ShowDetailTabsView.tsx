@@ -219,12 +219,12 @@ export function ShowDetailTabsView({
       },
     );
 
-  // Playlist export (hype before the show, heard after) needs the
-  // per-account Spotify switch. Without it, and until the access answer is
+  // Playlist export (hype before the show, heard after) needs a
+  // music service to be on. Without one, and until the access answer is
   // in, the cards and the "I Heard playlist" row are left out. Track
   // previews and open-in-Spotify links do not depend on it.
   const access = useAccountAccess();
-  const hypePlaylistEnabled = access.spotify;
+  const hypePlaylistEnabled = access.spotify || access.appleMusic;
 
   const badgeQuery = trpc.shows.songBadges.useQuery(
     { showId: show.id },

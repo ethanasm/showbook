@@ -92,15 +92,15 @@ export function GetStartedHub({
   variant,
   onDismiss,
   steps,
-  access = { gmail: false, spotify: false },
+  access = { gmail: false, spotify: false, appleMusic: false },
 }: {
   variant: Variant;
   onDismiss?: () => void;
   /** Checklist rows for the card variant; ignored by `expanded`. */
   steps?: GetStartedStep[];
   /**
-   * The account's per-user switches; ignored by `card`. The Spotify door
-   * is left out without the Spotify switch, and until the caller knows.
+   * The account's per-user switches; ignored by `card`. A music-service
+   * door is left out while the service is off, and until the caller knows.
    */
   access?: Record<AccessFeature, boolean>;
 }): React.JSX.Element {
@@ -138,6 +138,14 @@ export function GetStartedHub({
       subtitle: "Seeds Discover with their announcements — it won't add shows. Manage from the web app.",
       icon: <Music size={18} color={colors.muted} />,
       href: '/integrations/spotify',
+    },
+    {
+      id: 'apple-music',
+      feature: 'appleMusic',
+      title: 'Follow your Apple Music artists',
+      subtitle: "Picks from your library to seed Discover. It won't add shows.",
+      icon: <Music size={18} color={colors.muted} />,
+      href: '/integrations/apple-music',
     },
   ];
   const doors = withAccess(allDoors, access, (d) => d.feature ?? null);

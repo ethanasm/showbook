@@ -10,7 +10,8 @@ import {
   CenteredMessage,
   QueryBoundary,
 } from "@/components/design-system";
-import { SpotifyMark } from "@/components/BrandIcons";
+import { appleMusicSearchUrl } from "@/lib/account-access";
+import { AppleMusicMark, SpotifyMark } from "@/components/BrandIcons";
 import { formatDateLong, formatDateMedium } from "@showbook/shared";
 import "@/components/show-tabs/show-tabs.css";
 import "./song-detail.css";
@@ -88,6 +89,17 @@ export default function SongDetailPage() {
                   icon={<SpotifyMark size={16} />}
                 >
                   Find on Spotify
+                </Button>
+                <Button
+                  variant="soft"
+                  size="sm"
+                  href={appleMusicSearchUrl(`${song.performerName} ${song.title}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="song-apple-music-link"
+                  icon={<AppleMusicMark size={16} />}
+                >
+                  Find on Apple Music
                 </Button>
               </div>
             </header>

@@ -259,6 +259,13 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
           } finally {
             void utils.spotify.existingPlaylist.invalidate();
           }
+        case 'appleMusic.createPlaylist':
+          // Same sentinel as above.
+          try {
+            return await c.appleMusic.createPlaylist.mutate(payload);
+          } finally {
+            void utils.appleMusic.existingPlaylist.invalidate();
+          }
         case 'discover.watchlist':
           // The server 409s when a show + link already exist; swallow so
           // a queued tap from a different device doesn't stick forever.

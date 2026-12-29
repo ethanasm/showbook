@@ -299,10 +299,14 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 | `approved` | boolean | no | Default true. An admin can turn it off; the account is then refused on its next request and does not count toward `SHOWBOOK_MAX_USERS` |
 | `gmail_enabled` | boolean | no | Default true. Per-account switch for Gmail scan; an admin can turn it off. Turning it on is limited to `SHOWBOOK_GMAIL_MAX_USERS` accounts |
 | `spotify_enabled` | boolean | no | Default false. Per-account switch for Spotify, set by an admin, limited to `SHOWBOOK_SPOTIFY_MAX_USERS` accounts |
+| `spotify_on` | boolean | no | Default true. The user's own Spotify switch in Preferences; Spotify needs this and `spotify_enabled` |
+| `apple_music_on` | boolean | no | Default true. The user's own Apple Music switch. Off hides the service and keeps the connection |
 
 Migration 0069 added the three flags and turned Spotify on for every
 account that existed then. Design: `docs/GUARDRAILS.md` § "Gmail and Spotify
-access".
+access". Migration 0071 added the two `_on` switches and the Apple Music
+tables: `user_apple_music_tokens` (one sealed token and country per user),
+`show_apple_music_playlists` and `user_apple_music_skipped_artists`.
 
 ---
 
