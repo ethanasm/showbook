@@ -26,7 +26,14 @@ const requests = () => LOGS.filter((p) => p.event === 'http.request');
 
 function caller(extra: Record<string, unknown>) {
   const { router, publicProcedure, protectedProcedure, adminProcedure } = trpcMod;
+  const inner = router({ create: protectedProcedure.mutation(() => 'ok') });
   const app = router({
+    importAll: protectedProcedure.mutation(async ({ ctx }) => {
+      const nested = inner.createCaller(ctx as never);
+      await nested.create();
+      await nested.create();
+      return 'ok';
+    }),
     shows: router({
       list: protectedProcedure.query(() => 'ok'),
       add: publicProcedure.input(z.object({ id: z.string() })).mutation(() => 'ok'),
@@ -71,6 +78,14 @@ describe('tRPC http.request', () => {
         ['trpc/admin', 401],
       ],
     );
+  });
+
+  it('logs one line for a procedure that calls others through createCaller(ctx)', async () => {
+    const ctx = fakeDb.fakeCtx(
+      fakeDb.makeFakeDb({ selectResults: [[{ id: 'test-user' }], [{ id: 'test-user' }]] }),
+    );
+    await caller({ ...(ctx as object), httpMethod: 'POST' }).importAll();
+    assert.deepEqual(requests().map((p) => p.route), ['trpc/importAll']);
   });
 
   it('stays quiet for server-side callers', async () => {

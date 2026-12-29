@@ -121,6 +121,27 @@ describe('recordLimitUse', () => {
   });
 });
 
+describe('a counter store that never answers', () => {
+  it('gives up after two seconds', async () => {
+    const hang = () => new Promise<never>(() => undefined);
+    const restore = budget._setBudgetBackendForTests({
+      consume: hang,
+      accumulate: hang,
+      release: hang,
+      peek: hang,
+      close: async () => undefined,
+    });
+    const startedAt = Date.now();
+    try {
+      await usage.recordLimitUse('setlistfm_requests', 1, NOW);
+    } finally {
+      restore();
+    }
+    assert.ok(Date.now() - startedAt < 4_000);
+    assert.equal(events('limit.usage_failed').length, 1);
+  });
+});
+
 describe('logDailyLimitUsage', () => {
   it('reports yesterday as final and an open month as not final, zeros included', async () => {
     await usage.recordEmailsSent(3);
@@ -176,7 +197,7 @@ describe('Groq request headers', () => {
   });
 
   it('is fed by the real SDK client, on a completion and on a 429', async () => {
-    const { default: Groq } = await import('groq-sdk');
+    const { createGroqClient } = await import('../groq-client');
     const replies = [
       new Response(JSON.stringify({ choices: [] }), {
         status: 200,
@@ -185,7 +206,7 @@ describe('Groq request headers', () => {
       new Response('{}', { status: 429, headers: headers(100, 0) }),
     ];
     mock.method(globalThis, 'fetch', async () => replies.shift()!);
-    const client = new Groq({ apiKey: 'test', maxRetries: 0, fetch: usage.groqFetch });
+    const client = createGroqClient('test');
     const send = () =>
       client.chat.completions.create({ model: MODEL, messages: [{ role: 'user', content: 'hi' }] });
     await send();

@@ -14,9 +14,13 @@
  *   of a period that has closed.
  * - `limit.warning` (warn): once per limit per period, at 80%.
  *
+ * The daily line covers the limits counted here, not `groq_requests`, which has
+ * no total of ours to close.
+ *
  * `scope` says how to combine the two apps' lines. `account` is the
  * provider's own count for the whole account, so take the max. `app` is only
- * this app's count, so add the apps up.
+ * this app's count, so add the apps up. The 80% warning on an `app` limit sees
+ * this app's share only: two apps at 45% each warn from neither.
  */
 
 import { budgetBackend, budgetLog as log, ensureReady, readPositiveNumber } from './budget';
@@ -36,7 +40,7 @@ interface CountedLimit {
 /**
  * Limits this app counts itself, because the provider does not report usage.
  * The defaults are the published limits read on 2026-12-29, except Groq's
- * monthly spend, which is the limit the operator was advised to set in the
+ * monthly spend, which has no published limit: the operator sets it in the
  * Groq console. Set the variable when the account's real limit differs.
  */
 export const COUNTED_LIMITS = {
@@ -61,7 +65,7 @@ export const COUNTED_LIMITS = {
   groq_spend_usd: {
     window: 'month',
     env: 'GROQ_MONTHLY_USD_LIMIT',
-    fallback: 25,
+    fallback: 50,
     unitsPer: 1_000_000,
   },
 } as const satisfies Record<string, CountedLimit>;
@@ -71,6 +75,28 @@ export type CountedLimitName = keyof typeof COUNTED_LIMITS;
 const DAY_SECONDS = 86_400;
 /** Counters outlive their period by this much, so the closing total is readable. */
 const GRACE_SECONDS = 2 * DAY_SECONDS;
+
+const STORE_TIMEOUT_MS = 2_000;
+
+/**
+ * Bound a counter call. A database that accepts connections and never answers
+ * holds a query for the driver's 30 s connect timeout, and a missed usage line
+ * is not worth that wait on a paid call.
+ */
+async function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`counter store took over ${STORE_TIMEOUT_MS} ms`)),
+      STORE_TIMEOUT_MS,
+    );
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** `2026-12-29` or `2026-12`, in UTC. */
 function periodOf(window: LimitWindow, at: Date): string {
@@ -161,13 +187,15 @@ export async function recordLimitUse(
   const units = Math.round(amount * spec.unitsPer);
   if (units <= 0) return;
   try {
-    if (!(await ensureReady())) return;
+    if (!(await withTimeout(ensureReady()))) return;
     const period = periodOf(spec.window, now);
-    const { total } = await budgetBackend().accumulate(
-      usageKey(name, period),
-      units,
-      Number.MAX_SAFE_INTEGER,
-      counterTtlSeconds(spec.window, now),
+    const { total } = await withTimeout(
+      budgetBackend().accumulate(
+        usageKey(name, period),
+        units,
+        Number.MAX_SAFE_INTEGER,
+        counterTtlSeconds(spec.window, now),
+      ),
     );
     const line = countedLine(name, total, period);
     const before = (total - units) / spec.unitsPer;
@@ -196,8 +224,8 @@ export async function logDailyLimitUsage(now: Date = new Date()): Promise<void> 
     const { window } = COUNTED_LIMITS[name];
     const period = periodOf(window, yesterday);
     try {
-      if (!(await ensureReady())) return;
-      const units = await budgetBackend().peek(usageKey(name, period));
+      if (!(await withTimeout(ensureReady()))) return;
+      const units = await withTimeout(budgetBackend().peek(usageKey(name, period)));
       logUsage({ ...countedLine(name, units, period), final: period !== periodOf(window, now) });
     } catch (err) {
       logFailure(err, name);
@@ -220,6 +248,10 @@ export function _resetGroqStepsForTests(): void {
  * Read Groq's requests-per-day headers off a response. They cover the whole
  * organization, so they include the other app's calls, and they carry the
  * account's real limit. Groq counts each model separately.
+ *
+ * Groq's allowance appears to refill through the day rather than reset at
+ * midnight, so `used` is the level at that moment and the highest line of the
+ * day is the day's peak.
  */
 export async function noteGroqRequestUsage(
   model: string,
@@ -248,12 +280,14 @@ export async function noteGroqRequestUsage(
 
   if (line.used < (cap * LIMIT_WARNING_PCT) / 100) return;
   try {
-    if (!(await ensureReady())) return;
-    const first = await budgetBackend().consume(
-      `limit_warned:groq_requests:${model}:${period}`,
-      1,
-      1,
-      counterTtlSeconds('day', now),
+    if (!(await withTimeout(ensureReady()))) return;
+    const first = await withTimeout(
+      budgetBackend().consume(
+        `limit_warned:groq_requests:${model}:${period}`,
+        1,
+        1,
+        counterTtlSeconds('day', now),
+      ),
     );
     if (first.allowed) logWarning(line);
   } catch (err) {

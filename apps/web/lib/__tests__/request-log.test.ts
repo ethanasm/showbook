@@ -52,6 +52,11 @@ describe('withRequestLog', () => {
     assert.ok(routes.length > 20);
     for (const route of routes) {
       const source = readFileSync(join(app, route, 'route.ts'), 'utf8');
+      assert.doesNotMatch(
+        source,
+        /^export\s*(const\s*)?\{[^}]*\b(GET|POST|PUT|PATCH|DELETE)\b/m,
+        `${route} exports a handler without withRequestLog`,
+      );
       const exported = [
         ...source.matchAll(/^export (?:const|(?:async )?function) (GET|POST|PUT|PATCH|DELETE)\b(.*)$/gm),
       ];

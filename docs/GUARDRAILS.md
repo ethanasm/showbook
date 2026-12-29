@@ -495,12 +495,18 @@ refuses a call.
 | Limit | Default (override) | Where the count comes from |
 |-------|--------------------|----------------------------|
 | Groq requests per day, per model | what Groq reports | `x-ratelimit-*` headers on every Groq response. Covers every app on the Groq organization. |
-| Groq spend per month | $25 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
+| Groq spend per month | $50 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
 | Resend emails per day and month | 100 (`RESEND_DAILY_EMAIL_LIMIT`), 3,000 (`RESEND_MONTHLY_EMAIL_LIMIT`) | One per recipient on digests and health emails Resend accepted. Release emails sent from GitHub Actions are not counted. |
 | setlist.fm requests per day | 1,440 (`SETLISTFM_DAILY_REQUEST_LIMIT`) | Every request sent, retries included. |
 
 Days and months are UTC. The provider may reset at another hour, so treat the
-percentage as close rather than exact.
+percentage as close rather than exact. Groq's request allowance appears to
+refill through the day, so that line is the level at that moment, not a total.
+
+Only the Groq request count sees other apps on the same account. The rest are
+this app's share: if two apps share a Groq or Resend account, neither warns
+until its own use passes 80%, even when the two together already have. Add the
+apps' `limit.usage` lines up in Axiom to see the real total.
 
 ---
 

@@ -234,9 +234,6 @@ export async function runHealthCheck(
   // the status, and a failure to read it only drops the section.
   const spend = await (opts.loadSpend ?? loadSpendSummary)(now).catch(() => null);
 
-  // Yesterday's use of each provider limit, for the shared dashboard.
-  await logDailyLimitUsage(now);
-
   const okCount = checks.filter((c) => c.status === 'ok').length;
   const warnCount = checks.filter((c) => c.status === 'warn').length;
   const failCount = checks.filter((c) => c.status === 'fail').length;
@@ -306,6 +303,10 @@ export async function runHealthCheck(
       );
     }
   }
+
+  // Yesterday's use of each provider limit, for the shared dashboard. After
+  // the email, so a hung database can't hold that up.
+  await logDailyLimitUsage(now);
 
   log.info(
     {

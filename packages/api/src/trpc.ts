@@ -112,13 +112,16 @@ const logSlowProcedures = t.middleware(async ({ ctx, path, type, next }) => {
  * apps/web writes the same event for the plain route handlers.
  */
 const logHttpRequests = t.middleware(async ({ ctx, path, next }) => {
-  if (!ctx.httpMethod) return next();
+  const method = ctx.httpMethod;
+  if (!method) return next();
   const startedAt = Date.now();
-  const result = await next();
+  // Cleared for the procedure itself: one that calls another router through
+  // `createCaller(ctx)` is still one API request.
+  const result = await next({ ctx: { httpMethod: undefined } });
   log.info(
     {
       event: 'http.request',
-      method: ctx.httpMethod,
+      method,
       route: `trpc/${path}`,
       status: result.ok ? 200 : getHTTPStatusCodeFromError(result.error),
       durationMs: Date.now() - startedAt,
