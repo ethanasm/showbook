@@ -114,6 +114,16 @@ function trackIds(refs) {
   });
 }
 
+const playlistResource = ({ id, name, globalId }) => ({
+  id,
+  type: 'library-playlists',
+  attributes: {
+    name,
+    isPublic: globalId !== null,
+    playParams: { id, kind: 'playlist', isLibrary: true, ...(globalId ? { globalId } : {}) },
+  },
+});
+
 function requireSubscription(account) {
   if (!account.subscribed) throw new Refused(403, 'no subscription');
 }
@@ -181,18 +191,16 @@ function api(method, url, headers, body) {
       name: body.attributes.name,
       description: body.attributes.description ?? null,
       tracks: trackIds(body.relationships?.tracks?.data),
+      globalId: body.attributes.isPublic === true ? `pl.u-${randomUUID().slice(0, 8)}` : null,
     };
     account.playlists.push(playlist);
-    return [
-      201,
-      { data: [{ id: playlist.id, type: 'library-playlists', attributes: { name: playlist.name } }] },
-    ];
+    return [201, { data: [playlistResource(playlist)] }];
   }
   const [, id, tracks] = path.match(/^\/v1\/me\/library\/playlists\/([^/]+)(\/tracks)?$/) ?? [];
   const playlist = account.playlists.find((p) => p.id === id);
   if (id && !playlist) throw new Refused(404, 'no such playlist');
   if (method === 'GET' && playlist && !tracks) {
-    return [200, { data: [{ id, type: 'library-playlists', attributes: { name: playlist.name } }] }];
+    return [200, { data: [playlistResource(playlist)] }];
   }
   if (method === 'POST' && playlist && tracks) {
     requireSubscription(account);

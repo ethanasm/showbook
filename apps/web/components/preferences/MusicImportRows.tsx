@@ -33,6 +33,12 @@ export function MusicServicesCard() {
       void utils.appleMusic.connectionStatus.invalidate();
     },
   });
+  const setPublic = trpc.account.setAppleMusicPlaylistsPublic.useMutation({
+    onSuccess: () => utils.account.access.invalidate(),
+  });
+  const playlistsPublic = setPublic.isPending
+    ? setPublic.variables.on
+    : access.data?.appleMusicPlaylistsPublic === true;
   const music = access.data?.music;
   const available = MUSIC_SERVICES.filter((service) => music?.[service].available);
   if (!music || available.length === 0) return null;
@@ -64,6 +70,23 @@ export function MusicServicesCard() {
           </SettingRow>
         );
       })}
+      {music.appleMusic.available && music.appleMusic.on ? (
+        <SettingRow
+          label="Make my playlists public"
+          description={
+            playlistsPublic
+              ? "new Apple Music playlists open directly, and anyone can see them with your Apple Music name; ones you already made don't change"
+              : "your Apple Music playlists are private; public ones open directly on iPhone, but anyone can see them with your Apple Music name"
+          }
+        >
+          <Toggle
+            ariaLabel="Make my Apple Music playlists public"
+            checked={playlistsPublic}
+            onChange={(on) => setPublic.mutate({ on })}
+            disabled={setPublic.isPending}
+          />
+        </SettingRow>
+      ) : null}
     </SettingsCard>
   );
 }

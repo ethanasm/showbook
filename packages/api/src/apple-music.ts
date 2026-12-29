@@ -358,18 +358,50 @@ export class AppleMusicUnconfirmedError extends AppleMusicError {}
 
 const trackRefs = (songIds: string[]) => songIds.map((id) => ({ id, type: 'songs' }));
 
-/** Create a playlist in the user's library, with up to 100 songs. Returns its id. */
+export interface LibraryPlaylist {
+  id: string;
+  /** Undefined when Apple didn't say. */
+  isPublic?: boolean;
+  /** Its id in Apple's catalog, which a public playlist's link needs. */
+  globalId: string | null;
+}
+
+interface PlaylistResource {
+  id: string;
+  attributes?: { isPublic?: boolean; playParams?: { globalId?: string } };
+}
+
+function toLibraryPlaylist({ id, attributes }: PlaylistResource): LibraryPlaylist {
+  const globalId = attributes?.playParams?.globalId;
+  return {
+    id,
+    isPublic: attributes?.isPublic,
+    globalId: globalId && /^pl\.[\w-]+$/.test(globalId) ? globalId : null,
+  };
+}
+
+/**
+ * Create a playlist in the user's library, with up to 100 songs.
+ *
+ * `isPublic` is in the example request of Apple's docs but not in its list of
+ * attributes. It worked with a real account on 2026-12-29. Apple may stop
+ * honoring it, so callers must cope with a playlist that has no `globalId`.
+ */
 export async function createLibraryPlaylist(
   userToken: string,
-  input: { name: string; description: string; songIds: string[] },
-): Promise<string> {
-  let body: Page<{ id: string }> | null;
+  input: { name: string; description: string; songIds: string[]; isPublic?: boolean },
+): Promise<LibraryPlaylist> {
+  let body: Page<PlaylistResource> | null;
   try {
     body = await request('/v1/me/library/playlists', {
       method: 'POST',
       userToken,
       body: {
-        attributes: { name: input.name, description: input.description },
+        attributes: {
+          name: input.name,
+          description: input.description,
+          ...(input.isPublic ? { isPublic: true } : {}),
+        },
         relationships: { tracks: { data: trackRefs(input.songIds) } },
       },
     });
@@ -379,9 +411,9 @@ export async function createLibraryPlaylist(
     }
     throw err;
   }
-  const id = body?.data?.[0]?.id;
-  if (!id) throw new AppleMusicUnconfirmedError('Apple Music sent no playlist id', 502);
-  return id;
+  const made = body?.data?.[0];
+  if (!made?.id) throw new AppleMusicUnconfirmedError('Apple Music sent no playlist id', 502);
+  return toLibraryPlaylist(made);
 }
 
 /** Add up to 100 songs to the end of a playlist we made. */
@@ -397,13 +429,19 @@ export async function addSongsToPlaylist(
   });
 }
 
-/** Whether a playlist is still in the user's library. */
-export async function libraryPlaylistExists(
+/** A playlist in the user's library, or null when it isn't there any more. */
+export async function getLibraryPlaylist(
   userToken: string,
   playlistId: string,
-): Promise<boolean> {
+): Promise<LibraryPlaylist | null> {
   const path = `/v1/me/library/playlists/${encodeURIComponent(playlistId)}`;
-  return (await request(path, { userToken, quick: true })) !== null;
+  const body = await request<Page<PlaylistResource>>(path, { userToken, quick: true });
+  return body && toLibraryPlaylist(body.data?.[0] ?? { id: playlistId });
+}
+
+/** The link to a public playlist. It opens anywhere, the iPhone Music app included. */
+export function publicPlaylistUrl(storefront: string, globalId: string): string {
+  return `https://music.apple.com/${encodeURIComponent(storefront)}/playlist/${encodeURIComponent(globalId)}`;
 }
 
 /**

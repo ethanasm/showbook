@@ -7,7 +7,7 @@
  *    resumes the action on success.
  *  - Once the playlist exists, tapping opens it in the service's app
  *    (`lib/open-playlist.ts`). On an iPhone, Apple Music can only open the
- *    library, so the row says which playlist to look for.
+ *    library for a private playlist, so the row says which one to look for.
  *  - SI-05 hide rule (rotating / improvised pre-show) is enforced at
  *    the caller — `pickSetlistView` + `shouldRenderHypePlaylistCard`
  *    already gate this card out of the layout.
@@ -196,7 +196,7 @@ function PlaylistRow({
 
   const isQueued = existing?.pending === true;
   const songs = `${trackCount} song${trackCount === 1 ? '' : 's'}`;
-  const inLibrary = Boolean(existing?.url) && opensLibraryOnly(service);
+  const inLibrary = existing?.url ? opensLibraryOnly(service, existing.url) : false;
   const length = approxMinutes != null ? `~${approxMinutes} min · in show order` : 'In show order';
 
   let headlineText = kind === 'hype' ? `Spin up ${songs} you'll hear` : `Save ${songs} to ${name}`;

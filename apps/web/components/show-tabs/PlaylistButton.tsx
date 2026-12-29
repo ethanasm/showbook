@@ -47,12 +47,14 @@ interface CreateResult {
 
 /**
  * On an iPhone or iPad the Music app takes over music.apple.com links, and it
- * can't open one playlist in the user's library, only the library
- * (https://developer.apple.com/forums/thread/692903). An iPad says it is a Mac.
+ * can't open one private playlist in the user's library, only the library
+ * (https://developer.apple.com/forums/thread/692903). A public playlist's link
+ * does open. An iPad says it is a Mac.
  */
-function opensLibraryOnly(service: MusicService): boolean {
+function opensLibraryOnly(service: MusicService, url: string): boolean {
   return (
     service === "appleMusic" &&
+    url.includes("/library/") &&
     (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
   );
@@ -143,7 +145,7 @@ function PlaylistButton({
 
   const handleClick = useCallback(() => {
     if (existingUrl) {
-      const library = opensLibraryOnly(service);
+      const library = opensLibraryOnly(service, existingUrl);
       if (library) {
         onStatus(service, {
           text: `It's in your Apple Music library, under Playlists. Look for "${kind === "hype" ? "Hype" : "I Heard"}: ${artist}".`,

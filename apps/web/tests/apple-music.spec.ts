@@ -31,6 +31,7 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
   await mutate(page, 'account.setMusicService', { service: 'appleMusic', on: true });
+  await mutate(page, 'account.setAppleMusicPlaylistsPublic', { on: false });
   await mutate(page, 'appleMusic.disconnect');
 });
 
@@ -218,6 +219,31 @@ test('the switch hides Apple Music and keeps the connection', async ({ page }) =
   await page.goto('/preferences');
   await toggle.click();
   await expect(disconnect).toBeVisible();
+});
+
+test('playlists are private until the setting makes new ones public', async ({ page, context }) => {
+  const apple = await FakeApple.create();
+  await connect(page, apple);
+  await page.goto('/preferences');
+  const toggle = page.getByRole('switch', { name: 'Make my Apple Music playlists public' });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeEnabled();
+  await page.reload();
+  await expect(toggle).toBeChecked();
+
+  await openPastShow(page, 'setlist');
+  await playlistButton(page).click();
+  await expect(playlistButton(page)).toHaveAttribute('data-existing', 'true');
+  const { globalId } = (await apple.read()).playlists[0]!;
+  expect(globalId).toMatch(/^pl\.u-/);
+  await context.route('https://music.apple.com/**', (route) => route.fulfill({ body: 'Apple' }));
+  const [opened] = await Promise.all([
+    context.waitForEvent('page'),
+    playlistButton(page).click(),
+  ]);
+  await opened.waitForURL(`https://music.apple.com/us/playlist/${globalId}`);
 });
 
 test("the phone app's hand-off connects only the account that asked", async ({ page, browser }) => {

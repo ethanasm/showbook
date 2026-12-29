@@ -170,6 +170,7 @@ async function handleGet() {
     .select({
       spotify: users.spotifyOn,
       appleMusic: users.appleMusicOn,
+      appleMusicPlaylistsPublic: users.appleMusicPlaylistsPublic,
       spotifyEnabled: users.spotifyEnabled,
       spotifyYearPlaylists: users.spotifyYearPlaylists,
     })
@@ -199,6 +200,7 @@ async function handleGet() {
     spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
     spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),
     appleMusicPlaylists,
+    appleMusicPlaylistsPublic: account?.appleMusicPlaylistsPublic ?? null,
     appleMusicSkippedArtists: appleMusicSkippedArtists.map((r) => r.artistName),
     musicServices: account
       ? { spotify: account.spotify, appleMusic: account.appleMusic }

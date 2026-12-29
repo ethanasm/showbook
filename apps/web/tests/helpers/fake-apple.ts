@@ -12,7 +12,7 @@ export interface AppleAccount {
   revoked: boolean;
   artists: string[];
   songs: { name: string; artist: string }[];
-  playlists: { id: string; name: string; tracks: string[] }[];
+  playlists: { id: string; name: string; tracks: string[]; globalId: string | null }[];
   /** Every call the app made about this account, as "GET /v1/me/…". */
   requests: string[];
   /** Answer the next call to `at` with `status`. */

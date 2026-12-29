@@ -18,6 +18,7 @@ import {
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
   userPerformerFollows,
+  users,
   venues,
 } from '@showbook/db';
 import { __resetAppleMusicLibraryCacheForTests } from '../apple-music-library';
@@ -257,6 +258,93 @@ describe('playlists', () => {
       await callerFor(OTHER).appleMusic.existingPlaylist({ showId: SHOW, kind: 'heard' }),
       null,
     );
+  });
+});
+
+describe('public playlists', () => {
+  const input = { showId: SHOW, kind: 'heard' as const };
+  const PUBLIC_URL = 'https://music.apple.com/us/playlist/pl.u-Ab1';
+  const LIBRARY_URL = 'https://music.apple.com/library/playlist/p.1';
+  const resource = (isPublic: boolean) => ({
+    data: [
+      { id: 'p.1', attributes: { isPublic, playParams: isPublic ? { globalId: 'pl.u-Ab1' } : {} } },
+    ],
+  });
+  const posts = () =>
+    apple.calls
+      .filter((c) => c.method === 'POST' && c.path === '/v1/me/library/playlists')
+      .map((c) => (c.body as { attributes: { isPublic?: boolean } }).attributes.isPublic);
+  const answerCreate = (answer: AppleHandler): void => {
+    handler = (call) =>
+      call.method === 'POST' && call.path === '/v1/me/library/playlists'
+        ? answer(call)
+        : working(call);
+  };
+  const turnOn = () => callerFor(USER).account.setAppleMusicPlaylistsPublic({ on: true });
+  /** Past the hour in which a new playlist isn't looked up. */
+  const age = async () => {
+    __resetAppleMusicPlaylistsForTests();
+    await db
+      .update(showAppleMusicPlaylists)
+      .set({ createdAt: new Date(Date.now() - 2 * 60 * 60_000) })
+      .where(eq(showAppleMusicPlaylists.userId, USER));
+  };
+
+  afterEach(async () => {
+    await db.update(users).set({ appleMusicPlaylistsPublic: false }).where(eq(users.id, USER));
+  });
+
+  it('is off until the user turns it on, for that user alone', async () => {
+    await connect();
+    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, false);
+    assert.equal((await callerFor(USER).appleMusic.createPlaylist(input)).url, LIBRARY_URL);
+    assert.deepEqual(posts(), [undefined]);
+    await turnOn();
+    assert.equal((await callerFor(USER).account.access()).appleMusicPlaylistsPublic, true);
+    assert.equal((await callerFor(OTHER).account.access()).appleMusicPlaylistsPublic, false);
+  });
+
+  it('makes a public playlist and gives its direct link from then on', async () => {
+    await connect();
+    await turnOn();
+    answerCreate(() => resource(true));
+    const caller = callerFor(USER);
+    assert.equal((await caller.appleMusic.createPlaylist(input)).url, PUBLIC_URL);
+    assert.deepEqual(posts(), [true]);
+    assert.equal((await caller.appleMusic.existingPlaylist(input))?.url, PUBLIC_URL);
+  });
+
+  it('falls back to the library when Apple gives no public link', async () => {
+    await connect();
+    await turnOn();
+    assert.equal((await callerFor(USER).appleMusic.createPlaylist(input)).url, LIBRARY_URL);
+  });
+
+  it('makes a private one when Apple refuses the attribute', async () => {
+    await connect();
+    await turnOn();
+    answerCreate((call) =>
+      (call.body as { attributes: { isPublic?: boolean } }).attributes.isPublic
+        ? 400
+        : resource(false),
+    );
+    assert.equal((await callerFor(USER).appleMusic.createPlaylist(input)).url, LIBRARY_URL);
+    assert.deepEqual(posts(), [true, undefined]);
+  });
+
+  it('follows a change made in Apple Music, and keeps the link through an outage', async () => {
+    await connect();
+    const caller = callerFor(USER);
+    await caller.appleMusic.createPlaylist(input);
+    const urlWhen = async (answer: unknown) => {
+      handler = (call) =>
+        call.path === '/v1/me/library/playlists/p.1' ? answer : working(call);
+      await age();
+      return (await caller.appleMusic.existingPlaylist(input))?.url;
+    };
+    assert.equal(await urlWhen(resource(true)), PUBLIC_URL);
+    assert.equal(await urlWhen(500), PUBLIC_URL);
+    assert.equal(await urlWhen(resource(false)), LIBRARY_URL);
   });
 });
 

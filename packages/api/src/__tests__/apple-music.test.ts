@@ -12,8 +12,9 @@ import {
   getLibraryArtists,
   getUserStorefront,
   isAppleMusicConfigured,
-  libraryPlaylistExists,
+  getLibraryPlaylist,
   libraryPlaylistUrl,
+  publicPlaylistUrl,
   searchCatalogSongs,
   searchLibrarySongs,
 } from '../apple-music';
@@ -230,7 +231,11 @@ describe('library', () => {
       path === '/v1/me/library/playlists' ? { data: [{ id: 'p.1' }] } : 202,
     );
     const input = { name: 'n', description: 'd', songIds: ['1', '2'] };
-    assert.equal(await createLibraryPlaylist('t', input), 'p.1');
+    assert.deepEqual(await createLibraryPlaylist('t', input), {
+      id: 'p.1',
+      isPublic: undefined,
+      globalId: null,
+    });
     assert.deepEqual(calls[0]!.body, {
       attributes: { name: 'n', description: 'd' },
       relationships: {
@@ -250,8 +255,33 @@ describe('library', () => {
 
   it('knows whether a playlist is still there', async () => {
     fake(({ path }) => (path.endsWith('/p.1') ? { data: [{ id: 'p.1' }] } : 404));
-    assert.equal(await libraryPlaylistExists('t', 'p.1'), true);
-    assert.equal(await libraryPlaylistExists('t', 'p.2'), false);
+    assert.equal((await getLibraryPlaylist('t', 'p.1'))?.id, 'p.1');
+    assert.equal(await getLibraryPlaylist('t', 'p.2'), null);
+  });
+
+  it('asks for a public playlist only when told to, and reads its catalog id', async () => {
+    let globalId = 'pl.u-Ab1';
+    const calls = fake(() => ({
+      data: [{ id: 'p.1', attributes: { isPublic: true, playParams: { globalId } } }],
+    }));
+    const input = { name: 'n', description: 'd', songIds: ['1'], isPublic: true };
+    assert.deepEqual(await createLibraryPlaylist('t', input), {
+      id: 'p.1',
+      isPublic: true,
+      globalId: 'pl.u-Ab1',
+    });
+    assert.deepEqual((calls[0]!.body as { attributes: object }).attributes, {
+      name: 'n',
+      description: 'd',
+      isPublic: true,
+    });
+    assert.equal(
+      publicPlaylistUrl('us', globalId),
+      'https://music.apple.com/us/playlist/pl.u-Ab1',
+    );
+    // It goes into a link, so anything that isn't an id is dropped.
+    globalId = 'pl.u/../../x';
+    assert.equal((await getLibraryPlaylist('t', 'p.1'))?.globalId, null);
   });
 });
 
