@@ -1,8 +1,8 @@
 // Time-based sharding for the web Playwright suite.
 //
 // Playwright's own `--shard` splits by test count, in config order, and
-// keeps each test group whole. Our tests vary a lot in cost (a resize-sweep
-// test is ~4x a responsive-audit test), so count-balanced shards came out
+// keeps each test group whole. Our tests vary a lot in cost (from
+// ~0.04s to ~4s of shard time), so count-balanced shards came out
 // up to 2x apart in wall time. This module packs the suite into shards by
 // estimated seconds instead, and emits one `--test-list` file per shard.
 //
@@ -48,6 +48,15 @@ export function collectTests(listJson) {
   return out;
 }
 
+/**
+ * A file's `secondsPerTest` is either one number for every project or a
+ * `{ project: seconds }` map. A project missing from the map gets the default.
+ */
+function costPerTest(timings, project, file) {
+  const cost = timings.files?.[file]?.secondsPerTest;
+  return (typeof cost === 'object' && cost !== null ? cost[project] : cost) ?? timings.defaultSecondsPerTest;
+}
+
 function isPrefix(prefix, path) {
   return prefix.length <= path.length && prefix.every((t, i) => t === path[i]);
 }
@@ -71,7 +80,7 @@ export function buildUnits(tests, timings) {
   for (const group of byFile.values()) {
     const { project, file } = group[0];
     const fileCfg = timings.files?.[file] ?? {};
-    const perTest = fileCfg.secondsPerTest ?? timings.defaultSecondsPerTest;
+    const perTest = costPerTest(timings, project, file);
     const depth = fileCfg.splitDepth ?? 0;
     const candidateOf = (t) => {
       if (depth === 0) return [];
