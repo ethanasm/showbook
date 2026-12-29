@@ -195,6 +195,8 @@ test.describe('mobile web — Add one screen', () => {
     await page.getByTestId('extract-lineup-from-poster').click();
     const pickPoster = page.getByRole('button', { name: 'Pick a poster image' });
     await expect(pickPoster).toBeVisible();
+    // react-native-web only acts on Escape once the modal has role=dialog.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(pickPoster).toHaveCount(0);
 
@@ -203,6 +205,7 @@ test.describe('mobile web — Add one screen', () => {
     await page.getByTestId('extract-cast-from-playbill').click();
     const pickPlaybill = page.getByRole('button', { name: 'Pick a playbill image' });
     await expect(pickPlaybill).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(pickPlaybill).toHaveCount(0);
 
