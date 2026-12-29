@@ -1,0 +1,163 @@
+name: Mobile iOS (build + launch)
+
+# Builds the iOS app once with Xcode 27 (the major version EAS uses for store
+# builds, see eas.json) and launches that same build on an iOS 26 and an iOS 27
+# simulator. The app supports both, and they take different paths: the glass
+# tab bar and the scene life cycle.
+#
+# GitHub's standard macOS runners are free for public repositories. The build
+# is slow, so PRs run it only when something native can change; JS-only
+# changes are covered by the Expo web tests in ci.yml.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/mobile-ios.yml'
+      - 'apps/mobile/app.config.ts'
+      - 'apps/mobile/eas.json'
+      - 'apps/mobile/package.json'
+      - 'apps/mobile/assets/**'
+      - 'apps/mobile/modules/**'
+      - 'apps/mobile/e2e/ios-smoke/**'
+      # The stub API's data.
+      - 'apps/mobile/web-tests/helpers/fixtures.ts'
+      - 'apps/mobile/web-tests/fixture-dates.ts'
+      - 'patches/**'
+      # Overrides and transitive native modules can change without the above.
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.npmrc'
+  schedule:
+    # Weekly, Mondays 08:00 UTC: picks up new Xcode and iOS images. A
+    # failure stays in the morning health email until a newer run passes, so
+    # after a fix run this by hand from the Actions tab.
+    - cron: '0 8 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One Mac builds the app and checks iOS 27, because `xcode-27` Macs are
+  # scarce and GitHub drops a job that has waited 15 minutes for one. This job
+  # can still be dropped ("not acquired by Runner"): run the workflow again.
+  build:
+    name: Build and launch on iOS 27
+    runs-on: xcode-27
+    timeout-minutes: 100
+    outputs:
+      built: ${{ steps.app.outcome }}
+    env:
+      EXPO_PUBLIC_API_URL: http://localhost:3004
+      EXPO_PUBLIC_E2E_MODE: '1'
+      # A made-up session: the stub API accepts any token.
+      EXPO_PUBLIC_E2E_TEST_TOKEN: ios-smoke
+      EXPO_PUBLIC_E2E_TEST_USER_JSON: '{"id":"ios-smoke","email":"ios-smoke@example.com","name":"Test User","image":null}'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the Xcode project
+        working-directory: apps/mobile
+        env:
+          CI: '1'
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+      - name: Build
+        id: app
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Showbook.xcworkspace -scheme Showbook \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            > xcodebuild.log 2>&1 || {
+              grep -nE 'error:|BUILD FAILED|fatal' xcodebuild.log | head -40
+              tail -60 xcodebuild.log
+              exit 1
+            }
+          # tar keeps the bundle's symlinks and executable bits.
+          tar -czf showbook-app.tgz -C build/Build/Products/Release-iphonesimulator Showbook.app
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-build
+          path: |
+            apps/mobile/ios/showbook-app.tgz
+            apps/mobile/ios/xcodebuild.log
+          retention-days: 7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.14.0
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Launch on iOS 27
+        timeout-minutes: 40
+        run: bash apps/mobile/e2e/ios-smoke/run.sh 27 "$PWD/apps/mobile/ios/showbook-app.tgz"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-27-screenshots
+          path: |
+            /tmp/shots
+            /tmp/maestro
+          retention-days: 14
+
+  # The xcode-27 image has no iOS 26 simulators. Runs even when iOS 27 failed.
+  launch-26:
+    name: Launch on iOS 26
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.built == 'success' }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Install Maestro
+        env:
+          MAESTRO_VERSION: 2.14.0
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ios-build
+          path: /tmp/ios-build
+      - name: Launch on iOS 26
+        run: bash apps/mobile/e2e/ios-smoke/run.sh 26 "$(find /tmp/ios-build -name showbook-app.tgz)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-26-screenshots
+          path: |
+            /tmp/shots
+            /tmp/maestro
+          retention-days: 14
