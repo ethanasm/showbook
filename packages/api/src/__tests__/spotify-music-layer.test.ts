@@ -447,8 +447,8 @@ describe('lookupSpotifyTracks', () => {
       resolver.lookupSpotifyTracks('t', 'Test Artist', ['One']),
       resolver.lookupSpotifyTracks('t', 'Test Artist', ['one', 'ONE ']),
     ]);
-    assert.equal(a.get('one')?.id, 'tr1');
-    assert.equal(b.get('one')?.id, 'tr1');
+    assert.equal(a.found.get('one')?.id, 'tr1');
+    assert.equal(b.found.get('one')?.id, 'tr1');
     assert.equal(calls.search, 1);
   });
 
@@ -461,10 +461,12 @@ describe('lookupSpotifyTracks', () => {
         ? new Response('no', { status: 401 })
         : spotify(input, init)) as typeof globalThis.fetch;
     const first = await resolver.lookupSpotifyTracks('t', 'Test Artist', ['One', 'Two']);
-    assert.deepEqual([...first.keys()], ['one']);
+    assert.deepEqual([...first.found.keys()], ['one']);
+    assert.equal(first.incomplete, true);
     refuse = false;
     const second = await resolver.lookupSpotifyTracks('t', 'Test Artist', ['One', 'Two']);
-    assert.equal(second.size, 2);
+    assert.equal(second.found.size, 2);
+    assert.equal(second.incomplete, false);
   });
 
   it('matches the artist whatever the accents and case', () => {

@@ -57,6 +57,16 @@ export async function lookupSpotifyTrack(
   if (entry && entry.expiresAt > Date.now()) {
     return { track: entry.track, cached: true };
   }
+  const shared = inFlight.get(key);
+  if (shared) {
+    try {
+      return { track: await shared, cached: false };
+    } catch (err) {
+      // The search ran on another user's token. If that token was refused,
+      // this caller's may still be good.
+      if (!(err instanceof SpotifyError && err.status === 401)) throw err;
+    }
+  }
   let pending = inFlight.get(key);
   if (!pending) {
     pending = searchTrack(accessToken, artist, title)
@@ -95,15 +105,16 @@ export function isTrackByArtist(track: SpotifyTrack, artist: string): boolean {
 }
 
 /**
- * Resolve many titles by one artist, a few at a time. Titles that miss,
- * fail or match another artist's track are left out of the result, which is
- * keyed by lower-cased title. A 429 stops the batch.
+ * Resolve many titles by one artist, a few at a time. `found` is keyed by
+ * lower-cased title and leaves out titles that miss or match another
+ * artist's track. `incomplete` means Spotify failed on some of them, so a
+ * missing title may still exist. A 401 or 429 stops the batch.
  */
 export async function lookupSpotifyTracks(
   accessToken: string,
   artist: string,
   titles: readonly string[],
-): Promise<Map<string, SpotifyTrack>> {
+): Promise<{ found: Map<string, SpotifyTrack>; incomplete: boolean }> {
   const queue = [...new Set(titles.map((t) => t.trim().toLowerCase()))].filter(Boolean);
   const found = new Map<string, SpotifyTrack>();
   let failures = 0;
@@ -140,5 +151,5 @@ export async function lookupSpotifyTracks(
       'Some Spotify track lookups failed',
     );
   }
-  return found;
+  return { found, incomplete: failures > 0 };
 }

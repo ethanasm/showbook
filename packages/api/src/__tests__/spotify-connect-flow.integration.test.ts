@@ -15,7 +15,7 @@
 import { describe, it, before, beforeEach, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
-import { db, userSpotifyTokens } from '@showbook/db';
+import { db, users, userSpotifyTokens } from '@showbook/db';
 import {
   exchangeAuthorizationCode,
   getCurrentUser,
@@ -131,6 +131,46 @@ function mockSpotifyHosts(opts: {
 }
 
 describe('spotify connect → persist → ensureFreshUserToken', () => {
+  it('keeps playlist links on a reconnect, and drops them for another Spotify account', async () => {
+    const tokens = {
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresIn: 3600,
+      scope: 'user-follow-read',
+      tokenType: 'Bearer',
+    };
+    const connect = (id: string) =>
+      persistInitialToken({
+        userId: USER_ID,
+        tokens,
+        profile: { id, displayName: null, product: null } as Parameters<
+          typeof persistInitialToken
+        >[0]['profile'],
+      });
+    const links = async () => {
+      const [row] = await db
+        .select({ links: users.spotifyYearPlaylists })
+        .from(users)
+        .where(eq(users.id, USER_ID));
+      return row?.links ?? null;
+    };
+
+    await connect('sp-one');
+    await db
+      .update(users)
+      .set({ spotifyYearPlaylists: { '2026': 'pl-1' } })
+      .where(eq(users.id, USER_ID));
+    await connect('sp-one');
+    assert.deepEqual(await links(), { '2026': 'pl-1' });
+    await connect('sp-two');
+    assert.equal(await links(), null);
+    const [row] = await db
+      .select({ spotifyUserId: userSpotifyTokens.spotifyUserId })
+      .from(userSpotifyTokens)
+      .where(eq(userSpotifyTokens.userId, USER_ID));
+    assert.equal(row?.spotifyUserId, 'sp-two');
+  });
+
   it('exchange + persist writes an encrypted row that ensureFreshUserToken can read', async () => {
     mockSpotifyHosts({});
     const tokens = await exchangeAuthorizationCode({

@@ -315,7 +315,7 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
           )}
         </SectionFrame>
 
-        <PreviewCredit />
+        {(spoilerShown || !prediction.spoilerBlurDefault) && totalCount > 0 && <PreviewCredit />}
 
         <p className="sd-footnote">
           {props.spotifyEnabled === false

@@ -5,8 +5,9 @@
  * never reaches this job.
  *
  * Spotify's Developer Terms require a user's personal data gone within five
- * days of a disconnect. `purgeRevokedSpotifyUsers` deletes after three, so
- * the job has to run daily.
+ * days of a disconnect. `purgeRevokedSpotifyUsers` deletes after two, so the
+ * job has to run daily; the morning health check reports a missed run. It
+ * also clears accounts whose Spotify switch is off.
  *
  * Schedule: daily, 02:00 ET.
  */

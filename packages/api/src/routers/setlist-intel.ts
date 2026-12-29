@@ -25,7 +25,7 @@
  * - `trackPreviewsForShow({ showId })` — cached 30s preview URLs per
  *   row in the show's predicted/actual setlist.
  * - `resolveTrackPreview({ showId, title })` — lazy resolve a single
- *   row's preview/URI via Spotify search.
+ *   row's preview through the iTunes Search API.
  */
 
 import { z } from 'zod';
@@ -43,6 +43,7 @@ import {
 import {
   getHeadlinerId,
   isProductionShow,
+  normalizePerformerSetlistsMap,
   type ShowLike,
 } from '@showbook/shared';
 import { child } from '@showbook/observability';
@@ -326,6 +327,26 @@ async function runStablePrediction(opts: {
     );
     return coldPrediction('no_corpus', perf.name);
   }
+}
+
+/** Fan loyalty and the discovered rail: one Spotify search per setlist song. */
+const LIBRARY_LIMIT = { max: 30, windowMs: 60_000 };
+
+/** How long "iTunes has no clip" is believed before asking again. */
+const PREVIEW_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Whether the headliner's recorded setlist for this show has the title. */
+function isInSetlist(
+  show: Pick<typeof shows.$inferSelect, 'setlists' | 'setlist'>,
+  headlinerId: string,
+  titleLower: string,
+): boolean {
+  const recorded = normalizePerformerSetlistsMap(show.setlists)[headlinerId];
+  const titles =
+    recorded?.sections.flatMap((s) => s.songs.map((song) => song.title)) ??
+    show.setlist ??
+    [];
+  return titles.some((title) => title.toLowerCase() === titleLower);
 }
 
 export const setlistIntelRouter = router({
@@ -1204,11 +1225,14 @@ export const setlistIntelRouter = router({
    * account is involved, and no Spotify data is mixed in (its terms bar
    * combining its content with another service's).
    *
-   * The result is stored on the song with `preview_resolved_at`, so the
-   * next tap can tell "iTunes has no clip" from "we never asked".
+   * The result is stored on the song with `preview_checked_at`, so the
+   * next tap can tell "iTunes has no clip" from "we never asked". A "no
+   * clip" is asked again after 30 days. A title that is neither a known
+   * song nor in the show's own setlist is answered but not stored, so
+   * callers can't add rows to the shared catalog.
    *
-   * Limits: 60/min per user here, and a deployment-wide guard on the
-   * iTunes call (Apple throttles per IP). When either Apple or the guard
+   * Limits: 60 taps a minute per user, of which 10 may reach iTunes, and a
+   * deployment-wide guard on the iTunes call (Apple throttles per IP). When either Apple or the guard
    * refuses, or the request fails, the row stays unresolved so a later tap
    * retries.
    */
@@ -1251,7 +1275,7 @@ export const setlistIntelRouter = router({
         .select({
           id: songs.id,
           previewUrl: songs.previewUrl,
-          previewResolvedAt: songs.previewResolvedAt,
+          previewCheckedAt: songs.previewCheckedAt,
         })
         .from(songs)
         .where(
@@ -1262,9 +1286,18 @@ export const setlistIntelRouter = router({
         )
         .limit(1);
 
-      if (cached?.previewUrl || cached?.previewResolvedAt) {
+      const checkedRecently =
+        !!cached?.previewCheckedAt &&
+        Date.now() - cached.previewCheckedAt.getTime() < PREVIEW_MISS_TTL_MS;
+      if (cached && (cached.previewUrl || checkedRecently)) {
         return { previewUrl: cached.previewUrl, spotifyTrackId: null };
       }
+
+      // One user may take half of the deployment's iTunes budget, no more.
+      enforceRateLimit(`setlist-intel.itunes-lookup:${userId}`, {
+        max: 10,
+        windowMs: 60_000,
+      });
 
       // Apple's ~20/min limit is per IP, and this deployment is one IP, so
       // the guard is deployment-wide.
@@ -1292,12 +1325,12 @@ export const setlistIntelRouter = router({
 
       const resolved = {
         previewUrl: preview?.previewUrl ?? null,
-        previewResolvedAt: new Date(),
+        previewCheckedAt: new Date(),
         ...(preview?.durationMs != null && { durationMs: preview.durationMs }),
       };
       if (cached) {
         await ctx.db.update(songs).set(resolved).where(eq(songs.id, cached.id));
-      } else {
+      } else if (isInSetlist(show, headlinerId, titleLower)) {
         await ctx.db
           .insert(songs)
           .values({ performerId: headlinerId, title: input.title, ...resolved })
@@ -1426,6 +1459,7 @@ export const setlistIntelRouter = router({
     .input(showIdOnly)
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`setlist-intel.library:${userId}`, LIBRARY_LIMIT);
       try {
         return await fanLoyaltyForShow({
           db: ctx.db,
@@ -1459,6 +1493,7 @@ export const setlistIntelRouter = router({
     .input(showIdOnly)
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+      enforceRateLimit(`setlist-intel.library:${userId}`, LIBRARY_LIMIT);
       try {
         return await discoveredLiveForShow({
           db: ctx.db,

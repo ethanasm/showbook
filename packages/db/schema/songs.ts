@@ -37,7 +37,7 @@ export const songs = pgTable(
     previewUrl: text('preview_url'),
     // When the iTunes lookup last finished for this row. Lets the cache
     // check tell "iTunes has no clip" from "we never asked".
-    previewResolvedAt: timestamp('preview_resolved_at'),
+    previewCheckedAt: timestamp('preview_checked_at'),
     durationMs: integer('duration_ms'),
     firstKnownPerformance: date('first_known_performance'),
     historicalPlayCount: integer('historical_play_count').notNull().default(0),

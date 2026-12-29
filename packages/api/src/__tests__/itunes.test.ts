@@ -105,6 +105,50 @@ describe('searchTrackPreview — matching', () => {
     assert.ok(await searchTrackPreview('Lana Del Rey', "Doin' Time"));
   });
 
+  const rejected: Array<[string, string, string, string]> = [
+    ['a longer title', 'Metallica', 'One', 'One Tree Hill'],
+    ['a title that ends with the words', 'Foreigner', 'Home', 'Long, Long Way from Home'],
+    ['an unknown bracketed part', 'Culture Club', 'Time', 'Time (Clock of the Heart)'],
+    ['a karaoke version', 'Queen', 'Bohemian Rhapsody', 'Bohemian Rhapsody (Karaoke Version)'],
+  ];
+  for (const [name, artist, title, found] of rejected) {
+    it(`rejects ${name}`, async () => {
+      answer(song(artist, found, 'x'));
+      assert.equal(await searchTrackPreview(artist, title), null);
+    });
+  }
+
+  for (const credit of ['Queen Latifah', 'Queen Tribute Band', 'The Queen Experience']) {
+    it(`does not take ${credit} for Queen`, async () => {
+      answer(song(credit, 'Somebody to Love', 'x'));
+      assert.equal(await searchTrackPreview('Queen', 'Somebody to Love'), null);
+    });
+  }
+
+  it('prefers the exact title and credit over closer-ranked variants', async () => {
+    answer(
+      song('Tool', 'Sober (Live)', 'live'),
+      song('Tool & Friends', 'Sober', 'guest'),
+      song('Tool', 'Sober', 'studio'),
+    );
+    assert.match((await searchTrackPreview('Tool', 'Sober'))?.previewUrl ?? '', /studio/);
+  });
+
+  const accepted: Array<[string, string, string, string]> = [
+    ['Mumford and Sons', 'Little Lion Man', 'Mumford & Sons', 'Little Lion Man'],
+    ['The Beatles', 'Something', 'The Beatles', 'Something - Remastered 2009'],
+    ['Beatles', 'Something', 'The Beatles', 'Something [Mono Mix] (2009 Remaster)'],
+    ['Calvin Harris', 'One Kiss', 'Calvin Harris, Dua Lipa', 'One Kiss'],
+    ['AC/DC', 'Thunderstruck', 'AC/DC', 'Thunderstruck'],
+    ['Culture Club', 'Time (Clock of the Heart)', 'Culture Club', 'Time (Clock of the Heart)'],
+  ];
+  for (const [artist, title, credit, found] of accepted) {
+    it(`accepts "${found}" by ${credit} for "${title}" by ${artist}`, async () => {
+      answer(song(credit, found, 'ok'));
+      assert.ok(await searchTrackPreview(artist, title));
+    });
+  }
+
   it('matches whole words only', async () => {
     answer(song('Airbourne', 'Home', 'x'));
     assert.equal(await searchTrackPreview('Air', 'Home'), null);

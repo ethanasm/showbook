@@ -67,7 +67,7 @@ beforeEach(async () => {
 interface CachedRow {
   id: string;
   previewUrl: string | null;
-  previewResolvedAt: Date | null;
+  previewCheckedAt: Date | null;
 }
 
 type Write = { op: 'insert' | 'update'; row: Record<string, unknown> };
@@ -96,6 +96,8 @@ function makeCaller(userId: string, cached: CachedRow | null = null) {
       findFirst: async () => ({
         id: 'show',
         userId,
+        setlists: null,
+        setlist: ['Tragic Kingdom'],
         showPerformers: [
           {
             role: 'headliner',
@@ -126,7 +128,7 @@ describe('resolveTrackPreview', () => {
     assert.equal(writes[0]!.op, 'insert');
     assert.equal(writes[0]!.row.previewUrl, CLIP);
     assert.equal(writes[0]!.row.durationMs, 331_667);
-    assert.ok(writes[0]!.row.previewResolvedAt instanceof Date);
+    assert.ok(writes[0]!.row.previewCheckedAt instanceof Date);
     assert.equal('spotifyTrackId' in writes[0]!.row, false);
   });
 
@@ -135,7 +137,7 @@ describe('resolveTrackPreview', () => {
     const { resolve, writes } = makeCaller('preview-update', {
       id: 'song-1',
       previewUrl: null,
-      previewResolvedAt: null,
+      previewCheckedAt: null,
     });
     assert.equal((await resolve()).previewUrl, CLIP);
     assert.equal(writes[0]!.op, 'update');
@@ -146,7 +148,30 @@ describe('resolveTrackPreview', () => {
     const { resolve, writes } = makeCaller('preview-none');
     assert.equal((await resolve()).previewUrl, null);
     assert.equal(writes[0]!.row.previewUrl, null);
-    assert.ok(writes[0]!.row.previewResolvedAt instanceof Date);
+    assert.ok(writes[0]!.row.previewCheckedAt instanceof Date);
+  });
+
+  test('answers a title outside the setlist but does not store it', async () => {
+    itunesResult = { previewUrl: CLIP, durationMs: null };
+    const { resolve, writes } = makeCaller('preview-foreign');
+    assert.equal((await resolve('Spam')).previewUrl, CLIP);
+    assert.equal(writes.length, 0);
+  });
+
+  test('asks again once a miss is over 30 days old', async () => {
+    itunesResult = { previewUrl: CLIP, durationMs: null };
+    const { resolve } = makeCaller('preview-old-miss', {
+      id: 'song-1',
+      previewUrl: null,
+      previewCheckedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
+    });
+    assert.equal((await resolve()).previewUrl, CLIP);
+  });
+
+  test('one user may start 10 iTunes lookups a minute', async () => {
+    for (let i = 0; i < 10; i += 1) await makeCaller('preview-user').resolve(`Song ${i}`);
+    await assert.rejects(() => makeCaller('preview-user').resolve('One more'), /./);
+    assert.equal(itunesCalls, 10);
   });
 
   for (const [name, previewUrl] of [['a clip', CLIP], ['a known miss', null]] as const) {
@@ -154,7 +179,7 @@ describe('resolveTrackPreview', () => {
       const { resolve, writes } = makeCaller(`preview-cached-${name}`, {
         id: 'song-1',
         previewUrl,
-        previewResolvedAt: new Date(),
+        previewCheckedAt: new Date(),
       });
       assert.deepEqual(await resolve(), { previewUrl, spotifyTrackId: null });
       assert.equal(itunesCalls, 0);
@@ -178,9 +203,9 @@ describe('resolveTrackPreview', () => {
   test('the deployment-wide limit (20/min) skips the 21st iTunes call and stores nothing', async () => {
     itunesResult = { previewUrl: CLIP, durationMs: null };
     for (let i = 0; i < 20; i += 1) {
-      await makeCaller('preview-limit').resolve(`Song ${i}`);
+      await makeCaller(`preview-limit-${i % 2}`).resolve(`Song ${i}`);
     }
-    const { resolve, writes } = makeCaller('preview-limit');
+    const { resolve, writes } = makeCaller('preview-limit-2');
     assert.equal((await resolve('One too many')).previewUrl, null);
     assert.equal(itunesCalls, 20);
     assert.equal(writes.length, 0);

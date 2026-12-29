@@ -27,7 +27,7 @@ export default function PrivacyPage() {
   const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-12</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-29</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
@@ -164,7 +164,8 @@ export default function PrivacyPage() {
           shows. We don&apos;t sell it, use it for ads or send it to AI
           services. Disconnect in Preferences and we delete it at once. If
           you remove Showbook in your Spotify account settings instead, we
-          delete it within five days of finding out.
+          delete it within five days. Our database backups keep deleted
+          data for up to 30 days before they expire.
         </li>
         <li>
           <strong>Ticketmaster Discovery API</strong> — discover

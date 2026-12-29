@@ -100,6 +100,7 @@ export async function runYearEndSoundtrack(
   let reused = 0;
   let skipped = 0;
   let failed = 0;
+  let incomplete = 0;
   for (const row of userRows) {
     try {
       const result = await runForUser({
@@ -111,6 +112,7 @@ export async function runYearEndSoundtrack(
       if (result.outcome === 'built') built += 1;
       else if (result.outcome === 'reused') reused += 1;
       else skipped += 1;
+      if (result.incomplete) incomplete += 1;
     } catch (err) {
       failed += 1;
       log.error(
@@ -127,10 +129,18 @@ export async function runYearEndSoundtrack(
       reused,
       skipped,
       failed,
+      incomplete,
       year,
     },
     'Year-end soundtrack sweep complete',
   );
+  // The job runs once a year. Failing it makes pg-boss retry, and the retry
+  // fills in the playlists built here rather than adding new ones.
+  if (incomplete > 0) {
+    throw new Error(
+      `year-end soundtrack: Spotify lookups failed for ${incomplete} user(s); retrying`,
+    );
+  }
   return {
     attempted: userRows.length,
     built,
@@ -152,6 +162,8 @@ interface RunForUserResult {
   outcome: 'built' | 'reused' | 'skipped';
   playlistId?: string;
   trackCount?: number;
+  /** Spotify failed on some lookups, so songs may be missing. */
+  incomplete?: boolean;
 }
 
 async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
@@ -177,13 +189,17 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
     );
   }
 
-  const candidates = await loadCandidateSongs(input, accessToken);
+  const { picks: candidates, incomplete } = await pickSongPerShow(
+    await loadPlayedSongs(input),
+    accessToken,
+    input.userId,
+  );
   if (candidates.length === 0) {
     log.info(
       { event: 'year_end_soundtrack.no_candidates', userId: input.userId, year: input.year },
       'No resolvable songs this year — skipping',
     );
-    return { outcome: 'skipped' };
+    return { outcome: 'skipped', incomplete };
   }
 
   const signature = pickSignatureTracks(candidates, topIds);
@@ -213,7 +229,7 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
           },
           'Existing playlist no longer on Spotify; will re-create',
         );
-        return buildFresh({ accessToken, input, uris, yearKey });
+        return { ...(await buildFresh({ accessToken, input, uris, yearKey })), incomplete };
       }
       throw err;
     }
@@ -228,10 +244,15 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
       },
       'Year-end soundtrack re-used existing playlist',
     );
-    return { outcome: 'reused', playlistId: existingPlaylistId, trackCount: uris.length };
+    return {
+      outcome: 'reused',
+      playlistId: existingPlaylistId,
+      trackCount: uris.length,
+      incomplete,
+    };
   }
 
-  return buildFresh({ accessToken, input, uris, yearKey });
+  return { ...(await buildFresh({ accessToken, input, uris, yearKey })), incomplete };
 }
 
 async function buildFresh(args: {
@@ -286,10 +307,10 @@ async function buildFresh(args: {
 /** Most-played songs to try per show before giving up on it. */
 const LOOKUPS_PER_SHOW = 3;
 
-async function loadCandidateSongs(
-  input: RunForUserInput,
-  accessToken: string,
-): Promise<CandidateSong[]> {
+export type PlayedSong = Omit<CandidateSong, 'spotifyTrackId'> & { title: string };
+
+/** The songs of each show the user attended this year, most played first. */
+async function loadPlayedSongs(input: RunForUserInput): Promise<PlayedSong[][]> {
   // Every song played at a show the user attended this year. The signature
   // track is picked per *show*, so we group by showId below.
   const rows = await db
@@ -318,7 +339,6 @@ async function loadCandidateSongs(
   // yet (Phase 7 doesn't add one — Phase 11 / catalog metadata
   // does), we proxy popularity from how often the song shows up in
   // the user's setlist corpus.
-  type PlayedSong = Omit<CandidateSong, 'spotifyTrackId'> & { title: string };
   const perShow = new Map<string, PlayedSong[]>();
   const playedCounts = new Map<string, number>();
   for (const row of rows) {
@@ -335,22 +355,48 @@ async function loadCandidateSongs(
     });
     perShow.set(row.showId, list);
   }
-  const picks: CandidateSong[] = [];
   for (const list of perShow.values()) {
-    if (list.length === 0) continue;
     for (const candidate of list) {
       candidate.playedCount = playedCounts.get(candidate.songId) ?? 1;
     }
     list.sort((a, b) => b.playedCount - a.playedCount);
+  }
+  return [...perShow.values()];
+}
+
+/**
+ * Each show's most-played song that Spotify has. A failed lookup moves on to
+ * the show's next song and marks the result incomplete; a 401 or 429 ends
+ * the search, since the rest would fail too.
+ */
+export async function pickSongPerShow(
+  playedByShow: PlayedSong[][],
+  accessToken: string,
+  userId: string,
+): Promise<{ picks: CandidateSong[]; incomplete: boolean }> {
+  const picks: CandidateSong[] = [];
+  let incomplete = false;
+  for (const list of playedByShow) {
     for (const { title, ...song } of list.slice(0, LOOKUPS_PER_SHOW)) {
-      const { track } = await lookupSpotifyTrack(accessToken, song.performerName, title);
-      if (track && isTrackByArtist(track, song.performerName)) {
-        picks.push({ ...song, spotifyTrackId: track.id });
-        break;
+      try {
+        const { track } = await lookupSpotifyTrack(accessToken, song.performerName, title);
+        if (track && isTrackByArtist(track, song.performerName)) {
+          picks.push({ ...song, spotifyTrackId: track.id });
+          break;
+        }
+      } catch (err) {
+        incomplete = true;
+        log.warn(
+          { event: 'year_end_soundtrack.lookup_failed', err, userId },
+          'Spotify lookup failed while building the year-end soundtrack',
+        );
+        if (err instanceof SpotifyError && (err.status === 401 || err.status === 429)) {
+          return { picks, incomplete };
+        }
       }
     }
   }
-  return picks;
+  return { picks, incomplete };
 }
 
 export function pickSignatureTracks(

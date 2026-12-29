@@ -30,6 +30,16 @@ export function FanLoyaltyRing({ showId, compact = false }: FanLoyaltyRingProps)
       />
     );
   }
+  if (query.isError) {
+    return (
+      <div className="fan-loyalty-ring__empty" data-testid="fan-loyalty-ring-error">
+        <div className="fan-loyalty-ring__empty-title">Fan loyalty</div>
+        <div className="fan-loyalty-ring__empty-body">
+          Spotify isn&rsquo;t answering right now. Try again later.
+        </div>
+      </div>
+    );
+  }
   if (!query.data) return null;
   if (!query.data.connected) {
     return (

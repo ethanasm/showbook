@@ -241,9 +241,8 @@ export const spotifyRouter = router({
     }),
 
   /**
-   * User-initiated disconnect. Marks `revoked_at` (soft delete for
-   * audit) and returns success. The token row remains in the DB for
-   * 30 days before a separate hard-delete job removes it.
+   * User-initiated disconnect. Deletes the token row and the user's other
+   * Spotify data at once; the log line is the audit trail.
    */
   disconnect: protectedProcedure
     .input(

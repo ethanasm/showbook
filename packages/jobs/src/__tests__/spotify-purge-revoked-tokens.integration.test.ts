@@ -1,6 +1,6 @@
 /**
  * SI-10 — integration test for the nightly Spotify revoked-connection
- * purge: a connection revoked over 3 days ago loses the token row and the
+ * purge: a connection revoked over 2 days ago loses the token row and the
  * user's other Spotify data, one revoked yesterday stays, and a live one
  * stays.
  *
@@ -14,7 +14,6 @@ import {
   db,
   users,
   userSpotifyTokens,
-  sql,
 } from '@showbook/db';
 import { eq, like } from 'drizzle-orm';
 import { runSpotifyPurgeRevokedTokens } from '../spotify-purge-revoked-tokens';
@@ -34,11 +33,13 @@ async function cleanup(): Promise<void> {
 async function seedTokensWithRevokedAt(opts: {
   userId: string;
   revokedDaysAgo: number | null;
+  spotifyEnabled?: boolean;
 }): Promise<void> {
   await db.insert(users).values({
     id: opts.userId,
     name: `User ${opts.userId.slice(0, 6)}`,
     email: `${opts.userId.slice(0, 6)}@test.local`,
+    spotifyEnabled: opts.spotifyEnabled ?? true,
   });
   await db.insert(userSpotifyTokens).values({
     userId: opts.userId,
@@ -59,7 +60,7 @@ describe('SI-10 — runSpotifyPurgeRevokedTokens', () => {
   after(cleanup);
   beforeEach(cleanup);
 
-  it('deletes the data of a user who revoked more than 3 days ago', async () => {
+  it('deletes the data of a user who revoked more than 2 days ago', async () => {
     await seedTokensWithRevokedAt({
       userId: USER_OLD_REVOKED,
       revokedDaysAgo: 4,
@@ -97,6 +98,35 @@ describe('SI-10 — runSpotifyPurgeRevokedTokens', () => {
       .where(like(userSpotifyTokens.userId, `${PREFIX}%`));
     const ids = remaining.map((r) => r.userId).sort();
     assert.deepEqual(ids, [USER_RECENT_REVOKED, USER_LIVE].sort());
+  });
+
+  it('deletes a connection whose Spotify switch is off', async () => {
+    await seedTokensWithRevokedAt({
+      userId: USER_LIVE,
+      revokedDaysAgo: null,
+      spotifyEnabled: false,
+    });
+    assert.equal((await runSpotifyPurgeRevokedTokens()).rowsDeleted, 1);
+  });
+
+  it('clears leftovers on an account with no connection', async () => {
+    await seedTokensWithRevokedAt({ userId: USER_LIVE, revokedDaysAgo: null });
+    await seedTokensWithRevokedAt({ userId: USER_OLD_REVOKED, revokedDaysAgo: null });
+    await db.delete(userSpotifyTokens).where(eq(userSpotifyTokens.userId, USER_OLD_REVOKED));
+    const playlists = { '2026': 'playlist-1' };
+    await db
+      .update(users)
+      .set({ spotifyYearPlaylists: playlists })
+      .where(like(users.id, `${PREFIX}%`));
+
+    assert.equal((await runSpotifyPurgeRevokedTokens()).rowsDeleted, 0);
+    const rows = await db
+      .select({ id: users.id, playlists: users.spotifyYearPlaylists })
+      .from(users)
+      .where(like(users.id, `${PREFIX}%`));
+    const byId = new Map(rows.map((r) => [r.id, r.playlists]));
+    assert.equal(byId.get(USER_OLD_REVOKED), null);
+    assert.deepEqual(byId.get(USER_LIVE), playlists);
   });
 
   it('returns rowsDeleted=0 when no rows qualify', async () => {
@@ -140,6 +170,3 @@ describe('SI-10 — runSpotifyPurgeRevokedTokens', () => {
   });
 });
 
-// Silence unused-import warnings.
-void sql;
-void eq;

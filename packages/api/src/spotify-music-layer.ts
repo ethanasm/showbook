@@ -226,17 +226,22 @@ async function loadActualSetlistSongs(
   }));
 }
 
-/** Keep the songs Spotify has a track for, with its id attached. */
+/**
+ * Keep the songs Spotify has a track for, with its id attached. Throws when
+ * Spotify failed on some of them: a count or list built from the rest would
+ * be wrong, and what was found stays cached for the retry.
+ */
 async function resolveOnSpotify(
   accessToken: string,
   artistName: string,
   setlistSongs: SetlistSong[],
 ): Promise<ResolvedSetlistSong[]> {
-  const tracks = await lookupSpotifyTracks(
+  const { found: tracks, incomplete } = await lookupSpotifyTracks(
     accessToken,
     artistName,
     setlistSongs.map((s) => s.title),
   );
+  if (incomplete) throw new Error('Spotify track lookup incomplete');
   return setlistSongs.flatMap((song) => {
     const track = tracks.get(song.title.trim().toLowerCase());
     return track ? [{ ...song, spotifyTrackId: track.id }] : [];
