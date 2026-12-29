@@ -152,11 +152,13 @@ test.describe('Discover one feed', () => {
   });
 
   test('old ?tab= links land on the matching filter', async ({ page }) => {
-    await page.goto('/discover?tab=digest');
+    // openDiscover waits for the page to settle: while it streams in, the
+    // filters can be in the DOM twice for a moment.
+    await openDiscover(page, '/discover?tab=digest');
     await expect(page.getByTestId('discover-filter-new')).toHaveAttribute('aria-pressed', 'true');
-    await page.goto('/discover?tab=regions');
+    await openDiscover(page, '/discover?tab=regions');
     await expect(page.getByTestId('discover-filter-regions')).toHaveText('My regions');
-    await page.goto('/discover?tab=venues');
+    await openDiscover(page, '/discover?tab=venues');
     await expect(page.getByTestId('discover-filter-venues')).toHaveText('My venues');
   });
 
