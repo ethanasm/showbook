@@ -22,8 +22,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
         with:
@@ -36,13 +34,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build Expo web bundle for mobile or dependency changes
-        run: |
-          # On PRs the merge commit's first parent is the base branch.
-          if ! git diff --quiet HEAD^1 HEAD -- apps/mobile pnpm-lock.yaml; then
-            pnpm --filter mobile web:build
-          fi
 
       - name: Restore Next.js incremental cache
         uses: actions/cache@v6
@@ -446,6 +437,106 @@ jobs:
             coverage/lcov.info
           if-no-files-found: warn
           retention-days: 14
+
+  mobile-web-changes:
+    name: Detect mobile web changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # What can change the Expo web bundle or its tests. packages/shared is
+      # the only workspace package the bundle contains (@showbook/api is
+      # imported for types only, which `tsc` covers). On PRs the merge
+      # commit's first parent is the base branch; on main it is the previous
+      # squash commit. If the diff itself errors, the tests run.
+      - name: Diff against the base
+        id: diff
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- \
+            apps/mobile packages/shared pnpm-lock.yaml .github/workflows/ci.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The Expo app's Playwright specs (apps/mobile/web-tests), against the
+  # exported web bundle with tRPC mocked. Unlike the web `e2e` job this one
+  # gates: a failure fails CI, and so holds back the deploy. Each shard
+  # exports its own bundle (about 30s): sharing one through an artifact would
+  # save runner time but make both shards wait for another job.
+  mobile-web-tests:
+    name: Mobile web tests (shard ${{ matrix.shard }}/2)
+    needs: mobile-web-changes
+    if: needs.mobile-web-changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      # Gate settings in apps/mobile/playwright.config.ts: leaves out the
+      # screenshot-only specs, runs 4 workers, retries once.
+      MOBILE_WEB_GATE: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Expo web bundle
+        run: pnpm --filter mobile web:build
+
+      - name: Resolve Playwright version
+        id: pw
+        run: |
+          v=$(node -p "require('./apps/mobile/package.json').devDependencies['@playwright/test'].replace(/[^0-9.]/g,'')")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # Same key as the e2e job, so the two share one cache entry.
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Playwright browsers
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            pnpm --filter mobile exec playwright install-deps chromium
+          else
+            pnpm --filter mobile exec playwright install --with-deps chromium
+          fi
+
+      - name: Run mobile web tests (shard ${{ matrix.shard }}/2)
+        run: pnpm --filter mobile exec playwright test --shard=${{ matrix.shard }}/2
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-web-results-shard-${{ matrix.shard }}
+          path: |
+            apps/mobile/web-tests/.results/
+            apps/mobile/playwright-report/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
 
   build-prod-image:
     name: Build + push prod web image
