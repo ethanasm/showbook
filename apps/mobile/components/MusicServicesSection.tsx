@@ -78,8 +78,8 @@ export function MusicServicesSection(): React.JSX.Element | null {
           label="Make my playlists public"
           detail={
             playlistsPublic
-              ? 'New ones are public with your Apple Music name'
-              : 'Private now. Public ones show your Apple Music name'
+              ? 'Anyone can see new ones and your name'
+              : 'Private now. If on, anyone can see new ones and your name'
           }
           accessory={
             <RowSwitch

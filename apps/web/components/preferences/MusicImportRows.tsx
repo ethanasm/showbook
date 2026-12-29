@@ -75,8 +75,8 @@ export function MusicServicesCard() {
           label="Make my playlists public"
           description={
             playlistsPublic
-              ? "new Apple Music playlists open directly, and anyone can see them with your Apple Music name; ones you already made don't change"
-              : "your Apple Music playlists are private; public ones open directly on iPhone, but anyone can see them with your Apple Music name"
+              ? "anyone can see new Apple Music playlists and your name"
+              : "private now; if on, new Apple Music playlists open directly, and anyone can see them and your name"
           }
         >
           <Toggle
