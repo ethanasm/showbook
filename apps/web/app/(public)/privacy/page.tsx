@@ -220,8 +220,8 @@ export default function PrivacyPage() {
           address, platform and app version.
         </li>
         <li>
-          <strong>Apple (song previews)</strong> — when Spotify has no
-          preview for a song, we look up its title and artist in
+          <strong>Apple (song previews)</strong> — when you play a
+          song preview, we look up its title and artist in
           Apple&apos;s iTunes catalog, and your device loads the clip
           from Apple. We don&apos;t send who you are.
         </li>
