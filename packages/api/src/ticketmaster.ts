@@ -663,6 +663,9 @@ export function determineOnSaleStatus(event: TMEvent): OnSaleStatus {
   return 'on_sale';
 }
 
+/** Longest believable gap between a sale opening and the show: 3 years. */
+const MAX_ON_SALE_LEAD_MS = 3 * 365 * 24 * 60 * 60 * 1000;
+
 export function parseOnSaleDate(event: TMEvent): Date | null {
   const startDateTime = event.sales?.public?.startDateTime;
   if (!startDateTime) return null;
@@ -673,6 +676,12 @@ export function parseOnSaleDate(event: TMEvent): Date | null {
   // Ticketmaster sometimes uses 1900-01-01 as a placeholder. Treat it as
   // missing so the UI does not show a bogus on-sale date.
   if (date.getUTCFullYear() < 2000) return null;
+
+  // It also ships leftovers from an artist's earlier tours: a 2009 sale date
+  // on a show two decades later. No sale opens years before the show, even
+  // counting postponements, so treat those as missing too.
+  const showDate = new Date(event.dates?.start?.localDate ?? '');
+  if (showDate.getTime() - date.getTime() > MAX_ON_SALE_LEAD_MS) return null;
 
   return date;
 }

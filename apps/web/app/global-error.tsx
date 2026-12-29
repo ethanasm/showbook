@@ -1,5 +1,6 @@
 "use client";
 
+import { BootFallback } from "@/components/BootFallback";
 import { Button } from "@/components/design-system/Button";
 import { EmptyState } from "@/components/design-system/EmptyState";
 import { ThemeProvider } from "@/components/design-system/ThemeProvider";
@@ -21,6 +22,8 @@ export default function GlobalError({
   return (
     <html lang="en">
       <body style={{ margin: 0, background: "var(--bg)", color: "var(--ink)" }}>
+        {/* React is running, so the "didn't finish loading" bar must not appear. */}
+        <BootFallback />
         <ThemeProvider>
           <main className="dbk-errpage dbk-errpage--standalone">
             <div className="dbk-errpage__brand">showbook</div>

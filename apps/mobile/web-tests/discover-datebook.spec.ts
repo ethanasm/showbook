@@ -342,6 +342,32 @@ test('Watch toggles from the row', async ({ page }) => {
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
 });
 
+test('a Watch tap survives a watched-list answer already in flight', async ({ page }) => {
+  const calls = await setup(page, { watched: [], watchedDelayMs: 3_000 });
+  await openDiscover(page);
+  const row = page.getByTestId('discover-row-d-june').first();
+  const stale = page.waitForResponse((r) => r.url().includes('watchedAnnouncementIds'));
+  await row.getByLabel('Watch June McDoom').click();
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+  await expect.poll(() => calls.mutations).toContain('discover.watchlist');
+  await stale;
+  await page.waitForTimeout(300);
+  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+});
+
+test('a failed Watch tap before the list has loaded leaves the real list', async ({ page }) => {
+  const calls = await setup(page, { watched: ['d-frights'], watchedDelayMs: 2_000, failWatch: true });
+  await openDiscover(page);
+  await page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom').click();
+  await expect.poll(() => calls.mutations).toContain('discover.watchlist');
+  await expect(
+    page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(
+    page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom'),
+  ).toBeVisible();
+});
+
 test('the Venue menu picks venues, and the chip and count follow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);

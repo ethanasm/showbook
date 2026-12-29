@@ -487,8 +487,13 @@ export async function warmCacheForOfflineUse(
   // right state on a cold offline open — without it the icon flickers
   // from "Follow" to "Watching" once the query refetches online.
   await step('discover.watchedAnnouncementIds', async () => {
+    const key = ['mobile', 'discover', 'watchedAnnouncementIds'];
+    const updatedAt = () => qc.getQueryState(key)?.dataUpdatedAt ?? 0;
+    const before = updatedAt();
     const data = await c.discover.watchedAnnouncementIds.query();
-    qc.setQueryData(['mobile', 'discover', 'watchedAnnouncementIds'], data);
+    // A Watch tap while this was in flight already wrote a newer set, and
+    // this answer predates it. Writing it would flip the button back.
+    if (updatedAt() === before) qc.setQueryData(key, data);
     return data;
   });
 

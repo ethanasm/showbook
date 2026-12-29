@@ -304,7 +304,7 @@ For each user WHERE digest_frequency != 'off':
     → Collect upcoming shows in next 7 days (show-day reminders)
     → Format digest
     → Send via email (if email_notifications = true)
-    → Send via push (if push_notifications = true)
+    → (Not built: push delivery. `push_notifications` is stored but nothing sends.)
 ```
 
 **Show-day reminder:** Separate from digest. Fires on the morning of a `ticketed` show.
@@ -313,7 +313,7 @@ For each user WHERE digest_frequency != 'off':
 For each user WHERE show_day_reminder = true:
   → SELECT * FROM shows
     WHERE user_id = user AND state = 'ticketed' AND date = CURRENT_DATE
-  → If any: send push notification with show details (venue, time)
+  → If any: send push notification with show details (venue, time). Not built.
 ```
 
 ---

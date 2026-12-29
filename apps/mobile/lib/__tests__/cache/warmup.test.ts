@@ -137,6 +137,36 @@ function buildClient(opts: BuildClientOptions = {}): {
 }
 
 describe('warmCacheForOfflineUse', () => {
+  it('keeps a Watch tap made while the watched-id fetch is in flight', async () => {
+    const key = ['mobile', 'discover', 'watchedAnnouncementIds'];
+    for (const seeded of [undefined, ['old']]) {
+      const { client } = buildClient();
+      const qc = new QueryClient();
+      if (seeded) qc.setQueryData(key, seeded, { updatedAt: 1 });
+      // What a tap writes: on an empty cache it knows only its own row.
+      const tapped = [...(seeded ?? []), 'tapped'];
+      client.discover.watchedAnnouncementIds.query = async () => {
+        qc.setQueryData(key, tapped);
+        return ['old'];
+      };
+      await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+      assert.deepEqual(qc.getQueryData(key), tapped);
+    }
+  });
+
+  it('writes the watched ids after a failed tap put the empty cache back', async () => {
+    const key = ['mobile', 'discover', 'watchedAnnouncementIds'];
+    const { client } = buildClient();
+    const qc = new QueryClient();
+    client.discover.watchedAnnouncementIds.query = async () => {
+      qc.setQueryData(key, ['tapped']);
+      await qc.resetQueries({ queryKey: key });
+      return ['old'];
+    };
+    await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+    assert.deepEqual(qc.getQueryData(key), ['old']);
+  });
+
   it('phase 1 calls each root query exactly once and writes shows.list into both keys', async () => {
     const { client, calls } = buildClient();
     const qc = new QueryClient();
@@ -239,6 +269,25 @@ describe('warmCacheForOfflineUse', () => {
       items: [{ id: 'n' }],
       nextCursors: {},
       hasRegions: true,
+    });
+  });
+
+  it('replaces a snapshot saved with its cursor by an older version', async () => {
+    // 0.9.0 saved warm-up snapshots with their cursors, and the saved cache
+    // outlives an app update.
+    const { client } = buildClient();
+    const qc = new QueryClient();
+    client.discover.followedFeed.query = async () => ({ items: [{ id: 'new' }], nextCursor: 'more' });
+    qc.setQueryData(['mobile', 'discover', 'followedFeed'], {
+      items: [{ id: 'old' }],
+      nextCursor: 'old-more',
+    });
+
+    await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+
+    assert.deepEqual(qc.getQueryData(['mobile', 'discover', 'followedFeed']), {
+      items: [{ id: 'new' }],
+      nextCursor: undefined,
     });
   });
 
