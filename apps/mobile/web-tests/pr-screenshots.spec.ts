@@ -597,7 +597,7 @@ test.describe('pr screenshots — mobile', () => {
           if (route.trpcStubs && proc in route.trpcStubs) {
             return route.trpcStubs[proc];
           }
-          if (proc === 'discover.watchedAnnouncementIds') {
+          if (proc === 'discover.watchedAnnouncementIds' || proc === 'discover.savedShows') {
             // string[] on the real router; the map screen builds
             // `new Set()` from it, and the feed-shaped fallback below
             // crashes the /map route into the error boundary.

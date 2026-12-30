@@ -1,10 +1,16 @@
 "use client";
 
 import type React from "react";
-import { Check, Eye } from "lucide-react";
+import { Check, Eye, Ticket } from "lucide-react";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Button } from "@/components/design-system/Button";
+
+export interface SavedShow {
+  showId: string;
+  state: "ticketed" | "past";
+}
 
 /**
  * Watch / Unwatch toggle for a single announcement row: the one inline
@@ -12,15 +18,19 @@ import { Button } from "@/components/design-system/Button";
  * invalidation; the parent controls the "is this row currently watched"
  * boolean and is notified on each optimistic toggle so the list stays in
  * sync. The label stays visible at every width: rows have no bare icon
- * buttons.
+ * buttons. Once the user has tickets there is nothing to unwatch, so the
+ * button becomes a link to their show.
  */
 export function WatchButton({
   announcementId,
   isWatching,
+  savedShow,
   onToggle,
 }: {
   announcementId: string;
   isWatching: boolean;
+  /** The user's own show for this row once it is past the watching stage. */
+  savedShow?: SavedShow;
   onToggle: (id: string, watching: boolean) => void;
 }) {
   const utils = trpc.useUtils();
@@ -37,8 +47,11 @@ export function WatchButton({
   });
 
   const unwatchMutation = trpc.discover.unwatchlist.useMutation({
-    onSuccess: () => {
-      onToggle(announcementId, false);
+    onSuccess: (result) => {
+      // Marked as ticketed since this page loaded: the show stays.
+      onToggle(announcementId, !result.success);
+      if (!result.success) toast.info("You have tickets for this one, so it stays in your shows.");
+      utils.discover.savedShows.invalidate();
       invalidateSidebarCounts();
       utils.shows.invalidate();
       utils.discover.watchedAnnouncementIds.invalidate();
@@ -60,6 +73,28 @@ export function WatchButton({
     } else {
       watchMutation.mutate({ announcementId });
     }
+  }
+
+  if (savedShow) {
+    return (
+      <Button
+        variant="soft"
+        href={`/shows/${savedShow.showId}`}
+        className="discover-watch-btn discover-watch-btn--watching"
+        onClick={(e) => e.stopPropagation()}
+        icon={
+          savedShow.state === "ticketed" ? (
+            <Ticket aria-hidden="true" />
+          ) : (
+            <Check aria-hidden="true" />
+          )
+        }
+      >
+        <span className="discover-watch-btn__label">
+          {savedShow.state === "ticketed" ? "Ticketed" : "Attended"}
+        </span>
+      </Button>
+    );
   }
 
   return (

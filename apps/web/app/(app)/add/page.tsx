@@ -77,7 +77,7 @@ export default function AddPage() {
     tmSearch, tmSearchLimit, festivalHeadlinerSearch, performerArtistSearch,
     fetchTMEvent,
     venueSearch, localVenueSearch,
-    venueLimit, venueSearchUnavailable, venuePicked,
+    venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
     createShow, updateShow,
     extractCast,
@@ -101,7 +101,7 @@ export default function AddPage() {
     handlePlaybillUpload,
     handleSelectGmailResult,
     handleFormSave,
-    handleVenueInput, handleVenueCityInput, handleSelectPlace, handleSelectLocalVenue,
+    handleVenueInput, handleVenueCityInput, handleUseTypedVenue, handleSelectPlace, handleSelectLocalVenue,
     handlePerformerSearchInput,
     handleAddPerformer,
     handleSelectArtistAsPerformer,
@@ -124,7 +124,9 @@ export default function AddPage() {
     recentlyFilled.has(field) ? "add-filled" : undefined;
 
   // Past vs upcoming comes from the date alone.
-  const timing = classifyShowDate(date);
+  // Only a festival's end date is shown, and it is still on until then.
+  const runEnd = kind === "festival" ? endDate : undefined;
+  const timing = classifyShowDate(date, undefined, runEnd);
   const titled = kind === "festival" || kind === "theatre";
   const saving = createShow.isPending || updateShow.isPending;
   const uploading = Boolean(media.mediaUploadStatus);
@@ -503,8 +505,18 @@ export default function AddPage() {
     debouncedVenueQuery.length >= 2 &&
     !tmEnriched &&
     (!venueSearchUnavailable || localVenues.length > 0 || localVenueSearch.isLoading);
+  // A venue typed by hand gets a city field of its own: when the search can't
+  // answer, when it finds nothing, or when the user keeps the typed name.
+  const venueNotFound =
+    debouncedVenueQuery.length >= 2 &&
+    !venueSearching &&
+    localVenues.length === 0 &&
+    venuePlaces.length === 0;
   const showVenueByHand =
-    venueSearchUnavailable && !tmEnriched && !venuePicked && venue.name.length > 0;
+    (venueSearchUnavailable || venueByHand) &&
+    !tmEnriched &&
+    !venuePicked &&
+    venue.name.length > 0;
 
   const renderVenue = () => (
     <div className={`add-fld ${filledClass("venue") ?? ""}`}>
@@ -567,17 +579,27 @@ export default function AddPage() {
                 </span>
               </button>
             ))}
-            {!venueSearching &&
-              !venueSearchUnavailable &&
-              localVenues.length === 0 &&
-              venuePlaces.length === 0 && (
-                <div className="add-results__status">No venues found</div>
-              )}
+            {!venueSearchUnavailable && venueNotFound && (
+              <div className="add-results__status">No venues found</div>
+            )}
+            {!venueSearchUnavailable && !venueSearching && (
+              <button
+                type="button"
+                className="add-result"
+                data-testid="add-venue-use-typed"
+                onClick={handleUseTypedVenue}
+              >
+                <span className="add-result__text">
+                  <span className="add-result__title">Use “{venue.name}”</span>
+                  <span className="add-result__sub">Type its city yourself</span>
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
-      {/* Venue search can't answer (daily limit, or an outage). Adding the
-          show still works: the notice sits under the field, in the page
+      {/* A venue typed by hand. When venue search can't answer (daily limit,
+          or an outage) adding the show still works: the notice sits under the field, in the page
           flow, and a typed venue gets a city field of its own. */}
       {showVenueByHand && (
         <>
@@ -587,11 +609,11 @@ export default function AddPage() {
               limit={venueLimit}
               hint="You can still type the venue and its city by hand."
             />
-          ) : (
+          ) : venueSearchUnavailable ? (
             <p className="add-fld__hint" role="status">
               Venue search is unavailable. Type the venue and its city by hand.
             </p>
-          )}
+          ) : null}
           <div className="add-in">
             <input
               id="add-venue-city"
@@ -599,6 +621,7 @@ export default function AddPage() {
               className="add-in__control"
               placeholder="City"
               aria-label="Venue city"
+              autoFocus={venueByHand}
               value={venue.city}
               maxLength={InputMaxLength.venueCity}
               onChange={(e) => handleVenueCityInput(e.target.value)}
@@ -650,7 +673,7 @@ export default function AddPage() {
             <div className="add-fld__head">
               <span className="add-fld__label" id="add-tickets-label">Got tickets?</span>
               <span className="add-fld__hint">
-                {relativeDayLabel(date)} → {destinationName("upcoming")}
+                {relativeDayLabel(date, undefined, runEnd)} → {destinationName("upcoming")}
               </span>
             </div>
             <div className="add-choices" role="radiogroup" aria-labelledby="add-tickets-label">
@@ -1004,7 +1027,7 @@ export default function AddPage() {
             ? "Saving..."
             : uploading
               ? "Uploading..."
-              : isEditMode ? "Save changes" : saveLabel(date, false)}
+              : isEditMode ? "Save changes" : saveLabel(date, false, undefined, runEnd)}
         </Button>
       </div>
       {(createShow.isError || updateShow.isError) && (

@@ -33,7 +33,7 @@ import '@/lib/crash-reporter';
 
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { RootSafeAreaProvider } from '../components/WindowInsets';
 import { StatusBar } from 'expo-status-bar';
 import { Stack, useRouter } from 'expo-router';
@@ -45,8 +45,9 @@ import { AuthProvider, signOutAndRedirect, useAuth } from '@/lib/auth';
 import { trpc, createQueryClient, createTrpcClient } from '@/lib/trpc';
 import { setMobileTelemetryLogger } from '@/lib/telemetry';
 import { CacheBridge } from '@/lib/cache/CacheBridge';
-import { deleteCacheDatabase } from '@/lib/cache';
-import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
+import { clearCacheOnSignOut } from '@/lib/cache';
+import { swallowAlreadyInState } from '@/lib/write-errors';
+import { stopWarmups, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
 import { loadAppFonts } from '@/lib/fonts';
 import { FeedbackProvider, useFeedback } from '@/lib/feedback';
@@ -180,10 +181,10 @@ export default function RootLayout(): React.JSX.Element {
  * The dispatcher refuses to apply pending writes when there's no active
  * session, which closes a race where a sign-out + sign-in (different
  * user) happens mid-replay and queued writes from the previous user
- * would be applied with the new user's bearer token. The cache cleanup
- * in `useSignOutCleanup` also drops the SQLite file, so the next
- * outbox read inside `replayOutbox` returns null and the loop short-
- * circuits — but enforcing the check here is defence-in-depth.
+ * would be applied with the new user's bearer token. Outbox rows also
+ * belong to a user (`setCacheUser`), so once someone else signs in,
+ * `replayOutbox` can't read them any more — enforcing the check here is
+ * defence-in-depth.
  */
 function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.Element {
   const utils = trpc.useUtils();
@@ -215,7 +216,7 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
         case 'shows.update':
           return c.shows.update.mutate(payload);
         case 'shows.delete':
-          return c.shows.delete.mutate(payload);
+          return swallowAlreadyInState(() => c.shows.delete.mutate(payload));
         case 'shows.updateState':
           return c.shows.updateState.mutate(payload);
         case 'shows.setSetlist':
@@ -291,26 +292,16 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
     },
     [showToast, utils],
   );
-  return <OfflineSyncProvider dispatch={dispatch}>{children}</OfflineSyncProvider>;
-}
-
-/**
-/**
- * On post-replay paths and offline mutations that move the server to a state
- * the user already wants, the server typically returns 404 (target row gone)
- * or 409 (already there). For follow/unfollow + region remove these are
- * end-state matches, not failures — swallow them so the queued row drops
- * cleanly. Other 4xx (e.g. addRegion 400 "max 5 regions") still surface.
- */
-async function swallowAlreadyInState<T>(call: () => Promise<T>): Promise<T | { success: true }> {
-  try {
-    return await call();
-  } catch (err) {
-    const status =
-      (err as { data?: { httpStatus?: number } } | null | undefined)?.data?.httpStatus ?? 0;
-    if (status === 404 || status === 409) return { success: true };
-    throw err;
-  }
+  // The screens still show what was on them before the changes went out.
+  const queryClient = useQueryClient();
+  const onSynced = React.useCallback(() => {
+    void queryClient.invalidateQueries();
+  }, [queryClient]);
+  return (
+    <OfflineSyncProvider dispatch={dispatch} userId={user?.id ?? null} onSynced={onSynced}>
+      {children}
+    </OfflineSyncProvider>
+  );
 }
 
 /**
@@ -600,8 +591,10 @@ function usePostSignInWarmup(
 /**
  * Watches the `user` transition. When the previous render had a user and
  * the current render has none, drop everything tied to the old session:
- * the React Query in-memory cache, the SQLite-backed persisted cache,
- * and the pending-writes outbox. Without this the next user — same
+ * the React Query in-memory cache and the SQLite-backed persisted cache.
+ * The offline download stops first, so it can't put any of that back.
+ * Changes that never reached the server stay on the phone for the same
+ * account's next sign-in (`clearCacheOnSignOut`). Without this the next user — same
  * device, different account — sees the previous user's shows / venues /
  * outbox until each query refetches over the new bearer.
  */
@@ -611,8 +604,9 @@ function useSignOutCleanup(queryClient: QueryClient, userId: string | null): voi
     const prev = previousUserId.current;
     previousUserId.current = userId;
     if (prev && !userId) {
+      stopWarmups(queryClient);
       queryClient.clear();
-      void deleteCacheDatabase();
+      void clearCacheOnSignOut(prev);
     }
   }, [queryClient, userId]);
 }

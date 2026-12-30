@@ -1,7 +1,10 @@
+import { isShowUnderWay } from "@showbook/shared";
+
 // Calendar-day countdown label used by the home page hero and upcoming rail.
 // `dateStr` is a zone-less calendar date (YYYY-MM-DD) or full ISO timestamp.
-export function countdownText(dateStr: string | null): string {
+export function countdownText(dateStr: string | null, endDate?: string | null): string {
   if (!dateStr) return "date TBD";
+  if (isShowUnderWay(dateStr, endDate)) return "on now";
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   // Anchor zone-less calendar dates to local midnight so the `new Date()`

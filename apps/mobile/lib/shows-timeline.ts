@@ -7,6 +7,8 @@
  * things the same way.
  */
 
+import { isShowUnderWay, lastShowDay } from '@showbook/shared';
+
 export type ShowsBucket = 'upcoming' | 'past';
 export type TimelineState = 'past' | 'ticketed' | 'watching';
 
@@ -43,14 +45,17 @@ export function daysUntil(dateStr: string, today: Date = new Date()): number {
 }
 
 /**
- * "in 45 days", "tomorrow", "6 weeks ago", "4 months ago". Null when the
+ * "in 45 days", "tomorrow", "6 weeks ago", "4 months ago", or "on now" for
+ * a festival that has started but not finished. Null when the
  * show has no date yet.
  */
 export function relativeWhen(
   dateStr: string | null | undefined,
   today: Date = new Date(),
+  endDate?: string | null,
 ): string | null {
   if (!dateStr) return null;
+  if (isShowUnderWay(dateStr, endDate, today)) return 'on now';
   const d = daysUntil(dateStr, today);
   if (d === 0) return 'today';
   if (d === 1) return 'tomorrow';
@@ -90,8 +95,9 @@ export function rowStatus(
   state: TimelineState,
   date: string | null | undefined,
   today: Date = new Date(),
+  endDate?: string | null,
 ): RowStatus {
-  const detail = relativeWhen(date, today) ?? '';
+  const detail = relativeWhen(date, today, endDate) ?? '';
   if (state === 'ticketed') return { label: 'Ticketed', tone: 'positive', detail };
   if (state === 'watching') return { label: 'Watching', tone: 'muted', detail };
   return { label: 'Went', tone: 'muted', detail };
@@ -110,12 +116,12 @@ export interface TimelineSection<T> {
  * first; then earlier shows, most recent first; then shows with no date
  * under "No date yet". Each month is one section, in that order.
  */
-export function buildTimelineSections<T extends { date: string | null }>(
+export function buildTimelineSections<T extends { date: string | null; endDate?: string | null }>(
   rows: T[],
   today: string = localISO(),
 ): TimelineSection<T>[] {
-  const future = rows.filter((r) => r.date !== null && r.date >= today);
-  const past = rows.filter((r) => r.date !== null && r.date < today);
+  const future = rows.filter((r) => r.date !== null && lastShowDay(r.date, r.endDate) >= today);
+  const past = rows.filter((r) => r.date !== null && lastShowDay(r.date, r.endDate) < today);
   const undated = rows.filter((r) => r.date === null);
   future.sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : 0));
   past.sort((a, b) => (a.date! < b.date! ? 1 : a.date! > b.date! ? -1 : 0));

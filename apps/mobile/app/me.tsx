@@ -50,7 +50,9 @@ import { useMusicServices } from '../components/settings/useMusicServices';
 import { usePreferences } from '../components/settings/usePreferences';
 import { MUSIC_SERVICE_NAME, MUSIC_SERVICE_ROUTE, type MusicService } from '@/lib/account-access';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
+import { discardQueuedWrites } from '@/lib/cache';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
+import { refreshFailureMessage } from '@/lib/refresh-failure';
 import { ticketEmailsRow } from '@/lib/email-forwarding';
 import { API_URL } from '@/lib/env';
 import { exportAccountData } from '@/lib/export-data';
@@ -63,6 +65,7 @@ import {
   offlineCopyDetail,
   profileInitials,
   profileSubtitle,
+  signOutMessage,
   type ConnectionState,
   type SetlistSpoilers,
 } from '@/lib/me-settings';
@@ -116,6 +119,15 @@ export default function MeScreen(): React.JSX.Element {
     });
     try {
       const result = await warmCacheForOfflineUse({ client: utils.client, queryClient });
+      if (result.stopped === 'signed-out') return;
+      if (result.stopped === 'session-expired') {
+        showToast({
+          kind: 'error',
+          text: refreshFailureMessage('session-expired'),
+          action: { label: 'Sign in', onPress: () => void signOutAndRedirect(signOut, router) },
+        });
+        return;
+      }
       setLastWarmupAt(result.finishedAt);
       showToast({
         kind: result.failed === 0 ? 'success' : 'info',
@@ -131,7 +143,16 @@ export default function MeScreen(): React.JSX.Element {
       // The "syncing" toast is sticky; dismiss it so only the result stays.
       dismissToast(startedToast);
     }
-  }, [warming, network.online, showToast, dismissToast, utils.client, queryClient]);
+  }, [
+    warming,
+    network.online,
+    showToast,
+    dismissToast,
+    utils.client,
+    queryClient,
+    signOut,
+    router,
+  ]);
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
@@ -149,7 +170,7 @@ export default function MeScreen(): React.JSX.Element {
   };
 
   const onSignOut = React.useCallback(() => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+    Alert.alert('Sign out', signOutMessage(pendingCount), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -159,7 +180,7 @@ export default function MeScreen(): React.JSX.Element {
         },
       },
     ]);
-  }, [signOut, router]);
+  }, [signOut, router, pendingCount]);
 
   const connections: Record<MusicService, ConnectionState> = {
     spotify: spotify.connection.status,
@@ -371,7 +392,11 @@ export default function MeScreen(): React.JSX.Element {
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         email={user?.email ?? null}
-        onAccountDeleted={() => void signOutAndRedirect(signOut, router)}
+        onAccountDeleted={() =>
+          void discardQueuedWrites()
+            .catch(() => undefined)
+            .then(() => signOutAndRedirect(signOut, router))
+        }
       />
 
       <Text style={[styles.footer, { color: colors.muted }]}>Showbook {APP_VERSION}</Text>

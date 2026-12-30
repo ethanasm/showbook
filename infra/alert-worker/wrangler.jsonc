@@ -1,0 +1,23 @@
+// Turns Axiom alert emails into Claude runs. Deploy and secrets:
+// docs/specs/operations/axiom-alerts.md
+//
+// The task's fire URL and token are Worker secrets (`wrangler secret put`),
+// and the receiving address exists only in the Cloudflare dashboard and in
+// Axiom's notifier. None of the three belongs in this public repo.
+{
+  "name": "axiom-alerts-to-claude",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "observability": { "enabled": true },
+  "vars": {
+    // Alerts must link to this Axiom organization.
+    "AXIOM_ORG": "showbook-egap",
+    // The same alert starts at most one run in this many minutes.
+    "COOLDOWN_MINUTES": "60",
+    // Runs per UTC day, all alerts together.
+    "MAX_RUNS_PER_DAY": "10"
+  },
+  "durable_objects": { "bindings": [{ "name": "GATE", "class_name": "AlertGate" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AlertGate"] }]
+}

@@ -4,7 +4,7 @@
  * Confirm button only flips the state, and seat/price/ticketCount are
  * applied when present.
  *
- * Mutations route through `runOptimisticMutation` + the SQLite outbox so
+ * Mutations route through `saveOrQueue` + the SQLite outbox so
  * a network failure leaves a retryable `shows.updateState` row in
  * `pending_writes` instead of vanishing with a toast.
  */
@@ -19,7 +19,9 @@ import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { toUserMessage } from '@/lib/errors';
+import { queuedMessage, saveOrQueue } from '@/lib/mutations';
+import { cleanPriceInput, parsePrice, priceError } from '@/lib/price';
 import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
 
 export interface MarkTicketedSheetProps {
@@ -50,6 +52,7 @@ export function MarkTicketedSheet({
   const [ticketCount, setTicketCount] = React.useState(
     initialTicketCount ? String(initialTicketCount) : '1',
   );
+  const [priceProblem, setPriceProblem] = React.useState<string>();
   const [submitting, setSubmitting] = React.useState(false);
 
   React.useEffect(() => {
@@ -57,6 +60,7 @@ export function MarkTicketedSheet({
       setSeat(initialSeat ?? '');
       setPrice(initialPrice ?? '');
       setTicketCount(initialTicketCount ? String(initialTicketCount) : '1');
+      setPriceProblem(undefined);
       setSubmitting(false);
     }
   }, [open, initialSeat, initialPrice, initialTicketCount]);
@@ -65,10 +69,15 @@ export function MarkTicketedSheet({
 
   const submit = async (): Promise<void> => {
     if (!canSubmit) return;
+    const problem = priceError(price);
+    if (problem) {
+      setPriceProblem(problem);
+      return;
+    }
     setSubmitting(true);
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
     const trimmedSeat = seat.trim();
-    const trimmedPrice = price.trim();
+    const pricePaid = parsePrice(price);
     const parsedTickets = Number.parseInt(ticketCount, 10);
     const ticketCountValue =
       Number.isFinite(parsedTickets) && parsedTickets > 0 ? parsedTickets : 1;
@@ -85,10 +94,10 @@ export function MarkTicketedSheet({
       ticketCount: ticketCountValue,
     };
     if (trimmedSeat.length > 0) payload.seat = trimmedSeat;
-    if (trimmedPrice.length > 0) payload.pricePaid = trimmedPrice;
+    if (pricePaid) payload.pricePaid = pricePaid;
 
     try {
-      await runOptimisticMutation({
+      const outcome = await saveOrQueue({
         mutation: 'shows.updateState',
         input: payload,
         outbox: getCacheOutbox(),
@@ -102,7 +111,7 @@ export function MarkTicketedSheet({
                 ...prev,
                 state: 'ticketed',
                 seat: trimmedSeat.length > 0 ? trimmedSeat : (prev as { seat?: string | null }).seat ?? null,
-                pricePaid: trimmedPrice.length > 0 ? trimmedPrice : (prev as { pricePaid?: string | null }).pricePaid ?? null,
+                pricePaid: pricePaid ?? (prev as { pricePaid?: string | null }).pricePaid ?? null,
                 ticketCount: ticketCountValue,
               };
             });
@@ -115,11 +124,13 @@ export function MarkTicketedSheet({
           void utils.shows.detail.invalidate({ showId });
         },
       });
-      showToast({ kind: 'success', text: 'Marked as ticketed' });
+      showToast({
+        kind: 'success',
+        text: outcome.status === 'queued' ? queuedMessage(outcome) : 'Marked as ticketed',
+      });
       onClose();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed';
-      showToast({ kind: 'error', text: message });
+      showToast({ kind: 'error', text: toUserMessage(err, "Couldn't save your tickets") });
       setSubmitting(false);
     }
   };
@@ -150,7 +161,11 @@ export function MarkTicketedSheet({
       <Field
         label="Total cost"
         value={price}
-        onChangeText={setPrice}
+        onChangeText={(next) => {
+          setPrice(cleanPriceInput(next));
+          setPriceProblem(undefined);
+        }}
+        error={priceProblem}
         placeholder="e.g. 85.00"
         keyboardType="decimal-pad"
         testID="mark-ticketed-price-input"
@@ -194,10 +209,12 @@ const MARK_TICKETED_BODY_ESTIMATE = 404;
 
 function Field({
   label,
+  error,
   testID,
   ...rest
 }: {
   label: string;
+  error?: string;
   value: string;
   onChangeText: (next: string) => void;
   placeholder?: string;
@@ -222,6 +239,7 @@ function Field({
           },
         ]}
       />
+      {error ? <Text style={[styles.label, { color: colors.danger }]}>{error}</Text> : null}
     </View>
   );
 }

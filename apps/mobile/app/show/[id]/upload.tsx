@@ -37,8 +37,6 @@ import {
   pickMediaFromLibrary,
   captureMediaFromCamera,
   uploadFile,
-  OverQuotaError,
-  UploadCancelledError,
   MAX_SELECTION,
   classifyPickedFiles,
   summarizeShowCapacity,
@@ -47,7 +45,7 @@ import {
   type SelectedFile,
   type UploadServer,
 } from '@/lib/media';
-import { finishUploadBatch, whileMounted } from '@/lib/media/upload-screen';
+import { finishUploadBatch, uploadQueued, whileMounted } from '@/lib/media/upload-screen';
 
 function makeUploadServer(
   client: ReturnType<typeof trpc.useUtils>['client'],
@@ -91,10 +89,6 @@ export default function UploadScreen(): React.JSX.Element {
   // attempt.
   const authRef = useRef(auth);
   authRef.current = auth;
-  const [rows, setRows] = useState<UploaderRow[]>([]);
-  const [picking, setPicking] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
   // Leaving the screen any way other than Close (swipe back, Android back,
   // a deep link replacing it) unmounts it without calling `cancel()`, and
   // the batch is left to finish off-screen: aborting it would strand
@@ -109,6 +103,18 @@ export default function UploadScreen(): React.JSX.Element {
     };
   }, []);
 
+  const [rows, setRowState] = useState<UploaderRow[]>([]);
+  // The upload loop reads the rows as they are now, not as they were when it
+  // started, so a retry or a removal during a batch counts. It also outlives
+  // the screen, whose state it then leaves alone.
+  const rowsRef = useRef(rows);
+  const setRows = useCallback((change: (prev: UploaderRow[]) => UploaderRow[]) => {
+    rowsRef.current = change(rowsRef.current);
+    whileMounted(mountedRef, setRowState)(rowsRef.current);
+  }, []);
+  const [picking, setPicking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
   // The capacity gate: how many photo / video slots are left on THIS
   // show. The picker can return up to MAX_SELECTION files; we slot
   // them into the remaining capacity in input order and mark the rest
@@ -172,6 +178,7 @@ export default function UploadScreen(): React.JSX.Element {
       setPicking(false);
     }
   }, [
+    setRows,
     showToast,
     photosRemainingForNextPick,
     videosRemainingForNextPick,
@@ -205,6 +212,7 @@ export default function UploadScreen(): React.JSX.Element {
       setPicking(false);
     }
   }, [
+    setRows,
     showToast,
     photosRemainingForNextPick,
     videosRemainingForNextPick,
@@ -218,89 +226,44 @@ export default function UploadScreen(): React.JSX.Element {
         r.id === rowId ? { ...r, file: { ...r.file, caption } } : r,
       ),
     );
-  }, []);
+  }, [setRows]);
 
   const onRemove = useCallback((rowId: string) => {
     setRows((prev) => prev.filter((r) => r.id !== rowId));
-  }, []);
+  }, [setRows]);
 
   const startUpload = useCallback(async () => {
-    if (rows.length === 0 || uploading) return;
-    setUploading(true);
+    // A running batch picks up rows queued while it runs.
+    if (abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
+    setUploading(true);
     const server = makeUploadServer(utils.client);
-    // Row updates from a batch that outlives the screen are dropped.
-    const updateRows = whileMounted(mountedRef, setRows);
+    const patch = (id: string, change: Partial<UploaderRow>): void =>
+      setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...change } : r)));
 
-    let overQuotaHit = false;
-    for (const row of rows) {
-      if (row.status !== 'queued') continue;
-      if (controller.signal.aborted) break;
-
-      updateRows((prev) =>
-        prev.map((r) =>
-          r.id === row.id ? { ...r, status: 'uploading', progress: 0 } : r,
-        ),
-      );
-      try {
-        await uploadFile(row.file, {
+    const { overQuotaHit } = await uploadQueued({
+      rows: () => rowsRef.current,
+      patch,
+      signal: controller.signal,
+      upload: (row) =>
+        uploadFile(row.file, {
           server,
           showId,
           signal: controller.signal,
           getAuthToken: () => authRef.current.token,
-          onProgress: (fraction) => {
-            updateRows((prev) =>
-              prev.map((r) =>
-                r.id === row.id ? { ...r, progress: fraction } : r,
-              ),
-            );
-          },
-        });
-        updateRows((prev) =>
-          prev.map((r) =>
-            r.id === row.id ? { ...r, status: 'success', progress: 1 } : r,
-          ),
-        );
-      } catch (err) {
-        if (err instanceof OverQuotaError) {
-          overQuotaHit = true;
-          updateRows((prev) =>
-            prev.map((r) =>
-              r.id === row.id
-                ? { ...r, status: 'failed', errorMessage: err.message }
-                : r,
-            ),
-          );
-          break;
-        }
-        if (err instanceof UploadCancelledError) {
-          updateRows((prev) =>
-            prev.map((r) =>
-              r.id === row.id ? { ...r, status: 'cancelled' } : r,
-            ),
-          );
-          break;
-        }
-        const message = err instanceof Error ? err.message : 'Upload failed';
-        updateRows((prev) =>
-          prev.map((r) =>
-            r.id === row.id ? { ...r, status: 'failed', errorMessage: message } : r,
-          ),
-        );
-      }
-    }
+          onProgress: (progress) => patch(row.id, { progress }),
+        }),
+    });
 
     const finish = finishUploadBatch({ mounted: mountedRef.current, overQuotaHit });
     // Show detail sits under this screen with its media list cached; refresh
     // it whether or not the user is still here (`utils` outlives the screen).
     if (finish.invalidateMediaList) void utils.media.listForShow.invalidate({ showId });
-    if (finish.resetScreen) {
-      setUploading(false);
-      abortRef.current = null;
-    }
+    abortRef.current = null;
+    if (finish.resetScreen) setUploading(false);
     if (finish.redirectTo) router.replace(finish.redirectTo);
-  }, [rows, uploading, utils, showId, router]);
+  }, [setRows, utils, showId, router]);
 
   const onRetry = useCallback(
     (rowId: string) => {
@@ -309,10 +272,9 @@ export default function UploadScreen(): React.JSX.Element {
           r.id === rowId ? { ...r, status: 'queued', progress: 0, errorMessage: undefined } : r,
         ),
       );
-      // Kick off another pass; queued rows will resume.
       void startUpload();
     },
-    [startUpload],
+    [setRows, startUpload],
   );
 
   const cancel = useCallback(() => {
@@ -516,8 +478,8 @@ export default function UploadScreen(): React.JSX.Element {
           ]}
         >
           <Pressable
-            disabled={uploading || queuedCount === 0}
-            onPress={() => void startUpload()}
+            disabled={uploading}
+            onPress={() => (queuedCount === 0 ? cancel() : void startUpload())}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.primaryBtn,
@@ -531,7 +493,12 @@ export default function UploadScreen(): React.JSX.Element {
             {uploading ? (
               <ActivityIndicator color={colors.accentText} />
             ) : (
-              <Text style={[styles.primaryLabel, { color: colors.accentText }]}>
+              <Text
+                style={[
+                  styles.primaryLabel,
+                  { color: queuedCount === 0 ? colors.ink : colors.accentText },
+                ]}
+              >
                 {queuedCount === 0
                   ? 'Done'
                   : blockedSummary.totalBlocked > 0

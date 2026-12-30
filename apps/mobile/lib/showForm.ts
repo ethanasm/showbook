@@ -15,6 +15,8 @@
  * `shows.create` / `shows.update`.
  */
 
+import { parsePrice } from './price';
+
 export type ShowFormKind = 'concert' | 'theatre' | 'comedy' | 'festival';
 
 /**
@@ -232,7 +234,7 @@ export function serializeShowFormForKind(
   );
 
   const ticketCountParsed = Math.max(1, Number(values.ticketCount) || 1);
-  const trimmedPrice = values.pricePaid.trim();
+  const price = parsePrice(values.pricePaid);
   const trimmedTour = values.tourName.trim();
   const trimmedNotes = values.notes.trim();
   const trimmedSeat = values.seat.trim();
@@ -246,7 +248,7 @@ export function serializeShowFormForKind(
     ticketCount: ticketCountParsed,
   };
 
-  if (trimmedPrice.length > 0) out.pricePaid = trimmedPrice;
+  if (price) out.pricePaid = price;
   if (trimmedNotes.length > 0) out.notes = trimmedNotes;
 
   if (kind !== 'festival' && trimmedSeat.length > 0) out.seat = trimmedSeat;
@@ -321,9 +323,10 @@ export function buildShowFormFromDetail(
   let lineup: ShowDetailPerformer[];
   if (detail.kind === 'theatre') {
     // Theatre's "headliner" is the production title — stored on the
-    // show row, no headliner performer exists. All rows are cast.
+    // show row, no headliner performer exists. Every other row is cast.
     title = detail.productionName ?? performers.find((p) => p.role === 'headliner')?.performer.name ?? '';
-    lineup = performers.filter((p) => p.role === 'cast');
+    // Lineups typed on the website before 2026-12-30 were saved as support.
+    lineup = performers.filter((p) => p.role !== 'headliner');
   } else if (detail.kind === 'festival') {
     // Festival shows store the festival name on production_name; the
     // lineup is the union of real headliner artists + support. Defensive

@@ -8,11 +8,14 @@ export {
   type SQLiteLike,
 } from './sqlite-storage';
 export {
+  clearCacheOnSignOut,
   closeCacheDatabase,
   deleteCacheDatabase,
+  discardQueuedWrites,
   getCacheOutbox,
   lazyCacheSqliteLike,
   openCacheDatabase,
+  wipeCachedQueries,
 } from './db';
 export { attachQueryPersister, hydrateQueryClient, type PersisterOptions } from './persister';
 export { triggerForegroundSync } from './sync';
@@ -26,9 +29,11 @@ export {
   invalidateShowsList,
   invalidateAllShowsLists,
   invalidateDiscoverFeeds,
+  patchShowsLists,
 } from './invalidate';
 export {
   warmCacheForOfflineUse,
+  stopWarmups,
   readLastWarmup,
   writeLastWarmup,
   LAST_WARMUP_KEY,

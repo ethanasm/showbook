@@ -288,6 +288,51 @@ describe('shows router', () => {
     assert.ok(created!.showPerformers.length >= 1);
   });
 
+  it('create with a client-made id adds one show however often it is sent', async () => {
+    const id = crypto.randomUUID();
+    const input = {
+      id,
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Resend Comic` },
+      venue: { name: `${PREFIX} Resend Room`, city: 'NYC' },
+      date: '2023-08-02',
+    };
+    const first = await callerFor(USER).shows.create(input);
+    assert.equal(first?.id, id);
+    const again = await callerFor(USER).shows.create({ ...input, seat: 'B2' });
+    assert.equal(again?.id, id);
+    assert.equal(again?.seat, null, 'the first show is returned as it is');
+
+    // Two at the same moment.
+    const parallelId = crypto.randomUUID();
+    const both = await Promise.all([
+      callerFor(USER).shows.create({ ...input, id: parallelId }),
+      callerFor(USER).shows.create({ ...input, id: parallelId }),
+    ]);
+    assert.deepEqual(both.map((s) => s?.id), [parallelId, parallelId]);
+
+    const rows = await db
+      .select({ id: shows.id })
+      .from(shows)
+      .where(inArray(shows.id, [id, parallelId]));
+    assert.equal(rows.length, 2);
+
+    // Someone else's id is refused, and tells them nothing about the show.
+    await assert.rejects(
+      callerFor(OTHER_USER).shows.create(input),
+      (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT',
+    );
+    await db.delete(shows).where(inArray(shows.id, [id, parallelId]));
+  });
+
+  it('updateState to the state the show already has succeeds', async () => {
+    const updated = await callerFor(USER).shows.updateState({
+      showId: SHOW_PAST,
+      newState: 'past',
+    });
+    assert.equal(updated?.state, 'past');
+  });
+
   it('create can include support performers and a setlist', async () => {
     const created = await callerFor(USER).shows.create({
       kind: 'concert',
@@ -633,6 +678,44 @@ describe('shows router', () => {
     assert.equal(theatreQueueRows.length, 0, 'theatre shows should not be queued');
   });
 
+
+  it('a festival under way stays upcoming through create and update, and only a festival keeps an end date', async () => {
+    const caller = callerFor(USER);
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const common = {
+      headliner: { name: `${PREFIX} Runner` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: day(-1),
+      endDate: day(2),
+      ticketCount: 1,
+      clientToday: day(0),
+    };
+    const festival = { ...common, kind: 'festival' as const, productionName: `${PREFIX} Fest` };
+    const created = await caller.shows.create({ ...festival, hasTickets: true });
+    assert.ok(created);
+    assert.equal(created.state, 'ticketed');
+    const showId = created.id;
+    assert.equal((await caller.shows.update({ showId, ...festival, notes: 'hi' }))!.state, 'ticketed');
+
+    const asConcert = await caller.shows.update({ showId, ...common, kind: 'concert' });
+    assert.equal(asConcert!.state, 'past');
+    assert.equal(asConcert!.endDate, null);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
+  it('files a ticket from an older app’s Gmail import as ticketed', async () => {
+    const created = await callerFor(USER).shows.create({
+      kind: 'concert',
+      headliner: { name: `${PREFIX} Old App` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-03-01',
+      ticketCount: 1,
+      sourceRefs: { gmail: true, gmailMessageId: 'm1' },
+    });
+    assert.ok(created);
+    assert.equal(created.state, 'ticketed');
+    await db.delete(shows).where(eq(shows.id, created.id));
+  });
 
   it('update mutates an existing show', async () => {
     const updated = await callerFor(USER).shows.update({

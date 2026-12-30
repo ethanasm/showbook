@@ -25,6 +25,7 @@ import { QueryClient } from '@tanstack/react-query';
 import {
   warmCacheForOfflineUse,
   readLastWarmup,
+  stopWarmups,
   LAST_WARMUP_KEY,
   type WarmupClientSurface,
 } from '../../cache/warmup';
@@ -454,5 +455,87 @@ describe('warmCacheForOfflineUse', () => {
       assert.ok(total >= last, 'progress went backwards');
       last = total;
     }
+  });
+
+  describe('when the session ends mid-run', () => {
+    const shows = Array.from({ length: 10 }, (_, i) => ({ id: `s${i}`, state: 'past' }));
+
+    // What `useSignOutCleanup` does.
+    const signOut = (qc: QueryClient) => {
+      stopWarmups(qc);
+      qc.clear();
+    };
+
+    it('asks for nothing more after sign-out and saves none of it', async () => {
+      const { client, calls } = buildClient({ showsList: shows, venuesList: [{ id: 'v1' }] });
+      const qc = new QueryClient();
+      let callsAtSignOut = 0;
+      const detail = client.shows.detail.query;
+      client.shows.detail.query = async (input) => {
+        const data = await detail(input);
+        if (callsAtSignOut === 0) {
+          signOut(qc);
+          callsAtSignOut = calls.length;
+        }
+        return data;
+      };
+      const result = await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+
+      assert.ok(callsAtSignOut > 0);
+      assert.equal(calls.length, callsAtSignOut);
+      assert.deepEqual(qc.getQueryCache().getAll(), []);
+      assert.equal(result.stopped, 'signed-out');
+      assert.equal(result.failed, 0);
+    });
+
+    it('drops a list that answers after sign-out', async () => {
+      const { client, calls } = buildClient();
+      const qc = new QueryClient();
+      client.shows.list.query = async () => {
+        signOut(qc);
+        return shows;
+      };
+      await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+      assert.deepEqual(calls, []);
+      assert.deepEqual(qc.getQueryCache().getAll(), []);
+    });
+
+    it("leaves the next account's own run alone", async () => {
+      const qc = new QueryClient();
+      const first = buildClient({ showsList: shows, delayMs: 2 });
+      const second = buildClient({ showsList: [{ id: 'theirs' }], delayMs: 2 });
+      const old = warmCacheForOfflineUse({
+        client: first.client,
+        queryClient: qc,
+        skipReplay: true,
+      });
+      signOut(qc);
+      const result = await warmCacheForOfflineUse({
+        client: second.client,
+        queryClient: qc,
+        skipReplay: true,
+      });
+      await old;
+      assert.equal(result.stopped, null);
+      assert.deepEqual(qc.getQueryData(['mobile', 'shows.list']), [{ id: 'theirs' }]);
+      assert.equal(first.calls.length, 1);
+      assert.notEqual(readLastWarmup(qc), null);
+    });
+
+    it('stops at the first refusal when the session has expired', async () => {
+      const { client, calls } = buildClient({ showsList: shows });
+      const qc = new QueryClient();
+      client.venues.list.query = async () => {
+        throw Object.assign(new Error('UNAUTHORIZED'), {
+          data: { httpStatus: 401, code: 'UNAUTHORIZED' },
+        });
+      };
+      const result = await warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+      assert.equal(result.stopped, 'session-expired');
+      assert.equal(calls.filter((c) => c.procedure === 'shows.detail').length, 0);
+      // What did arrive is theirs to keep, but the copy isn't complete.
+      assert.deepEqual(qc.getQueryData(['mobile', 'shows.list']), shows);
+      assert.equal(readLastWarmup(qc), null);
+    });
   });
 });

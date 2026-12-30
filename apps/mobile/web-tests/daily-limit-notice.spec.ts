@@ -64,6 +64,7 @@ async function installMocks(
         return { regions: [], notifications: { email: false, push: false }, emailDigest: { enabled: false } };
       }
       if (proc === 'discover.watchedAnnouncementIds') return [];
+      if (proc === 'discover.savedShows') return [];
       if (proc === 'shows.list') return [];
       if (proc === 'venues.search') {
         counters.localCalls += 1;

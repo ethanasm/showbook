@@ -3,9 +3,10 @@
  *
  * One `expo-sqlite` handle is opened on first request and reused by both
  * the React Query persister (`sqlite-storage.ts`) and the pending-writes
- * outbox (`outbox.ts`). Migrations run once on open. On sign-out the file
- * is closed and deleted via `deleteCacheDatabase()` so a different user
- * never sees the previous user's cached queries or outbox rows.
+ * outbox (`outbox.ts`). Migrations run once on open. Sign-out goes through
+ * `clearCacheOnSignOut()`, which deletes the file unless changes are still
+ * waiting in it, so a different user never sees the previous user's cached
+ * queries or outbox rows.
  *
  * Every consumer goes through `lazyCacheSqliteLike()`, which returns a
  * `SQLiteLike` whose methods open the singleton on first use and re-open
@@ -42,6 +43,11 @@ function loadSQLite(): SQLiteModule {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   _sqliteModule = require('expo-sqlite') as SQLiteModule;
   return _sqliteModule;
+}
+
+/** Tests pass a stand-in; null restores expo-sqlite. */
+export function __setSQLiteModuleForTest(module: SQLiteModule | null): void {
+  _sqliteModule = module;
 }
 
 const DB_NAME = 'showbook-cache.db';
@@ -85,19 +91,94 @@ export async function closeCacheDatabase(): Promise<void> {
 }
 
 /**
- * Drop the cache database from disk. Used by sign-out so the next user
- * (or a re-sign-in by the same user) starts from an empty cache. Resets
- * the in-memory outbox singleton too.
+ * Drop the cache database from disk, so the next user starts from an empty
+ * cache. Resets the in-memory outbox singleton too.
  */
 export async function deleteCacheDatabase(): Promise<void> {
   await closeCacheDatabase();
   _outbox = null;
+  _wipeOwed = false;
   try {
     const SQLite = loadSQLite();
     await SQLite.deleteDatabaseAsync(DB_NAME);
   } catch {
     // The file may not exist yet (fresh install). That's fine.
   }
+}
+
+let _userId: string | null = null;
+/** The last user's cached queries still have to go. */
+let _wipeOwed = false;
+
+/**
+ * Whose queued writes the shared outbox holds: the last user who signed in.
+ * It is not cleared on sign-out, because a screen that saves on its way out
+ * can still be writing. Nothing is sent while signed out.
+ */
+export function setCacheUser(userId: string): void {
+  _userId = userId;
+}
+
+let _signOuts = 0;
+
+/** Changes at every sign-out, so late work can tell its session is over. */
+export function cacheSession(): number {
+  return _signOuts;
+}
+
+/**
+ * Forget everything the signed-out user could read back, but keep the changes
+ * that never reached the server. They stay theirs (`user_id`) and go out the
+ * next time they sign in on this phone. With nothing waiting, the whole file
+ * goes.
+ */
+export async function clearCacheOnSignOut(userId: string): Promise<void> {
+  _signOuts += 1;
+  const db = lazyCacheSqliteLike();
+  let waiting: unknown;
+  try {
+    waiting = await retryBusy(async () => {
+      await db.runAsync('UPDATE pending_writes SET user_id = ? WHERE user_id IS NULL', [userId]);
+      return db.getFirstAsync('SELECT id FROM pending_writes LIMIT 1');
+    });
+  } catch {
+    // An unreadable file holds nothing worth keeping.
+  }
+  if (!waiting) {
+    await deleteCacheDatabase();
+    return;
+  }
+  await wipeCachedQueries();
+}
+
+/** Delete the saved queries. If this fails, the next read does it first. */
+export async function wipeCachedQueries(): Promise<void> {
+  _wipeOwed = true;
+  await retryBusy(() => settleWipe()).catch(() => undefined);
+}
+
+async function settleWipe(): Promise<void> {
+  if (!_wipeOwed) return;
+  await (await openCacheDatabase()).runAsync('DELETE FROM query_cache');
+  _wipeOwed = false;
+}
+
+/** "database is locked" passes once the other statement is done. */
+async function retryBusy<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (attempt === 2) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
+
+/** Drop the signed-in user's queued writes, for an account that is gone. */
+export async function discardQueuedWrites(): Promise<void> {
+  const outbox = getCacheOutbox();
+  for (const write of await outbox.list()) await outbox.drop(write.id);
 }
 
 /**
@@ -112,21 +193,25 @@ export async function deleteCacheDatabase(): Promise<void> {
  * but every call site only passes JSON-serialisable scalars.
  */
 export function lazyCacheSqliteLike(): SQLiteLike {
+  const openFor = async (sql: string): Promise<SQLiteLikeNative> => {
+    if (sql.includes('query_cache')) await settleWipe();
+    return openCacheDatabase();
+  };
   return {
     async execAsync(sql) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).execAsync(sql);
     },
     async runAsync(sql, params) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).runAsync(sql, params);
     },
     async getFirstAsync(sql, params) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).getFirstAsync(sql, params);
     },
     async getAllAsync(sql, params) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).getAllAsync(sql, params);
     },
   };
@@ -140,7 +225,10 @@ let _outbox: Outbox | null = null;
  */
 export function getCacheOutbox(): Outbox {
   if (_outbox) return _outbox;
-  _outbox = createOutbox(lazyCacheSqliteLike(), { ensureMigrations: false });
+  _outbox = createOutbox(lazyCacheSqliteLike(), {
+    ensureMigrations: false,
+    userId: () => _userId,
+  });
   return _outbox;
 }
 

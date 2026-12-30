@@ -253,6 +253,7 @@ export async function stubShowDetail(page: Page): Promise<void> {
         case 'venues.followed':
           return [];
         case 'discover.watchedAnnouncementIds':
+        case 'discover.savedShows':
           return [];
         default:
           if (proc.startsWith('discover.')) return { items: [], hasRegions: false, nextCursor: null };

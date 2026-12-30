@@ -8,7 +8,7 @@
  */
 
 
-import { applyEffectiveShowState } from "@showbook/shared";
+import { applyEffectiveShowState, isShowUnderWay } from "@showbook/shared";
 import { toDateParts } from "@/lib/date-parts";
 import type { ShowKind, ShowState } from "@/components/design-system";
 import type { SortConfig as SortConfigBase } from "@/components/SortHeader";
@@ -257,14 +257,17 @@ export function daysUntil(dateStr: string, today: Date = new Date()): number {
 }
 
 /**
- * "in 45 days", "tomorrow", "6 weeks ago", "4 months ago". Null when the
+ * "in 45 days", "tomorrow", "6 weeks ago", "4 months ago", or "on now" for
+ * a festival that has started but not finished. Null when the
  * show has no date yet.
  */
 export function relativeWhen(
   dateStr: string | null | undefined,
   today: Date = new Date(),
+  endDate?: string | null,
 ): string | null {
   if (!dateStr) return null;
+  if (isShowUnderWay(dateStr, endDate, today)) return "on now";
   const d = daysUntil(dateStr, today);
   if (d === 0) return "today";
   if (d === 1) return "tomorrow";

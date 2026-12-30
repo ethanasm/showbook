@@ -32,7 +32,7 @@ import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { rowLinkHandlers } from '@/lib/row-link';
 import { hapticImpactMedium, hapticSelection } from '@/lib/haptics';
-import type { WatchToggle } from '@/lib/discover-watch';
+import type { SavedShow, WatchToggle } from '@/lib/discover-watch';
 import {
   isRunItem,
   rowStatusLine,
@@ -46,7 +46,7 @@ import {
 } from '@/lib/sheet-headers';
 import { DateTile } from '../design-system/DateTile';
 import { MoreButton } from '../design-system/MoreButton';
-import { WatchButton, watchAccessibilityAction } from './WatchButton';
+import { SavedShowButton, WatchButton, watchAccessibilityAction } from './WatchButton';
 import { UpcomingAnnouncementActionSheet } from '../UpcomingAnnouncementActionSheet';
 import { PickPerformanceDateSheet } from '../PickPerformanceDateSheet';
 
@@ -111,11 +111,14 @@ function SoldOutStripes({
 export const DiscoverRow = React.memo(function DiscoverRow({
   item,
   isWatching,
+  savedShow,
   onToggleWatch,
   compact = false,
 }: {
   item: DiscoverRowItem;
   isWatching: boolean;
+  /** The user's own show, once it is past the watching stage. */
+  savedShow?: SavedShow;
   onToggleWatch: WatchToggle;
   compact?: boolean;
 }): React.JSX.Element {
@@ -135,7 +138,10 @@ export const DiscoverRow = React.memo(function DiscoverRow({
   const performanceDates = item.performanceDates ?? [];
   const isCancelled = item.onSaleStatus === 'cancelled';
   const isStruck = isCancelled || item.onSaleStatus === 'sold_out';
-  const canWatch = !isNonWatchableKind(item.kind);
+  const canWatch = !savedShow && !isNonWatchableKind(item.kind);
+  const openSavedShow = (): void => {
+    if (savedShow) router.push(`/show/${savedShow.showId}`);
+  };
   const status = rowStatusLine(item);
   const venueLabel = [item.venue.name, item.venue.city]
     .filter((s) => s && s.trim() !== '')
@@ -265,10 +271,15 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         accessibilityHint="Opens actions"
         // The row hides Watch and More from VoiceOver; offer both as actions.
         accessibilityActions={
-          canWatch ? [MORE_ACTION, watchAccessibilityAction(isWatching)] : [MORE_ACTION]
+          canWatch
+            ? [MORE_ACTION, watchAccessibilityAction(isWatching)]
+            : savedShow
+              ? [MORE_ACTION, { name: 'open-show', label: 'Open your show' }]
+              : [MORE_ACTION]
         }
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'longpress') openSheet();
+          if (e.nativeEvent.actionName === 'open-show') openSavedShow();
           if (e.nativeEvent.actionName === 'watch' && canWatch) {
             void onToggleWatch(item.id, isWatching);
           }
@@ -302,6 +313,14 @@ export const DiscoverRow = React.memo(function DiscoverRow({
             compact={compact}
             testID={`discover-row-watch-${item.id}`}
           />
+        ) : savedShow ? (
+          <SavedShowButton
+            title={title}
+            state={savedShow.state}
+            onPress={openSavedShow}
+            compact={compact}
+            testID={`discover-row-show-${item.id}`}
+          />
         ) : null}
 
         <MoreButton
@@ -316,6 +335,7 @@ export const DiscoverRow = React.memo(function DiscoverRow({
         onClose={() => setSheetOpen(false)}
         canWatch={canWatch}
         isWatching={isWatching}
+        onOpenSavedShow={savedShow ? openSavedShow : undefined}
         ticketUrl={item.ticketUrl}
         header={announcementSheetHeader({
           ...item,

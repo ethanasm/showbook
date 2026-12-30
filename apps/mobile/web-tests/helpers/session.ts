@@ -38,13 +38,13 @@ export async function seedSession(
 /**
  * Stub every `/api/trpc/**` call. Named procedures get their payload; the
  * rest fall back to an empty or null shape so the screen renders its empty
- * branch instead of erroring. Responses use the tRPC envelope
+ * branch instead of erroring. A payload can be a function of the query's input. Responses use the tRPC envelope
  * `{ result: { data: { json } } }`, and a `batch=1` request carries
  * comma-separated procedure names and gets an array back.
  *
- * `discover.watchedAnnouncementIds` must be in `stubs` when a screen reads
- * it: the map screen builds `new Set()` from it, and the feed-shaped
- * `discover.*` fallback crashes the route into the error boundary.
+ * `discover.watchedAnnouncementIds` and `discover.savedShows` must be in
+ * `stubs` when a screen reads them: Discover and the map expect lists, and the
+ * feed-shaped `discover.*` fallback crashes the route into the error boundary.
  */
 export async function stubTrpc(page: Page, stubs: Record<string, unknown>): Promise<void> {
   await page.route('**/api/trpc/**', async (route) => {
@@ -54,8 +54,13 @@ export async function stubTrpc(page: Page, stubs: Record<string, unknown>): Prom
     const isBatch = url.searchParams.get('batch') === '1';
     const procedures = isBatch ? baseProcedure.split(',') : [baseProcedure];
 
-    const dataFor = (proc: string): unknown => {
-      if (proc in stubs) return stubs[proc];
+    const query = JSON.parse(url.searchParams.get('input') ?? 'null');
+    const inputOf = (i: number): unknown => (isBatch ? query?.[i] : query)?.json;
+
+    const dataFor = (proc: string, i: number): unknown => {
+      const stub = stubs[proc];
+      if (typeof stub === 'function') return stub(inputOf(i));
+      if (proc in stubs) return stub;
       if (proc.startsWith('discover.')) {
         if (proc === 'discover.mapFeed') return [];
         return { items: [], hasRegions: false, nextCursor: null };
@@ -71,8 +76,8 @@ export async function stubTrpc(page: Page, stubs: Record<string, unknown>): Prom
       return null;
     };
 
-    const results = procedures.map((p) => ({
-      result: { data: { json: dataFor(p) } },
+    const results = procedures.map((p, i) => ({
+      result: { data: { json: dataFor(p, i) } },
     }));
 
     await route.fulfill({

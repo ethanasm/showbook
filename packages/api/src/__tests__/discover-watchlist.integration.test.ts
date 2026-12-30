@@ -115,4 +115,22 @@ describe('discover.watchlist idempotency', () => {
     assert.notEqual(after.id, before.id);
     assert.equal((await linkedShows(USER, ANN)).length, 1);
   });
+
+  it('keeps a show the user has tickets for, and lists it as saved', async () => {
+    const caller = callerFor(USER);
+    const show = await caller.discover.watchlist({ announcementId: ANN });
+    assert.deepEqual(await caller.discover.savedShows(), []);
+
+    for (const state of ['ticketed', 'past'] as const) {
+      await db.update(shows).set({ state }).where(eq(shows.id, show.id));
+      const result = await caller.discover.unwatchlist({ announcementId: ANN });
+      assert.deepEqual(result, { success: false, state });
+      assert.deepEqual(await linkedShows(USER, ANN), [{ id: show.id, state }]);
+      assert.deepEqual(await caller.discover.savedShows(), [
+        { announcementId: ANN, showId: show.id, state },
+      ]);
+    }
+    // Someone else's list is untouched by it.
+    assert.deepEqual(await callerFor(OTHER_USER).discover.savedShows(), []);
+  });
 });

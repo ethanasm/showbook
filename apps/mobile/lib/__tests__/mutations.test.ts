@@ -42,7 +42,8 @@ function fakeDb(): { db: SQLiteLike; rows: Map<string, PendingRow> } {
       } else if (/^DELETE FROM pending_writes WHERE id/i.test(s)) {
         rows.delete((params as string[])[0]);
       } else if (/^UPDATE pending_writes/i.test(s)) {
-        const [error, id] = params as [string, string];
+        const error = params?.[0] as string;
+        const id = params?.at(-1) as string;
         const row = rows.get(id);
         if (row) {
           row.attempts += 1;

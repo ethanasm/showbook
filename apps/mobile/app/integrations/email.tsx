@@ -40,6 +40,7 @@ import {
   buildPickerFlow,
   confirmationLine,
   importToast,
+  importableIds,
   localDay,
   pendingHeading,
   usageLine,
@@ -162,6 +163,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
     [tickets, overrides],
   );
   const selected = [...flow.selected];
+  const importable = importableIds(tickets, overrides);
   const busy = importTickets.isPending || dismiss.isPending;
   // On a server that has lost its inbound domain the review list is all
   // that is left of the screen, so it opens straight away.
@@ -169,7 +171,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
   const picking = network.online && tickets.length > 0 && (reviewing || stranded);
 
   const importSelected = () => {
-    const [first, ...rest] = chunk(selected, EMAIL_IMPORT_BATCH_SIZE);
+    const [first, ...rest] = chunk(importable, EMAIL_IMPORT_BATCH_SIZE);
     if (!first) return;
     importQueue.current = rest;
     importTotals.current = { imported: 0, failed: 0 };
@@ -428,10 +430,10 @@ export default function EmailForwardingScreen(): React.JSX.Element {
         testID="forwarding-dismiss"
       />
       <Button
-        label={`Import ${selected.length} show${selected.length === 1 ? '' : 's'}`}
+        label={`Import ${importable.length} show${importable.length === 1 ? '' : 's'}`}
         size="lg"
         loading={importTickets.isPending}
-        disabled={selected.length === 0 || busy}
+        disabled={importable.length === 0 || busy}
         onPress={importSelected}
         accessibilityLabel="Import selected"
         testID="forwarding-import"
