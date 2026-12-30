@@ -33,6 +33,7 @@ export {
 } from './invalidate';
 export {
   warmCacheForOfflineUse,
+  stopWarmups,
   readLastWarmup,
   writeLastWarmup,
   LAST_WARMUP_KEY,
