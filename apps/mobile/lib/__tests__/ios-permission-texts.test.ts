@@ -24,7 +24,7 @@ describe('iOS permission texts', () => {
         cwd: fileURLToPath(new URL('../..', import.meta.url)),
         encoding: 'utf8',
         maxBuffer: 32 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
     const plist = (JSON.parse(json) as Introspected)._internal.modResults.ios.infoPlist;

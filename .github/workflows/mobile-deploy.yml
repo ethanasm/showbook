@@ -328,7 +328,8 @@ jobs:
           # only a native build uses it.
           for name in $(jq -r '.build.preview.env | keys[]
               | select(startswith("EXPO_PUBLIC_") and . != "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY")' eas.json); do
-            value=$(jq -er --arg name "$name" '.build.preview.env[$name]' eas.json)
+            value=$(jq -er --arg name "$name" '.build.preview.env[$name]' eas.json) \
+              || { echo "::error::$name has no value in eas.json"; exit 1; }
             export "$name=$value"
           done
           # An update without these would break the app for everyone on it.
