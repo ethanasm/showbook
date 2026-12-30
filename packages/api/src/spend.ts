@@ -160,7 +160,7 @@ export const PAID_SKUS: Readonly<Record<PaidSku, SkuSpec>> = Object.freeze({
   },
   'places.photo': {
     usdPer1k: 7,
-    subcap: { name: 'places_photos', env: 'SHOWBOOK_PLACES_PHOTOS_PER_DAY', fallback: 5 },
+    subcap: { name: 'places_photos', env: 'SHOWBOOK_PLACES_PHOTOS_PER_DAY', fallback: 20 },
   },
 });
 
