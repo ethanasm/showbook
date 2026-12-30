@@ -65,12 +65,15 @@ committed anywhere.
 
 ### 4. Deploy the Worker
 
+Run it as one block. `--config` with a full path keeps wrangler from deploying
+whatever folder the shell happens to be in, and `&&` stops at the first failure.
+
 ```bash
-cd infra/email-worker
-npx wrangler login
-npx wrangler deploy
-npx wrangler secret put INBOUND_URL      # https://<app host>/api/inbound-email
-npx wrangler secret put INBOUND_SECRET   # the value from step 3
+CONFIG="<showbook checkout>/infra/email-worker/wrangler.jsonc" &&
+npx wrangler login &&
+npx wrangler deploy --config "$CONFIG" &&
+npx wrangler secret put INBOUND_URL --config "$CONFIG" &&   # https://<app host>/api/inbound-email
+npx wrangler secret put INBOUND_SECRET --config "$CONFIG"   # the value from step 3
 ```
 
 `wrangler.jsonc` holds no domain. `MAX_BYTES` there (5 MiB) must stay at or

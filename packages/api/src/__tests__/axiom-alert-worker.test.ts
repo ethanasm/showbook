@@ -1,0 +1,258 @@
+/**
+ * The Axiom alert Worker (`infra/alert-worker`): which emails may start a
+ * Claude run, how often, and what happens when the run can't be started.
+ */
+
+import { describe, it, afterEach, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AlertGate,
+  dmarcPassed,
+  handleEmail,
+  readAlert,
+  type Env,
+  type GateStorage,
+} from '../../../../infra/alert-worker/src/index';
+
+const ORG = 'example-org';
+const PASS = 'mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass';
+
+interface Options {
+  auth?: string[];
+  from?: string[];
+  org?: string;
+  value?: string;
+  state?: string;
+  extra?: string;
+}
+
+/** Shaped like a real Axiom alert: multipart, quoted-printable, soft breaks. */
+function email(options: Options = {}): string {
+  const org = options.org ?? ORG;
+  return [
+    ...(options.auth ?? [PASS]).map((value) => `Authentication-Results: ${value}`),
+    'Content-Type: multipart/alternative;',
+    ' boundary="b0unda4y"',
+    'Subject: Axiom monitor Error burst triggered',
+    ...(options.from ?? ['Axiom <no-reply@mail.axiom.co>']).map((value) => `From: ${value}`),
+    'Message-Id: <1@mail.axiom.co>',
+    '',
+    '--b0unda4y',
+    'Content-Transfer-Encoding: quoted-printable',
+    'Content-Type: text/plain; charset="utf-8"',
+    '',
+    `Description: More than 25 error logs.=C2=A0${options.extra ?? ''}`,
+    '',
+    'This message is to notify you that the monitor Error burst =',
+    'has',
+    options.state ?? 'entered an alert state with the following message:=C2=A0',
+    '',
+    `Current value of ${options.value ?? '128'} is above the threshold value of 25 for service: showb=`,
+    'ook',
+    '',
+    'View Monitor',
+    `( https://app.axiom.co/${org}/monitors/view/mon1TOR )`,
+    '',
+    `View Query ( https://app.axiom.co/${org}/query?qid=3Dabc )`,
+    '--b0unda4y',
+    'Content-Type: text/html; charset="utf-8"',
+    '',
+    '<p>html copy</p>',
+    '--b0unda4y--',
+    '',
+  ].join('\r\n');
+}
+
+function fakeStorage(): GateStorage {
+  const data = new Map<string, unknown>();
+  return {
+    get: async <T>(key: string) => data.get(key) as T | undefined,
+    put: async (entries) => {
+      for (const [key, value] of Object.entries(entries)) data.set(key, value);
+    },
+    delete: async (key) => data.delete(key),
+    list: async <T>({ prefix }: { prefix: string }) =>
+      new Map([...data].filter(([key]) => key.startsWith(prefix))) as Map<string, T>,
+  };
+}
+
+function fakeEnv(overrides: Partial<Env> = {}): Env {
+  const gate = new AlertGate({ storage: fakeStorage() });
+  return {
+    FIRE_URL: 'https://api.example.test/fire',
+    FIRE_TOKEN: 'token',
+    AXIOM_ORG: ORG,
+    GATE: {
+      idFromName: (name) => name,
+      get: () => ({ fetch: (url, init) => gate.fetch(new Request(url, init)) }),
+    },
+    ...overrides,
+  };
+}
+
+function send(raw: string, env: Env, rawSize?: number) {
+  const bytes = new TextEncoder().encode(raw);
+  return handleEmail({ raw: new Response(bytes).body!, rawSize: rawSize ?? bytes.byteLength }, env);
+}
+
+let logs: string[] = [];
+function stub(respond: () => Response | Promise<Response>) {
+  logs = [];
+  mock.method(console, 'log', (line: string) => logs.push(line));
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    return respond();
+  });
+  return calls;
+}
+const ok = () => Response.json({ type: 'routine_fire' });
+
+afterEach(() => {
+  mock.timers.reset();
+  mock.restoreAll();
+});
+
+describe('readAlert', () => {
+  it('reads a triggered alert and leaves the changing value out of its key', () => {
+    const first = readAlert(email(), ORG);
+    const second = readAlert(email({ value: '4096' }), ORG);
+    assert.ok(first.ok && second.ok);
+    assert.match(first.text, /Current value of 128 is above .* for service: showbook/);
+    assert.match(first.text, /Error burst has/);
+    assert.doesNotMatch(first.text, /html copy/);
+    assert.equal(first.key, second.key);
+    assert.match(first.key, /^mon1TOR:.*service: showbook$/);
+  });
+
+  it('decodes base64 and single-part bodies', () => {
+    const text = `has entered an alert state with the following message: é View Monitor https://app.axiom.co/${ORG}/monitors/view/m1`;
+    const raw = (encoding: string, body: string) =>
+      `Authentication-Results: ${PASS}\nFrom: <a@mail.axiom.co>\nContent-Transfer-Encoding: ${encoding}\n\n${body}`;
+    const alert = readAlert(raw('base64', Buffer.from(text).toString('base64')), ORG);
+    assert.ok(alert.ok);
+    assert.equal(alert.text, text);
+    assert.deepEqual(readAlert(raw('base64', '!'), ORG), { ok: false, reason: 'org' });
+  });
+
+  it('refuses mail that is not a triggered alert from our Axiom organization', () => {
+    const cases: Array<[Options, string]> = [
+      [{ auth: [] }, 'dmarc'],
+      [{ from: ['Axiom <no-reply@mail.axiom.co.evil.test>'] }, 'from'],
+      [{ from: ['"<no-reply@mail.axiom.co>" <a@evil.test>'] }, 'from'],
+      [{ from: ['a@evil.test, Axiom <no-reply@mail.axiom.co>'] }, 'from'],
+      [{ from: ['Axiom <a@mail.axiom.co>', 'Axiom <b@mail.axiom.co>'] }, 'from'],
+      [{ org: 'someone-else' }, 'org'],
+      [{ org: 'someone-else', extra: ` https://app.axiom.co/${ORG}/monitors/view/x` }, 'org'],
+      [{ state: 'resolved with the following message:' }, 'not_triggered'],
+    ];
+    for (const [options, reason] of cases) {
+      assert.deepEqual(readAlert(email(options), ORG), { ok: false, reason });
+    }
+  });
+});
+
+describe('dmarcPassed', () => {
+  const check = (...values: string[]) =>
+    dmarcPassed(values.map((value) => ['authentication-results', value]));
+
+  it('accepts a pass, with or without details', () => {
+    assert.equal(check(PASS), true);
+    assert.equal(
+      check('mx.cloudflare.net 1; dkim=pass header.d=x (a (b)); dmarc=pass (p=QUARANTINE) header.from=axiom.co'),
+      true,
+    );
+  });
+
+  it('reads only the first field, and nothing the sender could have written', () => {
+    for (const values of [
+      ['mx.cloudflare.net; dmarc=fail', PASS],
+      ['evil.test; dmarc=pass'],
+      ['evil.test; dmarc=pass', PASS],
+      ['mx.cloudflare.net; spf=pass; dkim=pass'],
+      ['mx.cloudflare.net; dmarc=fail; spf=pass smtp.mailfrom=x; dmarc=pass'],
+      ['mx.cloudflare.net; spf=fail smtp.mailfrom="x; dmarc=pass"'],
+      ['mx.cloudflare.net; spf=fail (x; dmarc=pass)'],
+      ['mx.cloudflare.net; dmarc=passable'],
+    ]) {
+      assert.equal(check(...values), false, values.join(' | '));
+    }
+  });
+});
+
+describe('alert Worker', () => {
+  it('starts a run with the alert text', async () => {
+    const calls = stub(ok);
+    await send(email(), fakeEnv());
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.url, 'https://api.example.test/fire');
+    const headers = new Headers(calls[0]!.init.headers);
+    assert.equal(headers.get('authorization'), 'Bearer token');
+    assert.ok(headers.get('anthropic-version'));
+    const { text } = JSON.parse(String(calls[0]!.init.body)) as { text: string };
+    assert.match(text, /service: showbook/);
+    assert.doesNotMatch(logs.join('\n'), /token|api\.example/);
+  });
+
+  it('drops anything else without failing', async () => {
+    const calls = stub(ok);
+    await send(email({ auth: ['mx.cloudflare.net; dmarc=fail'] }), fakeEnv());
+    await send(email(), fakeEnv(), 10_000_000);
+    assert.equal(calls.length, 0);
+    assert.match(logs[0]!, /dmarc/);
+    assert.match(logs[1]!, /too_large/);
+  });
+
+  it('starts one run per alert within the cooldown, then again after it', async () => {
+    mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+    const calls = stub(ok);
+    const env = fakeEnv();
+    await send(email(), env);
+    await send(email({ value: '300' }), env);
+    assert.equal(calls.length, 1);
+    await send(email({ state: 'entered an alert state with the following message: other' }), env);
+    assert.equal(calls.length, 2);
+    mock.timers.tick(60 * 60_000);
+    await send(email(), env);
+    assert.equal(calls.length, 3);
+  });
+
+  it('stops at the daily limit and starts over the next day', async () => {
+    mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+    const calls = stub(ok);
+    const env = fakeEnv({ MAX_RUNS_PER_DAY: '2' });
+    const other = (name: string) =>
+      email({ state: `entered an alert state with the following message: ${name}` });
+    for (const name of ['a', 'b', 'c']) await send(other(name), env);
+    assert.equal(calls.length, 2);
+    assert.match(logs.at(-1)!, /daily_limit/);
+    mock.timers.tick(86_400_000);
+    await send(other('c'), env);
+    assert.equal(calls.length, 3);
+  });
+
+  it('raises when the run was refused, and lets the redelivery through', async () => {
+    const env = fakeEnv({ MAX_RUNS_PER_DAY: '1' });
+    for (const status of [401, 429, 503]) {
+      stub(() => new Response('{}', { status }));
+      await assert.rejects(send(email(), env), new RegExp(String(status)));
+      mock.restoreAll();
+    }
+    stub(() => Promise.reject(new TypeError('fetch failed')));
+    await assert.rejects(send(email(), env), /fetch failed/);
+    mock.restoreAll();
+    const calls = stub(ok);
+    await send(email(), env);
+    assert.equal(calls.length, 1);
+  });
+
+  it('does not try again after a timeout, since the run may have started', async () => {
+    stub(() => Promise.reject(new DOMException('timed out', 'TimeoutError')));
+    const env = fakeEnv();
+    await send(email(), env);
+    mock.restoreAll();
+    const calls = stub(ok);
+    await send(email(), env);
+    assert.equal(calls.length, 0);
+  });
+});
