@@ -13,7 +13,7 @@
  * region-flavoured wrappers kept for call-site ergonomics.
  */
 
-import { entityLimit, canAddEntity } from '@showbook/shared';
+import { entityLimit, canAddEntity, RegionRadiusMiles } from '@showbook/shared';
 
 /**
  * Server-enforced cap on saved regions per user, mirroring the guard in
@@ -82,7 +82,11 @@ export function parseRegionInput(raw: RawRegionInput): ParsedRegionInput {
     typeof raw.radiusMiles === 'number'
       ? raw.radiusMiles
       : parseInt(raw.radiusMiles, 10);
-  if (!Number.isFinite(radiusMiles) || radiusMiles <= 0 || radiusMiles > 500) {
+  if (
+    !Number.isFinite(radiusMiles) ||
+    radiusMiles < RegionRadiusMiles.min ||
+    radiusMiles > RegionRadiusMiles.max
+  ) {
     return { ok: false, reason: 'invalid_radius' };
   }
 
