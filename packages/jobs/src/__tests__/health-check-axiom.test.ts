@@ -72,7 +72,7 @@ describe('queryAxiom', () => {
     });
 
     const result = await queryAxiom<FakeRow>(
-      '["showbook-prod"] | where event in ("job.failed","tm.request.failed") | summarize cnt = count() by event',
+      '["apps-prod"] | where event in ("job.failed","tm.request.failed") | summarize cnt = count() by event',
     );
 
     assert.equal(result.ok, true);
@@ -158,8 +158,8 @@ describe('queryAxiom', () => {
 });
 
 describe('axiomDataset', () => {
-  it('defaults to showbook-prod when no env override is set', () => {
-    assert.equal(axiomDataset(), 'showbook-prod');
+  it('defaults to apps-prod when no env override is set', () => {
+    assert.equal(axiomDataset(), 'apps-prod');
   });
 
   it('reads AXIOM_DATASET so the name is set in one place', () => {
