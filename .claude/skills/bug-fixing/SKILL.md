@@ -34,7 +34,7 @@ asks for it.
 
 ### 1. Reproduce and fix
 
-- Read `CLAUDE.md` and the per-app CLAUDE for the affected scope before editing.
+- Read `AGENTS.md` and the per-app AGENTS.md for the affected scope before editing.
 - Write or extend a unit/integration test that fails because of the bug, then make it pass.
 - Keep the fix minimal — no surrounding cleanup, no speculative refactors.
 

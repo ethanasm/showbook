@@ -12,7 +12,7 @@ Prod observability has two read paths:
 - **Logs** ship from `showbook-prod-web` to Axiom (dataset `showbook-prod`) via `pino` + `@axiomhq/pino`. The repo-side `AXIOM_TOKEN` is **ingest-only** and cannot read. Querying requires a user-scoped Personal Access Token (PAT) with the `Query` capability on the `showbook-prod` dataset, exposed to the shell as `AXIOM_QUERY_TOKEN`.
 - **Database state** is reachable read-only via `POST /api/admin/sql` (bearer-auth'd by `ADMIN_QUERY_TOKEN`). The endpoint wraps every query in a `BEGIN READ ONLY` transaction so writes are blocked at the engine, with a 5s statement timeout and a 1000-row cap. Use it for "is the row there", schema lookups, recent-activity counts — the kind of one-off SELECTs that used to require an SSH tunnel.
 
-The runbook below turns a vague prod report into the next concrete query. CLAUDE.md is the source of truth for the curated event-name catalog, organized by component prefix — refer to it when narrowing by `event`.
+The runbook below turns a vague prod report into the next concrete query. AGENTS.md is the source of truth for the curated event-name catalog, organized by component prefix — refer to it when narrowing by `event`.
 
 ## When to use
 
@@ -52,7 +52,7 @@ Symptom from user
         │       └─→ recent warn+error query (last 1h)
         │
         ├── specific feature regression (auth, venue follow, digest, …)
-        │       └─→ filter by matching event prefix from CLAUDE.md catalog
+        │       └─→ filter by matching event prefix from AGENTS.md catalog
         │
         ├── pg-boss job failed / didn't run
         │       └─→ filter event == "job.failed" OR job == "<name>", inspect jobId
@@ -108,7 +108,7 @@ Drop these into the `<<APL>>` slot above.
 ```
 ["showbook-prod"] | where _time > ago(2h) and event startswith "venue.follow" | project _time, level, event, msg, userId | order by _time desc
 ```
-(See CLAUDE.md "Structured event names" for the prefix catalog: `auth.*`, `tm.*`, `setlistfm.*`, `venue_matcher.*`, `geocode.*`, `performer.*`, `discover.ingest.*`, `notifications.digest.*`, `pgboss.*`, `job.*`, `trpc.*`, etc.)
+(See AGENTS.md "Structured event names" for the prefix catalog: `auth.*`, `tm.*`, `setlistfm.*`, `venue_matcher.*`, `geocode.*`, `performer.*`, `discover.ingest.*`, `notifications.digest.*`, `pgboss.*`, `job.*`, `trpc.*`, etc.)
 
 **3. Single job run by jobId — full lifecycle for one execution.**
 ```
@@ -288,4 +288,4 @@ docker logs showbook-prod-web --since 30m 2>&1 | jq -c 'select(.level=="error") 
 | Prod DB state (read-only) | `pnpm prod:query "..."` → `/api/admin/sql` |
 | Migration output | `pnpm prod:db:migrate` |
 | Container health | `docker ps`, `docker logs showbook-prod-web` |
-| Event-name catalog | `CLAUDE.md` → "Structured event names worth knowing" |
+| Event-name catalog | `AGENTS.md` → "Structured event names worth knowing" |

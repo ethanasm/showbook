@@ -81,7 +81,7 @@ export async function completeMobileSignIn(
     return serverError();
   }
 
-  // CLAUDE.md prohibits raw PII in logs. Operators correlate via userId.
+  // AGENTS.md prohibits raw PII in logs. Operators correlate via userId.
   if (user.isNewUser) {
     log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
   }

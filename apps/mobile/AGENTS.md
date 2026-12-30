@@ -1,7 +1,7 @@
 # Showbook Mobile (`apps/mobile`)
 
 Expo SDK 58 + Expo Router app. Read the
-[repo-root `CLAUDE.md`](../../CLAUDE.md) first for project-wide
+[repo-root `AGENTS.md`](../../AGENTS.md) first for project-wide
 conventions; this file covers what's specific to the mobile app.
 
 ## Status
@@ -72,7 +72,7 @@ Use a development build locally (`pnpm mobile:ios`, then
 `pnpm mobile:start` for JS-only reloads) or a signed native build.
 
 The web side is documented in
-[`../web/CLAUDE.md`](../web/CLAUDE.md). The web env must set
+[`../web/AGENTS.md`](../web/AGENTS.md). The web env must set
 `GOOGLE_OAUTH_MOBILE_AUDIENCES` to the comma-separated list of iOS +
 Android + (web preview) Google OAuth client IDs that are allowed to
 mint a mobile token.

@@ -1,6 +1,6 @@
 # Showbook Mobile
 
-Expo + TypeScript app for Showbook. See [`CLAUDE.md`](CLAUDE.md) for
+Expo + TypeScript app for Showbook. See [`AGENTS.md`](AGENTS.md) for
 conventions; the historical milestone plan lives in the knowledge
 vault (`brain/projects/showbook/plans/mobile-build.md`).
 

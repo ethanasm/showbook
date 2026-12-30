@@ -15,7 +15,7 @@
  * pull-to-refresh re-sync every feed.
  *
  * Discover feeds joined the offline warm-up scope on 2026-05-19 (see
- * `apps/mobile/CLAUDE.md` "Offline mode" + `lib/cache/warmup.ts`). The
+ * `apps/mobile/AGENTS.md` "Offline mode" + `lib/cache/warmup.ts`). The
  * screen-level offline gate stays as a safety net: when offline with truly
  * no cached rows (first-launch-before-online or a failed initial warmup) we
  * render `OfflineEmptyState`; otherwise cached rows from a prior online

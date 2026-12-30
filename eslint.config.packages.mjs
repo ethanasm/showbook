@@ -24,7 +24,7 @@ export default tseslint.config(
   {
     rules: {
       // Enforce the @showbook/observability convention: package source logs
-      // through the shared logger, never console.* (CLAUDE.md "Observability").
+      // through the shared logger, never console.* (AGENTS.md "Observability").
       'no-console': 'error',
       // Allow deliberately-unused `_`-prefixed args/vars/catch bindings.
       '@typescript-eslint/no-unused-vars': [

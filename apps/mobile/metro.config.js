@@ -32,7 +32,7 @@ config.resolver.disableHierarchicalLookup = true;
 // 4. Web-only module shims.
 //
 // The web target exists for headless Playwright verification in the
-// sandbox (see apps/mobile/CLAUDE.md § Headless web verification).
+// sandbox (see apps/mobile/AGENTS.md § Headless web verification).
 // Native-only modules don't ship a usable web implementation, so we
 // swap them out at resolve time. These shims are NEVER pulled in for
 // the iOS or Android bundles — the swap is gated on `platform === 'web'`.

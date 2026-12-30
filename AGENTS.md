@@ -4,11 +4,11 @@ Personal entertainment tracker for live shows — concerts, theatre, comedy, fes
 
 This file covers project-wide conventions (commit hygiene, the
 monorepo, verification gates, observability). For app-specific
-guidance, see the per-app CLAUDE files:
+guidance, see the per-app AGENTS.md files:
 
-- [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md) — Next.js app, Playwright
+- [`apps/web/AGENTS.md`](apps/web/AGENTS.md) — Next.js app, Playwright
   e2e + isolated DB, email digest plumbing, mobile token bridge.
-- [`apps/mobile/CLAUDE.md`](apps/mobile/CLAUDE.md) — Expo app, auth
+- [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md) — Expo app, auth
   bridge, Maestro flows, mobile-only test gate.
 
 ## Commit and PR hygiene
@@ -134,8 +134,8 @@ What the sandbox actually *can't* do, for the avoidance of further wrong excuses
 
 ## Project structure
 
-- `apps/web/` — Next.js 15 (App Router). See [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md).
-- `apps/mobile/` — Expo + Expo Router. See [`apps/mobile/CLAUDE.md`](apps/mobile/CLAUDE.md).
+- `apps/web/` — Next.js 15 (App Router). See [`apps/web/AGENTS.md`](apps/web/AGENTS.md).
+- `apps/mobile/` — Expo + Expo Router. See [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md).
 - `packages/` — `db` (Drizzle schema + migrations), `api` (tRPC routers),
   `jobs` (pg-boss handlers + daily digest), `emails` (react-email
   templates), `scrapers` (venue calendar pages: page fetch + LLM),
@@ -201,7 +201,7 @@ ship asymmetric features silently.
 - Playwright for functional + visual testing on the web app; Maestro
   Cloud flows on the mobile app
 - Email digest: Resend-backed `runDailyDigest` job at 08:00 ET — see
-  `apps/web/CLAUDE.md` for the operator commands.
+  `apps/web/AGENTS.md` for the operator commands.
 
 ## Running (dev vs prod vs e2e)
 
@@ -290,7 +290,7 @@ has no tunnel ingress at all.
 - `pnpm email:preview` — react-email dev server with hot reload
 
 App-specific test conventions (when to reach for unit vs integration
-vs e2e/Maestro, fixtures, gating env vars) live in the per-app CLAUDE
+vs e2e/Maestro, fixtures, gating env vars) live in the per-app AGENTS.md
 files.
 
 ## Test coverage
@@ -478,5 +478,5 @@ the private knowledge vault (`brain/projects/showbook/` in the
 workspace); the in-repo specs are the operative contracts.
 
 When the work is web- or mobile-specific, read the relevant per-app
-CLAUDE — they document the conventions you'll need to follow inside
+AGENTS.md — they document the conventions you'll need to follow inside
 that scope.

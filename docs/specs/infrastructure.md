@@ -143,7 +143,7 @@ Note: `DATABASE_URL` is set in `infra/docker-compose.yml` under `environment`, n
 | 8080 | temporal-ui | vacation-price-tracker |
 
 showbook runs three compose stacks (dev / prod / e2e) plus Playwright's
-throwaway e2e dev server — see CLAUDE.md § "Running (dev vs prod vs e2e)"
+throwaway e2e dev server — see AGENTS.md § "Running (dev vs prod vs e2e)"
 for the full breakdown (env files, db names, roles). The Playwright port
 is overridable via `PLAYWRIGHT_PORT`.
 

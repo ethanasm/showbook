@@ -195,7 +195,7 @@ Only the extraction result. `email_imports` holds a hash of the Message-ID,
 a status, the structured ticket while it waits for review, and Gmail's
 confirmation code and link while unanswered. No subject, sender or body is
 stored or logged, and Langfuse receives no email content (see the event
-catalog in the root `CLAUDE.md`).
+catalog in the root `AGENTS.md`).
 
 ## Operations
 

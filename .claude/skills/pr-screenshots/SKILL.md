@@ -24,7 +24,7 @@ both web and mobile, the body gets both sets. Capture paths:
   Expo **Web** bundle (`pnpm mobile:web:build`, then Playwright at
   390×844 against `dist-web/` — same harness as
   `apps/mobile/web-tests/*.spec.ts`; see "Headless web verification"
-  in `apps/mobile/CLAUDE.md`). Capture the changed screen here and
+  in `apps/mobile/AGENTS.md`). Capture the changed screen here and
   embed before/after exactly like the web flow. Details in "Mobile
   flow" below.
 - **Mobile, native (supplementary)** — attaching the `mobile-visual`
@@ -408,7 +408,7 @@ diff, even when the native workflow is also triggered.
 Caveats: the Expo-web render uses `web-shims/` (native maps render as
 an empty dark area, no SQLite cache), so frame the capture around the
 UI you changed, not map tiles. See "Headless web verification" in
-`apps/mobile/CLAUDE.md` for what the web bundle can and cannot show —
+`apps/mobile/AGENTS.md` for what the web bundle can and cannot show —
 if the changed UI is native-only (e.g. map markers, camera), say so
 in the PR body and lean on the native workflow below.
 
