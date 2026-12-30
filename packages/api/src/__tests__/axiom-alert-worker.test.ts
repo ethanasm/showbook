@@ -471,6 +471,7 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
   const healthy: Record<string, () => Response> = {
     'https://tiny-transit.ethanasm.me/': () => new Response('page'),
     'https://tiny-transit.ethanasm.me/api/health': () => Response.json({ status: 'ok', feeds: feeds('ok') }),
+    'https://tiny-transit.ethanasm.me/api/static': () => new Response('{}'),
     'https://pinpoints.ethanasm.me/': () => new Response('page'),
     'https://pinpoints.ethanasm.me/data/app.json': () =>
       Response.json({ hotels: { built: '2026-12-28' }, flights: { built: '2026-12-22' }, trains: { built: '2026-12-30' } }),
@@ -565,6 +566,24 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
     assert.match(transit.text, /Not checked: Deploy[^\n]*429/);
     const { transit: broken } = await check({ 'axiom.co': () => Response.json({ tables: [] }) });
     assert.match(broken.text, /Not checked: Logs/);
+  });
+
+  it('leaves a line in the logs every day, so that none at all is worth a look', async () => {
+    let asked = 0;
+    const { transit } = await check({
+      'https://tiny-transit.ethanasm.me/api/static': () => { asked++; return new Response('', { status: 503 }); },
+      'axiom.co': () => logTable({ lines: 0, errors: 0, feed_ok: 0, feed_errors: 0, requests: 0, failed: 0 }),
+    });
+    assert.equal(asked, 1);
+    assert.equal(transit.subject, '[Tiny Transit health] WARN — 1 warning');
+    assert.match(transit.text, /No log lines at all/);
+  });
+
+  it("watches both of Pinpoints' deploys", async () => {
+    const { pinpoints } = await check({ 'pinpoints/actions/workflows/deploy-test.yml/badge.svg': () => badge('failing') });
+    assert.equal(pinpoints.subject, '[Pinpoints health] WARN — 1 warning');
+    assert.match(pinpoints.text, /Needs a look: Deploy to Cloudflare/);
+    assert.match(pinpoints.text, /Fine: Deploy to GitHub Pages/);
   });
 
   it('starts the run even when the email fails, and logs no address', async () => {

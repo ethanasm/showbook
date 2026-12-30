@@ -86,8 +86,19 @@ async function checkFeeds(url: string, waitMs: number): Promise<Check> {
   }
 }
 
+/** A little over a day, so that yesterday's `leaveLogLine` is always in it. */
+const LOGS_MS = DAY_MS + 3_600_000;
+
 /**
- * One row of numbers for the last 24 hours of Tiny Transit's logs. BART is left
+ * One request that Tiny Transit logs and answers to everyone, so that a day without visitors
+ * still has a line and no lines means logging is broken. The answer doesn't matter here.
+ */
+async function leaveLogLine(url: string): Promise<void> {
+  await get(url).then((response) => response.body?.cancel()).catch(() => {});
+}
+
+/**
+ * One row of numbers for the last day of Tiny Transit's logs. BART is left
  * out of the feeds: the app logs its failed reads but not its good ones.
  */
 const TRANSIT_APL = `['apps-prod']
@@ -97,7 +108,7 @@ const TRANSIT_APL = `['apps-prod']
   failed = countif(event == "http.request" and toint(status) >= 500)`;
 
 async function checkLogs(env: HealthEnv, now: number): Promise<Check> {
-  const name = 'Logs, last 24 hours';
+  const name = 'Logs, last day';
   if (!env.AXIOM_QUERY_TOKEN) return { name, status: 'unknown', summary: 'AXIOM_QUERY_TOKEN is not set' };
   try {
     const response = await fetch(AXIOM_URL, {
@@ -109,7 +120,7 @@ async function checkLogs(env: HealthEnv, now: number): Promise<Check> {
       },
       body: JSON.stringify({
         apl: TRANSIT_APL,
-        startTime: new Date(now - DAY_MS).toISOString(),
+        startTime: new Date(now - LOGS_MS).toISOString(),
         endTime: new Date(now).toISOString(),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -179,6 +190,7 @@ async function checkData(url: string, now: number, waitMs: number): Promise<Chec
 
 export async function checkTinyTransit(env: HealthEnv, now: number, waitMs = RETRY_AFTER_MS): Promise<Report> {
   const site = 'https://tiny-transit.ethanasm.me';
+  const line = leaveLogLine(`${site}/api/static`);
   const checks = await Promise.all([
     checkSite(`${site}/`, waitMs),
     checkFeeds(`${site}/api/health`, waitMs),
@@ -186,6 +198,7 @@ export async function checkTinyTransit(env: HealthEnv, now: number, waitMs = RET
     checkWorkflow('tiny-transit', 'ci.yml', 'Tests on main'),
     checkWorkflow('tiny-transit', 'deploy.yml', 'Deploy'),
   ]);
+  await line;
   return { app: 'Tiny Transit', id: 'tiny-transit', checks };
 }
 
@@ -195,7 +208,9 @@ export async function checkPinpoints(now: number, waitMs = RETRY_AFTER_MS): Prom
     checkSite(`${site}/`, waitMs),
     checkData(`${site}/data/app.json`, now, waitMs),
     checkWorkflow('pinpoints', 'ci.yml', 'Tests on main'),
-    checkWorkflow('pinpoints', 'deploy.yml', 'Deploy'),
+    checkWorkflow('pinpoints', 'deploy.yml', 'Deploy to GitHub Pages'),
+    // The private test site and then the site's Worker, which visitors get once the address moves to Cloudflare.
+    checkWorkflow('pinpoints', 'deploy-test.yml', 'Deploy to Cloudflare'),
     checkWorkflow('pinpoints', 'data.yml', 'Hotel refresh'),
     checkWorkflow('pinpoints', 'flights.yml', 'Flight refresh'),
     checkWorkflow('pinpoints', 'trains.yml', 'Train refresh'),
