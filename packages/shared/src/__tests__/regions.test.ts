@@ -4,6 +4,7 @@ import {
   regionBbox,
   isPointInRegion,
   isPointInAnyRegion,
+  roundRegionCoordinate,
 } from '../utils/regions';
 
 const SF = { latitude: 37.7749, longitude: -122.4194, radiusMiles: 25 };
@@ -51,4 +52,16 @@ test('isPointInAnyRegion: matches any region in the list', () => {
 
 test('isPointInAnyRegion: empty regions list returns false', () => {
   assert.equal(isPointInAnyRegion(0, 0, []), false);
+});
+
+test('roundRegionCoordinate keeps at most two decimals', () => {
+  assert.equal(roundRegionCoordinate(37.774929), 37.77);
+  assert.equal(roundRegionCoordinate(-122.419416), -122.42);
+  assert.equal(roundRegionCoordinate(40.7), 40.7);
+  assert.equal(roundRegionCoordinate(-179.999), -180);
+  for (let d = -90; d < 90; d += 0.0137) {
+    const rounded = roundRegionCoordinate(d);
+    assert.match(String(rounded), /^-?\d+(\.\d{1,2})?$/);
+    assert.ok(Math.abs(rounded - d) <= 0.005 + 1e-9);
+  }
 });
