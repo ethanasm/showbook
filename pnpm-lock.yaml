@@ -49,6 +49,9 @@ overrides:
   '@expo/dom-webview': 58.0.2
 
 patchedDependencies:
+  expo-sqlite@58.0.20:
+    hash: f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e
+    path: patches/expo-sqlite@58.0.20.patch
   react-native-draggable-flatlist@4.0.3:
     hash: 5a8987500f9815434d0f9120a7b2c0f50d303b90f14c6f8d367c122bfdec8df0
     path: patches/react-native-draggable-flatlist@4.0.3.patch
@@ -158,7 +161,7 @@ importers:
         version: 58.0.16(expo@58.1.5)(typescript@6.0.3)
       expo-sqlite:
         specifier: ~58.0.20
-        version: 58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
+        version: 58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
       expo-status-bar:
         specifier: ~58.0.6
         version: 58.0.6(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
@@ -312,7 +315,7 @@ importers:
         version: 11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
+        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
       google-auth-library:
         specifier: ^11.4.0
         version: 11.4.0
@@ -433,7 +436,7 @@ importers:
         version: 11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
+        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
       groq-sdk:
         specifier: ^1.6.0
         version: 1.6.0
@@ -476,7 +479,7 @@ importers:
         version: link:../shared
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
+        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
@@ -550,7 +553,7 @@ importers:
         version: link:../shared
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
+        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
       pg-boss:
         specifier: ^12.43.0
         version: 12.43.0(@opentelemetry/api@1.10.0)
@@ -587,7 +590,7 @@ importers:
         version: 11.36.15(@types/ws@8.18.2)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(typescript@6.0.3)
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
+        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -637,7 +640,7 @@ importers:
         version: link:../observability
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
+        version: 0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0)
       groq-sdk:
         specifier: ^1.6.0
         version: 1.6.0
@@ -10403,10 +10406,10 @@ snapshots:
       esbuild: 0.28.2
       tsx: 4.23.16
 
-  drizzle-orm@0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0):
+  drizzle-orm@0.45.3(@opentelemetry/api@1.10.0)(expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(pg@8.23.1)(postgres@4.3.0):
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
-      expo-sqlite: 58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
+      expo-sqlite: 58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
       pg: 8.23.1
       postgres: 4.3.0
 
@@ -11125,7 +11128,7 @@ snapshots:
       - supports-color
       - typescript
 
-  expo-sqlite@58.0.20(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0):
+  expo-sqlite@58.0.20(patch_hash=f5646cac96301b4f284b96cac67141b3dc7196edc7e4b28e1e25f827d73d152e)(expo@58.1.5)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0):
     dependencies:
       await-lock: 2.2.2
       expo: 58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.19)(expo-router@58.1.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.3(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.88.2(@babel/core@7.29.7))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)

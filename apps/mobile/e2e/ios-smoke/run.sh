@@ -11,12 +11,26 @@ export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
 
 finish() {
   kill "${STUB:-}" 2>/dev/null || true
+  report_first_screen || true
   mkdir -p /tmp/shots/crashes
   cp ~/Library/Logs/DiagnosticReports/Showbook* /tmp/shots/crashes/ 2>/dev/null || true
   if compgen -G '/tmp/shots/crashes/*' > /dev/null; then
     echo "::warning::The app left a crash report on iOS $IOS"
     head -c 6000 /tmp/shots/crashes/* || true
   fi
+}
+# How long the first screen took, from Maestro's own timing of that step. Slow
+# still passes, but the app once froze here for seconds without anyone noticing.
+report_first_screen() {
+  local file ms
+  while IFS= read -r file; do
+    ms=$(jq -r 'map(select(.command.scrollUntilVisible)) | first | .metadata.duration // empty' "$file") || continue
+    [ -n "$ms" ] || continue
+    echo "First screen on iOS $IOS: $((ms / 1000)) s after launch"
+    if [ "$ms" -gt 30000 ]; then
+      echo "::warning::The first screen took $((ms / 1000)) seconds on iOS $IOS"
+    fi
+  done < <(find /tmp/shots -name commands.json 2>/dev/null)
 }
 trap finish EXIT
 
