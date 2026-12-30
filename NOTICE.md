@@ -9,9 +9,6 @@ use except providing a product that competes with Showbook or with another
 product the owner provides using this code; the license text decides.
 Third-party material and trademarks keep their own terms.
 
-The license applies from this version on. It does not relicense older
-revisions: versions published with the MIT License keep it.
-
 ## Photos
 
 - The crowd photo (`apps/web/public/signin-crowd.webp`) is
