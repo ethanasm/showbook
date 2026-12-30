@@ -50,7 +50,7 @@ export interface ShowTabBadges {
  */
 export function isHypePlaylistVisible(opts: {
   /** True when the show has already happened (state === 'past', or a
-   *  ticketed show 3 h past its doors anchor — see effectiveShowState). */
+   *  ticketed show past 4 AM the morning after, see effectiveShowState). */
   isPast: boolean;
   /** The prediction's style, or `'stable'` when the query is empty. */
   setlistStyle: string;

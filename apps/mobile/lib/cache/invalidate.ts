@@ -12,12 +12,19 @@
  * so a single call after a mutation keeps every screen in sync.
  */
 
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 
 const MOBILE_SHOWS_LIST_KEYS = [
   ['mobile', 'shows.list'],
   ['mobile', 'home', 'shows.list'],
 ] as const;
+
+/** The artist and venue pages, and their lists, which show counts and dates from the user's shows. */
+function readsCatalogShows([app, kind, id, part]: QueryKey): boolean {
+  if (app !== 'mobile') return false;
+  if (kind === 'artists' || kind === 'venues') return id === 'list';
+  return (kind === 'artist' || kind === 'venue') && (part === 'shows' || part === 'detail');
+}
 
 export function invalidateShowsList(queryClient: QueryClient): void {
   for (const key of MOBILE_SHOWS_LIST_KEYS) {
@@ -40,7 +47,8 @@ type ShowsListUtils = {
  * AND the mobile-prefixed readers (Home + Shows tabs via
  * `useCachedQuery`). Every show create/update/delete reconcile must
  * hit both key spaces — calling only `utils.shows.list.invalidate()`
- * leaves the Home and Shows tabs stale until `staleTime` elapses.
+ * leaves the Home and Shows tabs stale until `staleTime` elapses. The
+ * artist and venue pages list the user's shows too, so they follow.
  */
 export function invalidateAllShowsLists(
   queryClient: QueryClient,
@@ -48,11 +56,12 @@ export function invalidateAllShowsLists(
 ): void {
   void utils.shows.list.invalidate();
   invalidateShowsList(queryClient);
+  void queryClient.invalidateQueries({ predicate: (q) => readsCatalogShows(q.queryKey) });
 }
 
 /**
- * Apply a change to one show in every cached `shows.list`, so Home and Shows
- * agree with a change that is still waiting to sync. `null` removes the show.
+ * Apply a change to one show in every cached list of shows (Home, Shows, and
+ * the artist and venue pages), so they agree with a change that is still waiting to sync. `null` removes the show.
  * Returns the undo.
  */
 export function patchShowsLists(
@@ -61,9 +70,12 @@ export function patchShowsLists(
   patch: Record<string, unknown> | null,
 ): () => void {
   const undo: (() => void)[] = [];
-  const keys: QueryKey[] = [...MOBILE_SHOWS_LIST_KEYS, [['shows', 'list']]];
-  for (const queryKey of keys) {
-    for (const [key, data] of queryClient.getQueriesData<unknown>({ queryKey })) {
+  const filters: QueryFilters[] = [
+    ...[...MOBILE_SHOWS_LIST_KEYS, [['shows', 'list']]].map((queryKey) => ({ queryKey })),
+    { predicate: (q) => readsCatalogShows(q.queryKey) && q.queryKey[3] === 'shows' },
+  ];
+  for (const filter of filters) {
+    for (const [key, data] of queryClient.getQueriesData<unknown>(filter)) {
       if (!Array.isArray(data)) continue;
       const list = data as { id: string }[];
       queryClient.setQueryData(

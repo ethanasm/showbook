@@ -38,15 +38,15 @@ describe('addPreview', () => {
     assert.equal(p.hasTitle, true);
     assert.equal(p.dateLine, 'Sun, Feb 7, 2027');
     assert.equal(p.venueLine, 'The Castro Theatre, San Francisco');
-    assert.equal(p.detailLine, 'Concert, ticketed, 2 tickets');
+    assert.equal(p.detailLine, 'Concert, have 2 tickets');
     assert.equal(p.destination, 'Upcoming');
   });
 
-  it('says watching for an upcoming show without tickets, unless a seat or price implies them', () => {
+  it('says saved for an upcoming show without tickets, unless a seat or price implies them', () => {
     const base = form({ date: '2027-02-07' });
-    assert.equal(addPreview(base, false, NOW).detailLine, 'Concert, watching');
-    assert.equal(addPreview({ ...base, seat: 'GA' }, false, NOW).detailLine, 'Concert, ticketed');
-    assert.equal(addPreview({ ...base, pricePaid: '40' }, false, NOW).detailLine, 'Concert, ticketed');
+    assert.equal(addPreview(base, false, NOW).detailLine, 'Concert, saved');
+    assert.equal(addPreview({ ...base, seat: 'GA' }, false, NOW).detailLine, 'Concert, have tickets');
+    assert.equal(addPreview({ ...base, pricePaid: '40' }, false, NOW).detailLine, 'Concert, have tickets');
   });
 
   it('files a past show in the Logbook and leaves out a single ticket', () => {
@@ -57,7 +57,7 @@ describe('addPreview', () => {
     );
     assert.equal(p.destination, 'Logbook');
     assert.equal(p.venueLine, 'Walter Kerr');
-    assert.equal(p.detailLine, 'Theatre, attended');
+    assert.equal(p.detailLine, 'Theatre, went');
   });
 
   it('shows a festival date range only when the end follows the start', () => {

@@ -23,6 +23,7 @@ import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
+import { useBannerOffset } from '../../../components/BannerLayout';
 import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import {
   ShowFormFields,
@@ -34,7 +35,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { priceError } from '@/lib/price';
-import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
 import {
   buildShowFormFromDetail,
   serializeShowFormForKind,
@@ -57,6 +58,7 @@ export default function EditShowScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
+  const bannerOffset = useBannerOffset();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
   const showId = typeof params.id === 'string' ? params.id : '';
@@ -166,14 +168,14 @@ export default function EditShowScreen(): React.JSX.Element {
       fieldErrors.title = 'Title can’t be empty';
     }
     if (!isYmd(normalizedDate)) {
-      fieldErrors.date = 'Use YYYY-MM-DD (or “Aug 5, 2018”)';
+      fieldErrors.date = 'Pick a date, or type it like “Aug 5, 2018”';
     }
     if (
       values.kind === 'festival' &&
       values.endDate.trim() &&
       !isYmd(normalizedEndDate)
     ) {
-      fieldErrors.endDate = 'Use YYYY-MM-DD (or “Aug 5, 2018”)';
+      fieldErrors.endDate = 'Pick a date, or type it like “Aug 5, 2018”';
     }
     const price = priceError(values.pricePaid);
     if (price) fieldErrors.pricePaid = price;
@@ -229,8 +231,7 @@ export default function EditShowScreen(): React.JSX.Element {
         },
         reconcile: () => {
           void utils.shows.detail.invalidate({ showId });
-          void utils.shows.list.invalidate();
-          invalidateShowsList(queryClient);
+          invalidateAllShowsLists(queryClient, utils);
         },
       });
       showToast({
@@ -280,6 +281,7 @@ export default function EditShowScreen(): React.JSX.Element {
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={bannerOffset}
           style={{ flex: 1 }}
         >
           <NestableScrollContainer

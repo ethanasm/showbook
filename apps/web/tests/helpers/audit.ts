@@ -194,6 +194,8 @@ export async function prepareAudit(browser: Browser): Promise<{ ids: AuditIds; c
   const venueHref = await firstHref(page, '/venues', '/venues/');
   // The Radiohead artist page lists the songs heard live.
   await page.goto('/artists');
+  // Its last show is older than the 40-act festival's, so it isn't on page 1.
+  await page.getByRole('searchbox', { name: 'Filter artists' }).fill('Radiohead');
   const radiohead = page.locator('main a[href^="/artists/"]').filter({ hasText: 'Radiohead' }).first();
   const radioheadHref = (await radiohead.getAttribute('href'))!;
   await page.goto(radioheadHref);

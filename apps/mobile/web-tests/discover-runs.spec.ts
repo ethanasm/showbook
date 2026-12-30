@@ -152,7 +152,7 @@ test.describe('mobile web — discover multi-night runs', () => {
       animations: 'disabled',
     });
 
-    // Tap the row to open the action sheet, then "Mark as ticketed" — the
+    // Tap the row to open the action sheet, then "I have tickets" — the
     // pick-date sheet should open with every performance date as its own
     // button.
     // More opens the row's sheet (a click on the row's centre would land on

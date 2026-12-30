@@ -77,7 +77,8 @@ for (const width of WIDTHS) {
       ).toBeVisible();
       await expect(main.getByRole('link', { name: /Taylor Swift/ }).first()).toBeVisible();
 
-      await expect(page.getByRole('button', { name: /Mark (as )?attended/ })).toBeVisible();
+      // Not offered before the day of the show.
+      await expect(page.getByRole('button', { name: 'I went' })).toHaveCount(0);
       await expect(page.getByTestId('action-edit-show')).toBeVisible();
 
       if (width < 600) {

@@ -36,6 +36,7 @@ function showSearchFields(s: ShowData): (string | null)[] {
     s.venue.name,
     s.venue.city,
     ...s.showPerformers.flatMap((sp) => [sp.performer.name, sp.characterName]),
+    s.date?.slice(0, 4) ?? null,
   ];
 }
 
@@ -140,9 +141,8 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   );
   const { data: allShowsUnfilteredRaw } = trpc.shows.list.useQuery({}, { staleTime: 60_000 });
 
-  // Effective state: a ticketed show reads as 'past' 3 h after its doors
-  // anchor, so tonight's show moves from /upcoming to /logbook the same
-  // evening instead of waiting for the nightly DB transition.
+  // Effective state: a ticketed show reads as 'past' from 4 AM the
+  // morning after, without waiting for the nightly DB transition.
   const shows = useMemo(
     () => ((allShows ?? []) as ShowData[]).map((s) => applyEffectiveShowState(s)),
     [allShows],

@@ -81,7 +81,7 @@ function Gallery() {
           Beacon Theatre
         </div>
       </div>
-      <Tag tone="positive">Ticketed</Tag>
+      <Tag tone="positive">Have tickets</Tag>
     </div>
   );
   return (
@@ -111,7 +111,7 @@ function Gallery() {
             Theatre
           </Chip>
           <SegmentedControl
-            options={["Upcoming", "Past", "Watching"]}
+            options={["Upcoming", "Past", "Saved"]}
             selected={segment}
             onChange={setSegment}
           />
@@ -261,7 +261,7 @@ function Gallery() {
         <EmptyState
           kind="shows"
           title="Nothing on the horizon"
-          body="Watch a show in Discover or add one you already have tickets for, and it lands here."
+          body="Save a show in Discover or add one you already have tickets for, and it lands here."
           action={
             <>
               <DbkButton variant="ink" href="/discover">Find shows in Discover</DbkButton>

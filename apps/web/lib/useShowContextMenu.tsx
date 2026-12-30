@@ -7,7 +7,8 @@ import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
 import { TicketmasterMark } from "@/components/BrandIcons";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
-import { STATE_TRANSITIONS } from "@/lib/show-state";
+import { stateTransition } from "@/lib/show-state";
+import { useMarkWent } from "@/lib/useMarkWent";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
 import type { ShowState, RowMenuItem } from "@/components/design-system";
 
@@ -29,6 +30,7 @@ export function toRowMenuItems(items: ContextMenuItem[]): RowMenuItem[] {
 export interface ShowForContextMenu extends ShowLike {
   id: string;
   state: ShowState;
+  date: string | null;
   ticketUrl: string | null;
 }
 
@@ -48,6 +50,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const updateState = trpc.shows.updateState.useMutation();
+  const { markWent } = useMarkWent();
   const deleteShow = trpc.shows.delete.useMutation({
     meta: { successToast: "Show deleted" },
   });
@@ -77,33 +80,19 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
   );
 
   const handleStateTransition = useCallback(
-    async (show: T) => {
-      const transition = STATE_TRANSITIONS[show.state];
-      if (!transition) return;
-
-      if (show.state === "watching") {
-        setTransitionShow(show);
-        return;
-      }
-
-      await updateState.mutateAsync({
-        showId: show.id,
-        newState: transition.target,
-      });
-      utils.shows.invalidate();
-      invalidateSidebarCounts();
+    (show: T) => {
+      const transition = stateTransition(show);
+      if (transition?.target === "ticketed") setTransitionShow(show);
+      else if (transition) markWent(show.id);
     },
-    [updateState, utils, invalidateSidebarCounts],
+    [markWent],
   );
 
   const handleTransitionSubmit = useCallback(async () => {
     if (!transitionShow) return;
-    const transition = STATE_TRANSITIONS[transitionShow.state];
-    if (!transition) return;
-
     await updateState.mutateAsync({
       showId: transitionShow.id,
-      newState: transition.target,
+      newState: "ticketed",
       seat: transitionSeat || undefined,
       pricePaid: transitionPrice || undefined,
       ticketCount: parseInt(transitionTicketCount) || 1,
@@ -140,18 +129,11 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
         },
       ];
 
-      if (show.state === "ticketed") {
+      const transition = stateTransition(show);
+      if (transition) {
         items.splice(1, 0, {
-          label: "Mark as attended",
-          icon: <Check size={13} />,
-          onClick: () => handleStateTransition(show),
-        });
-      }
-
-      if (show.state === "watching") {
-        items.splice(1, 0, {
-          label: "Got tickets",
-          icon: <Ticket size={13} />,
+          label: transition.label,
+          icon: transition.target === "past" ? <Check size={13} /> : <Ticket size={13} />,
           onClick: () => handleStateTransition(show),
         });
       }
@@ -222,7 +204,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                 color: "var(--ink)",
               }}
             >
-              Got tickets for {getHeadliner(transitionShow)}?
+              I have tickets for {getHeadliner(transitionShow)}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label

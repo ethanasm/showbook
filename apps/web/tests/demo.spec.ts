@@ -13,6 +13,13 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   await page.goto('/shows');
   await expect(page.getByText('Hamilton').first()).toBeVisible();
 
+  // Add works up to the save: the chat's lookup isn't refused as a write.
+  await page.goto('/add');
+  const parsed = page.waitForResponse('**/api/trpc/enrichment.parseChat*');
+  await page.getByPlaceholder(/describe your show/i).fill('Phoebe Bridgers at The Fillmore');
+  await page.getByRole('button', { name: 'Send' }).click();
+  expect(await (await parsed).text()).not.toContain('demoReadOnly":true');
+
   await page.goto('/venues');
   await page.getByRole('link', { name: /The Fillmore/ }).first().click();
   await page.getByRole('button', { name: /follow/i }).first().click();

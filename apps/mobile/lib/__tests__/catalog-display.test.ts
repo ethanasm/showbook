@@ -78,6 +78,12 @@ describe('artistRowSubtitle', () => {
       { text: '3 shows, last Apr 2, 2022', following: true },
     );
   });
+  it('shows a coming show instead of the last one', () => {
+    assert.equal(
+      artistRowSubtitle({ showCount: 2, lastSeen: '2022-04-02', nextShow: '2099-06-23' }).text,
+      '2 shows, next Jun 23, 2099',
+    );
+  });
   it('omits zero counts and bad dates', () => {
     assert.deepEqual(artistRowSubtitle({ showCount: 0, lastSeen: 'nope' }), {
       text: '',
@@ -153,6 +159,10 @@ describe('hero copy', () => {
     assert.equal(artistSummary({ showCount: 0, firstSeen: null, lastSeen: '2020-01-01' }), '2020');
     assert.equal(artistSummary({ showCount: 2, firstSeen: '2018-01-01' }), '2 shows, 2018');
     assert.equal(artistSummary({ showCount: 0 }), '');
+    assert.equal(
+      artistSummary({ showCount: 1, nextShow: '2099-06-23' }),
+      '1 show, next Jun 23, 2099',
+    );
   });
   it('summarises a venue', () => {
     assert.equal(venueSummary({ userShowCount: 2, upcomingCount: 6 }), '2 shows, 6 upcoming');

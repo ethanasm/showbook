@@ -300,14 +300,24 @@ export default function FirstRunRegion(): React.JSX.Element {
       </StepCard>
     );
 
+  // The first match is what the main button confirms, so a typed city can be
+  // taken without finding its row. Skipping stays the quiet option.
+  const topMatch =
+    mode.kind === 'picker' && !dailyLimit && debouncedQuery.length >= 2
+      ? citySearch.data?.[0]
+      : undefined;
   const primaryLabel =
-    mode.kind === 'resolved' ? 'Use this region' : 'Skip for now';
-  const onPrimary =
-    mode.kind === 'resolved' ? onUseDetected : advance;
-  // Off the resolved card the primary already reads "Skip for now", so the
-  // matching secondary (same label, same action) is dropped.
-  const secondaryLabel = mode.kind === 'resolved' ? 'Pick a different city' : undefined;
-  const onSecondary = mode.kind === 'resolved' ? onSwitchToPicker : undefined;
+    mode.kind === 'resolved'
+      ? 'Use this region'
+      : topMatch
+        ? `Use ${topMatch.displayName}`
+        : 'Choose your city';
+  const onPrimary = () => {
+    if (mode.kind === 'resolved') onUseDetected();
+    else if (topMatch) void onPickCity(topMatch);
+  };
+  const secondaryLabel = mode.kind === 'resolved' ? 'Pick a different city' : 'Skip for now';
+  const onSecondary = mode.kind === 'resolved' ? onSwitchToPicker : advance;
 
   return (
     <FirstRunStep
@@ -319,6 +329,7 @@ export default function FirstRunRegion(): React.JSX.Element {
       illustration={illustration}
       primaryLabel={primaryLabel}
       onPrimary={onPrimary}
+      primaryDisabled={mode.kind !== 'resolved' && !topMatch}
       secondaryLabel={secondaryLabel}
       onSecondary={onSecondary}
       onSkip={advance}

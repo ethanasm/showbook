@@ -5,6 +5,7 @@
  * cover them.
  */
 
+import { formatNextShow } from '@showbook/shared';
 import { isRunItem, runRangeLabel } from './discover/day-sections';
 import type { Breakpoint } from './responsive';
 
@@ -55,17 +56,22 @@ export function venueRowSubtitle(v: {
   return { text: parts.join(', '), following: Boolean(v.isFollowed) };
 }
 
-/** Artist row: "3 shows, last Apr 2, 2022" plus the Following flag. */
+/** Artist row: "3 shows, last Apr 2, 2022, next Jun 23" plus the Following flag. */
 export function artistRowSubtitle(a: {
   showCount?: number | null;
   lastSeen?: string | null;
+  nextShow?: string | null;
   isFollowed?: boolean | null;
 }): RowSubtitle {
   const parts: string[] = [];
   const count = a.showCount ?? 0;
   if (count > 0) parts.push(pluralShows(count));
+  // One date only, or a phone's row cuts off the Following label. The
+  // artist's page has both.
+  const next = formatNextShow(a.nextShow);
   const last = formatShortDate(a.lastSeen);
-  if (last) parts.push(`last ${last}`);
+  if (next) parts.push(`next ${next}`);
+  else if (last) parts.push(`last ${last}`);
   return { text: parts.join(', '), following: Boolean(a.isFollowed) };
 }
 
@@ -137,11 +143,12 @@ export function detailEyebrow(kind: 'venue' | 'artist', isFollowed: boolean): st
   return isFollowed ? `Following, ${kind}` : kind === 'venue' ? 'Venue' : 'Artist';
 }
 
-/** "3 shows, 2012 to 2022" / "1 show, 2019" for an artist hero. */
+/** "3 shows, 2012 to 2022, next Jun 23" / "1 show, 2019" for an artist hero. */
 export function artistSummary(p: {
   showCount: number;
   firstSeen?: string | null;
   lastSeen?: string | null;
+  nextShow?: string | null;
 }): string {
   const parts: string[] = [];
   if (p.showCount > 0) parts.push(pluralShows(p.showCount));
@@ -149,6 +156,8 @@ export function artistSummary(p: {
   const last = p.lastSeen?.slice(0, 4);
   if (first && last) parts.push(first === last ? first : `${first} to ${last}`);
   else if (first ?? last) parts.push((first ?? last)!);
+  const next = formatNextShow(p.nextShow);
+  if (next) parts.push(`next ${next}`);
   return parts.join(', ');
 }
 

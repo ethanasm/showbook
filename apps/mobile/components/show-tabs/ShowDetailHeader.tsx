@@ -20,7 +20,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Check, ChevronLeft, MoreHorizontal, Pencil, Ticket as TicketIcon } from '@/lib/icons';
-import { getHeadliner, isVenuePlaceholder } from '@showbook/shared';
+import { getHeadliner, isVenuePlaceholder, SHOW_STATE_LABELS } from '@showbook/shared';
 
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -100,8 +100,8 @@ function TicketTag({ label, testID }: { label: string; testID?: string }): React
 }
 
 function stateTag(show: ShowHeaderShow, isPast: boolean): { label: string; testID?: string } {
-  if (isPast || show.state === 'past') return { label: 'Went', testID: 'went-badge' };
-  return show.state === 'ticketed' ? { label: 'Ticketed' } : { label: 'Watching' };
+  if (isPast || show.state === 'past') return { label: SHOW_STATE_LABELS.past, testID: 'went-badge' };
+  return { label: SHOW_STATE_LABELS[show.state] };
 }
 
 export interface ShowTicketHeaderProps {
@@ -261,7 +261,7 @@ export interface ShowStateAction {
 }
 
 export interface ShowActionBarProps {
-  /** I have tickets / Mark attended, when the state allows one. */
+  /** I have tickets / I went, when the state allows one. */
   primary?: ShowStateAction | null;
   /** Opens the ticket link, when there is one. */
   onTickets?: (() => void) | null;
@@ -309,12 +309,14 @@ export function ShowActionBar({
           testID="show-detail-open-tickets"
           style={({ pressed }) => [
             styles.pill,
-            !primary && styles.pillGrow,
-            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+            // The main button until there is a state action to put first.
+            primary
+              ? { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised }
+              : [styles.pillGrow, { backgroundColor: colors.ink, opacity: pressed ? 0.85 : 1 }],
           ]}
         >
-          <TicketIcon size={18} color={colors.ink} strokeWidth={2} />
-          <Text style={[styles.pillText, { color: colors.ink }]}>Tickets</Text>
+          <TicketIcon size={18} color={primary ? colors.ink : colors.bg} strokeWidth={2} />
+          <Text style={[styles.pillText, { color: primary ? colors.ink : colors.bg }]}>Tickets</Text>
         </Pressable>
       ) : null}
       {primary || onTickets ? (

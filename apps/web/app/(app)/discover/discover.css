@@ -90,6 +90,12 @@
   gap: 8px;
 }
 
+.discover-header__more {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
 .discover-header__icon {
   width: 20px;
   height: 20px;
@@ -707,6 +713,18 @@ button.discover-day:hover {
   outline-offset: 2px;
 }
 
+.discover-sort__icon {
+  display: none;
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  color: var(--ink);
+  pointer-events: none;
+}
+
 .discover-sort__chevron {
   position: absolute;
   right: 16px;
@@ -1128,6 +1146,12 @@ button.discover-day:hover {
   gap: 8px;
 }
 
+.discover-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 /* ── Following panel ── */
 
 .discover-panel {
@@ -1371,6 +1395,9 @@ button.discover-day:hover {
 
 /* ── Compact (under 600) ── */
 @media (max-width: 599px) {
+  .discover-header {
+    flex-wrap: nowrap;
+  }
   .discover-main {
     gap: 18px;
   }
@@ -1426,15 +1453,27 @@ button.discover-day:hover {
   .discover-menu__label {
     max-width: 10rem;
   }
-  /* Search gets its own line so the placeholder isn't cut short; the
-     sort select sits under it at its natural width. */
+  /* Search and sort share a line: the sort shows as an icon over the
+     native select, so its long labels don't squeeze the search. */
   .discover-controls__row {
     flex-basis: 100%;
-    flex-wrap: wrap;
   }
   .discover-search {
-    flex-basis: 100%;
     min-width: 0;
+  }
+  .discover-sort__select {
+    width: 44px;
+    padding: 0;
+    color: transparent;
+  }
+  .discover-sort__select option {
+    color: var(--ink);
+  }
+  .discover-sort__chevron {
+    display: none;
+  }
+  .discover-sort__icon {
+    display: block;
   }
   .discover-footer__right {
     display: none;

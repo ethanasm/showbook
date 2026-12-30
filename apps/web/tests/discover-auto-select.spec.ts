@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { discoverAction } from './helpers/discover';
 
 // Following something from the Discover "Following" panel highlights the new
 // entry in its list (count 0 until its first ingest lands), so the user can
@@ -7,7 +8,7 @@ import { loginAndSeedAsWorker } from './helpers/auth';
 async function openFollowingPanel(page: Page) {
   await page.goto('/discover');
   await page.waitForLoadState('networkidle');
-  await page.getByRole('button', { name: /^Following/ }).click();
+  await (await discoverAction(page, /^Following/)).click();
   const panel = page.getByTestId('discover-following-panel');
   await expect(panel).toBeVisible();
   return panel;

@@ -30,10 +30,12 @@ test.describe('Sign-in page', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/worth\s+remembering/i);
     await expect(page.getByText(/private logbook/i)).toBeVisible();
 
-    // Kind chips
-    for (const kind of ['Concerts', 'Theatre', 'Comedy', 'Festivals']) {
-      await expect(page.getByText(kind, { exact: true })).toBeVisible();
+    for (const benefit of ['Find your past tickets in Gmail', 'See the likely setlist before the show', 'Hear when artists and venues near you announce']) {
+      await expect(page.getByText(benefit)).toBeVisible();
     }
+    const legal = page.locator('.signin__legal');
+    await expect(legal.getByRole('link', { name: 'terms' })).toHaveAttribute('href', '/terms');
+    await expect(legal.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', '/privacy');
 
     // Google sign-in button
     const button = page.getByRole('button', { name: /sign in with google/i });
@@ -46,17 +48,11 @@ test.describe('Sign-in page', () => {
     });
   });
 
-  test('ticket stack on yellow: three tickets from 900, two below', async ({ page, viewport }) => {
+  test('a screenshot of the app on yellow', async ({ page }) => {
     await page.goto('/signin');
-    const wide = (viewport?.width ?? 0) >= 900;
-
-    await expect(page.getByText('Wolf Parade', { exact: true })).toBeVisible();
-    await expect(page.getByText('Hairspray', { exact: true })).toBeVisible();
-    if (wide) {
-      await expect(page.getByText('Jeff Arcuri', { exact: true })).toBeVisible();
-    } else {
-      await expect(page.getByText('Jeff Arcuri', { exact: true })).toBeHidden();
-    }
+    const shot = page.locator('.signin__shot img');
+    await expect(shot).toBeVisible();
+    await expect.poll(() => shot.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
 
     // The stage is the brand yellow and decorative only.
     const stage = page.locator('.signin__stage');

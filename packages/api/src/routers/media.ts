@@ -21,7 +21,7 @@ import {
   headMediaObject,
 } from '../media-storage';
 import { child } from '@showbook/observability';
-import { hasShowStarted } from '@showbook/shared';
+import { hasShowDayArrivedAnywhere } from '@showbook/shared';
 
 const log = child({ component: 'api.media' });
 
@@ -252,15 +252,15 @@ export const mediaRouter = router({
 
       const show = await getShowOwnedByUser(ctx.db, input.showId, userId);
 
-      // Media may be attached from the moment the show starts (the assumed
-      // 7pm doors anchor — hasShowStarted), so photos taken at the venue can
-      // be uploaded during the night instead of waiting until the next day.
-      // Use the run's first day so a multi-night run opens with night one.
+      // Media may be attached all day on the day of the show, so photos taken
+      // at a noon festival or during the night don't have to wait. Use the
+      // run's first day so a multi-night run opens with day one. The apps
+      // hold to the user's own midnight; here any time zone will do.
       const startDay = show.date ?? show.endDate;
-      if (!startDay || !hasShowStarted(startDay)) {
+      if (!startDay || !hasShowDayArrivedAnywhere(startDay)) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'Photos and videos can be added once the show starts',
+          message: 'Photos and videos can be added from the day of the show',
         });
       }
 

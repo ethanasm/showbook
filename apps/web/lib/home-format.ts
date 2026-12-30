@@ -14,10 +14,8 @@ const MONTH_NAMES = [
  *
  *   "in 45 days" → 45 / days to go
  *   "tomorrow"   → 1 / day to go
- *   "tonight"    → Tonight / doors 7:00 pm
- *   "23h 04m"    → 23h 04m / until doors
- *   "00:14:09"   → 00:14:09 / until doors
- *   "started"    → Now / doors are open
+ *   "tonight"    → Tonight (or Today), with nothing under it: no start
+ *                  time is stored, so there is none to show
  */
 export function stubCountdown(label: string): { figure: string; caption: string } {
   const days = /^in (\d+) days?$/.exec(label);
@@ -26,11 +24,11 @@ export function stubCountdown(label: string): { figure: string; caption: string 
     return { figure: String(n), caption: n === 1 ? "day to go" : "days to go" };
   }
   if (label === "tomorrow") return { figure: "1", caption: "day to go" };
-  if (label === "tonight") return { figure: "Tonight", caption: "doors 7:00 pm" };
+  if (label === "tonight") return { figure: "Tonight", caption: "" };
+  if (label === "today") return { figure: "Today", caption: "" };
   if (label === "on now") return { figure: "Now", caption: "under way" };
-  if (label === "started") return { figure: "Now", caption: "doors are open" };
   if (label === "date TBD") return { figure: "TBD", caption: "date to be set" };
-  return { figure: label, caption: "until doors" };
+  return { figure: label, caption: "" };
 }
 
 /**

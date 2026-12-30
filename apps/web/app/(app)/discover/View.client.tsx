@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, Music, RefreshCw, Search, X } from "lucide-react";
+import { ArrowUpDown, ChevronDown, ListChecks, Music, RefreshCw, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useWidthClass } from "@/lib/useWidthClass";
 import {
@@ -32,6 +32,8 @@ import {
   type FacetKey,
   type FeedCutoffs,
   type FeedEntry,
+  DISCOVER_FEED_LIMIT,
+  upcomingCount,
 } from "@showbook/shared";
 import { EmptyState } from "@/components/design-system";
 import { Button } from "@/components/design-system/Button";
@@ -61,6 +63,8 @@ import {
   type FollowingSection,
 } from "./FollowingPanel";
 import { DayStrip, addDays } from "./DayStrip";
+import { DiscoverMenu } from "./DiscoverMenu";
+import { CityPrompt } from "@/components/CityPrompt";
 import { FilterMenu, type FilterOption } from "./FilterMenu";
 import "./discover.css";
 
@@ -115,8 +119,8 @@ const SORT_OPTIONS: { value: string; label: string; sort: DiscoverSortConfig }[]
   { value: "onSaleDate:desc", label: "On sale, latest", sort: { field: "onSaleDate", dir: "desc" } },
   { value: "onSaleStatus:asc", label: "Status, announced first", sort: { field: "onSaleStatus", dir: "asc" } },
   { value: "onSaleStatus:desc", label: "Status, cancelled first", sort: { field: "onSaleStatus", dir: "desc" } },
-  { value: "headliner:asc", label: "Headliner, A to Z", sort: { field: "headliner", dir: "asc" } },
-  { value: "headliner:desc", label: "Headliner, Z to A", sort: { field: "headliner", dir: "desc" } },
+  { value: "headliner:asc", label: "Artist, A to Z", sort: { field: "headliner", dir: "asc" } },
+  { value: "headliner:desc", label: "Artist, Z to A", sort: { field: "headliner", dir: "desc" } },
   { value: "venue:asc", label: "Venue, A to Z", sort: { field: "venue", dir: "asc" } },
   { value: "venue:desc", label: "Venue, Z to A", sort: { field: "venue", dir: "desc" } },
   { value: "kind:asc", label: "Kind", sort: { field: "kind", dir: "asc" } },
@@ -227,11 +231,11 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   // The feed is the union of these four. Each keeps its own server-side
   // filter + ordering; buildDiscoverFeed dedupes and re-sorts the union.
   const followedFeed = trpc.discover.followedFeed.useQuery(
-    { limit: 100 },
+    { limit: DISCOVER_FEED_LIMIT },
     { staleTime: 60_000 },
   );
   const followedArtistsFeed = trpc.discover.followedArtistsFeed.useQuery(
-    { limit: 100 },
+    { limit: DISCOVER_FEED_LIMIT },
     { staleTime: 60_000 },
   );
   const nearbyFeed = trpc.discover.nearbyFeed.useQuery({}, { staleTime: 60_000 });
@@ -578,6 +582,22 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
   // container (.app-shell__content) scrolls the feed.
   const feedRef = useRef<HTMLDivElement>(null);
 
+  const followedVenueCount = followedVenues?.length ?? 0;
+  const followedArtistCount = followedArtists?.length ?? 0;
+  const followingCount = followedVenueCount + followedArtistCount + activeRegions.length;
+  const followsLoaded =
+    !!followedVenuesList.data && !!followedArtistsList.data && !!preferences.data;
+  const isLoading =
+    followedFeed.isLoading ||
+    followedArtistsFeed.isLoading ||
+    nearbyFeed.isLoading ||
+    digestFeed.isLoading;
+
+  // Someone who follows nothing yet: ask for a city, and keep the day strip,
+  // filters and sort away until there is something to filter.
+  const nothingFollowed =
+    followsLoaded && followingCount === 0 && !isLoading && feed.length === 0 && !filtered;
+
   // The day strip and filters stay pinned to the top of the page scroller.
   // How far they reach once stuck (it changes with the width, the window
   // height and the jump message) goes into --discover-pinned-h, which the
@@ -607,7 +627,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
       window.removeEventListener("resize", syncPinnedHeight);
       observer?.disconnect();
     };
-  }, [syncPinnedHeight]);
+  }, [syncPinnedHeight, nothingFollowed]);
 
   useEffect(() => {
     const el = feedRef.current;
@@ -623,16 +643,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     setSelectedDay(null);
   }, [requested, searchQuery]);
 
-  const followedVenueCount = followedVenues?.length ?? 0;
-  const followedArtistCount = followedArtists?.length ?? 0;
-  const followingCount = followedVenueCount + followedArtistCount + activeRegions.length;
-  const followsLoaded =
-    !!followedVenuesList.data && !!followedArtistsList.data && !!preferences.data;
-  const isLoading =
-    followedFeed.isLoading ||
-    followedArtistsFeed.isLoading ||
-    nearbyFeed.isLoading ||
-    digestFeed.isLoading;
   const feedError =
     followedFeed.isError ||
     followedArtistsFeed.isError ||
@@ -692,6 +702,25 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
         : "Refresh";
 
   const presentation = PRESENTATION[widthClass];
+  const menuActions = [
+    {
+      label: "Following",
+      icon: <ListChecks size={18} aria-hidden="true" />,
+      count: followsLoaded ? followingCount : undefined,
+      onSelect: () => setPanelOpen(true),
+    },
+    ...importServices.map((service) => ({
+      label: `Import from ${MUSIC_SERVICE_NAME[service]}`,
+      icon: <Music size={18} aria-hidden="true" />,
+      onSelect: () => setImportFrom(service),
+    })),
+    {
+      label: refreshLabel,
+      icon: <RefreshCw size={18} aria-hidden="true" />,
+      disabled: refreshInFlight,
+      onSelect: () => refreshNow.mutate(),
+    },
+  ];
   const panelBeside = panelOpen && presentation === "side";
   const stretchTitle = widthClass === "compact" || widthClass === "medium";
 
@@ -742,11 +771,11 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     ));
     if (followsLoaded && followingCount === 0) {
       return {
-        title: "Nothing followed yet",
-        body: "Discover lists upcoming shows from the venues, artists and regions you follow, and the daily digest emails you what's new at 08:00 ET.",
+        title: "Or follow a venue or artist",
+        body: "Discover lists their upcoming shows, and the daily digest emails you what's new at 08:00 ET.",
         action: (
           <div className="discover-empty__actions">
-            {openPanelButton("Start following")}
+            {openPanelButton("Follow a venue")}
             {importButtons}
           </div>
         ),
@@ -799,6 +828,13 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
         title: "Nothing new today",
         body: `Today's daily digest had nothing new ${onlyNew ? "for you" : describeSelection(selection, nameOf)}. ${NEXT_DIGEST_COPY}`,
         action: onlyNew ? null : clearButton("Clear filters"),
+      };
+    }
+    if (!filtered && totalPending > 0) {
+      return {
+        title: "Loading your shows",
+        body: "They appear here as they come in. The first time takes a minute or two.",
+        action: null,
       };
     }
     return filtered
@@ -858,6 +894,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
     const empty = renderEmpty();
     body = (
       <div className="discover-empty">
+        {nothingFollowed && <CityPrompt onAdded={handleFollowChanged} />}
         <EmptyState
           kind="discover"
           title={empty.title}
@@ -922,9 +959,13 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
             <div className="discover-header__text">
               <h1 className="discover-header__title">Discover</h1>
               <p className="discover-header__subtitle">
-                {visibleItems.length} upcoming &middot; {DIGEST_COPY}
+                {isLoading ? null : <>{upcomingCount(visibleItems.length, cutoff.date)} &middot; </>}
+                {DIGEST_COPY}
               </p>
             </div>
+            {widthClass === "compact" ? (
+              <DiscoverMenu triggerRef={followingButtonRef} items={menuActions} />
+            ) : (
             <div className="discover-header__actions">
               <button
                 ref={followingButtonRef}
@@ -967,6 +1008,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                 {refreshLabel}
               </button>
             </div>
+            )}
           </header>
           {(ingestProgressLabel || refreshError) && (
             <div role="status" aria-live="polite" className="discover-status">
@@ -979,6 +1021,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
 
           {/* Pinned under the top bar while the list scrolls, so another
               day or filter is always in reach. The title row scrolls away. */}
+          {!nothingFollowed && (
           <div className="discover-pinned" ref={pinnedRef} data-testid="discover-pinned">
             <DayStrip today={today} selected={selectedDay} onJump={jumpToDay} />
             {/* Always mounted, so screen readers announce a new message. */}
@@ -1052,8 +1095,9 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                   )}
                 </label>
                 <label className="discover-sort">
-                  <span className="sr-only">Sort the feed</span>
+                  <ArrowUpDown aria-hidden="true" className="discover-sort__icon" />
                   <select
+                    aria-label="Sort the feed"
                     value={sortValue(sort)}
                     onChange={(e) => {
                       const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
@@ -1073,6 +1117,7 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
               </div>
             </div>
           </div>
+          )}
 
           {filtered && !isLoading && (
             <p className="discover-summary" data-testid="discover-summary">

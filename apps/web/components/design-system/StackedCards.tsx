@@ -1,5 +1,6 @@
 import "./design-system.css";
 import type { ShowKind } from "./KindBadge";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 export type StackedCardItem = {
   kind: ShowKind;
@@ -46,8 +47,8 @@ const DEFAULT_ITEMS: StackedCardItem[] = [
 ];
 
 const STATE_LABELS: Record<StackedCardItem["state"], string> = {
-  ticketed: "Ticketed",
-  watching: "Watching",
+  ticketed: SHOW_STATE_LABELS.ticketed,
+  watching: SHOW_STATE_LABELS.watching,
   seen: "Seen",
 };
 

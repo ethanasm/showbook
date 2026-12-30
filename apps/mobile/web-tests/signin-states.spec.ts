@@ -88,23 +88,27 @@ for (const w of WIDTHS) {
         await expect(page.getByRole('radio', { name: `${mi} mi` })).toBeVisible();
       }
       await page.getByRole('radio', { name: '50 mi' }).click();
+      await expect(page.getByRole('button', { name: 'Choose your city' })).toBeDisabled();
       await page.getByTestId('region-city-input').fill('San');
-      await expect(page.getByRole('button', { name: /San Francisco/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /San Francisco, CA/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Use San Francisco' })).toBeEnabled();
       await expect(page.getByRole('button', { name: 'Skip for now' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
       await expectColumn(page, 'content-column', w.width);
     });
 
-    test('gmail step: both finish buttons and the disclaimer', async ({ page }) => {
+    test('gmail step: Not now, and Import opens the Gmail import', async ({ page }) => {
       await seedSession(page, { firstRunComplete: false });
       await stubTrpc(page);
       await page.goto('/first-run/gmail');
       await expect(page.getByText('Pull in past tickets.')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('Step 3 of 3 · Optional')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Got it' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Start with an empty showbook' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Not now' })).toBeVisible();
       await expect(page.getByText('Ticketmaster').first()).toBeVisible();
       await expectColumn(page, 'content-column', w.width);
+      await page.getByRole('button', { name: 'Import from Gmail' }).click();
+      await expect(page.getByTestId('gmail-warning')).toBeVisible();
+      await expect(page.getByTestId('gmail-connect-primary')).toBeVisible();
     });
   });
 

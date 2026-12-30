@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  calendarDaysFrom,
   headerIsExpanded,
   initialsFor,
   mediaGridColumns,
@@ -52,35 +51,25 @@ describe('headerIsExpanded', () => {
   });
 });
 
-describe('calendarDaysFrom', () => {
-  it('counts calendar days regardless of the time of day', () => {
-    assert.equal(calendarDaysFrom('2026-12-11', NOW), 0);
-    assert.equal(calendarDaysFrom('2026-12-12', NOW), 1);
-    assert.equal(calendarDaysFrom('2026-12-10', NOW), -1);
-    assert.equal(calendarDaysFrom('2027-02-05', NOW), 56);
-  });
-  it('returns null for an unreadable date', () => {
-    assert.equal(calendarDaysFrom('soon', NOW), null);
-  });
-});
-
 describe('ticketStub', () => {
   it('counts down to an upcoming show', () => {
     assert.deepEqual(ticketStub('2027-02-05', null, false, NOW), { value: '56', label: 'days to go' });
     assert.deepEqual(ticketStub('2026-12-12', null, false, NOW), { value: null, label: 'Tomorrow' });
-    assert.deepEqual(ticketStub('2026-12-11', null, false, NOW), { value: null, label: 'Tonight' });
+    assert.deepEqual(ticketStub('2026-12-11', null, false, NOW), { value: null, label: 'Today' });
+    assert.deepEqual(ticketStub('2026-12-11', null, false, new Date(2026, 11, 11, 20)), { value: null, label: 'Tonight' });
+    assert.deepEqual(ticketStub('2026-12-11', null, false, new Date(2026, 11, 12, 2)), { value: null, label: 'Tonight' });
   });
   it('says On now during a run', () => {
     assert.deepEqual(ticketStub('2026-12-10', '2026-12-13', false, NOW), { value: null, label: 'On now' });
   });
   it('counts back from the last night of a past show', () => {
     assert.deepEqual(ticketStub('2026-08-16', null, true, NOW), { value: '117', label: 'days ago' });
-    assert.deepEqual(ticketStub('2026-12-01', '2026-12-10', true, NOW), { value: null, label: 'Attended yesterday' });
-    assert.deepEqual(ticketStub('2026-12-11', null, true, NOW), { value: null, label: 'Attended tonight' });
+    assert.deepEqual(ticketStub('2026-12-01', '2026-12-10', true, NOW), { value: null, label: 'Went yesterday' });
+    assert.deepEqual(ticketStub('2026-12-11', null, true, NOW), { value: null, label: 'Went today' });
   });
   it('handles a missing or unreadable date', () => {
     assert.deepEqual(ticketStub(null, null, false, NOW), { value: null, label: 'Date to be announced' });
-    assert.deepEqual(ticketStub('tbd', null, true, NOW), { value: null, label: 'Attended' });
+    assert.deepEqual(ticketStub('tbd', null, true, NOW), { value: null, label: 'Went' });
     assert.deepEqual(ticketStub('tbd', null, false, NOW), { value: null, label: 'Upcoming' });
   });
 });
@@ -102,9 +91,9 @@ describe('ticketDateLine', () => {
 
 describe('cell labels', () => {
   it('names the state', () => {
-    assert.equal(stateLabel(true, 'ticketed'), 'Attended');
+    assert.equal(stateLabel(true, 'ticketed'), 'Went');
     assert.equal(stateLabel(false, 'ticketed'), 'Have tickets');
-    assert.equal(stateLabel(false, 'watching'), 'Watching');
+    assert.equal(stateLabel(false, 'watching'), 'Saved');
   });
   it('prints the price with a per-ticket line', () => {
     assert.deepEqual(paidCell('142', 2), { value: '$142.00', sub: '$71.00 each' });

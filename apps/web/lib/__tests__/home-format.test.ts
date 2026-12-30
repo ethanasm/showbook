@@ -14,14 +14,13 @@ describe('stubCountdown', () => {
     assert.deepEqual(stubCountdown('in 1 day'), { figure: '1', caption: 'day to go' });
     assert.deepEqual(stubCountdown('tomorrow'), { figure: '1', caption: 'day to go' });
   });
-  it('handles tonight, started and TBD', () => {
-    assert.equal(stubCountdown('tonight').figure, 'Tonight');
-    assert.deepEqual(stubCountdown('started'), { figure: 'Now', caption: 'doors are open' });
+  it('names the day with no time under it', () => {
+    assert.deepEqual(stubCountdown('tonight'), { figure: 'Tonight', caption: '' });
+    assert.deepEqual(stubCountdown('today'), { figure: 'Today', caption: '' });
     assert.equal(stubCountdown('date TBD').figure, 'TBD');
   });
-  it('keeps a live clock label as the figure', () => {
-    assert.deepEqual(stubCountdown('23h 04m'), { figure: '23h 04m', caption: 'until doors' });
-    assert.deepEqual(stubCountdown('00:14:09'), { figure: '00:14:09', caption: 'until doors' });
+  it('shows any other label as it is', () => {
+    assert.deepEqual(stubCountdown('3 days ago'), { figure: '3 days ago', caption: '' });
   });
 });
 

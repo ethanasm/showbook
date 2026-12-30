@@ -1,5 +1,5 @@
 /**
- * The Discover row's one button: Watch / Watching, or a link to the user's
+ * The Discover row's one button: Save / Saved, or a link to the user's
  * own show once they have tickets, which nothing here may delete.
  */
 import { beforeEach, before, describe, it, mock } from 'node:test';
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe('WatchButton', () => {
   it('opens the show instead of unwatching it once there are tickets', () => {
-    for (const [state, label] of [['ticketed', 'Ticketed'], ['past', 'Attended']] as const) {
+    for (const [state, label] of [['ticketed', 'Have tickets'], ['past', 'Went']] as const) {
       const { getByText, queryByText, unmount } = render(
         <Mod.WatchButton
           announcementId="a"
@@ -65,7 +65,7 @@ describe('WatchButton', () => {
       );
       const link = getByText(label).closest('a');
       assert.equal(link?.getAttribute('href'), '/shows/s1');
-      assert.equal(queryByText('Watching'), null);
+      assert.equal(queryByText('Saved'), null);
       unmount();
     }
     assert.deepEqual(calls, []);

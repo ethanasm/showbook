@@ -28,9 +28,10 @@ import {
   showActionBodyHeight,
   showActionRowCount,
   showsTicketsAction,
+  showsWentAction,
 } from '@/lib/show-action-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { isTicketmasterUrl } from '@showbook/shared';
+import { isTicketmasterUrl, SHOW_STATE_ACTIONS } from '@showbook/shared';
 import {
   Ban,
   CheckCircle,
@@ -59,6 +60,8 @@ export interface ShowActionSheetProps {
   onClose: () => void;
   showId: string;
   state: ShowState;
+  /** The show's (first) date: "I went" is offered from that day on. */
+  date: string | null;
   /**
    * Current manual ticket-status override. Pass it (including `null`) to
    * surface the Mark sold out / Mark cancelled toggle rows — done on the
@@ -107,6 +110,7 @@ export function ShowActionSheet({
   onClose,
   showId,
   state,
+  date,
   ticketStatus,
   popAfterDelete = false,
   onDeleted,
@@ -135,7 +139,7 @@ export function ShowActionSheet({
   // the measured body (larger text sizes make rows taller). Past 90% / 80%
   // of the window the body scrolls, so "Delete show" is always reachable.
   const estimatedBodyHeight = showActionBodyHeight(
-    showActionRowCount({ state, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
+    showActionRowCount({ state, date, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
     { header: header !== undefined },
   );
   const onTicketmaster = isTicketmasterUrl(ticketUrl);
@@ -153,15 +157,9 @@ export function ShowActionSheet({
 
   const markWent = useMarkWent();
   const deleteShow = useDeleteShow();
-
-  const markWatched = async (): Promise<void> => {
-    if (state === 'past') {
-      showToast({ kind: 'info', text: 'Already marked as watched' });
-      onClose();
-      return;
-    }
+  const onMarkWent = () => {
     onClose();
-    await markWent(showId);
+    void markWent(showId);
   };
 
   const toggleTicketStatus = async (
@@ -291,17 +289,17 @@ export function ShowActionSheet({
       {state === 'watching' ? (
         <ActionRow
           icon={<Ticket size={18} color={colors.ink} strokeWidth={2} />}
-          label="I have tickets"
+          label={SHOW_STATE_ACTIONS.ticketed}
           onPress={openMarkTicketed}
           testID="action-mark-ticketed"
         />
       ) : null}
-      {state === 'ticketed' ? (
+      {showsWentAction(state, date) ? (
         <ActionRow
           icon={<CheckCircle size={18} color={colors.ink} strokeWidth={2} />}
-          label="Mark as watched"
-          onPress={() => void markWatched()}
-          testID="action-mark-watched"
+          label={SHOW_STATE_ACTIONS.past}
+          onPress={onMarkWent}
+          testID="action-mark-went"
         />
       ) : null}
       {ticketStatus !== undefined ? (

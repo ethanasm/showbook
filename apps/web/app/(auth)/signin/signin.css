@@ -1,5 +1,5 @@
 /* ── Sign-in (Datebook, C-Signin) ──────────────────────────────
-   compact and medium: a yellow band with two tickets above one column
+   compact and medium: a yellow band with a screenshot above one column
    (216 tall in compact, so the Google button stays above the fold on a
    667-tall phone).
    expanded and wide: the yellow stage on the left, the panel on the right.
@@ -14,7 +14,7 @@
   flex-direction: column;
 }
 
-/* ── Stage: ticket stack on yellow ── */
+/* ── Stage: a screenshot on yellow ── */
 
 .signin__stage {
   position: relative;
@@ -26,84 +26,27 @@
   border-radius: 0 0 var(--r-xl) var(--r-xl);
 }
 
-.signin__stage-caption {
-  display: none;
+/* A phone, cut off by the bottom of the stage. The short band shows it from
+   the setlist down (the top of the picture is the show's ticket). */
+.signin__shot {
   position: absolute;
-  left: 64px;
-  right: 64px;
-  font-size: var(--fs-row);
-  color: var(--accent-text);
-}
-.signin__stage-caption--top {
-  top: 64px;
-  font-weight: 700;
-}
-.signin__stage-caption--bottom {
-  bottom: 64px;
-  font-weight: 600;
-}
-
-.signin__stack {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  pointer-events: none;
-}
-
-.signin__ticket {
-  display: flex;
-  width: min(250px, 72%);
-  background: var(--bg);
-  color: var(--ink);
-  border-radius: var(--r-md);
+  top: 28px;
+  left: 50%;
+  width: min(300px, 80%);
+  height: 100%;
+  overflow: hidden;
+  border: 6px solid var(--accent-text);
+  border-bottom: 0;
+  border-radius: 32px 32px 0 0;
+  background: #fff;
   box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
 }
-.signin__ticket:nth-child(1) { transform: translateX(-14%) rotate(-6deg); }
-.signin__ticket:nth-child(2) { transform: translateX(12%) rotate(4deg); }
-.signin__ticket:nth-child(3) { display: none; transform: translateX(-4%) rotate(-2deg); }
-
-.signin__ticket-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 14px 16px;
-}
-.signin__ticket-eyebrow {
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  color: var(--muted);
-}
-.signin__ticket-title {
-  font-size: var(--fs-section);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.signin__ticket-venue {
-  font-size: var(--fs-meta);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.signin__ticket-stub {
-  flex: 0 0 62px;
-  display: grid;
-  place-items: center;
-  border-left: 2px dashed var(--rule-strong);
-  text-align: center;
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  line-height: 1.3;
+.signin__shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: -68%;
 }
 
 /* ── Panel ── */
@@ -167,11 +110,22 @@
   color: var(--muted);
 }
 
-.signin__kinds {
-  display: flex;
-  flex-wrap: wrap;
+.signin__benefits {
+  display: grid;
   gap: 8px;
   list-style: none;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.signin__benefits li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.signin__benefits svg {
+  flex: none;
+  color: var(--accent-strong);
 }
 
 .signin__error {
@@ -237,6 +191,10 @@
   line-height: 1.5;
   color: var(--muted);
 }
+.signin__legal a {
+  color: var(--ink);
+  text-decoration: underline;
+}
 
 @media (max-width: 899px) {
   .signin__legal {
@@ -266,29 +224,15 @@
     min-height: 100dvh;
     border-radius: 0;
   }
-  .signin__stage-caption {
-    display: block;
+  .signin__shot {
+    top: 12%;
+    width: min(400px, 72%);
+    border-width: 8px;
+    border-bottom: 0;
+    border-radius: 44px 44px 0 0;
   }
-  .signin__stack {
-    gap: 28px;
-  }
-  .signin__ticket {
-    width: min(380px, 78%);
-    border-radius: var(--r-lg);
-  }
-  .signin__ticket:nth-child(3) {
-    display: flex;
-  }
-  .signin__ticket-body {
-    padding: 22px 24px;
-    gap: 4px;
-  }
-  .signin__ticket-venue {
-    font-size: var(--fs-body);
-  }
-  .signin__ticket-stub {
-    flex-basis: 96px;
-    font-size: var(--fs-body);
+  .signin__shot img {
+    margin-top: 0;
   }
   .signin__side {
     flex: 1 1 0;
@@ -304,12 +248,5 @@
   }
   .signin__subtitle {
     font-size: var(--fs-row);
-  }
-}
-
-/* wide: the tickets reach their drawn size. */
-@media (min-width: 1200px) {
-  .signin__ticket-title {
-    font-size: var(--fs-page);
   }
 }

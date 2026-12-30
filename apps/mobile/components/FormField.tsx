@@ -37,6 +37,8 @@ export interface FormFieldProps extends Omit<TextInputProps, 'style'> {
    * for the built-in input, an accent border.
    */
   highlighted?: boolean;
+  /** A 44pt control at the input's right edge, such as DateField's calendar. */
+  trailing?: React.ReactNode;
 }
 
 export function FormField({
@@ -46,6 +48,7 @@ export function FormField({
   children,
   multiline,
   highlighted,
+  trailing,
   ...inputProps
 }: FormFieldProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -56,20 +59,24 @@ export function FormField({
         {label.toUpperCase()}
       </Text>
       {children ?? (
-        <TextInput
-          {...inputProps}
-          multiline={multiline}
-          placeholderTextColor={colors.faint}
-          style={[
-            styles.input,
-            {
-              color: colors.ink,
-              borderColor: error ? colors.danger : highlighted ? colors.accentStrong : 'transparent',
-              backgroundColor: colors.surfaceRaised,
-            },
-            multiline && styles.multiline,
-          ]}
-        />
+        <View>
+          <TextInput
+            {...inputProps}
+            multiline={multiline}
+            placeholderTextColor={colors.faint}
+            style={[
+              styles.input,
+              {
+                color: colors.ink,
+                borderColor: error ? colors.danger : highlighted ? colors.accentStrong : 'transparent',
+                backgroundColor: colors.surfaceRaised,
+              },
+              multiline && styles.multiline,
+              trailing ? styles.withTrailing : null,
+            ]}
+          />
+          {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+        </View>
       )}
       {error && (
         <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>
@@ -103,6 +110,14 @@ const styles = StyleSheet.create({
   multiline: {
     minHeight: 72,
     textAlignVertical: 'top',
+  },
+  withTrailing: {
+    paddingRight: 48,
+  },
+  trailing: {
+    position: 'absolute',
+    right: 2,
+    top: 2,
   },
   error: {
     fontFamily: 'Figtree 400',

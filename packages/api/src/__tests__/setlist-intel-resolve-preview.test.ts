@@ -56,7 +56,12 @@ before(async () => {
   ({ _resetBudgetCountersForTests: resetBudget } = await import('../budget'));
 });
 
+// The iTunes limits count per clock minute, so a real clock that turns over
+// part-way through a test would hand out a second allowance.
+const NOW = Date.now();
 beforeEach(async () => {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['Date'], now: NOW });
   itunesResult = null;
   itunesThrows = null;
   itunesCalls = 0;

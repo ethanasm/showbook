@@ -29,7 +29,12 @@ name: ios-launch
           while:
             visible: "Skip"
           commands:
-            - tapOn: "Skip"
+            # Optional: a slow runner can still see the last step's Skip while
+            # Home slides in, and it is gone before the tap. The wait for
+            # add-tab below is what proves setup finished.
+            - tapOn:
+                text: "Skip"
+                optional: true
 - extendedWaitUntil:
     visible:
       id: "add-tab"

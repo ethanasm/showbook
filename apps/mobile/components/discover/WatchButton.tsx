@@ -14,13 +14,14 @@ import { BookmarkCheck, BookmarkPlus, Check, Ticket } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
+import { SHOW_STATE_ACTIONS, SHOW_STATE_LABELS } from '@showbook/shared';
 
 const WATCH_SIZE = 44;
 const WATCH_COMPACT_SIZE = 36;
 
 /** The row accessibility action that mirrors the button. */
 export function watchAccessibilityAction(isWatching: boolean): { name: string; label: string } {
-  return { name: 'watch', label: isWatching ? 'Stop watching' : 'Watch' };
+  return { name: 'watch', label: isWatching ? 'Remove from Saved' : SHOW_STATE_ACTIONS.watching };
 }
 
 export function WatchButton({
@@ -30,7 +31,7 @@ export function WatchButton({
   compact = false,
   testID,
 }: {
-  /** The row's title, for the button's label ("Watch Wet Leg"). */
+  /** The row's title, for the button's label ("Save Wet Leg"). */
   title: string;
   isWatching: boolean;
   onToggle: () => void;
@@ -52,7 +53,7 @@ export function WatchButton({
       }}
       hitSlop={compact ? 4 : undefined}
       accessibilityRole="button"
-      accessibilityLabel={isWatching ? `Stop watching ${title}` : `Watch ${title}`}
+      accessibilityLabel={isWatching ? `Remove ${title} from Saved` : `Save ${title}`}
       accessibilityState={{ selected: isWatching }}
       testID={testID}
       style={({ pressed }) => [
@@ -103,7 +104,7 @@ export function SavedShowButton({
       hitSlop={compact ? 4 : undefined}
       accessibilityRole="button"
       accessibilityLabel={
-        state === 'ticketed' ? `Ticketed. Open ${title}` : `Attended. Open ${title}`
+        `${SHOW_STATE_LABELS[state]}. Open ${title}`
       }
       testID={testID}
       style={({ pressed }) => [
