@@ -1,10 +1,12 @@
 name: Prune old prod backups
 
 # Deletes the dumps `pnpm prod:db:backup` writes before each deploy once they
-# are 30 days old. /privacy and /account-deletion promise that, and deleted
-# accounts live on in these files. Daily rather than part of the deploy, so
-# the promise holds in a month without one. The nightly dumps, in their own
-# folder, prune themselves (scripts/backup-postgres.mjs).
+# are 20 days old. /privacy and /account-deletion promise that backups are gone
+# within 30 days, and deleted accounts live on in these files. The daily disk
+# snapshots hold them too, for about another week, so 20 days here is what
+# keeps the promise. Daily rather than part of the deploy, so it holds in a
+# month without one. The nightly dumps, in their own folder, prune themselves
+# (docs/specs/operations/backups.md).
 on:
   schedule:
     - cron: '30 11 * * *'
@@ -24,12 +26,12 @@ jobs:
     env:
       PROD_DIR: ${{ vars.PROD_DIR || '/opt/showbook' }}
     steps:
-      - name: Delete pre-migration dumps older than 30 days
+      - name: Delete pre-migration dumps 20 days or older
         # A failure fails the run, which emails the repo owner.
         run: |
           set -euo pipefail
-          # -mtime +29 is "30 full days or more".
+          # -mtime +19 is "20 full days or more".
           # .partial is a dump that was cut off midway; it holds user data too.
           find "$PROD_DIR/backups" -maxdepth 1 -type f \
             \( -name 'pre-migrate-*.dump' -o -name 'pre-migrate-*.dump.partial' \) \
-            -mtime +29 -print -delete
+            -mtime +19 -print -delete

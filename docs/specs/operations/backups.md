@@ -13,8 +13,7 @@ durable object store, monthly restore test.
   (low single-digit GB), so a fresh container + `pg_restore` finishes
   in minutes. Most of the hour is operator overhead (env restore,
   tunnel restart, smoke check).
-- **Retention:** 30 days local + 30 days remote. Older dumps roll
-  off automatically.
+- **Retention:** no copy outlives 30 days, see [Retention](#retention).
 
 ## Schedule
 
@@ -39,7 +38,7 @@ systemd-timer) instead.
 3. Compresses with `gzip` (custom format is already compressed, so
    this is belt-and-suspenders).
 4. Optionally calls `rclone copyto <local> <remote>:showbook-backups/<name>` if `RCLONE_REMOTE` is set.
-5. Prunes local + remote dumps older than 30 days.
+5. Prunes local + remote dumps older than `BACKUP_RETENTION_DAYS` (14).
 6. Exits non-zero on any failure so cron mails the operator.
 
 ## Restore (drill quarterly)
@@ -69,14 +68,28 @@ docker rm -f showbook-restore-staging
 If row counts diverge by more than expected diff-since-dump, treat
 the dump as compromised and re-run from the most recent durable copy.
 
-## Pre-migration dumps
+## Retention
 
-Every deploy also writes `backups/pre-migrate-<sha>.dump`.
-`prune-backups.yml` deletes the ones older than 30 days, daily, on the prod
-runner. `/privacy` and `/account-deletion` promise 30 days for every backup
-and say they stay on Showbook's own server, unencrypted copies included. Set
-`RCLONE_REMOTE` (an off-box copy) or change the retention only together with
-those two pages.
+`/privacy`, `/account-deletion` and the Spotify notice promise that every
+backup is gone within 30 days. The two pages also say where backups are:
+Google Cloud, on the server and separately from it. A daily disk snapshot
+holds every dump that is on the disk that day, so a dump on the server has to
+go early enough for the last snapshot of it to expire too.
+
+| Copy | Deleted by | Oldest | With snapshots |
+|---|---|---|---|
+| Nightly dump on the server | the host's own nightly script | 15 days | 23 days |
+| Nightly dump in Cloud Storage | the bucket's lifecycle rule, at 29 days | 30 days | not on the disk |
+| `backups/pre-migrate-<sha>.dump`, one per deploy | `prune-backups.yml`, daily, at 20 days | 21 days | 29 days |
+| Disk snapshot | the snapshot schedule, 7 days | 8 days | |
+
+Keep object versioning and soft delete off on the bucket: either one keeps
+deleted files longer. Manual snapshots and disk images never expire, so delete
+them by hand. Change where backups go, or any number here, only together with
+those pages.
+
+Prod runs a host script instead of `scripts/backup-postgres.mjs`, with the
+same steps and `gcloud storage cp` for the copy.
 
 ## Monthly checklist
 
