@@ -98,6 +98,7 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   app('long-concert-detail', (ids) => `/shows/${ids.longConcertId}`),
   app('long-festival-detail', (ids) => `/shows/${ids.longFestivalId}`),
   app('no-city-venue-detail', (ids) => `/venues/${ids.noCityVenueId}`),
+  pub('landing', () => '/'),
   pub('signin', () => '/signin'),
   // Authenticated: renders the real consent page for a registered client.
   { name: 'oauth-authorize', path: (ids) => `/oauth/authorize?${ids.oauthQuery}`, auth: true, shell: false },

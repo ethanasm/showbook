@@ -1,19 +1,12 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { cookies, headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { appleConfig } from '@showbook/api';
-import { isDemoEnabled, SIGNIN_EMAIL_TAKEN, SIGNIN_SUBTITLE, SIGNIN_TITLE } from '@showbook/shared';
+import { SIGNIN_EMAIL_TAKEN, SIGNIN_SUBTITLE, SIGNIN_TITLE } from '@showbook/shared';
 import { signIn } from '@/auth';
 import { Button, ShowbookMark } from '@/components/design-system';
 import { child } from '@showbook/observability';
-import {
-  DEMO_SESSION_SECONDS,
-  encodeDemoCookie,
-  enterDemo,
-  sessionCookieName,
-} from '@/lib/demo-session';
 import { safeCallbackPath } from '@/lib/mcp-web';
+import { DemoForm } from './DemoForm';
 import { SigninStage } from './SigninStage';
 import './signin.css';
 
@@ -45,22 +38,6 @@ function errorMessage(error: string | undefined): string | null {
     default:
       return "Something went wrong signing you in. Please try again.";
   }
-}
-
-async function openDemo() {
-  'use server';
-  const entry = await enterDemo(await headers());
-  if (!entry.ok) {
-    if (entry.reason === 'disabled') redirect('/signin');
-    redirect(`/signin?error=${entry.reason === 'rate_limited' ? 'DemoBusy' : 'DemoFailed'}`);
-  }
-  const secure = (process.env.NEXTAUTH_URL ?? '').startsWith('https');
-  (await cookies()).set(
-    sessionCookieName(secure),
-    await encodeDemoCookie({ user: entry.user, secret: entry.secret, secure }),
-    { httpOnly: true, sameSite: 'lax', path: '/', secure, maxAge: DEMO_SESSION_SECONDS },
-  );
-  redirect('/home');
 }
 
 export default async function SignInPage({
@@ -145,13 +122,7 @@ export default async function SignInPage({
             </form>
           ) : null}
 
-          {isDemoEnabled() ? (
-            <form className="signin__demo" action={openDemo}>
-              <Button type="submit" variant="soft" className="signin__demo-button">
-                Try the demo, no sign-in
-              </Button>
-            </form>
-          ) : null}
+          <DemoForm />
 
           <p className="signin__legal">
             By continuing you agree to the <Link href="/terms">terms</Link> and the{' '}
