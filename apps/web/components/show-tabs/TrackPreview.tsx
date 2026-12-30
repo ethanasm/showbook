@@ -47,8 +47,8 @@ function previewKey(showId: string, title: string): string {
 }
 
 /**
- * Links to the song, in the row whose clip was played last: the Apple Music
- * badge, and Spotify for accounts that have it. Apple allows a
+ * Links to the song, only in the row that is playing: the Apple Music badge,
+ * and Spotify for accounts that have it. Apple allows a
  * clip only next to a badge that opens the song. The artwork is
  * Apple's: at least 30px high, never restyled, one on the page at a time.
  */
@@ -97,11 +97,13 @@ function SpotifySongLink({ title, artist }: { title: string; artist: string }) {
       target="_blank"
       rel="noopener noreferrer"
       className="preview-links__spotify"
-      aria-label={`Open ${title} in Spotify`}
+      aria-label={`Open in Spotify: ${title}`}
       data-testid="preview-spotify-link"
     >
-      <SpotifyMark size={16} />
-      Open in Spotify
+      <SpotifyMark size={18} />
+      <span>
+        <small>Open in</small> Spotify
+      </span>
     </a>
   );
 }

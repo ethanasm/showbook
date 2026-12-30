@@ -257,6 +257,10 @@ describe('fetchCommonsCredit', () => {
       },
     });
     assert.equal((await fetchCommonsCredit('a.jpg')).author, 'Unknown author');
+    commons({
+      Artist: { value: 'Anonymous<span style="display: none;">Unknown author</span>' },
+    });
+    assert.equal((await fetchCommonsCredit('a.jpg')).author, 'Anonymous');
   });
 
   it('shortens a long author and drops a link that is not a web address', async () => {

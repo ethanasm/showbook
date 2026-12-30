@@ -141,9 +141,9 @@ function metadataText(field: z.infer<typeof MetadataValueSchema>, maxLength = 12
     .replace(/&quot;/g, '"');
   const text = stripHtml(html)
     .replace(/\s+/g, ' ')
-    // Commons stores this one twice, the second time hidden.
-    .replace(/Unknown author ?Unknown author/i, 'Unknown author')
-    .trim();
+    .trim()
+    // Commons adds a hidden "Unknown author" after the text people see.
+    .replace(/(\S) ?Unknown author$/i, '$1');
   if (!text) return null;
   return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
 }

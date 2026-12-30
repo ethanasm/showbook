@@ -92,8 +92,8 @@ interface PreviewPlayerContextValue {
   /** Currently-playing row's `key`, or null when idle. */
   currentTrackKey: string | null;
   /**
-   * Store page of the last clip played, and the row it belongs to. It stays
-   * after the clip ends so there is time to open it.
+   * The playing clip's song page, and the row it belongs to. Null when
+   * nothing plays, so only one row ever shows links.
    */
   storeLink: { key: string; url: string } | null;
   /** True while the active row is loading or playing. */
@@ -272,7 +272,7 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
       stop,
       prime,
       currentTrackKey,
-      storeLink,
+      storeLink: storeLink?.key === currentTrackKey ? storeLink : null,
       isPlaying,
       setFullTrackDriver,
       hasFullTrackDriver,

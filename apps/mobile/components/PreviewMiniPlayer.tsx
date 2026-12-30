@@ -90,17 +90,24 @@ export function PreviewMiniPlayer(): React.JSX.Element | null {
                 void openInSpotify(buildSpotifySongSearchPlan(title, artist)).catch(() => undefined);
               }}
               accessibilityRole="link"
-              accessibilityLabel={`Open ${title} in Spotify`}
+              accessibilityLabel={`Open in Spotify: ${title}`}
               hitSlop={8}
               testID="preview-spotify-link"
               style={({ pressed }) => [
                 styles.spotify,
-                { borderColor: tokens.colors.rule },
                 pressed && styles.pressed,
               ]}
             >
-              <SpotifyMark size={16} />
-              <Text style={[styles.spotifyText, { color: tokens.colors.ink }]}>Open in Spotify</Text>
+              <SpotifyMark size={18} />
+              {/* Fixed size, like Apple's badge beside it. */}
+              <View>
+                <Text allowFontScaling={false} style={styles.spotifyLead}>
+                  Open in
+                </Text>
+                <Text allowFontScaling={false} style={styles.spotifyName}>
+                  Spotify
+                </Text>
+              </View>
             </Pressable>
           ) : null}
         </View>
@@ -149,13 +156,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     height: 30,
-    paddingHorizontal: 12,
-    borderRadius: RADII.pill,
+    paddingLeft: 7,
+    paddingRight: 9,
+    // Apple's badge can't be restyled, so this one matches it in both themes.
+    borderRadius: 6,
     borderWidth: 1,
+    borderColor: '#a6a6a6',
+    backgroundColor: '#000',
   },
-  spotifyText: {
+  spotifyLead: {
+    fontFamily: 'Figtree 500',
+    fontSize: 7,
+    lineHeight: 8,
+    color: '#fff',
+  },
+  spotifyName: {
     fontFamily: 'Figtree 600',
     fontSize: 13,
+    lineHeight: 14,
+    color: '#fff',
   },
   stop: {
     flexDirection: 'row',

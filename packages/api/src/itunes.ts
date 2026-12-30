@@ -71,8 +71,8 @@ const SEARCH_LIMIT = 50;
  * the same artist, can come first. A shared credit ("X & Y") or a suffix that
  * names the same song ("Song (Live)") is accepted when nothing closer exists.
  *
- * A song without a store page is skipped: Apple allows its clips only next to
- * a link to where the song is sold.
+ * A song without an Apple page is skipped: Apple allows its clips only next to
+ * a link to the song.
  *
  * Returns `null` when iTunes answered and has no such clip, which callers
  * may cache. Anything else throws an `ITunesError`: status 403 is Apple's

@@ -95,7 +95,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
     assert.equal(lastInstance?.crossOrigin, null);
   });
 
-  it('offers the store page of the last clip played, also after the clip ends', async () => {
+  it('offers the song page only while its clip plays', async () => {
     const { result } = renderHook(() => usePreviewPlayer(), { wrapper });
     const clip = (key: string, storeUrl: string | null) => ({
       key,
@@ -109,7 +109,13 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
     assert.deepEqual(result.current.storeLink, { key: 'row-a', url: 'https://music.apple.com/a' });
     act(() => lastInstance?.emit('ended'));
     assert.equal(result.current.currentTrackKey, null);
-    assert.equal(result.current.storeLink?.key, 'row-a');
+    assert.equal(result.current.storeLink, null);
+    await act(async () => {
+      await result.current.play(clip('row-a', 'https://music.apple.com/a'));
+    });
+    assert.ok(result.current.storeLink);
+    act(() => result.current.stop());
+    assert.equal(result.current.storeLink, null);
     await act(async () => {
       await result.current.play(clip('row-b', null));
     });
