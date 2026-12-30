@@ -15,6 +15,7 @@ export {
   getCacheOutbox,
   lazyCacheSqliteLike,
   openCacheDatabase,
+  wipeCachedQueries,
 } from './db';
 export { attachQueryPersister, hydrateQueryClient, type PersisterOptions } from './persister';
 export { triggerForegroundSync } from './sync';
