@@ -17,7 +17,7 @@
  * even once it is marked Went, then moves to Recently.
  */
 
-import { pickShowOnToday, showDaysAway } from '@showbook/shared';
+import { lastShowDay, pickShowOnToday, showDaysAway } from '@showbook/shared';
 import type { Breakpoint } from './responsive';
 
 export interface HomeRow {
@@ -26,7 +26,7 @@ export interface HomeRow {
   state: string;
   /** YYYY-MM-DD, or null for a watching show with no date yet. */
   date: string | null;
-  /** Last day of a multi-day festival. */
+  /** A festival's last day; the show is on until then. */
   endDate?: string | null;
   createdAt: string | Date;
 }
@@ -64,12 +64,13 @@ export function buildHomeSections<T extends HomeRow>(
 
   const nowPlaying = pickShowOnToday(scoped, nowMs);
 
+  // A saved festival already under way is still ahead until its last day.
   const upcomingAll = scoped
     .filter(
       (r) =>
         isUpcomingState(r.state) &&
         r.date !== null &&
-        (showDaysAway(r.date, nowMs) ?? -1) >= 0 &&
+        (showDaysAway(lastShowDay(r.date, r.endDate), nowMs) ?? -1) >= 0 &&
         r.id !== nowPlaying?.id,
     )
     .sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : 0));
@@ -103,8 +104,9 @@ export function buildHomeSections<T extends HomeRow>(
 
 /** Ticketed or watching shows dated today or later ("N on deck"). */
 export function countOnDeck(rows: readonly HomeRow[], todayYmd: string): number {
-  return rows.filter((r) => isUpcomingState(r.state) && r.date !== null && r.date >= todayYmd)
-    .length;
+  return rows.filter(
+    (r) => isUpcomingState(r.state) && r.date !== null && lastShowDay(r.date, r.endDate) >= todayYmd,
+  ).length;
 }
 
 /** Past shows dated in `year` ("N shows this year"). */
@@ -143,15 +145,20 @@ export function longDateLabel(ymd: string | null | undefined): string | null {
 
 /**
  * Whole calendar days from `todayYmd` to `ymd` as row text: "Today",
- * "Tomorrow", "59 days". Null for a past, missing or bad date.
+ * "Tomorrow", "59 days", or "On now" once a festival has started. Null for a
+ * past, missing or bad date.
  */
-export function daysAwayLabel(ymd: string | null | undefined, todayYmd: string): string | null {
+export function daysAwayLabel(
+  ymd: string | null | undefined,
+  todayYmd: string,
+  endDate?: string | null,
+): string | null {
   const target = parseYmd(ymd);
   const today = parseYmd(todayYmd);
   if (!target || !today) return null;
   // Round: a DST change makes one day 23 or 25 hours long.
   const days = Math.round((target.getTime() - today.getTime()) / 86_400_000);
-  if (days < 0) return null;
+  if (days < 0) return ymd && lastShowDay(ymd, endDate) >= todayYmd ? 'On now' : null;
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   return `${days} days`;
@@ -176,6 +183,7 @@ export function stubCountdown(label: string): { figure: string; caption: string 
   if (label === 'tomorrow') return { figure: '1', caption: 'day to go' };
   if (label === 'tonight') return { figure: 'Tonight', caption: '' };
   if (label === 'today') return { figure: 'Today', caption: '' };
+  if (label === 'on now') return { figure: 'Now', caption: 'under way' };
   if (label === 'date TBD' || label === '') return { figure: 'TBD', caption: 'date to be set' };
   return { figure: label, caption: '' };
 }

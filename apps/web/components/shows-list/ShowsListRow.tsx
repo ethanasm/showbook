@@ -39,7 +39,7 @@ export function ShowsListRow({ show, menu, compact, today }: ShowsListRowProps) 
   const support = getSupport(show);
   const supportPerformers = getSupportPerformers(show);
   const neighborhood = getNeighborhood(show);
-  const when = today ? relativeWhen(show.date, today) : null;
+  const when = today ? relativeWhen(show.date, today, show.endDate) : null;
   const span = spanLabel(show.date, show.endDate);
   const stateLabel = STATE_LABEL[show.state];
   const missingCoords = show.venue.latitude == null || show.venue.longitude == null;

@@ -107,6 +107,7 @@ test.describe('mobile web — discover multi-night runs', () => {
           return { items: [], hasRegions: false, nextCursors: {} };
         }
         if (proc === 'discover.watchedAnnouncementIds') return [];
+        if (proc === 'discover.savedShows') return [];
         if (proc === 'preferences.get') {
           return {
             regions: [],

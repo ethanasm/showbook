@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTRPCUntypedClient } from '@trpc/client';
 import superjson from 'superjson';
+import { deviceTimeZone, TIME_ZONE_HEADER } from '@showbook/shared';
 import { buildTrpcHttpLink } from '../trpc-links';
 
 const TM_DELAY_MS = 300;
@@ -67,5 +68,20 @@ describe('buildTrpcHttpLink (web)', () => {
       client.query('shows.list', {}),
     ]);
     assert.deepEqual(calls, ['search.global,shows.list']);
+  });
+
+  it('tells the server the visitor’s time zone on every request', async () => {
+    const zones: Array<string | null> = [];
+    const fake = fakeServer();
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      zones.push(new Headers(init?.headers).get(TIME_ZONE_HEADER));
+      return fake.fetchImpl(input, init);
+    }) as typeof fetch;
+    const client = createTRPCUntypedClient({
+      links: [buildTrpcHttpLink('http://test.local/api/trpc', fetchImpl)],
+    });
+    await Promise.all([client.query('shows.list', {}), client.query('search.futureShows', {})]);
+    assert.deepEqual(zones, [deviceTimeZone(), deviceTimeZone()]);
+    assert.ok(zones[0]);
   });
 });

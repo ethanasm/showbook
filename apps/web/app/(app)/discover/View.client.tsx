@@ -27,6 +27,7 @@ import {
   selectionSummary,
   sortFacetOptions,
   writeSelectionParams,
+  localToday,
   type DiscoverSelection,
   type FacetKey,
   type FeedCutoffs,
@@ -135,7 +136,11 @@ const PRESENTATION: Record<ReturnType<typeof useWidthClass>, FollowingPresentati
   compact: "sheet",
 };
 
-export default function DiscoverView({ today }: { today: string }) {
+export default function DiscoverView({ today: serverToday }: { today: string }) {
+  // The server knows the visitor's day from a cookie. On the very first page
+  // load, or the first after changing time zone, it doesn't yet.
+  const [today, setToday] = useState(serverToday);
+
   const searchParams = useSearchParams();
   const widthClass = useWidthClass();
   // What the filters ask for. Picks the user no longer follows are dropped
@@ -178,6 +183,11 @@ export default function DiscoverView({ today }: { today: string }) {
       return next;
     });
   }, [watchedAnnouncementIds.data]);
+  const savedShows = trpc.discover.savedShows.useQuery();
+  const savedById = useMemo(
+    () => new Map((savedShows.data ?? []).map((s) => [s.announcementId, s])),
+    [savedShows.data],
+  );
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [sort, setSort] = useState<DiscoverSortConfig>(DISCOVER_DEFAULT_SORT);
@@ -211,6 +221,12 @@ export default function DiscoverView({ today }: { today: string }) {
   const followingButtonRef = useRef<HTMLButtonElement>(null);
 
   const utils = trpc.useUtils();
+  useEffect(() => {
+    const local = localToday();
+    if (local === serverToday) return;
+    setToday(local);
+    void utils.discover.invalidate();
+  }, [serverToday, utils]);
 
   // The feed is the union of these four. Each keeps its own server-side
   // filter + ordering; buildDiscoverFeed dedupes and re-sorts the union.
@@ -841,6 +857,7 @@ export default function DiscoverView({ today }: { today: string }) {
       reasons={reasonsForSelection(item.reasons, selection)}
       isNew={item.isNew}
       isWatching={watchedIds.has(item.id)}
+      savedShow={savedById.get(item.id)}
       onToggleWatch={handleToggleWatch}
       today={today}
       stretchTitle={stretchTitle}

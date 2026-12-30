@@ -130,6 +130,7 @@ const BASE_STUBS: Record<string, unknown> = {
   'media.listForShow': [],
   'shows.listForMap': [],
   'discover.watchedAnnouncementIds': [],
+  'discover.savedShows': [],
 };
 
 async function seed(

@@ -235,3 +235,29 @@ describe('homeHeadliner and headlinerImageUrl', () => {
     assert.equal(headlinerImageUrl({ showPerformers: [sp('No photo', 'headliner', 0)] }), null);
   });
 });
+
+describe('a festival that has started but not finished', () => {
+  const run = (id: string, state: string): HomeRow => ({
+    ...row(id, state, '2026-12-10', 'festival'),
+    endDate: '2026-12-12',
+  });
+
+  it('is on now when ticketed, and still listed when watched', () => {
+    const sections = buildHomeSections([run('t', 'ticketed'), run('w', 'watching')], 'all', NOW);
+    assert.equal(sections.hero?.id, 't');
+    assert.equal(sections.heroIsToday, true);
+    assert.deepEqual(ids(sections.upcoming), ['w']);
+    assert.equal(countOnDeck([run('t', 'ticketed'), run('w', 'watching')], TODAY), 2);
+  });
+
+  it('is gone once its last day has passed', () => {
+    const sections = buildHomeSections([run('t', 'ticketed')], 'all', new Date(2026, 11, 13, 18).getTime());
+    assert.equal(sections.heroIsToday, false);
+    assert.equal(countOnDeck([run('t', 'ticketed')], '2026-12-13'), 0);
+  });
+
+  it('reads "On now"', () => {
+    assert.equal(daysAwayLabel('2026-12-10', TODAY, '2026-12-12'), 'On now');
+    assert.equal(daysAwayLabel('2026-12-08', TODAY, '2026-12-10'), null);
+  });
+});

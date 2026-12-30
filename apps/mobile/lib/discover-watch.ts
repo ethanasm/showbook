@@ -19,11 +19,38 @@ import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { runOptimisticMutation } from './mutations';
-import { getCacheOutbox, invalidateShowsList } from './cache';
+import { getCacheOutbox, invalidateShowsList, useCachedQuery } from './cache';
 import { useFeedback } from './feedback';
 import { trpc } from './trpc';
 
 export const WATCHED_IDS_CACHE_KEY = ['mobile', 'discover', 'watchedAnnouncementIds'] as const;
+
+export const SAVED_SHOWS_CACHE_KEY = ['mobile', 'discover', 'savedShows'] as const;
+
+/** The user's own show behind an announcement, once they have tickets. */
+export interface SavedShow {
+  announcementId: string;
+  showId: string;
+  state: 'ticketed' | 'past';
+}
+
+/**
+ * Announcements the user has tickets for or has been to, by id. Those rows
+ * open the show instead of offering Watch: the server won't unwatch them.
+ */
+export function useSavedShows(enabled: boolean): ReadonlyMap<string, SavedShow> {
+  const utils = trpc.useUtils();
+  const query = useCachedQuery<SavedShow[]>({
+    queryKey: SAVED_SHOWS_CACHE_KEY,
+    queryFn: () => utils.client.discover.savedShows.query(),
+    enabled,
+    refetchOnMount: 'always',
+  });
+  return React.useMemo(
+    () => new Map((query.data ?? []).map((s) => [s.announcementId, s])),
+    [query.data],
+  );
+}
 
 export type WatchToggle = (
   announcementId: string,
@@ -56,10 +83,18 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
           mutation: currentlyWatching ? 'discover.unwatchlist' : 'discover.watchlist',
           input: { announcementId },
           outbox: getCacheOutbox(),
-          call: (input) =>
-            currentlyWatching
-              ? utils.client.discover.unwatchlist.mutate(input)
-              : utils.client.discover.watchlist.mutate(input),
+          call: async (input) => {
+            if (!currentlyWatching) return utils.client.discover.watchlist.mutate(input);
+            const result = await utils.client.discover.unwatchlist.mutate(input);
+            // Marked as ticketed since this list loaded: the show stays.
+            if (result.success === false) {
+              showToast({
+                kind: 'info',
+                text: 'You have tickets for this one, so it stays in your shows.',
+              });
+            }
+            return result;
+          },
           optimistic: {
             snapshot: () =>
               queryClient.getQueryData<readonly string[]>(WATCHED_IDS_CACHE_KEY) ??
@@ -91,6 +126,7 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
           },
           reconcile: () => {
             void queryClient.invalidateQueries({ queryKey: WATCHED_IDS_CACHE_KEY });
+            void queryClient.invalidateQueries({ queryKey: SAVED_SHOWS_CACHE_KEY });
             void utils.shows.list.invalidate();
             invalidateShowsList(queryClient);
             onReconcile?.();

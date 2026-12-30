@@ -10,11 +10,11 @@
 
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { BookmarkCheck, BookmarkPlus } from '@/lib/icons';
+import { BookmarkCheck, BookmarkPlus, Check, Ticket } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
-import { SHOW_STATE_ACTIONS } from '@showbook/shared';
+import { SHOW_STATE_ACTIONS, SHOW_STATE_LABELS } from '@showbook/shared';
 
 const WATCH_SIZE = 44;
 const WATCH_COMPACT_SIZE = 36;
@@ -68,6 +68,52 @@ export function WatchButton({
       ) : (
         <BookmarkPlus size={20} color={colors.bg} strokeWidth={2} />
       )}
+    </Pressable>
+  );
+}
+
+/**
+ * Takes the Watch button's place once the user has tickets (or has been):
+ * it opens their show. There is no watch left to stop.
+ */
+export function SavedShowButton({
+  title,
+  state,
+  onPress,
+  compact = false,
+  testID,
+}: {
+  title: string;
+  state: 'ticketed' | 'past';
+  onPress: () => void;
+  compact?: boolean;
+  testID?: string;
+}): React.JSX.Element {
+  const { tokens } = useTheme();
+  const { colors } = tokens;
+  const size = compact ? WATCH_COMPACT_SIZE : WATCH_SIZE;
+  const Icon = state === 'ticketed' ? Ticket : Check;
+  return (
+    <Pressable
+      onPress={(e) => {
+        e?.stopPropagation?.();
+        e?.preventDefault?.();
+        void hapticSelection();
+        onPress();
+      }}
+      hitSlop={compact ? 4 : undefined}
+      accessibilityRole="button"
+      accessibilityLabel={
+        `${SHOW_STATE_LABELS[state]}. Open ${title}`
+      }
+      testID={testID}
+      style={({ pressed }) => [
+        styles.watch,
+        { width: size, height: size, backgroundColor: colors.accent },
+        pressed && { opacity: 0.8 },
+      ]}
+    >
+      <Icon size={20} color={colors.accentText} strokeWidth={2} />
     </Pressable>
   );
 }

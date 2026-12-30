@@ -269,8 +269,10 @@ export function AddShowScreen({
   // ---------------------------------------------------------------------------
   // Save
   // ---------------------------------------------------------------------------
-  const status = dateStatus(values.date);
-  const label = addSaveLabel(values.date);
+  // Only a festival's end date is saved.
+  const endDate = values.kind === 'festival' ? values.endDate : '';
+  const status = dateStatus(values.date, undefined, endDate);
+  const label = addSaveLabel(values.date, undefined, endDate);
 
   // The show's id, made here so that sending it twice can't add it twice. A
   // new one after each show that is saved or queued.
@@ -294,7 +296,7 @@ export function AddShowScreen({
       date: checked.date,
       endDate: checked.endDate,
     });
-    const tickets = hasTicketsForCreate(checked.date, hasTickets);
+    const tickets = hasTicketsForCreate(checked.date, hasTickets, undefined, payload.endDate);
     const sourceRefs =
       importSource === 'wallet' && wallet?.serialNumber
         ? {

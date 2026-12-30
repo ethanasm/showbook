@@ -104,6 +104,7 @@ import {
 } from '@/lib/discover/day-sections';
 import {
   WATCHED_IDS_CACHE_KEY,
+  useSavedShows,
   useToggleWatch,
 } from '@/lib/discover-watch';
 import { useThemedRefreshControl } from '../../components/PullToRefresh';
@@ -304,6 +305,8 @@ export default function DiscoverScreen(): React.JSX.Element {
     () => new Set(watchedQuery.data ?? []),
     [watchedQuery.data],
   );
+
+  const savedShows = useSavedShows(Boolean(token));
 
   const onToggleWatch = useToggleWatch();
 
@@ -700,6 +703,7 @@ export default function DiscoverScreen(): React.JSX.Element {
                 key={item.id}
                 item={item}
                 isWatching={watchedSet.has(item.id)}
+                savedShow={savedShows.get(item.id)}
                 onToggleWatch={onToggleWatch}
                 compact={compact}
               />

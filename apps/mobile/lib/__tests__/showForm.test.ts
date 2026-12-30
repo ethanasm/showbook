@@ -385,4 +385,19 @@ describe('buildShowFormFromDetail', () => {
     assert.equal(values.performers[1].name, 'Caroline Polachek');
     assert.equal(values.performers[1].tier, 'support');
   });
+
+  it('theatre: actors the website saved as support are kept, the production row is not', () => {
+    const values = buildShowFormFromDetail(
+      makeDetail({
+        kind: 'theatre',
+        productionName: 'Hadestown',
+        showPerformers: [
+          { role: 'headliner', sortOrder: 0, performer: { name: 'Hadestown' } },
+          { role: 'support', sortOrder: 1, performer: { name: 'Eva Noblezada' } },
+        ],
+      }),
+      newRowId,
+    );
+    assert.deepEqual(values.performers.map((p) => p.name), ['Eva Noblezada']);
+  });
 });

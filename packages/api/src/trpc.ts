@@ -10,7 +10,7 @@ import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError, isDemoLookup } from './demo';
 import { noteUserActive } from './user-activity';
-import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
+import { isDemoEnabled, isDemoUserId, todayInTimeZone } from '@showbook/shared';
 import {
   featureDisabledError,
   musicServices,
@@ -41,6 +41,8 @@ export interface CreateContextOptions {
    * server-side callers (RSC prefetch, MCP tools) are not API requests.
    */
   httpMethod?: string;
+  /** The visitor's IANA time zone, from TIME_ZONE_HEADER or TIME_ZONE_COOKIE. */
+  timeZone?: string | null;
 }
 
 export function createContext(opts: CreateContextOptions) {
@@ -48,11 +50,21 @@ export function createContext(opts: CreateContextOptions) {
     db,
     session: opts.session,
     ip: opts.ip ?? null,
+    ...(opts.timeZone ? { timeZone: opts.timeZone } : {}),
     ...(opts.httpMethod ? { httpMethod: opts.httpMethod } : {}),
   };
 }
 
 export type Context = ReturnType<typeof createContext>;
+
+/**
+ * The visitor's calendar day. Use it, never the server's date or Postgres's
+ * CURRENT_DATE, to decide whether a show is still ahead: production runs in
+ * UTC, where a US evening is already tomorrow.
+ */
+export function requestToday(ctx: { timeZone?: string | null }): string {
+  return todayInTimeZone(ctx.timeZone);
+}
 
 // ---------------------------------------------------------------------------
 // tRPC init

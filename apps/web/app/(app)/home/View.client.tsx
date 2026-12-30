@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { applyEffectiveShowState, parseLocalDate, SHOW_STATE_LABELS, pickShowOnToday, showDaysAway } from "@showbook/shared";
+import { applyEffectiveShowState, lastShowDay, parseLocalDate, SHOW_STATE_LABELS, pickShowOnToday, showDaysAway } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { EmptyState, RowMenu } from "@/components/design-system";
 import {
@@ -95,8 +95,10 @@ export default function HomeView() {
       .filter(
         (s) =>
           (s.state === "ticketed" || s.state === "watching") &&
+          s.date !== null &&
           s !== onToday &&
-          (showDaysAway(s.date) ?? -1) >= 0,
+          // A festival is still ahead of us until its last day.
+          (showDaysAway(lastShowDay(s.date, s.endDate)) ?? -1) >= 0,
       )
       .sort(
         (a, b) => new Date(a.date!).getTime() - new Date(b.date!).getTime(),
@@ -254,7 +256,8 @@ export default function HomeView() {
                 kind: heroShow.kind,
                 dateLabel: `${LONG_DOW[parts.dow] ?? parts.dow}, ${parts.month} ${parts.day}`,
                 dateYmd: heroShow.date,
-                countdown: countdownText(heroShow.date),
+                endDate: heroShow.endDate,
+                countdown: countdownText(heroShow.date, heroShow.endDate),
                 state: heroShow.state,
                 headlinerImageUrl: getHeadlinerImageUrl(heroShow),
               }}
@@ -337,7 +340,7 @@ export default function HomeView() {
                     >
                       {SHOW_STATE_LABELS[u.state]}
                     </div>
-                    <div className="hm-card__when">{countdownText(u.date)}</div>
+                    <div className="hm-card__when">{countdownText(u.date, u.endDate)}</div>
                   </div>
                 </div>
               );

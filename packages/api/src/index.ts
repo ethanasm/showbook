@@ -51,6 +51,7 @@ export {
   type StoredAnnouncementForShaping,
   type VenueForShaping,
 } from './performer-upcoming';
+export { lastShowDaySql } from './last-show-day';
 export { matchOrCreateVenue, isUniqueViolation } from './venue-matcher';
 export {
   loadVenueNameOverrides,

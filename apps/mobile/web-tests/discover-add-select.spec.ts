@@ -146,6 +146,7 @@ async function installMocks(page: import('@playwright/test').Page): Promise<void
         return { ...NEW_REGION, ingestJobId: 'job-1' };
       }
       if (proc === 'discover.watchedAnnouncementIds') return [];
+      if (proc === 'discover.savedShows') return [];
       if (proc === 'shows.list') return [];
       return null;
     };

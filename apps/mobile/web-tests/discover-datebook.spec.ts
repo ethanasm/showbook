@@ -202,6 +202,8 @@ async function setup(
           return { items: FOLLOWED_ITEMS.filter((i) => i.id === 'd-melissa') };
         case 'discover.watchedAnnouncementIds':
           return watched;
+        case 'discover.savedShows':
+          return [];
         case 'discover.ingestStatus':
           return { venueIds: [], performerIds: [], regionIds: [] };
         case 'preferences.get':
@@ -340,6 +342,22 @@ test('Save toggles from the row', async ({ page }) => {
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   // The tap on Watch must not also open the row's sheet.
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
+});
+
+test('a show with tickets opens instead of being unwatched', async ({ page }) => {
+  const calls = await setup(page, {
+    watched: ['d-june'],
+    data: {
+      'discover.savedShows': [{ announcementId: 'd-june', showId: 'show-june', state: 'ticketed' }],
+    },
+  });
+  await openDiscover(page);
+  await expect(
+    page.getByTestId('discover-row-d-june').first().getByLabel(/watching June McDoom/i),
+  ).toHaveCount(0);
+  await page.getByTestId('discover-row-show-d-june').first().click();
+  await expect(page).toHaveURL(/\/show\/show-june/);
+  expect(calls.mutations).not.toContain('discover.unwatchlist');
 });
 
 test('a Watch tap survives a watched-list answer already in flight', async ({ page }) => {

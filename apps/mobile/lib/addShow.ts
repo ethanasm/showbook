@@ -52,22 +52,27 @@ export interface DateStatus {
  * Status line under the date field. Accepts whatever the user typed
  * ("Aug 5, 2018", "2027-02-07") and normalizes before classifying.
  */
-export function dateStatus(date: string, now: Date = new Date()): DateStatus {
+export function dateStatus(
+  date: string,
+  now: Date = new Date(),
+  endDate = '',
+): DateStatus {
   const ymd = normalizeDateInput(date, { now });
-  const timing = isYmd(ymd) ? classifyShowDate(ymd, now) : null;
+  const end = normalizeDateInput(endDate, { now });
+  const timing = isYmd(ymd) ? classifyShowDate(ymd, now, end) : null;
   if (!timing) {
     return { timing: null, line: 'Logbook or Upcoming, from the date' };
   }
   return {
     timing,
-    line: `${relativeDayLabel(ymd, now)} → ${destinationName(timing)}`,
+    line: `${relativeDayLabel(ymd, now, end)} → ${destinationName(timing)}`,
   };
 }
 
 /** Header save label for the Add form: "Add to Logbook" / "Add to Upcoming". */
-export function addSaveLabel(date: string, now: Date = new Date()): string {
+export function addSaveLabel(date: string, now: Date = new Date(), endDate = ''): string {
   const ymd = normalizeDateInput(date, { now });
-  return saveLabel(isYmd(ymd) ? ymd : '', false, now);
+  return saveLabel(isYmd(ymd) ? ymd : '', false, now, normalizeDateInput(endDate, { now }));
 }
 
 /**
@@ -79,8 +84,9 @@ export function hasTicketsForCreate(
   date: string,
   hasTickets: boolean,
   now: Date = new Date(),
+  endDate = '',
 ): boolean | undefined {
-  return dateStatus(date, now).timing === 'upcoming' ? hasTickets : undefined;
+  return dateStatus(date, now, endDate).timing === 'upcoming' ? hasTickets : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -375,11 +381,11 @@ export function addPreview(
 ): AddPreview {
   const title = values.title.trim();
   const ymd = normalizeDateInput(values.date, { now });
-  const timing = isYmd(ymd) ? classifyShowDate(ymd, now) : null;
+  const end = values.kind === 'festival' ? normalizeDateInput(values.endDate, { now }) : '';
+  const timing = isYmd(ymd) ? classifyShowDate(ymd, now, end) : null;
 
   let dateLine = 'Date to come';
   if (isYmd(ymd)) {
-    const end = values.kind === 'festival' ? normalizeDateInput(values.endDate, { now }) : '';
     dateLine =
       isYmd(end) && end > ymd
         ? `${shortDate(ymd, false)} – ${shortDate(end, true)}`

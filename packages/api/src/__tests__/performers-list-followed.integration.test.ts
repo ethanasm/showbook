@@ -10,6 +10,8 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, eq, performers, shows, showPerformers, userPerformerFollows } from '@showbook/db';
+import { appRouter } from '../root';
+import { createContext } from '../trpc';
 import {
   callerFor,
   cleanupByPrefix,
@@ -123,7 +125,7 @@ describe('performers.list — follow-only artists', () => {
     await seed('saved', 'watching', day(-30));
     assert.deepEqual(await read(), { past: 0, future: 0, last: null, next: null });
 
-    // Tickets for a day that is over everywhere, before the nightly job ran.
+    // Tickets for a day that is over, before the nightly job ran.
     await seed('ticket', 'ticketed', day(-3));
     // Marked Went during the evening: seen, and no longer next.
     const tonight = await seed('tonight', 'past', day(0));
@@ -138,14 +140,32 @@ describe('performers.list — follow-only artists', () => {
     const id = fakeUuid(PREFIX, 'lateshow');
     await db.insert(shows).values({ id, userId: USER_ID, venueId: VENUE, kind: 'concert', state: 'ticketed', date: '2030-06-11' });
     await db.insert(showPerformers).values({ showId: id, performerId: fakeUuid(PREFIX, 'late'), role: 'headliner', sortOrder: 0 });
-    const read = () => callerFor(USER_ID).performers.detail({ performerId: fakeUuid(PREFIX, 'late') });
+    const caller = appRouter.createCaller(
+      createContext({ session: { user: { id: USER_ID } }, timeZone: 'America/Los_Angeles' }),
+    );
+    const read = () => caller.performers.detail({ performerId: fakeUuid(PREFIX, 'late') });
     // 8 PM in Los Angeles on the day of the show.
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2030-06-12T03:00:00Z') });
     assert.equal((await read()).nextShow, '2030-06-11');
     assert.equal((await read()).lastSeen, null);
-    // The next afternoon.
-    t.mock.timers.setTime(Date.parse('2030-06-12T20:00:00Z'));
+    // After midnight there.
+    t.mock.timers.setTime(Date.parse('2030-06-12T08:00:00Z'));
     assert.equal((await read()).nextShow, null);
     assert.equal((await read()).lastSeen, '2030-06-11');
+  });
+  it('keeps a festival next until its last day', async () => {
+    const performerId = fakeUuid(PREFIX, 'fest');
+    await db.insert(performers).values({ id: performerId, name: `${PREFIX} Fest` });
+    const id = fakeUuid(PREFIX, 'festshow');
+    await db.insert(shows).values({
+      id, userId: USER_ID, venueId: VENUE, kind: 'festival', state: 'ticketed', date: day(-1), endDate: day(1),
+    });
+    await db.insert(showPerformers).values({ showId: id, performerId, role: 'headliner', sortOrder: 0 });
+    const read = () => callerFor(USER_ID).performers.detail({ performerId });
+    assert.equal((await read()).nextShow, day(-1));
+    assert.equal((await read()).lastSeen, null);
+    await db.update(shows).set({ date: day(-3), endDate: day(-1) }).where(eq(shows.id, id));
+    assert.equal((await read()).nextShow, null);
+    assert.equal((await read()).lastSeen, day(-3));
   });
 });

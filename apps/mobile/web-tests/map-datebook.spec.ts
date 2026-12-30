@@ -133,6 +133,7 @@ async function seedMap(page: Page, overrides: Record<string, unknown> = {}): Pro
     'shows.listForMap': MAP_SHOWS,
     'discover.mapFeed': MAP_FEED,
     'discover.watchedAnnouncementIds': [],
+    'discover.savedShows': [],
     'preferences.get': {
       regions: REGIONS,
       notifications: { email: false, push: false },

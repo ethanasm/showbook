@@ -60,6 +60,7 @@ export async function stubTrpc(page: Page, opts: StubOptions = {}): Promise<void
     const dataFor = (proc: string): unknown => {
       if (opts.stubs && proc in opts.stubs) return opts.stubs[proc];
       if (proc === 'discover.watchedAnnouncementIds') return [];
+      if (proc === 'discover.savedShows') return [];
       if (proc.startsWith('discover.')) return { items: [], hasRegions: false, nextCursor: null };
       if (
         proc === 'shows.list' ||

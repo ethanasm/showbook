@@ -1,7 +1,8 @@
+import { lastShowDaySql } from '../last-show-day';
 import { z } from 'zod';
 import { eq, and, or, ne, sql, asc, gte, desc, count, max, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
-import { router, protectedProcedure } from '../trpc';
+import { requestToday, router, protectedProcedure } from '../trpc';
 import { performers, userPerformerFollows, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions } from '@showbook/db';
 import { enqueueIngestPerformer, releaseIngestDedupe } from '../job-queue';
 import { computePerformerAnnouncementsToDelete } from './preferences';
@@ -37,24 +38,13 @@ function tmISO(date: Date): string {
 }
 
 /**
- * The last calendar day still running anywhere on Earth (UTC-12). A show with
- * tickets counts as seen only once its day is over everywhere: the server
- * doesn't know the user's time zone, and the UTC day turns over during an
- * evening show in the US.
- */
-function earliestToday(): string {
-  return new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-/**
  * The first and last time the user saw an artist, the next time they will,
  * and how many of each. Seen means marked Went, or tickets for a day that is
  * over. A show that was only saved was never seen.
  */
-function seenStats() {
-  const today = earliestToday();
-  const seen = sql`case when ${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${shows.date} < ${today}) then ${shows.date} end`;
-  const next = sql`case when ${shows.state} <> 'past' and ${shows.date} >= ${today} then ${shows.date} end`;
+function seenStats(today: string) {
+  const seen = sql`case when ${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today}) then ${shows.date} end`;
+  const next = sql`case when ${shows.state} <> 'past' and ${lastShowDaySql()} >= ${today} then ${shows.date} end`;
   return {
     pastShowsCount: sql<number>`count(${seen})::int`,
     futureShowsCount: sql<number>`count(${next})::int`,
@@ -77,7 +67,7 @@ export const performersRouter = router({
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
         showCount: count(shows.id),
-        ...seenStats(),
+        ...seenStats(requestToday(ctx)),
       })
       .from(showPerformers)
       .innerJoin(performers, eq(showPerformers.performerId, performers.id))
@@ -419,7 +409,7 @@ export const performersRouter = router({
       const [stats] = await ctx.db
         .select({
           showCount: count(shows.id),
-          ...seenStats(),
+          ...seenStats(requestToday(ctx)),
         })
         .from(showPerformers)
         .innerJoin(shows, eq(showPerformers.showId, shows.id))
@@ -494,7 +484,7 @@ export const performersRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = requestToday(ctx);
 
       const [performer] = await ctx.db
         .select({

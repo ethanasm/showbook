@@ -11,6 +11,7 @@ import {
   setlistTotalSongs,
   type PerformerSetlist,
 } from "@showbook/shared";
+import { lineupToSave, mergeAutoSetlist } from "@/lib/add-lineup";
 import { showShowAddedToast } from "@/components/add/ShowAddedToast";
 import { trpc } from "@/lib/trpc";
 import { getDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
@@ -85,6 +86,8 @@ export function useAddShowForm() {
   // True once the venue came from a pick (a Showbook venue or a Places
   // suggestion) rather than typed text.
   const [venuePicked, setVenuePicked] = useState(false);
+  // The user chose to keep the typed name: ask for its city.
+  const [venueByHand, setVenueByHand] = useState(false);
   // A daily limit hit by the details call for a picked suggestion.
   const [venuePickLimit, setVenuePickLimit] = useState<DailyLimitInfo | null>(null);
   const [date, setDate] = useState("");
@@ -338,7 +341,9 @@ export function useAddShowForm() {
   const handleHeadlinerInput = useCallback(
     (value: string) => {
       setHeadlinerName(value);
-      setHeadliner((prev) => ({ ...prev, name: value }));
+      // A new name is a new artist: drop the picked one's IDs and photo, or
+      // the save would match the old artist by them.
+      setHeadliner({ name: value });
       setSelectedTmEvent(null);
       setTmEnriched(false);
 
@@ -371,6 +376,10 @@ export function useAddShowForm() {
         lat: result.venueLat ?? undefined,
         lng: result.venueLng ?? undefined,
       });
+      // Shown once the headliner is retyped, when the venue stays filled in
+      // but is no longer locked to the ticket.
+      setVenueQuery(result.venueName ?? "");
+      setVenueSearchText("");
       setDate(result.date);
 
       const mappedKind = result.kind?.toLowerCase();
@@ -655,17 +664,25 @@ export function useAddShowForm() {
   // setlist.fm has no setlist for this date (in which case `data.setlist`
   // is null) — without this, the Add flow loses every MBID for shows
   // setlist.fm couldn't find a setlist for.
+  //
+  // Only fills what is empty or was filled here before: when editing, the
+  // setlist and tour in the form may be the user's own corrections.
+  const autoSetlistsRef = useRef<Record<string, PerformerSetlist>>({});
+  const autoTourNameRef = useRef<string | null>(null);
+  const fillAutoSetlist = useCallback((name: string, fetched: PerformerSetlist) => {
+    const previousAuto = autoSetlistsRef.current[name];
+    autoSetlistsRef.current[name] = fetched;
+    setSetlistsByPerformer((prev) => mergeAutoSetlist(prev, name, fetched, previousAuto));
+  }, []);
   useEffect(() => {
     if (!setlistQuery.data || !headliner.name) return;
     const data = setlistQuery.data;
-    if (data.setlist) {
-      setSetlistsByPerformer((prev) => ({
-        ...prev,
-        [headliner.name]: data.setlist!,
-      }));
-    }
+    if (data.setlist) fillAutoSetlist(headliner.name, data.setlist);
     if (data.tourName) {
-      setTourName(data.tourName);
+      const fetchedTour = data.tourName;
+      const previousTour = autoTourNameRef.current;
+      autoTourNameRef.current = fetchedTour;
+      setTourName((prev) => (!prev || prev === previousTour ? fetchedTour : prev));
     }
     if (data.mbid) {
       setHeadliner((prev) =>
@@ -674,7 +691,7 @@ export function useAddShowForm() {
           : { ...prev, musicbrainzId: data.mbid },
       );
     }
-  }, [setlistQuery.data, headliner.name]);
+  }, [setlistQuery.data, headliner.name, fillAutoSetlist]);
 
   // Auto-fetch support performer setlists for past concerts.
   // Mirrors the headliner useQuery above but loops over the dynamic
@@ -708,17 +725,14 @@ export function useAddShowForm() {
             );
           }
           if (result.setlist && setlistTotalSongs(result.setlist) > 0) {
-            setSetlistsByPerformer((prev) => ({
-              ...prev,
-              [performerName]: result.setlist!,
-            }));
+            fillAutoSetlist(performerName, result.setlist);
           }
         })
         .finally(() => {
           setFetchingSetlistFor((prev) => ({ ...prev, [performerName]: false }));
         });
     }
-  }, [performers, date, isPastConcert, utils]);
+  }, [performers, date, isPastConcert, utils, fillAutoSetlist]);
 
   const handleFormSave = useCallback(async () => {
     const needsHeadliner = kind !== "theatre" && kind !== "festival";
@@ -727,7 +741,12 @@ export function useAddShowForm() {
     if (needsHeadliner && !headliner.name) return;
     if (needsProductionName && !productionName) return;
 
-    let allPerformers = [...performers];
+    let allPerformers = lineupToSave({
+      kind,
+      headliner,
+      performers,
+      titles: [productionName, editQuery.data?.productionName],
+    });
 
     if (kind === "comedy" && openerName.trim()) {
       allPerformers = [
@@ -772,6 +791,10 @@ export function useAddShowForm() {
         setlist: setlistsByPerformer[p.name] ?? undefined,
       }));
 
+      // The end date field only shows for a festival, so one left over from
+      // another kind isn't what the user sees.
+      const endDateToSave = kind === "festival" ? endDate : "";
+
       const payload = {
         kind,
         headliner: headliner.name
@@ -779,7 +802,7 @@ export function useAddShowForm() {
           : { name: productionName || "Unknown" },
         venue: venueToSave,
         date,
-        endDate: endDate || undefined,
+        endDate: endDateToSave || undefined,
         seat: kind === "festival" ? undefined : (seat || undefined),
         pricePaid: pricePaid || undefined,
         ticketCount: parseInt(ticketCount) || 1,
@@ -789,7 +812,9 @@ export function useAddShowForm() {
         performers: performersWithSetlists.length > 0 ? performersWithSetlists : undefined,
         // The tickets answer only means something for an upcoming date.
         hasTickets:
-          !isEditMode && classifyShowDate(date) === "upcoming" ? hasTickets : undefined,
+          !isEditMode && classifyShowDate(date, undefined, endDateToSave) === "upcoming"
+            ? hasTickets
+            : undefined,
         // The server files the show against this day, so "today" means
         // the same thing to the form and to the database.
         clientToday: localIsoDate(),
@@ -861,13 +886,20 @@ export function useAddShowForm() {
     // the form shows the new name. The user picks the venue again.
     setVenue({ name: value, city: "" });
     setVenuePicked(false);
+    setVenueByHand(false);
     setVenuePickLimit(null);
     setTmEnriched(false);
     // usePlaceSearch debounces this and runs the search (2+ characters).
     setVenueSearchText(value);
   }, []);
 
-  /** City for a venue typed by hand, when venue search can't answer. */
+  /** Keep the typed venue name: the search has no match for it. */
+  const handleUseTypedVenue = useCallback(() => {
+    setVenueByHand(true);
+    setVenueSearchText("");
+  }, []);
+
+  /** City for a venue typed by hand. */
   const handleVenueCityInput = useCallback((value: string) => {
     setVenue((prev) => ({ ...prev, city: value }));
   }, []);
@@ -1012,13 +1044,13 @@ export function useAddShowForm() {
       ...prev,
       {
         name: performerSearchInput.trim(),
-        role: "support",
+        role: kind === "theatre" ? "cast" : "support",
         sortOrder: prev.length + 1,
       },
     ]);
     setPerformerSearchInput("");
     setDebouncedPerformerQuery("");
-  }, [performerSearchInput]);
+  }, [performerSearchInput, kind]);
 
   const handleSelectArtistAsPerformer = useCallback(
     (artist: {
@@ -1164,7 +1196,7 @@ export function useAddShowForm() {
     tmSearch, tmSearchLimit, festivalHeadlinerSearch, performerArtistSearch,
     fetchTMEvent,
     venueSearch, localVenueSearch,
-    venueLimit, venueSearchUnavailable, venuePicked,
+    venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
     createShow, updateShow,
     extractCast, extractFromPdf,
@@ -1200,7 +1232,7 @@ export function useAddShowForm() {
     handlePlaybillUpload,
     handleSelectGmailResult,
     handleFormSave,
-    handleVenueInput, handleVenueCityInput, handleSelectPlace, handleSelectLocalVenue,
+    handleVenueInput, handleVenueCityInput, handleUseTypedVenue, handleSelectPlace, handleSelectLocalVenue,
     handlePerformerSearchInput,
     handleAddPerformer,
     handleSelectArtistAsPerformer,

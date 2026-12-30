@@ -56,3 +56,10 @@ test("countdownText: past date -> 'N days ago'", () => {
 test("countdownText: full ISO timestamp on the same calendar day", () => {
   assert.match(countdownText("2026-05-08T20:00:00Z"), /^(today|tonight)$/);
 });
+
+test("countdownText: a festival that has started -> 'on now' until its last day", () => {
+  assert.equal(countdownText("2026-05-07", "2026-05-09"), "on now");
+  assert.equal(countdownText("2026-05-07", "2026-05-08"), "on now");
+  assert.match(countdownText("2026-05-08", "2026-05-10"), /^(today|tonight)$/);
+  assert.equal(countdownText("2026-05-05", "2026-05-07"), "3 days ago");
+});

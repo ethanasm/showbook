@@ -2,16 +2,18 @@
  * The Next up ticket on Home: keeps the `hero-card` hooks, links the
  * headliner, support and venue, and puts the countdown on the stub.
  */
-import { describe, it, before, beforeEach } from 'node:test';
+import { describe, it, afterEach, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, render } from '@testing-library/react';
+import { localIsoDate } from '@showbook/shared';
 import type { NextUpShow } from '../home/NextUpTicket';
 
 let Mod: typeof import('../home/NextUpTicket');
 before(async () => {
   Mod = await import('../home/NextUpTicket');
 });
-beforeEach(() => {
+// After each: a mounted ticket's countdown timer would keep the run alive.
+afterEach(() => {
   cleanup();
 });
 
@@ -103,5 +105,13 @@ describe('NextUpTicket', () => {
       <Mod.NextUpTicket show={{ ...base, headlinerImageUrl: '/google-g.svg' }} />,
     );
     assert.ok(container.querySelector('.hm-next__photo'));
+  });
+
+  it('says a festival is under way instead of counting down to its first day', () => {
+    const day = (offset: number) => localIsoDate(new Date(Date.now() + offset * 86_400_000));
+    const { getByTestId } = render(
+      <Mod.NextUpTicket show={{ ...base, kind: 'festival', dateYmd: day(-1), endDate: day(1) }} />,
+    );
+    assert.match(getByTestId('next-up-stub').textContent ?? '', /Now\s*under way/);
   });
 });

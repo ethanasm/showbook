@@ -1,11 +1,12 @@
 import { Hydrate } from "@/lib/hydrate";
 import {
   dehydrateState,
+  getRequestToday,
   getServerCaller,
   prefetch,
 } from "@/lib/trpc-server";
 import DiscoverView from "./View.client";
-import { DISCOVER_FEED_LIMIT, localToday } from "@showbook/shared";
+import { DISCOVER_FEED_LIMIT } from "@showbook/shared";
 
 export default async function DiscoverPage() {
   const caller = await getServerCaller();
@@ -28,12 +29,13 @@ export default async function DiscoverPage() {
     prefetch("discover.watchedAnnouncementIds", undefined, () =>
       caller.discover.watchedAnnouncementIds(),
     ),
+    prefetch("discover.savedShows", undefined, () => caller.discover.savedShows()),
   ]);
 
   return (
     <Hydrate state={dehydrateState()}>
       {/* Computed here, once, so server and client sort the same way. */}
-      <DiscoverView today={localToday()} />
+      <DiscoverView today={await getRequestToday()} />
     </Hydrate>
   );
 }

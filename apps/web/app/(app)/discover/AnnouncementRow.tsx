@@ -14,7 +14,7 @@ import {
 } from "./types";
 import { formatRunRange } from "@/lib/catalog-format";
 import { FEED_REASON_LABELS, effectiveShowDate, isTicketmasterUrl, type FeedReason } from "@showbook/shared";
-import { WatchButton } from "./WatchButton";
+import { WatchButton, type SavedShow } from "./WatchButton";
 
 /** "2027-01-20" or an ISO timestamp → "Jan 20", or "Jan 20, 2027" outside
  *  `today`'s year. Formatted in UTC, the same calendar day `dayKey` uses, so
@@ -113,6 +113,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   reasons,
   isNew,
   isWatching,
+  savedShow,
   onToggleWatch,
   today,
   stretchTitle = false,
@@ -121,6 +122,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
   reasons: readonly FeedReason[];
   isNew: boolean;
   isWatching: boolean;
+  savedShow?: SavedShow;
   onToggleWatch: (id: string, watching: boolean) => void;
   today: string;
   stretchTitle?: boolean;
@@ -262,6 +264,7 @@ export const AnnouncementRow = memo(function AnnouncementRow({
             <WatchButton
               announcementId={a.id}
               isWatching={isWatching}
+              savedShow={savedShow}
               onToggle={onToggleWatch}
             />
           )}

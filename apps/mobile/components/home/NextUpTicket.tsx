@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { SHOW_STATE_LABELS, showDayWord } from '@showbook/shared';
+import { SHOW_STATE_LABELS, isShowUnderWay, showDayWord } from '@showbook/shared';
 import { useLiveCountdown } from '@showbook/shared/hooks';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -31,6 +31,8 @@ export interface NextUpTicketShow {
   city: string | null;
   /** YYYY-MM-DD. */
   date: string | null;
+  /** A festival's last day. */
+  endDate?: string | null;
 }
 
 export interface NextUpTicketProps {
@@ -64,9 +66,11 @@ export function NextUpTicket({
 }: NextUpTicketProps): React.JSX.Element {
   const { tokens } = useTheme();
   const ink = tokens.colors.accentText;
-  const countdown = stubCountdown(useLiveCountdown(show.date, { fallback: '' }));
+  const live = useLiveCountdown(show.date, { fallback: '' });
+  const underWay = isShowUnderWay(show.date, show.endDate);
+  const countdown = stubCountdown(underWay ? 'on now' : live);
   // Re-read each minute with the countdown, so it turns into "Tonight" at 5 PM.
-  const lead = isTonight ? showDayWord() : 'Next up';
+  const lead = underWay ? 'On now' : isTonight ? showDayWord() : 'Next up';
   const dateLabel = longDateLabel(show.date);
   const where = show.city ? `${show.venue}, ${show.city}` : show.venue;
 

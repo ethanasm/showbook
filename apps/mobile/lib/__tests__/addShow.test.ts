@@ -383,3 +383,13 @@ describe('chatThreadMaxHeight', () => {
     assert.equal(chatThreadMaxHeight(1366, 400), 615);
   });
 });
+
+describe('a festival being added while it is on', () => {
+  // NOW is 2026-12-09.
+  it('goes to Upcoming until its last day has passed', () => {
+    assert.equal(dateStatus('2026-12-08', NOW, '2026-12-10').line, 'on now → Upcoming');
+    assert.equal(addSaveLabel('2026-12-08', NOW, '2026-12-10'), 'Add to Upcoming');
+    assert.equal(hasTicketsForCreate('2026-12-08', true, NOW, '2026-12-10'), true);
+    assert.equal(dateStatus('2026-12-06', NOW, '2026-12-08').timing, 'past');
+  });
+});

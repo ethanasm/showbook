@@ -78,4 +78,16 @@ describe('deriveShowState', () => {
       'watching',
     );
   });
+
+  it('keeps a festival upcoming until its last day is behind us', () => {
+    const run = { date: '2026-12-08', endDate: '2026-12-10', hasTickets: true };
+    const on = (day: string) => deriveShowState({ ...run, clientToday: day }, new Date(`${day}T12:00:00Z`));
+    assert.equal(on('2026-12-09'), 'ticketed');
+    assert.equal(on('2026-12-10'), 'ticketed');
+    assert.equal(on('2026-12-11'), 'past');
+  });
+
+  it('ignores an end date before the start', () => {
+    assert.equal(deriveShowState({ date: '2026-12-20', endDate: '2026-12-01' }, NOW), 'watching');
+  });
 });

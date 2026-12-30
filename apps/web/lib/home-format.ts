@@ -26,6 +26,7 @@ export function stubCountdown(label: string): { figure: string; caption: string 
   if (label === "tomorrow") return { figure: "1", caption: "day to go" };
   if (label === "tonight") return { figure: "Tonight", caption: "" };
   if (label === "today") return { figure: "Today", caption: "" };
+  if (label === "on now") return { figure: "Now", caption: "under way" };
   if (label === "date TBD") return { figure: "TBD", caption: "date to be set" };
   return { figure: label, caption: "" };
 }

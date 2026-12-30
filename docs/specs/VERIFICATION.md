@@ -336,12 +336,12 @@ WHERE sal.announcement_id = '{announcement_id}';
 ```sql
 -- After nightly job runs:
 SELECT id, state, date FROM shows
-WHERE state = 'ticketed' AND date < CURRENT_DATE;
+WHERE state = 'ticketed' AND GREATEST(date, end_date) < CURRENT_DATE;
 
 -- Should return 0 rows (all transitioned to past)
 
 SELECT id, state, date FROM shows
-WHERE state = 'watching' AND date < CURRENT_DATE;
+WHERE state = 'watching' AND GREATEST(date, end_date) < CURRENT_DATE;
 
 -- Should return 0 rows (all deleted)
 ```

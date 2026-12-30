@@ -70,7 +70,7 @@ import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/lib/auth';
 import { useCachedQuery } from '@/lib/cache';
 import { isStillUpcoming } from '@/lib/discover/upcoming';
-import { WATCHED_IDS_CACHE_KEY, useToggleWatch } from '@/lib/discover-watch';
+import { WATCHED_IDS_CACHE_KEY, useSavedShows, useToggleWatch } from '@/lib/discover-watch';
 import darkStyle from './map-style-dark.json';
 import lightStyle from './map-style-light.json';
 
@@ -498,6 +498,7 @@ export default function MapScreen(): React.JSX.Element {
     () => new Set(watchedQuery.data ?? []),
     [watchedQuery.data],
   );
+  const savedShows = useSavedShows(Boolean(token));
   const onToggleWatch = useToggleWatch();
 
   const onAnnouncementPress = React.useCallback((show: MapShow) => {
@@ -524,6 +525,9 @@ export default function MapScreen(): React.JSX.Element {
   // which night they have tickets for before the form opens; festivals
   // are one experience over a date range and pre-fill the start date.
   // Mirrors Discover's `isDatePickingRun`.
+  const targetSavedShow = announcementTarget
+    ? savedShows.get(announcementTarget.id)
+    : undefined;
   const targetIsDatePickingRun =
     !!announcementTarget?.runStartDate &&
     !!announcementTarget.runEndDate &&
@@ -975,6 +979,7 @@ export default function MapScreen(): React.JSX.Element {
         isWatching={
           announcementTarget ? watchedSet.has(announcementTarget.id) : false
         }
+        onOpenSavedShow={targetSavedShow ? () => router.push(`/show/${targetSavedShow.showId}`) : undefined}
         ticketUrl={announcementTarget?.ticketUrl ?? null}
         header={
           announcementTarget

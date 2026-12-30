@@ -19,6 +19,7 @@ import { attachQueryPersister } from '../../cache/persister';
 import { serializeQueryKey } from '../../cache/storage';
 import {
   LAST_WARMUP_KEY,
+  stopWarmups,
   warmCacheForOfflineUse,
   type WarmupClientSurface,
 } from '../../cache/warmup';
@@ -87,6 +88,40 @@ function buildClient(): WarmupClientSurface {
 }
 
 describe('warmup + persister integration', () => {
+  it('leaves nothing on disk when replies land after sign-out', async () => {
+    let storage = createMemoryStorage();
+    const qc = new QueryClient();
+    // Like the real store, which opens a new file once the old one is deleted.
+    const detach = attachQueryPersister(qc, {
+      storage: {
+        get: (key) => storage.get(key),
+        set: (key, entry) => storage.set(key, entry),
+        delete: (key) => storage.delete(key),
+        entries: () => storage.entries(),
+        clear: () => storage.clear(),
+      },
+    });
+    const client = buildClient();
+    let reply: (() => void) | undefined;
+    client.shows.detail.query = () =>
+      new Promise((resolve) => {
+        reply = () => resolve({ id: 's1', name: 'late' });
+      });
+    const run = warmCacheForOfflineUse({ client, queryClient: qc, skipReplay: true });
+    while (!reply) await tick();
+    assert.ok((await storage.entries()).length > 0);
+
+    stopWarmups(qc);
+    qc.clear();
+    storage = createMemoryStorage();
+    reply();
+    await run;
+    await tick();
+
+    assert.deepEqual(await storage.entries(), []);
+    detach();
+  });
+
   it('every warm-up step lands in CacheStorage with the canonical key', async () => {
     const storage = createMemoryStorage();
     const qc = new QueryClient();
