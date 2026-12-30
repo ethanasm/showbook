@@ -14,10 +14,12 @@
  *       UptimeRobot   the checked URL is on one of our sites
  *       Cloudflare    the account named in dashboard links is ours
  *       Google Cloud  the project named in console links is ours
+ *       health email  From is HEALTH_FROM, which only our apps can send as
  *     UptimeRobot's proof is the weakest: anyone can check our public sites
  *     from their own account. So its alerts have a smaller daily limit, which
- *     leaves runs for the others.
- *   - it announces a triggered alert, not a resolved one
+ *     leaves runs for the others. Health emails have a limit of their own.
+ *   - it announces a triggered alert, not a resolved one, or it is a health
+ *     email that found something
  *   - the same alert has not started a run within COOLDOWN_MINUTES, and the
  *     day's MAX_RUNS_PER_DAY is not used up
  * Anything else is accepted and dropped, so the address cannot be probed. A
@@ -29,8 +31,13 @@
  * again could start a second run. A dropped connection or a 500 is retried,
  * so in rare cases one alert starts two runs, which beats starting none.
  *
+ * Once a day the Worker also checks Tiny Transit and Pinpoints itself, emails
+ * the result to HEALTH_TO and starts a run if something is wrong (health.ts).
+ *
  * Setup: docs/specs/operations/axiom-alerts.md
  */
+
+import { checkPinpoints, checkTinyTransit, render, rollup, type HealthEnv, type Report } from './health';
 
 /** What makes an alert ours, per source. */
 export interface Ours {
@@ -39,9 +46,11 @@ export interface Ours {
   SITE_HOSTS?: string;
   CLOUDFLARE_ACCOUNT?: string;
   GOOGLE_PROJECT?: string;
+  /** The address Showbook and VPT send their health emails from. */
+  HEALTH_FROM?: string;
 }
 
-export interface Env extends Ours {
+export interface Env extends Ours, HealthEnv {
   /** https://api.anthropic.com/v1/claude_code/routines/<id>/fire. Secret. */
   FIRE_URL: string;
   /** The task's API token. Secret. */
@@ -49,6 +58,10 @@ export interface Env extends Ours {
   COOLDOWN_MINUTES?: string;
   MAX_RUNS_PER_DAY?: string;
   GATE: GateNamespace;
+  /** Who gets the daily health emails, and the address they come from. */
+  HEALTH_TO?: string;
+  HEALTH_SENDER?: string;
+  EMAIL?: { send(message: { from: { name: string; email: string }; to: string; subject: string; text: string }): Promise<unknown> };
 }
 
 /** The parts of Cloudflare's types this Worker uses. */
@@ -73,6 +86,8 @@ const MAX_TEXT = 4000;
 const TIMEOUT_MS = 30_000;
 /** Of MAX_RUNS_PER_DAY, how many UptimeRobot mail may use. */
 const MAX_UPTIME_RUNS = 4;
+/** On top of MAX_RUNS_PER_DAY: one for each app's daily health email. */
+const MAX_HEALTH_RUNS = 4;
 const MAX_NESTING = 4;
 /** One plain address, bare or after a display name. */
 const FROM = /^(?:[^<>,]*<([^<>@\s,]+@[^<>@\s,]+)>|([^<>@\s,]+@[^<>@\s,]+))$/;
@@ -317,6 +332,17 @@ function confirmsForwarding(link: string): boolean {
 }
 
 const UPTIME_KEY = 'uptimerobot:';
+const HEALTH_KEY = 'health:';
+
+/** The nightly health emails of Showbook and VPT, when they found something. */
+function readHealth({ text }: Content, subject: string): Alert {
+  const match = /^\[(Showbook|VPT) health\] (OK|WARN|FAIL|UNKNOWN)\b/.exec(subject);
+  if (!match) return refuse('not_health');
+  if (match[2] === 'OK') return refuse('healthy');
+  // They name the day's top spenders by address, which a run has no use for.
+  const anonymous = text.replace(/[^\s<>()@,;:]+@[^\s<>()@,;:]+/g, '[address]');
+  return { ok: true, key: `${HEALTH_KEY}${match[1]!.toLowerCase()}`, text: withSubject(subject, anonymous) };
+}
 
 function firstMatch(links: string[], find: RegExp): string {
   for (const link of links) {
@@ -348,6 +374,7 @@ export function readAlert(raw: string, ours: Ours): Alert {
   const subject = decodeWords(header(headers, 'subject')).trim();
 
   if (sender.endsWith('@mail.axiom.co')) return readAxiom(readContent(headers, body), ours);
+  if (ours.HEALTH_FROM && sender === ours.HEALTH_FROM) return readHealth(readContent(headers, body), subject);
   switch (sender) {
     case 'alert@uptimerobot.com':
       return readUptimeRobot(readContent(headers, body), ours, subject);
@@ -394,9 +421,10 @@ export class AlertGate {
     };
     const seenKey = `seen:${key}`;
     const today = Math.floor(now / DAY_MS);
+    const health = key.startsWith(HEALTH_KEY) ? 1 : 0;
     const uptime = key.startsWith(UPTIME_KEY) ? 1 : 0;
-    const stored = await storage.get<{ day: number; count: number; uptime?: number }>('runs');
-    const runs = { day: today, count: 0, uptime: 0, ...stored };
+    const stored = await storage.get<{ day: number; count: number; uptime?: number; health?: number }>('runs');
+    const runs = { day: today, count: 0, uptime: 0, health: 0, ...stored };
 
     if (action === 'confirm') {
       await storage.put({ [seenKey]: { until: now + cooldownMs, day: today, pending: false } });
@@ -409,8 +437,9 @@ export class AlertGate {
         await storage.put({
           runs: {
             day: runs.day,
-            count: Math.max(0, runs.count - 1),
+            count: Math.max(0, runs.count - (1 - health)),
             uptime: Math.max(0, runs.uptime - uptime),
+            health: Math.max(0, runs.health - health),
           },
         });
       }
@@ -424,10 +453,15 @@ export class AlertGate {
     if (seen) return Response.json({ result: seen.pending ? 'pending' : 'cooldown' });
     const count = runs.day === today ? runs.count : 0;
     const uptimeCount = runs.day === today ? runs.uptime : 0;
-    if (count >= maxPerDay || (uptime && uptimeCount >= MAX_UPTIME_RUNS)) return Response.json({ result: 'daily_limit' });
+    const healthCount = runs.day === today ? runs.health : 0;
+    // Health emails have their own limit, so they never use up an alert's run.
+    const full = health
+      ? healthCount >= MAX_HEALTH_RUNS
+      : count >= maxPerDay || (uptime && uptimeCount >= MAX_UPTIME_RUNS);
+    if (full) return Response.json({ result: 'daily_limit' });
     await storage.put({
       [seenKey]: { until: now + LEASE_MS, day: today, pending: true },
-      runs: { day: today, count: count + 1, uptime: uptimeCount + uptime },
+      runs: { day: today, count: count + 1 - health, uptime: uptimeCount + uptime, health: healthCount + health },
     });
     return Response.json({ result: 'claimed' });
   }
@@ -472,7 +506,11 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
   for (const byte of bytes) raw += String.fromCharCode(byte);
   const alert = readAlert(raw, env);
   if (!alert.ok) return log('alert.ignored', { reason: alert.reason, code: alert.code, link: alert.link });
+  await startRun(alert, env);
+}
 
+/** Throws when the run couldn't be started and trying again makes sense. */
+async function startRun(alert: { key: string; text: string }, env: Env): Promise<void> {
   const claim = await askGate(env, 'claim', alert.key);
   if (claim === 'pending') {
     // Another delivery of this alert is in progress. Have the sender come back.
@@ -513,6 +551,35 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
   await confirm(env, alert.key);
 }
 
+async function reportHealth(report: Report, env: Env): Promise<void> {
+  const status = rollup(report.checks);
+  const { subject, text } = render(report);
+  log('health.checked', { app: report.id, status, checks: report.checks });
+  try {
+    if (!env.EMAIL || !env.HEALTH_TO || !env.HEALTH_SENDER) throw { code: 'not_set_up' };
+    await env.EMAIL.send({ from: { name: report.app, email: env.HEALTH_SENDER }, to: env.HEALTH_TO, subject, text });
+  } catch (error) {
+    // Cloudflare's code only (E_RECIPIENT_NOT_ALLOWED): the message can hold the address.
+    log('health.email_failed', { app: report.id, code: (error as { code?: unknown }).code ?? 'unknown' });
+  }
+  if (status === 'ok') return;
+  try {
+    await startRun({ key: `${HEALTH_KEY}${report.id}`, text: withSubject(subject, text) }, env);
+  } catch {
+    // Already logged. Nothing retries a timer, and the email went out anyway.
+    log('health.run_failed', { app: report.id });
+  }
+}
+
+export async function handleSchedule(env: Env, waitMs?: number): Promise<void> {
+  const now = Date.now();
+  await Promise.all([
+    checkTinyTransit(env, now, waitMs).then((report) => reportHealth(report, env)),
+    checkPinpoints(now, waitMs).then((report) => reportHealth(report, env)),
+  ]);
+}
+
 export default {
   email: handleEmail,
+  scheduled: (_event: unknown, env: Env) => handleSchedule(env),
 };

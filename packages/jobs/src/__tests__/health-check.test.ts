@@ -224,6 +224,24 @@ describe('runHealthCheck', () => {
     assert.match(sent.html, /health/);
   });
 
+  it('copies HEALTH_EMAIL_CC, and only when it is set', async () => {
+    process.env.ADMIN_EMAILS = 'ops@example.com';
+    const run = async () => {
+      const fake = makeResend();
+      await runHealthCheck({ costMeterReady, loadSpend: noSpend, pings: noopPings, resend: fake, generatePreamble: noPreamble });
+      return fake.sendCalls[0]!.payload as { to: string[]; cc?: string[] };
+    };
+    assert.equal('cc' in (await run()), false);
+    process.env.HEALTH_EMAIL_CC = 'alerts@example.com';
+    try {
+      const sent = await run();
+      assert.deepEqual(sent.to, ['ops@example.com']);
+      assert.deepEqual(sent.cc, ['alerts@example.com']);
+    } finally {
+      delete process.env.HEALTH_EMAIL_CC;
+    }
+  });
+
   it('lower-cases ADMIN_EMAILS entries (matches parseAdminEmails behaviour)', async () => {
     process.env.ADMIN_EMAILS = 'OPS@Example.com';
     const fake = makeResend();

@@ -8,6 +8,7 @@ Nothing polls.
 Axiom monitor -> "Claude" email notifier
 UptimeRobot, Cloudflare, Google Cloud -> email to the operator
   -> forwarded by a Gmail filter
+Showbook, Vacation Price Tracker -> daily health email, copied with HEALTH_EMAIL_CC
   -> Cloudflare Email Routing, a private address on the inbound subdomain
   -> Email Worker (infra/alert-worker)
   -> POST the scheduled task's /fire URL
@@ -18,6 +19,10 @@ Axiom's own Claude Code notifier needs its paid plan; the free plan has email
 and Discord only. The Axiom monitors cover Showbook and Vacation Price Tracker;
 the other sources add Tiny Transit, Pinpoints and the server. The plain emails
 to the operator carry on and do not depend on any of this.
+
+Tiny Transit and Pinpoints have no server to send a health email from, so the
+Worker checks them itself once a day (`infra/alert-worker/src/health.ts`,
+12:15 UTC), emails the operator and starts a run if something is wrong.
 
 ## What starts a run
 
@@ -31,6 +36,7 @@ resolved. Everything else is dropped without an answer.
 | UptimeRobot | `alert@uptimerobot.com` | the checked URL is on one of our sites | `SITE_HOSTS` |
 | Cloudflare | `noreply@notify.cloudflare.com` | the account named in dashboard links is ours | `CLOUDFLARE_ACCOUNT` (secret) |
 | Google Cloud | `alerting-noreply@google.com` | the project named in console links is ours | `GOOGLE_PROJECT` (secret) |
+| Showbook and Vacation Price Tracker health emails | `HEALTH_FROM` | only our apps can send from that address, and the subject says FAIL, WARN or UNKNOWN. An OK is dropped | `HEALTH_FROM` |
 
 A source whose variable is not set is refused. UptimeRobot's proof is the
 weakest: anyone who learned the private address could check one of our sites
@@ -44,6 +50,7 @@ written without a real alert to test against, so check the first one.
 | Runs for the same alert (monitor, service and event) | 1 per 60 minutes | `COOLDOWN_MINUTES` in `wrangler.jsonc` |
 | Runs in total | 10 per UTC day | `MAX_RUNS_PER_DAY` in `wrangler.jsonc` |
 | Of those, runs for UptimeRobot mail | 4 per UTC day | `MAX_UPTIME_RUNS` in `src/index.ts` |
+| Runs for health emails, on top of the 10 | 4 per UTC day | `MAX_HEALTH_RUNS` in `src/index.ts` |
 | Calls to the task | 30 per hour | Anthropic |
 
 Each run uses the operator's Claude plan. The task's saved prompt tells it to
@@ -54,7 +61,10 @@ investigate and report, not to change production.
 This repo is public. Keep these out of it, and never paste the token in a chat:
 
 - the task's fire URL and token (Worker secrets `FIRE_URL` and `FIRE_TOKEN`)
-- the receiving address (in the Cloudflare rule, the Axiom notifier and Gmail only)
+- the receiving address (in the Cloudflare rule, the Axiom notifier, Gmail and
+  `HEALTH_EMAIL_CC` on the servers only)
+- the operator's address and the Axiom query token (Worker secrets `HEALTH_TO`
+  and `AXIOM_QUERY_TOKEN`)
 - the Cloudflare account and Google Cloud project ids (Worker secrets)
 
 ## Setup
@@ -105,6 +115,26 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
    cooldown, so a second test within an hour starts nothing. Each run a test
    starts counts as one of the day's 4 for UptimeRobot.
 
+## Health emails
+
+1. **DMARC.** Mail is only accepted with a DMARC pass, which needs a record for
+   the domain it is sent from. `_dmarc.ethanasm.me`, TXT, `v=DMARC1; p=none`
+   covers its subdomains too, and blocks nothing.
+2. **Copies.** Set `HEALTH_EMAIL_CC` to the receiving address in the `.env.prod`
+   of Showbook and of Vacation Price Tracker, and recreate the containers that
+   send the emails. Deploy the Worker first, or it refuses the copies. The address in
+   both apps' `EMAIL_FROM` must be `HEALTH_FROM`, or the copies are dropped with
+   reason `from`.
+3. **Tiny Transit and Pinpoints.** Set `HEALTH_TO` with
+   `npx wrangler secret put HEALTH_TO` (same `--config` as above). It must be a
+   verified destination address in Cloudflare Email Routing. Optionally set
+   `AXIOM_QUERY_TOKEN` to an Axiom token that can only query
+   `vacation-price-tracker-prod`; without it the email says the logs were not
+   checked.
+
+A check that could not be made says "Not checked", and does not raise the
+email's status unless nothing could be checked.
+
 ## When no run starts
 
 Look at Workers & Pages > `axiom-alerts-to-claude` > Logs. No line at all means
@@ -117,6 +147,10 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.ignored`, `not_triggered` | A resolved alert, or the sender reworded its email: fix `readAlert` |
 | `alert.ignored`, `dmarc` / `from` / `org` / `no_monitor` / `too_large` | Not accepted as one of our alerts. If a real one is refused, the sender changed its address or links, or `org` can mean its variable is not set |
 | `alert.ignored`, `forwarding_confirmation` | Gmail's confirmation for adding the forwarding address, with its `link` or `code` |
+| `alert.ignored`, `healthy` / `not_health` | A health email that found nothing, or another email from the same sender |
+| `health.checked` | The daily check of Tiny Transit or Pinpoints, with each result |
+| `health.email_failed` with `code` | Its email wasn't sent. `not_set_up`: `HEALTH_TO` is not set. `E_RECIPIENT_NOT_ALLOWED`: it is not a verified address. `E_SENDER_…`: a problem with `HEALTH_SENDER` or its domain. A run still starts if something is wrong |
+| `health.run_failed` | Its run didn't start; the line before says why. The email still went out |
 | `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
 | `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |
 | `alert.fire_timeout` | No answer in 30 seconds. The run may have started, so it is not retried |
