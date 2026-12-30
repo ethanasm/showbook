@@ -260,6 +260,7 @@ describe('subscribing on the website', () => {
     assert.deepEqual(sent, {
       mode: 'subscription',
       'managed_payments[enabled]': 'true',
+      currency: 'usd',
       'line_items[0][price]': 'price_m',
       'line_items[0][quantity]': '1',
       customer,
