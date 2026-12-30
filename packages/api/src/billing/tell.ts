@@ -7,65 +7,82 @@
  * for each account, with a claim in the database that runs out by itself.
  */
 
-import { and, eq, isNull, lt, lte, or } from 'drizzle-orm';
+import { and, eq, isNull, lt, lte, or, type SQL } from 'drizzle-orm';
 import { userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { webBilling } from '../subscription';
 import { BillingProviderError } from './http';
-import { getPurchases, reportStripePurchase } from './revenuecat';
+import { getPurchases, reportStripePurchase, type Purchase } from './revenuecat';
 import { isRunning, isUnpaid, listedAs, type StripeSubscription } from './stripe';
 
 const log = child({ component: 'api.billing' });
 
 /** With waiting for its turn. Stripe is waiting for our answer. */
 const GIVE_UP_MS = 10_000;
-/** Longer than a turn can take. It only matters if the server stops half-way. */
+/** Longer than a turn, which ends when we give up. It only matters if the server stops half-way. */
 const CLAIM_MS = 30_000;
 const POLL_MS = 200;
 const RETRY_AFTER_MS = [1_000, 3_000];
-/** How long RevenueCat may take to list a purchase before it is a fault. */
-const NOT_LISTED_MS = 10 * 60_000;
+/** A renewal is listed once it is paid, an hour or more after it is due. */
+const NOT_LISTED_MS = 2 * 60 * 60_000;
+/** By then Stripe's own tries and many of the check's have failed. */
+const REFUSED_MS = 24 * 60 * 60_000;
 /** One that ended longer ago has been told, or doesn't matter any more. */
 const RECENT_S = 30 * 86_400;
+/** What RevenueCat calls a subscription it can't read, such as one that is over. */
+const NOT_VALID = '7103';
 
 let speed = 1;
+/** Every time above except the last two gets this much shorter. */
 export function __speedUpTellingForTests(factor: number): void {
   speed = factor;
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms / speed));
 
+interface Turn {
+  db: Database;
+  userId: string;
+  row: SQL | undefined;
+  claim: Date;
+  /** Since when RevenueCat has had something to hear. */
+  since: Date;
+  giveUpAt: number;
+}
+
 /**
  * Have RevenueCat read these subscriptions from Stripe again. False when it wouldn't:
  * the row keeps `untoldSince`, and the scheduled check tries again.
- * `mustList` is one it has to show as paid for afterwards, reported at `since`.
+ * `mustList` is one that it has to show as paid for afterwards.
  */
 export async function tellRevenueCat(
   db: Database,
   userId: string,
   subs: StripeSubscription[],
-  mustList?: { sub: StripeSubscription; since: Date },
+  mustList?: StripeSubscription,
 ): Promise<boolean> {
   const billing = webBilling();
   if (!billing) return false;
-  const giveUpAt = Date.now() + GIVE_UP_MS;
+  const giveUpAt = Date.now() + GIVE_UP_MS / speed;
   const row = and(
     eq(userSubscriptions.userId, userId),
     eq(userSubscriptions.store, 'stripe'),
     eq(userSubscriptions.sandbox, true),
   );
-  const claim = await takeTurn(db, row, giveUpAt);
-  if (!claim) {
+  const taken = await takeTurn(db, row, giveUpAt);
+  if (!taken) {
     log.warn({ event: 'billing.report.refused', userId, reason: 'busy' }, 'Could not get a turn to tell RevenueCat');
-    return false;
+    return markUntold(db, row);
   }
+  const { claim } = taken;
   try {
     const startedAt = new Date();
+    const turn: Turn = { db, userId, row, claim, since: taken.untoldSince ?? startedAt, giveUpAt };
     const recent = startedAt.getTime() / 1000 - RECENT_S;
     for (const sub of subs) {
       if (isUnpaid(sub) || (!isRunning(sub) && (sub.ended_at ?? 0) < recent)) continue;
-      if (!(await report(billing.revenueCatStripeKey, userId, sub, giveUpAt))) return false;
+      if (!(await report(billing.revenueCatStripeKey, sub, turn))) return await markUntold(db, row);
     }
-    if (mustList && !(await lists(billing.revenueCatKey, userId, mustList))) return false;
+    if (mustList && !(await lists(billing.revenueCatKey, mustList, turn))) return await markUntold(db, row);
     await db
       .update(userSubscriptions)
       .set({ untoldSince: null })
@@ -80,63 +97,75 @@ export async function tellRevenueCat(
   }
 }
 
+/** Another turn may have cleared it, for a change this one had to pass on. */
+async function markUntold(db: Database, row: SQL | undefined): Promise<false> {
+  await db
+    .update(userSubscriptions)
+    .set({ untoldSince: new Date() })
+    .where(and(row, isNull(userSubscriptions.untoldSince)));
+  return false;
+}
+
 async function takeTurn(
   db: Database,
-  row: ReturnType<typeof and>,
+  row: SQL | undefined,
   giveUpAt: number,
-): Promise<Date | null> {
+): Promise<{ claim: Date; untoldSince: Date | null } | null> {
   for (;;) {
     const now = new Date();
     const claim = new Date(now.getTime() + CLAIM_MS);
-    const [claimed] = await db
+    const [taken] = await db
       .update(userSubscriptions)
       .set({ tellingUntil: claim })
       .where(and(row, or(isNull(userSubscriptions.tellingUntil), lt(userSubscriptions.tellingUntil, now))))
-      .returning({ userId: userSubscriptions.userId });
-    if (claimed) return claim;
-    if (Date.now() + POLL_MS > giveUpAt) return null;
+      .returning({ untoldSince: userSubscriptions.untoldSince });
+    if (taken) return { claim, untoldSince: taken.untoldSince };
+    if (Date.now() + POLL_MS / speed > giveUpAt) return null;
     await wait(POLL_MS);
   }
 }
 
-async function report(
-  key: string,
-  userId: string,
-  sub: StripeSubscription,
-  giveUpAt: number,
-): Promise<boolean> {
+async function report(key: string, sub: StripeSubscription, turn: Turn): Promise<boolean> {
+  const { db, userId, row, claim, since, giveUpAt } = turn;
   for (let attempt = 0; ; attempt++) {
+    // Gone when the account was deleted meanwhile, and RevenueCat has to forget it.
+    const [mine] = await db
+      .select({ userId: userSubscriptions.userId })
+      .from(userSubscriptions)
+      .where(and(row, eq(userSubscriptions.tellingUntil, claim)));
+    if (!mine) return false;
     try {
       await reportStripePurchase(key, userId, sub.id, giveUpAt);
       return true;
     } catch (err) {
       const { status, code, retryAfterMs } =
         err instanceof BillingProviderError ? err : { status: null, code: null, retryAfterMs: 0 };
-      log.warn(
+      // Usual for one that is over. There is nothing more to tell then.
+      if (!isRunning(sub) && status === 400 && code === NOT_VALID) return true;
+      const stuck = since.getTime() < Date.now() - REFUSED_MS;
+      log[stuck ? 'error' : 'warn'](
         { event: 'billing.report.refused', userId, status, code, attempt, ...(status ? {} : { err }) },
         'RevenueCat did not take a subscription',
       );
       const pause = RETRY_AFTER_MS[attempt];
-      if (status === 429 && pause !== undefined) {
-        const ms = Math.max(pause, retryAfterMs);
-        if (Date.now() + ms < giveUpAt) {
-          await wait(ms);
-          continue;
-        }
-      }
-      // It reads some that are over as invalid. There is nothing more to tell then.
-      return !isRunning(sub) && status !== null && status >= 400 && status < 500 && status !== 429;
+      if (status !== 429 || pause === undefined) return false;
+      const ms = Math.max(pause, retryAfterMs);
+      if (Date.now() + ms / speed >= giveUpAt) return false;
+      await wait(ms);
     }
   }
 }
 
 /** An ended or unpaid purchase of the same plan is an earlier one. */
-async function lists(
-  key: string,
-  userId: string,
-  { sub, since }: { sub: StripeSubscription; since: Date },
-): Promise<boolean> {
-  const listed = (await getPurchases(key, userId)).some(
+async function lists(key: string, sub: StripeSubscription, { userId, since, giveUpAt }: Turn): Promise<boolean> {
+  let purchases: Purchase[];
+  try {
+    purchases = await getPurchases(key, userId, giveUpAt);
+  } catch (err) {
+    log.warn({ event: 'billing.report.unchecked', userId, err }, 'Could not check that RevenueCat lists a purchase');
+    return false;
+  }
+  const listed = purchases.some(
     (p) =>
       p.store === 'stripe' &&
       p.is_sandbox &&

@@ -61,6 +61,8 @@ let purchases: Record<string, Record<string, unknown>>;
 let reported: string[];
 /** RevenueCat's answers of 429 still to come, and how many posts it had at once. */
 let busy: number;
+let retryAfter: number;
+let hanging: boolean;
 let posting: number;
 let mostAtOnce: number;
 let down: string | null;
@@ -128,7 +130,7 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
       const { fetch_token } = JSON.parse(String(init.body)) as { fetch_token: string };
       if (busy > 0) {
         busy -= 1;
-        return Response.json({ code: 7638 }, { status: 429 });
+        return Response.json({ code: 7638 }, { status: 429, headers: { 'retry-after': String(retryAfter) } });
       }
       reported.push(fetch_token);
       // As the real one does (tried 2026-12-30).
@@ -263,9 +265,11 @@ beforeEach(async () => {
   purchases = {};
   reported = [];
   busy = 0;
+  retryAfter = 0;
+  hanging = false;
   posting = 0;
   mostAtOnce = 0;
-  __speedUpTellingForTests(100);
+  __speedUpTellingForTests(10);
   down = null;
   failing = null;
   refusesEnded = false;
@@ -290,6 +294,9 @@ beforeEach(async () => {
         { error: { code: 'resource_missing', param: 'customer' } },
         { status: 400 },
       );
+    }
+    if (hanging && url.pathname.startsWith('/v1/subscribers/')) {
+      await new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)));
     }
     const isPost = url.pathname.endsWith('/receipts');
     if (isPost) {
@@ -842,6 +849,82 @@ describe('what the stores report later', () => {
     assert.deepEqual(await checkSubscriptions(db, later), { checked: 0, failed: 0 });
   });
 
+  it('waits as long as RevenueCat asks, for 10 seconds in all', async () => {
+    const id = user('patience');
+    await createTestUser(id);
+    const session = await pay(id);
+    // Ten times faster here.
+    const timed = async () => {
+      const from = Date.now();
+      return [await reportedByStripe(session), Date.now() - from] as const;
+    };
+    busy = 1;
+    retryAfter = 4;
+    const [told, short] = await timed();
+    assert.equal(told, 'done');
+    assert.ok(short >= 400 && short < 1_000, `${short}`);
+    busy = 1;
+    retryAfter = 11;
+    const [refused, long] = await timed();
+    assert.equal(refused, 'pending');
+    assert.ok(long < 400, `${long}`);
+    busy = 0;
+    // Nor longer for its list, or for a turn someone else has.
+    hanging = true;
+    const [unlisted, asked] = await timed();
+    assert.equal(unlisted, 'pending');
+    assert.ok(asked < 3_000, `${asked}`);
+    hanging = false;
+    await db.update(userSubscriptions).set({ tellingUntil: day(1), untoldSince: null }).where(eq(userSubscriptions.userId, id));
+    const [turned, waited] = await timed();
+    assert.equal(turned, 'pending');
+    assert.ok(waited >= 700 && waited < 3_000, `${waited}`);
+    assert.ok((await rowsOf(id))[0]!.untoldSince);
+  });
+
+  it('remembers what was refused, though another turn got through', async () => {
+    const id = user('two-turns');
+    await createTestUser(id);
+    const session = await pay(id);
+    // Listed by neither: one event needs that, the other doesn't.
+    purchases[id] = {};
+    const both = await Promise.all([reportedByStripe(session, 'paid'), reportedByStripe(session, 'changed')]);
+    assert.deepEqual(both, ['pending', 'done']);
+    await reportedByStripe(session, 'changed');
+    assert.equal(await reportedByStripe(session, 'paid'), 'pending');
+    assert.ok((await rowsOf(id))[0]!.untoldSince);
+  });
+
+  it('does not take a refused key for an answer about an ended purchase', async () => {
+    const id = user('badkey');
+    await createTestUser(id);
+    const session = await pay(id);
+    await reportedByStripe(session);
+    subs.at(-1)!.status = 'canceled';
+    subs.at(-1)!.ended_at = Date.now() / 1000;
+    failing = '/receipts';
+    failingWith = { status: 401, code: '7225' };
+    assert.equal(await reportedByStripe(session, 'changed'), 'pending');
+    assert.equal(await stateOf(id), 'ended');
+    assert.ok((await rowsOf(id))[0]!.untoldSince);
+  });
+
+  it('keeps what runs now when the customer from before is heard of again', async () => {
+    const id = user('two-customers');
+    await createTestUser(id);
+    const first = await pay(id);
+    await reportedByStripe(first);
+    Object.assign(subs.at(-1)!, { status: 'canceled', ended_at: Date.now() / 1000 });
+    await reportedByStripe(first, 'changed');
+    await db.update(users).set({ stripeCustomerId: null }).where(eq(users.id, id));
+    const second = await pay(id);
+    await reportedByStripe(second);
+    assert.notEqual(subs.at(-1)!.customer, subs.at(-2)!.customer);
+    assert.equal(await reportedByStripe(first, 'changed'), 'done');
+    assert.equal(await completeCheckout(db, first, id), 'done');
+    assert.equal(await stateOf(id), 'active');
+  });
+
   it('keeps a new purchase when an older one is still listed or ends late', async () => {
     const id = user('again');
     await createTestUser(id);
@@ -1040,8 +1123,7 @@ describe('the EU and UK', () => {
     assert.equal(called('POST', '/refunds').length, 0);
     const both = await Promise.allSettled([from(id, 'DE').withdraw(), from(id, 'DE').withdraw()]);
     assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
-    // RevenueCat is told, and still lists it as running. It stays closed.
-    assert.equal(reported.at(-1), subs.at(-1)!.id);
+    // RevenueCat still lists it as running. It stays closed.
     await refreshAccount(db, id);
     const [refund] = called('POST', '/refunds');
     assert.equal(called('POST', '/refunds').length, 1);
@@ -1049,8 +1131,11 @@ describe('the EU and UK', () => {
     assert.equal(subs.at(-1)!.status, 'canceled');
     assert.equal(await stateOf(id), 'ended');
     // The job does it all again and sends the email.
+    const { length } = reported;
     const mails = await runQueued();
     assert.deepEqual(mails.map((mail) => mail.refund), [{ amount: 3.49, currency: 'eur', paidIn: 'SEK' }]);
+    // And tells RevenueCat.
+    assert.deepEqual(reported.slice(length), [subs.at(-1)!.id]);
     assert.equal(queued.sent.length, 1);
     await assert.rejects(from(id, 'DE').withdraw(), /nothing to withdraw/);
     assert.equal((await callerFor(id).subscription.status())?.offer.trialDays, 0);

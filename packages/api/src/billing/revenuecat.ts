@@ -30,10 +30,9 @@ const customerSchema = z.object({
 });
 
 /** What this account has bought. RevenueCat makes the customer if it is new. */
-export async function getPurchases(key: string, userId: string): Promise<Purchase[]> {
-  const answer = await requestJson('revenuecat', customerUrl(userId), {
-    headers: { Authorization: `Bearer ${key}` },
-  });
+export async function getPurchases(key: string, userId: string, until?: number): Promise<Purchase[]> {
+  const init = { headers: { Authorization: `Bearer ${key}` } };
+  const answer = await requestJson('revenuecat', customerUrl(userId), init, until);
   const { subscriptions } = customerSchema.parse(answer).subscriber;
   return Object.entries(subscriptions).flatMap(([productId, raw]) => {
     // One without an end, or from a store we don't sell in, isn't ours.

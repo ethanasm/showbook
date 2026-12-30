@@ -135,6 +135,7 @@ export async function withdraw(
   const job = { userId, email, subscription: found.subscription, at: new Date().toISOString() };
   await enqueueWithdrawal(job, 60);
   try {
+    // RevenueCat is left to the job, and to Stripe's own report of the refund.
     const { refund, open, refused } = await finishWithdrawal(db, job);
     return refused ? unfinished : { refund, open, finished: true };
   } catch (err) {
@@ -147,7 +148,7 @@ export async function withdraw(
 export async function finishWithdrawal(
   db: Database,
   { userId, subscription, at }: Pick<WithdrawalJob, 'userId' | 'subscription' | 'at'>,
-): Promise<WithdrawalResult & { reported: boolean; refused: RefundRefusal | null }> {
+): Promise<WithdrawalResult & { refused: RefundRefusal | null }> {
   const billing = requireWebBilling();
   // Refund first: if the server stops here, nobody is cancelled and unpaid. When
   // the refund doesn't go through, it still has to stop charging.
@@ -191,14 +192,12 @@ export async function finishWithdrawal(
         lte(sub.periodStartedAt, new Date(at)),
       ),
     );
-  const reported = await tell(db, userId);
   // The queue tries again soon.
   if (failure) throw failure;
   const payment = last.payment ?? first.payment;
   return {
     refund: payment && withoutIntent(payment),
     open: last.open,
-    reported,
     refused,
   };
 }
@@ -229,7 +228,8 @@ export async function runWithdrawal(
   job: WithdrawalJob,
   sendEmail: (mail: WithdrawalEmail) => Promise<void>,
 ): Promise<void> {
-  const { refund, open, reported, refused } = await finishWithdrawal(db, job);
+  const { refund, open, refused } = await finishWithdrawal(db, job);
+  const reported = await tell(db, job.userId);
   const { userId, email, subscription, at, looks = 0, refunded = false } = job;
   const late = looks > 0;
   const paidBack = refund !== null && !refused;

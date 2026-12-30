@@ -320,7 +320,8 @@ export async function completeCheckout(db: Database, sessionId: string, userId: 
   if (!owner || owner !== userId) return 'not_ours';
   if (session.status !== 'complete' || !session.subscription) return 'not_paid';
   const seen = session.subscription;
-  const { row } = await syncStripe(db, owner, seen.customer, { seen });
+  const customer = (await customerOf(db, owner))?.customer ?? seen.customer;
+  const { row } = await syncStripe(db, owner, customer, { seen });
   if (!row) return outOfStep(owner, seen);
   log.info({ event: 'billing.checkout.completed', userId, from: 'page' }, 'Checkout completed');
   return 'done';
@@ -335,7 +336,7 @@ function outOfStep(userId: string, sub: StripeSubscription): Recorded {
 /**
  * Stripe's webhook. `started` comes once for each subscription, when its trial or
  * first paid period begins, and `paid` for each payment and each one put right.
- * `since` is when Stripe first said so. `pending`: RevenueCat has to be told again.
+ * `since` is when that happened. `pending`: RevenueCat has to be told again.
  */
 export async function subscriptionChanged(
   db: Database,
@@ -348,7 +349,8 @@ export async function subscriptionChanged(
   const owner = subscription && markedFor(subscription.metadata);
   if (!owner) return 'not_ours';
   if (!hasBegun(subscription)) return 'not_paid';
-  if (!(await customerOf(db, owner))) {
+  const account = await customerOf(db, owner);
+  if (!account) {
     // Paid while deleting the account, where it can no longer be cancelled.
     if (subscription.status !== 'canceled') {
       await cancelSubscription(billing.stripeKey, subscription.id);
@@ -356,7 +358,9 @@ export async function subscriptionChanged(
     }
     return 'not_ours';
   }
-  const { row, subs } = await syncStripe(db, owner, subscription.customer, {
+  // Not the event's own customer: after one was deleted in Stripe there is a newer
+  // one, with what is running now.
+  const { row, subs } = await syncStripe(db, owner, account.customer ?? subscription.customer, {
     seen: subscription,
     eventAt: since,
     isEvent: true,
@@ -374,7 +378,7 @@ export async function subscriptionChanged(
   // At a renewal Stripe starts the new period an hour before it takes the money, and
   // RevenueCat lists it only once it is paid.
   const mustList = what === 'changed' ? undefined : subs.find((sub) => sub.id === id && isRunning(sub));
-  return (await tellRevenueCat(db, owner, subs, mustList && { sub: mustList, since })) ? 'done' : 'pending';
+  return (await tellRevenueCat(db, owner, subs, mustList)) ? 'done' : 'pending';
 }
 
 /**
@@ -389,7 +393,7 @@ export async function chargeRefunded(db: Database, customer: string, chargeId: s
   const charge = await getCharge(requireWebBilling().stripeKey, chargeId);
   const ended = charge?.refunded ? await endRefunded(db, account.id, customer, charge) : null;
   if (!ended) {
-    const reason = charge?.refunded ? 'earlier_period' : 'partial';
+    const reason = !charge ? 'no_such_charge' : charge.refunded ? 'earlier_period' : 'partial';
     log.warn({ event: 'billing.refund.ignored', userId: account.id, reason }, 'A refund that ends nothing');
     return 'done';
   }
@@ -454,7 +458,8 @@ export async function refreshAccount(
   if (found.subs.filter(isRunning).length > 1) {
     log.error({ event: 'billing.paying_twice', userId }, 'Stripe has two running subscriptions for one account');
   }
-  return !tell || !found.row?.untoldSince || tellRevenueCat(db, userId, found.subs);
+  if (!tell || !found.row?.untoldSince) return true;
+  return tellRevenueCat(db, userId, found.subs, found.subs.find(isRunning));
 }
 
 /**

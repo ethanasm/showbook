@@ -42,7 +42,7 @@ const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
   },
   userAppleMusicTokens: { userTokenEnc: SECRET },
   userSubscriptions: {
-    untoldSince: 'work still to do, for a day at most',
+    untoldSince: 'work still to do',
     tellingUntil: 'a claim held for seconds while that is done',
     lastEventAt: 'when we last heard from the store',
     updatedAt: 'when we last heard from the store',

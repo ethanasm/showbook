@@ -574,7 +574,7 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 4. Every later change is read by `syncAccount`: Stripe's purchases from Stripe, Apple's
    from RevenueCat. RevenueCat's webhook, the return from Stripe's billing page and
    `billing/check-subscriptions` (every 15 minutes) call it. That check also tells RevenueCat
-   what it still hasn't heard, and covers anyone who opened the payment page in the
+   what it still hasn't heard, under the same rules, and covers anyone who opened the payment page in the
    last three days with nothing recorded. A webhook's own contents are never trusted. An
    Apple purchase missing from the answer runs to its own end date.
 
