@@ -61,6 +61,14 @@ delegates to `pr-screenshots` whenever the diff touches
 branch to see a UI change, and visual diffs in the PR body should be
 **before/after** rather than just "after".
 
+**Open PRs as drafts, and mark them ready after the review round.** A draft's
+CI runs the quick checks only (build, lint, typecheck, unit, integration). The
+browser tests, and the iPhone check if native code changed, start when the PR
+is marked ready, so review fixes don't each pay for them. Mark it ready once
+the `## Review response` is posted and the quick checks pass; the merge needs
+the full run on the final commit, and GitHub refuses to merge a draft. A green
+draft has not run the browser tests. Commands: `creating-prs` skill, step 7.
+
 **PR descriptions follow `.github/pull_request_template.md`**, which is shared
 with tiny-transit, showbook and vacation-price-tracker (change it in all three
 together). Fill in every section, including Decisions: what the user decided
@@ -261,7 +269,7 @@ has no tunnel ingress at all.
   merged Node native code coverage; **fails if any of lines / branches /
   functions is below 80%**, scored independently for the web scope and the
   mobile scope (`apps/mobile/lib/**`). CI runs this on every push and PR to
-  `main`, split into parallel jobs through the script's `SKIP_*` /
+  `main` (draft PRs skip the browser tests), split into parallel jobs through the script's `SKIP_*` /
   `INTEGRATION_PROJECTS` flags (two integration jobs, api and the rest, each
   with its own Postgres); the `Verify + Coverage` job merges their coverage and
   applies the threshold. A project that gains an integration suite must be

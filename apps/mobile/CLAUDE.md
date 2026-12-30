@@ -213,8 +213,10 @@ bash scripts/setup-runner-android.sh   # Android SDK + AVD + Maestro
 ```
 
 **iOS:** `.github/workflows/mobile-ios.yml` builds the app and
-launches it on iOS 26 and iOS 27 simulators against stubbed data, on
-native changes and weekly. The full flows are manual: they need the
+launches it on iOS 26 and iOS 27 simulators against stubbed data,
+nightly and on ready PRs whose native code differs from `main`. A PR that
+renames something `e2e/ios-smoke/launch.yaml` looks for must update that
+file too: without native changes nothing on the PR runs it. The full flows are manual: they need the
 e2e backend, which a hosted Mac can't reach, so they are a pre-push
 hygiene step on the dev Mac. From the repo root with the iOS Simulator
 booted:
@@ -375,7 +377,8 @@ into the web build).
 capture-only ones (`*-screenshots.spec.ts`, `*-shots.spec.ts`), split over
 two shards, when `apps/mobile`, `packages/shared`, `pnpm-lock.yaml`,
 `.npmrc` or `ci.yml` changes (on `main`, since the last green run, unless
-the PR's own run already tested the same files). A new spec joins the gate by existing, so keep assertions
+the PR's own run already tested the same files). Draft PRs skip it; marking
+the PR ready runs it. A new spec joins the gate by existing, so keep assertions
 out of files with those two suffixes. To run what CI runs:
 
 ```bash

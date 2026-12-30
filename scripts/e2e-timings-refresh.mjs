@@ -39,17 +39,17 @@ const runs = JSON.parse(gh(
 const latestPerBranch = new Map();
 // A cancelled run may be missing shards, and with them whole projects' costs.
 for (const r of runs) if (r.conclusion !== 'cancelled' && !latestPerBranch.has(r.headBranch)) latestPerBranch.set(r.headBranch, r.databaseId);
-const picked = [...latestPerBranch.values()].slice(0, Number(values.prs));
 
 const current = JSON.parse(readFileSync(values.timings, 'utf8'));
 const shardsByRun = [];
 let shardsRead = 0;
-for (const run of picked) {
+for (const run of latestPerBranch.values()) {
+  if (shardsByRun.length >= Number(values.prs)) break;
   const dir = mkdtempSync(path.join(tmpdir(), `e2e-timings-${run}-`));
   try {
     gh('run', 'download', String(run), '-R', values.repo, '-p', 'e2e-timings-shard-*', '-D', dir);
   } catch {
-    continue; // run predates the artifact, or it expired
+    continue; // a draft PR's run (no e2e), or the artifact expired
   }
   const shards = readdirSync(dir)
     .map((sub) => path.join(dir, sub, 'shard-timings.json'))

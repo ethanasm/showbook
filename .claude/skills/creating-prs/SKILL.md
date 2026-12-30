@@ -61,7 +61,9 @@ those first.
 
 ### 3. Open the PR
 
-Use `mcp__github__create_pull_request`. Constraints:
+Use `mcp__github__create_pull_request` with `draft: true` (over REST,
+`gh api repos/ethanasm/showbook/pulls -F draft=true ...`). CI on a draft runs
+only the quick checks; step 7 marks the PR ready. Constraints:
 
 - Title is a **conventional commit** — `type(scope)?: imperative
   summary`, under 70 chars; details go in the body. The squash-merged
@@ -138,7 +140,7 @@ it covers and lists every finding as **Addressed** (with the commit) or
 Ethan agrees. **The PR may not merge until that response is posted, covers
 every finding, and the PR's head is that commit (or that commit plus a clean
 merge of `main`).** Anything else pushed after the response, CI fixes from
-step 7 included, needs another review round. Full rule: repo-root `CLAUDE.md`
+step 8 included, needs another review round. Full rule: repo-root `CLAUDE.md`
 → Review gate before merging.
 
 ### 6. Subscribe to CI activity
@@ -150,7 +152,21 @@ mcp__github__subscribe_pr_activity { owner: "ethanasm", repo: "showbook", pullNu
 Events arrive wrapped in `<github-webhook-activity>` tags. While CI
 runs you can move on to other work.
 
-### 7. React to events
+### 7. Mark the PR ready
+
+Once the `## Review response` is posted and the draft's checks pass, mark the
+PR ready. That starts a full run with the browser tests and, if native code
+changed, the iPhone check:
+
+- locally: `gh pr ready <n>`
+- in a cloud session: `gh api -X POST repos/ethanasm/showbook/pulls/<n>/ccr/ready_for_review`,
+  or `mcp__github__update_pull_request` with `draft: false`
+
+If a browser test then needs more than one push to fix, turn the PR back into
+a draft first (`gh pr ready <n> --undo`, or `.../ccr/convert_to_draft`). Don't
+merge on a draft's green run: the browser tests show as skipped there.
+
+### 8. React to events
 
 When a failure event arrives:
 
