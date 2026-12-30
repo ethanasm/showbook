@@ -230,7 +230,7 @@ function PredictedSetlist({
         <Text style={styles.setlistMuted}>
           Titles hidden to avoid spoilers.{' '}
           <Link href={`${appUrl}/preferences`} style={styles.link}>
-            Change this in preferences
+            Change this in settings
           </Link>
           .
         </Text>
@@ -406,7 +406,7 @@ export function DailyDigest({
             {noRegionNudge ? (
               <Text style={styles.footerText}>
                 This digest covers shows everywhere.{' '}
-                <Link href={`${appUrl}/preferences#regions`} style={styles.link}>
+                <Link href={`${appUrl}/discover?following=regions`} style={styles.link}>
                   Set a region
                 </Link>{' '}
                 to focus it near you.

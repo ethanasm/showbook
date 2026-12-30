@@ -63,7 +63,7 @@ export function FollowingPanel({
   followedVenues,
   followedArtists,
   activeRegions,
-  totalRegionCount,
+  pausedRegions,
   venueItems,
   artistItems,
   regionItems,
@@ -82,8 +82,9 @@ export function FollowingPanel({
   followedVenues: { id: string; name: string; city: string }[];
   followedArtists: { id: string; name: string }[];
   activeRegions: Region[];
-  /** Includes inactive regions — they count against the limit too. */
-  totalRegionCount: number;
+  /** Listed too, so they can be resumed or removed: they count against the
+   *  limit. */
+  pausedRegions: Region[];
   venueItems: Announcement[] | undefined;
   artistItems: Announcement[] | undefined;
   regionItems: Announcement[] | undefined;
@@ -133,6 +134,17 @@ export function FollowingPanel({
     },
   });
 
+  // Only ever called for a paused region, so the toggle turns it on.
+  const resumeRegion = trpc.preferences.toggleRegion.useMutation({
+    meta: { successToast: "Region resumed" },
+    onSuccess: () => {
+      utils.discover.nearbyFeed.invalidate();
+      onFollowChanged();
+      // Awaited, so the button stays guarded until the row stops saying Paused.
+      return utils.preferences.get.invalidate();
+    },
+  });
+
   const venueList = useMemo<FollowListItem[]>(() => {
     const counts = new Map<string, number>();
     for (const item of venueItems ?? []) {
@@ -173,18 +185,23 @@ export function FollowingPanel({
     for (const ids of regionsByAnnouncement(regionItems, activeRegions).values()) {
       for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    return activeRegions.map((r) => ({
+    const row = (r: Region) => ({
       id: r.id,
       name: r.cityName,
       label: `${r.radiusMiles} mi radius`,
       count: counts.get(r.id) ?? 0,
-    }));
-  }, [activeRegions, regionItems]);
+    });
+    return [
+      ...activeRegions.map(row),
+      ...pausedRegions.map((r) => ({ ...row(r), paused: true })),
+    ];
+  }, [activeRegions, pausedRegions, regionItems]);
 
   if (!open) return null;
 
   const venueCount = followedVenues.length;
   const artistCount = followedArtists.length;
+  const totalRegionCount = activeRegions.length + pausedRegions.length;
   const counts: Record<Section, number> = {
     venues: venueCount,
     artists: artistCount,
@@ -298,6 +315,10 @@ export function FollowingPanel({
           pendingIds={pendingRegionIds}
           unfollowLabel="Unfollow region"
           onUnfollow={(regionId) => removeRegion.mutate({ regionId })}
+          onResume={(regionId) => {
+            // A second tap before the list refreshes would pause it again.
+            if (!resumeRegion.isPending) resumeRegion.mutate({ regionId });
+          }}
         />
       )}
     </div>

@@ -191,14 +191,14 @@ beforeEach(() => {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe('EmailForwardingCard', () => {
+describe('TicketEmailsRow', () => {
   it('renders nothing while loading or when the server has no inbound domain', () => {
     state.status = undefined;
-    const { container, rerender } = render(<Mod.EmailForwardingCard />);
+    const { container, rerender } = render(<Mod.TicketEmailsRow />);
     assert.equal(container.innerHTML, '');
     assert.equal(state.pendingOptions?.enabled, false);
     state.status = { ...off, configured: false };
-    rerender(<Mod.EmailForwardingCard />);
+    rerender(<Mod.TicketEmailsRow />);
     assert.equal(container.innerHTML, '');
   });
 
@@ -206,7 +206,7 @@ describe('EmailForwardingCard', () => {
     state.status = { ...off, configured: false };
     state.tickets = [ticket('a')];
     state.confirmation = { id: 'c1', receivedAt: new Date(), code: '123', url: null, requester: null };
-    const { getByTestId, getByText, queryByTestId } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, getByText, queryByTestId } = render(<Mod.TicketEmailsRow />);
     assert.ok(getByTestId('forwarding-pending'));
     assert.ok(getByText(/not set up on this server any more/));
     // Nothing that needs the server configured.
@@ -216,9 +216,44 @@ describe('EmailForwardingCard', () => {
     assert.equal(state.calls[0]![0], 'importTickets');
   });
 
+  it('says its state in the closed row, and opens on a tap', () => {
+    const detail = () =>
+      document.querySelector('.set-line__detail')?.textContent;
+    const { getByRole, getByTestId, rerender } = render(<Mod.TicketEmailsRow />);
+    const row = getByRole('button', { name: /^Ticket emails/ });
+    assert.equal(detail(), 'Forwarding is on');
+    assert.equal(getByTestId('forwarding-address').closest('[hidden]') !== null, true);
+    fireEvent.click(row);
+    assert.equal(row.getAttribute('aria-expanded'), 'true');
+    assert.equal(getByTestId('forwarding-address').closest('[hidden]'), null);
+
+    state.tickets = [ticket('a')];
+    rerender(<Mod.TicketEmailsRow />);
+    assert.equal(detail(), '1 ticket to review');
+    state.confirmation = { id: 'c1', receivedAt: new Date(), code: '1', url: null, requester: null };
+    rerender(<Mod.TicketEmailsRow />);
+    assert.equal(detail(), 'Gmail is asking to confirm');
+    state.status = off;
+    state.tickets = [];
+    state.confirmation = null;
+    rerender(<Mod.TicketEmailsRow />);
+    assert.equal(detail(), 'Forwarding is off');
+  });
+
+  it('arrives open from a link to it', () => {
+    window.location.hash = '#email-forwarding';
+    try {
+      const { getByRole } = render(<Mod.TicketEmailsRow />);
+      const row = getByRole('button', { name: /^Ticket emails/ });
+      assert.equal(row.getAttribute('aria-expanded'), 'true');
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
   it('asks before creating an address, naming Groq', () => {
     state.status = off;
-    const { getByTestId, getByText, queryByTestId } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, getByText, queryByTestId } = render(<Mod.TicketEmailsRow />);
     assert.ok(getByText('Groq'));
     assert.ok(getByText('privacy policy'));
     assert.equal(queryByTestId('forwarding-address'), null);
@@ -233,13 +268,13 @@ describe('EmailForwardingCard', () => {
   it('shows a pending label while turning on', () => {
     state.status = off;
     state.pendingMutations.add('enable');
-    const { getByTestId } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId } = render(<Mod.TicketEmailsRow />);
     assert.equal(getByTestId('forwarding-enable').textContent, 'Turning on…');
     assert.equal(getByTestId('forwarding-enable').hasAttribute('disabled'), true);
   });
 
   it('shows the address, today’s usage and how to use it, and copies it', async () => {
-    const { getByTestId, getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, getByText } = render(<Mod.TicketEmailsRow />);
     assert.equal(getByTestId('forwarding-address').textContent, ADDRESS);
     assert.ok(getByText(/3 of 25 emails used today/));
     assert.ok(getByText('Forward one email'));
@@ -262,7 +297,7 @@ describe('EmailForwardingCard', () => {
         },
       },
     });
-    const { getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByText } = render(<Mod.TicketEmailsRow />);
     fireEvent.click(getByText('Copy'));
     await flush();
     assert.equal(state.toasts[0]![0], 'error');
@@ -276,7 +311,7 @@ describe('EmailForwardingCard', () => {
       url: 'https://mail-settings.google.com/mail/vf-abc',
       requester: 'someone@gmail.test',
     };
-    const { getByTestId, getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, getByText } = render(<Mod.TicketEmailsRow />);
     const callout = getByTestId('forwarding-confirmation');
     assert.match(callout.textContent ?? '', /someone@gmail\.test asked to forward mail here/);
     assert.match(callout.textContent ?? '', /Enter this code in Gmail, or open the link\./);
@@ -292,7 +327,7 @@ describe('EmailForwardingCard', () => {
 
   it('copes with a confirmation that has only a code, or only a link', () => {
     state.confirmation = { id: 'c1', receivedAt: new Date(), code: '42', url: null, requester: null };
-    const { getByTestId, queryByText, rerender } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, queryByText, rerender } = render(<Mod.TicketEmailsRow />);
     assert.match(getByTestId('forwarding-confirmation').textContent ?? '', /Enter this code in Gmail\./);
     assert.equal(queryByText('Open confirmation link'), null);
 
@@ -303,7 +338,7 @@ describe('EmailForwardingCard', () => {
       url: 'https://mail-settings.google.com/mail/vf-abc',
       requester: null,
     };
-    rerender(<Mod.EmailForwardingCard />);
+    rerender(<Mod.TicketEmailsRow />);
     assert.match(getByTestId('forwarding-confirmation').textContent ?? '', /Open the link to confirm\./);
   });
 
@@ -313,11 +348,11 @@ describe('EmailForwardingCard', () => {
       ticket('b', { duplicate: true }),
       ticket('c', { production_name: 'The Musical', price: null }),
     ];
-    const { getByTestId, getByText, getAllByRole } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, getByText, getAllByRole } = render(<Mod.TicketEmailsRow />);
     assert.match(getByTestId('forwarding-pending').textContent ?? '', /3 forwarded tickets to review/);
     assert.ok(getByText('Already added'));
     assert.ok(getByText('The Musical'));
-    const boxes = getAllByRole('checkbox') as HTMLInputElement[];
+    const boxes = getAllByRole('checkbox', { hidden: true }) as HTMLInputElement[];
     assert.deepEqual(boxes.map((b) => b.checked), [true, false, true]);
     assert.ok(getByText('Add selected (2)'));
 
@@ -348,7 +383,7 @@ describe('EmailForwardingCard', () => {
 
   it('adds a selection larger than one call in batches, with one toast', () => {
     state.tickets = Array.from({ length: 120 }, (_, i) => ticket(`t${i}`));
-    const { getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByText } = render(<Mod.TicketEmailsRow />);
     fireEvent.click(getByText('Add selected (120)'));
     const sizes = () => state.calls.map(([, input]) => (input as { ids: string[] }).ids.length);
     assert.deepEqual(sizes(), [50]);
@@ -373,7 +408,7 @@ describe('EmailForwardingCard', () => {
 
   it('stops a batched add on an error and shows what is left', () => {
     state.tickets = Array.from({ length: 60 }, (_, i) => ticket(`t${i}`));
-    const { getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByText } = render(<Mod.TicketEmailsRow />);
     fireEvent.click(getByText('Add selected (60)'));
     options.importTickets!.onError?.({ message: 'Too many requests' });
     assert.deepEqual(state.toasts, [['error', 'Too many requests']]);
@@ -387,7 +422,7 @@ describe('EmailForwardingCard', () => {
 
   it('dismisses a large selection in batches', () => {
     state.tickets = Array.from({ length: 70 }, (_, i) => ticket(`t${i}`));
-    const { getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByText } = render(<Mod.TicketEmailsRow />);
     fireEvent.click(getByText('Dismiss'));
     const sizes = () => state.calls.map(([, input]) => (input as { ids: string[] }).ids.length);
     assert.deepEqual(sizes(), [50]);
@@ -408,14 +443,14 @@ describe('EmailForwardingCard', () => {
 
   it('dismisses the ticked tickets, and disables the actions with nothing ticked', () => {
     state.tickets = [ticket('a')];
-    const { getByText, getAllByRole } = render(<Mod.EmailForwardingCard />);
+    const { getByText, getAllByRole } = render(<Mod.TicketEmailsRow />);
     assert.ok(getByText('1 forwarded ticket to review'));
     fireEvent.click(getByText('Dismiss'));
     assert.deepEqual(state.calls, [['dismiss', { ids: ['a'] }]]);
     options.dismiss!.onSuccess?.(undefined as never);
     assert.ok(state.invalidated.includes('pendingCount'));
 
-    fireEvent.click(getAllByRole('checkbox')[0]!);
+    fireEvent.click(getAllByRole('checkbox', { hidden: true })[0]!);
     assert.equal(getByText('Dismiss').hasAttribute('disabled'), true);
     assert.equal(getByText('Add selected (0)').hasAttribute('disabled'), true);
   });
@@ -423,7 +458,7 @@ describe('EmailForwardingCard', () => {
   it('keeps waiting tickets reviewable after forwarding is turned off', () => {
     state.status = off;
     state.tickets = [ticket('a')];
-    const { getByTestId, queryByText } = render(<Mod.EmailForwardingCard />);
+    const { getByTestId, queryByText } = render(<Mod.TicketEmailsRow />);
     assert.ok(getByTestId('forwarding-pending'));
     assert.ok(getByTestId('forwarding-enable'));
     assert.equal(queryByText('New address'), null);
@@ -432,13 +467,13 @@ describe('EmailForwardingCard', () => {
   it('shows a busy label while adding', () => {
     state.tickets = [ticket('a')];
     state.pendingMutations.add('importTickets');
-    const { getByText } = render(<Mod.EmailForwardingCard />);
+    const { getByText } = render(<Mod.TicketEmailsRow />);
     assert.equal(getByText('Adding…').hasAttribute('disabled'), true);
     assert.equal(getByText('Dismiss').hasAttribute('disabled'), true);
   });
 
   it('replaces the address only after a second, explicit press', () => {
-    const { getAllByText, getByText, queryByText } = render(<Mod.EmailForwardingCard />);
+    const { getAllByText, getByText, queryByText } = render(<Mod.TicketEmailsRow />);
     // The row label and its button share the text; the button is last.
     fireEvent.click(getAllByText('New address').at(-1)!);
     assert.deepEqual(state.calls, []);
@@ -455,13 +490,13 @@ describe('EmailForwardingCard', () => {
 
   it('shows a busy label while replacing', () => {
     state.pendingMutations.add('rotate');
-    const { getAllByText, getByText } = render(<Mod.EmailForwardingCard />);
+    const { getAllByText, getByText } = render(<Mod.TicketEmailsRow />);
     fireEvent.click(getAllByText('New address').at(-1)!);
     assert.equal(getByText('Replacing…').hasAttribute('disabled'), true);
   });
 
   it('turns forwarding off, and surfaces a server error as a toast', () => {
-    const { getAllByText } = render(<Mod.EmailForwardingCard />);
+    const { getAllByText } = render(<Mod.TicketEmailsRow />);
     fireEvent.click(getAllByText('Turn off').at(-1)!);
     assert.deepEqual(state.calls, [['disable', undefined]]);
     options.disable!.onSuccess?.(undefined as never);

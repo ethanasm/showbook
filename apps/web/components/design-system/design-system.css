@@ -665,6 +665,7 @@ a.show-row__support-link:hover {
   min-height: 36px;
   padding: 0 16px;
   border-radius: var(--r-pill);
+  font-family: inherit;
   font-feature-settings: "tnum";
   font-size: var(--fs-body);
   font-weight: 600;

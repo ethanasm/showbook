@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { eq, inArray } from "drizzle-orm";
-import { auth } from "@/auth";
 import {
   db,
   shows,
@@ -23,6 +22,7 @@ import {
 } from "@showbook/db";
 import { child } from "@showbook/observability";
 import { hasSpotifyData, withoutSpotifyFields } from "@/lib/account-export";
+import { resolveRequestUserId } from "@/lib/request-user";
 import { withRequestLog } from "@/lib/request-log";
 
 const log = child({ component: "api.account.export" });
@@ -37,6 +37,9 @@ const log = child({ component: "api.account.export" });
  * Spotify and Apple Music tokens (never the encrypted token bytes themselves, even
  * to the owner — the symmetric key is shared across all users).
  *
+ * The web Settings page links here with its cookie; the mobile app's
+ * "Download your data" sends its Bearer token.
+ *
  * Implemented as a REST endpoint rather than tRPC because tRPC wraps
  * the payload in superjson + envelope metadata that bloats the
  * download and prevents the browser's native `Save as…` flow.
@@ -47,9 +50,8 @@ const log = child({ component: "api.account.export" });
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function handleGet() {
-  const session = await auth();
-  const userId = session?.user?.id;
+async function handleGet(request: Request) {
+  const userId = await resolveRequestUserId(request, log);
   if (!userId) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
@@ -168,6 +170,8 @@ async function handleGet() {
     .orderBy(userActivityDays.day);
   const [account] = await db
     .select({
+      email: users.email,
+      name: users.name,
       spotify: users.spotifyOn,
       appleMusic: users.appleMusicOn,
       spotifyEnabled: users.spotifyEnabled,
@@ -182,8 +186,8 @@ async function handleGet() {
     schemaVersion: 1,
     user: {
       id: userId,
-      email: session.user?.email ?? null,
-      name: session.user?.name ?? null,
+      email: account?.email ?? null,
+      name: account?.name ?? null,
     },
     shows: userShows,
     showPerformers: showPerformerRows,

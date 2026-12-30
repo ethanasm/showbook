@@ -48,8 +48,8 @@ export default function TermsPage() {
           have the right to share.
         </li>
         <li>
-          You can delete your account at any time from Preferences →
-          Danger zone. Cascade deletion is immediate; backups roll off
+          You can delete your account at any time from Settings →
+          Delete shows or account. Cascade deletion is immediate; backups roll off
           on the 30-day cycle described in the{" "}
           <a href="/privacy">privacy policy</a>.
         </li>
@@ -71,7 +71,7 @@ export default function TermsPage() {
         <li>
           The assistant itself is a separate service governed by its
           provider&apos;s terms. Disconnect it any time from
-          Preferences → Connected apps.
+          Settings → AI assistants.
         </li>
       </ul>
 
@@ -147,7 +147,7 @@ export default function TermsPage() {
       <p>
         We may suspend or terminate accounts that abuse the service or
         violate these terms. You can terminate your own account at any
-        time from Preferences.
+        time from Settings.
       </p>
 
       <h2>Disclaimers and limitation of liability</h2>

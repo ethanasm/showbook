@@ -198,10 +198,10 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
   { name: 'add', path: '/add', screen: 'M11', cap: 'form', shell: 'tabs', ready: text(/support acts/i) },
   { name: 'add-form', path: '/add/form', screen: 'M11', cap: 'form', shell: 'stack', ready: text(/support acts/i) },
   { name: 'festival-poster', path: '/add/festival-poster', screen: 'M12', cap: 'form', shell: 'stack', ready: text(/Read a poster, get the lineup/i) },
-  { name: 'me', path: '/me', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/built-in integrations/i) },
+  { name: 'me', path: '/me', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/your stuff/i) },
   // admin.amIAdmin is stubbed false, so the operator gate renders.
   { name: 'admin', path: '/admin', screen: 'M13', cap: 'form', shell: 'stack', ready: text(/only available to operators/i) },
-  { name: 'regions', path: '/regions', screen: 'M14', cap: 'form', shell: 'stack', ready: text(/add a region/i) },
+  { name: 'following', path: '/following', screen: 'M14', cap: 'form', shell: 'stack', ready: text(/follow an artist/i) },
   { name: 'integration-gmail', path: '/integrations/gmail', screen: 'M15', cap: 'form', shell: 'stack', ready: text(/what we store/i) },
   {
     name: 'integration-spotify',
@@ -213,12 +213,12 @@ export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
     ready: testId('spotify-connect-primary'),
   },
   {
-    name: 'integration-detail',
-    path: '/integrations/ticketmaster',
+    name: 'integration-assistants',
+    path: '/integrations/assistants',
     screen: 'M15',
     cap: 'form',
     shell: 'stack',
-    ready: text(/what it powers/i),
+    ready: text(/adding Showbook as a connector/i),
   },
   // Venues and Artists lists: cards two up on medium, a split on tablet. The
   // detail screens and Song detail have no cap in plan §3.2.

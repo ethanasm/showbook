@@ -23,7 +23,7 @@ function AppleMusicIntegration(): React.JSX.Element {
   return (
     <MusicIntegrationScreen
       service="appleMusic"
-      connection={{ ...connection, accountLabel: 'Account' }}
+      connection={{ ...connection, account: null }}
       disconnect={{ run: () => disconnect.mutateAsync(), isPending: disconnect.isPending }}
     />
   );

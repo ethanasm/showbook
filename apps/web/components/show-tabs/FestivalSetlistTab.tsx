@@ -53,7 +53,7 @@ interface FestivalSetlistTabProps {
   musicPending?: boolean;
   badgePayload?: Parameters<typeof SetlistTab>[0]["badgePayload"];
   trackPreviews?: Parameters<typeof SetlistTab>[0]["trackPreviews"];
-  onOpenSpoilerSettings?: () => void;
+  spoilerPreference?: Parameters<typeof SetlistTab>[0]["spoilerPreference"];
 }
 
 export function FestivalSetlistTab(
@@ -158,7 +158,7 @@ export function FestivalSetlistTab(
         musicPending={props.musicPending}
         badgePayload={props.badgePayload}
         trackPreviews={props.trackPreviews}
-        onOpenSpoilerSettings={props.onOpenSpoilerSettings}
+        spoilerPreference={props.spoilerPreference}
       />
     </div>
   );

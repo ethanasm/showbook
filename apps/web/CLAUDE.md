@@ -107,7 +107,7 @@ routes. The 80% gate runs on everything else under `apps/web/`.
 ## Email notifications
 
 The daily digest is a Resend-backed email sent at 08:00 ET to users
-with email notifications enabled in Preferences. The HTML template
+with email notifications enabled in Settings. The HTML template
 lives in `packages/emails/src/DailyDigest.tsx` and is sent from the
 digest job in `packages/jobs/src/notifications.ts`.
 

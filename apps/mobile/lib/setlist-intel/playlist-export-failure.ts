@@ -45,7 +45,7 @@ export function describePlaylistExportFailure(
 
   if (msg.includes('spotify_scopes_missing:')) {
     return {
-      message: 'Spotify needs an updated permission. Reconnect from Preferences.',
+      message: 'Spotify needs an updated permission. Reconnect it under Me.',
       keepQueued: false,
     };
   }

@@ -11,7 +11,7 @@ describe('ExternalSourceDisclaimer', () => {
     assert.ok(getByTestId('disclaimer-spotify'));
     assert.ok(getByText(/Your Spotify ID, display name, plan and encrypted access tokens/));
     assert.ok(getByText(/Builds Hype and Heard playlists/));
-    assert.ok(getByText(/Disconnect anytime in Preferences/));
+    assert.ok(getByText(/Disconnect anytime in Settings/));
     cleanup();
   });
 

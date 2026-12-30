@@ -5,7 +5,6 @@ import {
   DEFAULT_RADIUS_MILES,
   RADIUS_OPTIONS,
   canAddRegion,
-  formatRegionSummary,
   parseRegionInput,
 } from '../regions';
 
@@ -38,22 +37,6 @@ describe('canAddRegion', () => {
   it('treats NaN / negative counts as zero so the UI fails open', () => {
     assert.equal(canAddRegion(Number.NaN), true);
     assert.equal(canAddRegion(-1), true);
-  });
-});
-
-describe('formatRegionSummary', () => {
-  it('formats city + radius with a dot separator (matches web)', () => {
-    assert.equal(
-      formatRegionSummary({ cityName: 'San Francisco', radiusMiles: 25 }),
-      'San Francisco · 25mi',
-    );
-  });
-
-  it('does not coerce zero radius', () => {
-    assert.equal(
-      formatRegionSummary({ cityName: 'Nowhere', radiusMiles: 0 }),
-      'Nowhere · 0mi',
-    );
   });
 });
 

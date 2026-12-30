@@ -283,7 +283,7 @@ An upcoming event surfaced in the Discover feed. These are **global** — one ro
 | `approved` | boolean | no | Default true. An admin can turn it off; the account is then refused on its next request and does not count toward `SHOWBOOK_MAX_USERS` |
 | `gmail_enabled` | boolean | no | Default true. Per-account switch for Gmail scan; an admin can turn it off. Turning it on is limited to `SHOWBOOK_GMAIL_MAX_USERS` accounts |
 | `spotify_enabled` | boolean | no | Default false. Per-account switch for Spotify, set by an admin, limited to `SHOWBOOK_SPOTIFY_MAX_USERS` accounts |
-| `spotify_on` | boolean | no | Default true. The user's own Spotify switch in Preferences; Spotify needs this and `spotify_enabled` |
+| `spotify_on` | boolean | no | Default true. The user's own Spotify switch in Settings; Spotify needs this and `spotify_enabled` |
 | `apple_music_on` | boolean | no | Default true. The user's own Apple Music switch. Off hides the service and keeps the connection |
 | `apple_music_playlists_public` | boolean | no | Unused, to be dropped: new Apple Music playlists are always public |
 

@@ -31,8 +31,7 @@ function SpotifyIntegration(): React.JSX.Element {
       connection={{
         ...flow,
         status: connection.status,
-        accountLabel: `as ${connected?.displayName ?? connected?.spotifyUserId ?? 'Spotify'}`,
-        accountDetail: connected?.product ? `Plan · ${connected.product}` : null,
+        account: connected ? `as ${connected.displayName ?? connected.spotifyUserId}` : null,
       }}
       disconnect={{ run: () => disconnect.mutateAsync(), isPending: disconnect.isPending }}
     />

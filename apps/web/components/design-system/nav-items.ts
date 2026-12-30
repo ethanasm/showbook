@@ -34,7 +34,7 @@ export interface BottomNavItem extends NavItem {
 /**
  * Bottom bar (under 900px). The centre "+" goes straight to /add; it is a
  * create action, not a navigation hub. Venues and Artists live in the
- * avatar menu, and Preferences moved there from the old "Me" tab.
+ * avatar menu, and Settings moved there from the old "Me" tab.
  */
 export const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
   { id: "home", label: "Home", icon: Home },

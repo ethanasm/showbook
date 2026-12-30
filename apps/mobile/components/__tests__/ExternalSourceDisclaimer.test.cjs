@@ -41,7 +41,7 @@ describe('ExternalSourceDisclaimer', () => {
     const text = allText(renderDisclaimer('spotify'));
     assert.match(text, /Your Spotify ID, display name, plan and encrypted access tokens/);
     assert.match(text, /Builds Hype and Heard playlists/);
-    assert.match(text, /Disconnect anytime in Preferences/);
+    assert.match(text, /Disconnect anytime under Me/);
   });
 
   it('renders the Apple Music disclaimer', () => {

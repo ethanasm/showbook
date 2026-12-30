@@ -436,7 +436,7 @@ per-account switch the operator controls (limits checked 2026-12-12):
   add the person's Spotify account under User Management in the Spotify
   developer dashboard, or Spotify itself refuses them.
 - Each user also has their own switch for Spotify and for Apple Music in
-  Preferences (`users.spotify_on`, `users.apple_music_on`, both on by
+  Settings (`users.spotify_on`, `users.apple_music_on`, both on by
   default). Off hides the service and refuses its calls like the operator's
   switch does, but keeps the connection; only disconnecting deletes it.
 

@@ -10,8 +10,7 @@ async function login(page: Page) {
 
 async function setCompact(page: Page, on: boolean) {
   await page.goto('/preferences');
-  const row = page.locator('div').filter({ hasText: /^Compact mode/ }).first();
-  const toggle = row.getByRole('switch');
+  const toggle = page.getByRole('switch', { name: 'Compact lists' });
   const current = await toggle.getAttribute('aria-checked');
   if ((current === 'true') !== on) {
     await toggle.click();

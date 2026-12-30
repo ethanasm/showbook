@@ -289,7 +289,7 @@ const ROUTES: RouteSpec[] = [
   {
     name: '07-spotify-import',
     path: '/integrations/spotify',
-    ready: /Import followed artists|IMPORT FOLLOWED ARTISTS/i,
+    ready: /Choose artists to follow/i,
     trpcStubs: {
       'spotify.connectionStatus': {
         connected: true,
@@ -308,7 +308,7 @@ const ROUTES: RouteSpec[] = [
   {
     name: '09-me-tab',
     path: '/me',
-    ready: /SHOWBOOK · v/i,
+    ready: /Your stuff/i,
     scrollToBottom: true,
     trpcStubs: {
       'preferences.get': {

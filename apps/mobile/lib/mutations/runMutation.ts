@@ -49,6 +49,16 @@ export interface MutationContext<TInput, TSnapshot, TResult> {
   dropOnFailure?: (err: unknown) => boolean;
 }
 
+/**
+ * The server answered and said no (a 4xx), so sending the same write again
+ * would fail the same way. False for a lost connection or a server error.
+ */
+export function wasRefused(err: unknown): boolean {
+  const status =
+    (err as { data?: { httpStatus?: number } } | null | undefined)?.data?.httpStatus ?? 0;
+  return status >= 400 && status < 500;
+}
+
 export interface MutationResult<TResult> {
   result: TResult;
   pendingId: string;

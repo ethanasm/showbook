@@ -9,12 +9,11 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
+import { gotoSettings, openSettingsRow } from './helpers/settings';
 
 async function gotoPrefs(page: Page) {
-  await page.goto('/preferences');
-  await expect(page.getByText('Account', { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Spotify');
 }
 
 test.describe('Spotify connect-once flow', () => {

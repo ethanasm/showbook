@@ -429,6 +429,8 @@ export async function warmCacheForOfflineUse(
   await step('preferences.get', async () => {
     const data = await c.preferences.get.query();
     qc.setQueryData(trpcKey(['preferences', 'get'], undefined), data);
+    // Discover and Following read it under this key.
+    qc.setQueryData(['mobile', 'preferences', 'get'], data);
     return data;
   });
 

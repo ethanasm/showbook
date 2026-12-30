@@ -13,7 +13,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createOutbox, type SQLiteLike } from '../cache/outbox';
-import { runOptimisticMutation } from '../mutations/index';
+import { runOptimisticMutation, wasRefused } from '../mutations/index';
 
 interface PendingRow {
   id: string;
@@ -368,5 +368,15 @@ describe('PendingWritesDrawer MUTATION_LABEL', () => {
     // becomes structurally invalid and TypeScript will flag it.
     const sample: Expected = 'shows.setNotes';
     assert.equal(typeof sample, 'string');
+  });
+});
+
+describe('wasRefused', () => {
+  it('is true only when the server answered with a 4xx', () => {
+    assert.equal(wasRefused({ data: { httpStatus: 400 } }), true);
+    assert.equal(wasRefused({ data: { httpStatus: 403 } }), true);
+    assert.equal(wasRefused({ data: { httpStatus: 500 } }), false);
+    assert.equal(wasRefused(new TypeError('Network request failed')), false);
+    assert.equal(wasRefused(null), false);
   });
 });

@@ -865,6 +865,9 @@ h1.sd-ticket__title {
   margin-top: 14px;
 }
 .spoiler-curtain__settings {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   min-height: 44px;
   padding: 0 12px;
   border: 0;

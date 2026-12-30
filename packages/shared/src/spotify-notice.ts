@@ -13,7 +13,7 @@ export const SPOTIFY_NOTICE = {
     'We read the artists you follow (when you import them), whether songs from your shows are in your library, and your recent and most-played tracks. We create playlists and save songs when you ask.',
     'We store your Spotify ID, display name, plan and encrypted tokens, links to playlists we made, artists you hid from suggestions, and counts of plays around your shows.',
     "We don't sell it, use it for ads or send it to AI services.",
-    'Disconnect in Preferences and we delete it at once. If you remove Showbook in your Spotify account settings instead, we delete it within five days. Our database backups keep deleted data for up to 30 days before they expire.',
+    'Disconnect in Settings and we delete it at once. If you remove Showbook in your Spotify account settings instead, we delete it within five days. Our database backups keep deleted data for up to 30 days before they expire.',
     'Playlists we made stay in your Spotify account until you delete them there.',
   ],
   terms: [

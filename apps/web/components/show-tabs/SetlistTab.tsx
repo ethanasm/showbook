@@ -27,6 +27,9 @@ import "./show-tabs.css";
 
 const SPOILER_KEY_PREFIX = "showbook:setlist-tab:spoiler-shown:";
 
+/** Hide every predicted set, none, or (the default) the ones the prediction asks to. */
+export type SpoilerPreference = "style_default" | "always_blur" | "never_blur";
+
 export interface SetlistTabBadgePayload {
   badges: SongBadgesMap;
   /** Lowercase-title → songId map for resolving badges to titles. */
@@ -67,7 +70,8 @@ interface SetlistTabProps {
    *  Predicted tab (pre-show) doesn't render badges, since the songs
    *  haven't been played yet. */
   badgePayload?: SetlistTabBadgePayload | null;
-  onOpenSpoilerSettings?: () => void;
+  /** `preferences.setlistSpoilers`; left out means `style_default`. */
+  spoilerPreference?: SpoilerPreference;
   /**
    * Phase 3 — when true, render the real `HypePlaylistCard`
    * in the top slot; otherwise fall back to the P1 placeholder.
@@ -181,6 +185,15 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
       />
     );
   }
+  const spoilerPreference = props.spoilerPreference ?? "style_default";
+  const curtain = (
+    <SectionFrame title="Likely setlist">
+      <SpoilerCurtain artistName={artistName} onReveal={reveal} />
+    </SectionFrame>
+  );
+  if (prediction.style !== "stable" && spoilerPreference === "always_blur" && !spoilerShown) {
+    return <div className="sd-stack">{curtain}</div>;
+  }
   if (prediction.style === "rotating") {
     // Per SI-05: HypePlaylistCard is hidden for rotating performers —
     // a 25-song hype playlist is low-relevance when the model can't
@@ -249,6 +262,11 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
   const setCountPrediction =
     "setCountPrediction" in prediction ? prediction.setCountPrediction : null;
 
+  const hidden =
+    !spoilerShown &&
+    (spoilerPreference === "always_blur" ||
+      (spoilerPreference === "style_default" && prediction.spoilerBlurDefault));
+
   const rows = (
     <div className="predicted-grid" data-testid="predicted-setlist-grid">
       {mainSet.map((song, idx) => {
@@ -301,12 +319,8 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
         <SetCountStrip prediction={setCountPrediction} />
 
         <SectionFrame title="Likely setlist" count={totalCount}>
-          {!spoilerShown && prediction.spoilerBlurDefault ? (
-            <SpoilerCurtain
-              artistName={artistName}
-              onReveal={reveal}
-              onOpenSettings={() => props.onOpenSpoilerSettings?.()}
-            />
+          {hidden ? (
+            <SpoilerCurtain artistName={artistName} onReveal={reveal} />
           ) : (
             <>
               {rows}
@@ -315,7 +329,7 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
           )}
         </SectionFrame>
 
-        {(spoilerShown || !prediction.spoilerBlurDefault) && totalCount > 0 && <PreviewCredit />}
+        {!hidden && totalCount > 0 && <PreviewCredit />}
 
         <p className="sd-footnote">
           {props.musicEnabled === false
