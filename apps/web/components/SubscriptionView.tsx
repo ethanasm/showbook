@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
   APPLE_SUBSCRIPTIONS_URL,
+  canSubscribe,
   needsSubscription,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
@@ -99,7 +100,8 @@ export function SubscriptionView({
   const { offer } = status;
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);
   const failed = checkout.error ?? manage.error;
-  const notice = confirming ? null : subscriptionNotice(status);
+  const unpaid = status.state === "unpaid";
+  const notice = subscriptionNotice(status);
   const [title, intro] = confirming
     ? [
         "Payment received",
@@ -107,7 +109,9 @@ export function SubscriptionView({
           ? "This is taking longer than usual. Don't pay again: you can close this page, and your account opens as soon as the payment is confirmed."
           : "Opening your account, which can take a minute. There's no need to pay again.",
       ]
-    : paywall
+    : unpaid
+      ? [subscriptionSummary(status), notice]
+      : paywall
       ? [
           "Subscribe to Showbook",
           "Log every show you see, keep the photos and setlists, and hear when the artists and venues you follow announce something.",
@@ -115,7 +119,7 @@ export function SubscriptionView({
       : ["Subscription", subscriptionSummary(status)];
   const storeNote = subscriptionStoreNote(status);
   // Not straight after withdrawing, where it would read as part of it.
-  const canBuy = needsSubscription(status) && !confirming && !withdraw.data;
+  const canBuy = canSubscribe(status) && !confirming && !withdraw.data;
   const periods: SubscriptionPeriod[] =
     offer.yearly === null ? ["monthly"] : ["monthly", "yearly"];
 
@@ -133,7 +137,7 @@ export function SubscriptionView({
         </p>
       </header>
 
-      {notice && (
+      {notice && !confirming && !unpaid && (
         <p className="set-note" role="status" data-testid="subscription-notice">
           {notice}
         </p>
@@ -163,7 +167,7 @@ export function SubscriptionView({
       {paysStripe && (
         <div className="set-actions">
           <Button variant="accent" disabled={busy} onClick={() => manage.mutate()}>
-            {status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
+            {unpaid || status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
           </Button>
           {withdrawal.data && !withdrawing && !withdraw.data && (
             <Button variant="soft" disabled={busy} onClick={() => setWithdrawing(true)}>

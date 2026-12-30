@@ -9,7 +9,7 @@ import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { needsSubscription, trialEnd, type SubscriptionPeriod } from '@showbook/shared';
+import { canSubscribe, needsSubscription, trialEnd, type SubscriptionPeriod } from '@showbook/shared';
 import { BillingProviderError } from '../billing/http';
 import {
   cancelSubscription,
@@ -25,9 +25,9 @@ import { isRunning, refreshAccount } from '../billing/sync';
 import { findWithdrawal, withdraw, withoutIntent } from '../billing/withdraw';
 import { enforceRateLimit } from '../rate-limit';
 import {
+  canUseApp,
   getSubscriptionAccess,
   getSubscriptionStatus,
-  GRACE_DAYS,
   isPretend,
   productFor,
   productPeriod,
@@ -40,7 +40,6 @@ import { protectedProcedure, router } from '../trpc';
 
 const log = child({ component: 'api.subscription' });
 
-const DAY_MS = 86_400_000;
 
 export function periodEnd(period: SubscriptionPeriod, from: Date): Date {
   const end = new Date(from);
@@ -141,7 +140,13 @@ export const subscriptionRouter = router({
     // It may have been bought on the phone or in another tab.
     await refreshAccount(ctx.db, userId);
     const status = await getSubscriptionStatus(ctx.db, userId, ctx.country);
-    if (!status || !needsSubscription(status)) {
+    if (status?.state === 'unpaid') {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: "Your last payment didn't go through and is being tried again. Update your payment method instead.",
+      });
+    }
+    if (!status || !canSubscribe(status)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
     if (!status.soldOnWeb) {
@@ -237,7 +242,11 @@ export const subscriptionRouter = router({
     if (!customer) {
       throw new TRPCError({ code: 'NOT_FOUND', message: "You didn't subscribe on the website." });
     }
-    return { url: await createPortal(billing.stripeKey, customer) };
+    // Settings is closed to an account that has to pay first.
+    const locked = !(await canUseApp(ctx.db, userId));
+    return {
+      url: await createPortal(billing.stripeKey, customer, locked ? '/subscribe' : '/preferences/subscription'),
+    };
   }),
 
   /**
@@ -293,7 +302,7 @@ export const subscriptionRouter = router({
       if (sellsFor(input.store)) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Use the payment page.' });
       }
-      if (!needsSubscription({ state })) {
+      if (!canSubscribe({ state })) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
       }
       const now = new Date();
@@ -307,7 +316,7 @@ export const subscriptionRouter = router({
         isTrial,
         periodStartedAt: now,
         expiresAt: isTrial ? trialEnd(trialDays, now) : periodEnd(input.period, now),
-        graceUntil: null,
+        paymentFailedAt: null,
         willRenew: true,
         updatedAt: now,
       };
@@ -334,8 +343,8 @@ export const subscriptionRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const [subscription] = (await requireTestMode(ctx.db, userId)).running;
-      if (!subscription || !isPretend(subscription)) {
+      const { state, subscription } = await requireTestMode(ctx.db, userId);
+      if (!subscription || canSubscribe({ state }) || !isPretend(subscription)) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no test subscription.' });
       }
       const now = new Date();
@@ -343,21 +352,15 @@ export const subscriptionRouter = router({
         isTrial: false,
         periodStartedAt: now,
         expiresAt: periodEnd(productPeriod(subscription.productId) ?? 'monthly', now),
-        graceUntil: null,
+        paymentFailedAt: null,
       };
       const change = {
         trial_ends: paid,
         cancel: { willRenew: false },
         resume: { willRenew: true },
-        payment_failed: {
-          expiresAt: now,
-          // Only a renewal gets extra time, or a card that never works buys it.
-          graceUntil: subscription.isTrial
-            ? now
-            : new Date(now.getTime() + GRACE_DAYS * DAY_MS),
-        },
+        payment_failed: { expiresAt: now, paymentFailedAt: now },
         payment_fixed: paid,
-        end: { expiresAt: now, graceUntil: null, willRenew: false },
+        end: { expiresAt: now, paymentFailedAt: null, willRenew: false },
       }[input.event];
       await ctx.db
         .update(userSubscriptions)

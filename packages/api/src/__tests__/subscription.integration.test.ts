@@ -110,7 +110,7 @@ describe('test purchases', () => {
     assert.equal(await after('trial_ends'), 'active');
     assert.equal(await after('cancel'), 'cancelled');
     assert.equal(await after('resume'), 'active');
-    assert.equal(await after('payment_failed'), 'payment_problem');
+    assert.equal(await after('payment_failed'), 'unpaid');
     assert.equal(await after('payment_fixed'), 'active');
     assert.equal(await after('end'), 'ended');
     await assert.rejects(mine.list({}), SubscriptionRequiredError);
@@ -124,13 +124,17 @@ describe('test purchases', () => {
     assert.ok(row!.expiresAt.getTime() > Date.now() + 360 * DAY_MS);
   });
 
-  it('ends at once when the first charge fails', async () => {
+  it('locks at once when the first charge fails, and offers no second purchase', async () => {
     const id = user('badcard');
     await createTestUser(id);
     const { subscription } = callerFor(id);
     await subscription.testSubscribe({ period: 'monthly', store: 'app_store' });
     await subscription.testEvent({ event: 'payment_failed' });
-    assert.equal((await subscription.status())?.state, 'ended');
+    assert.equal((await subscription.status())?.state, 'unpaid');
+    await assert.rejects(
+      subscription.testSubscribe({ period: 'monthly', store: 'app_store' }),
+      /already has Showbook/,
+    );
   });
 
   it('leaves a real subscription alone', async () => {

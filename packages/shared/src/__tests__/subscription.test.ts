@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isSubscriptionRequired,
+  canSubscribe,
   needsSubscription,
   subscribeLabel,
   subscriptionNotice,
@@ -41,11 +42,13 @@ function status(state: SubscriptionState): SubscriptionStatus {
 }
 
 describe('who has to subscribe', () => {
-  it('is only someone who never did or whose subscription ended', () => {
+  it('is only someone who never did, or whose subscription ended or is unpaid', () => {
     const states: SubscriptionState[] = [
-      'none', 'included', 'trial', 'active', 'cancelled', 'payment_problem', 'ended',
+      'none', 'included', 'trial', 'active', 'cancelled', 'payment_problem', 'unpaid', 'ended',
     ];
-    assert.deepEqual(states.filter((state) => needsSubscription({ state })), ['none', 'ended']);
+    assert.deepEqual(states.filter((state) => needsSubscription({ state })), ['none', 'unpaid', 'ended']);
+    // A store is still trying to charge for the unpaid one.
+    assert.deepEqual(states.filter((state) => canSubscribe({ state })), ['none', 'ended']);
     // Null while the subscription is off.
     assert.equal(needsSubscription(null), false);
     assert.equal(needsSubscription(undefined), false);
@@ -69,6 +72,7 @@ describe('where the account stands', () => {
     assert.equal(line('active'), 'Renews Jan 30, 2027');
     assert.equal(line('cancelled'), 'Cancelled, ends Jan 30, 2027');
     assert.equal(line('payment_problem'), 'Payment failed, ends Jan 30, 2027');
+    assert.equal(line('unpaid'), "Your payment didn't go through");
   });
 
   it('explains the states that need it', () => {
@@ -78,6 +82,7 @@ describe('where the account stands', () => {
     assert.match(subscriptionNotice(status('included'))!, /free for good/);
     assert.match(subscriptionNotice(status('cancelled'))!, /until Jan 30, 2027/);
     assert.match(subscriptionNotice(status('payment_problem'))!, /after Jan 30, 2027/);
+    assert.match(subscriptionNotice(status('unpaid'))!, /Update your payment method/);
     assert.match(subscriptionNotice(status('ended'))!, /still here/);
   });
 
@@ -148,6 +153,7 @@ describe('subscriptionTestEvents', () => {
     assert.deepEqual(events('active'), ['cancel', 'payment_failed', 'end']);
     assert.deepEqual(events('cancelled'), ['resume', 'end']);
     assert.deepEqual(events('payment_problem'), ['payment_fixed', 'end']);
+    assert.deepEqual(events('unpaid'), ['payment_fixed', 'end']);
     assert.deepEqual(events('none'), []);
   });
 });

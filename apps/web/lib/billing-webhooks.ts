@@ -1,4 +1,4 @@
-import { completeCheckout, isSignedBy, syncAccount, webBilling } from '@showbook/api';
+import { isSignedBy, subscriptionChanged, syncAccount, webBilling } from '@showbook/api';
 import { db } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -55,21 +55,36 @@ async function handle(
 const stripeEvent = z.object({
   type: z.string(),
   data: z.object({
-    object: z.object({ id: z.string(), metadata: z.record(z.string(), z.string()).nullish() }),
+    object: z.object({
+      id: z.string(),
+      status: z.string().nullish(),
+      metadata: z.record(z.string(), z.string()).nullish(),
+    }),
+    previous_attributes: z.object({ status: z.string().nullish() }).nullish(),
   }),
 });
 
-/** A finished checkout. Other apps and servers on the Stripe account land here too, and are ignored. */
+const CHANGES = ['created', 'updated', 'deleted'].map((what) => `customer.subscription.${what}`);
+
+/**
+ * A subscription started, changed or ended. Other apps and servers on the Stripe
+ * account land here too, and are ignored. Not `checkout.session.completed`: Stripe's
+ * page waits up to 10 seconds for every endpoint that listens to that one.
+ */
 export async function handleStripeWebhook(request: Request): Promise<Response> {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!webBilling() || !secret) return answer(404);
   const read = await readSigned(request, 'stripe', secret, request.headers.get('stripe-signature'));
   if (read instanceof Response) return read;
   const event = stripeEvent.safeParse(read.event).data;
-  if (event?.type !== 'checkout.session.completed') return answer(200);
-  const { id, metadata } = event.data.object;
+  if (!event || !CHANGES.includes(event.type)) return answer(200);
+  const { object, previous_attributes: before } = event.data;
+  const { id, status, metadata } = object;
   if (metadata?.app !== 'showbook') return answer(200);
-  return handle('stripe', async () => (await completeCheckout(db, id)) !== 'pending');
+  // One without a trial starts as `incomplete`, until its first payment.
+  const running = status === 'trialing' || status === 'active';
+  const started = running && (event.type === CHANGES[0] || before?.status === 'incomplete');
+  return handle('stripe', async () => (await subscriptionChanged(db, id, started)) !== 'pending');
 }
 
 const ids = z.array(z.string()).nullish();

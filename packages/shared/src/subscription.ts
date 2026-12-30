@@ -6,7 +6,9 @@
 export type SubscriptionPeriod = 'monthly' | 'yearly';
 export type SubscriptionStore = 'app_store' | 'stripe';
 /**
- * `none` never subscribed and `ended` used to: neither can use the app.
+ * `none` never subscribed and `ended` used to: neither can use the app. Nor can
+ * `unpaid`, whose payment failed and is being tried again: it has to fix that one, not
+ * buy another. `payment_problem` failed too, but has days left.
  * `included` is an account that has the app free for good.
  */
 export type SubscriptionState =
@@ -16,6 +18,7 @@ export type SubscriptionState =
   | 'active'
   | 'cancelled'
   | 'payment_problem'
+  | 'unpaid'
   | 'ended';
 
 /** Euros in the EU, pounds in the UK, dollars everywhere else. */
@@ -56,8 +59,15 @@ export interface SubscriptionStatus {
   offer: SubscriptionOffer;
 }
 
-/** Whether this account has to subscribe before it can use the app. */
-export function needsSubscription(status: Pick<SubscriptionStatus, 'state'> | null | undefined): boolean {
+type HasState = Pick<SubscriptionStatus, 'state'> | null | undefined;
+
+/** Whether this account has to pay before it can use the app. */
+export function needsSubscription(status: HasState): boolean {
+  return canSubscribe(status) || status?.state === 'unpaid';
+}
+
+/** Whether it may buy one. Not while a store is still trying to charge for another. */
+export function canSubscribe(status: HasState): boolean {
   return status?.state === 'none' || status?.state === 'ended';
 }
 
@@ -119,6 +129,8 @@ export function subscriptionSummary(status: SubscriptionStatus): string {
       return `Cancelled, ends ${day}`;
     case 'payment_problem':
       return `Payment failed, ends ${day}`;
+    case 'unpaid':
+      return "Your payment didn't go through";
     case 'ended':
       return 'Ended';
     case 'none':
@@ -136,6 +148,8 @@ export function subscriptionNotice(status: SubscriptionStatus): string | null {
       return `You can use Showbook until ${day}. Your shows are kept after that.`;
     case 'payment_problem':
       return `The last payment didn't go through. Update your payment method to keep using Showbook after ${day}.`;
+    case 'unpaid':
+      return "Update your payment method to keep using Showbook. Your shows are still here.";
     case 'ended':
       return 'Your subscription has ended. Your shows are still here and come back when you subscribe.';
     default:
@@ -297,6 +311,7 @@ export function subscriptionTestEvents(
     case 'cancelled':
       return [{ event: 'resume', label: 'You resume it' }, end];
     case 'payment_problem':
+    case 'unpaid':
       return [{ event: 'payment_fixed', label: 'The payment goes through' }, end];
     default:
       return [];

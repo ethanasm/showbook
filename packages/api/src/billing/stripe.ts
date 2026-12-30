@@ -99,8 +99,13 @@ export interface CheckoutSession {
 }
 export interface StripeSubscription {
   id: string;
+  customer: string;
   status: string;
+  /** Set by cancelling, which ends it then. */
+  cancel_at?: number | null;
+  cancel_at_period_end?: boolean;
   currency: string;
+  metadata: Record<string, string> | null;
   /** Seconds. */
   created: number;
   trial_end: number | null;
@@ -181,6 +186,11 @@ export async function listSubscriptions(key: string, customer: string): Promise<
   );
   // Stripe leaves out cancelled ones, but not those whose first payment never came.
   return data.filter((sub) => sub.status !== 'incomplete_expired');
+}
+
+/** Null when there is no such subscription. */
+export function getSubscription(key: string, id: string): Promise<StripeSubscription | null> {
+  return unlessMissing(call(key, 'GET', `/subscriptions/${encodeURIComponent(id)}`), null);
 }
 
 /** The country of the billing address, which Checkout saves on the customer. */
@@ -334,6 +344,7 @@ const PORTAL_SETTINGS = {
 export async function createPortal(
   key: string,
   customer: string,
+  returnTo: '/subscribe' | '/preferences/subscription',
 ): Promise<string> {
   if (portal?.key !== key) {
     const { data } = await call<{ data: { id: string; metadata: Record<string, string> | null }[] }>(
@@ -355,7 +366,7 @@ export async function createPortal(
   const session = await call<{ url: string }>(key, 'POST', '/billing_portal/sessions', {
     customer,
     configuration: portal.id,
-    return_url: `${siteUrl()}/preferences/subscription?updated=1`,
+    return_url: `${siteUrl()}${returnTo}?updated=1`,
   });
   return session.url;
 }

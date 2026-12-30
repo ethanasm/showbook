@@ -214,6 +214,19 @@ describe('paying with Stripe', () => {
     assert.ok(getByText('Update payment method'));
   });
 
+  it('asks for the card of a failed payment, not for a second subscription', () => {
+    state.status = { ...active, state: 'unpaid', stores: ['stripe'], pretend: false, webCheckout: true };
+    const { getByText, queryByText, rerender } = render(<SubscriptionView paywall />);
+    assert.ok(getByText("Your payment didn't go through"));
+    assert.equal(queryByText(/^(Start free trial|Subscribe and pay)/), null);
+    fireEvent.click(getByText('Update payment method'));
+    assert.deepEqual(state.calls, [['manage', undefined]]);
+    state.status = { ...state.status, stores: ['app_store'] };
+    rerender(<SubscriptionView paywall />);
+    assert.ok(getByText('Manage subscription with Apple'));
+    assert.equal(queryByText('Update payment method'), null);
+  });
+
   it("links to Apple's page for one bought on the iPhone, and not for a pretend one", () => {
     state.status = { ...active, pretend: false, webCheckout: true };
     const { getByText, queryByText, rerender } = render(<SubscriptionView />);

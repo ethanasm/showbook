@@ -6,7 +6,7 @@ import { db } from "@showbook/db";
 import { needsSubscription } from "@showbook/shared";
 import { auth } from "@/auth";
 import { SubscriptionView } from "@/components/SubscriptionView";
-import { finishCheckout } from "@/lib/billing-return";
+import { finishCheckout, refreshSubscription } from "@/lib/billing-return";
 import { visitorCountry } from "@/lib/client-ip";
 import { Hydrate } from "@/lib/hydrate";
 import { dehydrateState, prefetch } from "@/lib/trpc-server";
@@ -21,14 +21,16 @@ export const metadata: Metadata = { title: "Subscribe" };
 export default async function SubscribePage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string | string[] }>;
+  searchParams: Promise<{ session_id?: string | string[]; updated?: string }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/signin");
   // Back from Stripe's payment page.
-  const { session_id: checkout } = await searchParams;
+  const { session_id: checkout, updated } = await searchParams;
   const confirming =
     typeof checkout === "string" && (await finishCheckout(session.user.id, checkout));
+  // Back from Stripe's page for the card, maybe having fixed a failed payment.
+  if (updated) await refreshSubscription(session.user.id);
   const status = await getSubscriptionStatus(
     db,
     session.user.id,

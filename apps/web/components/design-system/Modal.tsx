@@ -15,7 +15,8 @@ import "./datebook.css";
 export interface ModalProps {
   title: string;
   onClose: () => void;
-  size?: "md" | "lg";
+  /** `sm` is for a few lines: on a phone it is only as tall as they are. */
+  size?: "sm" | "md" | "lg";
   children: ReactNode;
 }
 

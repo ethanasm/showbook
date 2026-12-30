@@ -95,7 +95,7 @@ async function start(
     if (names.includes('subscription.testEvent')) {
       status = { ...FRESH, state: 'ended', offer: { ...FRESH.offer, trialDays: 0 } };
     }
-    const locked = status?.state === 'none' || status?.state === 'ended';
+    const locked = status !== null && ['none', 'unpaid', 'ended'].includes(status.state);
     const results = names.map((name) => {
       if (locked && !OPEN.some((prefix) => name.startsWith(prefix))) {
         const data = { code: 'FORBIDDEN', httpStatus: 403, path: name, subscriptionRequired: true };
@@ -183,6 +183,22 @@ test('subscribing through Apple shows its price and opens the app', async ({ pag
     () => (window as unknown as { __appStoreCalls: string[] }).__appStoreCalls,
   );
   expect(calls).toEqual(['appl_test sub-user', 'buy']);
+});
+
+test('a failed payment asks for a new card, not for a second subscription', async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, { ...PAYS_APPLE, state: 'unpaid' });
+  await page.goto('/me');
+  await expect(page.getByText("Your payment didn't go through")).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/subscribe$/);
+  await expect(page.getByTestId('subscription-manage')).toContainText('Update payment method');
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
+  await expect(page.getByTestId('subscription-restore')).toHaveCount(0);
+  // Paid. Nothing to thank them for.
+  await page.evaluate(() => fetch('/api/trpc/fake.paid', { method: 'POST' }));
+  await page.getByTestId('subscription-check-payment').click();
+  await expect(page).not.toHaveURL(/\/subscribe$/);
+  await expect(page.getByTestId('subscription-thanks')).toBeHidden();
 });
 
 test('one bought through Apple is managed with Apple', async ({ page }) => {

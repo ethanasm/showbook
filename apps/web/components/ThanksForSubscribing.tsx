@@ -24,7 +24,7 @@ export function ThanksForSubscribing() {
 
   const close = () => setEmail(null);
   return (
-    <Modal title={thanks.title} onClose={close}>
+    <Modal title={thanks.title} size="sm" onClose={close}>
       <div className="set-modal" data-testid="subscription-thanks">
         {thanks.lines.map((line) => (
           <p key={line} className="set-note">

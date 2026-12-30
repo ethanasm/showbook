@@ -16,6 +16,7 @@ mock.module('@showbook/api', {
     isSignedBy,
     webBilling: () => (on ? {} : null),
     completeCheckout: run('checkout'),
+    subscriptionChanged: run('changed'),
     refreshAccount: run('refresh'),
     syncAccount: run('sync'),
     isRateLimited: () => false,
@@ -59,26 +60,43 @@ const revenueCat = (event: unknown, authorization = 'Bearer pass', secret = 'rcs
     signed(secret, 'x-revenuecat-webhook-signature', event, { authorization }),
   );
 const paid = (over: object = {}) => ({
-  type: 'checkout.session.completed',
-  data: { object: { id: 'cs_1', metadata: { app: 'showbook' } } },
+  type: 'customer.subscription.created',
+  data: { object: { id: 'sub_1', status: 'trialing', metadata: { app: 'showbook' } } },
   ...over,
 });
 
 describe("Stripe's webhook", () => {
-  it('finishes a checkout, and asks for another try until it is saved', async () => {
+  it('records a new subscription, and asks for another try until it is saved', async () => {
     assert.equal((await stripe(paid())).status, 200);
-    assert.deepEqual(calls, [['checkout', 'cs_1']]);
+    assert.deepEqual(calls, [['changed', 'sub_1', true]]);
     result = 'pending';
     assert.equal((await stripe(paid())).status, 503);
     result = new Error('down');
     assert.equal((await stripe(paid())).status, 500);
   });
 
+  it('tells the start of a subscription from its later changes', async () => {
+    const event = async (what: string, status: string, before?: string) => {
+      calls = [];
+      const object = { id: 'sub_1', status, metadata: { app: 'showbook' } };
+      const previous_attributes = before ? { status: before } : {};
+      await stripe({ type: `customer.subscription.${what}`, data: { object, previous_attributes } });
+      return (calls[0] as unknown[])[2];
+    };
+    assert.equal(await event('created', 'active'), true);
+    assert.equal(await event('created', 'incomplete'), false);
+    assert.equal(await event('updated', 'active', 'incomplete'), true);
+    assert.equal(await event('updated', 'active', 'past_due'), false);
+    assert.equal(await event('updated', 'past_due', 'active'), false);
+    assert.equal(await event('deleted', 'canceled'), false);
+  });
+
   it('accepts and ignores what is not ours', async () => {
     for (const event of [
       paid({ type: 'invoice.paid' }),
-      paid({ data: { object: { id: 'cs_1', metadata: { app: 'vpt' } } } }),
-      paid({ data: { object: { id: 'cs_1', metadata: null } } }),
+      paid({ type: 'checkout.session.completed' }),
+      paid({ data: { object: { id: 'sub_1', metadata: { app: 'vpt' } } } }),
+      paid({ data: { object: { id: 'sub_1', metadata: null } } }),
       { odd: true },
     ]) {
       assert.equal((await stripe(event)).status, 200);

@@ -176,7 +176,7 @@ export async function finishWithdrawal(
     .update(sub)
     .set({
       expiresAt: sql`least(${sub.expiresAt}, ${at}::timestamptz)`,
-      graceUntil: null,
+      paymentFailedAt: null,
       willRenew: false,
       // A sync that read Stripe before the cancellation can't undo this.
       updatedAt: new Date(),

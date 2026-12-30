@@ -44,8 +44,8 @@ export type Subscription = typeof userSubscriptions.$inferSelect;
 // Settings
 // ---------------------------------------------------------------------------
 
-/** How long the app stays open after a failed payment. Apple retries for up to this long. */
-export const GRACE_DAYS = 16;
+/** How long after a failed payment the store may still try it. Apple's limit; Stripe's is 2 weeks. */
+const RETRY_DAYS = 60;
 
 let warned: string | null = null;
 
@@ -188,12 +188,6 @@ export interface SubscriptionAccess {
   email: string | null;
 }
 
-/** What the last report said: when it ends if nothing else happens. */
-export function subscriptionEndsAt(sub: Pick<Subscription, 'expiresAt' | 'graceUntil'>): Date {
-  const grace = sub.graceUntil;
-  return grace && grace > sub.expiresAt ? grace : sub.expiresAt;
-}
-
 /**
  * A subscription that is due to renew stays open this much longer. Stripe takes
  * an hour or more to charge a renewal, and the report of it can be late.
@@ -201,19 +195,23 @@ export function subscriptionEndsAt(sub: Pick<Subscription, 'expiresAt' | 'graceU
 export const RENEWAL_SLACK_MS = 24 * 60 * 60 * 1000;
 
 function hasEnded(sub: Subscription, now: Date): boolean {
-  const renewing = sub.willRenew && !sub.graceUntil;
-  return subscriptionEndsAt(sub).getTime() + (renewing ? RENEWAL_SLACK_MS : 0) <= now.getTime();
+  const renewing = sub.willRenew && !sub.paymentFailedAt;
+  return sub.expiresAt.getTime() + (renewing ? RENEWAL_SLACK_MS : 0) <= now.getTime();
 }
 
 export function subscriptionState(sub: Subscription, now: Date): SubscriptionState {
-  if (hasEnded(sub, now)) return 'ended';
-  if (sub.graceUntil) return 'payment_problem';
+  const failedAt = sub.paymentFailedAt;
+  if (hasEnded(sub, now)) {
+    const retried = failedAt && sub.willRenew && failedAt.getTime() + RETRY_DAYS * 86_400_000 > now.getTime();
+    return retried ? 'unpaid' : 'ended';
+  }
+  if (failedAt) return 'payment_problem';
   if (!sub.willRenew) return 'cancelled';
   return sub.isTrial ? 'trial' : 'active';
 }
 
 /** Which of two to show: one that will charge before one that won't. */
-const SHOW_FIRST: SubscriptionState[] = ['active', 'trial', 'payment_problem', 'cancelled', 'ended'];
+const SHOW_FIRST: SubscriptionState[] = ['active', 'trial', 'payment_problem', 'cancelled', 'unpaid', 'ended'];
 
 /** Where the account stands, or null when the subscription doesn't apply to it. */
 export async function getSubscriptionAccess(
@@ -243,10 +241,10 @@ export async function getSubscriptionAccess(
     .sort((a, b) => {
       const rank = (sub: Subscription) => SHOW_FIRST.indexOf(subscriptionState(sub, now));
       return (
-        rank(a) - rank(b) || subscriptionEndsAt(b).getTime() - subscriptionEndsAt(a).getTime()
+        rank(a) - rank(b) || b.expiresAt.getTime() - a.expiresAt.getTime()
       );
     });
-  const running = subscriptions.filter((sub) => subscriptionState(sub, now) !== 'ended');
+  const running = subscriptions.filter((sub) => !hasEnded(sub, now));
   const subscription = subscriptions[0] ?? null;
   const state = subscription ? subscriptionState(subscription, now) : 'none';
   const access = { state, subscription, running, email: account.email };
@@ -334,7 +332,9 @@ export async function getSubscriptionStatus(
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
   const { state, subscription, running, email } = access;
-  const live = running[0] ?? null;
+  // One that is being tried again is still the one to manage.
+  const shown = state === 'unpaid' && subscription ? [subscription] : running;
+  const live = shown[0] ?? null;
   const offer = subscriptionOffer(country);
   const billing = webBilling();
   const soldOnWeb = currencyIn(country) !== null;
@@ -342,14 +342,14 @@ export async function getSubscriptionStatus(
   const trialUsed = subscription !== null || (billing !== null && (await hasUsedTrial(db, userId)));
   return {
     state,
-    stores: running.map((sub) => sub.store),
+    stores: shown.map((sub) => sub.store),
     sandbox: live?.sandbox ?? false,
     pretend: isPretend(live),
     webCheckout: billing !== null,
     soldOnWeb,
     appStoreKey: appStoreKey(),
     period: live ? productPeriod(live.productId) : null,
-    endsAt: live ? subscriptionEndsAt(live).toISOString() : null,
+    endsAt: live ? live.expiresAt.toISOString() : null,
     email,
     offer: trialUsed ? { ...offer, trialDays: 0 } : offer,
   };
