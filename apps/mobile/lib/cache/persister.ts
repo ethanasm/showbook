@@ -48,6 +48,8 @@ export async function hydrateQueryClient(
       onError?.(err, { op: 'read', key });
       continue;
     }
+    // A fetch can answer before the disk does.
+    if ((queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) > entry.updatedAt) continue;
     queryClient.setQueryData(queryKey, data, { updatedAt: entry.updatedAt });
   }
 }
