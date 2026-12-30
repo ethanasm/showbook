@@ -15,8 +15,7 @@ via `expo-auth-session`, `expo-secure-store`).
 > IDs, and the backend `/api/auth/mobile-token` audience are all proven
 > end-to-end. Test builds go to TestFlight and Play internal testing.
 > What remains before the first public submission is in the checklist
-> at the bottom. The steps below
-> are the path forward; the per-step notes call out what's already done.
+> at the bottom. The steps below are the path forward; the per-step notes call out what's already done.
 
 ---
 
@@ -658,8 +657,8 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
       Play-delivered Android installs (Play re-signs the app, so the EAS
       keystore SHA-1 alone wouldn't).
 - [x] Legal pages reachable at public URLs: `/privacy`, `/terms` and
-      `/account-deletion` on `https://showbook.ethanasm.me`. They live under `apps/web/app/(public)/`; the
-      contact address is env-driven — set `LEGAL_CONTACT_EMAIL` (and
+      `/account-deletion` on `https://showbook.ethanasm.me`. They live
+      under `apps/web/app/(public)/`; the contact address is env-driven — set `LEGAL_CONTACT_EMAIL` (and
       `LEGAL_GOVERNING_LAW`) in `.env.prod` so the pages show a real inbox
       instead of generic wording. *(Checked 2026-12-30: all three load
       signed out and the privacy page shows a contact address.)*

@@ -2,7 +2,7 @@
 
 Operator runbook for the self-hosted prod stack: deploy, query the
 database from another machine, and test isolation details. The
-[root README](../README.md) covers what gets you to a running prod web
+[root README](../../README.md) covers what gets you to a running prod web
 container; everything beyond that lives here.
 
 ## Stack layout (dev vs prod)
@@ -27,17 +27,17 @@ Cloudflare Tunnel ingress for the prod hostname must point at
 Postgres volumes are namespaced (`showbook_pgdata` vs
 `showbook-prod_pgdata`), so dev and prod don't share data,
 credentials, or a host port. The
-[`scripts/guard-not-prod-db.mjs`](../scripts/guard-not-prod-db.mjs)
+[`scripts/guard-not-prod-db.mjs`](../../scripts/guard-not-prod-db.mjs)
 script refuses any dev/test workspace command whose `DATABASE_URL`
 points at a `showbook_prod*` database.
 
 ## Mobile e2e backend (showbook-e2e)
 
 The Maestro Android suite
-([`.github/workflows/mobile-e2e.yml`](../.github/workflows/mobile-e2e.yml))
+([`.github/workflows/mobile-e2e.yml`](../../.github/workflows/mobile-e2e.yml))
 needs a backend the emulator can call with a bearer token the workflow
 mints at build time. That backend is the `showbook-e2e` stack
-([`infra/docker-compose.e2e.yml`](../infra/docker-compose.e2e.yml)):
+([`infra/docker-compose.e2e.yml`](../../infra/docker-compose.e2e.yml)):
 the same sealed web image prod runs, against its own postgres, its own
 `AUTH_SECRET`, and an allowlist pinned to the synthetic
 `maestro-e2e@showbook.test` user. It is **not** the Playwright
@@ -117,7 +117,7 @@ the cause is on the backend:
 
 ## Continuous deployment
 
-[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)
+[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml)
 redeploys the prod box every time CI passes on `main`. It runs on a
 **self-hosted GitHub Actions runner** installed on the prod machine,
 fetches the deploy SHA into a fixed prod tree, pulls the new image,
