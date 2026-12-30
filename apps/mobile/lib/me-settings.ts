@@ -1,82 +1,63 @@
 /**
- * Copy and status logic for the Datebook Me, Regions and Admin screens
+ * Copy and status logic for the Datebook Me, Following and Admin screens
  * (plan Task 4.7). Kept in lib/ so it sits inside the mobile coverage gate;
  * the screens under app/ are layout only.
  */
 
-export type IntegrationId =
-  | 'gmail'
-  | 'ticketmaster'
-  | 'google-places'
-  | 'spotify'
-  | 'apple-music'
-  | 'wikidata';
+export type ConnectionState = 'loading' | 'connected' | 'disconnected';
 
-export const BUILTIN_INTEGRATION_IDS: readonly IntegrationId[] = [
-  'ticketmaster',
-  'google-places',
-  'wikidata',
+/**
+ * Second line of a music service's row. A service that is switched off says
+ * so instead of its connection, which is kept but shown nowhere.
+ */
+export function musicServiceDetail(on: boolean, connection: ConnectionState): string {
+  if (!on) return 'Off, hidden everywhere';
+  return { loading: 'Checking…', connected: 'Connected', disconnected: 'Not connected' }[
+    connection
+  ];
+}
+
+/** Second line of the AI assistants row. `apps` is undefined while it loads. */
+export function assistantsDetail(
+  online: boolean,
+  apps: readonly { clientName: string }[] | undefined,
+): string {
+  if (!online && !apps) return 'Available when online';
+  if (!apps) return 'Checking…';
+  if (apps.length === 0) return 'None connected';
+  return apps.length === 1 ? `${apps[0]!.clientName} is connected` : `${apps.length} connected`;
+}
+
+export type SetlistSpoilers = 'style_default' | 'always_blur' | 'never_blur';
+
+export const SPOILER_OPTIONS: { value: SetlistSpoilers; label: string }[] = [
+  { value: 'style_default', label: 'Auto' },
+  { value: 'always_blur', label: 'Hide' },
+  { value: 'never_blur', label: 'Show' },
 ];
 
-export function isBuiltInIntegration(id: string): boolean {
-  return (BUILTIN_INTEGRATION_IDS as readonly string[]).includes(id);
-}
-
-export type ConnectionStatus =
-  | { status: 'loading' }
-  | { status: 'disconnected' }
-  | { status: 'connected'; displayName: string | null };
-
-/**
- * Trailing status text for a user integration row. Built-in rows show a
- * "Connected" tag instead, so they return null here.
- *  - Gmail is a one-time inbox scan, not a persistent connection, so
- *    "Not connected" would misread as broken.
- */
-export function integrationStatus(id: IntegrationId, connection: ConnectionStatus): string | null {
-  if (isBuiltInIntegration(id)) return null;
-  if (id === 'gmail') return 'One-time import';
-  if (connection.status === 'loading') return 'Checking…';
-  if (connection.status === 'disconnected') return 'Not connected';
-  return connection.displayName ? `Connected as ${connection.displayName}` : 'Connected';
-}
-
-export interface RegionSummaryInput {
-  cityName: string;
-  radiusMiles: number;
-}
-
-/**
- * Region row detail. One region: "City · 40mi". Several: the first plus
- * "+N more", so the row reads as plural. None: a prompt to add one.
- */
-export function regionSummary(regions: readonly RegionSummaryInput[]): string {
-  const first = regions[0];
-  if (!first) return 'Tap to add your first region';
-  const head = `${first.cityName} · ${first.radiusMiles}mi`;
-  return regions.length <= 1 ? head : `${head} · +${regions.length - 1} more`;
-}
-
-/** "3 of 5 regions" counter on the Regions screen. */
-export function regionCounter(count: number, max: number): string {
-  return `${count} of ${max} regions`;
-}
-
-/** Region row second line: radius plus active / paused state. */
+/** A followed region's second line. */
 export function regionDetail(region: { radiusMiles: number; active: boolean }): string {
   return region.active
     ? `Within ${region.radiusMiles} miles`
     : `Paused · within ${region.radiusMiles} miles`;
 }
 
-export function pendingLabel(count: number): string {
-  if (count === 0) return 'No changes pending';
-  return `${count} change${count === 1 ? '' : 's'} pending`;
-}
-
-export function pendingDetail(count: number, syncing: boolean): string {
-  if (syncing) return 'Syncing now…';
-  return count === 0 ? 'All caught up' : 'Tap to review or retry';
+/** Second line of the Offline copy row: unsent changes first, then its age. */
+export function offlineCopyDetail(input: {
+  online: boolean;
+  /** Changes made offline that have not reached the server. */
+  pending: number;
+  /** A sync is running, started here or by reconnecting. */
+  syncing: boolean;
+  lastWarmupAt: number | null;
+  now?: number;
+}): string {
+  if (input.syncing) return 'Syncing now…';
+  if (input.pending > 0) {
+    return `${input.pending} change${input.pending === 1 ? '' : 's'} waiting to send`;
+  }
+  return syncDetail(input.online, input.lastWarmupAt, input.now);
 }
 
 export function formatRelative(then: number, now: number = Date.now()): string {
@@ -96,7 +77,7 @@ export function syncDetail(
   now: number = Date.now(),
 ): string {
   if (!online) return 'Connect to a network to sync';
-  return lastWarmupAt ? `Last synced ${formatRelative(lastWarmupAt, now)}` : 'Never synced';
+  return lastWarmupAt ? `Updated ${formatRelative(lastWarmupAt, now)}` : 'Not saved on this phone yet';
 }
 
 /** Up to two initials for the profile card avatar. */

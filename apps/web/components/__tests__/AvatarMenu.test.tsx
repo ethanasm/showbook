@@ -21,11 +21,11 @@ describe('AvatarMenu', () => {
     assert.equal(queryByRole('menu'), null);
   });
 
-  it('opens a menu with Preferences and Sign out, and focuses the first item', () => {
+  it('opens a menu with Settings and Sign out, and focuses the first item', () => {
     const { getByRole, getAllByRole, trigger } = open();
     assert.equal(trigger.getAttribute('aria-expanded'), 'true');
     const items = getAllByRole('menuitem').map((i) => i.textContent);
-    assert.deepEqual(items, ['Preferences', 'Sign out']);
+    assert.deepEqual(items, ['Settings', 'Sign out']);
     assert.equal(getByRole('menu').getAttribute('aria-label'), 'Ada Lovelace');
     assert.equal(document.activeElement, getAllByRole('menuitem')[0]);
   });
@@ -43,7 +43,7 @@ describe('AvatarMenu', () => {
       <AvatarMenu includeBrowse counts={{ venues: 34, artists: 111 }} />,
     );
     const items = getAllByRole('menuitem').map((i) => i.textContent);
-    assert.deepEqual(items, ['Venues34', 'Artists111', 'Preferences', 'Sign out']);
+    assert.deepEqual(items, ['Venues34', 'Artists111', 'Settings', 'Sign out']);
   });
 
   it('omits Venues and Artists by default', () => {
@@ -112,7 +112,7 @@ describe('AvatarMenu', () => {
 
   it('choosing a link closes the menu', () => {
     const { getByRole, queryByRole } = open();
-    fireEvent.click(getByRole('menuitem', { name: 'Preferences' }));
+    fireEvent.click(getByRole('menuitem', { name: 'Settings' }));
     assert.equal(queryByRole('menu'), null);
   });
 });

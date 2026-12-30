@@ -70,7 +70,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   const { buildMenuItems, portal: showContextMenuPortal } = useShowContextMenu<ShowData>();
 
   // One Import button opens the importers: a dropdown, or a bottom sheet
-  // under 600. Delete all lives in Preferences → Danger zone.
+  // under 600. Delete all lives in Settings.
   const [importOpen, setImportOpen] = useState(false);
   const importTriggerRef = useRef<HTMLButtonElement>(null);
   const importMenuRef = useRef<HTMLDivElement>(null);
@@ -160,7 +160,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   const forwardedPending =
     trpc.emailForwarding.pendingCount.useQuery(undefined, { staleTime: 60_000 }).data?.count ?? 0;
   // The Import menu offers forwarding only where the server has an inbound
-  // mail domain; elsewhere the Preferences card it links to does not exist.
+  // mail domain; elsewhere the Settings row it links to does not exist.
   const forwardingAvailable =
     trpc.emailForwarding.status.useQuery(undefined, { staleTime: 5 * 60_000 }).data?.configured ===
     true;

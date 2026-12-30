@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AUDIT_PROJECT, AUDIT_ROUTES, prepareAudit } from './helpers/audit';
 import { workerIndex, workerShowId } from './helpers/auth';
+import { gotoSettings, openSettingsRow } from './helpers/settings';
 
 /**
  * Spotify is for a handful of accounts the operator picks. Nobody else should
@@ -103,7 +104,8 @@ test('an account with Spotify still gets the song link and the Spotify terms', a
   await page.waitForURL('**/home');
   await page.goto(`/songs/${ids.songId}`);
   await expect(page.getByTestId('song-spotify-link')).toBeVisible();
-  await page.goto('/preferences');
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Spotify');
   await page.getByTestId('spotify-notice').getByText('Privacy and terms for Spotify').click();
   await expect(page.getByText('Spotify is a third-party beneficiary')).toBeVisible();
 });

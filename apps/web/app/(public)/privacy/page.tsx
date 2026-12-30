@@ -184,7 +184,7 @@ export default function PrivacyPage() {
           We store an encrypted access token, your account&apos;s
           country, links to playlists we made, and artists you hide. We
           don&apos;t sell it, use it for ads or send it to AI services.
-          Disconnect in Preferences and we delete it at once; backups
+          Disconnect in Settings and we delete it at once; backups
           keep it for up to 30 days. New playlists we make are public
           where Apple allows it: anyone can see them, with your Apple Music
           name, until you make them private in Apple Music. Playlists we made stay in your
@@ -261,8 +261,8 @@ export default function PrivacyPage() {
         Whatever the assistant reads from Showbook is sent to that
         assistant&apos;s provider (for Claude, Anthropic) and handled
         under the provider&apos;s own privacy policy, not this one. You
-        can see and disconnect connected apps at any time from
-        Preferences → Connected apps; disconnecting cuts off access
+        can see and disconnect them at any time from
+        Settings → AI assistants; disconnecting cuts off access
         immediately.
       </p>
 
@@ -304,7 +304,7 @@ export default function PrivacyPage() {
       <h2>Your rights</h2>
       <p>
         You can exercise the following from your{" "}
-        <a href="/preferences">Preferences page</a>:
+        <a href="/preferences">Settings page</a>:
       </p>
       <ul>
         <li>
@@ -313,19 +313,18 @@ export default function PrivacyPage() {
           (&quot;Download your data&quot;).
         </li>
         <li>
-          <strong>Deletion</strong> — &quot;Danger zone → Delete
-          account&quot; permanently erases every show, follow, photo,
+          <strong>Deletion</strong> — &quot;Delete shows or account&quot; permanently erases every show, follow, photo,
           video, integration, and connected app we hold. Uploaded
           files are removed from storage within 24 hours.
         </li>
         <li>
-          <strong>Email opt-out</strong> — the daily digest toggle
+          <strong>Email opt-out</strong> — the daily email switch
           plus a one-click unsubscribe link in every email.
         </li>
         <li>
           <strong>Integration revoke</strong> — disconnect a
           music service, Gmail, or any connected AI assistant, or turn off email
-          forwarding, any time from Preferences.
+          forwarding, any time from Settings.
         </li>
       </ul>
       <p>

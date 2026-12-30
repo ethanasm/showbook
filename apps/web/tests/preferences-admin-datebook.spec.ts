@@ -1,5 +1,5 @@
 /**
- * Task 2.8 (Datebook Preferences and Admin): every control on
+ * Task 2.8 (Datebook Settings and Admin): every control on
  * /preferences, /admin and /admin/eval stays reachable at a compact
  * (390), medium (820) and wide (1366) width, with no horizontal page
  * scroll and 44px touch targets under 900.
@@ -10,6 +10,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, loginAsWorker } from './helpers/auth';
 import { E2E_ADMIN_EMAIL } from './helpers/audit';
+import { gotoSettings, openSettingsRow } from './helpers/settings';
 
 const WIDTHS = [
   { name: 'compact', width: 390, height: 844 },
@@ -47,67 +48,66 @@ async function expectReachable(control: Locator, width: number) {
   }
 }
 
-async function gotoPrefs(page: Page) {
-  await page.goto('/preferences');
-  await expect(page.getByRole('heading', { name: 'Preferences', level: 1 })).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(page.getByRole('heading', { name: 'Followed venues' })).toBeVisible();
-}
-
 for (const w of WIDTHS) {
-  test.describe(`Preferences at ${w.name} (${w.width})`, () => {
+  test.describe(`Settings at ${w.name} (${w.width})`, () => {
     test.use({ viewport: { width: w.width, height: w.height } });
 
     test('every control is reachable', async ({ page }) => {
       await loginAndSeedAsWorker(page);
-      await gotoPrefs(page);
+      await gotoSettings(page);
       await expectNoHorizontalScroll(page);
 
       const main = page.getByRole('main');
       const controls: Locator[] = [
         main.getByRole('button', { name: 'Sign out' }),
-        main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }),
+        main.getByRole('button', { name: /^Spotify/ }),
+        main.getByRole('switch', { name: 'Use Spotify' }),
+        main.getByRole('button', { name: /^AI assistants/ }),
+        main.getByRole('switch', { name: 'Daily email' }),
         main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }),
         main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }),
-        main.getByRole('switch', { name: 'Compact mode' }),
-        main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button').first(),
-        main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button').last(),
-        main.getByRole('switch', { name: 'Email notifications' }),
-        main.getByRole('button', { name: /^Remove / }).first(),
-        main.locator('.set-region__toggle').first(),
-        main.getByRole('button', { name: 'Add a region' }),
-        main.getByRole('link', { name: /Download a JSON export/ }),
-        main.getByRole('button', { name: /Connect Spotify/ }),
-        main.getByRole('button', { name: 'Follow an artist' }),
-        main.getByRole('button', { name: /^Unfollow / }).first(),
-        main.getByRole('button', { name: 'Follow a venue' }),
-        main.getByRole('button', { name: 'Delete all shows' }),
-        main.getByRole('button', { name: 'Delete account' }),
+        main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }),
+        main.getByRole('switch', { name: 'Compact lists' }),
+        main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button', { name: 'Auto' }),
+        main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button', { name: 'Hide' }),
+        main.getByRole('group', { name: 'Setlist spoilers' }).getByRole('button', { name: 'Show' }),
+        main.getByRole('link', { name: /^Following/ }),
+        main.getByRole('link', { name: /^Download your data/ }),
+        main.getByRole('button', { name: 'Delete shows or account' }),
       ];
       for (const control of controls) await expectReachable(control, w.width);
-      await expect(main.getByTestId('connected-apps')).toBeVisible();
-      await expect(main.getByText('Built-in integrations')).toBeVisible();
 
-      // Add a region expands an inline form with a manual-coordinates path.
-      await main.getByRole('button', { name: 'Add a region' }).click();
-      const manual = main.getByRole('button', { name: 'Enter coordinates manually' });
-      await expectReachable(manual, w.width);
-      await manual.click();
-      await expectReachable(main.getByLabel('Latitude'), w.width);
-      await expectReachable(main.getByLabel('Longitude'), w.width);
-      await expectReachable(main.getByRole('button', { name: 'Add Region' }), w.width);
-      await main.getByRole('button', { name: 'Cancel' }).click();
+      // Closed rows keep their contents out of the way until they are opened.
+      const inRows: [string, Locator[]][] = [
+        ['Spotify', [main.getByRole('button', { name: 'Connect Spotify' })]],
+        ['AI assistants', []],
+        [
+          'Delete shows or account',
+          [
+            main.getByRole('button', { name: 'Delete all shows' }),
+            main.getByRole('button', { name: 'Delete account' }),
+          ],
+        ],
+      ];
+      for (const [label, inside] of inRows) {
+        for (const control of inside) await expect(control).toBeHidden();
+        await openSettingsRow(page, label);
+        for (const control of inside) await expectReachable(control, w.width);
+      }
+      await expect(main.getByText(/Add Showbook as a connector/)).toBeVisible();
       await expectNoHorizontalScroll(page);
+      // One column, 640 at most.
+      const group = main.getByRole('region', { name: 'Your stuff' });
+      expect((await group.boundingBox())!.width).toBeLessThanOrEqual(640.5);
     });
 
-    test('follow and delete modals open, fit and close', async ({ page }) => {
+    test('delete modals open, fit and close', async ({ page }) => {
       await loginAndSeedAsWorker(page);
-      await gotoPrefs(page);
+      await gotoSettings(page);
+      await openSettingsRow(page, 'Delete shows or account');
 
       for (const [opener, title] of [
-        ['Follow a venue', 'Follow a venue'],
-        ['Follow an artist', 'Follow an artist'],
+        ['Delete all shows', 'Delete all your shows?'],
         ['Delete account', 'Delete your account?'],
       ] as const) {
         await page.getByRole('main').getByRole('button', { name: opener }).click();

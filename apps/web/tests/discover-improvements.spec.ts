@@ -1,3 +1,4 @@
+import { mutate } from './helpers/fake-apple';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 import { gotoSettled } from './helpers/streaming';
@@ -204,6 +205,31 @@ test.describe('Discover one feed', () => {
     const regions = panel.getByTestId('following-regions');
     await regions.getByRole('button', { name: 'Unfollow region Brooklyn' }).click();
     await expect(regions).not.toContainText('Brooklyn', { timeout: 5000 });
+  });
+
+  test('a link opens the panel on its list, and closing it sticks', async ({ page }) => {
+    await page.goto('/discover?following=regions');
+    const panel = page.getByTestId('discover-following-panel');
+    await expect(panel.getByTestId('following-regions')).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/discover$/);
+    await page.getByRole('button', { name: /^Close( Following)?$/ }).click();
+    await expect(panel).toHaveCount(0);
+  });
+
+  test('a region paused in the past can be resumed or unfollowed', async ({ page }) => {
+    const prefs = await page.request.get('/api/trpc/preferences.get');
+    const regions = (await prefs.json()).result.data.json.regions as { id: string; cityName: string }[];
+    const brooklyn = regions.find((r) => r.cityName.startsWith('Brooklyn'))!;
+    await mutate(page, 'preferences.toggleRegion', { regionId: brooklyn.id });
+
+    await page.goto('/discover?following=regions');
+    const list = page.getByTestId('following-regions');
+    const row = list.getByRole('listitem').filter({ hasText: 'Brooklyn' });
+    await expect(row).toContainText('Paused');
+    await expect(row.getByRole('button', { name: /^Unfollow region/ })).toBeVisible();
+    await row.getByRole('button', { name: /^Resume/ }).click();
+    await expect(row).toContainText('upcoming');
+    await expect(row.getByRole('button', { name: /^Resume/ })).toHaveCount(0);
   });
 
   test('"Follow another artist" search in the panel calls discover.searchArtists', async ({ page }) => {

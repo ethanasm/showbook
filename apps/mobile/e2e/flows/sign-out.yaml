@@ -63,8 +63,7 @@ tags:
     id: "me-button"
 
 # The sign-out row scrolls into view at the bottom of the Me screen
-# below 5 sections (integrations, region, sync, appearance, recent
-# activity). Default 30 s should be plenty; bump anyway since the
+# below the connections, preferences and "Your stuff" groups. Default 30 s should be plenty; bump anyway since the
 # WSL software-rendered emulator can fling-scroll slowly.
 - scrollUntilVisible:
     element:

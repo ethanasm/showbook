@@ -85,7 +85,7 @@ function renderHtml({
 <body><div class="card">
   <h1>You're unsubscribed.</h1>
   <p>We won't send any more daily digests to this account.</p>
-  <p>Changed your mind? <a href="/preferences">Turn email notifications back on in Preferences.</a></p>
+  <p>Changed your mind? <a href="/preferences">Turn the daily email back on in Settings.</a></p>
 </div></body></html>`;
   }
   const message =
@@ -105,7 +105,7 @@ function renderHtml({
 <body><div class="card">
   <h1>Couldn't unsubscribe</h1>
   <p>${message}</p>
-  <p>You can always turn off email notifications from <a href="/preferences">Preferences</a> while signed in.</p>
+  <p>You can always turn off email notifications from <a href="/preferences">Settings</a> while signed in.</p>
 </div></body></html>`;
 }
 

@@ -92,7 +92,7 @@ export default async function AuthorizePage({
         started this from an app you trust.
       </p>
       <p className="mcp-consent__note">
-        You can disconnect it any time from Preferences → Connected apps.
+        You can disconnect it any time from Settings → AI assistants.
       </p>
       <ConsentForm params={params} />
     </article>

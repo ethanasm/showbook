@@ -1,6 +1,6 @@
 /**
  * Tiny enum ↔ display-label converter. The Preferences SegmentedControls
- * read display strings ("Light", "Always blur") but persist enum keys
+ * read display strings ("Light", "Hide") but persist enum keys
  * ("light", "always_blur"), so each one needs a pair of
  * `valueToDisplay` / `displayToValue` functions. Building each pair
  * from a single record keeps them in sync — adding a new option flips
@@ -35,9 +35,9 @@ export function makeEnumConverter<T extends string>(
 }
 
 export const themeConverter = makeEnumConverter({
-  system: "System",
   light: "Light",
   dark: "Dark",
+  system: "System",
 });
 
 // Phase 11 §15o — spoiler-blur preference options + serialization.
@@ -46,7 +46,7 @@ export const themeConverter = makeEnumConverter({
 // `never_blur` force the behavior across the predicted-setlist tab AND
 // the daily digest tile.
 export const setlistSpoilersConverter = makeEnumConverter({
-  style_default: "Style default",
-  always_blur: "Always blur",
-  never_blur: "Never blur",
+  style_default: "Auto",
+  always_blur: "Hide",
+  never_blur: "Show",
 });

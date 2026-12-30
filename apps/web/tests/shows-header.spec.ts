@@ -1,10 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, seedForWorker } from './helpers/auth';
 import { gotoSettled } from './helpers/streaming';
+import { gotoSettings, openSettingsRow } from './helpers/settings';
 
 // The Shows header after the 2026-12 declutter: one Import menu, a Sort
 // select instead of seven sortable column headers, and Delete all moved
-// to Preferences → Danger zone behind a typed confirmation.
+// to Settings behind a typed confirmation.
 
 test.describe('Shows header', () => {
   test.describe.configure({ mode: 'serial' });
@@ -26,7 +27,7 @@ test.describe('Shows header', () => {
     await expect(menu.getByRole('menuitem', { name: /setlist\.fm/ })).toBeVisible();
     // Email forwarding is a third entry only on a server with an inbound
     // mail domain (INBOUND_EMAIL_DOMAIN). The e2e server has none, and the
-    // entry must not show there: the Preferences card it links to is hidden.
+    // entry must not show there: the Settings row it links to is hidden.
     await expect(page.getByTestId('import-email')).toHaveCount(0);
 
     // Keyboard: focus starts on the first item, arrows move, Escape closes
@@ -52,7 +53,7 @@ test.describe('Shows header', () => {
     expect(names).toEqual(sorted);
   });
 
-  test('Delete all shows lives in Preferences behind a typed confirm', async ({ page }) => {
+  test('Delete all shows lives in Settings behind a typed confirm', async ({ page }) => {
     // Put the worker's fixtures back even if an assertion below fails.
     try {
       await deleteAllFlow(page);
@@ -64,7 +65,8 @@ test.describe('Shows header', () => {
 
 async function deleteAllFlow(page: Page) {
   await loginAndSeedAsWorker(page);
-  await gotoSettled(page, '/preferences');
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Delete shows or account');
   await page.getByTestId('delete-all-shows').click();
 
   const confirm = page.getByRole('button', { name: 'Delete forever' });

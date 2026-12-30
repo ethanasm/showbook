@@ -156,7 +156,7 @@ export function AvatarMenu({
           >
             <span className="avatar-menu__item-label">
               <Settings size={16} aria-hidden="true" />
-              Preferences
+              Settings
             </span>
           </Link>
           {isAdmin && (

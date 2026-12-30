@@ -27,6 +27,12 @@ export const MUSIC_SERVICE_NAME: Record<MusicService, string> = {
   appleMusic: 'Apple Music',
 };
 
+/** Each service's own screen. */
+export const MUSIC_SERVICE_ROUTE = {
+  spotify: '/integrations/spotify',
+  appleMusic: '/integrations/apple-music',
+} as const satisfies Record<MusicService, string>;
+
 export interface AccountAccess {
   gmail: boolean;
   spotify: boolean;

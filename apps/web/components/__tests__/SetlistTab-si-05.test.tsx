@@ -12,7 +12,7 @@
 
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import type {
   HotPrediction,
   ImprovisedPrediction,
@@ -43,14 +43,6 @@ mock.module('../show-tabs/HypePlaylistCard', {
     HypePlaylistCard: () => (
       <div data-testid="hype-card-stub">hype</div>
     ),
-  },
-});
-
-// SpoilerCurtain reads localStorage at render time; stub to render
-// nothing so the predicted-setlist body renders directly.
-mock.module('../show-tabs/SpoilerCurtain', {
-  namedExports: {
-    SpoilerCurtain: () => <div data-testid="spoiler-curtain-stub" />,
   },
 });
 
@@ -297,5 +289,64 @@ describe('SetlistTab — SI-05 hide rule for HypePlaylistCard (pre-show)', () =>
     assert.equal(queryByTestId('hype-playlist-placeholder'), null);
     assert.equal(queryByText(/Spotify/), null);
     cleanup();
+  });
+});
+
+describe('SetlistTab — the Setlist spoilers setting', () => {
+  type Preference = 'style_default' | 'always_blur' | 'never_blur';
+  const show = (
+    prediction: HotPrediction | RotatingPrediction | TheatricalPrediction | ImprovisedPrediction,
+    spoilerPreference?: Preference,
+  ) => {
+    const { SetlistTab } = SetlistTabMod;
+    const { PreviewPlayerProvider } = PreviewPlayerMod;
+    localStorage.clear();
+    return render(
+      <PreviewPlayerProvider>
+        <SetlistTab
+          showId="show-1"
+          performerId="performer-1"
+          isPast={false}
+          artistName={ARTIST}
+          prediction={prediction}
+          predictionLoading={false}
+          spoilerPreference={spoilerPreference}
+        />
+      </PreviewPlayerProvider>,
+    );
+  };
+  const blurred = () => ({ ...stablePrediction(), spoilerBlurDefault: true }) as HotPrediction;
+
+  it('Auto follows the prediction', () => {
+    assert.ok(show(blurred(), 'style_default').queryByTestId('spoiler-curtain'));
+    cleanup();
+    assert.ok(show(blurred()).queryByTestId('spoiler-curtain'));
+    cleanup();
+    assert.equal(show(stablePrediction(), 'style_default').queryByTestId('spoiler-curtain'), null);
+    cleanup();
+  });
+
+  it('Show never hides a set', () => {
+    const { queryByTestId, queryByText } = show(blurred(), 'never_blur');
+    assert.equal(queryByTestId('spoiler-curtain'), null);
+    assert.ok(queryByText('Greedy'));
+    cleanup();
+  });
+
+  it('Hide hides every kind of set until it is revealed', () => {
+    for (const prediction of [
+      stablePrediction(),
+      rotatingPrediction(),
+      theatricalPrediction(),
+      improvisedPrediction(),
+    ]) {
+      const { getByTestId, queryByTestId, queryByText } = show(prediction, 'always_blur');
+      assert.ok(queryByTestId('spoiler-curtain'), prediction.style);
+      assert.equal(queryByText('Greedy'), null);
+      assert.equal(queryByText('Lavender Haze'), null);
+      fireEvent.click(getByTestId('spoiler-curtain-reveal'));
+      assert.equal(queryByTestId('spoiler-curtain'), null, prediction.style);
+      cleanup();
+    }
   });
 });

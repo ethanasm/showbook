@@ -186,6 +186,7 @@ describe('warmCacheForOfflineUse', () => {
     assert.equal(counts['performers.list'], 1);
     assert.equal(counts['performers.followed'], 1);
     assert.equal(counts['preferences.get'], 1);
+    assert.deepEqual(qc.getQueryData(['mobile', 'preferences', 'get']), { theme: 'system' });
     assert.equal(counts['spotify.connectionStatus'], 1);
     assert.equal(counts['appleMusic.connectionStatus'], 1);
     assert.equal(counts['discover.followedFeed'], 1);

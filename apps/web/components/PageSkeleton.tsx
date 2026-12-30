@@ -151,7 +151,7 @@ function body(variant: SkeletonVariant): ReactNode {
       return (
         <>
           <Head />
-          <Cards count={4} className="dbk-skel__grid--2" />
+          <Cards count={3} />
         </>
       );
     case "admin":
@@ -198,6 +198,8 @@ export function PageSkeleton({ variant = "default" }: { variant?: SkeletonVarian
       className="dbk-skel"
       data-testid="page-skeleton"
       data-variant={variant}
+      // Settings is one 640 column, so its skeleton is too.
+      style={variant === "preferences" ? { maxWidth: 704, marginInline: "auto" } : undefined}
     >
       {body(variant)}
     </div>

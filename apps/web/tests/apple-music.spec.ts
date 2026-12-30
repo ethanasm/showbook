@@ -10,6 +10,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAsEmptyWorker, workerIndex } from './helpers/auth';
 import { FakeApple, mutate } from './helpers/fake-apple';
+import { gotoSettings, openSettingsRow } from './helpers/settings';
 
 const RADIOHEAD = (name: string) => ({ name, artist: 'Radiohead' });
 
@@ -180,13 +181,14 @@ test('Discover offers library artists to follow or hide', async ({ page }) => {
   await expect(cards).toContainText('Another Fixture Band');
 });
 
-test('Preferences connects, imports artists and disconnects', async ({ page, context }) => {
+test('Settings connects, imports artists and disconnects', async ({ page, context }) => {
   // More than one page of them, so the list has to follow Apple's links.
   const apple = await FakeApple.create({
     artists: [...Array.from({ length: 120 }, (_, i) => `Fixture Artist ${i}`), 'Radiohead'],
   });
   await apple.signInFrom(context);
-  await page.goto('/preferences');
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Apple Music');
   await connectInWindow(page, () =>
     page.getByRole('button', { name: 'Connect Apple Music' }).click(),
   );
@@ -196,7 +198,8 @@ test('Preferences connects, imports artists and disconnects', async ({ page, con
   await page.goto('/artists');
   await expect(page.getByText('Radiohead').first()).toBeVisible();
 
-  await page.goto('/preferences');
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Apple Music');
   await page.getByRole('button', { name: 'Disconnect Apple Music' }).click();
   await expect(page.getByRole('button', { name: 'Connect Apple Music' })).toBeVisible();
   const before = (await apple.read()).requests.length;
@@ -208,7 +211,8 @@ test('Preferences connects, imports artists and disconnects', async ({ page, con
 test('the switch hides Apple Music and keeps the connection', async ({ page }) => {
   const apple = await FakeApple.create();
   await connect(page, apple);
-  await page.goto('/preferences');
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Apple Music');
   const toggle = page.getByRole('switch', { name: 'Use Apple Music' });
   const disconnect = page.getByRole('button', { name: 'Disconnect Apple Music' });
   await expect(disconnect).toBeVisible();
@@ -218,8 +222,9 @@ test('the switch hides Apple Music and keeps the connection', async ({ page }) =
   await expect(page.getByTestId('show-detail-page')).toContainText('Bodysnatchers');
   await expect(playlistButton(page)).toHaveCount(0);
 
-  await page.goto('/preferences');
+  await gotoSettings(page);
   await toggle.click();
+  await openSettingsRow(page, 'Apple Music');
   await expect(disconnect).toBeVisible();
 });
 
@@ -248,7 +253,8 @@ test("the phone app's hand-off connects only the account that asked", async ({ p
   await other.close();
 
   await mutate(page, 'appleMusic.finishMobileConnect', { claim });
-  await page.goto('/preferences');
+  await gotoSettings(page);
+  await openSettingsRow(page, 'Apple Music');
   await expect(page.getByRole('button', { name: 'Disconnect Apple Music' })).toBeVisible();
 });
 
@@ -260,7 +266,8 @@ test.describe('when Apple says no', () => {
     await playlistButton(page).click();
     await expect(playlistStatus(page)).toContainText('needs an active subscription');
     expect((await apple.read()).playlists).toEqual([]);
-    await page.goto('/preferences');
+    await gotoSettings(page);
+    await openSettingsRow(page, 'Apple Music');
     await expect(page.getByRole('button', { name: 'Disconnect Apple Music' })).toBeVisible();
   });
 

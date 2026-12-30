@@ -200,7 +200,7 @@ describe('renderDailyDigest', () => {
       ],
     });
     assert.match(html, /Titles hidden to avoid spoilers/);
-    assert.match(html, /Change this in preferences/);
+    assert.match(html, /Change this in settings/);
     assert.match(html, /One, Two/);
   });
 

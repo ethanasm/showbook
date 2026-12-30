@@ -40,17 +40,21 @@ export const GROQ_DISCLOSURE =
   'Turning this on gives you a private address. Mail you forward to it is sent to Groq, a third-party AI provider, to pull out the ticket details. Showbook keeps the details it finds, not the email.';
 
 /**
- * Trailing text on the Me row. Null hides the row: the server has no inbound
- * domain and nothing is waiting from when it had one.
+ * The Ticket emails row on Me: its second line and the screen it opens. A
+ * server with no inbound domain can't forward, so the row goes straight to
+ * the Gmail scan, unless tickets from when it could are still waiting.
  */
-export function forwardingRowStatus(
+export function ticketEmailsRow(
+  online: boolean,
   status: { configured: boolean; address: string | null } | undefined,
   pendingCount: number,
-): string | null {
-  if (!status) return 'Checking…';
-  if (pendingCount > 0) return `${pendingCount} to review`;
-  if (!status.configured) return null;
-  return status.address ? 'On' : 'Off';
+): { detail: string; route: typeof FORWARDING_ROUTE | typeof GMAIL_SCAN_ROUTE } {
+  const row = (detail: string) => ({ detail, route: FORWARDING_ROUTE }) as const;
+  if (!online) return row('Available when online');
+  if (!status) return row('Checking…');
+  if (pendingCount > 0) return row(`${pendingCount} to review`);
+  if (!status.configured) return { detail: 'Scan Gmail for tickets', route: GMAIL_SCAN_ROUTE };
+  return row(status.address ? 'Forwarding is on' : 'Forwarding is off');
 }
 
 export function usageLine(receivedToday: number, dailyCap: number): string {
@@ -83,6 +87,8 @@ export function shouldAnnounce(
 
 /** The route the banner's Review action opens. */
 export const FORWARDING_ROUTE = '/integrations/email';
+/** The one-time inbox scan, the other way tickets come in by mail. */
+export const GMAIL_SCAN_ROUTE = '/integrations/gmail';
 
 /** What Gmail's forwarding-confirmation card asks the user to do. */
 export function confirmationLine(confirmation: ForwardingConfirmation): string {

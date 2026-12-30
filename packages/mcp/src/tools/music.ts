@@ -97,7 +97,7 @@ export const discoverTool = defineTool({
     if (feed === 'near_me') {
       const res = await caller.discover.nearbyFeed({ perRegionLimit: limit });
       if (!res.hasRegions) {
-        return { items: [], note: 'The user has no active home regions set in Preferences.' };
+        return { items: [], note: 'The user has no active home regions. They can add one on Discover.' };
       }
       return {
         items: (res.items as AnnouncementItem[]).slice(0, limit).map(compactAnnouncement),
