@@ -302,6 +302,8 @@ jobs:
         env:
           KEEP: ${{ vars.WEB_IMAGES_KEEP || '3' }}
         run: |
+          # A commit from before this script, deployed by hand, doesn't have it.
+          [ -f scripts/prune-web-images.sh ] || { echo "No image cleanup in this commit, skipping"; exit 0; }
           if ! bash scripts/prune-web-images.sh "$KEEP" "$DEPLOY_SHA"; then
             echo "::warning::could not delete every old web image (WEB_IMAGES_KEEP=$KEEP)"
           fi

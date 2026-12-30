@@ -23,7 +23,8 @@ old="$(awk -v keep="$KEEP" -v deployed="$DEPLOYED" \
 
 failed=0
 while IFS= read -r tag; do
-  # No --force: docker refuses to delete an image a container is using.
+  # No --force: docker refuses to remove the last tag of an image a container
+  # is using. If the image has another tag, only this tag goes.
   docker rmi "$REPO:$tag" || failed=1
 done <<<"$old"
 exit "$failed"
