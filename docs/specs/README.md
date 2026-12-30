@@ -43,7 +43,7 @@ point `showbook.md`.
 | File | What it covers |
 |------|---------------|
 | [`mobile-deployment.md`](mobile-deployment.md) | Run on a device, EAS build/submit, beta (TestFlight + Play internal), first-submission checklist |
-| [`app-store-listing.md`](app-store-listing.md) | Store listing copy (App Store Connect + Play Console) with per-field character limits |
+| [`app-store-listing.md`](app-store-listing.md) | App Store Connect text for the first release: listing, review note, age rating and App Privacy answers |
 | [`mobile-testing-strategy.md`](mobile-testing-strategy.md) | Tiered mobile test strategy; the `lib/**`-scoped 80% gate; Maestro waves |
 
 ### Operations

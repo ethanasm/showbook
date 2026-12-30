@@ -104,7 +104,7 @@ records; public URLs live (`/privacy`, `/terms`, `/account-deletion`, `/support`
 can open "Try the demo".
 
 GitHub → Actions → Mobile Deploy → Run workflow, with target `production`,
-mode `build`, platform `all`. The version must already have been through
+mode `build`, platform `ios` (no Android at launch). The version must already have been through
 TestFlight and Play internal testing; the workflow checks. For the first
 release, merge a PR that sets the version to `1.0.0`, approve its preview
 release, then run this. By hand it is:
@@ -438,12 +438,9 @@ contract. If you re-render the masters, preserve those formats.
 1. Go to <https://appstoreconnect.apple.com> → My Apps → +.
 2. Bundle ID: `me.ethanasm.showbook` (must match `app.config.ts`).
 3. SKU: `showbook-ios` (any unique string).
-4. Fill in: name, subtitle, primary category (suggest "Lifestyle" or
-   "Entertainment"), age rating questionnaire, privacy policy URL,
-   support URL, marketing URL (optional).
-5. App Privacy: declare the data we collect — at minimum *Email
-   Address* and *User ID* (linked to identity, used for app
-   functionality). If you ship analytics later, declare it.
+4. Fill in the name, subtitle, categories, age rating, URLs and availability
+   from [`app-store-listing.md`](app-store-listing.md).
+5. App Privacy: answer from the table in the same file.
 6. Encryption: select "uses only standard encryption" (HTTPS counts);
    that avoids the export-compliance review.
 
@@ -667,5 +664,5 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
 - [x] Demo for Apple's reviewer: "Try the demo" on the sign-in screen, no
       account needed.
 - [ ] Privacy, age rating and content forms filled in (§ 2.2, § 3.1).
-- [ ] Listing copy and screenshots in both consoles.
+- [ ] Listing text and screenshots in App Store Connect.
 - [ ] Version `1.0.0` built for production (runbook step 4).

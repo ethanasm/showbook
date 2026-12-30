@@ -23,7 +23,7 @@
 # show exactly the fixture data and nothing a live lookup returned that day.
 # Apple Music and Sign in with Apple get a throwaway signing key, made for the
 # run, so their buttons show; Apple would refuse it, and no screen calls Apple
-# before a tap.
+# before a tap. The store run leaves Apple Music off: the listing doesn't show it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -75,6 +75,8 @@ pnpm dev:db:prepare:e2e
 rm -rf apps/web/public/media-uploads/showbook
 
 APPLE_TEST_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | base64 | tr -d '\n')"
+APPLE_MUSIC_TEST_KEY="$APPLE_TEST_KEY"
+[ "$MODE" != store ] || APPLE_MUSIC_TEST_KEY=
 
 echo "==> Starting the web server on :$PORT"
 (
@@ -83,7 +85,7 @@ echo "==> Starting the web server on :$PORT"
   SPOTIFY_CLIENT_ID= SPOTIFY_CLIENT_SECRET= RESEND_API_KEY= AXIOM_TOKEN= \
   LANGFUSE_SECRET_KEY= LANGFUSE_PUBLIC_KEY= \
   APPLE_MUSIC_TEAM_ID=README0000 APPLE_MUSIC_KEY_ID=README0000 \
-  APPLE_MUSIC_PRIVATE_KEY="$APPLE_TEST_KEY" \
+  APPLE_MUSIC_PRIVATE_KEY="$APPLE_MUSIC_TEST_KEY" \
   APPLE_TEAM_ID=README0000 APPLE_KEY_ID=README0000 \
   APPLE_PRIVATE_KEY="$APPLE_TEST_KEY" APPLE_WEB_CLIENT_ID=dev.showbook.readme \
   MEDIA_STORAGE_MODE=local WIKIDATA_ENRICHMENT_DISABLED=1 PLAYWRIGHT_PORT=$PORT \
