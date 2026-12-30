@@ -3,8 +3,7 @@ import { users } from './users';
 
 // A user's subscriptions, one row per store and sandbox flag, so paying in one
 // store never overwrites the other. Read them through
-// packages/api/src/subscription.ts, which checks the dates: a row alone only
-// means the free trial has been used.
+// packages/api/src/subscription.ts, which checks the dates.
 export const userSubscriptions = pgTable(
   'user_subscriptions',
   {
@@ -31,3 +30,11 @@ export const userSubscriptions = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.store, t.sandbox] })],
 );
+
+// Who has had a free trial, so deleting the account doesn't earn another. A
+// keyed hash of the email and of each sign-in, never the values themselves, and
+// it outlives the account. Written by packages/api/src/billing/trials.ts.
+export const usedTrials = pgTable('used_trials', {
+  identityHash: text('identity_hash').primaryKey(),
+  usedAt: timestamp('used_at', { withTimezone: true }).defaultNow().notNull(),
+});

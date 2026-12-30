@@ -1,6 +1,9 @@
 /**
  * The Showbook subscription: who has it, and what is open without it.
  *
+ * Paying on the website is in `billing/`, and works once Stripe's and
+ * RevenueCat's test keys are set.
+ *
  * Off unless `BILLING_MODE=test`. While it is off nothing here reads the
  * database, nothing is locked and the clients show no sign of it.
  * There is no mode that takes real payments yet: any other value counts as
@@ -19,6 +22,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { hasUsedTrial } from './billing/trials';
 import {
   isDemoUserId,
   needsSubscription,
@@ -62,10 +66,37 @@ export function billingMode(): 'off' | 'test' {
   return 'off';
 }
 
-function refusedBecause(mode: string): 'unknown_mode' | 'live_database' | 'bad_free_before' | null {
+function refusedBecause(
+  mode: string,
+): 'unknown_mode' | 'live_database' | 'not_a_test_key' | 'bad_free_before' | null {
   if (mode !== 'test') return 'unknown_mode';
   if (isLiveDatabase()) return 'live_database';
+  const stripeKey = process.env.STRIPE_SECRET_KEY;
+  if (stripeKey && !/^(rk|sk)_test_/.test(stripeKey)) return 'not_a_test_key';
   return process.env.BILLING_FREE_BEFORE && !freeBefore() ? 'bad_free_before' : null;
+}
+
+export interface WebBilling {
+  stripeKey: string;
+  revenueCatKey: string;
+  /** Only for reporting a Stripe purchase. Not a secret. */
+  revenueCatStripeKey: string;
+}
+
+/**
+ * The keys for paying on the website, or null when they aren't all set. Then
+ * subscribing on the website only changes a pretend subscription.
+ */
+export function webBilling(): WebBilling | null {
+  if (billingMode() === 'off') return null;
+  const {
+    STRIPE_SECRET_KEY: stripeKey,
+    REVENUECAT_SECRET_KEY: revenueCatKey,
+    REVENUECAT_STRIPE_PUBLIC_KEY: revenueCatStripeKey,
+  } = process.env;
+  return stripeKey && revenueCatKey && revenueCatStripeKey
+    ? { stripeKey, revenueCatKey, revenueCatStripeKey }
+    : null;
 }
 
 function readNumber(name: string, fallback: number): number {
@@ -119,14 +150,25 @@ export interface SubscriptionAccess {
   email: string | null;
 }
 
-/** When access stops for this subscription if nothing else happens. */
-export function subscriptionEndsAt(sub: Subscription): Date {
+/** What the last report said: when it ends if nothing else happens. */
+export function subscriptionEndsAt(sub: Pick<Subscription, 'expiresAt' | 'graceUntil'>): Date {
   const grace = sub.graceUntil;
   return grace && grace > sub.expiresAt ? grace : sub.expiresAt;
 }
 
+/**
+ * A subscription that is due to renew stays open this much longer. Stripe takes
+ * an hour or more to charge a renewal, and the report of it can be late.
+ */
+export const RENEWAL_SLACK_MS = 24 * 60 * 60 * 1000;
+
+function hasEnded(sub: Subscription, now: Date): boolean {
+  const renewing = sub.willRenew && !sub.graceUntil;
+  return subscriptionEndsAt(sub).getTime() + (renewing ? RENEWAL_SLACK_MS : 0) <= now.getTime();
+}
+
 export function subscriptionState(sub: Subscription, now: Date): SubscriptionState {
-  if (subscriptionEndsAt(sub) <= now) return 'ended';
+  if (hasEnded(sub, now)) return 'ended';
   if (sub.graceUntil) return 'payment_problem';
   if (!sub.willRenew) return 'cancelled';
   return sub.isTrial ? 'trial' : 'active';
@@ -192,6 +234,8 @@ export async function canUseApp(db: Db, userId: string): Promise<boolean> {
  */
 const OPEN_PROCEDURES: ReadonlySet<string> = new Set([
   'subscription.status',
+  'subscription.checkout',
+  'subscription.manage',
   'subscription.testSubscribe',
   'subscription.testEvent',
   'account.access',
@@ -220,6 +264,11 @@ export async function assertCanCall(db: Db, userId: string, path: string): Promi
   if (!(await canUseApp(db, userId))) throw new SubscriptionRequiredError();
 }
 
+/** True for one made with the test buttons, which no store knows about. */
+export function isPretend(sub: Subscription | null): boolean {
+  return sub !== null && sub.sandbox && !(sub.store === 'stripe' && webBilling());
+}
+
 // ---------------------------------------------------------------------------
 // Status
 // ---------------------------------------------------------------------------
@@ -235,14 +284,17 @@ export async function getSubscriptionStatus(
   const { state, subscription, running, email } = access;
   const live = running[0] ?? null;
   const offer = subscriptionOffer();
+  const billing = webBilling();
+  const trialUsed = subscription !== null || (billing !== null && (await hasUsedTrial(db, userId)));
   return {
     state,
     stores: running.map((sub) => sub.store),
     sandbox: live?.sandbox ?? false,
+    pretend: isPretend(live),
+    webCheckout: billing !== null,
     period: live ? productPeriod(live.productId) : null,
     endsAt: live ? subscriptionEndsAt(live).toISOString() : null,
     email,
-    // One trial an account.
-    offer: subscription ? { ...offer, trialDays: 0 } : offer,
+    offer: trialUsed ? { ...offer, trialDays: 0 } : offer,
   };
 }
