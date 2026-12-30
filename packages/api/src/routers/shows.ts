@@ -49,6 +49,26 @@ const clientTodaySchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .optional();
 
+// A calendar day in YYYY-MM-DD form, validated as a *real* date. The `date` /
+// `end_date` columns are Postgres `date`, so an unchecked junk string reached
+// the driver and came back as a 500 that echoed the failing SQL; validating
+// here turns it into a 400 at the tRPC boundary. The round-trip check rejects
+// impossible days like 2026-13-45 that the regex alone would admit.
+const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD form')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }, 'Not a real calendar date');
+
+// A non-negative money amount matching the numeric(10,2) `price_paid` column
+// (≤8 integer digits, ≤2 decimals). Keeps a non-numeric string from reaching
+// Postgres as a 500.
+const pricePaidSchema = z
+  .string()
+  .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Price must be a number with up to two decimals');
+
 const log = child({ component: 'api.shows' });
 
 // ---------------------------------------------------------------------------
@@ -64,6 +84,23 @@ const log = child({ component: 'api.shows' });
 // `apps/web/app/api/venue-photo/[venueId]/route.ts`.
 const EXTERNAL_ID_MAX_LEN = 300;
 const URL_MAX_LEN = 2048;
+
+// A URL the app stores and later renders as a link or fetches. `z.string().url()`
+// alone accepts any scheme, so a `javascript:` or `data:` value could be stored
+// and then become a clickable href. Restrict to http/https so a stored
+// ticket/cover link can't carry an executable scheme.
+const httpUrlSchema = z
+  .string()
+  .url()
+  .max(URL_MAX_LEN)
+  .refine((s) => {
+    try {
+      const { protocol } = new URL(s);
+      return protocol === 'http:' || protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'URL must use http or https');
 const venueInputSchema = z.object({
   name: z.string().min(1).max(InputMaxLength.venueName),
   city: z.string().min(1).max(InputMaxLength.venueCity),
@@ -597,15 +634,15 @@ export const showsRouter = router({
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
-        date: z.string().max(40), // ISO date string YYYY-MM-DD
-        endDate: z.string().max(40).optional(),
+        date: calendarDateSchema, // ISO date string YYYY-MM-DD
+        endDate: calendarDateSchema.optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: z.string().max(20).optional(), // decimal as string
+        pricePaid: pricePaidSchema.optional(), // decimal as string
         ticketCount: z.number().int().min(1).default(1),
         tourName: z.string().max(InputMaxLength.tourName).optional(),
         productionName: z.string().max(InputMaxLength.productionName).optional(),
         notes: z.string().max(InputMaxLength.notes).optional(),
-        coverImageUrl: z.string().url().max(URL_MAX_LEN).optional(),
+        coverImageUrl: httpUrlSchema.optional(),
         performers: performerListSchema.optional(),
         sourceRefs: sourceRefsSchema,
         /** "Got tickets?" from the Add form; only matters for upcoming dates. */
@@ -1001,7 +1038,7 @@ export const showsRouter = router({
     .input(
       z.object({
         showId: z.string().uuid(),
-        ticketUrl: z.string().url().max(URL_MAX_LEN),
+        ticketUrl: httpUrlSchema,
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1046,7 +1083,7 @@ export const showsRouter = router({
         showId: z.string().uuid(),
         newState: z.enum(['past', 'ticketed', 'watching']),
         seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: z.string().max(20).optional(),
+        pricePaid: pricePaidSchema.optional(),
         ticketCount: z.number().int().min(1).optional(),
       })
     )
@@ -1111,10 +1148,10 @@ export const showsRouter = router({
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
-        date: z.string().max(40),
-        endDate: z.string().max(40).optional(),
+        date: calendarDateSchema,
+        endDate: calendarDateSchema.optional(),
         seat: z.string().max(InputMaxLength.seat).optional(),
-        pricePaid: z.string().max(20).optional(),
+        pricePaid: pricePaidSchema.optional(),
         ticketCount: z.number().int().min(1).default(1),
         tourName: z.string().max(InputMaxLength.tourName).optional(),
         productionName: z.string().max(InputMaxLength.productionName).optional(),
@@ -1447,7 +1484,7 @@ export const showsRouter = router({
       const userId = ctx.session.user.id;
 
       const [existing] = await ctx.db
-        .select({ id: shows.id, setlists: shows.setlists })
+        .select({ id: shows.id })
         .from(shows)
         .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)))
         .limit(1);
@@ -1475,20 +1512,26 @@ export const showsRouter = router({
       }
 
       const cleaned = cleanSetlist(input.setlist);
-      const next: PerformerSetlistsMap = { ...(existing.setlists ?? {}) };
-      if (!cleaned || isSetlistEmpty(cleaned)) {
-        delete next[input.performerId];
-      } else {
-        next[input.performerId] = cleaned;
-      }
+
+      // Merge (or remove) just this performer's entry in a single atomic UPDATE
+      // computed from the column's live value, not a value read a moment ago.
+      // Two concurrent saves for different performers on the same show used to
+      // each read the whole map, splice in their own entry, and write it back —
+      // the second write clobbered the first. `||` and `-` compose against the
+      // row the UPDATE locks, so no concurrent entry is lost. An emptied map
+      // becomes NULL to match the prior behaviour.
+      const nextSetlists =
+        !cleaned || isSetlistEmpty(cleaned)
+          ? sql`nullif(coalesce(${shows.setlists}, '{}'::jsonb) - ${input.performerId}, '{}'::jsonb)`
+          : sql`coalesce(${shows.setlists}, '{}'::jsonb) || jsonb_build_object(${input.performerId}::text, ${JSON.stringify(cleaned)}::jsonb)`;
 
       await ctx.db
         .update(shows)
         .set({
-          setlists: Object.keys(next).length > 0 ? next : null,
+          setlists: nextSetlists,
           updatedAt: new Date(),
         })
-        .where(eq(shows.id, input.showId));
+        .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)));
 
       await reindexShowAfterWrite(input.showId);
 

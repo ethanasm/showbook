@@ -260,6 +260,13 @@ describe('showsRouter (unit)', () => {
         caller(db).setTicketUrl({ showId: SHOW_ID, ticketUrl: 'not-a-url' }),
       );
     });
+
+    it('rejects a javascript: scheme url', async () => {
+      const db = makeFakeDb();
+      await assert.rejects(() =>
+        caller(db).setTicketUrl({ showId: SHOW_ID, ticketUrl: 'javascript:alert(1)' }),
+      );
+    });
   });
 
   describe('setTicketStatus', () => {

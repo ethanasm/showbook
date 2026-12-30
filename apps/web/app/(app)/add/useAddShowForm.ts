@@ -43,6 +43,24 @@ export type ChatFilledField = "kind" | "headliner" | "venue" | "date" | "seat";
 const FILLED_HIGHLIGHT_MS = 2000;
 
 /**
+ * A client-generated UUID for a new show. `shows.create` accepts an optional
+ * `id` and treats a repeat of the same id as the existing row, so a
+ * double-tapped Save (or a retried request) resolves to one show instead of
+ * creating duplicates. Falls back to a v4 generator on the rare runtime
+ * without `crypto.randomUUID`.
+ */
+function makeClientShowId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/**
  * Owns every piece of state the Add page renders — kind / tickets /
  * headliner / venue / lineup / setlists / media staging — plus the
  * derived flags (`canSave`, `canStageMedia`,
@@ -245,6 +263,11 @@ export function useAddShowForm() {
   const undoDelete = trpc.shows.delete.useMutation({
     meta: { errorToast: false },
   });
+  // Stable per-mount id for the show being created, so a double-submit maps to
+  // one show (see makeClientShowId). Reset after a successful create so a
+  // subsequent add on the same mounted form gets a fresh id.
+  const pendingShowIdRef = useRef<string | null>(null);
+
   const createShow = trpc.shows.create.useMutation({
     onSuccess: (data) => {
       utils.shows.invalidate();
@@ -827,7 +850,13 @@ export function useAddShowForm() {
         targetShowId = editId;
         targetShowPerformers = updated?.showPerformers ?? editQuery.data?.showPerformers ?? [];
       } else {
-        const created = await createShow.mutateAsync(payload);
+        if (!pendingShowIdRef.current) {
+          pendingShowIdRef.current = makeClientShowId();
+        }
+        const created = await createShow.mutateAsync({
+          ...payload,
+          id: pendingShowIdRef.current,
+        });
         if (!created) {
           router.push("/home");
           return;
@@ -843,9 +872,13 @@ export function useAddShowForm() {
         completeUpload: (input) => completeUpload.mutateAsync(input) as Promise<unknown>,
       });
       if (!uploadResult.ok) {
-        // Show is saved; let user see the partial-failure summary before navigating.
+        // Show is saved; let user see the partial-failure summary before
+        // navigating. Keep pendingShowIdRef so a retried save maps to the same
+        // show rather than creating a second one.
         return;
       }
+      // Fully saved — drop the id so a later add on this mount starts fresh.
+      pendingShowIdRef.current = null;
       router.push(`/shows/${targetShowId}`);
     } catch {
       // Error is surfaced via mutation isError in the UI
