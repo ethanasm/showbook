@@ -20,8 +20,8 @@
  * the same thing saved twice. `runOptimisticMutation` rolls back and throws,
  * for callers that explain the queued state themselves.
  *
- * Every dependency but the sign-out counter is injected so the runners are unit-testable without
- * React Native, expo-sqlite, or a live tRPC client.
+ * Every dependency but the sign-out counter is injected, so the runners are
+ * unit-testable without React Native, expo-sqlite, or a live tRPC client.
  */
 
 import { cacheSession } from '../cache/db';

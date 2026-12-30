@@ -148,7 +148,11 @@ export async function clearCacheOnSignOut(userId: string): Promise<void> {
     await deleteCacheDatabase();
     return;
   }
-  // The file has to stay, so if this fails the next read does it first.
+  await wipeCachedQueries();
+}
+
+/** Delete the saved queries. If this fails, the next read does it first. */
+export async function wipeCachedQueries(): Promise<void> {
   _wipeOwed = true;
   await retryBusy(() => settleWipe()).catch(() => undefined);
 }
