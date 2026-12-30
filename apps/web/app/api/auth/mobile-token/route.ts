@@ -15,6 +15,7 @@
  *   401 { error: 'invalid_token' }                   Google verification failed
  *   403 { error: 'access_denied' }                   email not on allowlist
  *   403 { error: 'at_capacity' }                     new account, deployment at SHOWBOOK_MAX_USERS
+ *   403 { error: 'email_taken' }                     another account has the address and Google doesn't host it
  *   500 { error: 'server_error' }                    missing config / unexpected failure
  */
 
@@ -81,13 +82,7 @@ async function handlePost(req: Request) {
   }
 
   // Verify the Google ID token
-  let googlePayload: {
-    sub: string;
-    email: string;
-    emailVerified: boolean;
-    name: string | null;
-    image: string | null;
-  };
+  let googlePayload: Awaited<ReturnType<typeof verifyGoogleIdToken>>;
   try {
     googlePayload = await verifyGoogleIdToken(idToken, audiences);
   } catch (err) {
@@ -106,6 +101,7 @@ async function handlePost(req: Request) {
       name: googlePayload.name,
       image: googlePayload.image,
       emailVerified: googlePayload.emailVerified,
+      linkByEmail: googlePayload.linkByEmail,
     },
     authSecret,
   );

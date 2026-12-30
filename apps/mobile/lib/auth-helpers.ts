@@ -6,6 +6,8 @@
  * theme-utils.ts split from Task 4).
  */
 
+import { SIGNIN_EMAIL_TAKEN } from '@showbook/shared';
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -27,6 +29,7 @@ export interface SessionData {
  *   - `invalid_google_token` (401)
  *   - `access_denied` (403, allowlist rejection)
  *   - `at_capacity` (403, new account refused: the server is at its user limit)
+ *   - `email_taken` (403, another account has the address and this sign-in may not open it)
  *   - `server_error_<status>` (any other non-2xx)
  *   - `invalid_response` (malformed body)
  *   - re-raises network errors from `fetch`
@@ -67,14 +70,14 @@ export async function exchangeGoogleIdTokenForSession(args: {
 export async function sessionFromTokenResponse(res: Response): Promise<SessionData> {
   if (res.status === 401) throw new Error('invalid_google_token');
   if (res.status === 403) {
-    // Two different refusals share the status: the allowlist, and a
-    // deployment that has stopped taking new accounts.
+    // Three refusals share the status: the allowlist, a deployment that has
+    // stopped taking new accounts, and an address another account has.
     const body: unknown = await res.json().catch(() => null);
     const code =
       typeof body === 'object' && body !== null
         ? (body as { error?: unknown }).error
         : undefined;
-    throw new Error(code === 'at_capacity' ? 'at_capacity' : 'access_denied');
+    throw new Error(code === 'at_capacity' || code === 'email_taken' ? code : 'access_denied');
   }
   if (res.status === 429) throw new Error('rate_limited');
   if (!res.ok) throw new Error(`server_error_${res.status}`);
@@ -150,6 +153,8 @@ export function describeSignInError(err: unknown): string {
         return 'Access denied. Contact the admin to be added to the allowlist.';
       case 'at_capacity':
         return "Showbook isn't taking new accounts right now. Every place on this server is taken.";
+      case 'email_taken':
+        return SIGNIN_EMAIL_TAKEN;
       case 'invalid_response':
         return "The server's response wasn't what we expected. Try again.";
       case 'oauth_dismissed':

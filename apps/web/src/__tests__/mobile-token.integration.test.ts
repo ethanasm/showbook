@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { db, accounts, users, eq, and } from '@showbook/db';
 import { sql } from 'drizzle-orm';
 import { upsertProviderUser } from '../../lib/mobile-token';
+import { EMAIL_TAKEN_REDIRECT, EmailTakenError, gateEmailLink } from '../../lib/email-linking';
 import { findUserByEmail, linkedEmail } from '../../lib/user-by-email';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -86,6 +87,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       name: 'Seq User',
       image: null,
       emailVerified: true,
+      linkByEmail: false,
     });
 
     const result2 = await upsertProviderUser({
@@ -95,6 +97,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       name: 'Seq User',
       image: null,
       emailVerified: true,
+      linkByEmail: false,
     });
 
     assert.equal(result1.id, result2.id, 'both calls should return the same userId');
@@ -129,6 +132,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
         name: 'Conc User',
         image: null,
         emailVerified: true,
+        linkByEmail: false,
       }),
       upsertProviderUser({
         provider: 'google',
@@ -137,6 +141,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
         name: 'Conc User',
         image: null,
         emailVerified: true,
+        linkByEmail: false,
       }),
     ]);
 
@@ -175,6 +180,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       name: 'Link',
       image: null,
       emailVerified: true,
+      linkByEmail: false,
     });
     await db.update(users).set({ email }).where(eq(users.id, google.id));
 
@@ -184,8 +190,10 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       email: email.toUpperCase(),
       name: null,
       image: null,
+      emailVerified: true,
+      linkByEmail: true,
     };
-    const linked = await upsertProviderUser({ ...apple, emailVerified: true });
+    const linked = await upsertProviderUser(apple);
     assert.equal(linked.id, google.id);
     assert.deepEqual([google.isNewUser, linked.isNewUser], [true, false]);
     assert.equal(linked.name, 'Link');
@@ -194,18 +202,11 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       .from(accounts)
       .where(and(eq(accounts.userId, google.id), eq(accounts.provider, 'apple')));
     assert.equal(row?.providerAccountId, apple.providerAccountId);
-
-    const stranger = await upsertProviderUser({
-      ...apple,
-      providerAccountId: makeGoogleSub('link-unverified'),
-      emailVerified: false,
-    });
-    assert.notEqual(stranger.id, google.id);
   });
 
   it('stores addresses in lower case and finds old rows that are not', async () => {
     const email = makeEmail('Case-001');
-    const args = { provider: 'google' as const, name: null, image: null, emailVerified: true };
+    const args = { provider: 'google' as const, name: null, image: null, emailVerified: true, linkByEmail: false };
     const fresh = await upsertProviderUser({ ...args, email, providerAccountId: makeGoogleSub('case') });
     assert.equal(fresh.email, email.toLowerCase());
     await db.update(users).set({ email }).where(eq(users.id, fresh.id));
@@ -216,7 +217,46 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
     const account = { provider: 'google' as const, providerAccountId: makeGoogleSub('moved') };
     assert.equal(await linkedEmail(db, account), null);
     const email = makeEmail('moved-old');
-    await upsertProviderUser({ ...account, email, name: null, image: null, emailVerified: true });
+    await upsertProviderUser({ ...account, email, name: null, image: null, emailVerified: true, linkByEmail: false });
     assert.equal(await linkedEmail(db, account), email);
+  });
+
+  it('does not open an existing account for a Google address Google does not host', async () => {
+    const email = makeEmail('taken');
+    const owner = await upsertProviderUser({
+      provider: 'apple',
+      providerAccountId: makeGoogleSub('taken-apple'),
+      email,
+      name: null,
+      image: null,
+      emailVerified: true,
+      linkByEmail: true,
+    });
+    const google = { provider: 'google' as const, providerAccountId: makeGoogleSub('taken-google') };
+    const signIn = { ...google, email: email.toUpperCase(), name: null, image: null, emailVerified: true };
+    const web = (claims: { hd?: string }) =>
+      gateEmailLink(true, { account: google, profile: { email, email_verified: true, ...claims } }, db);
+
+    await assert.rejects(upsertProviderUser({ ...signIn, linkByEmail: false }), EmailTakenError);
+    assert.equal(await web({}), EMAIL_TAKEN_REDIRECT);
+    assert.equal(await linkedEmail(db, google), null);
+    assert.equal((await db.select().from(users).where(eq(users.email, email))).length, 1);
+
+    // The same address on Google Workspace links, and stays linked without the claim.
+    assert.equal(await web({ hd: 'test.local' }), true);
+    assert.equal((await upsertProviderUser({ ...signIn, linkByEmail: true })).id, owner.id);
+    assert.equal(await web({}), true);
+    assert.equal((await upsertProviderUser({ ...signIn, linkByEmail: false })).id, owner.id);
+  });
+
+  it('lets a new address through, and leaves other refusals and Apple alone', async () => {
+    const params = (provider: string, email: string) => ({
+      account: { provider, providerAccountId: makeGoogleSub('gate-none') },
+      profile: { email, email_verified: true },
+    });
+    const taken = makeEmail('taken');
+    assert.equal(await gateEmailLink(true, params('google', makeEmail('nobody')), db), true);
+    assert.equal(await gateEmailLink(true, params('apple', taken), db), true);
+    assert.equal(await gateEmailLink(false, params('google', taken), db), false);
   });
 });

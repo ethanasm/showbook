@@ -197,6 +197,14 @@ describe('exchangeGoogleIdTokenForSession', () => {
     );
   });
 
+  it('403 with email_taken → says how to get into the account', async () => {
+    const fetchImpl = makeFetch(async () => jsonResponse({ error: 'email_taken' }, 403));
+    await assert.rejects(
+      exchangeGoogleIdTokenForSession({ idToken: 'x', apiUrl: 'https://e.co', fetchImpl }),
+      (err) => /already a Showbook account.*Apple/.test(describeSignInError(err)),
+    );
+  });
+
   it('403 with an unreadable body → still access_denied', async () => {
     const fetchImpl = makeFetch(
       async () => new Response('<html>forbidden</html>', { status: 403 }),

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { appleConfig } from '@showbook/api';
-import { isDemoEnabled, SIGNIN_SUBTITLE, SIGNIN_TITLE } from '@showbook/shared';
+import { isDemoEnabled, SIGNIN_EMAIL_TAKEN, SIGNIN_SUBTITLE, SIGNIN_TITLE } from '@showbook/shared';
 import { signIn } from '@/auth';
 import { Button, ShowbookMark } from '@/components/design-system';
 import { child } from '@showbook/observability';
@@ -29,6 +29,8 @@ function errorMessage(error: string | undefined): string | null {
       return "This account isn't on the allowlist. If you think it should be, reach out to the owner.";
     case 'AtCapacity':
       return "Showbook isn't taking new accounts right now. Every place on this server is taken. The code is open source, so you can run your own.";
+    case 'EmailTaken':
+      return SIGNIN_EMAIL_TAKEN;
     case 'DemoBusy':
       return 'Too many demo sign-ins from your network. Wait a minute and try again.';
     case 'DemoFailed':

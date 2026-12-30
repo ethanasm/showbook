@@ -164,6 +164,7 @@ describe('verifyGoogleIdToken', () => {
       sub: 'google-sub-001',
       email: 'dave@example.com',
       emailVerified: true,
+      linkByEmail: false,
       name: 'Dave',
       image: 'https://example.com/photo.jpg',
     });
@@ -367,6 +368,7 @@ describe('upsertProviderUser', () => {
       name: 'Grace',
       image: 'https://example.com/grace.jpg',
       emailVerified: true,
+      linkByEmail: false,
     });
 
     assert.equal(result.id, 'existing-user-id');
@@ -390,6 +392,7 @@ describe('upsertProviderUser', () => {
       name: 'Henry',
       image: null,
       emailVerified: true,
+      linkByEmail: false,
     });
 
     assert.equal(result.id, 'brand-new-user');
@@ -439,6 +442,7 @@ describe('upsertProviderUser', () => {
       name: 'Iris',
       image: null,
       emailVerified: true,
+      linkByEmail: false,
     });
 
     const result2 = await upsertProviderUser({
@@ -449,6 +453,7 @@ describe('upsertProviderUser', () => {
       name: 'Iris',
       image: null,
       emailVerified: true,
+      linkByEmail: false,
     });
 
     assert.equal(result1.id, 'idempotent-user-id');
@@ -489,6 +494,7 @@ describe('upsertProviderUser', () => {
           name: null,
           image: null,
           emailVerified: true,
+      linkByEmail: false,
         }),
       /user.*missing/i,
     );
