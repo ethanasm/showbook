@@ -51,6 +51,7 @@ export {
   isPointInBbox,
   isPointInRegion,
   isPointInAnyRegion,
+  roundRegionCoordinate,
   type RegionBbox,
   type BboxBounds,
 } from './regions';

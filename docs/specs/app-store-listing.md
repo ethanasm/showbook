@@ -213,17 +213,16 @@ For every row: linked to the person, never used for tracking.
 | Name, Email Address | From Google or Apple sign-in | App Functionality |
 | User ID | The Showbook account ID, which RevenueCat also gets | App Functionality, Analytics |
 | Purchase History | The subscription, plus ticket prices from imports | App Functionality, Analytics |
-| Coarse Location (see below) | Home region. RevenueCat works out the country from the internet address | App Functionality, Analytics |
+| Coarse Location | Home region. RevenueCat works out the country from the internet address | App Functionality, Analytics |
 | Product Interaction | The days someone used Showbook, and plays from a connected music service | App Functionality, Analytics |
 | Photos or Videos | What people attach to shows | App Functionality |
 | Other User Content | Shows, notes, chat text | App Functionality |
 | Emails or Text Messages | Ticket emails read during an import | App Functionality |
 | Crash Data, Other Diagnostic Data | Crash and error reports | App Functionality |
 
-- **Location counts as precise today.** When someone shares their location during
-  setup, the phone's unrounded coordinates are saved with the region. Apple calls
-  three or more decimals precise. Round them before saving, or declare Precise
-  Location too.
+- **Home region is coarse.** When someone shares their location during setup, the
+  app and the server both round it to two decimals (about 0.7 miles) before it is
+  saved. Apple calls three or more decimals precise.
 - **Payment Info: not collected.** Apple takes the payment and Showbook never sees
   a card.
 - **Device ID: not collected.** The app switches off RevenueCat's device
@@ -245,7 +244,10 @@ The text above is written for launch day. These have to be true first:
 - [ ] Everything under "Before anyone can buy" in
   [`GUARDRAILS.md`](../GUARDRAILS.md#subscription) is done.
 - [ ] Sign in with Apple works in production; the reviewer signs in with it.
-- [ ] Saved coordinates are rounded, or Precise Location is declared.
+- [ ] Regions saved before the rounding are rounded too.
+- [ ] Photos and videos from the phone app are uploaded as the original file, which
+  can hold the GPS position where they were taken. Remove it, or declare Precise
+  Location.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
   "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
   account ID when the iPhone's subscribe screen opens, and works out a country.

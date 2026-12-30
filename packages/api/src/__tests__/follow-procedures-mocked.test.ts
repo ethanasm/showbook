@@ -252,6 +252,27 @@ describe('preferencesRouter.addRegion (happy path with mocked queue)', () => {
     assert.equal(result.ingestJobId, 'job-3');
   });
 
+  it('stores rounded coordinates, whatever the app sends', async () => {
+    const db = makeFakeDb({ selectResults: [[]] });
+    let stored: Record<string, unknown> | undefined;
+    db.insert = () => ({
+      values: (row: Record<string, unknown>) => {
+        stored = row;
+        return { returning: async () => [{ id: '33333333-3333-4333-8333-333333333333', ...row }] };
+      },
+    });
+    const result = await preferencesRouter.createCaller(fakeCtx(db) as never).addRegion({
+      cityName: 'San Francisco',
+      latitude: 37.774929,
+      longitude: -122.419416,
+      radiusMiles: 25,
+    });
+    assert.equal(stored?.latitude, 37.77);
+    assert.equal(stored?.longitude, -122.42);
+    assert.equal(result.latitude, 37.77);
+    assert.equal(result.longitude, -122.42);
+  });
+
   it('toggleRegion re-enqueues when reactivating', async () => {
     const existing = {
       id: '44444444-4444-4444-8444-444444444444',
