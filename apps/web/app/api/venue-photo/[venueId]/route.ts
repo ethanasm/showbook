@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { db, eq, venues } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { isDemoUserId } from '@showbook/shared';
 import {
   chargePaidCall,
   getPlacePhotoMediaUrl,
@@ -102,7 +103,8 @@ async function handleGet(
   // scripts/compare-venue-photos.mjs.
   const storedIsPlaces = Boolean(photoName) && !photoName!.startsWith('http');
 
-  if (venue.googlePlaceId && !storedIsPlaces) {
+  // Not for the demo: this would swap its free picture for a paid one.
+  if (venue.googlePlaceId && !storedIsPlaces && !isDemoUserId(session.user.id)) {
     try {
       const fresh = await lookupPhotoName(venue.googlePlaceId);
       if (fresh) {

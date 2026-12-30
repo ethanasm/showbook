@@ -20,8 +20,9 @@ export function demoSkipsVenuePhoto(
   userId: string,
   venue: { photoUrl: string | null; googlePlaceId: string | null },
 ): boolean {
-  const usesGoogle =
-    Boolean(venue.googlePlaceId) || Boolean(venue.photoUrl && !venue.photoUrl.startsWith('http'));
+  const usesGoogle = venue.photoUrl
+    ? !venue.photoUrl.startsWith('http')
+    : Boolean(venue.googlePlaceId);
   return isDemoUserId(userId) && usesGoogle;
 }
 

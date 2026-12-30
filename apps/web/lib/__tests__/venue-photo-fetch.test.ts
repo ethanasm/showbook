@@ -83,7 +83,7 @@ describe('fetchVenuePhoto', () => {
 describe('demoSkipsVenuePhoto', () => {
   const byPlaceId = { photoUrl: null, googlePlaceId: 'place-1' };
   const byName = { photoUrl: 'places/1/photos/2', googlePlaceId: null };
-  const ticketmaster = { photoUrl: 'https://s1.ticketm.net/a.jpg', googlePlaceId: null };
+  const ticketmaster = { photoUrl: 'https://s1.ticketm.net/a.jpg', googlePlaceId: 'place-1' };
 
   it('skips Google photos for the demo account', () => {
     assert.equal(demoSkipsVenuePhoto(DEMO_USER_ID, byPlaceId), true);
