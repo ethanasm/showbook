@@ -1,9 +1,10 @@
-// Turns Axiom alert emails into Claude runs. Deploy and secrets:
+// Turns alert emails into Claude runs. Deploy and secrets:
 // docs/specs/operations/axiom-alerts.md
 //
-// The task's fire URL and token are Worker secrets (`wrangler secret put`),
-// and the receiving address exists only in the Cloudflare dashboard and in
-// Axiom's notifier. None of the three belongs in this public repo.
+// The task's fire URL and token, CLOUDFLARE_ACCOUNT and GOOGLE_PROJECT are
+// Worker secrets (`wrangler secret put`). The receiving address exists only in
+// the Cloudflare dashboard, Axiom's notifier and Gmail. None of them belongs in
+// this public repo.
 {
   "name": "axiom-alerts-to-claude",
   "main": "src/index.ts",
@@ -13,6 +14,8 @@
   "vars": {
     // Alerts must link to this Axiom organization.
     "AXIOM_ORG": "showbook-egap",
+    // UptimeRobot alerts must be about one of these sites.
+    "SITE_HOSTS": "showbook.ethanasm.me vacation-price-tracker.ethanasm.me tiny-transit.ethanasm.me pinpoints.ethanasm.me",
     // The same alert starts at most one run in this many minutes.
     "COOLDOWN_MINUTES": "60",
     // Runs per UTC day, all alerts together.

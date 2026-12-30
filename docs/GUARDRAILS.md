@@ -646,7 +646,7 @@ calls.
 | PDF attachments per forwarded email | 3 kept, 2 MiB each, only the first is read | hard-coded | `packages/api/src/inbound-email/mime.ts` |
 | Groq calls per forwarded email | 2 (body, then one PDF) | hard-coded | `packages/api/src/inbound-email/process.ts` |
 | MIME nesting / parts / header size | 20 / 100 / 256 KiB | hard-coded | `packages/api/src/inbound-email/mime.ts` |
-| Claude runs started by Axiom alerts | 1 per alert per hour, 10 per UTC day | `COOLDOWN_MINUTES`, `MAX_RUNS_PER_DAY` (Worker) | `infra/alert-worker/wrangler.jsonc` |
+| Claude runs started by alert emails | 1 per alert per hour, 10 per UTC day, at most 4 of them for UptimeRobot | `COOLDOWN_MINUTES`, `MAX_RUNS_PER_DAY` (Worker) | `infra/alert-worker/wrangler.jsonc` |
 
 ---
 
@@ -794,7 +794,7 @@ Coverage for the cost-bearing guardrails lives in:
 - `packages/api/src/__tests__/llm-quota.test.ts` — defaults, env overrides, throw shape, per-user separation for `enforceLLMQuota` and `enforceBulkScanRateLimit`.
 - `packages/api/src/__tests__/enrichment-router-quotas.test.ts` — every rate-limited tRPC procedure on the enrichment router, asserting `TOO_MANY_REQUESTS` once the bucket is exhausted, plus the zod `messageIds.max(50)` cap on `gmailProcessBatch`.
 - `packages/api/src/__tests__/inbound-email.test.ts`, `inbound-extract.test.ts`, `email-forwarding.integration.test.ts`, `inbound-email-worker.test.ts` and `apps/web/lib/__tests__/inbound-email.test.ts` — the inbound-email signature (including the Worker's signer against the endpoint's verifier), headers checked before the body is read, the size cap, the daily message cap (also against a burst), the LLM-budget bounce, the retry on a Groq outage, dedup, importing a ticket once under concurrent calls, and address rotation.
-- `packages/api/src/__tests__/axiom-alert-worker.test.ts` — which emails may start a Claude run (Cloudflare's DMARC result, sender, Axiom organization, triggered only), the per-alert cooldown, the daily limit, and retries.
+- `packages/api/src/__tests__/axiom-alert-worker.test.ts` — which emails may start a Claude run (Cloudflare's DMARC result, sender, about our own accounts or sites, triggered only), the per-alert cooldown, the daily limit, and retries.
 - `apps/web/lib/__tests__/auth-allowlist.test.ts` — sign-in allowlist matching (open mode, exact email, domain match, case-insensitivity).
 
 Run the whole unit suite with `pnpm test:unit`; for just the new

@@ -332,6 +332,11 @@ meaningfully on a cold offline open. The map screen uses cached
   unmaintained and patched in `patches/`: it called `InteractionManager`,
   which React Native 0.88 removed, and its lists use gesture-handler 3's
   `Legacy*` components, the 2.x behaviour it was written for.
+- `babel-plugin-lazy-sqlite-extensions.js` rewrites one line of
+  `expo-sqlite` as it is bundled: importing it read `bundledExtensions`,
+  which on iOS loads every framework's `Info.plist` and froze the start for
+  3 to 6 seconds on a simulator. Drop it once `expo-sqlite` stops reading
+  that at import.
 - Refs to host components use the instance types (`ScrollViewInstance`,
   `ViewInstance`, `TextInputInstance`) from `react-native`, not
   `useRef<ScrollView>`: React Native's strict TypeScript API (default
