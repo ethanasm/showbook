@@ -193,16 +193,20 @@ export function subscriptionThanks(
 ): { title: string; lines: string[] } | null {
   if (!status?.endsAt || (status.state !== 'trial' && status.state !== 'active')) return null;
   const day = subscriptionDay(status.endsAt);
+  const inTime = status.stores[0] === 'app_store' ? APPLE_CANCEL_BY : 'before then';
   return {
     title: 'Thank you for subscribing',
     lines: [
       status.state === 'trial'
-        ? `Your free trial has started. The first charge is on ${day}, unless you cancel before then.`
+        ? `Your free trial has started. The first charge is on ${day}, unless you cancel ${inTime}.`
         : `Your subscription is running and renews on ${day}.`,
       `${SUBSCRIPTION_ACCOUNT_NOTE} You can see or cancel it any time under ${settings}, Subscription.`,
     ],
   };
 }
+
+/** Apple may charge for a trial cancelled later: https://support.apple.com/en-us/118428 */
+const APPLE_CANCEL_BY = 'at least 24 hours before the trial ends';
 
 const DAY_MS = 86_400_000;
 
@@ -242,7 +246,7 @@ export function subscriptionTerms(
   const day = subscriptionDay(trialEnd(offer.trialDays, now).toISOString());
   return [
     `Free for ${offer.trialDays} days. Then ${price}${tax}, starting ${day}, until you cancel.`,
-    `Cancel before ${day} and you pay nothing. ${where}`,
+    `Cancel ${boughtOn === 'iphone' ? APPLE_CANCEL_BY : `before ${day}`} and you pay nothing. ${where}`,
     ...rights,
   ];
 }

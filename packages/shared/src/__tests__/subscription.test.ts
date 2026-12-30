@@ -103,6 +103,8 @@ describe('the terms', () => {
     ]);
     const phone = subscriptionTerms(OFFER, 'yearly', 'iphone', NOW).join(' ');
     assert.match(phone, /Then \$24\.99 a year, starting/);
+    // Apple can charge for a trial cancelled in its last day.
+    assert.match(phone, /Cancel at least 24 hours before the trial ends and you pay nothing\./);
     assert.match(phone, /your iPhone's Settings/);
     assert.equal(subscribeLabel(OFFER, 'monthly'), 'Start free trial, then $2.99 a month');
   });

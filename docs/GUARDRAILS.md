@@ -690,6 +690,27 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   this app installs its iOS code with CocoaPods.
 - **Android leaves the library out** (`apps/mobile/react-native.config.js`), so the
   Play build has no billing permission.
+- **Cancelling a trial through Apple** takes at least 24 hours
+  ([Apple](https://support.apple.com/en-us/118428)), so the iPhone's subscribe screen
+  and the thank-you say that. Stripe has no such limit.
+- **App Review buys in Apple's sandbox against the live server,** so live mode, which
+  isn't built, has to treat sandbox purchases like this:
+  - A running Apple sandbox purchase opens the account that made it, always, not only
+    during a review: every update is reviewed, and a forgotten switch is a rejection.
+  - Someone with the App Store app can't make one. Only development builds,
+    TestFlight and Apple's reviewers use the sandbox
+    ([Apple](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox)).
+    A TestFlight subscription renews once a day and stops within a week. So free
+    access goes only to people invited to TestFlight, a week per purchase. Never open
+    a public TestFlight link that uses the live server.
+  - Stripe's test mode opens nothing in live mode, and a sandbox row never counts as
+    paying (`usage.ts`) or uses up the account's free trial.
+  - A real purchase wins over a sandbox one in the same account.
+  - RevenueCat's sandbox setting stays on "Anybody", its webhook for the live server
+    sends sandbox events too, and the code that reads only `is_sandbox` purchases
+    today reads both for Apple.
+  - Before submitting, buy once from TestFlight on the live server with a new account:
+    it has to open, show as a test subscription and close by itself.
 - **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
   both subscriptions made in App Store Connect, the transfer setting above decided,
