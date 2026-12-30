@@ -63,4 +63,4 @@ Questions are welcome at [showbook@ethanasm.me](mailto:showbook@ethanasm.me). If
 
 The account in the pictures is made up. The photos in it are real and come from Wikimedia Commons ([credits](docs/screenshots/CREDITS.md)).
 
-Copyright © 2026 Ethan Smith. The code is public to read, learn from and change under the [PolyForm Shield License 1.0.0](LICENSE). In short, it allows any use except providing a product that competes with Showbook or with another product the owner provides using this code; the license text decides. Versions already published under the MIT License keep it. [Other people's work](NOTICE.md) in this repository keeps its own terms.
+Copyright © 2026 Ethan Smith. The code is public to read, learn from and change under the [PolyForm Shield License 1.0.0](LICENSE). In short, it allows any use except providing a product that competes with Showbook or with another product the owner provides using this code; the license text decides. [Other people's work](NOTICE.md) in this repository keeps its own terms.
