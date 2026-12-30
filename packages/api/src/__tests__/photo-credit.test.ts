@@ -13,7 +13,9 @@ let google: () => Promise<PlacePhoto | null>;
 let googleCalls: string[] = [];
 mock.module('../google-places.js', {
   namedExports: {
-    getPlacePhoto: async (placeId: string) => {
+    getPlacePhoto: async (placeId: string, options?: { throwOnError?: boolean }) => {
+      // Without it a refused request reads as "no photo" for a day.
+      assert.equal(options?.throwOnError, true);
       googleCalls.push(placeId);
       return google();
     },
@@ -61,6 +63,7 @@ const PHOTO: PlacePhoto = {
 };
 
 beforeEach(() => {
+  mod._resetPhotoCreditPausesForTests();
   process.env.GOOGLE_PLACES_API_KEY = 'test-key';
   delete process.env.WIKIDATA_ENRICHMENT_DISABLED;
   googleCalls = [];
@@ -154,6 +157,29 @@ describe('venuePhotoCredit', () => {
     assert.equal(credit?.author, null);
   });
 
+  it('leaves Google alone for a minute after a failure', async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    google = async () => {
+      throw new Error('429');
+    };
+    await mod.venuePhotoCredit(db, venue(), 'u1');
+    assert.equal((await mod.venuePhotoCredit(db, venue(), 'u1'))?.author, null);
+    assert.equal(googleCalls.length, 1);
+    mock.timers.tick(61_000);
+    google = async () => PHOTO;
+    assert.equal((await mod.venuePhotoCredit(db, venue(), 'u1'))?.author, 'Ana Ruiz');
+  });
+
+  it('asks once for pages opened at the same time', async () => {
+    const v = venue();
+    const credits = await Promise.all([
+      mod.venuePhotoCredit(db, v, 'u1'),
+      mod.venuePhotoCredit(db, v, 'u2'),
+    ]);
+    assert.deepEqual(credits.map((c) => c?.author), ['Ana Ruiz', 'Ana Ruiz']);
+    assert.equal(googleCalls.length, 1);
+  });
+
   it('asks once a day about a place that has no photo', async () => {
     google = async () => null;
     const v = venue({ photoUrl: null });
@@ -195,7 +221,7 @@ describe('artistPhotoCredit', () => {
     assert.deepEqual(commonsCalls, ['A_b.jpg']);
   });
 
-  it('links the file page when Commons fails, and asks again next time', async () => {
+  it('links the file page when Commons fails, and asks again later', async () => {
     commons = async () => {
       throw new Error('429');
     };
@@ -203,6 +229,7 @@ describe('artistPhotoCredit', () => {
     assert.equal(credit?.author, null);
     assert.equal(credit?.sourceUrl, 'https://commons.wikimedia.org/wiki/File:C.jpg');
     assert.deepEqual(warned, ['performer.photo.credit_failed']);
+    mod._resetPhotoCreditPausesForTests();
     await mod.artistPhotoCredit(url('C.jpg'));
     assert.equal(commonsCalls.length, 2);
   });

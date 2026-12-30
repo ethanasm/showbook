@@ -46,6 +46,7 @@ export interface RemoteImageProps {
   headers?: Record<string, string>;
   /** The picture didn't load and the initial shows instead. */
   onFailed?: () => void;
+  onLoaded?: () => void;
 }
 
 function aspectRatio(aspect: Aspect): number {
@@ -71,6 +72,7 @@ export function RemoteImage({
   accessibilityLabel,
   headers,
   onFailed,
+  onLoaded,
 }: RemoteImageProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -167,6 +169,7 @@ export function RemoteImage({
           contentFit="cover"
           contentPosition={contentPosition}
           transition={200}
+          onLoad={onLoaded}
           onError={() => {
             setFailed(true);
             onFailed?.();

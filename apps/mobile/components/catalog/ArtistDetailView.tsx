@@ -357,6 +357,7 @@ function Hero({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const { token } = useAuth();
+  const queryClient = useQueryClient();
   const source = performerImageSource({ id: performerId, imageUrl: performer.imageUrl }, token);
   const summary = artistSummary(performer);
   const banner = layout === 'banner';
@@ -369,6 +370,16 @@ function Hero({
         variant={layout}
         accessibilityLabel={`${performer.name} hero image`}
         credit={performer.photoCredit}
+        // The photo route can find an artist's first photo as it serves it;
+        // its credit comes with a fresh read.
+        onLoaded={
+          performer.imageUrl
+            ? undefined
+            : () =>
+                void queryClient.invalidateQueries({
+                  queryKey: ['mobile', 'artist', performerId, 'detail'],
+                })
+        }
       >
         {banner && onBack ? (
           <View style={[styles.bannerBack, { top: topInset + 8 }]}>

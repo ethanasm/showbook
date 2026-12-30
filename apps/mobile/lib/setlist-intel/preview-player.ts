@@ -72,8 +72,8 @@ export interface PlayOptions {
    * controller stay free of tRPC / network plumbing — the React layer
    * passes a closure that hits `setlistIntel.resolveTrackPreview` and
    * writes the result back into the React Query cache. Return value
-   * mirrors the mutation's shape; only `previewUrl` is consumed by the
-   * driver, `storeUrl` by the mini-player, `spotifyTrackId` is returned for the caller to persist.
+   * mirrors the mutation's shape: `previewUrl` is for the driver, `storeUrl`
+   * for the mini-player, `spotifyTrackId` for the caller to persist.
    */
   resolve?: () => Promise<{
     previewUrl: string | null;

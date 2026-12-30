@@ -146,6 +146,7 @@ export function HeroImage({
   variant,
   accessibilityLabel,
   credit,
+  onLoaded,
   children,
 }: {
   uri: string | null | undefined;
@@ -156,6 +157,7 @@ export function HeroImage({
   accessibilityLabel: string;
   /** Printed under the photo while the photo shows. */
   credit?: Credit | null;
+  onLoaded?: () => void;
   children?: React.ReactNode;
 }): React.JSX.Element {
   const { tokens } = useTheme();
@@ -182,6 +184,7 @@ export function HeroImage({
           height={height}
           accessibilityLabel={accessibilityLabel}
           onFailed={() => setFailedUri(uri)}
+          onLoaded={onLoaded}
         />
       ) : (
         <View
@@ -194,13 +197,17 @@ export function HeroImage({
       {children}
     </View>
   );
-  if (!credit || !uri || failedUri === uri) return image;
+  if (credit === undefined) return image;
+  // The wrapper stays when the credit comes or goes: changing it would mount
+  // the photo again, and every request for a venue photo costs money.
   return (
     <View style={variant === 'tile' ? styles.creditedTile : undefined}>
       {image}
-      <View style={variant === 'banner' ? styles.bannerCredit : undefined}>
-        <PhotoCredit credit={credit} />
-      </View>
+      {credit && uri && failedUri !== uri ? (
+        <View style={variant === 'banner' ? styles.bannerCredit : undefined}>
+          <PhotoCredit credit={credit} />
+        </View>
+      ) : null}
     </View>
   );
 }

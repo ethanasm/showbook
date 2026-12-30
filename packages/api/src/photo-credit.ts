@@ -12,6 +12,8 @@
  *
  * Neither may hold up the page: after `LOOKUP_WAIT_MS` the credit falls back
  * to a link to the photo's source and the lookup finishes in the background.
+ * A source that failed or was too slow is left alone for `PAUSE_MS`, so an
+ * outage doesn't slow every page.
  */
 
 import { eq } from 'drizzle-orm';
@@ -25,6 +27,7 @@ import { commonsFilename, fetchCommonsCredit, type CommonsFileCredit } from './w
 const log = child({ component: 'api.photo-credit' });
 
 const LOOKUP_WAIT_MS = 2_000;
+const PAUSE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_REMEMBERED = 1_000;
 
@@ -42,22 +45,49 @@ function remember<T>(memory: Remembered<T>, key: string, value: T): void {
   memory.set(key, { value, until: Date.now() + DAY_MS });
 }
 
-/** `work`, or null when it fails or takes longer than the page should wait. */
-async function within<T>(work: Promise<T>, onError: (err: unknown) => void): Promise<T | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), LOOKUP_WAIT_MS);
-  });
-  const settled = work.catch((err: unknown) => {
-    onError(err);
-    return null;
-  });
-  try {
-    return await Promise.race([settled, timeout]);
-  } finally {
-    clearTimeout(timer);
+/** One place credits come from. Pages asking for the same photo share a lookup. */
+class CreditSource<T> {
+  private readonly running = new Map<string, Promise<T | null>>();
+  private pausedUntil = 0;
+
+  resume(): void {
+    this.pausedUntil = 0;
+  }
+
+  /** The answer, or null when it fails or takes longer than the page should wait. */
+  async ask(
+    key: string,
+    lookUp: () => Promise<T | null>,
+    onError: (err: unknown) => void,
+  ): Promise<T | null> {
+    let work = this.running.get(key);
+    if (!work) {
+      if (Date.now() < this.pausedUntil) return null;
+      work = lookUp()
+        .catch((err: unknown) => {
+          this.pausedUntil = Date.now() + PAUSE_MS;
+          onError(err);
+          return null;
+        })
+        .finally(() => this.running.delete(key));
+      this.running.set(key, work);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        this.pausedUntil = Date.now() + PAUSE_MS;
+        resolve(null);
+      }, LOOKUP_WAIT_MS);
+    });
+    try {
+      return await Promise.race([work, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
+
+type VenueCredit = NonNullable<typeof venues.$inferSelect['photoCredit']>;
 
 type CreditedVenue = Pick<
   typeof venues.$inferSelect,
@@ -79,9 +109,10 @@ export function placePhotoColumns(photo: PlacePhoto) {
 
 /** Places Google had no photo for, so each page view doesn't ask again. */
 const photoless: Remembered<true> = new Map();
+const google = new CreditSource<VenueCredit>();
 
 async function lookUpVenueCredit(db: Database, venue: CreditedVenue, placeId: string) {
-  const photo = await getPlacePhoto(placeId);
+  const photo = await getPlacePhoto(placeId, { throwOnError: true });
   if (!photo) {
     remember(photoless, placeId, true);
     return null;
@@ -103,11 +134,14 @@ export async function venuePhotoCredit(
 
   let credit = storedIsGoogle && venue.photoCredit?.photo === photoUrl ? venue.photoCredit : null;
   if (!credit && process.env.GOOGLE_PLACES_API_KEY && !recall(photoless, googlePlaceId)) {
-    credit = await within(lookUpVenueCredit(db, venue, googlePlaceId), (err) =>
-      log.warn(
-        { err, event: 'venue.photo.credit_failed', venueId: venue.id },
-        'Venue photo credit lookup failed',
-      ),
+    credit = await google.ask(
+      googlePlaceId,
+      () => lookUpVenueCredit(db, venue, googlePlaceId),
+      (err) =>
+        log.warn(
+          { err, event: 'venue.photo.credit_failed', venueId: venue.id },
+          'Venue photo credit lookup failed',
+        ),
     );
   }
   if (!credit && !storedIsGoogle) return null;
@@ -128,6 +162,13 @@ export async function venuePhotoCredit(
 }
 
 const commonsCredits: Remembered<CommonsFileCredit> = new Map();
+const commons = new CreditSource<CommonsFileCredit>();
+
+/** The pause after a failure outlives a test. */
+export function _resetPhotoCreditPausesForTests(): void {
+  google.resume();
+  commons.resume();
+}
 
 export async function artistPhotoCredit(imageUrl: string | null): Promise<PhotoCredit | null> {
   const filename = imageUrl ? commonsFilename(imageUrl) : null;
@@ -135,15 +176,18 @@ export async function artistPhotoCredit(imageUrl: string | null): Promise<PhotoC
 
   let credit: CommonsFileCredit | null = recall(commonsCredits, filename) ?? null;
   if (!credit && process.env.WIKIDATA_ENRICHMENT_DISABLED !== '1') {
-    const lookup = fetchCommonsCredit(filename).then((found) => {
-      remember(commonsCredits, filename, found);
-      return found;
-    });
-    credit = await within(lookup, (err) =>
-      log.warn(
-        { err, event: 'performer.photo.credit_failed' },
-        'Wikimedia Commons credit lookup failed',
-      ),
+    credit = await commons.ask(
+      filename,
+      async () => {
+        const found = await fetchCommonsCredit(filename);
+        remember(commonsCredits, filename, found);
+        return found;
+      },
+      (err) =>
+        log.warn(
+          { err, event: 'performer.photo.credit_failed' },
+          'Wikimedia Commons credit lookup failed',
+        ),
     );
   }
   return {

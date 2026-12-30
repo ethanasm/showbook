@@ -120,6 +120,7 @@ export function CatalogPhoto({
   hero,
   alt = "",
   credit,
+  onLoaded,
 }: {
   src: string | null;
   name: string;
@@ -129,6 +130,7 @@ export function CatalogPhoto({
   alt?: string;
   /** Printed under the photo while the photo shows. */
   credit?: Credit | null;
+  onLoaded?: () => void;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const cls = ["cat-photo", round && "cat-photo--round", hero && "cat-photo--hero"]
@@ -145,14 +147,17 @@ export function CatalogPhoto({
         size={hero ? "card" : "thumb"}
         priority={hero}
         onFailed={() => setFailedSrc(src)}
+        onLoaded={onLoaded}
       />
     </span>
   );
-  if (!credit || !src || failedSrc === src) return photo;
+  if (credit === undefined) return photo;
+  // The wrapper stays when the credit comes or goes: changing it would mount
+  // the photo again, and every request for a venue photo costs money.
   return (
     <figure className="cat-figure">
       {photo}
-      <PhotoCredit credit={credit} />
+      {credit && src && failedSrc !== src && <PhotoCredit credit={credit} />}
     </figure>
   );
 }

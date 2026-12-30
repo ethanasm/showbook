@@ -113,7 +113,9 @@ function resolvePreview(
 ): { previewUrl: string | null; storeUrl: string | null; spotifyTrackId: string | null } {
   const hit = previews?.[title.toLowerCase()];
   return {
-    previewUrl: hit?.previewUrl ?? null,
+    // Without its store link (an entry cached by an older version) a clip may
+    // not be played; null sends the tap to the server, which finds the link.
+    previewUrl: hit?.storeUrl ? hit.previewUrl : null,
     storeUrl: hit?.storeUrl ?? null,
     spotifyTrackId: hit?.spotifyTrackId ?? null,
   };

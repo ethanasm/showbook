@@ -281,8 +281,9 @@ export async function buildAccountExport(userId: string) {
     newForYou,
     showAnnouncements,
   ].flatMap((rows) => rows.map((r) => r.venueId)));
-  // How the operator has the venue's website read is not about the user.
-  const { scrapeConfig: _, ...venueColumns } = getTableColumns(venues);
+  // How the operator has the venue's website read, and who took its photo, are
+  // not about the user.
+  const { scrapeConfig: _, photoCredit: _credit, ...venueColumns } = getTableColumns(venues);
   const venueRows =
     venueIds.length === 0
       ? []

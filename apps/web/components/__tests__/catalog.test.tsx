@@ -1,7 +1,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import {
   BackLink,
   CatalogHead,
@@ -104,6 +104,22 @@ describe('CatalogPhoto credit', () => {
     assert.equal(getByRole('link', { name: 'Google Maps' }).getAttribute('href'), google.sourceUrl);
     fireEvent.error(container.querySelector('img')!);
     assert.equal(queryByTestId('photo-credit'), null);
+    // A second <img> would ask for the paid photo again.
+    assert.equal(container.querySelector('img'), null);
+  });
+
+  it('keeps the same photo when its credit arrives later', async () => {
+    let loads = 0;
+    const photo = (credit: typeof google | null) => (
+      <CatalogPhoto src="/api/venue-photo/v1" name="X" kind="venue" credit={credit} onLoaded={() => loads++} />
+    );
+    const { container, rerender, getByTestId } = render(photo(null));
+    const image = container.querySelector('img')!;
+    fireEvent.load(image);
+    await waitFor(() => assert.equal(loads, 1));
+    rerender(photo(google));
+    assert.equal(container.querySelector('img'), image);
+    assert.ok(getByTestId('photo-credit'));
   });
 
   it('names author, license and source of a Commons photo, and says it was cropped', () => {

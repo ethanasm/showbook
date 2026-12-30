@@ -342,6 +342,12 @@ test('getPlacePhoto: returns the photographer and Maps link of the photo it pick
   });
 });
 
+test('getPlacePhoto: a refused request is null, or an error when asked for', async () => {
+  stubFetch(async () => new Response('slow down', { status: 429 }));
+  assert.equal(await getPlacePhoto('place-429'), null);
+  await assert.rejects(() => getPlacePhoto('place-429', { throwOnError: true }), /429/);
+});
+
 test('getPlacePhoto: a photo without an author, or with an unsafe link, still counts', async () => {
   stubFetch(async () =>
     jsonResponse({

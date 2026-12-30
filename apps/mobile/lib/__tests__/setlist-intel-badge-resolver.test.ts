@@ -76,6 +76,13 @@ describe('resolvePreview', () => {
     });
   });
 
+  it('holds back a clip cached without its store link', () => {
+    const cached: PreviewMap = {
+      'star star': { previewUrl: 'https://p/a.mp3', storeUrl: null, spotifyTrackId: null },
+    };
+    assert.equal(resolvePreview('Star Star', cached).previewUrl, null);
+  });
+
   it('returns nulls for an unknown title', () => {
     const result = resolvePreview('Gimme Shelter', previews);
     assert.deepEqual(result, { previewUrl: null, storeUrl: null, spotifyTrackId: null });

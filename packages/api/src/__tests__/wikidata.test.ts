@@ -231,12 +231,12 @@ describe('fetchCommonsCredit', () => {
 
   it('reduces the author HTML to text and keeps the license link', async () => {
     const asked = commons({
-      Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Jane">Jan&#233;  &amp; Co</a>\n' },
+      Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Jane">Jan&#233;  &quot;J&#x27;s&quot; &amp; Co</a>\n' },
       LicenseShortName: { value: 'CC BY-SA 4.0' },
       LicenseUrl: { value: 'http://creativecommons.org/licenses/by-sa/4.0' },
     });
     assert.deepEqual(await fetchCommonsCredit('A_b.jpg'), {
-      author: 'Jané & Co',
+      author: 'Jané "J\'s" & Co',
       license: 'CC BY-SA 4.0',
       licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
     });

@@ -373,7 +373,13 @@ function httpsUrl(uri: string | undefined): string | null {
 //
 // The author and the photo's Maps link are part of `photos`, so the credit
 // comes with the name at no cost.
-export async function getPlacePhoto(placeId: string): Promise<PlacePhoto | null> {
+//
+// Null means no photo, or a request Google refused. Pass `throwOnError` to
+// tell the two apart.
+export async function getPlacePhoto(
+  placeId: string,
+  { throwOnError = false }: { throwOnError?: boolean } = {},
+): Promise<PlacePhoto | null> {
   const API_KEY = getApiKey();
   if (!API_KEY) return null;
 
@@ -389,7 +395,10 @@ export async function getPlacePhoto(placeId: string): Promise<PlacePhoto | null>
     null,
   );
 
-  if (!res.ok) return null;
+  if (!res.ok) {
+    if (throwOnError) throw new Error(`Place photos ${res.status}`);
+    return null;
+  }
 
   const raw = await res.json();
   const parsed = PlacePhotosResponseSchema.safeParse(raw);
@@ -398,6 +407,7 @@ export async function getPlacePhoto(placeId: string): Promise<PlacePhoto | null>
       { event: 'places.details.parse_failed', placeId, call: 'getPlacePhotoName', issues: parsed.error.issues.slice(0, 5) },
       'place photos response did not match expected shape',
     );
+    if (throwOnError) throw new Error('Place photos response not understood');
     return null;
   }
   const photos = parsed.data.photos ?? [];

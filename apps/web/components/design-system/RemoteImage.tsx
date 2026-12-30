@@ -72,6 +72,7 @@ export function RemoteImage({
   priority = false,
   className,
   onFailed,
+  onLoaded,
 }: {
   src: string | null | undefined;
   alt: string;
@@ -83,6 +84,7 @@ export function RemoteImage({
   className?: string;
   /** The picture didn't load and the initials show instead. */
   onFailed?: () => void;
+  onLoaded?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -123,7 +125,10 @@ export function RemoteImage({
             setFailed(true);
             onFailed?.();
           }}
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            setLoaded(true);
+            onLoaded?.();
+          }}
         />
       ) : (
         <MonogramFallback name={name} kind={kind} />

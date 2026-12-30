@@ -511,7 +511,7 @@ export const performersRouter = router({
         where: (s, { inArray }) => inArray(s.id, ids),
         orderBy: [desc(shows.date)],
         with: {
-          venue: true,
+          venue: { columns: { photoCredit: false } },
           showPerformers: {
             with: { performer: true },
           },
