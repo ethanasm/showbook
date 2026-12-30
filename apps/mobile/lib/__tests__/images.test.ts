@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {
   showCoverImageSource,
   performerImageSource,
+  freeVenueImageSource,
   venueImageSource,
   type ShowCoverInput,
 } from '../images';
@@ -94,5 +95,13 @@ describe('performerImageSource & venueImageSource (smoke)', () => {
       ),
       null,
     );
+  });
+
+  it('freeVenueImageSource never asks for a paid Google Places photo', () => {
+    assert.deepEqual(freeVenueImageSource({ photoUrl: 'https://s1.ticketm.net/a.jpg' }), {
+      uri: 'https://s1.ticketm.net/a.jpg',
+    });
+    assert.equal(freeVenueImageSource({ photoUrl: 'places/abc/photos/def' }), null);
+    assert.equal(freeVenueImageSource({ photoUrl: null }), null);
   });
 });

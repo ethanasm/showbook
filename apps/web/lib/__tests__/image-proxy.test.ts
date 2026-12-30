@@ -29,6 +29,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   fetchUpstream,
+  freeVenuePhotoSrc,
   isProxyableUrl,
   ALLOWED_PROXY_HOSTS,
   ALLOWED_REDIRECT_HOSTS,
@@ -481,5 +482,18 @@ describe('image-proxy: upstream user agent', () => {
     assert.equal(result.ok, true);
     assert.deepEqual(agents, [UPSTREAM_USER_AGENT, UPSTREAM_USER_AGENT]);
     assert.match(UPSTREAM_USER_AGENT, /^Showbook\//);
+  });
+});
+
+describe('freeVenuePhotoSrc', () => {
+  it('passes a stored https image from an allowed host, and nothing else', () => {
+    const tm = 'https://s1.ticketm.net/dam/a.jpg';
+    assert.equal(freeVenuePhotoSrc(tm), tm);
+    // A Google Places photo name: loading it costs money.
+    assert.equal(freeVenuePhotoSrc('places/abc/photos/def'), null);
+    // next/image throws on these.
+    assert.equal(freeVenuePhotoSrc('http://s1.ticketm.net/dam/a.jpg'), null);
+    assert.equal(freeVenuePhotoSrc('https://example.com/a.jpg'), null);
+    assert.equal(freeVenuePhotoSrc(null), null);
   });
 });

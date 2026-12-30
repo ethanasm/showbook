@@ -41,6 +41,7 @@ const ENV = [
   'SHOWBOOK_USER_DAILY_BUDGET_USD',
   'SHOWBOOK_MAX_USERS',
   'GROQ_DAILY_USD_LIMIT',
+  'GOOGLE_PLACES_DAILY_USD_LIMIT',
   'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
   'SHOWBOOK_PLACES_DETAILS_PER_DAY',
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
@@ -76,11 +77,12 @@ describe('per-user daily cap on Postgres', () => {
 
   beforeEach(() => {
     for (const k of ENV) delete process.env[k];
-    // The backstop and the app's Groq limit are global counters that persist in
+    // The backstop and the app's Groq and Places limits are global counters that persist in
     // this database across test runs in the same UTC day. Size them out of the
     // way: the per-user gates are what this file tests.
     process.env.SHOWBOOK_MAX_USERS = '1000000';
     process.env.GROQ_DAILY_USD_LIMIT = '1000000';
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = '1000000';
   });
 
   after(async () =>

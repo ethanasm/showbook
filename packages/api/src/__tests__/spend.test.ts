@@ -3,8 +3,8 @@
  *
  * The property under test is the owner's rule: no user can cost more than
  * the cap in a day through any mix of paid calls, one user's cap is not
- * another's, exempt accounts skip the per-user limits, and Groq has a daily
- * limit for the whole app that nothing skips. These run without DATABASE_URL, so
+ * another's, exempt accounts skip the per-user limits, and Groq and
+ * Google Places each have a daily limit for the whole app that nothing skips. These run without DATABASE_URL, so
  * the governor sits on the in-process backend; the semantics (gated consume,
  * reserve/settle) are the same ones the Postgres backend implements, and
  * `spend.integration.test.ts` repeats the headline property against real
@@ -29,6 +29,7 @@ import {
   groqDailyBudgetUsd,
   llmWorstCaseMicros,
   maxUsers,
+  placesDailyBudgetUsd,
   placesSubcap,
   reserveLlmSpend,
   skuPriceMicros,
@@ -45,6 +46,7 @@ const ENV_KEYS = [
   'SHOWBOOK_SYSTEM_DAILY_BUDGET_USD',
   'SHOWBOOK_MAX_USERS',
   'GROQ_DAILY_USD_LIMIT',
+  'GOOGLE_PLACES_DAILY_USD_LIMIT',
   'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
   'SHOWBOOK_PLACES_DETAILS_PER_DAY',
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
@@ -150,7 +152,7 @@ describe('config', () => {
   });
 });
 
-describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 20 photos)', () => {
+describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 5 photos)', () => {
   for (const sku of SKUS) {
     it(`${sku}: admits the sub-cap, refuses the next, and costs under the spend cap`, async () => {
       const user = freshUser(sku);
@@ -165,15 +167,13 @@ describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 20 photos)', 
     });
   }
 
-  it('a user who maxes every Places sub-cap has spent about $0.52', async () => {
-    // Just over the default $0.50 cap, so raise it to see the sub-caps alone.
-    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1';
+  it('a user who maxes every Places sub-cap has spent about $0.42', async () => {
     const user = freshUser('all-places');
     for (const sku of SKUS) {
       for (let i = 0; i < placesSubcap(sku); i++) await asUser(user, () => chargePaidCall(sku));
     }
     const usage = await userDailyUsage(user);
-    assert.equal(Math.round(usage.spentUsd * 1e6), 100 * 2_830 + 20 * 5_000 + 20 * 7_000);
+    assert.equal(Math.round(usage.spentUsd * 1e6), 100 * 2_830 + 20 * 5_000 + 5 * 7_000);
     for (const sku of SKUS) {
       assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall(sku))), 'places');
     }
@@ -372,7 +372,8 @@ describe('exempt accounts', () => {
   it('are not refused by the spend cap or the Places sub-caps, and are still metered', async () => {
     const owner = freshUser('owner');
     const run = <T>(fn: () => Promise<T>) => runAsUser({ userId: owner, exempt: true }, fn);
-    // 500 photo fetches = $3.50, past both the $0.50 cap and the 20/day sub-cap.
+    // 500 photo fetches = $3.50, past both the $0.50 cap and the photo sub-cap.
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = '10';
     for (let i = 0; i < 500; i++) await run(() => chargePaidCall('places.photo'));
     const charge = await run(() => reserveLlmSpend(VISION));
     await charge.settle({ promptTokens: 100_000, completionTokens: 16_000 });
@@ -499,6 +500,90 @@ describe("the whole app's daily Groq limit", () => {
     );
     assert.equal(results.filter((r) => r === null).length, 10);
     assert.equal(results.filter((r) => r === 'ai').length, 50);
+  });
+});
+
+describe("the whole app's daily Google Places limit", () => {
+  const PRICE = skuPriceMicros('places.photo');
+  const limitTo = (photos: number) => {
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = String((PRICE * photos) / 1e6);
+  };
+  const photo = () => chargePaidCall('places.photo');
+  const asOwner = <T>(fn: () => Promise<T>) =>
+    runAsUser({ userId: 'places-limit-owner', exempt: true }, fn);
+
+  it('defaults to $3 and follows its setting', () => {
+    assert.equal(placesDailyBudgetUsd(), 3);
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = '1.5';
+    assert.equal(placesDailyBudgetUsd(), 1.5);
+  });
+
+  it('counts autocomplete, details and photos together up to $3, across users', async () => {
+    let spent = 0;
+    outer: for (;;) {
+      const user = freshUser('places-many');
+      for (const sku of SKUS) {
+        for (let i = 0; i < placesSubcap(sku); i++) {
+          if (await refusedWith(() => asUser(user, () => chargePaidCall(sku)))) break outer;
+          spent += skuPriceMicros(sku);
+        }
+      }
+    }
+    assert.ok(spent <= 3_000_000, `spent ${spent} micros`);
+    assert.ok(spent > 3_000_000 - PRICE);
+  });
+
+  it('counts users, system work and exempt accounts together, then refuses all three', async () => {
+    limitTo(3);
+    await asUser(freshUser('places'), photo);
+    await runAsSystem(photo);
+    await asOwner(photo);
+    assert.equal(await refusedWith(() => asUser(freshUser('places'), photo)), 'places');
+    assert.equal(await refusedWith(() => runAsSystem(photo)), 'places');
+    assert.equal(await refusedWith(() => asOwner(photo)), 'places');
+    // Only Places is paused.
+    await (await asUser(freshUser('places'), () => reserveLlmSpend(TEXT))).settle(null);
+  });
+
+  it('says venue search is paused for everyone until tomorrow', async () => {
+    limitTo(0.5);
+    await assert.rejects(
+      () => asUser(freshUser('places'), photo),
+      (err) =>
+        err instanceof DailyLimitError &&
+        /venue search is paused for everyone until tomorrow/.test(err.message),
+    );
+  });
+
+  it("a refusal costs the user nothing: not their dollars, not one of their photos", async () => {
+    limitTo(1);
+    process.env.SHOWBOOK_PLACES_PHOTOS_PER_DAY = '1';
+    await runAsSystem(photo);
+    const user = freshUser('places-refused');
+    assert.equal(await refusedWith(() => asUser(user, photo)), 'places');
+    assert.equal((await userDailyUsage(user)).spentUsd, 0);
+    limitTo(2);
+    await asUser(user, photo);
+  });
+
+  it("a user's own cap takes nothing from the app", async () => {
+    limitTo(2);
+    process.env.SHOWBOOK_PLACES_PHOTOS_PER_DAY = '1';
+    const user = freshUser('places-own-cap');
+    await asUser(user, photo);
+    for (let i = 0; i < 3; i++) assert.equal(await refusedWith(() => asUser(user, photo)), 'places');
+    await runAsSystem(photo); // the other half is still there
+  });
+
+  it('holds under concurrency', async () => {
+    limitTo(10);
+    const results = await Promise.all(
+      Array.from({ length: 60 }, (_, i) =>
+        refusedWith(() => (i % 2 ? asOwner(photo) : asUser(freshUser('places-burst'), photo))),
+      ),
+    );
+    assert.equal(results.filter((r) => r === null).length, 10);
+    assert.equal(results.filter((r) => r === 'places').length, 50);
   });
 });
 
@@ -633,11 +718,11 @@ describe('the meter fails closed', () => {
     });
   });
 
-  it('leaves Places open to an exempt account, but not Groq: the app-wide limit cannot be checked', async () => {
+  it('refuses an exempt account too: the app-wide limits cannot be checked', async () => {
     await withBrokenStore(async () => {
       const owner = freshUser('store-down-exempt');
       await runAsUser({ userId: owner, exempt: true }, async () => {
-        await chargePaidCall('places.details');
+        assert.equal(await refusedWith(() => chargePaidCall('places.details')), 'deployment');
         assert.equal(await refusedWith(() => reserveLlmSpend(TEXT)), 'deployment');
       });
     });

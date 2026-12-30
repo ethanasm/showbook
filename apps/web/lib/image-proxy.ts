@@ -89,6 +89,16 @@ export function isProxyableUrl(rawUrl: string): boolean {
   return ALLOWED_PROXY_HOSTS.has(parsed.hostname.toLowerCase());
 }
 
+/**
+ * A venue picture for a list row or the map panel: the stored photo when it
+ * can be loaded for free, else null (the monogram). A Google Places photo
+ * costs $7 per 1,000 loads and is only shown on the venue's own page, through
+ * `/api/venue-photo/[venueId]`. next/image serves https only.
+ */
+export function freeVenuePhotoSrc(photoUrl: string | null | undefined): string | null {
+  return photoUrl?.startsWith('https://') && isProxyableUrl(photoUrl) ? photoUrl : null;
+}
+
 export type FetchUpstreamResult = {
   upstream: Response;
   contentType: string;

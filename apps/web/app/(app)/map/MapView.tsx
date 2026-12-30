@@ -23,6 +23,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { trpc } from "@/lib/trpc";
 import { useWidthClass } from "@/lib/useWidthClass";
+import { freeVenuePhotoSrc } from "@/lib/image-proxy";
 import { effectiveShowState } from "@showbook/shared";
 import {
   Button,
@@ -684,7 +685,7 @@ function VenueInspector({
       <div className="venue-inspector__header">
         <div className="venue-inspector__photo">
           <RemoteImage
-            src={venue.photoUrl || venue.googlePlaceId ? `/api/venue-photo/${venue.venueId}` : null}
+            src={freeVenuePhotoSrc(venue.photoUrl)}
             alt={`${venue.name} venue photo`}
             kind="venue"
             name={venue.name}

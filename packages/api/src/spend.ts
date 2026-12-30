@@ -18,14 +18,16 @@
  * - **Places sub-caps** sit under the spend cap one by one: per-user daily counts of
  *   autocomplete requests, details calls and photo fetches.
  * - **Exempt accounts** (`SHOWBOOK_COST_EXEMPT_EMAILS`) are metered for
- *   visibility and refused only by the app-wide Groq limit below.
+ *   visibility and refused only by the app-wide Groq and Places limits below.
  * - **System work** (crons, anything with no user behind it) draws on a fixed
  *   daily allowance (`SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`), not on users.
  * - **Groq has a daily limit for the whole app** (`GROQ_DAILY_USD_LIMIT`,
  *   default $1), on top of the limits above. Every Groq call reserves from it:
- *   users, exempt accounts and system work, since they share one Groq key. It
- *   is the one shared pool here, so heavy users can pause AI for everyone
- *   until midnight UTC.
+ *   users, exempt accounts and system work, since they share one Groq key.
+ *   Heavy users can pause AI for everyone until midnight UTC.
+ * - **Google Places has one too** (`GOOGLE_PLACES_DAILY_USD_LIMIT`, default
+ *   $3), on the same terms: autocomplete, details and photos together, for
+ *   every account and the crons.
  * - **The deployment-wide ceiling is only a backstop.** It sums capped spend
  *   (users plus system), and its cap is max users x the per-user cap plus the
  *   system allowance, so it cannot trip unless a gate above it is broken.
@@ -65,6 +67,7 @@ import {
   AI_PAUSED_MESSAGE,
   DailyLimitError,
   nextUtcMidnight,
+  PLACES_PAUSED_MESSAGE,
   type DailyLimitKind,
 } from './daily-limit';
 import { COUNTED_LIMITS, groqSettledTodayMicros, recordLimitUse } from './limit-usage';
@@ -86,6 +89,12 @@ export function systemDailyBudgetUsd(): number {
 /** Daily limit in dollars on Groq for the whole app, exempt accounts included. Default $1. */
 export function groqDailyBudgetUsd(): number {
   const { env, fallback } = COUNTED_LIMITS.groq_spend_usd_day;
+  return readPositiveNumber(env, fallback);
+}
+
+/** Daily limit in dollars on Google Places for the whole app, exempt accounts included. Default $3. */
+export function placesDailyBudgetUsd(): number {
+  const { env, fallback } = COUNTED_LIMITS.places_spend_usd_day;
   return readPositiveNumber(env, fallback);
 }
 
@@ -151,7 +160,7 @@ export const PAID_SKUS: Readonly<Record<PaidSku, SkuSpec>> = Object.freeze({
   },
   'places.photo': {
     usdPer1k: 7,
-    subcap: { name: 'places_photos', env: 'SHOWBOOK_PLACES_PHOTOS_PER_DAY', fallback: 20 },
+    subcap: { name: 'places_photos', env: 'SHOWBOOK_PLACES_PHOTOS_PER_DAY', fallback: 5 },
   },
 });
 
@@ -173,6 +182,7 @@ export const SPEND_LIMITS = {
   user: 'user_spend',
   system: 'system_spend',
   groq: 'groq_app_spend',
+  places: 'places_app_spend',
   backstop: 'paid_spend',
   ticketmaster: 'tm_user_daily',
   ticketmasterUsers: 'tm_users_daily',
@@ -209,6 +219,17 @@ function groqSpendLimit(): Limit {
   return new Limit({
     name: SPEND_LIMITS.groq,
     cap: usd(groqDailyBudgetUsd()),
+    window: Window.DAY,
+    scope: Scope.GLOBAL,
+    unit: Unit.USD_MICROS,
+    failMode: FailMode.CLOSED,
+  });
+}
+
+function placesSpendLimit(): Limit {
+  return new Limit({
+    name: SPEND_LIMITS.places,
+    cap: usd(placesDailyBudgetUsd()),
     window: Window.DAY,
     scope: Scope.GLOBAL,
     unit: Unit.USD_MICROS,
@@ -324,7 +345,8 @@ function meterUnavailable(
 
 /**
  * Before a capped actor spends: the counter store has to be usable. An
- * exempt account is metered on a best-effort basis and is not stopped.
+ * exempt account passes here and is stopped, if the store really is down, by
+ * the app-wide limit it draws on next.
  */
 async function assertMeterReady(actor: CostActor, detail: Record<string, unknown>): Promise<void> {
   const ready = await ensureReady();
@@ -453,10 +475,58 @@ function isExempt(actor: CostActor): actor is { kind: 'user'; userId: string; ex
 // Fixed-price calls (Google Places)
 // ─────────────────────────────────────────────────────────────────────
 
+/** The UTC day this process last warned that the app's Places limit refused a call. */
+let placesWarnedDay = '';
+
 /**
- * Charge one fixed-price call to the current cost actor, before making it.
- * Throws `DailyLimitError` when the actor's daily budget or the SKU's sub-cap
- * cannot take it; nothing is charged in that case.
+ * Take one call's price from the whole app's daily Google Places limit, or
+ * refuse. Like the app-wide Groq limit it stops exempt accounts and system
+ * work too, and refuses all of them when the counter cannot be read.
+ */
+async function reserveFromPlacesLimit(
+  actor: CostActor,
+  sku: PaidSku,
+  price: number,
+): Promise<Reservation> {
+  try {
+    return await governorFor(placesSpendLimit()).reserve(SPEND_LIMITS.places, price, {});
+  } catch (err) {
+    if (!isGovernorRefusal(err)) meterUnavailable(actor, { sku }, err);
+  }
+  const fields = {
+    event: 'spend.rejected',
+    limit: 'places',
+    scope: 'app',
+    userId: actor.kind === 'user' ? actor.userId : null,
+    actor: actor.kind,
+    sku,
+    budgetUsd: placesDailyBudgetUsd(),
+  };
+  const day = new Date().toISOString().slice(0, 10);
+  const message = "Google Places call refused for everyone: the app's daily limit is used up";
+  if (placesWarnedDay !== day) {
+    // The first of the day is a warn: this affects everyone, not one user.
+    placesWarnedDay = day;
+    log.warn(fields, message);
+  } else {
+    log.info(fields, message);
+  }
+  // The clients already say "Venue search is paused until ..." for `places`,
+  // and app versions already installed would not know a new kind.
+  throw new DailyLimitError('places', new Date(), PLACES_PAUSED_MESSAGE);
+}
+
+/** An admitted Places call: log it and count it toward the day's 80% warning. */
+async function finishPlacesCall(actor: CostActor, sku: PaidSku, price: number): Promise<void> {
+  logPaidCall(actor, sku, price, price);
+  await recordLimitUse('places_spend_usd_day', price / 1_000_000);
+}
+
+/**
+ * Charge one fixed-price call to the current cost actor and to the whole
+ * app's daily Places limit, before making it. Throws `DailyLimitError` when
+ * the actor's daily budget, the app's limit or the SKU's sub-cap cannot take
+ * it; nothing is charged in that case.
  *
  * The charge stands even if the upstream call then fails: a request that
  * reached Google may have been billed, and over-counting is the safe side.
@@ -467,19 +537,32 @@ export async function chargePaidCall(sku: PaidSku): Promise<void> {
   await assertMeterReady(actor, { sku });
 
   if (isExempt(actor)) {
+    await reserveFromPlacesLimit(actor, sku, price);
     await recordExempt(actor.userId, price);
-    logPaidCall(actor, sku, price, price);
+    await finishPlacesCall(actor, sku, price);
     return;
   }
 
   await assertBackstopIntact(actor, { sku });
   const { reservation, limit } = await reserveFromActor(actor, price, { sku });
+  // Give the dollars back when the call is not going to happen. Best effort:
+  // if this fails too, the meter over-counts, never under.
+  const refundActor = () => governorFor(limit).settle(reservation, 0).catch(() => undefined);
+  let appWide: Reservation;
+  try {
+    appWide = await reserveFromPlacesLimit(actor, sku, price);
+  } catch (err) {
+    await refundActor();
+    throw err;
+  }
 
+  // The sub-cap is a count that can't be handed back, so it is taken last.
   if (actor.kind === 'user') {
     const subcap = subcapLimit(sku);
-    // Give the dollars back when the call is not going to happen. Best
-    // effort: if this fails too, the user is over-counted, never under.
-    const giveBack = () => governorFor(limit).settle(reservation, 0).catch(() => undefined);
+    const giveBack = async () => {
+      await refundActor();
+      await governorFor(placesSpendLimit()).settle(appWide, 0).catch(() => undefined);
+    };
     let allowed: boolean;
     try {
       allowed = (await governorFor(subcap).check({ user: actor.userId })).allowed;
@@ -494,7 +577,7 @@ export async function chargePaidCall(sku: PaidSku): Promise<void> {
   }
 
   await recordOnBackstop(price);
-  logPaidCall(actor, sku, price, price);
+  await finishPlacesCall(actor, sku, price);
 }
 
 // ─────────────────────────────────────────────────────────────────────
