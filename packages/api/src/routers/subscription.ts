@@ -5,7 +5,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
@@ -20,7 +20,7 @@ import {
   listSubscriptions,
   showbookPrices,
 } from '../billing/stripe';
-import { refreshAccount } from '../billing/sync';
+import { isRunning, refreshAccount } from '../billing/sync';
 import { enforceRateLimit } from '../rate-limit';
 import {
   getSubscriptionAccess,
@@ -62,7 +62,9 @@ async function requireStripe(db: Database, userId: string): Promise<WebBilling> 
   return billing;
 }
 
-async function customerOf(db: Database, userId: string): Promise<string | null> {
+type Tx = Pick<Database, 'select' | 'update'>;
+
+async function customerOf(db: Tx, userId: string): Promise<string | null> {
   const [row] = await db
     .select({ customer: users.stripeCustomerId })
     .from(users)
@@ -71,7 +73,7 @@ async function customerOf(db: Database, userId: string): Promise<string | null> 
 }
 
 async function ensureCustomer(
-  db: Database,
+  db: Tx,
   billing: WebBilling,
   userId: string,
   email: string | null,
@@ -113,11 +115,11 @@ export const subscriptionRouter = router({
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Couldn't open the payment page." });
     }
 
-    const start = async () => {
-      const customer = await ensureCustomer(ctx.db, billing, userId, status.email);
+    const start = async (tx: Tx) => {
+      const customer = await ensureCustomer(tx, billing, userId, status.email);
       await expireOpenSessions(billing.stripeKey, customer);
       for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
-        if (sub.status === 'active' || sub.status === 'trialing') {
+        if (isRunning(sub)) {
           log.error({ event: 'billing.checkout.out_of_step', userId }, 'Stripe has a subscription that opens nothing');
           throw new TRPCError({
             code: 'CONFLICT',
@@ -134,13 +136,19 @@ export const subscriptionRouter = router({
         trialDays: status.offer.trialDays,
       });
     };
-    const url = await start().catch(async (err: unknown) => {
-      // The customer was deleted in Stripe, which people can ask Link for.
-      const gone =
-        err instanceof BillingProviderError && err.code === 'resource_missing' && err.param === 'customer';
-      if (!gone) throw err;
-      await ctx.db.update(users).set({ stripeCustomerId: null }).where(eq(users.id, userId));
-      return start();
+    // One at a time for each account, or two tabs could each get a page to pay on.
+    const url = await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`checkout:${userId}`}))`);
+      const opened = await start(tx).catch(async (err: unknown) => {
+        // The customer was deleted in Stripe, which people can ask Link for.
+        const gone =
+          err instanceof BillingProviderError && err.code === 'resource_missing' && err.param === 'customer';
+        if (!gone) throw err;
+        await tx.update(users).set({ stripeCustomerId: null }).where(eq(users.id, userId));
+        return start(tx);
+      });
+      await tx.update(users).set({ checkoutStartedAt: new Date() }).where(eq(users.id, userId));
+      return opened;
     });
     log.info(
       { event: 'billing.checkout.started', userId, period: input.period, trialDays: status.offer.trialDays },

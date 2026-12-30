@@ -303,7 +303,8 @@ Migration 0076 added `user_subscriptions`, one row per user, store
 `period_started_at`, `expires_at`, `grace_until` (set by a failed renewal),
 `will_renew` and `last_event_at`. It is empty while `BILLING_MODE` is off
 (`docs/GUARDRAILS.md` § "Subscription").
-Migration 0077 added `users.stripe_customer_id`, made by the first checkout, and
+Migration 0077 added `users.stripe_customer_id`, made by the first checkout,
+`users.checkout_started_at` and `users.billing_checked_at` for the scheduled check, and
 `used_trials` (`identity_hash`, `used_at`), which has no link to an account and
 outlives it.
 

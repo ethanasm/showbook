@@ -541,7 +541,7 @@ with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that is
   `TOKEN_KEY` forgets them all. The subscribe page
   names the day of the first charge, the price and how to cancel above the button.
 - **After a failed renewal** the app stays open for 16 days while the store
-  retries. A card that fails around the end of a trial gets nothing beyond the
+  retries, or until Stripe gives up if that is sooner. A card that fails around the end of a trial gets nothing beyond the
   trial's last day.
 - **A renewal gets 24 hours to arrive.** Stripe charges an hour or more after the
   period ends, so a subscription that will renew, with no failed payment, stays
@@ -565,7 +565,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
    and the page waits instead of offering to pay twice.
 3. Every later change is read from RevenueCat by `syncAccount`, which a webhook, the
    return from Stripe's billing page and `billing/check-subscriptions` (every 15
-   minutes) call. The webhook's own contents are never trusted. A purchase
+   minutes) call. That check also covers anyone who opened the payment page in the
+   last three days with nothing recorded. The webhook's own contents are never trusted. A purchase
    missing from the answer runs to its own end date.
 
 - **One Stripe account sells several apps, and test servers share a sandbox.**
@@ -577,7 +578,7 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   the job can't be queued, the account isn't deleted. A checkout paid afterwards
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
 - **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
-  the same for returns.
+  60 for returns, because a waiting page asks every 15 seconds.
 
 ## Per-user rate limits
 

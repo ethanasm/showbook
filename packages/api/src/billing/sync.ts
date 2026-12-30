@@ -6,7 +6,7 @@
  * list and saves it, so it can run twice or out of order.
  */
 
-import { and, asc, eq, gt, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import {
@@ -30,6 +30,7 @@ import {
   markedFor,
   showbookPrices,
   type StripePrice,
+  type StripeSubscription,
 } from './stripe';
 
 const log = child({ component: 'api.billing' });
@@ -90,11 +91,14 @@ export function toRow(
   }
   // For Stripe, RevenueCat adds the days it keeps retrying to the end date.
   const expiresAt = row.store === 'stripe' ? earlier(row.expiresAt, failedAt) : row.expiresAt;
+  const longest = new Date(failedAt.getTime() + GRACE_DAYS * DAY_MS);
+  // Once Stripe gives up and cancels, RevenueCat's end date moves to that moment.
+  const stripeEnd = purchase.expires_date > failedAt ? earlier(purchase.expires_date, longest) : longest;
   return {
     ...row,
     expiresAt,
     graceUntil:
-      purchase.grace_period_expires_date ?? new Date(failedAt.getTime() + GRACE_DAYS * DAY_MS),
+      row.store === 'stripe' ? stripeEnd : (purchase.grace_period_expires_date ?? longest),
   };
 }
 
@@ -192,7 +196,11 @@ async function stopRefunded(
   );
   if (!customer || refunded.length === 0) return;
   for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
-    if (refunded.some((p) => listedAs(sub).includes(p.productId))) {
+    // Not one bought since: RevenueCat can still be showing the old purchase.
+    const refund = refunded.find(
+      (p) => listedAs(sub).includes(p.productId) && sub.created * 1000 < p.refunded_at!.getTime(),
+    );
+    if (refund) {
       await cancelSubscription(billing.stripeKey, sub.id);
       log.info({ event: 'billing.refund.cancelled' }, 'Cancelled a refunded subscription');
     }
@@ -211,7 +219,7 @@ export async function completeCheckout(
 ): Promise<'done' | 'pending' | 'not_paid' | 'not_ours'> {
   const billing = requireWebBilling();
   const session = await getCheckout(billing.stripeKey, sessionId);
-  const owner = markedFor(session.metadata);
+  const owner = session && markedFor(session.metadata);
   if (!owner || (userId && owner !== userId)) return 'not_ours';
   const { subscription } = session;
   if (session.status !== 'complete' || !subscription) return 'not_paid';
@@ -229,10 +237,17 @@ export async function completeCheckout(
     log.warn({ event: 'billing.checkout.no_account', userId: owner }, 'Cancelled a subscription with no account');
     return 'not_ours';
   }
-  const saved = purchases.some(
-    (p) => p.store === 'stripe' && p.is_sandbox && listedAs(subscription).includes(p.productId),
+  // An ended purchase of the same plan is an earlier one. A checkout whose
+  // subscription has ended since has nothing to wait for.
+  const listed = purchases.some(
+    (p) =>
+      p.store === 'stripe' &&
+      p.is_sandbox &&
+      listedAs(subscription).includes(p.productId) &&
+      !p.refunded_at &&
+      p.expires_date > new Date(),
   );
-  if (!saved) {
+  if (isRunning(subscription) && !listed) {
     log.error(
       { event: 'billing.checkout.not_listed', userId: owner },
       "RevenueCat took a purchase but doesn't list it yet",
@@ -246,6 +261,10 @@ export async function completeCheckout(
   return 'done';
 }
 
+export function isRunning(sub: StripeSubscription): boolean {
+  return sub.status === 'active' || sub.status === 'trialing';
+}
+
 /** Have RevenueCat read this account's Stripe subscriptions again, then save. */
 export async function refreshAccount(db: Database, userId: string): Promise<void> {
   const billing = requireWebBilling();
@@ -254,9 +273,13 @@ export async function refreshAccount(db: Database, userId: string): Promise<void
     .from(users)
     .where(eq(users.id, userId));
   if (account?.customer) {
-    for (const sub of await listSubscriptions(billing.stripeKey, account.customer)) {
+    const subs = await listSubscriptions(billing.stripeKey, account.customer);
+    if (subs.filter(isRunning).length > 1) {
+      log.error({ event: 'billing.paying_twice', userId }, 'Stripe has two running subscriptions for one account');
+    }
+    for (const sub of subs) {
       // One whose first payment never went through isn't a purchase.
-      if (sub.status !== 'incomplete') {
+      if (!sub.status.startsWith('incomplete')) {
         await reportStripePurchase(billing.revenueCatStripeKey, userId, sub.id);
       }
     }
@@ -282,10 +305,12 @@ export async function closeBilling(userId: string, customer: string | null): Pro
 
 /** Per run. Runs every 15 minutes, so this covers thousands of accounts a day. */
 const CHECK_AT_MOST = 40;
+const HOUR_MS = DAY_MS / 24;
 
 /**
  * Look again without being told, in case a webhook never came: hourly around a
- * renewal, else daily, until a month after the end.
+ * renewal and after opening the payment page, else daily, until a month after
+ * the end.
  */
 export async function checkSubscriptions(
   db: Database,
@@ -293,32 +318,44 @@ export async function checkSubscriptions(
 ): Promise<{ checked: number; failed: number }> {
   if (!webBilling()) return { checked: 0, failed: 0 };
   const ago = (ms: number) => new Date(now.getTime() - ms);
-  const endsAt = sql`greatest(${userSubscriptions.expiresAt}, ${userSubscriptions.graceUntil})`;
+  const sub = userSubscriptions;
+  const endsAt = sql`greatest(${sub.expiresAt}, ${sub.graceUntil})`;
+  const triedAt = sql`max(${users.billingCheckedAt})`;
   const due = await db
-    .select({ userId: userSubscriptions.userId })
-    .from(userSubscriptions)
+    .select({ userId: users.id })
+    .from(users)
+    .leftJoin(sub, eq(sub.userId, users.id))
     .where(
       or(
         and(
-          eq(userSubscriptions.willRenew, true),
-          lte(userSubscriptions.expiresAt, now),
-          gt(userSubscriptions.expiresAt, ago(RENEWAL_SLACK_MS)),
-          lt(userSubscriptions.updatedAt, ago(DAY_MS / 24)),
+          eq(sub.willRenew, true),
+          lte(sub.expiresAt, now),
+          gt(sub.expiresAt, ago(RENEWAL_SLACK_MS)),
+          lt(sub.updatedAt, ago(HOUR_MS)),
         ),
         and(
-          lt(userSubscriptions.updatedAt, ago(DAY_MS)),
+          lt(sub.updatedAt, ago(DAY_MS)),
           sql`${endsAt} > ${ago(30 * DAY_MS).toISOString()}::timestamptz`,
+        ),
+        // Went to the payment page. The purchase may never have been recorded.
+        and(
+          gt(users.checkoutStartedAt, ago(3 * DAY_MS)),
+          or(isNull(users.billingCheckedAt), lt(users.billingCheckedAt, ago(HOUR_MS))),
+          sql`not exists (select 1 from ${sub} running where running.user_id = ${users.id}
+            and running.store = 'stripe' and running.expires_at > ${now.toISOString()}::timestamptz)`,
         ),
       ),
     )
-    .groupBy(userSubscriptions.userId)
-    .orderBy(asc(sql`min(${userSubscriptions.updatedAt})`))
+    .groupBy(users.id)
+    // By the last try, so accounts that keep failing don't hold up the rest.
+    .orderBy(sql`${triedAt} asc nulls first`)
     .limit(CHECK_AT_MOST);
 
   let failed = 0;
   for (const { userId } of due) {
     try {
-      await syncAccount(db, userId);
+      await db.update(users).set({ billingCheckedAt: now }).where(eq(users.id, userId));
+      await refreshAccount(db, userId);
     } catch (err) {
       failed += 1;
       log.warn({ event: 'billing.check.failed', userId, err }, 'Could not check a subscription');

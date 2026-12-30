@@ -26,6 +26,7 @@ interface FakeSub {
   customer: string;
   status: string;
   price: string;
+  created?: number;
 }
 /** The two providers, as far as Showbook sees them. */
 let calls: { method: string; path: string; body: URLSearchParams }[];
@@ -34,6 +35,8 @@ let sessions: { id: string; customer: string; status: string; subscription: stri
 let purchases: Record<string, Record<string, unknown>>;
 let reported: string[];
 let down: string | null;
+let missingCustomer: string | null;
+let slowMs: number;
 let monthlyCents: number;
 let customers = 0;
 
@@ -54,6 +57,7 @@ function purchase(over: Record<string, unknown> = {}) {
 }
 
 const asStripe = (sub: FakeSub) => ({
+  created: day(-1).getTime() / 1000,
   ...sub,
   items: { data: [{ price: { id: sub.price, product: sub.price.replace('price', 'prod') } }] },
 });
@@ -153,7 +157,8 @@ async function cleanup() {
 }
 before(cleanup);
 after(cleanup);
-beforeEach(() => {
+beforeEach(async () => {
+  await db.update(users).set({ checkoutStartedAt: null });
   Object.assign(process.env, {
     BILLING_MODE: 'test',
     STRIPE_SECRET_KEY: 'rk_test_x',
@@ -168,12 +173,22 @@ beforeEach(() => {
   purchases = {};
   reported = [];
   down = null;
+  missingCustomer = null;
+  slowMs = 0;
   monthlyCents = 299;
   __resetStripeCacheForTests();
   __resetRateLimitsForTests();
   globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
     if (url.host === down) return Response.json({ error: { code: 'down' } }, { status: 500 });
+    if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+    const about = `${url.search}&${typeof init.body === 'string' ? init.body : ''}`;
+    if (missingCustomer && about.includes(`customer=${missingCustomer}`)) {
+      return Response.json(
+        { error: { code: 'resource_missing', param: 'customer' } },
+        { status: 400 },
+      );
+    }
     const result = answer(init.method ?? 'GET', url, init);
     return Response.json(JSON.parse(JSON.stringify(result)));
   }) as typeof fetch;
@@ -207,6 +222,8 @@ describe('subscribing on the website', () => {
       'subscription_data[metadata][server]': 'https://showbook.test',
       'subscription_data[trial_period_days]': '14',
       'branding_settings[display_name]': 'Showbook',
+      'branding_settings[icon][type]': 'url',
+      'branding_settings[icon][url]': 'https://showbook.test/apple-icon.png',
       success_url: 'https://showbook.test/subscribe?session_id={CHECKOUT_SESSION_ID}',
       cancel_url: 'https://showbook.test/subscribe',
     });
@@ -299,6 +316,27 @@ describe('subscribing on the website', () => {
     await pay(odd);
     purchases[odd] = {};
     await assert.rejects(callerFor(odd).subscription.checkout({ period: 'monthly' }), /Wait a few minutes/);
+  });
+
+  it('gives two tabs one page to pay on', async () => {
+    const id = user('tabs');
+    await createTestUser(id);
+    slowMs = 20;
+    const { checkout } = callerFor(id).subscription;
+    await Promise.all([checkout({ period: 'monthly' }), checkout({ period: 'yearly' })]);
+    assert.deepEqual(sessions.map((s) => s.status), ['expired', 'open']);
+    assert.equal(called('POST', '/customers').length, 1);
+  });
+
+  it('starts over when the customer was deleted in Stripe', async () => {
+    const id = user('nocustomer');
+    await createTestUser(id);
+    await callerFor(id).subscription.checkout({ period: 'monthly' });
+    missingCustomer = await customerOf(id);
+    await callerFor(id).subscription.checkout({ period: 'monthly' });
+    assert.notEqual(await customerOf(id), missingCustomer);
+    assert.equal(sessions.at(-1)!.customer, await customerOf(id));
+    await closeBilling(id, missingCustomer);
   });
 
   it('gives one trial per person, whatever they delete', async () => {
@@ -443,6 +481,42 @@ describe('what the stores report later', () => {
     assert.deepEqual(subs.map((s) => s.status), ['canceled', 'active']);
   });
 
+  it('leaves a new purchase alone while the old one is still listed', async () => {
+    for (const old of [
+      { refunded_at: day(-0.5) },
+      { expires_date: day(-3), unsubscribe_detected_at: day(-9) },
+    ]) {
+      const id = user(`again-${Object.keys(old)[0]}`);
+      await createTestUser(id);
+      const ended = { price_m: purchase(old) };
+      purchases[id] = ended;
+      await syncAccount(db, id);
+      const session = await pay(id);
+      const bought = purchases[id]!;
+      subs.at(-1)!.created = Date.now() / 1000;
+      purchases[id] = ended;
+      assert.equal(await completeCheckout(db, session), 'pending');
+      assert.equal(subs.at(-1)!.status, 'active');
+      purchases[id] = bought;
+      assert.equal(await completeCheckout(db, session), 'done');
+      assert.equal(await stateOf(id), 'active');
+      // Much later, that checkout is only history.
+      subs.at(-1)!.status = 'canceled';
+      purchases[id] = ended;
+      assert.equal(await completeCheckout(db, session), 'done');
+    }
+  });
+
+  it('ends the extra time when Stripe gives up', async () => {
+    const id = user('gaveup');
+    await createTestUser(id);
+    purchases[id] = {
+      price_m: purchase({ billing_issues_detected_at: day(-10), expires_date: day(-0.1) }),
+    };
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'ended');
+  });
+
   it('does not let an older answer replace a newer one', async () => {
     const id = user('order');
     await createTestUser(id);
@@ -481,6 +555,32 @@ describe('what the stores report later', () => {
       .set({ updatedAt: day(-40), expiresAt: day(-40) })
       .where(eq(userSubscriptions.userId, id));
     assert.equal((await checkSubscriptions(db)).checked, 0);
+  });
+});
+
+describe('a purchase nobody reported', () => {
+  it('is found by the scheduled check, which failing accounts do not hold up', async () => {
+    const id = user('lost');
+    await createTestUser(id);
+    await pay(id);
+    assert.deepEqual(await checkSubscriptions(db), { checked: 1, failed: 0 });
+    assert.equal(await stateOf(id), 'active');
+    assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 0 });
+
+    // Opened the page and left: once an hour, for three days.
+    const left = user('left');
+    await createTestUser(left);
+    await callerFor(left).subscription.checkout({ period: 'monthly' });
+    const later = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+    assert.equal((await checkSubscriptions(db, later(0))).checked, 1);
+    assert.equal((await checkSubscriptions(db, later(0.5))).checked, 0);
+    down = 'api.stripe.com';
+    assert.equal((await checkSubscriptions(db, later(2))).failed, 1);
+    down = null;
+    assert.equal((await checkSubscriptions(db, later(2.5))).checked, 0);
+    await db.delete(userSubscriptions);
+    assert.equal((await checkSubscriptions(db, later(70))).checked, 1);
+    assert.equal((await checkSubscriptions(db, later(73))).checked, 0);
   });
 });
 

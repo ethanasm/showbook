@@ -166,7 +166,11 @@ export const accountRouter = router({
       // Again, for a checkout started in another tab meanwhile. One paid after
       // this is cancelled when Stripe reports it (completeCheckout).
       const { stripeCustomer } = result[0]!;
-      if (stripeCustomer) await stopPaying(userId, stripeCustomer);
+      if (stripeCustomer) {
+        await stopPaying(userId, stripeCustomer).catch((err: unknown) =>
+          log.error({ event: 'billing.close.failed', userId, err }, 'Could not check for a late checkout'),
+        );
+      }
 
       // Apple requires the sign-in itself to be revoked with the account.
       // After the delete, so a slow or failing call can't block it.

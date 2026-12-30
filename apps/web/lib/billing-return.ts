@@ -6,20 +6,19 @@ const log = child({ component: 'web.billing_return' });
 
 /** Each call goes to Stripe and RevenueCat, and a page can be reloaded. */
 function allowed(userId: string): boolean {
-  return !isRateLimited(`subscription.return:${userId}`, { max: 20, windowMs: 10 * 60_000 });
+  return !isRateLimited(`subscription.return:${userId}`, { max: 60, windowMs: 10 * 60_000 });
 }
 
 /**
- * Record the payment behind the page Stripe returned to. True while a payment
- * was made or can't be ruled out but the account isn't open yet; Stripe's
- * webhook does the same job, so it opens by itself.
+ * Record the payment behind the page Stripe returned to. True while it is paid,
+ * or can't be ruled out, and isn't recorded yet. The page asks again until then,
+ * and Stripe's webhook does the same job if nobody waits.
  */
 export async function finishCheckout(userId: string, checkoutId: string): Promise<boolean> {
   if (!webBilling() || !/^cs_\w{1,200}$/.test(checkoutId)) return false;
   if (!allowed(userId)) return true;
   try {
-    const result = await completeCheckout(db, checkoutId, userId);
-    return result === 'done' || result === 'pending';
+    return (await completeCheckout(db, checkoutId, userId)) === 'pending';
   } catch (err) {
     log.error({ event: 'billing.return.failed', userId, err }, 'Could not record a checkout');
     return true;

@@ -11,7 +11,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { SubscriptionPeriod } from '@showbook/shared';
-import { requestJson } from './http';
+import { BillingProviderError, requestJson } from './http';
 
 const API = 'https://api.stripe.com/v1';
 /** Pinned. `browser_binding` on the billing page needs this one or later. */
@@ -68,6 +68,16 @@ async function call<T>(
   })) as T;
 }
 
+/** `fallback` when Stripe has no such thing, such as a customer someone had deleted. */
+async function unlessMissing<T>(request: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await request;
+  } catch (err) {
+    if (err instanceof BillingProviderError && err.code === 'resource_missing') return fallback;
+    throw err;
+  }
+}
+
 export interface StripePrice {
   id: string;
   product: string;
@@ -84,7 +94,8 @@ export interface CheckoutSession {
 export interface StripeSubscription {
   id: string;
   status: string;
-  metadata: Record<string, string>;
+  /** Seconds. */
+  created: number;
   items: { data: { price: { id: string; product: string } }[] };
 }
 
@@ -128,25 +139,28 @@ export async function createCustomer(
 
 /** Every subscription of this customer that hasn't been cancelled. */
 export async function listSubscriptions(key: string, customer: string): Promise<StripeSubscription[]> {
-  const { data } = await call<{ data: StripeSubscription[] }>(key, 'GET', '/subscriptions', {
-    customer,
-    limit: 100,
-  });
+  const { data } = await unlessMissing(
+    call<{ data: StripeSubscription[] }>(key, 'GET', '/subscriptions', { customer, limit: 100 }),
+    { data: [] },
+  );
   return data;
 }
 
 /** Stops it now. Nothing more is charged. */
 export async function cancelSubscription(key: string, id: string): Promise<void> {
-  await call(key, 'DELETE', `/subscriptions/${encodeURIComponent(id)}`);
+  await unlessMissing(call(key, 'DELETE', `/subscriptions/${encodeURIComponent(id)}`), null);
 }
 
 /** So an old tab can't pay for a second subscription. */
 export async function expireOpenSessions(key: string, customer: string): Promise<void> {
-  const { data } = await call<{ data: CheckoutSession[] }>(key, 'GET', '/checkout/sessions', {
-    customer,
-    status: 'open',
-    limit: 100,
-  });
+  const { data } = await unlessMissing(
+    call<{ data: CheckoutSession[] }>(key, 'GET', '/checkout/sessions', {
+      customer,
+      status: 'open',
+      limit: 100,
+    }),
+    { data: [] },
+  );
   for (const session of data) await call(key, 'POST', `/checkout/sessions/${session.id}/expire`);
 }
 
@@ -173,8 +187,14 @@ export async function createCheckout(
       metadata,
       trial_period_days: input.trialDays > 0 ? input.trialDays : undefined,
     },
-    // The Stripe account's own name covers several apps.
-    branding_settings: { display_name: 'Showbook' },
+    // The Stripe account's own name and icon cover several apps.
+    branding_settings: {
+      display_name: 'Showbook',
+      // Stripe fetches it, so it needs a real address.
+      icon: siteUrl().startsWith('https://')
+        ? { type: 'url', url: `${siteUrl()}/apple-icon.png` }
+        : undefined,
+    },
     success_url: `${siteUrl()}/subscribe?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${siteUrl()}/subscribe`,
   });
@@ -182,14 +202,17 @@ export async function createCheckout(
   return session.url;
 }
 
-/** With the whole subscription, once there is one. */
+/** With the whole subscription, once there is one. Null when there is no such checkout. */
 export function getCheckout(
   key: string,
   id: string,
-): Promise<CheckoutSession & { subscription: StripeSubscription | null }> {
-  return call(key, 'GET', `/checkout/sessions/${encodeURIComponent(id)}`, {
-    expand: { 0: 'subscription' },
-  });
+): Promise<(CheckoutSession & { subscription: StripeSubscription | null }) | null> {
+  return unlessMissing(
+    call(key, 'GET', `/checkout/sessions/${encodeURIComponent(id)}`, {
+      expand: { 0: 'subscription' },
+    }),
+    null,
+  );
 }
 
 /** Every id RevenueCat may list this subscription under. */
@@ -222,9 +245,13 @@ export async function createPortal(
       { active: true, limit: 100 },
     );
     const existing = data.find((config) => config.metadata?.app === APP);
-    const { id } =
-      existing ??
-      (await call<{ id: string }>(key, 'POST', '/billing_portal/configurations', PORTAL_SETTINGS));
+    // Sent again when it exists, so a change here reaches Stripe.
+    const { id } = await call<{ id: string }>(
+      key,
+      'POST',
+      `/billing_portal/configurations${existing ? `/${existing.id}` : ''}`,
+      PORTAL_SETTINGS,
+    );
     portal = { key, id };
   }
   const session = await call<{ url: string }>(key, 'POST', '/billing_portal/sessions', {

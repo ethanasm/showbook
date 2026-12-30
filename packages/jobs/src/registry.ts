@@ -157,10 +157,11 @@ async function runJob<T = unknown>(
   jobName: string,
   job: Job<T>,
   fn: () => Promise<unknown>,
+  data: unknown = job.data,
 ): Promise<void> {
   const child = log.child({ job: jobName, jobId: job.id });
   const startedAt = Date.now();
-  child.info({ event: 'job.start', data: job.data }, 'Job started');
+  child.info({ event: 'job.start', data }, 'Job started');
 
   try {
     await withTrace(
@@ -176,7 +177,7 @@ async function runJob<T = unknown>(
           'Job complete',
         );
       },
-      { tags: ['pg-boss'], metadata: { jobId: job.id, data: job.data } },
+      { tags: ['pg-boss'], metadata: { jobId: job.id, data } },
     );
   } catch (err) {
     child.error(
@@ -235,6 +236,8 @@ function defineJobHandler<TData = unknown, TResult = unknown>(spec: {
   run: (job: Job<TData>) => Promise<TResult>;
   summary?: (result: TResult) => SummaryPayload;
   skipWhen?: (job: Job<TData>) => boolean;
+  /** What to log of the job's data, when it isn't all fit for the logs. */
+  logData?: (data: TData) => unknown;
 }): WorkHandler<TData> {
   return async (jobs: Job<TData>[]) => {
     for (const job of jobs) {
@@ -246,7 +249,7 @@ function defineJobHandler<TData = unknown, TResult = unknown>(spec: {
           log.info({ event, ...fields }, msg);
         }
         return result;
-      });
+      }, spec.logData?.(job.data));
     }
   };
 }
@@ -293,6 +296,7 @@ const JOBS_TABLE: JobEntry[] = [
     handler: defineJobHandler<{ userId: string; customer: string | null }>({
       name: JOBS.BILLING_CLOSE_ACCOUNT,
       skipWhen: (job) => !job.data?.userId,
+      logData: ({ userId }) => ({ userId }),
       run: (job) => closeBilling(job.data.userId, job.data.customer),
     }),
   },

@@ -74,7 +74,8 @@ describe('small answers', () => {
   it("uses this app's own billing page settings", async () => {
     __resetStripeCacheForTests();
     const sent: string[] = [];
-    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const posted: string[] = [];
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
       if (init.method === 'GET') {
         return Response.json({
           data: [
@@ -83,10 +84,13 @@ describe('small answers', () => {
           ],
         });
       }
+      posted.push(new URL(url).pathname);
       sent.push(String(init.body));
-      return Response.json({ url: 'https://billing.test' });
+      return Response.json({ id: 'bpc_showbook', url: 'https://billing.test' });
     }) as typeof fetch;
     assert.equal(await createPortal('k', 'cus_1'), 'https://billing.test');
-    assert.equal(new URLSearchParams(sent[0]).get('configuration'), 'bpc_showbook');
+    // The settings are sent again, so a change to them reaches Stripe.
+    assert.equal(posted[0], '/v1/billing_portal/configurations/bpc_showbook');
+    assert.equal(new URLSearchParams(sent[1]).get('configuration'), 'bpc_showbook');
   });
 });

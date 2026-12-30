@@ -46,7 +46,6 @@ export function SubscriptionView({
     // It may have been bought or cancelled on the phone since.
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    refetchInterval: confirming ? 5_000 : false,
   });
   const subscribe = trpc.subscription.testSubscribe.useMutation({
     // Also after a refusal: it may have been bought on the phone meanwhile.
@@ -65,6 +64,17 @@ export function SubscriptionView({
     onError: () => utils.subscription.status.invalidate(),
   });
   const manage = trpc.subscription.manage.useMutation(leave);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    // The server asks the payment provider again each time.
+    const again = setInterval(() => router.refresh(), 15_000);
+    const late = setTimeout(() => setSlow(true), 120_000);
+    return () => {
+      clearInterval(again);
+      clearTimeout(late);
+    };
+  }, [confirming, router]);
   // However it was opened: here, on the phone, or by switching the mode off.
   const open = paywall && status !== undefined && !needsSubscription(status);
   useEffect(() => {
@@ -80,7 +90,9 @@ export function SubscriptionView({
   const [title, intro] = confirming
     ? [
         "Payment received",
-        "Opening your account, which can take a minute. There's no need to pay again.",
+        slow
+          ? "This is taking longer than usual. Don't pay again: you can close this page, and your account opens as soon as the payment is confirmed."
+          : "Opening your account, which can take a minute. There's no need to pay again.",
       ]
     : paywall
       ? [
@@ -121,7 +133,11 @@ export function SubscriptionView({
         <p className="set-note" role="alert">
           {failed.data?.code === "CONFLICT"
             ? failed.message
-            : "Couldn't open the payment page. Nothing was charged. Try again in a minute."}
+            : failed.data?.code === "TOO_MANY_REQUESTS"
+              ? "You've opened this page many times. Try again in 10 minutes."
+              : checkout.error
+                ? "Couldn't open the payment page. Nothing was charged. Try again in a minute."
+                : "Couldn't open your subscription on Stripe. Try again in a minute."}
         </p>
       )}
 

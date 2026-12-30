@@ -136,7 +136,7 @@ describe("RevenueCat's webhook", () => {
 
 describe("coming back from Stripe's pages", () => {
   it('waits only for a payment that was made or may have been', async () => {
-    assert.equal(await back.finishCheckout('u', 'cs_1'), true);
+    assert.equal(await back.finishCheckout('u', 'cs_1'), false);
     assert.deepEqual(calls, [['checkout', 'cs_1', 'u']]);
     for (const [answer, waits] of [['pending', true], ['not_paid', false], ['not_ours', false]] as const) {
       result = answer;

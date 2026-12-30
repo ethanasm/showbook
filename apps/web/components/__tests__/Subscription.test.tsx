@@ -1,6 +1,6 @@
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { SubscriptionStatus } from '@showbook/shared';
 
 const fresh: SubscriptionStatus = {
@@ -157,11 +157,15 @@ describe('paying with Stripe', () => {
     assert.match(getByRole('alert').textContent ?? '', /already have/);
   });
 
-  it('never offers to pay twice while a payment is being recorded', () => {
+  it('never offers to pay twice while a payment is being recorded, and asks again', (t) => {
+    t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
     state.status = { ...fresh, webCheckout: true };
     const { getByText, queryByText } = render(<SubscriptionView paywall confirming />);
     assert.ok(getByText('Payment received'));
     assert.ok(getByText(/no need to pay again/));
+    act(() => t.mock.timers.tick(121_000));
+    assert.ok(state.went.length >= 8 && state.went.every((to) => to === 'refresh'));
+    assert.ok(getByText(/taking longer than usual/));
     assert.equal(queryByText('Start 14-day free trial'), null);
   });
 

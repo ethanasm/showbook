@@ -76,7 +76,7 @@ services:
   # The route in the Cloudflare dashboard points at http://web:3001, which only
   # resolves inside this stack.
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2
     restart: "no"
     command: tunnel --no-autoupdate run
     environment:
