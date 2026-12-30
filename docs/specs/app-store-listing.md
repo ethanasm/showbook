@@ -223,7 +223,7 @@ For every row: linked to the person, never used for tracking.
 | Photos or Videos | What people attach to shows | App Functionality |
 | Other User Content | Shows, notes, chat text | App Functionality |
 | Emails or Text Messages | Ticket emails read during an import | App Functionality |
-| Crash Data, Other Diagnostic Data | Crash and error reports. Expo also gets the error text if an update stops the app from starting | App Functionality |
+| Crash Data, Other Diagnostic Data | Crash and error reports. Expo also gets the error text if the app crashes while starting | App Functionality |
 
 - **Home region is coarse.** When someone shares their location during setup, the
   app and the server both round it to two decimals (about 0.7 miles) before it is
@@ -241,7 +241,9 @@ For every row: linked to the person, never used for tracking.
 - **Why Device ID and Crash Data, from Expo:**
   [Expo's guide](https://docs.expo.dev/eas-update/store-privacy-declarations/) lists
   both for apps with over-the-air updates, Device ID for Analytics too. So dropping
-  RevenueCat's header wouldn't remove the Device ID row.
+  RevenueCat's header wouldn't remove the Device ID row. Expo's guide says its ID
+  isn't linked to the person. The row stays linked because RevenueCat gets the
+  vendor ID together with the account ID.
 - **Why Analytics:** RevenueCat says every app using it has to
   [declare purchases for Analytics and App Functionality](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy).
 
