@@ -204,6 +204,10 @@ The subscription changes nothing: Apple's form doesn't ask about purchases.
 That makes it 13+, because of the alcohol and drug references. Answering "none" to
 all three would give 4+, but Apple asks for honest answers (2.3.6).
 
+Showbook's terms set no minimum age, so there is nothing to override. If they ever
+ask for more than 13, choose "Override to Higher Age Rating":
+[Apple requires it](https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating/).
+
 ## App Privacy
 
 For every row: linked to the person, never used for tracking.
@@ -212,6 +216,7 @@ For every row: linked to the person, never used for tracking.
 |:--|:--|:--|
 | Name, Email Address | From Google or Apple sign-in | App Functionality |
 | User ID | The Showbook account ID, which RevenueCat also gets | App Functionality, Analytics |
+| Device ID | Apple's vendor ID for the device (IDFV), which RevenueCat gets with every request | App Functionality |
 | Purchase History | The subscription, plus ticket prices from imports | App Functionality, Analytics |
 | Coarse Location | Home region. RevenueCat works out the country from the internet address | App Functionality, Analytics |
 | Product Interaction | The days someone used Showbook, and plays from a connected music service | App Functionality, Analytics |
@@ -225,8 +230,12 @@ For every row: linked to the person, never used for tracking.
   saved. Apple calls three or more decimals precise.
 - **Payment Info: not collected.** Apple takes the payment and Showbook never sees
   a card.
-- **Device ID: not collected.** The app switches off RevenueCat's device
-  identifiers (`apps/mobile/lib/apple-purchases.ts`).
+- **Why Device ID:** RevenueCat's iPhone code sends the vendor ID in a header on
+  every request (`X-Apple-Device-Identifier`; read in purchases-ios 5.105.0).
+  `automaticDeviceIdentifierCollectionEnabled: false` in
+  `apps/mobile/lib/apple-purchases.ts` stops the attribution identifiers but not
+  that header, and the React Native package has no setting that does. The
+  advertising ID isn't collected.
 - **Why Analytics:** RevenueCat says every app using it has to
   [declare purchases for Analytics and App Functionality](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy).
 
@@ -249,7 +258,8 @@ The text above is written for launch day. These have to be true first:
   (`packages/api/src/strip-location.ts`); one photo from before that still has it.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
   "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
-  account ID when the iPhone's subscribe screen opens, and works out a country.
+  account ID and the device's vendor ID when the iPhone's subscribe screen opens,
+  and works out a country.
 - [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
 - [x] The app asks before it sends anything to Groq (5.1.2(i)): one question
   covers typed shows, uploads, saved shows and the daily email. Gmail import and
