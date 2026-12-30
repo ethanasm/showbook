@@ -129,6 +129,7 @@ export interface ResendLike {
       payload: {
         from: string;
         to: string | string[];
+        cc?: string[];
         subject: string;
         html: string;
       },
@@ -166,6 +167,14 @@ function getResend(): ResendLike | null {
  */
 function getRecipients(): string[] {
   return parseAdminEmails(process.env.ADMIN_EMAILS);
+}
+
+/**
+ * Who gets a copy, from `HEALTH_EMAIL_CC`: the address that starts a Claude
+ * run when the summary found something (docs/specs/operations/axiom-alerts.md).
+ */
+function getCopies(): string[] {
+  return parseAdminEmails(process.env.HEALTH_EMAIL_CC);
 }
 
 function getFromAddress(): string {
@@ -241,6 +250,7 @@ export async function runHealthCheck(
   const status = rollupStatus(checks);
 
   const recipients = getRecipients();
+  const copies = getCopies();
   let emailSent = false;
 
   if (!resend || recipients.length === 0) {
@@ -286,6 +296,7 @@ export async function runHealthCheck(
         {
           from: getFromAddress(),
           to: recipients,
+          ...(copies.length > 0 && { cc: copies }),
           subject,
           html,
         },
@@ -295,7 +306,7 @@ export async function runHealthCheck(
         throw new Error(sendResult.error.message);
       }
       emailSent = true;
-      await recordEmailsSent(recipients.length);
+      await recordEmailsSent(recipients.length + copies.length);
     } catch (err) {
       log.error(
         { err, event: 'health.check.email.failed' },

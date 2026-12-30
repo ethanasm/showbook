@@ -9,6 +9,7 @@ import {
   AlertGate,
   dmarcPassed,
   handleEmail,
+  handleSchedule,
   readAlert,
   type Env,
   type GateStorage,
@@ -409,6 +410,170 @@ describe('readAlert, other sources', () => {
     assert.match(logs[0]!, /"link":"https:\/\/mail\.google\.com\/mail\/u\/1\/vf-abc"/);
     await send(mail(from, 'x', 'Open https://mail.google.com/mail/vf-a/../uf-b'), fakeEnv());
     assert.doesNotMatch(logs[1]!, /"link"/);
+  });
+});
+
+describe('health emails from the apps', () => {
+  const FROM = 'digest@mail.example.test';
+  const health = (subject: string, from = FROM) =>
+    [
+      `Authentication-Results: ${PASS}`,
+      `From: ${from}`,
+      `Subject: ${subject}`,
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      '<p>Job failures: 3</p><p>Top spender someone@example.test</p>',
+    ].join('\r\n');
+  const env = () => fakeEnv({ HEALTH_FROM: FROM });
+
+  it('starts a run when one found something, without the addresses in it', async () => {
+    const calls = stub(ok);
+    await send(health('[Showbook health] WARN — 2 warnings'), env());
+    assert.equal(calls.length, 1);
+    const { text } = JSON.parse(String(calls[0]!.init.body)) as { text: string };
+    assert.match(text, /\[Showbook health\] WARN[^]*Job failures: 3/);
+    assert.doesNotMatch(text, /someone@/);
+  });
+
+  it('starts nothing for a healthy one, another email, or another sender', async () => {
+    const calls = stub(ok);
+    await send(health('[VPT health] OK'), env());
+    await send(health('Your shows this week'), env());
+    await send(health('[VPT health] FAIL — 1 failing check', 'other@mail.example.test'), env());
+    await send(health('[VPT health] FAIL — 1 failing check'), fakeEnv());
+    assert.equal(calls.length, 0);
+    assert.deepEqual(logs.map((line) => (JSON.parse(line) as { reason: string }).reason), ['healthy', 'not_health', 'from', 'from']);
+  });
+
+  it('counts them apart from alerts, with a limit of their own', async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 1) });
+    const calls = stub(ok);
+    const limited = fakeEnv({ HEALTH_FROM: FROM, MAX_RUNS_PER_DAY: '1' });
+    for (let i = 0; i < 5; i++) {
+      await send(health('[VPT health] FAIL — 1 failing check'), limited);
+      mock.timers.tick(61 * 60_000);
+    }
+    assert.equal(calls.length, 4);
+    await send(email(), limited);
+    assert.equal(calls.length, 5);
+  });
+});
+
+describe('daily check of Tiny Transit and Pinpoints', () => {
+  const NOW = Date.UTC(2027, 0, 1, 12, 15);
+  const feeds = (muniTrips: string) => ({
+    muniPositions: { status: 'ok' }, muniTrips: { status: muniTrips }, bart: { status: 'idle' },
+  });
+  const badge = (state: string) => new Response(`<svg><title>Some workflow - ${state}</title></svg>`);
+  const logTable = (row: Record<string, number>) =>
+    Response.json({ tables: [{ fields: Object.keys(row).map((name) => ({ name })), columns: Object.values(row).map((n) => [n]) }] });
+  const quiet = { lines: 900, errors: 0, feed_ok: 150, feed_errors: 2, requests: 740, failed: 0 };
+  const healthy: Record<string, () => Response> = {
+    'https://tiny-transit.ethanasm.me/': () => new Response('page'),
+    'https://tiny-transit.ethanasm.me/api/health': () => Response.json({ status: 'ok', feeds: feeds('ok') }),
+    'https://pinpoints.ethanasm.me/': () => new Response('page'),
+    'https://pinpoints.ethanasm.me/data/app.json': () =>
+      Response.json({ hotels: { built: '2026-12-28' }, flights: { built: '2026-12-22' }, trains: { built: '2026-12-30' } }),
+    'axiom.co': () => logTable(quiet),
+    'badge.svg': () => badge('passing'),
+    'https://api.example.test/fire': ok,
+  };
+
+  async function check(changes: Record<string, () => Response> = {}, overrides: Partial<Env> = {}) {
+    logs = [];
+    mock.restoreAll();
+    mock.timers.reset();
+    mock.timers.enable({ apis: ['Date'], now: NOW });
+    mock.method(console, 'log', (line: string) => logs.push(line));
+    const runs: string[] = [];
+    // Changes first, so a more exact one wins.
+    const answers = Object.entries({ ...changes, ...Object.fromEntries(Object.entries(healthy).filter(([key]) => !(key in changes))) });
+    mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      if (url === 'https://api.example.test/fire') runs.push((JSON.parse(String(init.body)) as { text: string }).text);
+      const answer = answers.find(([key]) => (key.startsWith('https://') ? url === key : url.includes(key)));
+      return answer![1]();
+    });
+    const mails: Array<{ from: string; to: string; subject: string; text: string }> = [];
+    await handleSchedule(
+      fakeEnv({
+        HEALTH_TO: 'operator@example.test',
+        HEALTH_SENDER: 'health@example.test',
+        AXIOM_QUERY_TOKEN: 'query-token',
+        EMAIL: { send: async (message) => mails.push(message) },
+        ...overrides,
+      }),
+      0,
+    );
+    const mailFor = (app: string) => mails.find(({ subject }) => subject.startsWith(`[${app} health]`))!;
+    return { runs, mails, transit: mailFor('Tiny Transit'), pinpoints: mailFor('Pinpoints') };
+  }
+
+  it('emails both and starts nothing when all is well', async () => {
+    const { runs, mails, transit, pinpoints } = await check();
+    assert.equal(mails.length, 2);
+    assert.equal(transit.subject, '[Tiny Transit health] OK');
+    assert.equal(transit.to, 'operator@example.test');
+    assert.match(transit.text, /740 API requests, 0 failed; 152 feed reads, 2 failed/);
+    assert.match(transit.text, /None failing. Not in use right now: BART/);
+    assert.equal(pinpoints.subject, '[Pinpoints health] OK');
+    assert.match(pinpoints.text, /Flight data. From 2026-12-22, 10 days old/);
+    assert.equal(runs.length, 0);
+  });
+
+  it('starts one run for the app that has a problem, worst first in the email', async () => {
+    const { runs, transit, pinpoints } = await check({
+      'https://tiny-transit.ethanasm.me/': () => new Response('', { status: 502 }),
+      'https://tiny-transit.ethanasm.me/api/health': () => Response.json({ status: 'degraded', feeds: feeds('failing') }),
+    });
+    assert.equal(transit.subject, '[Tiny Transit health] FAIL — 1 failing check');
+    assert.match(transit.text, /^Failing: Website. Answered 502[^\n]*\nNeeds a look: Live feeds. [^\n]*: Muni predictions\n/);
+    assert.equal(pinpoints.subject, '[Pinpoints health] OK');
+    assert.equal(runs.length, 1);
+    assert.match(runs[0]!, /Tiny Transit health/);
+  });
+
+  it('warns about old data, a failed workflow and bad logs', async () => {
+    const { transit, pinpoints } = await check({
+      'https://pinpoints.ethanasm.me/data/app.json': () =>
+        Response.json({ hotels: { built: '2026-12-20' }, flights: { built: '2026-12-22' }, trains: { built: '2026-12-30' } }),
+      'trains.yml/badge.svg': () => badge('failing'),
+      'axiom.co': () => logTable({ ...quiet, feed_ok: 20, feed_errors: 130 }),
+    });
+    assert.equal(pinpoints.subject, '[Pinpoints health] WARN — 2 warnings');
+    assert.match(pinpoints.text, /Hotel data. From 2026-12-20, 12 days old/);
+    assert.match(pinpoints.text, /Last run failed \(trains.yml\)/);
+    assert.equal(transit.subject, '[Tiny Transit health] WARN — 1 warning');
+  });
+
+  it('fails when data is missing or an answer is not what it should be', async () => {
+    const { transit, pinpoints } = await check({
+      'https://pinpoints.ethanasm.me/data/app.json': () => Response.json({ hotels: { built: '2026-12-28' }, flights: {} }),
+      'https://tiny-transit.ethanasm.me/api/health': () => new Response('<html>'),
+    });
+    assert.match(pinpoints.subject, /FAIL — 2/);
+    assert.match(transit.text, /own health check didn't answer/);
+  });
+
+  it('says what it could not check instead of calling it fine', async () => {
+    const { transit } = await check(
+      { 'badge.svg': () => new Response('', { status: 429 }) },
+      { AXIOM_QUERY_TOKEN: undefined },
+    );
+    assert.equal(transit.subject, '[Tiny Transit health] OK');
+    assert.match(transit.text, /Not checked: Logs[^\n]*AXIOM_QUERY_TOKEN/);
+    assert.match(transit.text, /Not checked: Deploy[^\n]*429/);
+    const { transit: broken } = await check({ 'axiom.co': () => Response.json({ tables: [] }) });
+    assert.match(broken.text, /Not checked: Logs/);
+  });
+
+  it('starts the run even when the email fails, and logs no address', async () => {
+    const down = { 'https://pinpoints.ethanasm.me/': () => new Response('', { status: 500 }) };
+    const { runs } = await check(down, {
+      EMAIL: { send: async () => { throw new Error('operator@example.test is not verified'); } },
+    });
+    assert.equal(runs.length, 1);
+    assert.match(logs.join('\n'), /health.email_failed/);
+    assert.doesNotMatch(logs.join('\n'), /operator@/);
   });
 });
 
