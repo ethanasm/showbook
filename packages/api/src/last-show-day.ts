@@ -6,4 +6,5 @@ import { shows, sql } from '@showbook/db';
  * end date, which would keep a one-night show "upcoming" for as long.
  * GREATEST skips a null end date and ignores one before the start.
  */
-export const lastShowDaySql = sql<string>`(case when ${shows.kind} = 'festival' then greatest(${shows.date}, ${shows.endDate}) else ${shows.date} end)`;
+export const lastShowDaySql = () =>
+  sql<string>`(case when ${shows.kind} = 'festival' then greatest(${shows.date}, ${shows.endDate}) else ${shows.date} end)`;

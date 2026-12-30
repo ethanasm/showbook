@@ -46,7 +46,7 @@ async function lineupPerformersForShows(
  * The show's last day is behind us. Comparing `date` alone would file a
  * festival as past, or delete it from a watchlist, after its first day.
  */
-const isOver = sql`${lastShowDaySql} < CURRENT_DATE`;
+const isOver = () => sql`${lastShowDaySql()} < CURRENT_DATE`;
 
 export async function runShowsNightly(): Promise<{
   transitioned: number;
@@ -58,7 +58,7 @@ export async function runShowsNightly(): Promise<{
   const transitioned = await db
     .update(shows)
     .set({ state: 'past', updatedAt: new Date() })
-    .where(and(eq(shows.state, 'ticketed'), isOver))
+    .where(and(eq(shows.state, 'ticketed'), isOver()))
     .returning();
 
   // 2. Queue setlist enrichment for newly-past shows missing setlists.
@@ -168,7 +168,7 @@ export async function runShowsNightly(): Promise<{
   const watchingToDelete = await db
     .select({ id: shows.id })
     .from(shows)
-    .where(and(eq(shows.state, 'watching'), isOver));
+    .where(and(eq(shows.state, 'watching'), isOver()));
 
   let deleted = 0;
 

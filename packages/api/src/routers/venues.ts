@@ -156,8 +156,8 @@ export const venuesRouter = router({
         googlePlaceId: venues.googlePlaceId,
         photoUrl: venues.photoUrl,
         ticketmasterVenueId: venues.ticketmasterVenueId,
-        pastShowsCount: sql<number>`count(case when ${lastShowDaySql} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${lastShowDaySql} >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
       })
       .from(venues)
       .innerJoin(shows, eq(shows.venueId, venues.id))

@@ -51,8 +51,8 @@ export const performersRouter = router({
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
         showCount: count(shows.id),
-        pastShowsCount: sql<number>`count(case when ${lastShowDaySql} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${lastShowDaySql} >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
         lastSeen: max(shows.date),
         firstSeen: min(shows.date),
       })
