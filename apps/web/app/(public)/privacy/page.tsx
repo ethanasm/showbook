@@ -304,18 +304,28 @@ export default function PrivacyPage() {
         <li>
           <strong>Apple or Stripe</strong> takes your payment, depending
           on whether you subscribe in the iPhone app or on the website.
-          We never see your card number. Stripe also gets your email
-          address and Showbook account ID. Both keep their own payment
-          records.
+          On the website the seller is Stripe&apos;s company Link, which
+          also handles receipts and refunds. We never see your card
+          number. Stripe gets your email address and Showbook account ID
+          as soon as you open the payment page, even if you don&apos;t
+          buy. Both keep their own payment records.
         </li>
         <li>
           <strong>RevenueCat</strong> tells us whether a subscription is
-          running. It gets your account ID and what you bought.
+          running. It gets your account ID when you open the payment
+          page, and what you buy.
         </li>
         <li>
           <strong>We store</strong> which store you paid in, the plan,
-          whether it&apos;s a free trial, its dates, and your Stripe
-          customer number, until you delete your account.
+          whether it&apos;s a free trial, its dates, whether it renews,
+          your Stripe customer number, when you last opened the payment
+          page, and when we last checked your subscription. We keep these
+          until you delete your account.
+        </li>
+        <li>
+          <strong>Your country</strong>, worked out from your internet
+          connection, picks the price the website shows you. We
+          don&apos;t store it.
         </li>
         <li>
           <strong>Free trials</strong> are one per person. To check that,
@@ -417,8 +427,8 @@ export default function PrivacyPage() {
           about you. It lists your photos and videos but doesn&apos;t
           include the files, and it leaves out sign-in tokens, logs, AI
           request records, usage counters, background job records and
-          the fingerprints of forwarded emails. Email us if you want any of
-          those.
+          the fingerprints of forwarded emails and free trials. Email us
+          if you want any of those.
         </li>
         <li>
           <strong>Deletion</strong> — &quot;Delete shows or account&quot; permanently erases every show, follow, photo,

@@ -133,7 +133,16 @@ export default function AccountDeletionPage() {
         <li>
           <strong>Usage counters and background jobs</strong> — your
           user ID with how much of the outside services we use you used
-          each day, and with recent background tasks. Deleted within 30 days.
+          each day, and with recent background tasks (once Showbook can be
+          paid for, also your Stripe customer number). Deleted within 30
+          days.
+        </li>
+        <li>
+          <strong>Subscriptions, once Showbook can be paid for</strong> —
+          deleting your account cancels a subscription bought on the
+          website. One bought through Apple has to be cancelled with
+          Apple. Stripe and Apple keep your payment history, and Stripe
+          keeps your email address.
         </li>
         <li>
           <strong>Free trials, once Showbook can be paid for</strong> —
