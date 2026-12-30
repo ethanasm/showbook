@@ -12,6 +12,7 @@ import {
   subscriptionRefund,
   subscriptionTerms,
   subscriptionTestEvents,
+  subscriptionThanks,
   type SubscriptionOffer,
   type SubscriptionState,
   type SubscriptionStatus,
@@ -107,6 +108,17 @@ describe('the terms', () => {
     assert.match(phone, /Cancel at least 24 hours before the trial ends and you pay nothing\./);
     assert.match(phone, /your iPhone's Settings/);
     assert.equal(subscribeLabel(OFFER, 'monthly'), 'Start free trial, then $2.99 a month');
+  });
+
+  it('give the time to cancel of the store that charges first', () => {
+    const line = (stores: SubscriptionStatus['stores']) =>
+      subscriptionThanks({ ...status('trial'), stores }, 'Me')!.lines[0];
+    const web = 'Your free trial has started. The first charge is on Jan 30, 2027, unless you cancel before then.';
+    const apple = web.replace('before then', 'at least 24 hours before the trial ends');
+    assert.equal(line(['stripe']), web);
+    assert.equal(line(['stripe', 'app_store']), web);
+    assert.equal(line(['app_store']), apple);
+    assert.equal(line(['app_store', 'stripe']), apple);
   });
 
   it('say that it is charged today when there is no trial', () => {
