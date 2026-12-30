@@ -43,6 +43,14 @@ export function regionDetail(region: { radiusMiles: number; active: boolean }): 
     : `Paused · within ${region.radiusMiles} miles`;
 }
 
+/** The sign-out question. Unsent changes stay for the same account. */
+export function signOutMessage(pending: number): string {
+  if (pending === 0) return 'Are you sure you want to sign out?';
+  const changes =
+    pending === 1 ? "1 change hasn't synced yet. It stays" : `${pending} changes haven't synced yet. They stay`;
+  return `${changes} on this phone and will sync when you sign back in to this account.`;
+}
+
 /** Second line of the Offline copy row: unsent changes first, then its age. */
 export function offlineCopyDetail(input: {
   online: boolean;
