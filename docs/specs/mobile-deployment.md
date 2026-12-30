@@ -96,7 +96,8 @@ profile. CI reuses it from then on.
 **3 — Production env: nothing to do.** The `production` profile extends
 `preview` in `eas.json`, so it inherits the same `EXPO_PUBLIC_*` values
 (public by design: they ship inside the app). An OTA `eas update` does not
-read `eas.json`, so a production update still needs them in the shell.
+read `eas.json`: `mobile-deploy.yml` exports the values from it, and an
+update run by hand needs them in the shell.
 
 **4 — Store release (production).** Prereqs: App Store Connect + Play app
 records; public URLs live (`/privacy`, `/terms`, `/account-deletion`, `/support`) with
@@ -206,7 +207,8 @@ App Store Connect upload.
   `autoIncrement`) — monotonic per platform, never reset, never set by
   hand, no meaning beyond "newer upload".
 - **When to bump:** any native change (SDK, native dep,
-  `app.config.ts`, permissions) MUST bump the version —
+  `app.config.ts`, permissions) or change of Google client IDs MUST bump
+  the version —
   `runtimeVersion: { policy: 'appVersion' }` derives the OTA runtime
   from it, so the bump is what stops old binaries from accepting
   incompatible bundles (the 0.1.0 → 0.1.1 SDK-56 lesson). JS-only
@@ -312,7 +314,9 @@ Before either dev or prod builds talk to your backend you need:
    - **iOS** client (type: iOS) with bundle ID `me.ethanasm.showbook`.
    - **Android** client (type: Android) with package `me.ethanasm.showbook`
      and the SHA-1 of the signing cert (EAS prints this after the first
-     Android build).
+     Android build). In its Advanced settings, turn on **Enable custom URI
+     scheme**: it is off for new clients, and sign-in returns to the app
+     through one.
 3. The backend's `GOOGLE_OAUTH_MOBILE_AUDIENCES` env var set to the
    comma-separated list of those two client IDs, so
    `/api/auth/mobile-token` accepts the ID tokens the app mints. See

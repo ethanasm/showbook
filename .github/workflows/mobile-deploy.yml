@@ -319,18 +319,24 @@ jobs:
 
       - name: Push OTA update
         working-directory: apps/mobile
-        env:
-          # `eas update` does NOT read the eas.json build profile `env` block
-          # — that's a build-only feature. For OTA updates the env vars must
-          # be set in the shell so Metro inlines them into the JS bundle. We
-          # mirror the values from eas.json's preview profile here. These are
-          # public client IDs / URLs (the EXPO_PUBLIC_ prefix means they ship
-          # in the JS bundle anyway), so committing them is safe.
-          EXPO_PUBLIC_API_URL: https://showbook.ethanasm.me
-          EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS: 34481287343-tmo2nq7fsc1gg2ro4sqa12doarj7hebb.apps.googleusercontent.com
-          EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID: 34481287343-u94op07p7nn0t59lasb6ms2j1c6ent8h.apps.googleusercontent.com
-          EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_WEB: 34481287343-01ok53umjvm72puhvfrqpuq7qs5jhdir.apps.googleusercontent.com
         run: |
+          # `eas update` doesn't read the build profile's `env`, so export it
+          # here for Metro to inline. Read from the checked-out eas.json, not
+          # copied into this file: a workflow_run uses main's newest workflow
+          # with an older commit's code, so a copy could give installed apps
+          # values their build doesn't have. The Maps key is left out because
+          # only a native build uses it.
+          for name in $(jq -r '.build.preview.env | keys[]
+              | select(startswith("EXPO_PUBLIC_") and . != "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY")' eas.json); do
+            value=$(jq -er --arg name "$name" '.build.preview.env[$name]' eas.json)
+            export "$name=$value"
+          done
+          # An update without these would break the app for everyone on it.
+          : "${EXPO_PUBLIC_API_URL:?missing from eas.json}"
+          : "${EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS:?missing from eas.json}"
+          : "${EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID:?missing from eas.json}"
+          : "${EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_WEB:?missing from eas.json}"
+
           MSG=$(git -C "$GITHUB_WORKSPACE" log -1 --pretty=%s)
           # Combined stdout+stderr is tee'd to a shared log so the
           # `if: failure()` notifier can email the eas-cli error summary.
