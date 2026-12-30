@@ -36,6 +36,7 @@ function status(state: SubscriptionState): SubscriptionStatus {
     soldOnWeb: true,
     appStoreKey: null,
     sandbox: running,
+    testMode: true,
     period: running ? 'monthly' : null,
     endsAt: running ? '2027-01-30T23:30:00.000Z' : null,
     email: 'u@test.local',

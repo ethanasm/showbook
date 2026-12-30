@@ -284,6 +284,8 @@ export const CRITICAL_EVENTS = [
   'pgboss.boot.failed',
   'env.validate.failed',
   'health.check.email.failed',
+  // The settings are wrong, so nothing is sold and nobody is locked.
+  'subscription.mode_refused',
   'billing.sold_elsewhere',
   // Someone is owed money.
   'billing.withdrawal.refund_failed',

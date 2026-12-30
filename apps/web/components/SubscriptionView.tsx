@@ -294,9 +294,11 @@ export function SubscriptionView({
             <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
           </p>
           {status.webCheckout && <p className="set-note">{STATEMENT_NOTE}</p>}
-          <p className="set-note">
-            Test mode: nothing is charged.{status.webCheckout && " Pay with one of Stripe's test cards."}
-          </p>
+          {status.testMode && (
+            <p className="set-note">
+              Test mode: nothing is charged.{status.webCheckout && " Pay with one of Stripe's test cards."}
+            </p>
+          )}
         </section>
       )}
 
