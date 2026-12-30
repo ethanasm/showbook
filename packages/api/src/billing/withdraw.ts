@@ -10,7 +10,7 @@
  */
 
 import { and, eq, lte, sql } from 'drizzle-orm';
-import { userSubscriptions, type Database } from '@showbook/db';
+import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { WITHDRAWAL_DAYS, type SubscriptionCurrency } from '@showbook/shared';
 import { enqueueWithdrawal, type WithdrawalJob } from '../job-queue';
@@ -25,7 +25,7 @@ import {
   refundPayment,
   type StripeSubscription,
 } from './stripe';
-import { requireWebBilling, syncAccount } from './sync';
+import { refreshAccount, requireWebBilling } from './sync';
 
 const log = child({ component: 'api.billing' });
 
@@ -42,6 +42,9 @@ export interface WithdrawalEmail {
   subscription: string;
   at: string;
   refund: Refund | null;
+  open: boolean;
+  /** A payment that came after the first email, now refunded. */
+  late: boolean;
 }
 export interface Withdrawal {
   subscription: string;
@@ -105,6 +108,12 @@ async function newestInvoice(
   };
 }
 
+/** `open`: a payment could still go through, and would be refunded then. */
+export interface WithdrawalResult {
+  refund: Refund | null;
+  open: boolean;
+}
+
 /**
  * Queued before anything is refunded, so a failure or a restart half-way
  * doesn't lose the withdrawal or its email. Null when none is possible.
@@ -113,40 +122,45 @@ export async function withdraw(
   db: Database,
   billing: WebBilling,
   account: { userId: string; email: string | null; customer: string },
-): Promise<{ refund: Refund | null; finished: boolean } | null> {
+): Promise<(WithdrawalResult & { finished: boolean }) | null> {
   const found = await findWithdrawal(billing, account.customer);
   if (!found) return null;
   const { userId, email } = account;
   const job = { userId, email, subscription: found.subscription, at: new Date().toISOString() };
   await enqueueWithdrawal(job, 60);
   try {
-    return { ...(await finishWithdrawal(db, job)), finished: true };
+    const { refund, open } = await finishWithdrawal(db, job);
+    return { refund, open, finished: true };
   } catch (err) {
     log.warn({ event: 'billing.withdrawal.deferred', userId, err }, 'A withdrawal is left to its job');
-    return { refund: null, finished: false };
+    return { refund: null, open: false, finished: false };
   }
 }
 
-/**
- * Refunds, cancels and closes the account. Safe to repeat. `settled` is false
- * while a payment could still arrive or RevenueCat hasn't been told.
- */
+/** Refunds, cancels and closes the account. Safe to repeat. */
 export async function finishWithdrawal(
   db: Database,
   { userId, subscription, at }: Pick<WithdrawalJob, 'userId' | 'subscription' | 'at'>,
-): Promise<{ refund: Refund | null; settled: boolean }> {
+): Promise<WithdrawalResult & { reported: boolean }> {
   const billing = requireWebBilling();
-  // Refund first: if the next step fails, nobody is cancelled and unpaid.
+  // Refund first: if the server stops here, nobody is cancelled and unpaid. When
+  // Stripe refuses the refund, it still has to stop charging.
+  let refused: unknown = null;
+  const giveBack = async (payment: Payment) => {
+    if (!payment) return;
+    await refundPayment(billing.stripeKey, payment.paymentIntent).catch((err: unknown) => {
+      refused = err;
+    });
+  };
   const first = await newestInvoice(billing, subscription);
-  if (first.payment) await refundPayment(billing.stripeKey, first.payment.paymentIntent);
+  await giveBack(first.payment);
   await cancelSubscription(billing.stripeKey, subscription);
   // A renewal may have been paid in between.
   const last = await newestInvoice(billing, subscription);
-  if (last.payment && last.payment.paymentIntent !== first.payment?.paymentIntent) {
-    await refundPayment(billing.stripeKey, last.payment.paymentIntent);
-  }
+  if (last.payment?.paymentIntent !== first.payment?.paymentIntent) await giveBack(last.payment);
+
   const sub = userSubscriptions;
-  const ended = await db
+  await db
     .update(sub)
     .set({
       expiresAt: sql`least(${sub.expiresAt}, ${at}::timestamptz)`,
@@ -163,14 +177,17 @@ export async function finishWithdrawal(
         // Not one bought since.
         lte(sub.periodStartedAt, new Date(at)),
       ),
-    )
-    .returning({ userId: sub.userId });
+    );
+  const reported = await tellRevenueCat(db, billing, userId, subscription);
+  if (refused) {
+    log.error({ event: 'billing.withdrawal.refund_failed', userId, err: refused }, 'Could not refund a withdrawal');
+    throw refused;
+  }
   const payment = last.payment ?? first.payment;
-  log.info({ event: 'billing.withdrawn', userId, refunded: payment !== null }, 'Withdrew from a subscription');
   return {
     refund: payment && { amount: payment.amount, currency: payment.currency },
-    // No row: the account was deleted, and RevenueCat has forgotten it.
-    settled: !last.open && (ended.length === 0 || (await tellRevenueCat(db, billing, userId, subscription))),
+    open: last.open,
+    reported,
   };
 }
 
@@ -182,8 +199,12 @@ async function tellRevenueCat(
   subscription: string,
 ): Promise<boolean> {
   try {
+    // RevenueCat has forgotten a deleted account, and has to go on doing so.
+    const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId));
+    if (!account) return true;
     await reportStripePurchase(billing.revenueCatStripeKey, userId, subscription);
-    await syncAccount(db, userId);
+    // With anything bought since.
+    await refreshAccount(db, userId);
     return true;
   } catch (err) {
     log.warn({ event: 'billing.withdrawal.not_reported', userId, err }, 'Could not tell RevenueCat of a withdrawal');
@@ -195,16 +216,26 @@ const LOOK_AGAIN_S = 12 * 60 * 60;
 /** Two weeks: the slowest bank payment takes about that long. */
 const LOOKS = 28;
 
-/** What the queue runs: finish, confirm by email, and look again while something is open. */
+/**
+ * What the queue runs: finish, confirm by email, and look again while something
+ * is open. A payment refunded by a later look gets an email of its own.
+ */
 export async function runWithdrawal(
   db: Database,
   job: WithdrawalJob,
   sendEmail: (mail: WithdrawalEmail) => Promise<void>,
 ): Promise<void> {
-  const { refund, settled } = await finishWithdrawal(db, job);
-  const { userId, email, subscription, at, looks = 0 } = job;
-  if (email) await sendEmail({ userId, email, subscription, at, refund });
-  if (settled) return;
-  if (looks < LOOKS) await enqueueWithdrawal({ ...job, email: null, looks: looks + 1 }, LOOK_AGAIN_S);
-  else log.warn({ event: 'billing.withdrawal.unsettled', userId }, 'Gave up looking at a withdrawal');
+  const { refund, open, reported } = await finishWithdrawal(db, job);
+  const { userId, email, subscription, at, looks = 0, refunded = false } = job;
+  const late = looks > 0;
+  if (!late) {
+    log.info({ event: 'billing.withdrawn', userId, refunded: refund !== null }, 'Withdrew from a subscription');
+  }
+  if (email && (!late || (refund && !refunded))) {
+    await sendEmail({ userId, email, subscription, at, refund, open, late });
+  }
+  if (!open && reported) return;
+  if (looks < LOOKS) {
+    await enqueueWithdrawal({ ...job, looks: looks + 1, refunded: refund !== null }, LOOK_AGAIN_S);
+  } else log.warn({ event: 'billing.withdrawal.unsettled', userId }, 'Gave up looking at a withdrawal');
 }

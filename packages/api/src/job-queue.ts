@@ -600,13 +600,15 @@ export async function enqueueCloseBilling(userId: string, customer: string | nul
 
 export interface WithdrawalJob {
   userId: string;
-  /** Kept here because the account may be deleted first. Null once the email is sent. */
+  /** Kept here because the account may be deleted first. */
   email: string | null;
   subscription: string;
   /** ISO time of the withdrawal. */
   at: string;
   /** How often it was looked at again. */
   looks?: number;
+  /** An email has said that the payment was refunded. */
+  refunded?: boolean;
 }
 
 /** Finish a withdrawal and confirm it by email, with retries. */

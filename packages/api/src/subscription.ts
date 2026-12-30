@@ -293,6 +293,16 @@ export function isPretend(sub: Subscription | null): boolean {
 // Status
 // ---------------------------------------------------------------------------
 
+let saidNoCountry = '';
+
+/** The website sells nothing then, and shows no button that could fail. */
+function sayNoCountry(now: Date): void {
+  const today = now.toISOString().slice(0, 10);
+  if (saidNoCountry === today) return;
+  saidNoCountry = today;
+  log.error({ event: 'billing.no_country' }, 'No country from Cloudflare, so the website sells nothing');
+}
+
 /** What the clients show. Null hides the subscription everywhere. */
 export async function getSubscriptionStatus(
   db: Db,
@@ -306,6 +316,8 @@ export async function getSubscriptionStatus(
   const live = running[0] ?? null;
   const offer = subscriptionOffer(country);
   const billing = webBilling();
+  const soldOnWeb = currencyIn(country) !== null;
+  if (billing && !country && !soldOnWeb) sayNoCountry(now);
   const trialUsed = subscription !== null || (billing !== null && (await hasUsedTrial(db, userId)));
   return {
     state,
@@ -313,7 +325,7 @@ export async function getSubscriptionStatus(
     sandbox: live?.sandbox ?? false,
     pretend: isPretend(live),
     webCheckout: billing !== null,
-    soldOnWeb: currencyIn(country) !== null,
+    soldOnWeb,
     period: live ? productPeriod(live.productId) : null,
     endsAt: live ? subscriptionEndsAt(live).toISOString() : null,
     email,

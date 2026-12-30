@@ -8,6 +8,8 @@ const JOB = {
   subscription: 'sub_1',
   at: '2027-01-13T09:05:00.000Z',
   refund: { amount: 3.49, currency: 'eur' as const },
+  open: false,
+  late: false,
 };
 
 describe('sendWithdrawalEmail', () => {
@@ -27,6 +29,11 @@ describe('sendWithdrawalEmail', () => {
     };
     await sendWithdrawalEmail(JOB, resend);
     await sendWithdrawalEmail({ ...JOB, refund: null }, resend);
+    await sendWithdrawalEmail({ ...JOB, refund: null, open: true }, resend);
+    await sendWithdrawalEmail({ ...JOB, late: true }, resend);
+    assert.match(sent[2]!.html, /If it still does, we will refund it/);
+    assert.match(sent[3]!.html, /went through after you withdrew/);
+    assert.equal(sent[3]!.key, 'withdrawal-sub_1-late');
     assert.equal(sent[0]!.to, JOB.email);
     assert.equal(sent[0]!.key, 'withdrawal-sub_1');
     // Node separates the time and AM with a narrow space.

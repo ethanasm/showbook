@@ -26,6 +26,8 @@ export async function sendWithdrawalEmail(
   const html = await renderWithdrawal({
     at: new Date(job.at),
     refund: job.refund && subscriptionMoney(job.refund.amount, job.refund.currency),
+    open: job.open,
+    late: job.late,
     accountEmail: job.email,
     contactEmail: process.env.LEGAL_CONTACT_EMAIL?.trim() || null,
   });
@@ -33,10 +35,12 @@ export async function sendWithdrawalEmail(
     {
       from: getFromAddress(),
       to: job.email,
-      subject: 'You withdrew from your Showbook subscription',
+      subject: job.late
+        ? 'Your Showbook payment was refunded'
+        : 'You withdrew from your Showbook subscription',
       html,
     },
-    { idempotencyKey: `withdrawal-${job.subscription}` },
+    { idempotencyKey: `withdrawal-${job.subscription}${job.late ? '-late' : ''}` },
   );
   // Withdrawing twice before the first one finished: it has had its email.
   if (error?.name === 'invalid_idempotent_request') return;

@@ -764,7 +764,9 @@ describe('the EU and UK', () => {
       failing = path;
       const { finished } = await from(id, 'DE').withdraw();
       assert.equal(finished, path === '/receipts');
-      assert.equal(sub.status, path === '/refunds' ? 'active' : 'canceled');
+      // A refused refund doesn't leave it charging.
+      assert.equal(sub.status, 'canceled');
+      assert.equal(await stateOf(id), 'ended');
       failing = null;
       assert.equal((await runQueued()).length, 1);
       assert.equal(sub.status, 'canceled');
@@ -783,15 +785,14 @@ describe('the EU and UK', () => {
     assert.equal(called('POST', '/refunds').length, 1);
 
     Object.assign(sub, { invoice: 'open', intent: 'pi_slow', meanwhile: {} });
-    assert.equal((await runQueued())[0]!.refund, null);
-    // Still open, so it looks again, without another email or ending what was bought since.
-    const again = queued.sent.splice(0);
-    assert.equal(again.length, 2);
-    queued.sent.push(again[1]!);
+    const first = (await runQueued())[0]!;
+    assert.deepEqual([first.refund, first.open, first.late], [null, true, false]);
+    // Still open, so it looks again, without ending what was bought since.
     sub.invoice = 'paid';
     const session = await pay(id, { purchase_date: new Date(), expires_date: day(30) });
     await completeCheckout(db, session);
-    assert.deepEqual(await runQueued(), []);
+    const [second] = await runQueued();
+    assert.deepEqual([second!.refund?.amount, second!.late], [3.49, true]);
     assert.equal(called('POST', '/refunds').at(-1)!.body.get('payment_intent'), 'pi_slow');
     assert.equal(await stateOf(id), 'active');
   });

@@ -7,6 +7,10 @@ export interface WithdrawalProps {
   at: Date;
   /** Such as "€3.49". Null when nothing had been paid. */
   refund: string | null;
+  /** A payment was still going through. */
+  open: boolean;
+  /** That payment went through after the first email, and was refunded. */
+  late: boolean;
   accountEmail: string;
   /** Where to ask about it. */
   contactEmail: string | null;
@@ -22,8 +26,18 @@ function moment(at: Date): string {
   return `${day} at ${time} UTC`;
 }
 
+function money({ refund, open, late }: Pick<WithdrawalProps, 'refund' | 'open' | 'late'>): string {
+  if (refund) {
+    const what = late ? `A payment of ${refund} went through after you withdrew. We refunded it` : `We refunded your last payment of ${refund}`;
+    return `${what} to the way you paid. It can take 5 to 10 business days to arrive.`;
+  }
+  return open
+    ? 'You had a payment that has not gone through. If it still does, we will refund it and write to you again.'
+    : 'You had not been charged anything, so there is nothing to refund.';
+}
+
 /** Confirms that someone withdrew from their subscription. */
-export function Withdrawal({ at, refund, accountEmail, contactEmail }: WithdrawalProps) {
+export function Withdrawal({ at, refund, open, late, accountEmail, contactEmail }: WithdrawalProps) {
   return (
     <Html lang="en">
       <Head />
@@ -34,13 +48,9 @@ export function Withdrawal({ at, refund, accountEmail, contactEmail }: Withdrawa
             You withdrew from your Showbook subscription
           </Heading>
           <Text style={text}>
-            {`We received your withdrawal on ${moment(at)}, for the account ${accountEmail}. The subscription ended then, and nothing more will be charged.`}
+            {`We received your withdrawal on ${moment(at)}, for the account ${accountEmail}. The subscription ended then.`}
           </Text>
-          <Text style={text}>
-            {refund
-              ? `We refunded your last payment of ${refund} to the way you paid. It can take 5 to 10 business days to arrive.`
-              : 'You had not been charged anything, so there is nothing to refund.'}
-          </Text>
+          <Text style={text}>{money({ refund, open, late })}</Text>
           <Text style={text}>Your shows are kept, and are back if you subscribe again.</Text>
           {contactEmail && <Text style={text}>{`Questions? Write to ${contactEmail}.`}</Text>}
         </Container>

@@ -144,9 +144,6 @@ export const subscriptionRouter = router({
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
     if (!status.soldOnWeb) {
-      if (!ctx.country) {
-        log.error({ event: 'billing.no_country', userId }, 'No country from Cloudflare, so nothing is sold');
-      }
       throw new TRPCError({ code: 'BAD_REQUEST', message: "The website doesn't sell in this country." });
     }
     const { currency, monthly, yearly } = status.offer;
@@ -257,7 +254,7 @@ export const subscriptionRouter = router({
     if (!done) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is nothing to withdraw from.' });
     }
-    return { refund: done.refund, finished: done.finished };
+    return done;
   }),
 
   /** What a finished checkout does: a trial the first time, then a paid period. Charges nothing. */

@@ -122,7 +122,7 @@ starts one web server on port 3003 (`next dev`, as the local e2e suite
 does, so photos uploaded during the run are served from
 `public/media-uploads`). External API keys are blanked for that server,
 so a run never calls Ticketmaster, setlist.fm, Google Places, Groq or
-Spotify. Apple Music gets a throwaway signing key so its buttons show, and
+Spotify. Apple Music and Sign in with Apple get a throwaway signing key so their buttons show, and
 the account signs in without Spotify, as nearly every real one is. It then runs `apps/web/tests/readme-screenshots.spec.ts`, which
 seeds the account and captures the web screens, exports the Expo web
 bundle, runs `apps/mobile/web-tests/readme-screenshots.spec.ts` on port
@@ -147,13 +147,14 @@ so `CREDITS.md` names every author and license. Stored photo URLs use
 `Special:Redirect/file/<name>`, the form the image proxy can follow in
 production. During a run the spec doesn't send the app to Commons at
 all: it downloads each file once as a 960px thumbnail into the run's
-scratch directory (Commons rate-limits repeated full-size fetches) and
+scratch directory, or into `README_PHOTOS_DIR` if you set it, which
+saves fetching them again next time (Commons rate-limits repeated full-size fetches) and
 answers the photo proxy routes from that copy with Playwright
 `page.route`; the mobile spec reuses the same map. A screen still showing
 initials or a broken image is opened up to four times in all, then the run
 fails rather than capture it.
 
-Captures are 2x (1440×900 web, 390×844 iPhone, 1180×820 iPad landscape).
+Captures are 2x (1180×740 web, 1440×900 for the sign-in screen, 390×844 iPhone).
 Look at every image before committing.
 
 ---

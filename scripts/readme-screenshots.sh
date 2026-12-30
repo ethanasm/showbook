@@ -10,7 +10,8 @@
 #
 # Needs the dev Postgres (showbook-dev-db, port 5433) running and network
 # access to Wikimedia Commons, where every photo in the screenshots comes
-# from. It resets and migrates the showbook_e2e database, starts one web
+# from; set README_PHOTOS_DIR to keep the downloads for the next run, since
+# Commons soon answers 429. It resets and migrates the showbook_e2e database, starts one web
 # server on port 3003 (next dev, as the local e2e suite does, so uploaded
 # photos are served from public/media-uploads), runs the web spec, which
 # seeds the account and captures the web screens, then runs the mobile spec
@@ -20,8 +21,9 @@
 # External API keys are blanked for the server so a run never calls
 # Ticketmaster, setlist.fm, Google Places, Groq or Spotify: the screens
 # show exactly the fixture data and nothing a live lookup returned that day.
-# Apple Music gets a throwaway signing key, made for the run, so its buttons
-# show; Apple would refuse it, and no screen calls Apple before a tap.
+# Apple Music and Sign in with Apple get a throwaway signing key, made for the
+# run, so their buttons show; Apple would refuse it, and no screen calls Apple
+# before a tap.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,6 +53,12 @@ export E2E_DATABASE_URL="${E2E_DATABASE_URL:-postgresql://showbook:showbook_dev@
 export TEST_DATABASE_NAME=showbook_e2e
 export README_SCREENSHOTS=1
 export README_SCREENSHOTS_DIR="$RAW_DIR"
+# Absolute, because the two specs run in different folders.
+if [ -n "${README_PHOTOS_DIR:-}" ]; then
+  mkdir -p "$README_PHOTOS_DIR"
+  README_PHOTOS_DIR="$(cd "$README_PHOTOS_DIR" && pwd)"
+  export README_PHOTOS_DIR
+fi
 
 # Playwright also starts its Apple Music stand-in, on the web port plus 1000.
 for port in "$PORT" "$((PORT + 1000))"; do
@@ -66,7 +74,7 @@ pnpm dev:db:prepare:e2e
 # dev session) are cleared so the gallery only holds this run's photos.
 rm -rf apps/web/public/media-uploads/showbook
 
-APPLE_MUSIC_TEST_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | base64 | tr -d '\n')"
+APPLE_TEST_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | base64 | tr -d '\n')"
 
 echo "==> Starting the web server on :$PORT"
 (
@@ -75,7 +83,9 @@ echo "==> Starting the web server on :$PORT"
   SPOTIFY_CLIENT_ID= SPOTIFY_CLIENT_SECRET= RESEND_API_KEY= AXIOM_TOKEN= \
   LANGFUSE_SECRET_KEY= LANGFUSE_PUBLIC_KEY= \
   APPLE_MUSIC_TEAM_ID=README0000 APPLE_MUSIC_KEY_ID=README0000 \
-  APPLE_MUSIC_PRIVATE_KEY="$APPLE_MUSIC_TEST_KEY" \
+  APPLE_MUSIC_PRIVATE_KEY="$APPLE_TEST_KEY" \
+  APPLE_TEAM_ID=README0000 APPLE_KEY_ID=README0000 \
+  APPLE_PRIVATE_KEY="$APPLE_TEST_KEY" APPLE_WEB_CLIENT_ID=dev.showbook.readme \
   MEDIA_STORAGE_MODE=local WIKIDATA_ENRICHMENT_DISABLED=1 PLAYWRIGHT_PORT=$PORT \
     exec pnpm dev:e2e
 ) >"$SERVER_LOG" 2>&1 &
@@ -96,7 +106,7 @@ echo "==> Seeding the account and capturing web screenshots"
   cd apps/web
   PLAYWRIGHT_PORT=$PORT PLAYWRIGHT_WORKERS=1 PLAYWRIGHT_REUSE_SERVER=1 \
     pnpm exec playwright test tests/readme-screenshots.spec.ts --project=desktop-dark --no-deps \
-    $([ "$MODE" = store ] && echo "--grep artists") # any one test seeds the account
+    $([ "$MODE" = store ] && echo "--grep home") # any one test seeds the account
 )
 
 echo "==> Exporting the Expo web bundle"

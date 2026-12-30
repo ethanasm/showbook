@@ -16,18 +16,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sharp = createRequire(path.join(root, 'apps/web/package.json'))('sharp');
 
 const README_SCREENSHOTS = [
+  'web-signin',
   'web-home-dark',
-  'web-artist-dark',
   'web-show-media-dark',
   'web-predicted-setlist-light',
   'web-discover-light',
   'web-map-dark',
   'web-stats-light',
-  'web-artists-light',
-  'web-venues-dark',
   'iphone-home-dark',
-  'iphone-show-detail-dark',
-  'ipad-shows-light',
+  'iphone-predicted-setlist-light',
+  'iphone-photos-dark',
 ];
 
 const [rawDir, outDir] = process.argv.slice(2);

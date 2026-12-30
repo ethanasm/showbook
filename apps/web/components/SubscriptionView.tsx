@@ -72,6 +72,8 @@ export function SubscriptionView({
   const [withdrawing, setWithdrawing] = useState(false);
   const withdraw = trpc.subscription.withdraw.useMutation({
     onSuccess: () => utils.subscription.status.invalidate(),
+    // It may have gone through all the same, here or in another tab.
+    onError: () => utils.subscription.invalidate(),
   });
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -184,7 +186,7 @@ export function SubscriptionView({
           </p>
           {withdraw.error && (
             <p className="set-note" role="alert">
-              That didn&apos;t go through, and nothing has changed. Try again in a minute.
+              That didn&apos;t go through. Try again in a minute. You won&apos;t be refunded twice.
             </p>
           )}
           <div className="set-actions">
@@ -209,6 +211,8 @@ export function SubscriptionView({
               ? null
               : withdraw.data.refund
               ? `${subscriptionMoney(withdraw.data.refund.amount, withdraw.data.refund.currency)} is on its way back to you, which can take 5 to 10 business days.`
+              : withdraw.data.open
+              ? "You had a payment that hasn't gone through. If it still does, we'll refund it and email you."
               : "Nothing was charged."}
             {status.email && ` We're emailing a confirmation to ${status.email}.`}
           </p>

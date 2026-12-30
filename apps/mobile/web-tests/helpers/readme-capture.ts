@@ -75,6 +75,15 @@ export async function open(page: Page, theme: 'light' | 'dark', path: string): P
   await page.addInitScript((t) => {
     window.localStorage.setItem('secureStore::showbook.theme.preference', t);
   }, theme);
+  // React Native Web writes `font-family:Figtree 600` unquoted. A family name
+  // with a bare number is invalid CSS, so the browser drops the rule and falls
+  // back to a system font; quote it so the pictures match the native app.
+  await page.addInitScript(() => {
+    const insertRule = CSSStyleSheet.prototype.insertRule;
+    CSSStyleSheet.prototype.insertRule = function (rule: string, index?: number) {
+      return insertRule.call(this, rule.replace(/font-family:\s*(Figtree \d+)/g, 'font-family:"$1"'), index);
+    };
+  });
   await forwardToWeb(page);
   await page.goto(path);
 }
@@ -97,6 +106,10 @@ export async function capture(page: Page, name: string): Promise<void> {
       ),
     );
   });
+  const figtree = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('div,span')).some((el) => getComputedStyle(el).fontFamily.includes('Figtree')),
+  );
+  expect(figtree, 'text set in Figtree').toBe(true);
   const broken = await page.evaluate(() =>
     Array.from(document.images)
       .filter((img) => img.getBoundingClientRect().width > 0 && img.naturalWidth === 0)
