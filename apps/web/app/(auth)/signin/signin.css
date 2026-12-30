@@ -164,7 +164,7 @@
     --text: max(340px, calc(3 * var(--title-size)));
     --gap: clamp(28px, 4vw, 72px);
     /* The text and the picture sit in the middle of the window as one group.
-       1.24 is the spread fan's width over its height. */
+       1.24 is the fan's width over the board's height (--fan / 900, below). */
     --edge: max(
       clamp(44px, 4.4vw, 96px),
       calc((100vw - var(--text) - var(--gap) - 124vh) / 2)
@@ -464,7 +464,8 @@
 
 /* --left and --fan are where the fan starts on the board and how wide it is,
    counting the corners that turn past the board's edges. If you move or turn
-   the outer tickets, measure both again: no ticket may leave the window. */
+   the outer tickets, measure both again,
+   and change the 1.24 in --edge with --fan: no ticket may leave the window. */
 @media (min-width: 900px) {
   .signin__stage {
     position: absolute;
@@ -475,7 +476,7 @@
     --fan: 1116;
     --u: min(calc(100cqh / 900), calc(100cqw / var(--fan)));
     bottom: 0;
-    left: calc((100cqw - var(--fan) * var(--u)) / 2 - var(--left) * var(--u));
+    left: calc(-1 * var(--left) * var(--u));
   }
   .signin-art__ticket--theatre {
     --x: 335;
