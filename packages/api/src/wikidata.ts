@@ -133,15 +133,17 @@ const ImageInfoResponseSchema = z.object({
 /** Commons metadata is HTML written by anyone; keep one line of its text. */
 function metadataText(field: z.infer<typeof MetadataValueSchema>, maxLength = 120): string | null {
   if (!field) return null;
-  // "Unknown author" is stored twice, the second time in a hidden element.
   const html = String(field.value)
     .slice(0, 4_000)
     // `stripHtml` drops numeric entities, which would eat letters in names.
     .replace(/&#(\d{2,6});/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&#x([\da-f]{2,5});/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
-    .replace(/&quot;/g, '"')
-    .replace(/<(\w+)[^<>]*display:\s*none[^<>]*>[^<]*<\/\1>/gi, '');
-  const text = stripHtml(html).replace(/\s+/g, ' ').trim();
+    .replace(/&quot;/g, '"');
+  const text = stripHtml(html)
+    .replace(/\s+/g, ' ')
+    // Commons stores this one twice, the second time hidden.
+    .replace(/Unknown author ?Unknown author/i, 'Unknown author')
+    .trim();
   if (!text) return null;
   return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
 }
