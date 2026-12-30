@@ -121,10 +121,7 @@ export async function handleStripeWebhook(request: Request): Promise<Response> {
     case 'charge.refunded':
       // Marked by nothing but whose customer it is.
       if (!customer) return answer(200);
-      return handle('stripe', async () => {
-        await chargeRefunded(db, customer);
-        return true;
-      });
+      return handle('stripe', async () => (await chargeRefunded(db, customer, id)) !== 'pending');
     default:
       return answer(200);
   }

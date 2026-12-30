@@ -16,6 +16,8 @@ export class BillingProviderError extends Error {
     readonly code: string | null,
     /** Which setting it refused, when it says. */
     readonly param: string | null = null,
+    /** How long it asks us to wait. */
+    readonly retryAfterMs = 0,
   ) {
     super(`${provider} answered ${status}${code ? ` (${code})` : ''}${param ? ` for ${param}` : ''}`);
     this.name = 'BillingProviderError';
@@ -30,8 +32,14 @@ export async function requestJson(
   provider: Provider,
   url: string,
   init: RequestInit,
+  /** When to give up, in milliseconds. */
+  until = Infinity,
 ): Promise<unknown> {
-  const send = () => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+  const send = () =>
+    fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(Math.max(1, Math.min(15_000, until - Date.now()))),
+    });
   const res = await send().catch((err: unknown) => {
     if (!isTransientFetchError(err)) throw err;
     log.warn(
@@ -50,6 +58,7 @@ export async function requestJson(
       res.status,
       code == null ? null : String(code),
       typeof param === 'string' ? param : null,
+      (Number(res.headers.get('retry-after')) || 0) * 1000,
     );
   }
   return body;

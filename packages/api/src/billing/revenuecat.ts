@@ -45,14 +45,16 @@ export async function getPurchases(key: string, userId: string): Promise<Purchas
 /**
  * Tell RevenueCat whose Stripe subscription this is. It ignores the ones nobody
  * reports, which keeps the apps on the Stripe account apart. Reporting it again
- * makes RevenueCat read it from Stripe again.
+ * makes RevenueCat read it from Stripe again. Only `tell.ts` calls this: two at
+ * once for the same subscription, and the second is refused with 429.
  */
 export async function reportStripePurchase(
   stripeAppKey: string,
   userId: string,
   subscriptionId: string,
+  until?: number,
 ): Promise<void> {
-  await requestJson('revenuecat', `${API}/receipts`, {
+  const init = {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${stripeAppKey}`,
@@ -60,7 +62,8 @@ export async function reportStripePurchase(
       'X-Platform': 'stripe',
     },
     body: JSON.stringify({ app_user_id: userId, fetch_token: subscriptionId }),
-  });
+  };
+  await requestJson('revenuecat', `${API}/receipts`, init, until);
 }
 
 export async function deleteCustomer(key: string, userId: string): Promise<void> {

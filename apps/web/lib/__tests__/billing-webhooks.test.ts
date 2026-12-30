@@ -110,7 +110,10 @@ describe("Stripe's webhook", () => {
     assert.deepEqual(calls, []);
     await stripe(invoice('showbook'));
     await stripe({ type: 'charge.refunded', data: { object: { id: 'ch_1', customer: 'cus_1', metadata: {} } } });
-    assert.deepEqual(calls, [['changed', 'sub_1', 'paid', new Date(5000)], ['refunded', 'cus_1']]);
+    assert.deepEqual(calls, [['changed', 'sub_1', 'paid', new Date(5000)], ['refunded', 'cus_1', 'ch_1']]);
+    result = 'pending';
+    const again = { type: 'charge.refunded', data: { object: { id: 'ch_1', customer: 'cus_1' } } };
+    assert.equal((await stripe(again)).status, 503);
   });
 
   it('accepts and ignores what is not ours', async () => {

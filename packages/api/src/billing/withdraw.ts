@@ -16,12 +16,12 @@ import { WITHDRAWAL_DAYS, type SubscriptionCurrency, type SubscriptionRefund } f
 import { enqueueWithdrawal, type WithdrawalJob } from '../job-queue';
 import type { WebBilling } from '../subscription';
 import { canWithdraw } from './regions';
-import { reportStripePurchase } from './revenuecat';
 import {
   billingCountry,
   cancelSubscription,
   latestInvoice,
   listSubscriptions,
+  paidWith,
   refundPayment,
   type RefundRefusal,
   type StripeSubscription,
@@ -98,7 +98,7 @@ async function newestInvoice(
   if (invoice?.status !== 'paid' || invoice.amount_paid === 0) {
     return { payment: null, open: invoice?.status === 'open' || invoice?.status === 'draft' };
   }
-  const paid = invoice.payments?.data.find((p) => p.status === 'paid')?.payment.payment_intent;
+  const paid = paidWith(invoice);
   // Never tell someone they get nothing back when they did pay.
   if (!paid) throw new Error('Stripe has a paid invoice with no payment to refund');
   return {
@@ -180,6 +180,7 @@ export async function finishWithdrawal(
       willRenew: false,
       // A sync that read Stripe before the cancellation can't undo this.
       updatedAt: new Date(),
+      untoldSince: new Date(),
     })
     .where(
       and(
@@ -190,7 +191,7 @@ export async function finishWithdrawal(
         lte(sub.periodStartedAt, new Date(at)),
       ),
     );
-  const reported = await tellRevenueCat(db, billing, userId, subscription);
+  const reported = await tell(db, userId);
   // The queue tries again soon.
   if (failure) throw failure;
   const payment = last.payment ?? first.payment;
@@ -203,20 +204,12 @@ export async function finishWithdrawal(
 }
 
 /** Otherwise it lists the purchase as running until it hears from Stripe. */
-async function tellRevenueCat(
-  db: Database,
-  billing: WebBilling,
-  userId: string,
-  subscription: string,
-): Promise<boolean> {
+async function tell(db: Database, userId: string): Promise<boolean> {
   try {
     // RevenueCat has forgotten a deleted account, and has to go on doing so.
     const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId));
-    if (!account) return true;
-    await reportStripePurchase(billing.revenueCatStripeKey, userId, subscription);
     // With anything bought since.
-    await refreshAccount(db, userId);
-    return true;
+    return !account || (await refreshAccount(db, userId, { tell: true }));
   } catch (err) {
     log.warn({ event: 'billing.withdrawal.not_reported', userId, err }, 'Could not tell RevenueCat of a withdrawal');
     return false;

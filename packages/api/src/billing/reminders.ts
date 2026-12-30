@@ -11,8 +11,16 @@ import { child } from '@showbook/observability';
 import { YEARLY_REMINDER_DAYS, type SubscriptionCurrency } from '@showbook/shared';
 import { productFor, webBilling, type WebBilling } from '../subscription';
 import { isUkPurchase } from './regions';
-import { billingCountry, chargedIn, getPrice, latestInvoice, listSubscriptions, markedFor, siteUrl } from './stripe';
-import { isRunning } from './sync';
+import {
+  billingCountry,
+  chargedIn,
+  getPrice,
+  isRunning,
+  latestInvoice,
+  listSubscriptions,
+  markedFor,
+  siteUrl,
+} from './stripe';
 
 const log = child({ component: 'api.billing' });
 

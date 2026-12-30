@@ -48,6 +48,9 @@ function subscription(over: Partial<Subscription> = {}): Subscription {
     paymentFailedAt: null,
     willRenew: true,
     remindedFor: null,
+    refundedIds: [],
+    untoldSince: null,
+    tellingUntil: null,
     lastEventAt: null,
     updatedAt: NOW,
     ...over,
@@ -103,7 +106,7 @@ describe('settings', () => {
     assert.equal(on('showbook'), 'test');
   });
 
-  it('sells on the website only in the US, the EU and the UK', async () => {
+  it('sells on the website only in the US, the EU and the UK, and for real only in the US', async () => {
     const sold = async (country: string | null) =>
       (await getSubscriptionStatus(dbWith([]), 'u', country, NOW))?.soldOnWeb;
     for (const country of ['US', 'GB', 'DE', null]) assert.equal(await sold(country), true, `${country}`);
@@ -116,9 +119,9 @@ describe('settings', () => {
     if (was === undefined) delete env.NODE_ENV;
     else env.NODE_ENV = was;
     assert.equal(guarded, false);
-    // The UK has a price, but not for real money yet.
+    // The rest have a price, but not for real money yet.
     const real = (country: string) => saleCurrency(country, { test: false });
-    assert.deepEqual(['US', 'DE', 'GB'].map(real), ['usd', 'eur', null]);
+    assert.deepEqual(['US', 'DE', 'GB'].map(real), ['usd', null, null]);
     process.env.BILLING_MODE = 'off';
     process.env.BILLING_TEST_COUNTRY = 'DE';
     assert.equal(subscriptionOffer('US').currency, 'usd');

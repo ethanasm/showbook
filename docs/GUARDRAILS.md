@@ -565,25 +565,38 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 1. `subscription.checkout` refuses an account that already has access, then opens
    Stripe Checkout. It also refuses when Stripe's price isn't the one shown.
 2. The return page (`completeCheckout`) and Stripe's webhook (`subscriptionChanged`)
-   both report the purchase to RevenueCat and save what RevenueCat answers. Until the
-   purchase is in that answer the webhook gets a 503, so Stripe sends it again,
-   and the page waits instead of offering to pay twice.
-3. Every later change is read from RevenueCat by `syncAccount`, which both webhooks, the
-   return from Stripe's billing page and `billing/check-subscriptions` (every 15
-   minutes) call. That check also covers anyone who opened the payment page in the
-   last three days with nothing recorded. The webhook's own contents are never trusted. A purchase
-   missing from the answer runs to its own end date.
+   read the subscription from Stripe and save it. **That row alone decides access to
+   what was bought on the website,** in the iPhone app too.
+3. Then the webhook tells RevenueCat (`billing/tell.ts`), which keeps the record of who
+   paid. While RevenueCat hasn't taken it, or doesn't list a purchase that is paid for, the row
+   keeps `untold_since`, Stripe gets a 503 and sends the event again, and access
+   stays as it is.
+4. Every later change is read by `syncAccount`: Stripe's purchases from Stripe, Apple's
+   from RevenueCat. RevenueCat's webhook, the return from Stripe's billing page and
+   `billing/check-subscriptions` (every 15 minutes) call it. That check also tells RevenueCat
+   what it still hasn't heard, and covers anyone who opened the payment page in the
+   last three days with nothing recorded. A webhook's own contents are never trusted. An
+   Apple purchase missing from the answer runs to its own end date.
 
 - **One Stripe account sells several apps, and test servers share a sandbox.**
   What Showbook makes carries `app` and `server` (`NEXTAUTH_URL`), and subscriptions
   marked otherwise are ignored.
-- **A refund** ends access and cancels that subscription in Stripe.
+- **RevenueCat takes one request at a time for a purchase** and answers 429 to a second.
+  So one post at a time for each account, with a claim in the row (`telling_until`) that
+  runs out by itself. After a 429 it waits 1 second, then 3, or what `Retry-After`
+  says, and gives up after 10 seconds in all.
+- **A full refund of the current period's payment** ends access at once, on Stripe's
+  `charge.refunded`. The subscription's id is saved in `refunded_ids` before it is
+  cancelled in Stripe and RevenueCat is told, and nothing opens it again: not a late
+  `invoice.paid`, nor RevenueCat calling it active. Only a new subscription does. Part of a
+  payment, or an earlier period's, changes nothing and logs `billing.refund.ignored`,
+  so that someone looks at it in Stripe.
 - **Deleting an account** cancels everything Stripe lists for it first. If Stripe or
   RevenueCat is down, `billing/close-account` keeps trying; if billing is off or
   the job can't be queued, the account isn't deleted. A checkout paid afterwards
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
-- **Where the website sells:** the US, the EU and the UK, one list in
-  `billing/regions.ts`. Cloudflare's country header decides, on the server too:
+- **Where the website sells:** only in the US for real money, and in test mode in the EU and
+  the UK too. Both lists are in `billing/regions.ts`. Cloudflare's country header decides, on the server too:
   dollars, pounds, the own money of the six EU countries without the euro, or euros in
   the other 21 and the EU territories. Elsewhere the
   page shows no price. A sale billed somewhere else stands, and logs
@@ -601,16 +614,15 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   open or Stripe refuses the refund. After a refusal the email says that the money is
   still owed, or that the bank decides when the payment is disputed, and a second one
   follows once it is refunded. Each refusal fails the morning health check, so
-  someone looks well before the 14 days the law gives for paying back. `syncAccount`
-  ends a Stripe purchase that Stripe no longer has, because RevenueCat can go on
-  listing it. The trial stays used. Paying, withdrawing and subscribing again has no
+  someone looks well before the 14 days the law gives for paying back. The trial stays used. Paying, withdrawing and subscribing again has no
   limit. Apple handles its own.
-- **Before the UK can pay for real,** someone has to email the notice of the new 14
+- **Before the EU and UK can pay for real,** which is planned for after the launch, add their
+  countries to `SOLD_FOR_REAL` in `billing/regions.ts`. That goes by where the visitor is:
+  someone from there who is abroad or on a VPN can already buy, in dollars, and can withdraw.
+  The UK also needs someone to email the notice of the new 14
   days after the first payment and each yearly renewal, and a confirmation within
   24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
-  untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
-  keys only. That goes by where the visitor is: someone from the UK who is abroad or
-  on a VPN can still buy in dollars or euros.
+  untested.
 - **Yearly buyers in the UK get our own reminder** 10 days before the trial ends and 35
   days before each renewal, on top of Stripe's: `billing/reminders.ts`, sent by the
   `billing/renewal-reminders` job every three hours. The subscribe page names those days, so
@@ -620,9 +632,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   converts ours, at its own rate and for a fee, and Managed Payments refuses to switch
   that off. It can still happen to a buyer who is somewhere else than Cloudflare says. The
   subscription then stays in our currency, and a refund goes back in what was paid.
-- **A failed payment is read from Stripe.** RevenueCat refuses such a subscription
-  (400, code 7103) and goes on listing it as it was, so `syncAccount` takes
-  that from Stripe itself.
+- **A subscription whose payment failed isn't reported.** RevenueCat refuses it
+  (400, code 7103) and goes on listing it as it was.
 - **The webhook listens to `customer.subscription.created`, `.updated` and
   `.deleted`, `invoice.paid` and `charge.refunded`.** Never add `invoice.created`:
   Stripe holds up every app's renewals while one endpoint for it doesn't answer. Nor

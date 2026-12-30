@@ -9,6 +9,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { accounts, db, usedTrials, users, userSubscriptions } from '@showbook/db';
 import { accountPlan } from '../account-plan';
 import { __resetStripeCacheForTests } from '../billing/stripe';
+import { __speedUpTellingForTests } from '../billing/tell';
 import { chargeRefunded, checkSubscriptions, closeBilling, completeCheckout, refreshAccount, subscriptionChanged, syncAccount } from '../billing/sync';
 import { __resetRateLimitsForTests } from '../rate-limit';
 import { subscriptionState } from '../subscription';
@@ -43,6 +44,10 @@ interface FakeSub {
   cancel_at_period_end?: boolean;
   metadata?: Record<string, string>;
   periodStart?: number;
+  periodEnd?: number;
+  ended_at?: number;
+  /** Paid back: all of it, or a part. */
+  refund?: 'full' | 'part';
   /** What the newest invoice charged. */
   paid?: number;
   /** The buyer's own money, when Stripe converted the price. */
@@ -54,6 +59,10 @@ let subs: FakeSub[];
 let sessions: { id: string; customer: string; status: string; subscription: string | null; metadata: Record<string, string> }[];
 let purchases: Record<string, Record<string, unknown>>;
 let reported: string[];
+/** RevenueCat's answers of 429 still to come, and how many posts it had at once. */
+let busy: number;
+let posting: number;
+let mostAtOnce: number;
 let down: string | null;
 let queued: FakeSenderCalls;
 let failing: string | null;
@@ -96,6 +105,7 @@ const asStripe = (sub: FakeSub) => ({
           recurring: { interval: sub.interval ?? 'month' },
         },
         current_period_start: sub.periodStart ?? sub.created ?? day(-1).getTime() / 1000,
+        current_period_end: sub.periodEnd ?? sub.trial_end ?? day(29).getTime() / 1000,
       },
     ],
   },
@@ -116,6 +126,10 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
   if (url.host === 'api.revenuecat.com') {
     if (path === '/receipts') {
       const { fetch_token } = JSON.parse(String(init.body)) as { fetch_token: string };
+      if (busy > 0) {
+        busy -= 1;
+        return Response.json({ code: 7638 }, { status: 429 });
+      }
       reported.push(fetch_token);
       // As the real one does (tried 2026-12-30).
       const sub = subs.find((s) => s.id === fetch_token);
@@ -127,6 +141,9 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
     return { subscriber: { subscriptions: purchases[id] ?? {} } };
   }
   const customer = url.searchParams.get('customer');
+  const charge = (s: FakeSub) => ({ id: `ch_${s.id}`, payment_intent: s.intent ?? `pi_${s.id}`, refunded: s.refund === 'full' });
+  if (path === '/charges') return { data: subs.filter((s) => s.customer === customer).map(charge) };
+  if (path.startsWith('/charges/')) return charge(subs.find((s) => `ch_${s.id}` === id)!);
   if (path === '/prices') {
     return {
       data: Object.entries(PRICES).map(([lookup_key, price]) => ({
@@ -151,14 +168,14 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
   if (path === '/subscriptions') {
     return {
       data: subs
-        .filter((s) => s.customer === customer && s.status !== 'canceled')
+        .filter((s) => s.customer === customer && (url.searchParams.get('status') === 'all' || s.status !== 'canceled'))
         .map(asStripe),
     };
   }
   if (path.startsWith('/subscriptions/')) {
     const sub = subs.find((s) => s.id === id);
     if (method === 'GET') return sub && asStripe(sub);
-    if (sub) Object.assign(sub, { status: 'canceled' }, sub.meanwhile);
+    if (sub) Object.assign(sub, { status: 'canceled', ended_at: Math.floor(Date.now() / 1000) }, sub.meanwhile);
     return {};
   }
   if (path === '/checkout/sessions' && method === 'GET') {
@@ -204,7 +221,14 @@ async function pay(userId: string, over: Record<string, unknown> = {}): Promise<
   await callerFor(userId).subscription.checkout({ period: 'monthly' });
   const session = sessions.at(-1)!;
   const { customer, metadata } = session;
-  const sub = { id: `sub_${subs.length}`, customer, metadata, status: 'active', price: 'price_m' };
+  const trial = over.period_type === 'trial';
+  const sub: FakeSub = {
+    id: `sub_${subs.length}`,
+    customer,
+    metadata,
+    price: 'price_m',
+    ...(trial ? { status: 'trialing', trial_end: day(14).getTime() / 1000 } : { status: 'active' }),
+  };
   subs.push(sub);
   Object.assign(session, { status: 'complete', subscription: sub.id });
   purchases[userId] = { ...purchases[userId], price_m: purchase(over) };
@@ -224,6 +248,7 @@ before(cleanup);
 after(cleanup);
 beforeEach(async () => {
   await db.update(users).set({ checkoutStartedAt: null });
+  await db.update(userSubscriptions).set({ untoldSince: null });
   Object.assign(process.env, {
     BILLING_MODE: 'test',
     STRIPE_SECRET_KEY: 'rk_test_x',
@@ -237,6 +262,10 @@ beforeEach(async () => {
   sessions = [];
   purchases = {};
   reported = [];
+  busy = 0;
+  posting = 0;
+  mostAtOnce = 0;
+  __speedUpTellingForTests(100);
   down = null;
   failing = null;
   refusesEnded = false;
@@ -261,6 +290,12 @@ beforeEach(async () => {
         { error: { code: 'resource_missing', param: 'customer' } },
         { status: 400 },
       );
+    }
+    const isPost = url.pathname.endsWith('/receipts');
+    if (isPost) {
+      mostAtOnce = Math.max(mostAtOnce, ++posting);
+      await new Promise((r) => setTimeout(r, 10));
+      posting -= 1;
     }
     const result = answer(init.method ?? 'GET', url, init);
     if (result instanceof Response) return result;
@@ -314,7 +349,7 @@ describe('subscribing on the website', () => {
     assert.equal(await completeCheckout(db, session, id), 'done');
     // The webhook comes too, and changes nothing.
     assert.equal(await reportedByStripe(session), 'done');
-    assert.deepEqual(reported, ['sub_0', 'sub_0']);
+    assert.deepEqual(reported, ['sub_0']);
     const status = await callerFor(id).subscription.status();
     assert.deepEqual(
       [status?.state, status?.stores, status?.period, status?.pretend, status?.webCheckout],
@@ -378,17 +413,18 @@ describe('subscribing on the website', () => {
     assert.equal(called('GET', `/customers/${sub.customer}`).length, 1);
   });
 
-  it('is not done until RevenueCat lists the purchase', async () => {
+  it('opens on Stripe\'s word, and goes on telling RevenueCat until it lists the purchase', async () => {
     const id = user('pending');
     await createTestUser(id);
     const session = await pay(id);
     const listed = purchases[id]!;
     purchases[id] = {};
     assert.equal(await reportedByStripe(session), 'pending');
-    assert.equal(await stateOf(id), 'none');
+    assert.equal(await stateOf(id), 'active');
+    assert.ok((await rowsOf(id))[0]!.untoldSince);
     purchases[id] = listed;
     assert.equal(await reportedByStripe(session), 'done');
-    assert.equal(await stateOf(id), 'active');
+    assert.equal((await rowsOf(id))[0]!.untoldSince, null);
   });
 
   it('never charges a price the page did not show', async () => {
@@ -406,11 +442,12 @@ describe('subscribing on the website', () => {
     assert.ok(session);
     await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /already has/);
     assert.equal(await stateOf(id), 'active');
-    // Stripe has one, but RevenueCat doesn't know what it is.
+    // Stripe has one, but not for a price of ours.
     const odd = user('odd');
     await createTestUser(odd);
     await pay(odd);
-    purchases[odd] = {};
+    subs.at(-1)!.price = 'price_other';
+    assert.equal(await reportedByStripe(sessions.at(-1)!.id), 'pending');
     await assert.rejects(callerFor(odd).subscription.checkout({ period: 'monthly' }), /Wait a few minutes/);
   });
 
@@ -488,7 +525,7 @@ describe('managing it', () => {
     await callerFor(id).subscription.manage();
     // The page's settings are made once.
     assert.equal(called('POST', '/billing_portal/configurations').length, 1);
-    purchases[id] = { price_m: purchase({ unsubscribe_detected_at: day(0) }) };
+    subs.at(-1)!.cancel_at_period_end = true;
     await refreshAccount(db, id);
     assert.equal(await stateOf(id), 'cancelled');
   });
@@ -613,20 +650,15 @@ describe('what the stores report later', () => {
   it('keeps the same plan from both stores apart, and one that is left out', async () => {
     const id = user('both');
     await createTestUser(id);
-    purchases[id] = {
-      showbook_monthly: purchase({ store: 'app_store' }),
-      // By product id this time: RevenueCat may use either.
-      prod_m: purchase({ expires_date: day(10) }),
-    };
+    await reportedByStripe(await pay(id));
+    purchases[id] = { ...purchases[id], showbook_monthly: purchase({ store: 'app_store' }) };
     assert.equal((await syncAccount(db, id))?.length, 2);
-    assert.deepEqual((await callerFor(id).subscription.status())?.stores, ['app_store', 'stripe']);
+    assert.deepEqual((await callerFor(id).subscription.status())?.stores.sort(), ['app_store', 'stripe']);
 
-    purchases[id] = { prod_m: purchase({ expires_date: day(-2), unsubscribe_detected_at: day(-9) }) };
-    await syncAccount(db, id);
-    assert.deepEqual((await callerFor(id).subscription.status())?.stores, ['app_store']);
+    subs.at(-1)!.status = 'canceled';
     purchases[id] = {};
     await syncAccount(db, id);
-    assert.equal(await stateOf(id), 'active');
+    assert.deepEqual((await callerFor(id).subscription.status())?.stores, ['app_store']);
     // Unless the purchase moved to another account.
     await syncAccount(db, id, { movedAway: true });
     assert.equal(await stateOf(id), 'ended');
@@ -636,7 +668,9 @@ describe('what the stores report later', () => {
     const id = user('ignore');
     await createTestUser(id);
     purchases[id] = {
-      price_m: purchase({ is_sandbox: false }),
+      showbook_monthly: purchase({ store: 'app_store', is_sandbox: false }),
+      // Only Stripe says what was bought on the website.
+      price_m: purchase(),
       vpt_monthly: purchase({ store: 'app_store' }),
       price_other: purchase(),
       showbook_yearly: purchase({ store: 'play_store' }),
@@ -647,49 +681,6 @@ describe('what the stores report later', () => {
     assert.equal(await syncAccount(db, '$RCAnonymousID:1'), null);
   });
 
-  it('ends with the paid days when a payment fails, and keeps a trial to its last day', async () => {
-    const id = user('failed');
-    await createTestUser(id);
-    const failedAt = day(-1);
-    // RevenueCat adds the days it retries to Stripe's end date.
-    const failing = purchase({ billing_issues_detected_at: failedAt, expires_date: day(20) });
-    purchases[id] = { price_m: failing };
-    await syncAccount(db, id);
-    const [row] = await rowsOf(id);
-    assert.equal(row!.expiresAt.getTime(), failedAt.getTime());
-    assert.equal(await stateOf(id), 'unpaid');
-
-    const bad = user('badcard');
-    await createTestUser(bad);
-    await completeCheckout(db, await pay(bad, { period_type: 'trial', expires_date: day(14) }), bad);
-    // A card that fails early keeps the trial to its last day, and no longer.
-    purchases[bad] = { price_m: failing };
-    for (let i = 0; i < 2; i++) {
-      await syncAccount(db, bad);
-      assert.equal(await stateOf(bad), 'payment_problem');
-      const [trial] = await rowsOf(bad);
-      assert.equal(Math.round((trial!.expiresAt.getTime() - Date.now()) / DAY_MS), 14);
-      assert.equal(subscriptionState(trial!, day(14.1)), 'unpaid');
-    }
-    await db
-      .update(userSubscriptions)
-      .set({ expiresAt: day(-0.1) })
-      .where(eq(userSubscriptions.userId, bad));
-    subs.at(-1)!.status = 'past_due';
-    await syncAccount(db, bad);
-    assert.equal(await stateOf(bad), 'unpaid');
-    // Stripe goes on trying, so the way back is the card, on a page that is still open to it.
-    await assert.rejects(callerFor(bad).subscription.checkout({ period: 'monthly' }), /payment method/);
-    await callerFor(bad).subscription.manage();
-    const { body } = called('POST', '/billing_portal/sessions').at(-1)!;
-    assert.equal(body.get('return_url'), 'https://showbook.test/subscribe?updated=1');
-    subs.at(-1)!.status = 'active';
-    purchases[bad] = { price_m: purchase() };
-    await refreshAccount(db, bad);
-    assert.equal(await stateOf(bad), 'active');
-    assert.equal(await accountPlan(bad), 'paid');
-  });
-
   it('learns from Stripe of a failed payment that RevenueCat never mentions', async () => {
     const id = user('silent');
     await createTestUser(id);
@@ -698,18 +689,23 @@ describe('what the stores report later', () => {
     await completeCheckout(db, session, id);
     const sub: FakeSub = subs.at(-1)!;
     const seconds = (at: Date) => Math.floor(at.getTime() / 1000);
-    Object.assign(sub, { status: 'past_due', periodStart: seconds(day(-0.01)) });
+    Object.assign(sub, { status: 'past_due', trial_end: seconds(day(-0.01)), periodStart: seconds(day(-0.01)) });
     await refreshAccount(db, id);
     assert.equal(await stateOf(id), 'unpaid');
+    // Its way back is the card, on a page that is still open to it.
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /payment method/);
+    await callerFor(id).subscription.manage();
+    const { body } = called('POST', '/billing_portal/sessions').at(-1)!;
+    assert.equal(body.get('return_url'), 'https://showbook.test/subscribe?updated=1');
     // The page it paid on still opens, and doesn't wait for anything.
     assert.equal(await completeCheckout(db, session, id), 'done');
     assert.equal(await stateOf(id), 'unpaid');
 
     // Paid with another card, then a renewal fails: over on the day it was due.
-    sub.status = 'active';
-    purchases[id] = { price_m: purchase({ expires_date: day(29) }) };
+    Object.assign(sub, { status: 'active', periodEnd: seconds(day(29)) });
     await refreshAccount(db, id);
     assert.equal(await stateOf(id), 'active');
+    assert.equal(await accountPlan(id), 'paid');
     assert.equal((await rowsOf(id))[0]!.isTrial, false);
     const due = seconds(day(-2));
     Object.assign(sub, { status: 'past_due', periodStart: due });
@@ -724,7 +720,7 @@ describe('what the stores report later', () => {
     assert.equal(sub.status, 'canceled');
   });
 
-  it('waits for a renewal only once it is paid', async () => {
+  it('has RevenueCat list a renewal only once it is paid', async () => {
     const id = user('renewal');
     await createTestUser(id);
     const session = await pay(id);
@@ -738,64 +734,133 @@ describe('what the stores report later', () => {
     assert.equal(await reportedByStripe(session, 'paid'), 'done');
   });
 
-  it("hears of a refund made in Stripe, and ignores another app's customer", async () => {
-    const id = user('stripe-refund');
+  const refunded = (sub: FakeSub) => chargeRefunded(db, sub.customer, `ch_${sub.id}`);
+
+  it('ends on a full refund while RevenueCat answers 429, and nothing opens it again', async () => {
+    const id = user('refund');
     await createTestUser(id);
-    await completeCheckout(db, await pay(id), id);
+    const session = await pay(id);
+    await reportedByStripe(session);
+    const sub = subs.at(-1)!;
+    sub.refund = 'full';
+    busy = Infinity;
+    assert.equal(await refunded(sub), 'pending');
+    assert.equal(await stateOf(id), 'ended');
+    assert.equal(sub.status, 'canceled');
+    assert.ok((await rowsOf(id))[0]!.untoldSince);
+
+    // RevenueCat goes on listing it, and Stripe calls it active again.
+    sub.status = 'active';
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'ended');
+    assert.equal(sub.status, 'canceled');
+    sub.status = 'active';
+    busy = 0;
+    assert.equal(await reportedByStripe(session, 'paid'), 'done');
+    assert.equal(await stateOf(id), 'ended');
+    const [row] = await rowsOf(id);
+    assert.deepEqual([row!.refundedIds, row!.untoldSince], [[sub.id], null]);
+
+    // A new one does. The old refund arriving again leaves it alone.
+    await reportedByStripe(await pay(id));
+    assert.equal(await stateOf(id), 'active');
+    assert.equal(await refunded(sub), 'done');
+    assert.equal(await stateOf(id), 'active');
+    assert.equal(subs.at(-1)!.status, 'active');
+  });
+
+  it('stays closed after a refund when Stripe fails to cancel, and cancels on the next try', async () => {
+    const id = user('refund-cancel');
+    await createTestUser(id);
+    // Its start was never reported either.
+    await pay(id);
+    const sub = subs.at(-1)!;
+    sub.refund = 'full';
+    failing = `/subscriptions/${sub.id}`;
+    await assert.rejects(refunded(sub), /stripe answered 500/);
+    assert.equal(await stateOf(id), 'ended');
+    failing = null;
+    assert.equal(await refunded(sub), 'done');
+    assert.equal(sub.status, 'canceled');
+    assert.equal(reported.at(-1), sub.id);
+  });
+
+  it('changes nothing on part of a payment, an earlier one or another customer', async () => {
+    const id = user('refund-part');
+    await createTestUser(id);
+    await reportedByStripe(await pay(id));
+    const sub = subs.at(-1)!;
+    sub.refund = 'part';
+    assert.equal(await refunded(sub), 'done');
+    // The newest invoice was paid with something else.
+    const renewed = { ...sub, id: 'sub_old', customer: 'none', intent: 'pi_before', refund: 'full' as const };
+    subs.push(renewed);
+    assert.equal(await chargeRefunded(db, sub.customer, 'ch_sub_old'), 'done');
+    assert.equal(await stateOf(id), 'active');
+    assert.equal(sub.status, 'active');
     const before = calls.length;
-    await chargeRefunded(db, 'cus_other');
+    assert.equal(await chargeRefunded(db, 'cus_other', 'ch_x'), 'not_ours');
     assert.equal(calls.length, before);
+  });
+
+  it('finds a refund whose event was lost, once RevenueCat mentions one', async () => {
+    const id = user('refund-lost');
+    await createTestUser(id);
+    await reportedByStripe(await pay(id));
     purchases[id] = { price_m: purchase({ refunded_at: day(-0.01) }) };
-    await chargeRefunded(db, (await customerOf(id))!);
+    // Its word alone ends nothing.
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'active');
+    subs.at(-1)!.refund = 'full';
+    await syncAccount(db, id);
     assert.equal(await stateOf(id), 'ended');
     assert.equal(subs.at(-1)!.status, 'canceled');
   });
 
-  it('closes on a refund and stops the next charge', async () => {
-    const id = user('refund');
+  it('tells RevenueCat one thing at a time, and waits when it is busy', async () => {
+    const id = user('busy');
     await createTestUser(id);
-    await completeCheckout(db, await pay(id), id);
-    purchases[id] = { price_m: purchase({ refunded_at: day(-0.01) }) };
-    // A different plan bought since then isn't touched.
-    subs.push({ id: 'sub_new', customer: subs[0]!.customer, status: 'active', price: 'price_y' });
-    await syncAccount(db, id);
-    assert.equal(await stateOf(id), 'ended');
-    assert.deepEqual(subs.map((s) => s.status), ['canceled', 'active']);
+    const session = await pay(id);
+    busy = 2;
+    const both = await Promise.all([reportedByStripe(session), reportedByStripe(session, 'paid')]);
+    assert.deepEqual(both, ['done', 'done']);
+    assert.equal(mostAtOnce, 1);
+    assert.equal(reported.length, 2);
+    // A server that stopped half-way holds its turn for seconds, not for good.
+    const hold = (tellingUntil: Date) =>
+      db.update(userSubscriptions).set({ tellingUntil }).where(eq(userSubscriptions.userId, id));
+    await hold(day(-0.001));
+    assert.equal(await reportedByStripe(session, 'changed'), 'done');
+
+    // Told by the check when Stripe's tries didn't get through.
+    busy = 3;
+    assert.equal(await reportedByStripe(session, 'changed'), 'pending');
+    assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 0 });
+    const later = new Date(Date.now() + 15 * 60_000);
+    assert.deepEqual(await checkSubscriptions(db, later), { checked: 1, failed: 0 });
+    assert.equal((await rowsOf(id))[0]!.untoldSince, null);
+    assert.deepEqual(await checkSubscriptions(db, later), { checked: 0, failed: 0 });
   });
 
-  it('leaves a new purchase alone while the old one is still listed', async () => {
-    for (const old of [
-      { refunded_at: day(-0.5) },
-      { expires_date: day(-3), unsubscribe_detected_at: day(-9) },
-      { billing_issues_detected_at: day(-17), expires_date: day(5), unsubscribe_detected_at: day(-3) },
-    ]) {
-      const id = user(`again-${Object.keys(old)[0]}`);
-      await createTestUser(id);
-      const ended = { price_m: purchase(old) };
-      purchases[id] = ended;
-      await syncAccount(db, id);
-      const session = await pay(id);
-      const bought = purchases[id]!;
-      subs.at(-1)!.created = Date.now() / 1000;
-      purchases[id] = ended;
-      assert.equal(await reportedByStripe(session), 'pending');
-      assert.equal(subs.at(-1)!.status, 'active');
-      purchases[id] = bought;
-      assert.equal(await reportedByStripe(session), 'done');
-      assert.equal(await stateOf(id), 'active');
-      // Much later, that checkout is only history.
-      subs.at(-1)!.status = 'canceled';
-      purchases[id] = ended;
-      assert.equal(await reportedByStripe(session), 'done');
-    }
+  it('keeps a new purchase when an older one is still listed or ends late', async () => {
+    const id = user('again');
+    await createTestUser(id);
+    const first = await pay(id);
+    await reportedByStripe(first);
+    subs.at(-1)!.status = 'canceled';
+    await reportedByStripe(first, 'changed');
+    assert.equal(await stateOf(id), 'ended');
+    const second = await pay(id);
+    await reportedByStripe(second);
+    await reportedByStripe(first, 'changed');
+    assert.equal(await stateOf(id), 'active');
+    assert.equal(subs.at(-1)!.status, 'active');
   });
 
   it('can be bought again once Stripe gives up', async () => {
     const id = user('gaveup');
     await createTestUser(id);
     await completeCheckout(db, await pay(id), id);
-    const failed = purchase({ billing_issues_detected_at: day(-10), expires_date: day(-0.1) });
-    purchases[id] = { price_m: failed };
     subs.at(-1)!.status = 'past_due';
     await syncAccount(db, id);
     assert.equal(await stateOf(id), 'unpaid');
@@ -808,21 +873,38 @@ describe('what the stores report later', () => {
   it('does not let an older answer replace a newer one', async () => {
     const id = user('order');
     await createTestUser(id);
-    purchases[id] = { price_m: purchase() };
+    purchases[id] = { showbook_monthly: purchase({ store: 'app_store' }) };
     await syncAccount(db, id, { eventAt: day(-1) });
     await age(id, day(1));
-    purchases[id] = { price_m: purchase({ unsubscribe_detected_at: day(0) }) };
+    purchases[id] = { showbook_monthly: purchase({ store: 'app_store', unsubscribe_detected_at: day(0) }) };
     await syncAccount(db, id, { eventAt: day(-3) });
     const [row] = await rowsOf(id);
     assert.equal(row!.willRenew, true);
     assert.ok(row!.lastEventAt! > day(-2));
   });
 
+  it('believes each store while the other is down', async () => {
+    const id = user('halfdown');
+    await createTestUser(id);
+    await reportedByStripe(await pay(id));
+    subs.at(-1)!.cancel_at_period_end = true;
+    down = 'api.revenuecat.com';
+    await assert.rejects(refreshAccount(db, id));
+    assert.equal(await stateOf(id), 'cancelled');
+    down = 'api.stripe.com';
+    purchases[id] = { showbook_monthly: purchase({ store: 'app_store' }) };
+    await assert.rejects(refreshAccount(db, id));
+    assert.equal(await stateOf(id), 'active');
+  });
+
   it('looks again without a webhook', async () => {
     const id = user('check');
     await createTestUser(id);
-    purchases[id] = { price_m: purchase({ expires_date: day(-0.1) }) };
-    await syncAccount(db, id);
+    await pay(id);
+    await db.update(users).set({ checkoutStartedAt: null }).where(eq(users.id, id));
+    const seconds = (n: number) => day(n).getTime() / 1000;
+    subs.at(-1)!.periodEnd = seconds(-0.1);
+    await refreshAccount(db, id, { tell: true });
     // Stripe charges a renewal an hour or more late, so it stays open.
     assert.equal(await stateOf(id), 'active');
     assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 0 });
@@ -831,7 +913,8 @@ describe('what the stores report later', () => {
     assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 1 });
     assert.equal(await stateOf(id), 'active');
     down = null;
-    purchases[id] = { price_m: purchase({ expires_date: day(30) }) };
+    subs.at(-1)!.periodEnd = seconds(30);
+    await age(id, day(-0.05));
     assert.deepEqual(await checkSubscriptions(db), { checked: 1, failed: 0 });
     const [row] = await rowsOf(id);
     assert.equal(subscriptionState(row!, day(29)), 'active');
@@ -1060,7 +1143,6 @@ describe('the EU and UK', () => {
     const id = user('withdrawtrial');
     await createTestUser(id);
     await reportedByStripe(await pay(id, { period_type: 'trial' }));
-    subs.at(-1)!.status = 'trialing';
     assert.equal((await from(id, 'DE').withdraw()).refund, null);
     assert.equal(called('POST', '/refunds').length, 0);
     assert.equal(subs.at(-1)!.status, 'canceled');
@@ -1106,9 +1188,10 @@ describe('reminders of a yearly payment', () => {
     const { isTrial, amount, before: last, chargedAt, late } = seen[1]!;
     assert.deepEqual({ isTrial, amount, last, chargedAt, late }, { isTrial: false, amount: 24.99, last: 19.99, chargedAt: renews, late: false });
     // Reading the account again doesn't bring a second one.
+    sub.periodEnd = renews.getTime() / 1000;
+    await db.update(userSubscriptions).set({ expiresAt: new Date(sub.periodEnd * 1000) }).where(eq(userSubscriptions.userId, id));
     await syncAccount(db, id);
-    purchases[id] = { price_y: purchase({ purchase_date: day(-330), expires_date: renews }) };
-    await syncAccount(db, id);
+    assert.equal((await rowsOf(id))[0]!.expiresAt.getTime(), renews.getTime());
     assert.equal((await run()).sent, 0);
 
     // Not one that is cancelled, monthly, unpaid or bought through Apple.
