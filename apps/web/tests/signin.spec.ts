@@ -142,6 +142,9 @@ test.describe('Sign-in page', () => {
     await page.goto('/signin?error=Verification');
     await expect(page.locator('.signin__error')).toContainText(/no longer valid/i);
 
+    await page.goto('/signin?error=EmailTaken');
+    await expect(page.locator('.signin__error')).toContainText(/already a Showbook account/i);
+
     await page.goto('/signin?error=SomethingUnknown');
     await expect(page.locator('.signin__error')).toContainText(/something went wrong/i);
   });

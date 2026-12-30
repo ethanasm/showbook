@@ -12,8 +12,8 @@ export const authConfig = {
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       // Someone who first signed in with Apple under the same address gets
-      // the same account. Safe because the signIn callback below refuses an
-      // unverified address, and Apple only hands out verified ones.
+      // the same account. Auth.js has no per-address setting, so
+      // lib/web-sign-in.ts refuses the addresses that must not link.
       allowDangerousEmailAccountLinking: true,
     }),
   ],

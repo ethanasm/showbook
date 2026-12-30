@@ -10,6 +10,7 @@ import { isRateLimited } from '@showbook/api';
 import { readAllowlistFromEnv, shouldAllowSignIn } from './auth-allowlist';
 import { admitSignIn } from './admission';
 import { clientIpKey } from './client-ip';
+import { EmailTakenError, logEmailTaken } from './email-linking';
 import { encodeMobileToken, upsertProviderUser } from './mobile-token';
 import { linkedEmail } from './user-by-email';
 
@@ -77,6 +78,10 @@ export async function completeMobileSignIn(
   try {
     user = await upsertProviderUser({ db, ...identity });
   } catch (err) {
+    if (err instanceof EmailTakenError) {
+      logEmailTaken(identity.provider);
+      return NextResponse.json({ error: 'email_taken' }, { status: 403 });
+    }
     log.error({ event: 'auth.mobile_upsert_error', err }, 'Failed to save the signed-in user');
     return serverError();
   }

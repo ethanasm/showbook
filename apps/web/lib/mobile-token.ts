@@ -22,6 +22,7 @@ import { encode, decode } from 'next-auth/jwt';
 import { OAuth2Client } from 'google-auth-library';
 import { db as defaultDb, users, accounts, eq, and } from '@showbook/db';
 import type { Database } from '@showbook/db';
+import { EmailTakenError, googleHostsEmail, isEmailTaken } from './email-linking';
 import { findUserByEmail } from './user-by-email';
 
 // Salt used for all mobile Bearer JWTs. Must be the same in encode and decode.
@@ -51,6 +52,8 @@ export interface GoogleIdTokenPayload {
   sub?: string;
   email?: string;
   email_verified?: boolean;
+  /** The organization's domain; absent for a personal Google account. */
+  hd?: string;
   name?: string;
   picture?: string;
 }
@@ -70,6 +73,7 @@ export async function verifyGoogleIdToken(
   sub: string;
   email: string;
   emailVerified: boolean;
+  linkByEmail: boolean;
   name: string | null;
   image: string | null;
 }> {
@@ -83,6 +87,7 @@ export async function verifyGoogleIdToken(
     sub: payload.sub,
     email: payload.email,
     emailVerified: payload.email_verified === true,
+    linkByEmail: googleHostsEmail(payload),
     name: payload.name ?? null,
     image: payload.picture ?? null,
   };
@@ -127,6 +132,11 @@ export async function upsertProviderUser(args: {
   name: string | null;
   image: string | null;
   emailVerified: boolean;
+  /**
+   * Whether this sign-in proves the address is theirs today, so it may open an
+   * existing account that has it. Without that, `EmailTakenError` is thrown.
+   */
+  linkByEmail: boolean;
 }): Promise<{
   id: string;
   email: string;
@@ -138,13 +148,23 @@ export async function upsertProviderUser(args: {
   const drizzle = args.db ?? defaultDb;
 
   return drizzle.transaction(async (tx) => {
+    const findAccount = () =>
+      tx.query.accounts.findFirst({
+        where: and(
+          eq(accounts.provider, args.provider),
+          eq(accounts.providerAccountId, args.providerAccountId),
+        ),
+      });
+
     // 1. Check for existing account (inside tx for isolation)
-    const existingAccount = await tx.query.accounts.findFirst({
-      where: and(
-        eq(accounts.provider, args.provider),
-        eq(accounts.providerAccountId, args.providerAccountId),
-      ),
-    });
+    let existingAccount = await findAccount();
+    const sameEmail = existingAccount ? undefined : await findUserByEmail(tx, args.email);
+    if (sameEmail && !args.linkByEmail && (await isEmailTaken(tx, args.email))) {
+      // Two first sign-ins at once: the other one may have made this account
+      // since the lookup above.
+      existingAccount = await findAccount();
+      if (!existingAccount) throw new EmailTakenError();
+    }
 
     if (existingAccount) {
       // Account exists — fetch the user row
@@ -163,12 +183,9 @@ export async function upsertProviderUser(args: {
       };
     }
 
-    // 2. No account yet. A verified address that already has a user is the
-    //    same person arriving through the other provider, so link to that user
-    //    (the web flow does the same); otherwise insert a new user row.
-    const [sameEmail] = args.emailVerified
-      ? [await findUserByEmail(tx, args.email)]
-      : [];
+    // 2. No account yet. An address that already has a user is the same person
+    //    arriving through the other provider, so link to that user (the web
+    //    flow does the same); otherwise insert a new user row.
     const [newUser] = sameEmail ? [sameEmail] : await tx
       .insert(users)
       .values({
@@ -197,12 +214,7 @@ export async function upsertProviderUser(args: {
       .onConflictDoNothing();
 
     // 4. Re-query to get the definitive accounts row (ours or the concurrent winner's)
-    const finalAccount = await tx.query.accounts.findFirst({
-      where: and(
-        eq(accounts.provider, args.provider),
-        eq(accounts.providerAccountId, args.providerAccountId),
-      ),
-    });
+    const finalAccount = await findAccount();
 
     if (!finalAccount) {
       // Should be impossible: we just inserted with ON CONFLICT DO NOTHING,

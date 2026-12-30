@@ -64,6 +64,7 @@ async function handlePost(req: Request) {
       providerAccountId: apple.sub,
       email: apple.email,
       emailVerified: apple.emailVerified,
+      linkByEmail: apple.emailVerified,
       name: body.data.name || null,
       image: null,
     },

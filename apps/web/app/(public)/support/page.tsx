@@ -107,6 +107,15 @@ export default function SupportPage() {
         Hide My Email. Sign out, then sign in the way you did the first time.
       </p>
 
+      <h2>It says there&apos;s already an account with my email</h2>
+      <p>
+        Your Google account uses an address from another company, such as
+        Yahoo or Outlook, and Google can&apos;t confirm who owns that address
+        today. Sign in the way you did the first time. If that was Sign in
+        with Apple and your phone doesn&apos;t offer it, use the website. If
+        you can&apos;t do either, write to us.
+      </p>
+
       <h2>Why did it say I reached today&apos;s limit?</h2>
       <p>
         Each account has a daily allowance for venue search and the features
