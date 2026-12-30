@@ -115,7 +115,7 @@ eas build  --profile production --platform all
 eas submit --profile production --platform all --latest
 ```
 
-- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2752 × 2064; `pnpm screenshots:store` makes them) → "Tap Try the demo on the sign-in screen, no account needed" in *App Review Information* → Submit for Review.
+- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2752 × 2064; `pnpm screenshots:store` makes them) → paste the review note from [`app-store-listing.md`](app-store-listing.md) into *App Review Information* → Submit for Review.
 - Play Console → Production → open the draft release the workflow left → release notes → staged rollout (start 10–20%).
 
 **5 — Ongoing.**
@@ -660,9 +660,8 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
 - [x] Legal pages reachable at public URLs: `/privacy`, `/terms` and
       `/account-deletion` on `https://showbook.ethanasm.me`. They live
       under `apps/web/app/(public)/`; the contact address is env-driven —
-      set `LEGAL_CONTACT_EMAIL` (and
-      `LEGAL_GOVERNING_LAW`) in `.env.prod` so the pages show a real inbox
-      instead of generic wording. *(Checked 2026-12-30: all three load
+      set `LEGAL_CONTACT_EMAIL` (and `LEGAL_GOVERNING_LAW`) in `.env.prod`
+      so the pages show a real inbox instead of generic wording. *(Checked 2026-12-30: all three load
       signed out and the privacy page shows a contact address.)*
 - [ ] Legal URLs pasted into both consoles (Google Play *requires* the
       data-deletion URL). Apple also wants a support URL.
