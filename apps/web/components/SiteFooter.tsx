@@ -3,7 +3,6 @@ import Link from "next/link";
 /**
  * Tiny three-link footer used across:
  *  - the public `(public)` route group (privacy, terms)
- *  - the `(auth)/signin` page
  *  - desktop breakpoints inside the authed `AppShell`
  *
  * Mobile inside the authed shell relies on the bottom nav for chrome;

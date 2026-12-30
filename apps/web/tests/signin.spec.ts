@@ -21,18 +21,22 @@ async function expectInViewportReachable(page: Page, name: RegExp | string, role
   }
 }
 
+// Links inside a sentence, so not held to the 44px touch height.
+async function expectLegalLinks(page: Page) {
+  for (const name of ['terms', 'privacy policy']) {
+    const link = page.getByRole('link', { name, exact: true });
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+}
+
 test.describe('Sign-in page', () => {
   test('renders editorial layout and Google CTA', async ({ page }) => {
     await page.goto('/signin');
 
-    // Hero copy
-    await expect(page.getByText(/Personal Live-Show Tracker/i)).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/worth\s+remembering/i);
-    await expect(page.getByText(/private logbook/i)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your life in shows.');
+    await expect(page.getByText(/What you saw, what they played/)).toBeVisible();
 
-    for (const benefit of ['Find your past tickets in Gmail', 'See the likely setlist before the show', 'Hear when artists and venues near you announce']) {
-      await expect(page.getByText(benefit)).toBeVisible();
-    }
     const legal = page.locator('.signin__legal');
     await expect(legal.getByRole('link', { name: 'terms' })).toHaveAttribute('href', '/terms');
     await expect(legal.getByRole('link', { name: 'privacy policy' })).toHaveAttribute('href', '/privacy');
@@ -48,21 +52,32 @@ test.describe('Sign-in page', () => {
     });
   });
 
-  test('a screenshot of the app on yellow', async ({ page }) => {
+  test('the tickets: decorative, on yellow, and still with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/signin');
-    const shot = page.locator('.signin__shot img');
-    await expect(shot).toBeVisible();
-    await expect.poll(() => shot.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
-
-    // The stage is the brand yellow and decorative only.
     const stage = page.locator('.signin__stage');
     await expect(stage).toHaveAttribute('aria-hidden', 'true');
-    const [stageBg, accent] = await stage.evaluate((el) => [
-      getComputedStyle(el).backgroundColor,
-      getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
-    ]);
-    expect(accent.toUpperCase()).toBe('#FFD166');
-    expect(stageBg).toBe('rgb(255, 209, 102)');
+    await expect(stage.locator('a, button')).toHaveCount(0);
+    for (const name of ['Concert', 'Theatre', 'Comedy', 'Festival']) {
+      await expect(stage.getByText(name, { exact: true })).toBeVisible();
+    }
+    const photo = stage.locator('img');
+    await expect.poll(() => photo.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+    expect(await stage.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+
+    await expect(page.locator('.signin')).toHaveCSS('background-color', 'rgb(255, 209, 102)');
+  });
+
+  test('the headline and buttons stay clear of the tickets on desktop', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const [width, height] of [[900, 700], [1024, 768], [1440, 900], [1920, 1080]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/signin');
+      const ticket = (await page.locator('[data-art="theatre"]').boundingBox())!;
+      const button = (await page.getByRole('button', { name: /sign in with google/i }).boundingBox())!;
+      expect(button.x + button.width, `button at ${width}`).toBeLessThanOrEqual(ticket.x + 1);
+      await expectNoHorizontalOverflow(page);
+    }
   });
 
   for (const width of CONTROL_WIDTHS) {
@@ -71,8 +86,7 @@ test.describe('Sign-in page', () => {
       await page.goto('/signin?error=AccessDenied');
       await expect(page.locator('.signin__error')).toBeVisible();
       await expectInViewportReachable(page, /sign in with google/i, 'button');
-      await expectInViewportReachable(page, 'Privacy', 'link');
-      await expectInViewportReachable(page, 'Terms', 'link');
+      await expectLegalLinks(page);
       await expectNoHorizontalOverflow(page);
     });
   }

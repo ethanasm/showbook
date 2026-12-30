@@ -36,7 +36,9 @@ for (const w of WIDTHS) {
       await page.goto('/');
       const button = page.getByRole('button', { name: 'Sign in with Google' });
       await expect(button).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('Every show, worth remembering.')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Your life in shows.' })).toBeVisible();
+      await expect(page.getByText(/What you saw, what they played/)).toBeVisible();
+      await expect(page.getByTestId('signin-art').locator('img')).toHaveCount(7);
       await expectColumn(page, 'content-column', w.width);
       // The web bundle runs the E2E bypass with no baked session, so a tap
       // surfaces the sign-in error.

@@ -341,21 +341,18 @@ a {
   color: var(--ink);
 }
 
-/* Public pages and sign-in: the shared footer's meta text reads at body
+/* Public pages: the shared footer's meta text reads at body
    contrast, and its links are 44px tall under 900 (touch). */
-.public-shell .site-footer,
-.signin .site-footer {
+.public-shell .site-footer {
   color: var(--muted);
 }
 @media (max-width: 899px) {
-  .public-shell .site-footer,
-  .signin .site-footer {
+  .public-shell .site-footer {
     flex-wrap: wrap;
     gap: 4px 16px;
     padding: 8px 16px;
   }
-  .public-shell .site-footer__link,
-  .signin .site-footer__link {
+  .public-shell .site-footer__link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -363,8 +360,8 @@ a {
   }
 }
 
-/* SiteFooter — shared chrome between the public legal pages, the
-   sign-in page, and the authed desktop shell. Mobile inside the authed
+/* SiteFooter — shared chrome between the public legal pages and the
+   authed desktop shell. Mobile inside the authed
    shell hides it (the bottom nav fills the same visual role). */
 .site-footer {
   display: flex;

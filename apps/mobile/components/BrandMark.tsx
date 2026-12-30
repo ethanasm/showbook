@@ -21,13 +21,21 @@ import { useTheme } from '@/lib/theme';
 
 export interface BrandMarkProps {
   size?: number;
+  /** The ticket's colour. Defaults to the theme's accent. */
+  fill?: string;
+  /** The S. Defaults to a fixed deep ink. */
+  letter?: string;
 }
 
 const S_INK = '#0B0B0A';
 
-export function BrandMark({ size = 28 }: BrandMarkProps): React.JSX.Element {
+export function BrandMark({
+  size = 28,
+  fill,
+  letter = S_INK,
+}: BrandMarkProps): React.JSX.Element {
   const { tokens } = useTheme();
-  const ticketFill = tokens.colors.accent;
+  const ticketFill = fill ?? tokens.colors.accent;
 
   return (
     <Svg
@@ -47,7 +55,7 @@ export function BrandMark({ size = 28 }: BrandMarkProps): React.JSX.Element {
           y={41.5}
           fontSize={26}
           fontWeight="900"
-          fill={S_INK}
+          fill={letter}
           textAnchor="middle"
           // System sans bold reads as a clean geometric S on iOS + Android.
           // RN-SVG ignores web font stacks beyond the first entry, so we

@@ -157,7 +157,8 @@ Per screen:
 | Admin, Admin eval | One column; tables become rows | Same | Tables | Tables |
 | Modals | Full-height sheet from the bottom | Centred, 560 wide | Centred, 620 wide | Centred, 620 wide |
 | Global search | Full screen | Centred palette 560 | Centred palette 640 | Centred palette 640 |
-| Sign-in, consent, public pages | One column, 16 padding | Centred card 480 | Centred card 480 | Centred card 480 |
+| Consent, public pages | One column, 16 padding | Centred card 480 | Centred card 480 | Centred card 480 |
+| Sign-in | Tickets on yellow, dark sheet under them | As compact, content 480 wide | Black type on yellow at the left, tickets at the right | As expanded |
 
 ### Mobile width classes
 
@@ -196,7 +197,21 @@ Rules:
 | Venues, Artists | List | Cards two up | List and detail split |
 | Search | Full screen | Capped at 640 | Capped at 640 |
 | Media viewer | Full bleed | Full bleed | Full bleed |
-| Sign-in, first run, offline, over quota | As drawn | Centred, 480 wide | Centred, 480 wide |
+| Sign-in | Tickets on yellow, dark sheet under them | As phone, content 480 wide | As phone, content 480 wide |
+| First run, offline, over quota | As drawn | Centred, 480 wide | Centred, 480 wide |
+
+### Sign-in picture
+
+`/signin` and the phone app's sign-in screen replaced `C-Signin` and
+`C-Mobile-Signin` in December 2026. Their colours are the same in light and
+dark mode. The picture (four tickets, a setlist, a countdown, an announcement)
+is drawn in `apps/web/app/(auth)/signin/SigninStage.tsx`; the phone app shows
+pictures of it (`apps/mobile/components/SigninArt.tsx`). After a change, run
+`node scripts/export-signin-art.mjs` against a running web server.
+
+The shows are made up. The crowd photo (`apps/web/public/signin-crowd.webp`) is
+"Smoke and light beams" by Daniel Robert, CC0, from
+[Wikimedia Commons](https://commons.wikimedia.org/?curid=58822758), cropped.
 
 ## Screen inventory
 

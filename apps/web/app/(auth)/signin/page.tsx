@@ -2,12 +2,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { Check } from 'lucide-react';
 import { appleConfig } from '@showbook/api';
-import { isDemoEnabled, SIGNIN_BENEFITS } from '@showbook/shared';
+import { isDemoEnabled, SIGNIN_SUBTITLE, SIGNIN_TITLE } from '@showbook/shared';
 import { signIn } from '@/auth';
 import { Button, ShowbookMark } from '@/components/design-system';
-import { SiteFooter } from '@/components/SiteFooter';
 import { child } from '@showbook/observability';
 import {
   DEMO_SESSION_SECONDS,
@@ -16,6 +14,7 @@ import {
   sessionCookieName,
 } from '@/lib/demo-session';
 import { safeCallbackPath } from '@/lib/mcp-web';
+import { SigninStage } from './SigninStage';
 import './signin.css';
 
 const log = child({ component: 'web.signin' });
@@ -80,42 +79,19 @@ export default async function SignInPage({
 
   return (
     <div className="signin">
-      <aside className="signin__stage" aria-hidden="true">
-        {/* The real show page at phone width, with the README's sample data. */}
-        <div className="signin__shot">
-          <Image
-            src="/signin-setlist.webp"
-            alt=""
-            width={780}
-            height={1560}
-            sizes="(min-width: 900px) 400px, 300px"
-            priority
-          />
-        </div>
-      </aside>
+      <SigninStage />
 
-      <div className="signin__side">
-        <main className="signin__panel">
-          <div className="signin__brand">
-            <ShowbookMark size={28} className="signin__brand-mark" />
-            <span className="signin__brand-text">showbook</span>
-          </div>
+      <div className="signin__brand">
+        <ShowbookMark size={28} className="signin__brand-mark" />
+        <span className="signin__brand-text">showbook</span>
+      </div>
 
-          <p className="signin__eyebrow">Personal live-show tracker</p>
-          <h1 className="signin__title">Every show, worth remembering.</h1>
-          <p className="signin__subtitle">
-            A private logbook for the concerts, plays, sets, and festivals you&apos;ve seen, and the
-            ones still ahead.
-          </p>
-
-          <ul className="signin__benefits">
-            {SIGNIN_BENEFITS.map((benefit) => (
-              <li key={benefit}>
-                <Check size={20} strokeWidth={2.4} aria-hidden="true" />
-                {benefit}
-              </li>
-            ))}
-          </ul>
+      {/* Fixed colours in both themes: a dark sheet under 900, black on yellow
+          from 900 up (signin.css). */}
+      <main className="signin__panel" data-theme="dark">
+        <div className="signin__body">
+          <h1 className="signin__title">{SIGNIN_TITLE}</h1>
+          <p className="signin__subtitle">{SIGNIN_SUBTITLE}</p>
 
           {errorText ? (
             <div className="signin__error" role="alert">
@@ -170,9 +146,8 @@ export default async function SignInPage({
           {isDemoEnabled() ? (
             <form className="signin__demo" action={openDemo}>
               <Button type="submit" variant="soft" className="signin__demo-button">
-                Try the demo
+                Try the demo, no sign-in
               </Button>
-              <p>Look around a sample account. No sign-in needed.</p>
             </form>
           ) : null}
 
@@ -180,10 +155,8 @@ export default async function SignInPage({
             By continuing you agree to the <Link href="/terms">terms</Link> and the{' '}
             <Link href="/privacy">privacy policy</Link>.
           </p>
-        </main>
-
-        <SiteFooter />
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
