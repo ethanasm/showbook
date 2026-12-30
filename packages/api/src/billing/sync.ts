@@ -368,10 +368,12 @@ export async function subscriptionChanged(
   if (!row) return outOfStep(owner, subscription);
   if (what === 'started') {
     // Bought from another country, or through a VPN. The sale stands: someone looks at
-    // it in Stripe before the trial ends.
+    // it in Stripe before the trial ends. The log names only the country, and the row
+    // says whose it is.
     const billedIn = await billingCountry(billing.stripeKey, subscription.customer);
+    if (billedIn) await db.update(userSubscriptions).set({ billedIn }).where(isRow(owner, 'stripe'));
     if (billedIn && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
-      log.error({ event: 'billing.sold_elsewhere', userId: owner }, "Billed in a country the website doesn't sell in");
+      log.error({ event: 'billing.sold_elsewhere', country: billedIn }, "Billed in a country the website doesn't sell in");
     }
     log.info({ event: 'billing.checkout.completed', userId: owner, from: 'webhook' }, 'Checkout completed');
   }

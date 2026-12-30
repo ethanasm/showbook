@@ -311,22 +311,24 @@ export default function PrivacyPage() {
           buy. Both keep their own payment records.
         </li>
         <li>
-          <strong>RevenueCat</strong> tells us whether a subscription is
-          running. It gets your account ID when you open the payment
-          page, and what you buy. It also gets your account ID when you
-          delete your account, so it can delete any record it has.
+          <strong>RevenueCat</strong> keeps a record of subscriptions for
+          us, and tells us whether one bought through Apple is running.
+          It gets your account ID when you open the payment page, and
+          what you buy. It also gets your account ID when you delete your
+          account, so it can delete any record it has.
         </li>
         <li>
           <strong>We store</strong> which store you paid in, the plan,
-          whether it&apos;s a free trial, its dates, whether it renews,
-          your Stripe customer number, when you last opened the payment
-          page, and when we last checked your subscription. We keep these
-          until you delete your account.
+          whether it&apos;s a free trial, its dates, whether it renews or
+          was refunded, the country in your billing address if you paid
+          on the website, your Stripe customer number, when you last
+          opened the payment page, and when we last checked your
+          subscription. We keep these until you delete your account.
         </li>
         <li>
-          <strong>Your country</strong>, worked out from your internet
+          <strong>Where you are</strong>, worked out from your internet
           connection, picks the price the website shows you. We
-          don&apos;t store it.
+          don&apos;t store that.
         </li>
         <li>
           <strong>Free trials</strong> are one per person. To check that,

@@ -600,7 +600,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   dollars, pounds, the own money of the six EU countries without the euro, or euros in
   the other 21 and the EU territories. Elsewhere the
   page shows no price. A sale billed somewhere else stands, and logs
-  `billing.sold_elsewhere` so that someone looks at it before the trial ends. Someone already subscribed keeps everything wherever they are.
+  `billing.sold_elsewhere` with the country and nothing else, so that someone looks at it before
+  the trial ends. `billed_in` in `user_subscriptions` says whose it is. Someone already subscribed keeps everything wherever they are.
 - **Prices** are in `subscription.ts`. Before every checkout Stripe's price is read
   again, and it is refused unless the amount and the tax setting are exactly the
   ones shown: tax on top in dollars, VAT inside in the others. The button

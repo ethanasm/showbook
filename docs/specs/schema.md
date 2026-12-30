@@ -305,7 +305,8 @@ payment; never extends access; from migration 0078, and 0079 dropped the
 `grace_until` it replaced), `reminded_for` (the payment whose reminder went out),
 `will_renew` and `last_event_at`. Migration 0080 added `refunded_ids` (Stripe
 subscriptions paid back in full, which never open the app again), `untold_since` (a change
-RevenueCat still has to be told of) and `telling_until` (who is telling it). It is empty while `BILLING_MODE` is off
+RevenueCat still has to be told of) and `telling_until` (who is telling it), and 0081 `billed_in` (the billing address's country).
+It is empty while `BILLING_MODE` is off
 (`docs/GUARDRAILS.md` § "Subscription").
 Migration 0077 added `users.stripe_customer_id`, made by the first checkout,
 `users.checkout_started_at` and `users.billing_checked_at` for the scheduled check,

@@ -1234,6 +1234,7 @@ describe('the EU and UK', () => {
     const session = await pay(id);
     assert.equal(await reportedByStripe(session), 'done');
     assert.equal(called('GET', `/customers/${await customerOf(id)}`).length, 1);
+    assert.equal((await rowsOf(id))[0]!.billedIn, 'NO');
     assert.equal(subs.at(-1)!.status, 'active');
     assert.equal(await stateOf(id), 'active');
   });
