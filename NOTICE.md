@@ -14,9 +14,9 @@ revisions: versions published with the MIT License keep it.
 
 ## Photos
 
-- The crowd photo on the sign-in page (`apps/web/public/signin-crowd.webp`) is
+- The crowd photo (`apps/web/public/signin-crowd.webp`) is
   ["Smoke and light beams"](https://commons.wikimedia.org/?curid=58822758) by
-  Daniel Robert, CC0, cropped. It is also in the pictures of that page in
+  Daniel Robert, CC0, cropped. It is also in the pictures in
   `apps/mobile/images/signin/`.
 - The photos inside the pictures in `docs/screenshots/` come from Wikimedia
   Commons. Each keeps its own license, and
@@ -56,11 +56,15 @@ by Daniel Merrill, which is under the MIT License:
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+The canvas, iPhone frame and browser frame helpers in `docs/design/`
+(`design-canvas.jsx`, `ios-frame.jsx` and `browser-window.jsx`) came with Claude
+Design and are not claimed as Showbook's own work.
+
 Packages installed from npm are not part of this repository and keep their own
 licenses.
 
 ## Trademarks
 
-Apple, Google, Spotify and Ticketmaster names and logos belong to their owners.
-They are used only to name or link to those services, which do not endorse
+Apple, Google, setlist.fm, Spotify and Ticketmaster names and logos belong to
+their owners. They are used only to name or link to those services, which do not endorse
 Showbook.
