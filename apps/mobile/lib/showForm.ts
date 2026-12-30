@@ -15,6 +15,8 @@
  * `shows.create` / `shows.update`.
  */
 
+import { parsePrice } from './price';
+
 export type ShowFormKind = 'concert' | 'theatre' | 'comedy' | 'festival';
 
 /**
@@ -232,7 +234,7 @@ export function serializeShowFormForKind(
   );
 
   const ticketCountParsed = Math.max(1, Number(values.ticketCount) || 1);
-  const trimmedPrice = values.pricePaid.trim();
+  const price = parsePrice(values.pricePaid);
   const trimmedTour = values.tourName.trim();
   const trimmedNotes = values.notes.trim();
   const trimmedSeat = values.seat.trim();
@@ -246,7 +248,7 @@ export function serializeShowFormForKind(
     ticketCount: ticketCountParsed,
   };
 
-  if (trimmedPrice.length > 0) out.pricePaid = trimmedPrice;
+  if (price) out.pricePaid = price;
   if (trimmedNotes.length > 0) out.notes = trimmedNotes;
 
   if (kind !== 'festival' && trimmedSeat.length > 0) out.seat = trimmedSeat;

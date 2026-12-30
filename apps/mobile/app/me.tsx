@@ -50,6 +50,7 @@ import { useMusicServices } from '../components/settings/useMusicServices';
 import { usePreferences } from '../components/settings/usePreferences';
 import { MUSIC_SERVICE_NAME, MUSIC_SERVICE_ROUTE, type MusicService } from '@/lib/account-access';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
+import { discardQueuedWrites } from '@/lib/cache';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { refreshFailureMessage } from '@/lib/refresh-failure';
 import { ticketEmailsRow } from '@/lib/email-forwarding';
@@ -64,6 +65,7 @@ import {
   offlineCopyDetail,
   profileInitials,
   profileSubtitle,
+  signOutMessage,
   type ConnectionState,
   type SetlistSpoilers,
 } from '@/lib/me-settings';
@@ -168,7 +170,7 @@ export default function MeScreen(): React.JSX.Element {
   };
 
   const onSignOut = React.useCallback(() => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+    Alert.alert('Sign out', signOutMessage(pendingCount), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -178,7 +180,7 @@ export default function MeScreen(): React.JSX.Element {
         },
       },
     ]);
-  }, [signOut, router]);
+  }, [signOut, router, pendingCount]);
 
   const connections: Record<MusicService, ConnectionState> = {
     spotify: spotify.connection.status,
@@ -390,7 +392,11 @@ export default function MeScreen(): React.JSX.Element {
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         email={user?.email ?? null}
-        onAccountDeleted={() => void signOutAndRedirect(signOut, router)}
+        onAccountDeleted={() =>
+          void discardQueuedWrites()
+            .catch(() => undefined)
+            .then(() => signOutAndRedirect(signOut, router))
+        }
       />
 
       <Text style={[styles.footer, { color: colors.muted }]}>Showbook {APP_VERSION}</Text>

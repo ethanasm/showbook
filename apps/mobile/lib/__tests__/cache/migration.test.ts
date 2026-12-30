@@ -48,13 +48,13 @@ function fakeDb(): FakeDb {
 }
 
 describe('cache schema migrations', () => {
-  it('exposes both v1 (query_cache) and v2 (pending_writes)', () => {
+  it('exposes every shipped version in order', () => {
     const versions = MIGRATIONS.map((m) => m.version).sort((a, b) => a - b);
-    assert.deepEqual(versions, [1, 2]);
+    assert.deepEqual(versions, [1, 2, 3, 4]);
     const v2 = MIGRATIONS.find((m) => m.version === 2);
     assert.ok(v2, 'v2 migration exists');
     assert.match(v2!.statements.join('\n'), /pending_writes/);
-    assert.equal(CURRENT_VERSION, 2);
+    assert.equal(CURRENT_VERSION, 4);
   });
 
   it('does not mutate the v1 statement (append-only history)', () => {
@@ -69,8 +69,8 @@ describe('cache schema migrations', () => {
   it('applies cleanly on a fresh DB', async () => {
     const { db, sql, state } = fakeDb();
     const final = await applyMigrations(db);
-    assert.equal(final, 2);
-    assert.equal(state.user_version, 2);
+    assert.equal(final, 4);
+    assert.equal(state.user_version, 4);
     assert.ok(sql.some((s) => /CREATE TABLE IF NOT EXISTS query_cache/.test(s)));
     assert.ok(sql.some((s) => /CREATE TABLE IF NOT EXISTS pending_writes/.test(s)));
   });
@@ -85,7 +85,7 @@ describe('cache schema migrations', () => {
     // re-applied migration statement.
     const newStatements = sql.slice(lenAfterFirst).filter((s) => !/PRAGMA user_version/i.test(s));
     assert.deepEqual(newStatements, []);
-    assert.equal(state.user_version, 2);
+    assert.equal(state.user_version, 4);
   });
 
   it('catches up a partially-migrated DB (v1 → v2)', async () => {
@@ -94,7 +94,7 @@ describe('cache schema migrations', () => {
     // from M2.A's createSqliteStorage path that set up query_cache).
     state.user_version = 1;
     await applyMigrations(db);
-    assert.equal(state.user_version, 2);
+    assert.equal(state.user_version, 4);
     // v1's query_cache statement should NOT have been re-run; only v2.
     const queryCacheStatements = sql.filter((s) => /CREATE TABLE IF NOT EXISTS query_cache/.test(s));
     assert.equal(queryCacheStatements.length, 0);
