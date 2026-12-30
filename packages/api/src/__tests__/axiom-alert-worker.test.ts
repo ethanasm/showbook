@@ -201,7 +201,7 @@ describe('readAlert, other sources', () => {
     mail(
       'UptimeRobot <alert@uptimerobot.com>',
       subject,
-      `<head><style>p{}</style></head><h1>App Health is down.</h1><p>Checked URL</p><h2><a href="${url}">${url}</a></h2><p>Root cause</p><h2>HTTP 502 - Bad Gateway</h2>`,
+      `<HEAD><Style>p{}</STYLE></head><SCRIPT>hidden()</Script><h1>App Health is down.</h1><p>Checked URL</p><h2><a href="${url}">${url}</a></h2><p>Root cause</p><h2>HTTP 502 - Bad Gateway</h2>`,
       'text/html',
     );
 
@@ -211,7 +211,7 @@ describe('readAlert, other sources', () => {
     assert.ok(down.ok);
     assert.equal(down.key, 'uptimerobot:app.example.test');
     assert.match(down.text, /^Monitor is DOWN: App Health\n\n.*HTTP 502 - Bad Gateway/);
-    assert.doesNotMatch(down.text, /<|p\{\}/);
+    assert.doesNotMatch(down.text, /<|p\{\}|hidden/);
 
     const test = readAlert(robot('TEST: Monitor is DOWN: App Health', url), OURS);
     assert.ok(test.ok);

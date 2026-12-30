@@ -165,15 +165,17 @@ function decodeEntities(value: string): string {
 
 /** Cuts out elements whose content is not text. Linear, whatever the input. */
 function dropHidden(html: string): string {
-  const lower = html.toLowerCase();
-  const open = /<(style|script|head)[\s>]/g;
+  const open = /<(style|script|head)[\s>]/gi;
+  const closes = { style: /<\/style/gi, script: /<\/script/gi, head: /<\/head/gi };
   let kept = '';
   let at = 0;
-  for (let match; (match = open.exec(lower)); ) {
+  for (let match; (match = open.exec(html)); ) {
     kept += `${html.slice(at, match.index)} `;
-    const close = lower.indexOf(`</${match[1]}`, match.index);
-    if (close < 0) return kept;
-    at = open.lastIndex = close;
+    const close = closes[match[1]!.toLowerCase() as keyof typeof closes];
+    close.lastIndex = match.index;
+    const end = close.exec(html);
+    if (!end) return kept;
+    at = open.lastIndex = end.index;
   }
   return kept + html.slice(at);
 }
