@@ -14,6 +14,7 @@ import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useNetwork } from '@/lib/network';
 import { gateMove, isHeld, PAYWALL } from '@/lib/subscription-gate';
 import { trpc } from '@/lib/trpc';
+import { useAppleRenewals } from './useApplePurchase';
 
 export function SubscriptionGate(): null {
   const { token } = useAuth();
@@ -23,6 +24,7 @@ export function SubscriptionGate(): null {
   const { data, refetch } = trpc.subscription.status.useQuery(undefined, {
     enabled: Boolean(token) && online,
   });
+  useAppleRenewals(token ? data : null);
   const { client } = trpc.useUtils();
   const queryClient = useQueryClient();
   const signedIn = Boolean(token);

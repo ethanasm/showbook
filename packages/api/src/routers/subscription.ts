@@ -208,13 +208,26 @@ export const subscriptionRouter = router({
    * payment sheet, so nobody pays twice, and after it, so the app opens without
    * waiting for a webhook.
    */
-  refresh: protectedProcedure.mutation(async ({ ctx }) => {
-    const userId = ctx.session.user.id;
-    await requireStripe(ctx.db, userId);
-    await refreshAccount(ctx.db, userId);
-    const access = await getSubscriptionAccess(ctx.db, userId);
-    return { open: !needsSubscription(access) };
-  }),
+  refresh: protectedProcedure
+    .input(z.object({ buying: z.boolean() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      const billing = await requireStripe(ctx.db, userId);
+      await refreshAccount(ctx.db, userId);
+      const open = !needsSubscription(await getSubscriptionAccess(ctx.db, userId));
+      const customer = input?.buying && !open ? await customerOf(ctx.db, userId) : null;
+      if (customer) {
+        // A payment page left open in a browser could still be paid. Trouble at
+        // Stripe is no reason to refuse Apple's.
+        await expireOpenSessions(billing.stripeKey, customer).catch((err: unknown) =>
+          log.warn(
+            { event: 'billing.checkout.not_closed', userId, err },
+            'Could not close an open payment page before a purchase on the iPhone',
+          ),
+        );
+      }
+      return { open };
+    }),
 
   /** The address of Stripe's page for cancelling, the card and invoices. */
   manage: protectedProcedure.mutation(async ({ ctx }) => {

@@ -5,8 +5,8 @@ import type { AppStore } from './apple-purchases';
 
 /**
  * RevenueCat's library, or null on Android and in an app older than it. Loaded
- * on the subscribe screen only, so it costs nothing at startup. The web build
- * is for tests and gets the shim.
+ * only to subscribe or for someone who has, so it costs everyone else nothing.
+ * The web build is for tests and gets the shim.
  */
 export function loadAppStore(): AppStore | null {
   if (Platform.OS === 'android') return null;

@@ -158,6 +158,16 @@ export default function SubscribeScreen(): React.JSX.Element {
             fullWidth
             testID="subscription-check"
           />
+          {apple.waiting === 'approval' ? (
+            <Button
+              label="Back to the plans"
+              variant="ghost"
+              onPress={apple.stopWaiting}
+              disabled={busy}
+              fullWidth
+              testID="subscription-stop-waiting"
+            />
+          ) : null}
         </View>
       ) : null}
       {canBuy && !apple.waiting && !chosen ? (

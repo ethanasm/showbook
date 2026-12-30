@@ -97,12 +97,10 @@ export function toRow(
   const longest = new Date(failedAt.getTime() + GRACE_DAYS * DAY_MS);
   // Once Stripe gives up and cancels, RevenueCat's end date moves to that moment.
   const stripeEnd = purchase.expires_date > failedAt ? earlier(purchase.expires_date, longest) : longest;
-  return {
-    ...row,
-    expiresAt,
-    graceUntil:
-      row.store === 'stripe' ? stripeEnd : (purchase.grace_period_expires_date ?? longest),
-  };
+  // Apple's own days count only when they are more than ours.
+  const apples = purchase.grace_period_expires_date;
+  const appleEnd = apples && apples > longest ? apples : longest;
+  return { ...row, expiresAt, graceUntil: row.store === 'stripe' ? stripeEnd : appleEnd };
 }
 
 export interface SyncOptions {

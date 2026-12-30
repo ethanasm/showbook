@@ -629,15 +629,22 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   `subscription.refresh`, so nobody who paid on the website pays again. Afterwards
   it calls it again, a few times. If RevenueCat still doesn't list the purchase, the
   button goes away and the screen says not to subscribe again; the webhook or
-  "Check again" opens the account.
+  "Check again" opens the account. It also closes a Stripe payment page left open in
+  a browser. One waiting for a parent can be given up.
 - **Purchases belong to the Showbook account.** The app starts RevenueCat with the
   account's id and never signs out of it, because that would make an anonymous
   customer who is then given the renewals. The next account signs in over the last.
+  Apple hands a renewal to whichever account the library runs for, so the app also
+  starts it for anyone who already pays through Apple.
+- **RevenueCat must not move a running subscription to another account.** Its
+  default does. Set "Transfer if there are no active subscriptions" (Project
+  settings, "Transferring purchases seen on multiple App User IDs"). Someone who
+  tries it then reads that the subscription belongs to another Showbook account.
 - **The price and the trial are Apple's.** The screen shows the App Store's own
   price in its own money, and a trial only when Apple says this Apple account gets
   one. Someone who used the trial on the website can still get Apple's.
-- **A failed renewal** gets the 16 days whether or not Apple's own grace period is
-  on. A failed first charge gets nothing, even if Apple is set to give it days. In
+- **A failed renewal** gets 16 days whatever Apple's own grace period is set to, or
+  Apple's when that is longer. A failed first charge gets nothing, even if Apple is set to give it days. In
   App Store Connect choose "Only Paid to Paid Renewals", so that Apple agrees.
 - **Cancelling, refunds and withdrawing are Apple's.** "Manage subscription" opens
   Apple's page. Deleting the account can't cancel it, and the delete screens on both
@@ -650,7 +657,11 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   Play build has no billing permission.
 - **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
-  and both subscriptions made in App Store Connect.
+  both subscriptions made in App Store Connect, the transfer setting above changed,
+  and the privacy page has to say that RevenueCat gets the account id when the
+  iPhone's subscribe screen opens. In the sandbox, also try: account A subscribes,
+  it renews with the app closed, A signs out, and B opens the subscribe screen. A
+  must keep it.
 
 ## Per-user rate limits
 

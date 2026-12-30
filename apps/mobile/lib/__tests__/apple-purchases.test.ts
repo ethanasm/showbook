@@ -6,7 +6,9 @@ import {
   appleOffer,
   buy,
   purchaseErrorCode,
+  isOtherAccounts,
   readPlans,
+  restore,
   signInToStore,
   waitUntilOpen,
   type AppStore,
@@ -35,7 +37,8 @@ function fakeStore(over: Partial<AppStore> = {}) {
       showbook_yearly: { status: 0 },
     }),
     purchaseStoreProduct: async () => ({}) as never,
-    restorePurchases: async () => undefined,
+    restorePurchases: async () => ({ activeSubscriptions: [] }),
+    getStorefront: async () => ({ countryCode: 'USA' }),
     ...over,
   };
   return { store, calls };
@@ -78,6 +81,12 @@ describe('what Apple sells', () => {
     assert.equal(plans.yearly, undefined);
   });
 
+  it('still sells when the App Store does not say its country', async () => {
+    const { store } = fakeStore({ getStorefront: () => Promise.reject(new Error('no')) });
+    assert.equal((await readPlans(store)).monthly?.country, null);
+    assert.equal((await readPlans(fakeStore().store)).monthly?.country, 'USA');
+  });
+
   it('fails when nothing of ours is for sale', async () => {
     const { store } = fakeStore({ getProducts: async () => [product('vpt_monthly')] });
     await assert.rejects(readPlans(store), /no subscriptions/);
@@ -85,19 +94,26 @@ describe('what Apple sells', () => {
 
   it("shows the App Store's price, and the EU and UK terms by its country", () => {
     const offer: SubscriptionOffer = { currency: 'eur', monthly: 3.49, yearly: 29.99, trialDays: 14 };
-    const shown = (currencyCode: string, priceString: string) =>
-      appleOffer(offer, { product: product('showbook_monthly', { currencyCode, priceString }), trialDays: 0 });
-    assert.equal(shown('SEK', '39 kr').storePrice, '39 kr');
-    // Sweden by the server's word, the UK and the US by the App Store's.
-    assert.equal(shown('SEK', '39 kr').currency, 'eur');
-    assert.equal(shown('GBP', '£2.99').currency, 'gbp');
-    assert.equal(shown('USD', '$2.99').currency, 'usd');
-    assert.equal(shown('USD', '$2.99').trialDays, 0);
+    const shown = (currencyCode: string, priceString: string, country: string | null) =>
+      appleOffer(offer, {
+        product: product('showbook_monthly', { currencyCode, priceString }),
+        trialDays: 0,
+        country,
+      });
+    assert.equal(shown('SEK', '39 kr', 'SWE').storePrice, '39 kr');
+    assert.equal(shown('SEK', '39 kr', 'SWE').trialDays, 0);
+    // The phone is in the EU by the server's word; the App Store's country wins.
+    assert.equal(shown('SEK', '39 kr', 'SWE').currency, 'eur');
+    assert.equal(shown('GBP', '£2.99', 'GBR').currency, 'gbp');
+    assert.equal(shown('NOK', '39 kr', 'NOR').currency, 'usd');
+    // Without it, the money, then the phone.
+    assert.equal(shown('USD', '$2.99', null).currency, 'usd');
+    assert.equal(shown('SEK', '39 kr', null).currency, 'eur');
   });
 });
 
 describe('buying', () => {
-  const plan = { product: product('showbook_monthly'), trialDays: 14 };
+  const plan = { product: product('showbook_monthly'), trialDays: 14, country: null };
   const failingWith = (err: unknown) =>
     fakeStore({ purchaseStoreProduct: () => Promise.reject(err) }).store;
 
@@ -106,6 +122,15 @@ describe('buying', () => {
     assert.equal(await buy(failingWith({ code: '1' }), plan), 'cancelled');
     assert.equal(await buy(failingWith({ code: '20' }), plan), 'pending');
     await assert.rejects(buy(failingWith(new Error('no network')), plan), /no network/);
+  });
+
+  it("tells our running subscription from another app's when restoring", async () => {
+    const having = (...activeSubscriptions: string[]) =>
+      fakeStore({ restorePurchases: async () => ({ activeSubscriptions }) }).store;
+    assert.equal(await restore(having('showbook_yearly')), true);
+    assert.equal(await restore(having('vpt_monthly')), false);
+    assert.equal(isOtherAccounts({ code: '7' }), true);
+    assert.equal(isOtherAccounts({ code: '1' }), false);
   });
 
   it('names the error for the log', () => {

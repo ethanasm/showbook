@@ -493,6 +493,18 @@ describe('buying on the iPhone', () => {
     await assert.rejects(subscription.checkout({ period: 'monthly' }), /already has/);
   });
 
+  it("closes a payment page left open in a browser before Apple's sheet opens", async () => {
+    const id = user('applepage');
+    await createTestUser(id);
+    const { subscription } = callerFor(id);
+    await subscription.checkout({ period: 'monthly' });
+    const page = sessions.at(-1)!;
+    await subscription.refresh();
+    assert.equal(page.status, 'open');
+    assert.deepEqual(await subscription.refresh({ buying: true }), { open: false });
+    assert.equal(page.status, 'expired');
+  });
+
   it('gives a failed renewal the 16 days even if Apple gives none, and a first charge nothing', async () => {
     const id = user('applefail');
     await createTestUser(id);
@@ -500,7 +512,14 @@ describe('buying on the iPhone', () => {
     const failed = { store: 'app_store', billing_issues_detected_at: failedAt, expires_date: failedAt };
     purchases[id] = { showbook_monthly: purchase(failed) };
     await syncAccount(db, id);
-    assert.equal((await rowsOf(id))[0]!.graceUntil?.getTime(), failedAt.getTime() + 16 * DAY_MS);
+    const graceEnd = async () => (await rowsOf(id))[0]!.graceUntil?.getTime();
+    assert.equal(await graceEnd(), failedAt.getTime() + 16 * DAY_MS);
+    // Apple's own days count only when they are more: 3 of them, then 28.
+    for (const [apples, longer] of [[day(2), false], [day(27), true]] as const) {
+      purchases[id] = { showbook_monthly: purchase({ ...failed, grace_period_expires_date: apples }) };
+      await syncAccount(db, id);
+      assert.equal(await graceEnd(), longer ? apples.getTime() : failedAt.getTime() + 16 * DAY_MS);
+    }
 
     const bad = user('appletrial');
     await createTestUser(bad);

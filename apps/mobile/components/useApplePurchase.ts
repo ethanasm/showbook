@@ -4,11 +4,13 @@
  */
 
 import React from 'react';
-import type { SubscriptionPeriod } from '@showbook/shared';
+import type { SubscriptionPeriod, SubscriptionStatus } from '@showbook/shared';
 import {
   buy,
+  isOtherAccounts,
   purchaseErrorCode,
   readPlans,
+  restore as restoreFrom,
   signInToStore,
   waitUntilOpen,
   type ApplePlans,
@@ -30,7 +32,30 @@ export interface ApplePurchase {
   subscribe: (period: SubscriptionPeriod) => void;
   restore: () => void;
   checkAgain: () => void;
+  /** Back to the plans, when a parent said no. */
+  stopWaiting: () => void;
   reload: () => void;
+}
+
+const OTHER_ACCOUNT =
+  "This Apple account's subscription belongs to another Showbook account. Sign in to that one.";
+/** How often to look while a purchase waits: the server hears of it by itself. */
+const LOOK_MS = 20_000;
+
+/**
+ * Apple hands a renewal to whichever account RevenueCat was last started with, so
+ * start it for the one that pays. Otherwise the next account on this phone gets it.
+ */
+export function useAppleRenewals(status: SubscriptionStatus | null | undefined): void {
+  const { user } = useAuth();
+  const userId = user?.id;
+  const apiKey =
+    status?.stores.includes('app_store') && !status.pretend ? status.appStoreKey : null;
+  React.useEffect(() => {
+    const store = apiKey && userId ? loadAppStore() : null;
+    if (!store || !apiKey || !userId) return;
+    signInToStore(store, apiKey, userId).catch((err: unknown) => report('start', err));
+  }, [apiKey, userId]);
 }
 
 function report(stage: string, err: unknown): void {
@@ -52,7 +77,16 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const [waiting, setWaiting] = React.useState<ApplePurchase['waiting']>(null);
   const [busy, setBusy] = React.useState(false);
   const [tries, setTries] = React.useState(0);
+  const running = React.useRef(false);
   const userId = user?.id;
+
+  React.useEffect(() => setWaiting(null), [userId]);
+
+  React.useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void utils.subscription.status.invalidate(), LOOK_MS);
+    return () => clearInterval(timer);
+  }, [waiting, utils]);
 
   React.useEffect(() => {
     if (!apiKey || !userId) return;
@@ -85,14 +119,20 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
   const refresh = () => mutateAsync();
 
   const run = (stage: string, failed: string, work: () => Promise<unknown>) => {
-    if (busy) return;
+    // The state is a render late for a second tap.
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     void work()
       .catch((err: unknown) => {
+        if (isOtherAccounts(err)) return say(OTHER_ACCOUNT);
         report(stage, err);
         say(failed);
       })
-      .finally(() => setBusy(false));
+      .finally(() => {
+        running.current = false;
+        setBusy(false);
+      });
   };
 
   const subscribe = (period: SubscriptionPeriod) =>
@@ -101,8 +141,8 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       const plan = plans?.[period];
       if (!store || !plan || !apiKey || !userId) return;
       // It may have been bought on the website or another phone since.
-      const before = await refresh().catch(() => null);
-      if (!before) return say("Couldn't check your account. Nothing was charged. Try again in a minute.");
+      const before = await mutateAsync({ buying: true }).catch(() => null);
+      if (!before) return say("Couldn't check your account. Nothing was charged. Try again in a few minutes.");
       if (before.open) return opened();
       await signInToStore(store, apiKey, userId);
       const result = await buy(store, plan);
@@ -122,14 +162,15 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       const store = loadAppStore();
       if (!store || !apiKey || !userId) return;
       await signInToStore(store, apiKey, userId);
-      await store.restorePurchases();
-      const { open } = await refresh();
-      if (open) return opened();
+      const found = await restoreFrom(store);
+      // Apple has one, so give RevenueCat time to list it.
+      if (found ? await waitUntilOpen(refresh) : (await refresh()).open) return opened();
+      if (found) return setWaiting('confirmation');
       say('This Apple account has no running Showbook subscription.');
     });
 
   const checkAgain = () =>
-    run('check', "Couldn't check. Try again in a minute.", async () => {
+    run('check', "Couldn't check. Try again in a few minutes.", async () => {
       const { open } = await refresh();
       if (open) return opened();
       say('Not open yet. Try again in a few minutes.');
@@ -143,6 +184,7 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
     subscribe,
     restore,
     checkAgain,
+    stopWaiting: () => setWaiting(null),
     reload: () => setTries((n) => n + 1),
   };
 }
