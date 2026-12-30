@@ -90,8 +90,8 @@ async function checkFeeds(url: string, waitMs: number): Promise<Check> {
  * One row of numbers for the last 24 hours of Tiny Transit's logs. BART is left
  * out of the feeds: the app logs its failed reads but not its good ones.
  */
-const TRANSIT_APL = `['vacation-price-tracker-prod']
-| where service == "tiny-transit"
+const TRANSIT_APL = `['apps-prod']
+| where app == "tiny-transit"
 | summarize lines = count(), errors = countif(level == "error"), feed_ok = countif(event == "feed_ok"),
   feed_errors = countif(event == "feed_error" and tostring(['fields']['feed']) != "bart"), requests = countif(event == "http.request"),
   failed = countif(event == "http.request" and toint(status) >= 500)`;

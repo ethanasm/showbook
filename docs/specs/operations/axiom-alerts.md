@@ -130,7 +130,7 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
    `npx wrangler secret put HEALTH_TO` (same `--config` as above). It must be a
    verified destination address in Cloudflare Email Routing. Optionally set
    `AXIOM_QUERY_TOKEN` to an Axiom token that can only query
-   `vacation-price-tracker-prod`; without it the email says the logs were not
+   `apps-prod`; without it the email says the logs were not
    checked.
 
 A check that could not be made says "Not checked", and does not raise the

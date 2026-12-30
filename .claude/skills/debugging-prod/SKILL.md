@@ -9,7 +9,7 @@ description: Use when investigating production issues in the showbook stack — 
 
 Prod observability has two read paths:
 
-- **Logs** ship from `showbook-prod-web` to Axiom (dataset `showbook-prod`) via `pino` + `@axiomhq/pino`. The repo-side `AXIOM_TOKEN` is **ingest-only** and cannot read. Querying requires a user-scoped Personal Access Token (PAT) with the `Query` capability on the `showbook-prod` dataset, exposed to the shell as `AXIOM_QUERY_TOKEN`.
+- **Logs** ship from `showbook-prod-web` to Axiom (dataset `apps-prod`, shared by all four apps: filter on `app == "showbook"`) via `pino` + `@axiomhq/pino`. The repo-side `AXIOM_TOKEN` is **ingest-only** and cannot read. Querying requires a user-scoped Personal Access Token (PAT) with the `Query` capability on the `apps-prod` dataset, exposed to the shell as `AXIOM_QUERY_TOKEN`.
 - **Database state** is reachable read-only via `POST /api/admin/sql` (bearer-auth'd by `ADMIN_QUERY_TOKEN`). The endpoint wraps every query in a `BEGIN READ ONLY` transaction so writes are blocked at the engine, with a 5s statement timeout and a 1000-row cap. Use it for "is the row there", schema lookups, recent-activity counts — the kind of one-off SELECTs that used to require an SSH tunnel.
 
 The runbook below turns a vague prod report into the next concrete query. CLAUDE.md is the source of truth for the curated event-name catalog, organized by component prefix — refer to it when narrowing by `event`.
@@ -101,38 +101,38 @@ Drop these into the `<<APL>>` slot above.
 
 **1. Recent warn+error (last hour) — start here for vague reports.**
 ```
-["showbook-prod"] | where _time > ago(1h) and level in ("warn","error") | project _time, level, event, component, msg | order by _time desc | limit 100
+["apps-prod"] | where app == "showbook" and _time > ago(1h) and level in ("warn","error") | project _time, level, event, component, msg | order by _time desc | limit 100
 ```
 
 **2. Filter by event prefix — when you know the affected feature.**
 ```
-["showbook-prod"] | where _time > ago(2h) and event startswith "venue.follow" | project _time, level, event, msg, userId | order by _time desc
+["apps-prod"] | where app == "showbook" and _time > ago(2h) and event startswith "venue.follow" | project _time, level, event, msg, userId | order by _time desc
 ```
 (See CLAUDE.md "Structured event names" for the prefix catalog: `auth.*`, `tm.*`, `setlistfm.*`, `venue_matcher.*`, `geocode.*`, `performer.*`, `discover.ingest.*`, `notifications.digest.*`, `pgboss.*`, `job.*`, `trpc.*`, etc.)
 
 **3. Single job run by jobId — full lifecycle for one execution.**
 ```
-["showbook-prod"] | where _time > ago(24h) and jobId == "<JOB_ID>" | project _time, level, event, job, msg | order by _time asc
+["apps-prod"] | where app == "showbook" and _time > ago(24h) and jobId == "<JOB_ID>" | project _time, level, event, job, msg | order by _time asc
 ```
 
 **4. Failed jobs in last 24h — what blew up overnight.**
 ```
-["showbook-prod"] | where _time > ago(24h) and event == "job.failed" | project _time, job, jobId, msg | order by _time desc
+["apps-prod"] | where app == "showbook" and _time > ago(24h) and event == "job.failed" | project _time, job, jobId, msg | order by _time desc
 ```
 
 **5. Did event X fire today? — confirm a scheduled run.**
 ```
-["showbook-prod"] | where _time > ago(24h) and event == "notifications.digest.summary" | project _time, msg | order by _time desc
+["apps-prod"] | where app == "showbook" and _time > ago(24h) and event == "notifications.digest.summary" | project _time, msg | order by _time desc
 ```
 
 **6. Top events by volume (last 24h) — for spotting noisy or missing components.**
 ```
-["showbook-prod"] | where _time > ago(24h) | summarize n=count() by event | order by n desc | limit 30
+["apps-prod"] | where app == "showbook" and _time > ago(24h) | summarize n=count() by event | order by n desc | limit 30
 ```
 
 **7. Errors with full context (last 6h).**
 ```
-["showbook-prod"] | where _time > ago(6h) and level == "error" | project _time, event, component, msg, ["err.message"], ["err.cause.message"] | order by _time desc | limit 50
+["apps-prod"] | where app == "showbook" and _time > ago(6h) and level == "error" | project _time, event, component, msg, ["err.message"], ["err.cause.message"] | order by _time desc | limit 50
 ```
 
 Note: nested error fields are flattened by Axiom's ingest into dotted columns
@@ -154,7 +154,7 @@ Two checks settle it in minutes:
 to Axiom as `trpc.error` via mobile telemetry:
 
 ```
-["showbook-prod"] | where _time > ago(7d) and event == "trpc.error" | extend path = tostring(fields["path"]), code = tostring(fields["code"]) | summarize count() by path, code | order by count_ desc
+["apps-prod"] | where app == "showbook" and _time > ago(7d) and event == "trpc.error" | extend path = tostring(fields["path"]), code = tostring(fields["code"]) | summarize count() by path, code | order by count_ desc
 ```
 
 A wall of `UNAUTHORIZED` across ordinary read paths = dead session. Daily
@@ -273,8 +273,8 @@ docker logs showbook-prod-web --since 30m 2>&1 | jq -c 'select(.level=="error") 
 ## Pitfalls
 
 - **`err.cause` is missing in Axiom.** Pino's `err` serializer in `packages/observability/src/logger.ts` does NOT walk `cause`, so wrapped postgres-js / Drizzle errors lose their underlying SQLSTATE. If a `Failed query: …` log is unhelpful, fix the serializer first rather than working around it. Docker stdout has the same gap — it's the serializer, not the transport.
-- **Wrong token = empty results, not auth error.** `AXIOM_TOKEN` is ingest-only. If `AXIOM_QUERY_TOKEN` was created without `Query` capability on `showbook-prod`, Axiom returns 200 with no rows. Verify in the UI under Settings → Tokens.
-- **Org id ≠ dataset name.** The dataset is `showbook-prod`; the org slug is something else (e.g. `showbook-egap`). Do not hardcode it — let the `/v1/orgs` lookup resolve it. Setting `AXIOM_ORG_ID=showbook-prod` (the dataset) makes every query 404.
+- **Wrong token = empty results, not auth error.** `AXIOM_TOKEN` is ingest-only. If `AXIOM_QUERY_TOKEN` was created without `Query` capability on `apps-prod`, Axiom returns 200 with no rows. Verify in the UI under Settings → Tokens.
+- **Org id ≠ dataset name.** The dataset is `apps-prod`; the org slug is something else (e.g. `showbook-egap`). Do not hardcode it — let the `/v1/orgs` lookup resolve it. Setting `AXIOM_ORG_ID=apps-prod` (the dataset) makes every query 404.
 - **Org header is required for query requests.** Omitting `X-AXIOM-ORG-ID` on `/v1/query/_apl` gives a 400; pointing it at the wrong org gives a 404 with empty body (not a clear auth error).
 - **Timezone.** `_time` is UTC. Bucket with `bin(_time, 1d)` / `bin_auto(_time)` when comparing against ET-scheduled jobs (digest at 08:00 ET = 12:00/13:00 UTC depending on DST). **`format_datetime` does not exist** in this Axiom deployment's APL — it compiles to `function 'format_datetime' not found`; do day-grouping with `bin`, not string formatting.
 - **App-supplied fields live in the `fields` map.** Only `CORE_FIELDS` (`event`, `component`, `userId`, `jobId`, `msg`, …) are real columns; everything else a call site logs (e.g. `trpc.error`'s `path`/`code`) is addressed as `fields["key"]` — usually via `extend x = tostring(fields["key"])` before a `summarize by`. A bare `where path == …` on a folded key silently matches nothing.
@@ -283,7 +283,7 @@ docker logs showbook-prod-web --since 30m 2>&1 | jq -c 'select(.level=="error") 
 
 | Task | Where |
 |------|-------|
-| App / job logs | Axiom `showbook-prod` (this skill) |
+| App / job logs | Axiom `apps-prod` (this skill) |
 | LLM traces | Langfuse |
 | Prod DB state (read-only) | `pnpm prod:query "..."` → `/api/admin/sql` |
 | Migration output | `pnpm prod:db:migrate` |
