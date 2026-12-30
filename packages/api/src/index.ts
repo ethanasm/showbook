@@ -258,6 +258,7 @@ export {
 } from './url-guard';
 export {
   storeLocalObject,
+  readLocalObject,
   getMediaUploadUrl,
   getMediaReadUrl,
   headMediaObject,

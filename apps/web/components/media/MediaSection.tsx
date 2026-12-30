@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Tag, Upload, Video, X, ImagePlus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { uploadPhotoForShow, uploadVideoForShow } from "./uploadHelpers";
+import { MediaPhoto } from "./MediaPhoto";
 import "./media.css";
 
 // Inline structural styles. media.css used to be the only source of these
@@ -617,12 +618,7 @@ export function MediaSection({
               <article className="media-card" style={S.card} key={asset.id}>
                 <div className="media-card__frame" style={S.cardFrame}>
                   {asset.mediaType === "photo" ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={asset.urls.card ?? asset.urls.full ?? asset.urls.thumb}
-                      alt=""
-                      style={S.cardMedia}
-                    />
+                    <MediaPhoto assetId={asset.id} urls={asset.urls} style={S.cardMedia} />
                   ) : (
                     <video
                       src={asset.urls.source}
