@@ -15,6 +15,12 @@ import {
 } from '../../../../infra/alert-worker/src/index';
 
 const ORG = 'example-org';
+const OURS = {
+  AXIOM_ORG: ORG,
+  SITE_DOMAIN: 'example.test',
+  CLOUDFLARE_ACCOUNT: 'a'.repeat(32),
+  GOOGLE_PROJECT: 'our-project-1',
+};
 const PASS = 'mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass';
 
 interface Options {
@@ -81,7 +87,7 @@ function fakeEnv(overrides: Partial<Env> & { gate?: { fetch: AlertGate['fetch'] 
   return {
     FIRE_URL: 'https://api.example.test/fire',
     FIRE_TOKEN: 'token',
-    AXIOM_ORG: ORG,
+    ...OURS,
     GATE: {
       idFromName: (name) => name,
       get: () => ({ fetch: (url, init) => gate.fetch(new Request(url, init)) }),
@@ -115,8 +121,8 @@ afterEach(() => {
 
 describe('readAlert', () => {
   it('reads a triggered alert and leaves the changing value out of its key', () => {
-    const first = readAlert(email(), ORG);
-    const second = readAlert(email({ value: '4096' }), ORG);
+    const first = readAlert(email(), OURS);
+    const second = readAlert(email({ value: '4096' }), OURS);
     assert.ok(first.ok && second.ok);
     assert.match(first.text, /Current value of 128 is above .* for service: showbook/);
     assert.match(first.text, /Error burst has/);
@@ -128,8 +134,8 @@ describe('readAlert', () => {
   it('keeps apart alerts that differ only in a digit', () => {
     const state = (model: string) =>
       `entered an alert state with the following message: Current value of 1 is above 0 for event: limit.warning ${model}`;
-    const small = readAlert(email({ state: state('gpt-20b') }), ORG);
-    const large = readAlert(email({ state: state('gpt-120b') }), ORG);
+    const small = readAlert(email({ state: state('gpt-20b') }), OURS);
+    const large = readAlert(email({ state: state('gpt-120b') }), OURS);
     assert.ok(small.ok && large.ok);
     assert.notEqual(small.key, large.key);
   });
@@ -146,7 +152,7 @@ describe('readAlert', () => {
     ].join('\n');
     const alert = readAlert(
       `Authentication-Results: ${PASS}\nFrom: no-reply@mail.axiom.co\n\n${text}`,
-      ORG,
+      OURS,
     );
     assert.ok(alert.ok);
     assert.match(alert.key, /^test-check:/);
@@ -156,10 +162,10 @@ describe('readAlert', () => {
     const text = `has entered an alert state with the following message: é View Monitor https://app.axiom.co/${ORG}/monitors/view/m1`;
     const raw = (encoding: string, body: string) =>
       `Authentication-Results: ${PASS}\nFrom: <a@mail.axiom.co>\nContent-Transfer-Encoding: ${encoding}\n\n${body}`;
-    const alert = readAlert(raw('base64', Buffer.from(text).toString('base64')), ORG);
+    const alert = readAlert(raw('base64', Buffer.from(text).toString('base64')), OURS);
     assert.ok(alert.ok);
     assert.equal(alert.text, text);
-    assert.deepEqual(readAlert(raw('base64', '!'), ORG), { ok: false, reason: 'org' });
+    assert.deepEqual(readAlert(raw('base64', '!'), OURS), { ok: false, reason: 'org' });
   });
 
   it('refuses mail that is not a triggered alert from our Axiom organization', () => {
@@ -174,8 +180,111 @@ describe('readAlert', () => {
       [{ state: 'resolved with the following message:' }, 'not_triggered'],
     ];
     for (const [options, reason] of cases) {
-      assert.deepEqual(readAlert(email(options), ORG), { ok: false, reason });
+      assert.deepEqual(readAlert(email(options), OURS), { ok: false, reason });
     }
+  });
+});
+
+describe('readAlert, other sources', () => {
+  const account = OURS.CLOUDFLARE_ACCOUNT;
+  const mail = (from: string, subject: string, body: string, type = 'text/plain') =>
+    [
+      `Authentication-Results: ${PASS}`,
+      `From: ${from}`,
+      `Subject: ${subject}`,
+      `Content-Type: ${type}; charset=utf-8`,
+      '',
+      body,
+    ].join('\r\n');
+
+  const robot = (subject: string, url: string) =>
+    mail(
+      'UptimeRobot <alert@uptimerobot.com>',
+      subject,
+      `<head><style>p{}</style></head><h1>App Health is down.</h1><p>Checked URL</p><h2><a href="${url}">${url}</a></h2><p>Root cause</p><h2>HTTP 502 - Bad Gateway</h2>`,
+      'text/html',
+    );
+
+  it('reads an UptimeRobot outage, which comes as HTML only', () => {
+    const url = 'https://app.example.test/ready';
+    const down = readAlert(robot('Monitor is DOWN: App Health', url), OURS);
+    assert.ok(down.ok);
+    assert.equal(down.key, 'uptimerobot:app.example.test/ready');
+    assert.match(down.text, /^Monitor is DOWN: App Health\n\n.*HTTP 502 - Bad Gateway/);
+    assert.doesNotMatch(down.text, /<|p\{\}/);
+
+    const test = readAlert(robot('TEST: Monitor is DOWN: App Health', url), OURS);
+    assert.ok(test.ok);
+    assert.notEqual(test.key, down.key);
+  });
+
+  it('refuses UptimeRobot mail that is a recovery or about another site', () => {
+    const refused = (raw: string, reason: string, ours: typeof OURS | { AXIOM_ORG: string } = OURS) =>
+      assert.deepEqual(readAlert(raw, ours), { ok: false, reason });
+    refused(robot('Monitor is UP: App Health', 'https://app.example.test/'), 'not_triggered');
+    refused(robot('Monitor is DOWN: x', 'https://notexample.test/'), 'org');
+    refused(robot('Monitor is DOWN: x', 'https://example.test.evil.test/'), 'org');
+    refused(robot('Monitor is DOWN: x', 'https://example.test@evil.test/'), 'org');
+    refused(robot('Monitor is DOWN: x', 'https://app.example.test/'), 'org', { AXIOM_ORG: ORG });
+  });
+
+  const cloudflare = (subject: string, id: string, extra = '') =>
+    mail(
+      'Cloudflare <noreply@notify.cloudflare.com>',
+      subject,
+      `Review: https://dash.cloudflare.com/${id}/notifications/edit/1 ${extra}\nTrigger: 7 > 5\n\nWhy am I receiving this email?\nUnsubscribe: https://notifications.cloudflare.com/x?token=SECRET`,
+    );
+
+  it('reads a Cloudflare alert from our account, without its unsubscribe link', () => {
+    const subject = "[Alert] Custom Alert 'Feed failing' triggered";
+    const alert = readAlert(cloudflare(subject, account), OURS);
+    assert.ok(alert.ok);
+    assert.equal(alert.key, `cloudflare:${subject}`);
+    assert.match(alert.text, /Trigger: 7 > 5/);
+    assert.doesNotMatch(alert.text, /SECRET/);
+
+    const other = 'b'.repeat(32);
+    for (const [raw, reason] of [
+      [cloudflare(subject, other), 'org'],
+      [cloudflare(subject, account, `https://dash.cloudflare.com/${other}/x`), 'org'],
+      [cloudflare("[Alert] 'Feed failing' resolved", account), 'not_triggered'],
+    ] as const) {
+      assert.deepEqual(readAlert(raw, OURS), { ok: false, reason });
+    }
+  });
+
+  it('reads a Google Cloud alert from our project', () => {
+    const google = (subject: string, project: string) =>
+      mail(
+        'Google Cloud Alerting <alerting-noreply@google.com>',
+        subject,
+        `<p>Memory above 85%</p><a href="https://console.cloud.google.com/monitoring/alerting?x=1&amp;project=${project}">View</a>`,
+        'text/html',
+      );
+    const alert = readAlert(google('[ALERT] Memory', 'our-project-1'), OURS);
+    assert.ok(alert.ok);
+    assert.equal(alert.key, 'google:[ALERT] Memory');
+    assert.match(alert.text, /Memory above 85%/);
+    assert.deepEqual(readAlert(google('[ALERT] Memory', 'our-project-12'), OURS), {
+      ok: false,
+      reason: 'org',
+    });
+    assert.deepEqual(readAlert(google('[RESOLVED] Memory', 'our-project-1'), OURS), {
+      ok: false,
+      reason: 'not_triggered',
+    });
+  });
+
+  it("logs the code Gmail sends before it will forward here, and starts nothing", async () => {
+    const calls = stub(ok);
+    const raw = mail(
+      'Gmail Team <forwarding-noreply@google.com>',
+      'Gmail Forwarding Confirmation',
+      'someone has requested to forward mail.\nConfirmation code: 123456789',
+    );
+    await send(raw, fakeEnv());
+    assert.equal(calls.length, 0);
+    assert.match(logs[0]!, /forwarding_confirmation.*123456789/);
   });
 });
 

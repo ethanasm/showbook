@@ -182,7 +182,7 @@ showbook/
 │   ├── docker-compose.prod.yml
 │   ├── docker-compose.e2e.yml  # long-lived backend for the Android e2e runs
 │   ├── email-worker/         #   Cloudflare Email Worker for ticket forwarding
-│   ├── alert-worker/         #   Cloudflare Email Worker: Axiom alerts start a Claude run
+│   ├── alert-worker/         #   Cloudflare Email Worker: alert emails start a Claude run
 │   └── certs/                #   gitignored mkcert TLS for HTTPS dev
 └── nx.json
 ```

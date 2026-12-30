@@ -1,21 +1,27 @@
 /**
- * Axiom alert Worker (Cloudflare Email Routing).
+ * Alert Worker (Cloudflare Email Routing).
  *
- * Axiom's free plan can only email alerts. Its emails to one private address
- * land here, and each new alert starts a run of a Claude scheduled task by
- * calling the task's /fire endpoint. The run investigates and reports.
+ * The free plans behind our alerts can all send email. Alert emails sent or
+ * forwarded to one private address land here, and each new alert starts a run
+ * of a Claude scheduled task by calling the task's /fire endpoint. The run
+ * investigates and reports.
  *
  * A message starts a run only when all of these hold:
- *   - Cloudflare's own check says DMARC passed, and From is @mail.axiom.co
- *   - every Axiom link in it points at our organization (anyone can open an
- *     Axiom account and aim its alerts at this address)
+ *   - Cloudflare's own check says DMARC passed, and From is a sender below
+ *   - it is about something of ours, since anyone can open an account with
+ *     these services and aim its alerts at this address:
+ *       Axiom         every Axiom link points at our organization
+ *       UptimeRobot   the checked URL is on our domain
+ *       Cloudflare    every dashboard link points at our account
+ *       Google Cloud  every console link names our project
  *   - it announces a triggered alert, not a resolved one
  *   - the same alert has not started a run within COOLDOWN_MINUTES, and the
  *     day's MAX_RUNS_PER_DAY is not used up
- * Anything else is accepted and dropped, so the address cannot be probed.
+ * Anything else is accepted and dropped, so the address cannot be probed. A
+ * source whose variable is not set is refused.
  *
  * If the run can't be started, the Worker throws. Cloudflare answers with a
- * temporary failure and Axiom's mail server delivers the message again. A
+ * temporary failure and the sending mail server delivers the message again. A
  * timeout counts as started, because /fire has no idempotency key and trying
  * again could start a second run. A dropped connection or a 500 is retried,
  * so in rare cases one alert starts two runs, which beats starting none.
@@ -23,12 +29,20 @@
  * Setup: docs/specs/operations/axiom-alerts.md
  */
 
-export interface Env {
+/** What makes an alert ours, per source. */
+export interface Ours {
+  AXIOM_ORG: string;
+  /** Domain of the sites UptimeRobot checks, subdomains included. */
+  SITE_DOMAIN?: string;
+  CLOUDFLARE_ACCOUNT?: string;
+  GOOGLE_PROJECT?: string;
+}
+
+export interface Env extends Ours {
   /** https://api.anthropic.com/v1/claude_code/routines/<id>/fire. Secret. */
   FIRE_URL: string;
   /** The task's API token. Secret. */
   FIRE_TOKEN: string;
-  AXIOM_ORG: string;
   COOLDOWN_MINUTES?: string;
   MAX_RUNS_PER_DAY?: string;
   GATE: GateNamespace;
@@ -50,11 +64,12 @@ export interface GateStorage {
   list<T>(options: { prefix: string }): Promise<Map<string, T>>;
 }
 
-/** Axiom's alert emails are about 28 KB. */
+/** The largest alert emails seen are Cloudflare's, about 73 KB. */
 const MAX_BYTES = 256 * 1024;
 const MAX_TEXT = 4000;
 const TIMEOUT_MS = 30_000;
-const ALLOWED_FROM = /^(?:[^<>,]*<[^<>@\s,]+@mail\.axiom\.co>|[^<>@\s,]+@mail\.axiom\.co)$/i;
+/** One plain address, bare or after a display name. */
+const FROM = /^(?:[^<>,]*<([^<>@\s,]+@[^<>@\s,]+)>|([^<>@\s,]+@[^<>@\s,]+))$/;
 
 function log(event: string, fields: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ event, ...fields }));
@@ -121,45 +136,140 @@ function decodeBody(body: string, encoding: string): string {
   return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
 }
 
-/** The first text/plain part, one level deep, which is how Axiom sends it. */
-function plainText(headers: Header[], body: string): string {
-  const boundary = /boundary="?([^";]+)"?/i.exec(header(headers, 'content-type'))?.[1];
-  if (!boundary) return decodeBody(body, header(headers, 'content-transfer-encoding'));
-  for (const chunk of `\n${body}`.split(`\n--${boundary}`).slice(1)) {
-    const part = splitMessage(chunk.replace(/^[ \t]*\n/, ''));
-    if (/^text\/plain/i.test(header(part.headers, 'content-type'))) {
-      return decodeBody(part.body, header(part.headers, 'content-transfer-encoding'));
-    }
-  }
-  return '';
+/** Visible text of an HTML body, for senders that leave out text/plain. */
+function htmlText(html: string): string {
+  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
+  return html
+    .replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(amp|lt|gt|quot|nbsp);/gi, (_, name: string) => entities[name.toLowerCase()]!)
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-export type Alert = { ok: true; key: string; text: string } | { ok: false; reason: string };
+interface Content {
+  text: string;
+  /** Every URL in the text and in the HTML's links. */
+  links: string[];
+}
 
-/** `raw` is the message with one character per byte. */
-export function readAlert(raw: string, org: string): Alert {
-  const { headers, body } = splitMessage(raw);
-  if (!dmarcPassed(headers)) return { ok: false, reason: 'dmarc' };
-  const from = headers.filter(([name]) => name === 'from');
-  if (from.length !== 1 || !ALLOWED_FROM.test(from[0]![1])) return { ok: false, reason: 'from' };
-
-  const text = plainText(headers, body);
-  const links = [...text.matchAll(/https?:\/\/app\.axiom\.co\/([^/\s)?#]+)/gi)];
-  if (links.length === 0 || links.some((link) => link[1] !== org)) {
-    return { ok: false, reason: 'org' };
+/** The text/plain part, or the HTML as text. Parts are read one level deep. */
+function readContent(headers: Header[], body: string): Content {
+  let plain = '';
+  let html = '';
+  const add = (partHeaders: Header[], partBody: string, fallback: string) => {
+    const type = header(partHeaders, 'content-type') || fallback;
+    if (/^text\/plain/i.test(type)) {
+      plain ||= decodeBody(partBody, header(partHeaders, 'content-transfer-encoding'));
+    } else if (/^text\/html/i.test(type)) {
+      html ||= decodeBody(partBody, header(partHeaders, 'content-transfer-encoding'));
+    }
+  };
+  const boundary = /boundary="?([^";]+)"?/i.exec(header(headers, 'content-type'))?.[1];
+  if (boundary) {
+    for (const chunk of `\n${body}`.split(`\n--${boundary}`).slice(1)) {
+      const part = splitMessage(chunk.replace(/^[ \t]*\n/, ''));
+      add(part.headers, part.body, '');
+    }
+  } else {
+    add(headers, body, 'text/plain');
   }
+  const hrefs = [...html.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi)].map((match) =>
+    match[1]!.replace(/&amp;/gi, '&'),
+  );
+  return {
+    text: plain || htmlText(html),
+    links: [...(plain.match(/https?:\/\/[^\s)<>"]+/gi) ?? []), ...hrefs],
+  };
+}
+
+export type Alert =
+  | { ok: true; key: string; text: string }
+  | { ok: false; reason: string; code?: string };
+
+const refuse = (reason: string): Alert => ({ ok: false, reason });
+
+/** True when `find` matches something in the links, and only ever `ours`. */
+function allOurs(links: string[], find: RegExp, ours: string | undefined): boolean {
+  const found = links.flatMap((link) => [...link.matchAll(find)].map((match) => match[1]!));
+  return Boolean(ours) && found.length > 0 && found.every((value) => value === ours);
+}
+
+function readAxiom({ text }: Content, ours: Ours): Alert {
+  const links = [...text.matchAll(/https?:\/\/app\.axiom\.co\/([^/\s)?#]+)/gi)];
+  if (links.length === 0 || links.some((link) => link[1] !== ours.AXIOM_ORG)) return refuse('org');
   const monitor = /\/monitors\/view\/([\w-]+)/.exec(text)?.[1];
-  if (!monitor) return { ok: false, reason: 'no_monitor' };
+  if (!monitor) return refuse('no_monitor');
   // "has entered an alert state with the following message: <message>"
   const flat = text.replace(/\s+/g, ' ');
   const message = /has entered an alert state(?: with the following message:)?(.*?)View Monitor/i.exec(flat);
-  if (!message) return { ok: false, reason: 'not_triggered' };
+  if (!message) return refuse('not_triggered');
 
   // One monitor emails per service and event. The message names both, plus
   // the current value, which differs each time and so is left out of the key.
   const group = message[1]!.replace(/Current value of \S+/i, 'Current value of #').trim();
-  const key = `${monitor}:${group.slice(0, 300)}`;
-  return { ok: true, key, text: text.trim().slice(0, MAX_TEXT) };
+  return { ok: true, key: `${monitor}:${group.slice(0, 300)}`, text: text.trim().slice(0, MAX_TEXT) };
+}
+
+function readUptimeRobot({ text }: Content, ours: Ours, subject: string): Alert {
+  if (!/\bmonitor is down\b/i.test(subject)) return refuse('not_triggered');
+  const checked = /Checked URL[\s#*-]*(https?:\/\/[^\s<>)"]+)/i.exec(text)?.[1];
+  if (!checked || !ours.SITE_DOMAIN || !URL.canParse(checked)) return refuse('org');
+  const { host, pathname } = new URL(checked);
+  if (host !== ours.SITE_DOMAIN && !host.endsWith(`.${ours.SITE_DOMAIN}`)) return refuse('org');
+  // The test button's mail has "TEST:" in front. Keep it from using up the
+  // cooldown of the real alert.
+  const test = /^test\b/i.test(subject) ? 'test:' : '';
+  return { ok: true, key: `uptimerobot:${test}${host}${pathname}`, text: withSubject(subject, text) };
+}
+
+function readCloudflare({ text, links }: Content, ours: Ours, subject: string): Alert {
+  const account = /^https:\/\/dash\.cloudflare\.com\/([0-9a-f]{32})\b/gi;
+  if (!allOurs(links, account, ours.CLOUDFLARE_ACCOUNT)) return refuse('org');
+  if (/\b(?:resolved|recovered|ended)\b/i.test(subject)) return refuse('not_triggered');
+  // What follows holds an unsubscribe link with a token in it.
+  const body = text.split(/Why am I receiving this email/i)[0]!;
+  return { ok: true, key: `cloudflare:${subject.slice(0, 300)}`, text: withSubject(subject, body) };
+}
+
+function readGoogle({ text, links }: Content, ours: Ours, subject: string): Alert {
+  const console = links.filter((link) => /^https:\/\/console\.cloud\.google\.com\//i.test(link));
+  if (!allOurs(console, /[?&]project=([\w-]+)/gi, ours.GOOGLE_PROJECT)) return refuse('org');
+  if (/\b(?:resolved|recovered|closed)\b/i.test(subject)) return refuse('not_triggered');
+  return { ok: true, key: `google:${subject.slice(0, 300)}`, text: withSubject(subject, text) };
+}
+
+function withSubject(subject: string, text: string): string {
+  return `${subject}\n\n${text.trim()}`.slice(0, MAX_TEXT);
+}
+
+/** `raw` is the message with one character per byte. */
+export function readAlert(raw: string, ours: Ours): Alert {
+  const { headers, body } = splitMessage(raw);
+  if (!dmarcPassed(headers)) return refuse('dmarc');
+  const from = headers.filter(([name]) => name === 'from');
+  const parsed = from.length === 1 ? FROM.exec(from[0]![1]) : null;
+  const sender = (parsed?.[1] ?? parsed?.[2] ?? '').toLowerCase();
+  const subject = header(headers, 'subject');
+
+  if (sender.endsWith('@mail.axiom.co')) return readAxiom(readContent(headers, body), ours);
+  switch (sender) {
+    case 'alert@uptimerobot.com':
+      return readUptimeRobot(readContent(headers, body), ours, subject);
+    case 'noreply@notify.cloudflare.com':
+      return readCloudflare(readContent(headers, body), ours, subject);
+    case 'alerting-noreply@google.com':
+      return readGoogle(readContent(headers, body), ours, subject);
+    case 'forwarding-noreply@google.com':
+      // Gmail won't forward here until someone types this code back.
+      return {
+        ok: false,
+        reason: 'forwarding_confirmation',
+        code: /confirmation code\s*:?\s*(\d{6,12})\b/i.exec(readContent(headers, body).text)?.[1],
+      };
+    default:
+      return refuse('from');
+  }
 }
 
 const DAY_MS = 86_400_000;
@@ -264,8 +374,8 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
   const bytes = new Uint8Array(await new Response(message.raw).arrayBuffer());
   let raw = '';
   for (const byte of bytes) raw += String.fromCharCode(byte);
-  const alert = readAlert(raw, env.AXIOM_ORG);
-  if (!alert.ok) return log('alert.ignored', { reason: alert.reason });
+  const alert = readAlert(raw, env);
+  if (!alert.ok) return log('alert.ignored', { reason: alert.reason, code: alert.code });
 
   const claim = await askGate(env, 'claim', alert.key);
   if (claim === 'pending') {
