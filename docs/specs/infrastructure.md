@@ -1,6 +1,6 @@
 # Showbook — Infrastructure & Stack
 
-Self-hosted on desktop. Two Docker containers (Postgres + Next.js). Accessible at `showbook.example.com`.
+Self-hosted on one Google Cloud server (a home desktop until 2026-12-29). Two Docker containers (Postgres + Next.js). Accessible at `showbook.example.com`.
 
 ---
 

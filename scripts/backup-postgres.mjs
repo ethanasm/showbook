@@ -12,7 +12,7 @@
  * Environment:
  *   DATABASE_URL          — required; source of truth for what to dump
  *   BACKUP_DIR            — default /var/backups/showbook
- *   BACKUP_RETENTION_DAYS — default 30
+ *   BACKUP_RETENTION_DAYS — default 14; /privacy promises 30 with disk snapshots on top
  *   RCLONE_REMOTE         — optional rclone target (e.g. r2:showbook-backups)
  *
  * Run from the repo root:
@@ -36,7 +36,7 @@ if (!DATABASE_URL) {
 }
 
 const BACKUP_DIR = process.env.BACKUP_DIR ?? '/var/backups/showbook';
-const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS ?? '30');
+const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS ?? '14');
 const RCLONE_REMOTE = process.env.RCLONE_REMOTE ?? null;
 
 const stamp = new Date().toISOString().slice(0, 10);

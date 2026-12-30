@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 
 // Copy below is a reasonable consumer-app default in plain English; it
 // covers the disclosures legally required for the third-party
-// processors the app integrates with (Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music,
+// processors the app integrates with (Google Cloud hosting,
+// Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music,
 // Ticketmaster, setlist.fm, Groq, Langfuse, Resend, Cloudflare,
 // OpenStreetMap Nominatim, Axiom, Expo Updates, iTunes Search, Wikidata) and the MCP connector for AI
 // assistants. Services only some accounts can use are covered by wording
@@ -117,6 +118,10 @@ export default function PrivacyPage() {
         and IDs. Those requests carry the name only, never who you are.
       </p>
       <ul>
+        <li>
+          <strong>Google Cloud (hosting)</strong> — runs the server
+          Showbook and its database are on, and stores our backups.
+        </li>
         <li>
           <strong>Google (sign-in, Gmail import, Places)</strong>{" "}
           — OAuth handshake for sign-in; scoped Gmail read access only
@@ -273,10 +278,11 @@ export default function PrivacyPage() {
           (per-show or whole-account).
         </li>
         <li>
-          <strong>Backups</strong> — daily copies of the database, plus one
-          before each app update, kept on Showbook&apos;s own server and
-          deleted after 30 days. Data you delete stays in them until
-          then.
+          <strong>Backups</strong> — daily copies of the database and of the
+          server&apos;s disk, plus a database copy before each app
+          update. They&apos;re stored with Google Cloud, on
+          Showbook&apos;s server and separately from it, and deleted
+          within 30 days. Data you delete stays in them until then.
         </li>
         <li>
           <strong>Days you use Showbook</strong> — kept until you
