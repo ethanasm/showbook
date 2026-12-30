@@ -317,8 +317,8 @@ export default function PrivacyPage() {
         <li>
           <strong>Free trials</strong> are one per person. To check that,
           we keep one-way fingerprints of your email and sign-in after
-          you delete your account, for as long as we offer trials. They
-          can&apos;t be turned back into your email.
+          you delete your account, for as long as we offer trials. On their
+          own they can&apos;t be turned back into your email.
         </li>
         <li>
           <strong>Deleting your account</strong> cancels a subscription
