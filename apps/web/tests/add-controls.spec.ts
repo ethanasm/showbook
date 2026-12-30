@@ -43,6 +43,25 @@ async function pickKind(page: Page, kind: RegExp) {
   await page.locator('main .add-kinds').getByRole('button', { name: kind }).click();
 }
 
+test('Gmail receipts opens the inbox import, but never drops a filled-in form', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-dark', 'one width is enough');
+  await loginAndSeedAsWorker(page);
+  await page.goto('/add');
+  const gmail = page.locator('main').getByRole('button', { name: /Gmail receipts/ });
+
+  // With something in the form it stays here, and what was typed is kept.
+  await page.locator('main').getByLabel(/^Notes/).fill('Row C');
+  await gmail.click();
+  await expect(page.getByTestId('add-gmail-results')).toContainText('Add the artist or title first');
+  await expect(page.locator('main').getByLabel(/^Notes/)).toHaveValue('Row C');
+
+  await page.locator('main').getByLabel(/^Notes/).fill('');
+  await gmail.click();
+  const dialog = page.getByRole('dialog', { name: 'Import from Gmail' });
+  await expect(dialog.getByTestId('gmail-consent-continue')).toBeVisible();
+  await expect(page).toHaveURL(/\/shows\?view=past$/);
+});
+
 for (const size of WIDTHS) {
   test.describe(`Add controls at ${size.width}px`, () => {
     test.beforeEach(async ({ page }, testInfo) => {
