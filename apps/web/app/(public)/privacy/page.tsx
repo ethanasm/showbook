@@ -29,13 +29,20 @@ export default function PrivacyPage() {
   const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-29</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-30</p>
       <h1>Privacy policy</h1>
       <p>
         Showbook is a personal tracker for live shows. It only collects
         what it needs to keep your logbook working, never sells your
-        data, and gives you tools to export or delete everything we
-        store.
+        data, and lets you download or delete it.
+      </p>
+
+      <h2>Who runs Showbook</h2>
+      <p>
+        Showbook is run by Ethan Smith, an individual developer in the
+        United States, who decides how your data is used (the
+        &quot;controller&quot; in EU and UK law). Write to{" "}
+        <ContactEmail email={contactEmail} />.
       </p>
 
       <h2>What we collect</h2>
@@ -100,10 +107,42 @@ export default function PrivacyPage() {
           Kept for 30 days for troubleshooting.
         </li>
         <li>
+          <strong>Usage counters</strong> — how much of the paid services
+          we use (AI and Google Places) your account used each day, to
+          keep costs within limits.
+        </li>
+        <li>
           <strong>IP address</strong> — held briefly in memory to stop
           one address from flooding the service. We don&apos;t save it
           to your account. Cloudflare, which carries our traffic, also
           sees it.
+        </li>
+      </ul>
+      <p>
+        To have an account you need to give us the name and email your
+        sign-in shares. Everything else is up to you.
+      </p>
+
+      <h2>Why we use it</h2>
+      <p>EU and UK law asks for a legal reason for each use. Ours are:</p>
+      <ul>
+        <li>
+          <strong>To give you the service you signed up for</strong>{" "}
+          (contract) — your account, shows, follows, preferences, photos
+          and videos, and the AI features you use to add shows.
+        </li>
+        <li>
+          <strong>Because you said yes</strong> (consent) — Gmail import,
+          email forwarding, location, and connecting a music service or
+          an AI assistant. You can change your mind at any time by
+          turning it off or disconnecting it. That doesn&apos;t undo what
+          was done before.
+        </li>
+        <li>
+          <strong>To keep Showbook working, safe and affordable</strong>{" "}
+          (legitimate interests) — logs, AI request records, usage
+          counters, the days you use Showbook, IP addresses, backups, and
+          the daily email, which you can turn off.
         </li>
       </ul>
 
@@ -177,10 +216,11 @@ export default function PrivacyPage() {
           forwarded email, an uploaded PDF ticket) the record holds
           only the model, token counts, cost, and whether the request
           worked: the email or ticket text and the extracted details
-          are not sent to Langfuse. For the other uses (typed or chat
-          messages, playbill and poster photos, generated messages)
-          the content sent and the response are recorded. Langfuse is
-          not used for anything else.
+          are not sent to Langfuse. For playbills and posters, the cast
+          or lineup we read is recorded, and the text of a PDF, but not
+          the photo. For typed or chat messages and generated messages,
+          the content sent and the response are recorded. Most records
+          carry your account ID. Langfuse is not used for anything else.
         </li>
         <li>
           <strong>Apple Music</strong> — only if you connect it. We read
@@ -252,6 +292,52 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
+      <h2>Paying for Showbook</h2>
+      <p>
+        You can&apos;t pay for Showbook yet, so none of this happens
+        today. Once subscriptions open:
+      </p>
+      <ul>
+        <li>
+          <strong>Apple or Stripe</strong> takes your payment, depending
+          on whether you subscribe in the iPhone app or on the website.
+          We never see your card number. Stripe also gets your email
+          address and Showbook account ID. Both keep their own payment
+          records.
+        </li>
+        <li>
+          <strong>RevenueCat</strong> tells us whether a subscription is
+          running. It gets your account ID and what you bought.
+        </li>
+        <li>
+          <strong>We store</strong> which store you paid in, the plan,
+          whether it&apos;s a free trial, its dates, and your Stripe
+          customer number, until you delete your account.
+        </li>
+        <li>
+          <strong>Free trials</strong> are one per person. To check that,
+          we keep one-way fingerprints of your email and sign-in after
+          you delete your account, for as long as we offer trials. They
+          can&apos;t be turned back into your email.
+        </li>
+        <li>
+          <strong>Deleting your account</strong> cancels a subscription
+          bought on the website and deletes your RevenueCat record. One
+          bought through Apple has to be cancelled with Apple. Stripe
+          keeps your email and payment history.
+        </li>
+      </ul>
+
+      <h2>Where your data is</h2>
+      <p>
+        Showbook&apos;s server is in the United States, and most of the
+        services above process data there. If you&apos;re in the EU or
+        UK, that means your data leaves it. Their data processing terms
+        cover this with the European Commission&apos;s standard
+        contractual clauses and the UK addendum, or with the EU-US Data
+        Privacy Framework. Email us for a copy.
+      </p>
+
       <h2>AI assistants you connect</h2>
       <p>
         You can connect Claude or another assistant that supports the
@@ -292,8 +378,15 @@ export default function PrivacyPage() {
           <strong>Operational logs</strong> — 30 days.
         </li>
         <li>
-          <strong>AI request records (Langfuse)</strong> — kept only as
-          long as they&apos;re useful for debugging, then deleted.
+          <strong>AI request records (Langfuse)</strong> — each one is
+          deleted within 30 days of being made. Langfuse&apos;s own
+          backups can hold it for up to 30 days after that. Records from
+          before December 30, 2026 are the exception: Langfuse may still
+          have them, with no end date, and they can include ticket emails
+          read by Gmail import back then.
+        </li>
+        <li>
+          <strong>Usage counters</strong> — deleted within 30 days.
         </li>
         <li>
           <strong>Email forwarding</strong> — ticket details wait
@@ -314,9 +407,12 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>Access / portability</strong> — download a complete
-          JSON export of everything tied to your account
-          (&quot;Download your data&quot;).
+          <strong>Access / portability</strong> — &quot;Download your
+          data&quot; gives you a JSON file of what our database holds
+          about you. It lists your photos and videos but doesn&apos;t
+          include the files, and it leaves out sign-in tokens, logs, AI
+          request records and usage counters. Email us if you want any of
+          those.
         </li>
         <li>
           <strong>Deletion</strong> — &quot;Delete shows or account&quot; permanently erases every show, follow, photo,
@@ -334,9 +430,27 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        EU/UK users may additionally object to processing or request
-        correction by emailing the contact below. We respond within 30
-        days.
+        If you&apos;re in the EU or UK, you can also ask us to correct
+        your data, limit how we use it, or stop a use based on our
+        legitimate interests, and take back any consent you gave. Email
+        the contact below and we&apos;ll answer within 30 days. You can
+        also complain to the data protection authority where you live: in
+        the EU,{" "}
+        <a href="https://www.edpb.europa.eu/about-edpb/our-members_en">
+          your country&apos;s authority
+        </a>
+        , and in the UK,{" "}
+        <a href="https://ico.org.uk/make-a-complaint/">
+          the Information Commissioner&apos;s Office
+        </a>
+        .
+      </p>
+
+      <h2>Changes to this policy</h2>
+      <p>
+        When this policy changes, we update this page and the date at the
+        top. If a change affects how we use your data in a way that
+        matters to you, we email you before it takes effect.
       </p>
 
       <h2>Contact</h2>

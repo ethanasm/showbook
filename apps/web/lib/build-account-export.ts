@@ -1,0 +1,341 @@
+import { eq, inArray } from "drizzle-orm";
+import { forwardingAddress, inboundEmailConfig } from "@showbook/api";
+import {
+  accounts,
+  announcements,
+  db,
+  emailForwardingAddresses,
+  emailImports,
+  mcpOauthClients,
+  mcpOauthGrants,
+  mediaAssetPerformers,
+  mediaAssets,
+  performers,
+  predictionSnapshots,
+  showAnnouncementLinks,
+  showAppleMusicPlaylists,
+  showPerformers,
+  showSpotifyPlaylists,
+  shows,
+  userActivityDays,
+  userAppleMusicSkippedArtists,
+  userAppleMusicTokens,
+  userDigestEntries,
+  userPerformerFollows,
+  userPerformerNames,
+  userPreferences,
+  userRegions,
+  userSpotifySkippedArtists,
+  userSpotifyTokens,
+  userSubscriptions,
+  userVenueFollows,
+  userVenueNames,
+  users,
+  venues,
+} from "@showbook/db";
+import { hasSpotifyData, withoutSpotifyFields } from "./account-export";
+
+/**
+ * Everything the database holds about one user, for "Download your data".
+ *
+ * `build-account-export.test.ts` fails when a table or a `users` column that
+ * belongs to a user is neither read here nor listed there with a reason.
+ */
+export async function buildAccountExport(userId: string) {
+  // Walk the user-owned tables. Sequential awaits are fine here — a
+  // typical user has < 1 k shows and a handful of follows; even at
+  // the upper end this completes in a few hundred ms. Parallelising
+  // would just add Promise.all noise without moving p95.
+  const userShows = await db
+    .select()
+    .from(shows)
+    .where(eq(shows.userId, userId));
+
+  const showIds = userShows.map((s) => s.id);
+  const showPerformerRows =
+    showIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(showPerformers)
+          .where(inArray(showPerformers.showId, showIds));
+
+  const media = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.userId, userId));
+
+  const venueFollows = await db
+    .select()
+    .from(userVenueFollows)
+    .where(eq(userVenueFollows.userId, userId));
+
+  const performerFollows = await db
+    .select()
+    .from(userPerformerFollows)
+    .where(eq(userPerformerFollows.userId, userId));
+
+  const regions = await db
+    .select()
+    .from(userRegions)
+    .where(eq(userRegions.userId, userId));
+
+  const prefsRows = await db
+    .select()
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, userId))
+    .limit(1);
+
+  const playlists = await db
+    .select()
+    .from(showSpotifyPlaylists)
+    .where(eq(showSpotifyPlaylists.userId, userId));
+
+  const spotifySkippedArtists = await db
+    .select({ spotifyArtistId: userSpotifySkippedArtists.spotifyArtistId })
+    .from(userSpotifySkippedArtists)
+    .where(eq(userSpotifySkippedArtists.userId, userId));
+
+  // Tokens are never shipped, not even encrypted: only that the service is
+  // connected, and as whom.
+  const [spotifyToken] = await db
+    .select({
+      accountId: userSpotifyTokens.spotifyUserId,
+      displayName: userSpotifyTokens.displayName,
+      plan: userSpotifyTokens.product,
+      connectedAt: userSpotifyTokens.createdAt,
+      updatedAt: userSpotifyTokens.updatedAt,
+      lastUsedAt: userSpotifyTokens.lastUsedAt,
+    })
+    .from(userSpotifyTokens)
+    .where(eq(userSpotifyTokens.userId, userId))
+    .limit(1);
+
+  const appleMusicPlaylists = await db
+    .select()
+    .from(showAppleMusicPlaylists)
+    .where(eq(showAppleMusicPlaylists.userId, userId));
+  const appleMusicSkippedArtists = await db
+    .select({ artistName: userAppleMusicSkippedArtists.artistName })
+    .from(userAppleMusicSkippedArtists)
+    .where(eq(userAppleMusicSkippedArtists.userId, userId));
+  const [appleMusicToken] = await db
+    .select({
+      country: userAppleMusicTokens.storefront,
+      connectedAt: userAppleMusicTokens.createdAt,
+      updatedAt: userAppleMusicTokens.updatedAt,
+    })
+    .from(userAppleMusicTokens)
+    .where(eq(userAppleMusicTokens.userId, userId))
+    .limit(1);
+  const activeDays = await db
+    .select({ day: userActivityDays.day })
+    .from(userActivityDays)
+    .where(eq(userActivityDays.userId, userId))
+    .orderBy(userActivityDays.day);
+  const subscriptions = await db
+    .select({
+      store: userSubscriptions.store,
+      productId: userSubscriptions.productId,
+      isTrial: userSubscriptions.isTrial,
+      periodStartedAt: userSubscriptions.periodStartedAt,
+      expiresAt: userSubscriptions.expiresAt,
+      willRenew: userSubscriptions.willRenew,
+    })
+    .from(userSubscriptions)
+    .where(eq(userSubscriptions.userId, userId));
+  const [account] = await db
+    .select({
+      email: users.email,
+      emailVerified: users.emailVerified,
+      name: users.name,
+      image: users.image,
+      createdAt: users.createdAt,
+      approved: users.approved,
+      gmailEnabled: users.gmailEnabled,
+      spotify: users.spotifyOn,
+      appleMusic: users.appleMusicOn,
+      spotifyEnabled: users.spotifyEnabled,
+      spotifyYearPlaylists: users.spotifyYearPlaylists,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  const signIns = await db
+    .select({ provider: accounts.provider, accountId: accounts.providerAccountId })
+    .from(accounts)
+    .where(eq(accounts.userId, userId));
+
+  const venueNames = await db
+    .select()
+    .from(userVenueNames)
+    .where(eq(userVenueNames.userId, userId));
+  const performerNames = await db
+    .select()
+    .from(userPerformerNames)
+    .where(eq(userPerformerNames.userId, userId));
+
+  const mediaPerformers = await db
+    .select({
+      assetId: mediaAssetPerformers.assetId,
+      performerId: mediaAssetPerformers.performerId,
+    })
+    .from(mediaAssetPerformers)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, mediaAssetPerformers.assetId))
+    .where(eq(mediaAssets.userId, userId));
+
+  const [forwarding] = await db
+    .select()
+    .from(emailForwardingAddresses)
+    .where(eq(emailForwardingAddresses.userId, userId))
+    .limit(1);
+  const inbound = inboundEmailConfig();
+  const forwardedEmails = await db
+    .select({
+      receivedAt: emailImports.receivedAt,
+      outcome: emailImports.status,
+      ticket: emailImports.ticket,
+      confirmation: emailImports.confirmation,
+      showId: emailImports.showId,
+      resolvedAt: emailImports.resolvedAt,
+    })
+    .from(emailImports)
+    .where(eq(emailImports.userId, userId))
+    .orderBy(emailImports.receivedAt);
+
+  const connectedAssistants = await db
+    .select({
+      name: mcpOauthClients.name,
+      connectedAt: mcpOauthGrants.createdAt,
+      lastUsedAt: mcpOauthGrants.lastUsedAt,
+      disconnectedAt: mcpOauthGrants.revokedAt,
+    })
+    .from(mcpOauthGrants)
+    .innerJoin(mcpOauthClients, eq(mcpOauthClients.id, mcpOauthGrants.clientId))
+    .where(eq(mcpOauthGrants.userId, userId));
+
+  const announcement = {
+    headliner: announcements.headliner,
+    productionName: announcements.productionName,
+    showDate: announcements.showDate,
+    venueId: announcements.venueId,
+  };
+  const newForYou = await db
+    .select({
+      ...announcement,
+      reason: userDigestEntries.reason,
+      onSaleSoon: userDigestEntries.onSaleSoon,
+    })
+    .from(userDigestEntries)
+    .innerJoin(announcements, eq(announcements.id, userDigestEntries.announcementId))
+    .where(eq(userDigestEntries.userId, userId))
+    .orderBy(userDigestEntries.position);
+  const showAnnouncements = await db
+    .select({ showId: showAnnouncementLinks.showId, ...announcement })
+    .from(showAnnouncementLinks)
+    .innerJoin(shows, eq(shows.id, showAnnouncementLinks.showId))
+    .innerJoin(announcements, eq(announcements.id, showAnnouncementLinks.announcementId))
+    .where(eq(shows.userId, userId));
+
+  // Which predicted setlists they were shown. The prediction itself is about
+  // the artist, not them.
+  const predictedSetlistsSeen = await db
+    .select({
+      performerId: predictionSnapshots.performerId,
+      showId: predictionSnapshots.showId,
+      date: predictionSnapshots.targetDate,
+      seenAt: predictionSnapshots.createdAt,
+    })
+    .from(predictionSnapshots)
+    .where(eq(predictionSnapshots.servedToUserId, userId))
+    .orderBy(predictionSnapshots.createdAt);
+
+  // Everything above names venues and artists by id, so include those rows:
+  // the file has to make sense on its own.
+  const venueIds = unique([
+    userShows,
+    venueFollows,
+    venueNames,
+    newForYou,
+    showAnnouncements,
+  ].flatMap((rows) => rows.map((r) => r.venueId)));
+  const venueRows =
+    venueIds.length === 0
+      ? []
+      : await db.select().from(venues).where(inArray(venues.id, venueIds));
+  const performerIds = unique([
+    showPerformerRows,
+    performerFollows,
+    performerNames,
+    mediaPerformers,
+    predictedSetlistsSeen,
+  ].flatMap((rows) => rows.map((r) => r.performerId)));
+  const performerRows =
+    performerIds.length === 0
+      ? []
+      : await db.select().from(performers).where(inArray(performers.id, performerIds));
+
+  const full = {
+    exportedAt: new Date().toISOString(),
+    schemaVersion: 1,
+    user: {
+      id: userId,
+      email: account?.email ?? null,
+      name: account?.name ?? null,
+      image: account?.image ?? null,
+      emailVerified: account?.emailVerified ?? null,
+      createdAt: account?.createdAt ?? null,
+      approved: account?.approved ?? null,
+      gmailEnabled: account?.gmailEnabled ?? null,
+      spotifyEnabled: account?.spotifyEnabled ?? null,
+    },
+    signIns,
+    shows: userShows,
+    showPerformers: showPerformerRows,
+    showAnnouncements,
+    venues: venueRows,
+    performers: performerRows,
+    media,
+    mediaPerformers,
+    venueFollows,
+    performerFollows,
+    venueNames,
+    performerNames,
+    regions,
+    preferences: prefsRows[0] ?? null,
+    newForYou,
+    predictedSetlistsSeen,
+    activeDays: activeDays.map((r) => r.day),
+    ...(subscriptions.length > 0 ? { subscriptions } : {}),
+    emailForwarding: forwarding
+      ? {
+          address: inbound ? forwardingAddress(forwarding.token, inbound) : null,
+          createdAt: forwarding.createdAt,
+          addressChangedAt: forwarding.rotatedAt,
+        }
+      : null,
+    forwardedEmails,
+    connectedAssistants,
+    spotifyPlaylists: playlists,
+    spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
+    spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),
+    appleMusicPlaylists,
+    appleMusicSkippedArtists: appleMusicSkippedArtists.map((r) => r.artistName),
+    musicServices: account
+      ? { spotify: account.spotify, appleMusic: account.appleMusic }
+      : null,
+    integrations: {
+      spotify: spotifyToken ? { connected: true, ...spotifyToken } : { connected: false },
+      appleMusic: appleMusicToken
+        ? { connected: true, ...appleMusicToken }
+        : { connected: false },
+    },
+  };
+
+  return account?.spotifyEnabled || hasSpotifyData(full) ? full : withoutSpotifyFields(full);
+}
+
+function unique(ids: (string | null)[]): string[] {
+  return [...new Set(ids.filter((id) => id !== null))];
+}
