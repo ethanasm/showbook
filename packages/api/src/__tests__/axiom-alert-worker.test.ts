@@ -302,6 +302,29 @@ describe('alert Worker', () => {
     assert.equal(calls.length, 1);
   });
 
+  it('accepts the mail when only the confirmation fails, since the run started', async () => {
+    const real = new AlertGate({ storage: fakeStorage() });
+    const gate = {
+      fetch: async (request: Request) => {
+        const { action } = (await request.clone().json()) as { action: string };
+        if (action === 'confirm') throw new Error('gate down');
+        return real.fetch(request);
+      },
+    };
+    const timeout = () => Promise.reject(new DOMException('timed out', 'TimeoutError'));
+    for (const respond of [ok, timeout]) {
+      const calls = stub(respond);
+      const name = respond === ok ? 'a' : 'b';
+      await send(
+        email({ state: `entered an alert state with the following message: ${name}` }),
+        fakeEnv({ gate }),
+      );
+      assert.equal(calls.length, 1);
+      assert.match(logs.at(-1)!, /confirm_failed/);
+      mock.restoreAll();
+    }
+  });
+
   it('takes a released run off the day it was counted on', async () => {
     const gate = new AlertGate({ storage: fakeStorage() });
     const ask = async (action: string, key: string, now: number) => {

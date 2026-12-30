@@ -84,6 +84,7 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
 | `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |
 | `alert.fire_timeout` | No answer in 30 seconds. The run may have started, so it is not retried |
+| `alert.confirm_failed` | The run started, but the Worker couldn't store that. The same alert may start another run after two minutes instead of an hour |
 
 To stop runs, detach the "Claude" notifier from the monitors in Axiom. The
 plain email alerts carry on. Pausing the task or deleting its token instead

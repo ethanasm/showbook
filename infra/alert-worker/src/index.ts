@@ -246,6 +246,18 @@ async function askGate(env: Env, action: GateAction, key: string): Promise<strin
   return ((await response.json()) as { result: string }).result;
 }
 
+/**
+ * The run has started, so a failure here must not make the sender deliver the
+ * alert again. It only cuts the cooldown to what is left of the lease.
+ */
+async function confirm(env: Env, key: string): Promise<void> {
+  try {
+    await askGate(env, 'confirm', key);
+  } catch {
+    log('alert.confirm_failed', { key });
+  }
+}
+
 export async function handleEmail(message: AlertMessage, env: Env): Promise<void> {
   if (message.rawSize > MAX_BYTES) return log('alert.ignored', { reason: 'too_large' });
 
@@ -278,7 +290,7 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') {
       log('alert.fire_timeout', { key: alert.key });
-      await askGate(env, 'confirm', alert.key);
+      await confirm(env, alert.key);
       return;
     }
     log('alert.fire_failed', { key: alert.key });
@@ -292,7 +304,7 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
     throw new Error(`The scheduled task answered ${response.status}`);
   }
   log('alert.fired', { key: alert.key });
-  await askGate(env, 'confirm', alert.key);
+  await confirm(env, alert.key);
 }
 
 export default {
