@@ -19,6 +19,8 @@ const INTERNAL_PREFIXES = [
   'violates foreign key constraint',
   'invalid input syntax',
   'syntaxerror',
+  // A refused input: tRPC sends Zod's issue list as JSON.
+  '[\n',
   'unique constraint',
   // Zod schema-validation blobs leak from LLM-backed procedures when
   // the model returns a shape the server doesn't accept. The error

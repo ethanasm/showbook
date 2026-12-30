@@ -50,7 +50,8 @@ import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { toUserMessage } from '@/lib/errors';
+import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache';
 
 interface ShowDetailLike {
@@ -69,6 +70,8 @@ interface DraftTrack {
   title: string;
   isEncore: boolean;
 }
+
+const NO_TRACKS: DraftTrack[] = [];
 
 let _trackId = 0;
 function newTrackKey(): string {
@@ -137,15 +140,30 @@ export default function SetlistComposerScreen(): React.JSX.Element {
     }
   }, [activePerformerId, performers, params.performerId]);
 
-  const [tracks, setTracks] = React.useState<DraftTrack[]>([]);
-  const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
+  // One draft per artist, so looking at another artist keeps unsaved songs.
+  // `edited` is what Save sends.
+  const [drafts, setDrafts] = React.useState<Record<string, DraftTrack[]>>({});
+  const [edited, setEdited] = React.useState<ReadonlySet<string>>(new Set());
   React.useEffect(() => {
     if (!detail || !activePerformerId) return;
-    if (loadedFor === activePerformerId) return;
-    const existing = detail.setlists?.[activePerformerId];
-    setTracks(flattenSetlist(existing));
-    setLoadedFor(activePerformerId);
-  }, [detail, activePerformerId, loadedFor]);
+    setDrafts((prev) =>
+      prev[activePerformerId]
+        ? prev
+        : { ...prev, [activePerformerId]: flattenSetlist(detail.setlists?.[activePerformerId]) },
+    );
+  }, [detail, activePerformerId]);
+  const tracks = (activePerformerId && drafts[activePerformerId]) || NO_TRACKS;
+  const setTracks = React.useCallback(
+    (change: (prev: DraftTrack[]) => DraftTrack[]) => {
+      if (!activePerformerId) return;
+      setDrafts((prev) => ({
+        ...prev,
+        [activePerformerId]: change(prev[activePerformerId] ?? NO_TRACKS),
+      }));
+      setEdited((prev) => new Set(prev).add(activePerformerId));
+    },
+    [activePerformerId],
+  );
 
   const activePerformerName = React.useMemo(() => {
     return performers.find((p) => p.performer.id === activePerformerId)?.performer.name ?? null;
@@ -170,33 +188,30 @@ export default function SetlistComposerScreen(): React.JSX.Element {
       ...prev,
       { key: newTrackKey(), title: '', isEncore },
     ]);
-  }, []);
+  }, [setTracks]);
 
   const updateTrack = React.useCallback((key: string, patch: Partial<DraftTrack>) => {
     setTracks((prev) => prev.map((t) => (t.key === key ? { ...t, ...patch } : t)));
-  }, []);
+  }, [setTracks]);
 
   const removeTrack = React.useCallback((key: string) => {
     setTracks((prev) => prev.filter((t) => t.key !== key));
-  }, []);
+  }, [setTracks]);
 
   const borrow = React.useCallback(() => {
     if (!borrowSuggestion) return;
-    setTracks(flattenSetlist(borrowSuggestion));
+    setTracks(() => flattenSetlist(borrowSuggestion));
     showToast({ kind: 'success', text: 'Borrowed from setlist.fm' });
-  }, [borrowSuggestion, showToast]);
+  }, [borrowSuggestion, setTracks, showToast]);
 
   const [saving, setSaving] = React.useState(false);
 
-  const save = React.useCallback(async () => {
-    if (!activePerformerId) return;
-    const setlist = tracksToSetlist(tracks);
-    setSaving(true);
-    const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
-    try {
-      await runOptimisticMutation({
+  const saveOne = React.useCallback(
+    (performerId: string, setlist: PerformerSetlist) => {
+      const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
+      return saveOrQueue({
         mutation: 'shows.setSetlist',
-        input: { showId, performerId: activePerformerId, setlist },
+        input: { showId, performerId, setlist },
         outbox: getCacheOutbox(),
         call: (i) => utils.client.shows.setSetlist.mutate(i),
         optimistic: {
@@ -206,8 +221,8 @@ export default function SetlistComposerScreen(): React.JSX.Element {
               if (!prev || typeof prev !== 'object') return prev;
               const next = { ...(prev as { setlists?: Record<string, PerformerSetlist> | null }) };
               const setlists = { ...(next.setlists ?? {}) };
-              if (setlist.sections.length === 0) delete setlists[activePerformerId];
-              else setlists[activePerformerId] = setlist;
+              if (setlist.sections.length === 0) delete setlists[performerId];
+              else setlists[performerId] = setlist;
               next.setlists = Object.keys(setlists).length > 0 ? setlists : null;
               return next;
             });
@@ -218,15 +233,28 @@ export default function SetlistComposerScreen(): React.JSX.Element {
           void utils.shows.detail.invalidate({ showId });
         },
       });
-      showToast({ kind: 'success', text: 'Setlist saved' });
+    },
+    [utils, queryClient, showId],
+  );
+
+  const save = React.useCallback(async () => {
+    setSaving(true);
+    try {
+      let queued: { signedOut: boolean } | null = null;
+      for (const performerId of edited) {
+        const outcome = await saveOne(performerId, tracksToSetlist(drafts[performerId] ?? []));
+        if (outcome.status === 'queued') queued = outcome;
+        // So a retry after a refusal sends only what is left.
+        setEdited((prev) => new Set([...prev].filter((id) => id !== performerId)));
+      }
+      showToast({ kind: 'success', text: queued ? queuedMessage(queued) : 'Setlist saved' });
       router.back();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not save';
-      showToast({ kind: 'error', text: message });
+      showToast({ kind: 'error', text: toUserMessage(err, "Couldn't save the setlist") });
     } finally {
       setSaving(false);
     }
-  }, [activePerformerId, tracks, utils, queryClient, showId, showToast, router]);
+  }, [edited, drafts, saveOne, showToast, router]);
 
   // Track ordering: main set rows come first, then the encore divider, then
   // encore rows. Re-derive the sections from the resulting `isEncore` order
@@ -283,10 +311,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
             return (
               <Pressable
                 key={p.performer.id}
-                onPress={() => {
-                  setActivePerformerId(p.performer.id);
-                  setLoadedFor(null);
-                }}
+                onPress={() => setActivePerformerId(p.performer.id)}
                 style={[
                   styles.performerChip,
                   {
@@ -383,7 +408,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
           }}
           onDragEnd={({ data }) => {
             void hapticSelection();
-            setTracks(data);
+            setTracks(() => data);
           }}
           ListFooterComponent={
             <View style={styles.footer}>

@@ -118,6 +118,14 @@ describe('validateShowForm', () => {
     assert.equal(validateShowForm(emptyShowFormValues(), NOW).errors.title, 'Add an artist');
   });
 
+  it('flags a price it cannot read', () => {
+    const errors = (pricePaid: string) =>
+      validateShowForm(emptyShowFormValues({ pricePaid }), NOW).errors.pricePaid;
+    assert.equal(errors(''), undefined);
+    assert.equal(errors('45,50'), undefined);
+    assert.ok(errors('forty'));
+  });
+
   it('accepts a resolved venue without a query', () => {
     const { errors } = validateShowForm(
       emptyShowFormValues({ venue: { name: 'Greek', city: 'Berkeley' } }),

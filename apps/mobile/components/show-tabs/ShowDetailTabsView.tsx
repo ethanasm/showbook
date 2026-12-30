@@ -44,15 +44,17 @@ import {
 } from '@/lib/show-detail-layout';
 import { trpc } from '@/lib/trpc';
 import { useAccountAccess } from '@/lib/useAccountAccess';
-import { CACHE_DEFAULTS, invalidateAllShowsLists } from '@/lib/cache';
+import { CACHE_DEFAULTS } from '@/lib/cache';
 import { useQueryClient } from '@tanstack/react-query';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox } from '@/lib/cache/db';
+import { useOfflineSync } from '@/lib/network';
+import { useDeleteShow } from '@/lib/useDeleteShow';
+import { useMarkWent } from '@/lib/useMarkWent';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { ShowTabBar } from './ShowTabBar';
 import { MarkTicketedSheet } from '../MarkTicketedSheet';
 import { showsWentAction } from '@/lib/show-action-sheet';
-import { useMarkWent } from '@/lib/useMarkWent';
 import { OverviewTab, type OverviewLineupEntry } from './OverviewTab';
 import { SetlistTab, type ActualSong, type AnyPrediction } from './SetlistTab';
 import {
@@ -338,7 +340,7 @@ export function ShowDetailTabsView({
         { input: { showId: show.id }, type: 'query' },
       ];
       type DetailCache = { notes?: string | null } | undefined;
-      await runOptimisticMutation({
+      return saveOrQueue({
         mutation: 'shows.setNotes',
         input: { showId: show.id, notes: next },
         outbox: getCacheOutbox(),
@@ -346,6 +348,8 @@ export function ShowDetailTabsView({
         optimistic: {
           snapshot: () => queryClient.getQueryData<DetailCache>(detailKey),
           apply: (input) => {
+            // A refetch that is already running would bring back the older note.
+            void queryClient.cancelQueries({ queryKey: detailKey });
             queryClient.setQueryData<DetailCache>(detailKey, (prev) =>
               prev ? { ...prev, notes: input.notes } : prev,
             );
@@ -361,15 +365,21 @@ export function ShowDetailTabsView({
     },
     [queryClient, show.id, utils],
   );
-  const deleteShow = trpc.shows.delete.useMutation({
-    onSuccess: () => {
-      // The Home + Shows tabs read shows.list under mobile-prefixed
-      // keys; without this fan-out the deleted show lingers on both
-      // until staleTime elapses (or a pull-to-refresh).
-      invalidateAllShowsLists(queryClient, utils);
-      router.replace('/(tabs)/shows');
-    },
-  });
+  // A note still waiting to sync wins over the server's copy, which a refetch
+  // may have put back on screen.
+  const pendingNote = useOfflineSync()
+    .entries.filter(
+      (w) =>
+        w.mutation === 'shows.setNotes' &&
+        !w.refused &&
+        (w.payload as { showId?: string } | null)?.showId === show.id,
+    )
+    .at(-1);
+  const notes = pendingNote
+    ? (pendingNote.payload as { notes: string | null }).notes
+    : show.notes;
+
+  const deleteShow = useDeleteShow();
   // Delete is irreversible, so the Overview "Delete" pill confirms via
   // Alert.alert before firing — mirroring ShowActionSheet.askDelete (and
   // the web DeleteShowConfirmModal) so both delete entry points on the
@@ -384,12 +394,14 @@ export function ShowDetailTabsView({
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void deleteShow.mutateAsync({ showId: show.id });
+            void deleteShow(show.id).then((deleted) => {
+              if (deleted) router.replace('/(tabs)/shows');
+            });
           },
         },
       ],
     );
-  }, [deleteShow, show.id]);
+  }, [deleteShow, router, show.id]);
 
   // ──────────────────────────── Panels ────────────────────────────
   const overviewCells = React.useMemo(() => {
@@ -559,9 +571,11 @@ export function ShowDetailTabsView({
   );
 
   const notesPanel = (
+    // A draft belongs to one show. The iPad pane swaps shows in place.
     <NotesTab
+      key={show.id}
       isPast={isPast}
-      notes={show.notes ?? ''}
+      notes={notes ?? ''}
       onSave={saveNotes}
     />
   );

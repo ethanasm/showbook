@@ -24,6 +24,7 @@ import { Collapsible } from './Collapsible';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
+import { cleanPriceInput } from '@/lib/price';
 import { InputMaxLength } from '@showbook/shared';
 import type {
   PerformerRow,
@@ -36,6 +37,7 @@ export interface ShowFormErrors {
   venue?: string;
   date?: string;
   endDate?: string;
+  pricePaid?: string;
 }
 
 // Same glyphs as KindBadge, so a kind reads the same everywhere.
@@ -339,7 +341,7 @@ export function ShowFormFields({
       <Collapsible
         label="More details"
         testID="more-details"
-        revealWhen={highlightedFields?.has('seat') ?? false}
+        revealWhen={Boolean(highlightedFields?.has('seat') || errors?.pricePaid)}
       >
         <FormRow>
           {!isFestival ? (
@@ -367,9 +369,11 @@ export function ShowFormFields({
             label="Price paid"
             flex={1.3}
             value={values.pricePaid}
-            onChangeText={(v) =>
-              set('pricePaid', v.replace(/[^0-9.]/g, ''))
-            }
+            onChangeText={(v) => {
+              set('pricePaid', cleanPriceInput(v));
+              clearError?.('pricePaid');
+            }}
+            error={errors?.pricePaid}
             placeholder="0.00"
             keyboardType="decimal-pad"
           />

@@ -49,7 +49,9 @@ import { Sheet } from './Sheet';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { toUserMessage } from '@/lib/errors';
+import { queuedMessage, saveOrQueue } from '@/lib/mutations';
+import { useDeleteShow } from '@/lib/useDeleteShow';
 import { useMarkWent } from '@/lib/useMarkWent';
 import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
 
@@ -154,6 +156,7 @@ export function ShowActionSheet({
   };
 
   const markWent = useMarkWent();
+  const deleteShow = useDeleteShow();
   const onMarkWent = () => {
     onClose();
     void markWent(showId);
@@ -167,7 +170,7 @@ export function ShowActionSheet({
     const next = ticketStatus === target ? null : target;
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
     try {
-      await runOptimisticMutation({
+      const outcome = await saveOrQueue({
         mutation: 'shows.setTicketStatus',
         input: { showId, status: next },
         outbox: getCacheOutbox(),
@@ -189,35 +192,25 @@ export function ShowActionSheet({
       });
       showToast({
         kind: 'success',
-        text: next === null ? 'Status cleared' : 'Status updated',
+        text:
+          outcome.status === 'queued'
+            ? queuedMessage(outcome)
+            : next === null
+              ? 'Status cleared'
+              : 'Status updated',
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed';
-      showToast({ kind: 'error', text: message });
+      showToast({ kind: 'error', text: toUserMessage(err, "Couldn't change the status") });
     } finally {
       onClose();
     }
   };
 
   const performDelete = async (): Promise<void> => {
-    try {
-      await runOptimisticMutation({
-        mutation: 'shows.delete',
-        input: { showId },
-        outbox: getCacheOutbox(),
-        call: (input) => utils.client.shows.delete.mutate(input),
-        reconcile: () => {
-          invalidateAllShowsLists(queryClient, utils);
-        },
-      });
-      showToast({ kind: 'success', text: 'Show deleted' });
-      onClose();
-      onDeleted?.();
-      if (popAfterDelete) router.replace('/(tabs)/shows');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed';
-      showToast({ kind: 'error', text: message });
-    }
+    if (!(await deleteShow(showId))) return;
+    onClose();
+    onDeleted?.();
+    if (popAfterDelete) router.replace('/(tabs)/shows');
   };
 
   const askDelete = () => {
