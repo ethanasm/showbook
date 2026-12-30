@@ -175,10 +175,14 @@ test('subscribing through Apple shows its price and opens the app', async ({ pag
   await page.goto('/subscribe');
   const terms = page.getByTestId('subscription-terms');
   await expect(terms).toContainText('Free for 14 days. Then CA$3.99 a month', { timeout: 20_000 });
+  await expect(terms).toContainText('Cancel at least 24 hours before the trial ends and you pay nothing.');
   await page.getByText('CA$34.99 a year').click();
   await expect(page.getByTestId('subscribe-button')).toContainText('then CA$34.99 a year');
   await page.getByTestId('subscribe-button').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
+  await expect(page.getByTestId('subscription-thanks')).toContainText(
+    'The first charge is on Jan 13, 2027, unless you cancel at least 24 hours before the trial ends.',
+  );
   const calls = await page.evaluate(
     () => (window as unknown as { __appStoreCalls: string[] }).__appStoreCalls,
   );
