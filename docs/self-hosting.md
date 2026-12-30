@@ -74,7 +74,7 @@ defaults and inline notes. The groups are below.
 
 ### Observability (optional)
 
-Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`). `prune/nightly` deletes the records after 21 days, as the privacy page promises.
+Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`). `prune/nightly` deletes the records after 21 days; the privacy page promises 30.
 
 ### Email forwarding (optional)
 
@@ -128,4 +128,4 @@ Public legal pages ship with the web app under `apps/web/app/(public)/` — thes
 - `/account-deletion` — data-deletion instructions (**required** by Google Play)
 - `/support` — contact address and answers to common questions (the App Store support URL)
 
-Contact address and governing law are env-driven (`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW`); set them in `.env.prod` (read per request; restart the web container after a change) or the pages fall back to generic wording with no address.
+Contact address and governing law are env-driven (`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW`); set them in `.env.prod` (read per request; restart the web container after a change) or the pages fall back to generic wording with no address. The privacy page also names who runs this site and describes its hosting, backups and services, so edit `apps/web/app/(public)/privacy/page.tsx` before you put your own copy online.
