@@ -122,9 +122,14 @@ export default function FestivalPosterScreen(): React.JSX.Element {
 
   const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
 
+  const pickingRef = React.useRef(false);
   const pickPoster = React.useCallback(async () => {
-    if (!(await askAi())) return;
-    const res = await pickFestivalImage();
+    // A second tap would open a second photo picker.
+    if (pickingRef.current || !(await askAi())) return;
+    pickingRef.current = true;
+    const res = await pickFestivalImage().finally(() => {
+      pickingRef.current = false;
+    });
     if (res.permissionDenied) {
       showToast({
         kind: 'error',

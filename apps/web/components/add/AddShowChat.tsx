@@ -119,7 +119,6 @@ export function AddShowChat({
   // Each send gets a number; a reply that comes back after a newer send
   // is dropped instead of overwriting the newer fill.
   const sendSeqRef = useRef(0);
-  const askingRef = useRef(false);
   // Read the latest callback when a reply lands, not the one from the
   // render that sent the message: the user may have changed the form
   // (e.g. the kind) while the parse was running.
@@ -183,24 +182,21 @@ export function AddShowChat({
   }, []);
 
   const handleChatSend = useCallback(async () => {
-    if (busy || askingRef.current || !chatInput.trim()) return;
-    askingRef.current = true;
-    const agreed = await askAi().finally(() => {
-      askingRef.current = false;
-    });
-    // The message stays in the box, unsent.
-    if (!agreed) return;
+    if (busy || !chatInput.trim()) return;
+    // On a no, the message stays in the box, unsent.
+    if (!(await askAi())) return;
     const seq = ++sendSeqRef.current;
 
     const userMessage = chatInput.trim();
     setChatMessages((prev) => [...prev, { role: "user", content: userMessage }]);
-    setChatInput("");
+    // Keep anything typed while the saved answer was loading.
+    setChatInput((now) => (now === chatInput ? "" : now));
     setTmMatches(null);
     setExpanded(true);
 
     let result: ChatParsedResult;
     try {
-      result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate() });
+      result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate(), aiConsent: true });
     } catch (err) {
       if (seq !== sendSeqRef.current) return;
       const limit = getDailyLimit(err);

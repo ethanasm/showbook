@@ -186,6 +186,19 @@ describe('useAddShowGmail', () => {
     popup.closed = true;
   });
 
+  it('scans nothing when the user says no to the question', async () => {
+    const { hook, inputs, popup } = setup('Radiohead', async () => [RESULT], false, false);
+    act(() => hook.result.current.start());
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { origin: window.location.origin, data: { type: 'gmail-auth', accessToken: 'tok' } }));
+    });
+    await waitFor(() => assert.equal(hook.result.current.scanning, false));
+    assert.deepEqual(inputs, []);
+    assert.equal(hook.result.current.showResults, false);
+    assert.equal(hook.result.current.problem, null);
+    popup.closed = true;
+  });
+
   it('clears results when the scan or auth fails', async () => {
     const failing = setup('Radiohead', async () => {
       throw new Error('nope');

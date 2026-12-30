@@ -64,9 +64,6 @@ export default function PreferencesView() {
   });
 
   const ai = useConsent("ai");
-  const turnAiOff = trpc.preferences.setAiConsent.useMutation({
-    onSuccess: () => prefsQuery.refetch(),
-  });
 
   if (prefsQuery.isLoading) return <PreferencesSkeleton />;
 
@@ -118,9 +115,9 @@ export default function PreferencesView() {
             checked={ai.accepted}
             onChange={(on) => {
               if (on) void ai.ask();
-              else turnAiOff.mutate({ accepted: false });
+              else ai.turnOff();
             }}
-            disabled={turnAiOff.isPending}
+            disabled={ai.turningOff}
           />
         </SettingsLine>
         <SettingsLine icon={Sun} label="Theme">

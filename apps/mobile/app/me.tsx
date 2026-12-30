@@ -90,10 +90,6 @@ export default function MeScreen(): React.JSX.Element {
   const music = useMusicServices();
   const preferences = usePreferences();
   const ai = useAiConsent();
-  const turnAiOff = trpc.preferences.setAiConsent.useMutation({
-    onSuccess: () => utils.preferences.get.invalidate(),
-    onError: () => showToast({ kind: 'error', text: "Couldn't save that. Please try again." }),
-  });
   const spotify = useSpotifyConnection();
   const appleMusicQuery = trpc.appleMusic.connectionStatus.useQuery(undefined, {
     enabled: Boolean(token),
@@ -262,9 +258,9 @@ export default function MeScreen(): React.JSX.Element {
               on={ai.accepted}
               onChange={(next) => {
                 if (next) void ai.ask();
-                else turnAiOff.mutate({ accepted: false });
+                else ai.turnOff();
               }}
-              disabled={!ai.ready || !network.online || turnAiOff.isPending}
+              disabled={!ai.ready || !network.online || ai.turningOff}
               label={AI_SETTING.label}
               testID="me-ai-help"
             />

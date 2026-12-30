@@ -134,16 +134,16 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Because you said yes</strong> (consent) — AI help,
-          Gmail import, email forwarding, location, and connecting a music service or
-          an AI assistant. You can change your mind at any time by
+          Gmail import and email forwarding, the AI request records those
+          three leave, location, and connecting a music service or an AI
+          assistant. You can change your mind at any time by
           turning it off or disconnecting it. That doesn&apos;t undo what
           was done before.
         </li>
         <li>
           <strong>To keep Showbook working, safe and affordable</strong>{" "}
-          (legitimate interests) — logs, AI request records, usage
-          counters, the days you use Showbook, IP addresses, backups,
-          keeping free trials to one per person once there are any, and
+          (legitimate interests) — logs, usage counters, the days you use
+          Showbook, IP addresses, backups, keeping free trials to one per person once there are any, and
           the daily email, which you can turn off.
         </li>
       </ul>
@@ -180,7 +180,7 @@ export default function PrivacyPage() {
           read and write text in the places below. We ask you before
           anything is sent. Gmail import and email forwarding each ask
           their own question; one answer covers the rest, and you can
-          change it with &quot;AI help&quot; in Settings. If you say no,
+          change it with &quot;AI help&quot; in Settings (&quot;Me&quot; in the app). If you say no,
           nothing is sent and you can still add shows by hand.
           <ul>
             <li>

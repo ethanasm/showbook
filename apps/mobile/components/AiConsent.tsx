@@ -19,6 +19,7 @@ import { Sheet } from './Sheet';
 import { Button } from './design-system';
 import { useAuth } from '@/lib/auth';
 import { API_URL } from '@/lib/env';
+import { useFeedback } from '@/lib/feedback';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
@@ -30,15 +31,33 @@ export interface AiConsentPanelProps {
   onCancel: () => void;
 }
 
-// The demo account is shared and read-only, so a visitor's yes is kept here,
-// until the app restarts, instead of on the account.
-let demoAccepted = false;
+// The demo account is shared and read-only, so a visitor's yes is kept here
+// instead of on the account. It belongs to one sign-in: the next visitor on
+// this phone has another token and is asked again.
+let demoYesToken: string | null = null;
+const demoListeners = new Set<() => void>();
+function setDemoYes(token: string | null): void {
+  demoYesToken = token;
+  demoListeners.forEach((notify) => notify());
+}
+function subscribeDemo(notify: () => void): () => void {
+  demoListeners.add(notify);
+  return () => demoListeners.delete(notify);
+}
 
 export function useAiConsent(): {
   accepted: boolean;
   /** False until the saved answer is known. */
   ready: boolean;
+  /** A second call while the first is still going is a no. */
   ask: () => Promise<boolean>;
+  /** From the call to `ask` until it resolves. */
+  asking: boolean;
+  /** Ends an `ask` as a no, for when its sheet closes. */
+  cancel: () => void;
+  /** Takes back the yes. */
+  turnOff: () => void;
+  turningOff: boolean;
   open: boolean;
   panel: AiConsentPanelProps;
 } {
@@ -46,23 +65,49 @@ export function useAiConsent(): {
   const isDemo = isDemoUserId(user?.id);
   const utils = trpc.useUtils();
   const prefs = trpc.preferences.get.useQuery(undefined, { enabled: Boolean(token) });
-  const save = trpc.preferences.setAiConsent.useMutation();
+  const demoYes =
+    React.useSyncExternalStore(subscribeDemo, () => demoYesToken) === token && token !== null;
+  const { showToast } = useFeedback();
+  // "always": offline has to fail and say so, not wait for a connection.
+  const save = trpc.preferences.setAiConsent.useMutation({ networkMode: 'always' });
   const { mutateAsync } = save;
+  const off = trpc.preferences.setAiConsent.useMutation({
+    networkMode: 'always',
+    onSuccess: () => utils.preferences.get.invalidate(),
+    onError: () => showToast({ kind: 'error', text: "Couldn't save that. Please try again." }),
+  });
 
   const [open, setOpen] = React.useState(false);
+  const [asking, setAsking] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const askingRef = React.useRef(false);
+  // Goes up when an ask ends, so an answer that loads after that is ignored.
+  const runRef = React.useRef(0);
   const resolveRef = React.useRef<((ok: boolean) => void) | null>(null);
 
-  const settle = React.useCallback((ok: boolean) => {
-    setOpen(false);
+  const end = React.useCallback((ok: boolean) => {
+    runRef.current += 1;
+    askingRef.current = false;
     resolveRef.current?.(ok);
     resolveRef.current = null;
   }, []);
+  const settle = React.useCallback(
+    (ok: boolean) => {
+      setOpen(false);
+      setAsking(false);
+      end(ok);
+    },
+    [end],
+  );
   // Leaving the screen with the question open is a no.
-  React.useEffect(() => () => resolveRef.current?.(false), []);
+  React.useEffect(() => () => end(false), [end]);
 
   const ask = React.useCallback(async () => {
-    if (isDemo && demoAccepted) return true;
+    if (isDemo && demoYes) return true;
+    if (askingRef.current) return false;
+    askingRef.current = true;
+    setAsking(true);
+    const run = runRef.current;
     // Read it fresh: it may have been turned off on the website. Through the
     // plain client, because a React Query fetch waits for a connection.
     const latest = await utils.client.preferences.get
@@ -72,18 +117,21 @@ export function useAiConsent(): {
         return data;
       })
       .catch(() => utils.preferences.get.getData());
-    if (latest?.preferences?.acceptedAiAt != null) return true;
-    resolveRef.current?.(false);
+    if (run !== runRef.current) return false;
+    if (latest?.preferences?.acceptedAiAt != null) {
+      settle(true);
+      return true;
+    }
     setError(null);
     setOpen(true);
     return new Promise<boolean>((resolve) => {
       resolveRef.current = resolve;
     });
-  }, [isDemo, utils]);
+  }, [demoYes, isDemo, settle, utils]);
 
   const onAccept = React.useCallback(async () => {
     if (isDemo) {
-      demoAccepted = true;
+      setDemoYes(token);
       settle(true);
       return;
     }
@@ -97,12 +145,19 @@ export function useAiConsent(): {
     } catch {
       setError(AI_CONSENT.saveFailed);
     }
-  }, [isDemo, mutateAsync, settle, utils]);
+  }, [isDemo, mutateAsync, settle, token, utils]);
 
   return {
-    accepted: prefs.data?.preferences?.acceptedAiAt != null,
-    ready: prefs.data?.preferences != null,
+    accepted: isDemo ? demoYes : prefs.data?.preferences?.acceptedAiAt != null,
+    ready: isDemo || prefs.data?.preferences != null,
     ask,
+    asking,
+    cancel: () => settle(false),
+    turnOff: () => {
+      if (isDemo) setDemoYes(null);
+      else off.mutate({ accepted: false });
+    },
+    turningOff: off.isPending,
     open,
     panel: {
       submitting: save.isPending,

@@ -16,14 +16,14 @@ const PARSED = {
   kind_hint: 'concert',
 };
 
-async function setup(page: Page, path: string, opts: { agreed?: boolean; failSave?: boolean } = {}) {
+async function setup(page: Page, path: string, opts: { agreed?: boolean; failSave?: boolean; demo?: boolean } = {}) {
   const calls: string[] = [];
-  const state = { acceptedAiAt: opts.agreed ? '2026-12-30T00:00:00.000Z' : null, failSave: opts.failSave };
+  const state = { holdPrefs: null as Promise<void> | null, acceptedAiAt: opts.agreed ? '2026-12-30T00:00:00.000Z' : null, failSave: opts.failSave };
   await page.addInitScript((userJson) => {
     window.localStorage.setItem('secureStore::showbook.auth.token', 'ai-token');
     window.localStorage.setItem('secureStore::showbook.auth.user', userJson);
     window.localStorage.setItem('secureStore::showbook.auth.firstRunComplete', 'true');
-  }, JSON.stringify(USER));
+  }, JSON.stringify(opts.demo ? { ...USER, id: 'showbook-demo' } : USER));
   const preferences = () => ({
     compactMode: false,
     emailNotifications: true,
@@ -34,6 +34,7 @@ async function setup(page: Page, path: string, opts: { agreed?: boolean; failSav
   await page.route('**/api/trpc/**', async (route) => {
     const url = new URL(route.request().url());
     const base = url.pathname.split('/api/trpc/')[1] ?? '';
+    if (base.includes('preferences.get') && state.holdPrefs) await state.holdPrefs;
     const isBatch = url.searchParams.get('batch') === '1';
     const body = route.request().postData() ?? '';
     const results = (isBatch ? base.split(',') : [base]).map((proc) => {
@@ -136,5 +137,62 @@ test.describe('AI consent', () => {
     await expect(toggle.locator('input')).not.toBeChecked();
     await expect(question(page)).toHaveCount(0);
     expect(state.acceptedAiAt).toBeNull();
+  });
+
+  test('in the demo, the switch follows the visitor\u2019s own answer', async ({ page }) => {
+    const { calls } = await setup(page, '/me', { demo: true });
+    const toggle = page.getByRole('switch', { name: 'AI help' });
+    await toggle.click();
+    await page.getByTestId('ai-consent-accept').click();
+    await expect(toggle.locator('input')).toBeChecked();
+    await toggle.click();
+    await expect(toggle.locator('input')).not.toBeChecked();
+    // Nothing is saved on the shared account.
+    expect(calls).not.toContain('preferences.setAiConsent');
+  });
+
+  test('offline, saying yes shows an error', async ({ page, context }) => {
+    const { calls } = await setup(page, '/add');
+    await page.getByTestId('add-chat-input').fill('Wolf Parade');
+    await page.getByTestId('add-chat-send').click();
+    await expect(question(page)).toBeVisible();
+    await page.route('**/api/trpc/preferences.setAiConsent**', (route) => route.abort());
+    await context.setOffline(true);
+    await page.getByTestId('ai-consent-accept').click();
+    await expect(question(page).getByText(/save your answer/)).toBeVisible();
+    expect(calls).not.toContain('enrichment.parseChat');
+  });
+
+  test('closing the poster sheet while the answer loads asks nothing later', async ({ page }) => {
+    const { state } = await setup(page, '/add');
+    await page.getByRole('radio', { name: 'Festival', exact: true }).first().click();
+    await page.getByTestId('extract-lineup-from-poster').click();
+    let answer = () => {};
+    state.holdPrefs = new Promise<void>((resolve) => (answer = resolve));
+    const pick = page.getByRole('button', { name: 'Pick a poster image' });
+    await pick.click();
+    // One tap is enough: a second would open a second photo picker.
+    await expect(pick).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(pick).toHaveCount(0);
+    const loaded = page.waitForResponse('**/api/trpc/preferences.get**');
+    answer();
+    await loaded;
+    await page.getByTestId('extract-lineup-from-poster').click();
+    await expect(pick).toBeEnabled();
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  test('text typed while the answer loads is kept', async ({ page }) => {
+    const { state } = await setup(page, '/add', { agreed: true });
+    let answer = () => {};
+    state.holdPrefs = new Promise<void>((resolve) => (answer = resolve));
+    const box = page.getByTestId('add-chat-input');
+    await box.fill('Wolf Parade');
+    await page.getByTestId('add-chat-send').click();
+    await box.fill('Wolf Parade at the Castro');
+    answer();
+    await expect(page.getByText('Filled in the form: Wolf Parade', { exact: false })).toBeVisible();
+    await expect(box).toHaveValue('Wolf Parade at the Castro');
   });
 });

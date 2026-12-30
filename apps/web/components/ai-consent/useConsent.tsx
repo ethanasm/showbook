@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { AI_CONSENT, isDemoUserId } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
@@ -10,15 +10,28 @@ import { AiConsentModal } from "./AiConsentModal";
 // The demo account is shared and read-only, so a visitor's yes is kept here,
 // until they reload, instead of on the account.
 let demoAccepted = false;
+const demoListeners = new Set<() => void>();
+function setDemoAccepted(next: boolean) {
+  demoAccepted = next;
+  demoListeners.forEach((notify) => notify());
+}
+function subscribeDemo(notify: () => void) {
+  demoListeners.add(notify);
+  return () => demoListeners.delete(notify);
+}
 
 export interface Consent {
   /** The saved answer, for the switch in Settings. */
   accepted: boolean;
   /**
    * Resolves true when the user has agreed, asking first if they haven't.
-   * Call it right before sending; on false, send nothing.
+   * Call it right before sending; on false, send nothing. A second call while
+   * the first is still going is a no.
    */
   ask: () => Promise<boolean>;
+  /** Takes back the yes to AI. */
+  turnOff: () => void;
+  turningOff: boolean;
   /** Render this once wherever the hook is used. */
   modal: ReactNode;
 }
@@ -33,43 +46,72 @@ export function useConsent(kind: "ai" | "gmail"): Consent {
   const { data: session } = useSession();
   const isDemo = isDemoUserId(session?.user?.id);
   const prefs = trpc.preferences.get.useQuery(undefined, { staleTime: 60_000 });
-  const meta = { errorToast: false } as const;
-  const { mutateAsync: acceptAi } = trpc.preferences.setAiConsent.useMutation({ meta });
-  const { mutateAsync: acceptGmail } = trpc.preferences.acceptGmailScan.useMutation({ meta });
+  const demoYes = useSyncExternalStore(subscribeDemo, () => demoAccepted, () => false);
+  // "always": offline has to fail and say so, not wait for a connection.
+  const options = { networkMode: "always", meta: { errorToast: false } } as const;
+  const { mutateAsync: acceptAi } = trpc.preferences.setAiConsent.useMutation(options);
+  const { mutateAsync: acceptGmail } = trpc.preferences.acceptGmailScan.useMutation(options);
+  const off = trpc.preferences.setAiConsent.useMutation({
+    networkMode: "always",
+    onSuccess: () => utils.preferences.get.invalidate(),
+  });
 
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const askingRef = useRef(false);
+  // Goes up when an ask ends, so an answer that loads after that is ignored.
+  const runRef = useRef(0);
   const resolveRef = useRef<((ok: boolean) => void) | null>(null);
 
-  const settle = useCallback((ok: boolean) => {
-    setOpen(false);
+  const end = useCallback((ok: boolean) => {
+    runRef.current += 1;
+    askingRef.current = false;
     resolveRef.current?.(ok);
     resolveRef.current = null;
   }, []);
+  const settle = useCallback(
+    (ok: boolean) => {
+      setOpen(false);
+      end(ok);
+    },
+    [end],
+  );
   // Leaving the page with the question open is a no.
-  useEffect(() => () => resolveRef.current?.(false), []);
+  useEffect(() => () => end(false), [end]);
 
   const ask = useCallback(async () => {
     if (isDemo && demoAccepted) return true;
+    if (askingRef.current) return false;
+    askingRef.current = true;
+    const run = runRef.current;
     // Read it fresh: it may have been turned off in another tab or the app.
-    const latest = await utils.preferences.get
-      .fetch(undefined, { staleTime: 0 })
+    // Through the plain client, because a React Query fetch waits for a
+    // connection.
+    const latest = await utils.client.preferences.get
+      .query()
+      .then((data) => {
+        utils.preferences.get.setData(undefined, data);
+        return data;
+      })
       .catch(() => utils.preferences.get.getData());
+    if (run !== runRef.current) return false;
     const answer =
       kind === "ai" ? latest?.preferences?.acceptedAiAt : latest?.preferences?.acceptedGmailScanAt;
-    if (answer != null) return true;
-    resolveRef.current?.(false);
+    if (answer != null) {
+      end(true);
+      return true;
+    }
     setError(null);
     setOpen(true);
     return new Promise<boolean>((resolve) => {
       resolveRef.current = resolve;
     });
-  }, [isDemo, kind, utils]);
+  }, [end, isDemo, kind, utils]);
 
   const accept = async () => {
     if (isDemo) {
-      demoAccepted = true;
+      setDemoAccepted(true);
       settle(true);
       return;
     }
@@ -95,8 +137,15 @@ export function useConsent(kind: "ai" | "gmail"): Consent {
   };
   const saved = prefs.data?.preferences;
   return {
-    accepted: (kind === "ai" ? saved?.acceptedAiAt : saved?.acceptedGmailScanAt) != null,
+    accepted: isDemo
+      ? demoYes
+      : (kind === "ai" ? saved?.acceptedAiAt : saved?.acceptedGmailScanAt) != null,
     ask,
+    turnOff: () => {
+      if (isDemo) setDemoAccepted(false);
+      else off.mutate({ accepted: false });
+    },
+    turningOff: off.isPending,
     modal: !open ? null : kind === "ai" ? (
       <AiConsentModal {...props} />
     ) : (

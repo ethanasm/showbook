@@ -80,3 +80,36 @@ test('AI is asked for once, can be refused, and can be turned off', async ({ pag
   await gotoSettings(page);
   await expect(aiSwitch(page)).toBeChecked();
 });
+
+test('offline, saying yes shows an error and sends nothing', async ({ page, context }) => {
+  await loginAndSeedAsWorker(page);
+  const sent = await stubAi(page);
+  await gotoSettings(page);
+  await aiSwitch(page).click();
+  await expect(aiSwitch(page)).not.toBeChecked();
+  await page.goto('/add');
+  const main = page.locator('main');
+  await main.getByPlaceholder(/Describe your show/i).fill('Wolf Parade');
+  await main.getByRole('button', { name: 'Send' }).click();
+  await expect(question(page)).toBeVisible();
+  await context.setOffline(true);
+  await question(page).getByRole('button', { name: 'Yes, use AI' }).click();
+  await expect(question(page).getByRole('alert')).toContainText('save your answer');
+  await question(page).getByRole('button', { name: 'Not now' }).click();
+  await expect(question(page)).toHaveCount(0);
+  await context.setOffline(false);
+  expect(sent).toEqual([]);
+});
+
+test('in the demo, the switch follows the visitor’s own answer', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByRole('button', { name: 'Try the demo' }).click();
+  await page.waitForURL('**/home');
+  await gotoSettings(page);
+  await expect(aiSwitch(page)).not.toBeChecked();
+  await aiSwitch(page).click();
+  await question(page).getByRole('button', { name: 'Yes, use AI' }).click();
+  await expect(aiSwitch(page)).toBeChecked();
+  await aiSwitch(page).click();
+  await expect(aiSwitch(page)).not.toBeChecked();
+});

@@ -116,8 +116,7 @@ export function AddChatDock({
   const { height } = useWindowDimensions();
   // The thread shows the daily-limit notice itself.
   const parse = trpc.enrichment.parseChat.useMutation({ meta: { dailyLimitToast: false } });
-  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
-  const asking = React.useRef(false);
+  const { ask: askAi, asking, open: askingAi, panel: aiPanel } = useAiConsent();
   const utils = trpc.useUtils();
 
   const isPanel = layout === 'panel';
@@ -165,15 +164,12 @@ export function AddChatDock({
 
   const send = React.useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || busy || asking.current) return;
-    asking.current = true;
-    const agreed = await askAi().finally(() => {
-      asking.current = false;
-    });
-    // The message stays in the box, unsent.
-    if (!agreed) return;
+    if (!trimmed || busy) return;
+    // On a no, the message stays in the box, unsent.
+    if (!(await askAi())) return;
     say('user', trimmed);
-    setText('');
+    // Keep anything typed while the saved answer was loading.
+    setText((now) => (now === text ? '' : now));
     setTmMatches(null);
     setExpanded(true);
 
@@ -181,6 +177,7 @@ export function AddChatDock({
     try {
       parsed = await parse.mutateAsync({
         freeText: trimmed,
+        aiConsent: true,
         // Resolves dates given without a year against the device's day.
         clientToday: clientToday(),
         // In-session memory lets the server resolve "him" / "again"
@@ -247,7 +244,7 @@ export function AddChatDock({
     say('assistant', 'OK, the form keeps what you told me.');
   }, [say]);
 
-  const canSend = text.trim().length > 0 && !busy;
+  const canSend = text.trim().length > 0 && !busy && !asking;
   const starting = messages.length === 0;
   const floating = !isPanel && dockWidth !== undefined;
 

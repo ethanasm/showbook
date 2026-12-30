@@ -33,9 +33,14 @@ export async function hasAiConsent(
   return row?.[kind] != null;
 }
 
+export function aiConsentRequired(): TRPCError {
+  return new TRPCError({ code: 'PRECONDITION_FAILED', message: AI_CONSENT_REQUIRED_MESSAGE });
+}
+
 /**
  * The demo account is shared and read-only, so a visitor's answer can't be
- * saved on it. The clients ask each visitor and keep the answer themselves.
+ * saved on it. The clients ask each visitor, keep the answer themselves and
+ * send it with `parseChat`, the only AI call the demo may make.
  */
 export async function assertAiConsent(
   db: Pick<Database, 'select'>,
@@ -43,5 +48,5 @@ export async function assertAiConsent(
   kind: AiConsentKind,
 ): Promise<void> {
   if (isDemoUserId(userId) || (await hasAiConsent(db, userId, kind))) return;
-  throw new TRPCError({ code: 'PRECONDITION_FAILED', message: AI_CONSENT_REQUIRED_MESSAGE });
+  throw aiConsentRequired();
 }

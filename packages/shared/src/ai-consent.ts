@@ -14,7 +14,7 @@ export const AI_CONSENT = {
     'Your name, seats, upcoming shows and new shows for you, to write the start of your daily email',
   ],
   langfuse:
-    'Langfuse, a service that records AI requests, also keeps the text for up to 30 days so we can fix mistakes. It doesn’t get your photos or PDF tickets.',
+    'Langfuse, a service that records AI requests, also keeps the text so we can fix mistakes. It’s deleted within 30 days, and from Langfuse’s backups within 30 more. It doesn’t get your photos or PDF tickets.',
   accept: 'Yes, use AI',
   decline: 'Not now',
   saveFailed: 'Couldn’t save your answer. Check your connection and try again.',

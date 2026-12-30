@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
+import { isDemoUserId, resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
 import { router, protectedProcedure, aiProcedure, gmailScanProcedure } from '../trpc';
-import { hasAiConsent } from '../ai-consent';
+import { aiConsentRequired, hasAiConsent } from '../ai-consent';
 import { enforceRateLimit } from '../rate-limit';
 import {
   enforceLLMQuota,
@@ -306,9 +306,15 @@ export const enrichmentRouter = router({
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
+        /**
+         * The user said yes to AI. Only read for the demo account, where the
+         * answer can't be saved: an app too old to ask doesn't send it.
+         */
+        aiConsent: z.literal(true).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      if (isDemoUserId(ctx.session.user.id) && !input.aiConsent) throw aiConsentRequired();
       await enforceLLMQuota(ctx.session.user.id);
       const today = resolveRequestToday(input.clientToday);
       const parsed = await withTrace(

@@ -36,7 +36,7 @@ export function FestivalPosterHowToSheet({
   const { showToast } = useFeedback();
   const [picking, setPicking] = React.useState(false);
 
-  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+  const { ask: askAi, asking, cancel, open: askingAi, panel: aiPanel } = useAiConsent();
 
   const handlePick = React.useCallback(async () => {
     if (picking) return;
@@ -60,9 +60,9 @@ export function FestivalPosterHowToSheet({
     }
   }, [askAi, picking, router, showToast, onClose]);
 
-  // Closing the sheet with the question up is a no.
+  // Closing the sheet before the question is answered is a no.
   const close = (): void => {
-    if (askingAi) aiPanel.onCancel();
+    if (asking) cancel();
     onClose();
   };
 
@@ -92,7 +92,7 @@ export function FestivalPosterHowToSheet({
           <View style={styles.footer}>
             <Pressable
               onPress={() => void handlePick()}
-              disabled={picking}
+              disabled={picking || asking}
               accessibilityRole="button"
               accessibilityLabel="Pick a poster image"
               testID="festival-poster-how-to-pick"

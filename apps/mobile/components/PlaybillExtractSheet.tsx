@@ -49,7 +49,7 @@ export function PlaybillExtractSheet({
   });
   const [dailyLimit, setDailyLimit] = React.useState<DailyLimitInfo | null>(null);
 
-  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+  const { ask: askAi, asking, cancel, open: askingAi, panel: aiPanel } = useAiConsent();
 
   const handlePick = React.useCallback(async () => {
     if (busy) return;
@@ -97,9 +97,9 @@ export function PlaybillExtractSheet({
     }
   }, [askAi, busy, extractCast, onClose, onExtracted, showToast]);
 
-  // Closing the sheet with the question up is a no.
+  // Closing the sheet before the question is answered is a no.
   const close = (): void => {
-    if (askingAi) aiPanel.onCancel();
+    if (asking) cancel();
     onClose();
   };
 
@@ -133,7 +133,7 @@ export function PlaybillExtractSheet({
           <View style={styles.footer}>
             <Pressable
               onPress={() => void handlePick()}
-              disabled={busy}
+              disabled={busy || asking}
               accessibilityRole="button"
               accessibilityLabel="Pick a playbill image"
               testID="playbill-extract-pick"
