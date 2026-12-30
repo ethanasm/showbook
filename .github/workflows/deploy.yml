@@ -294,6 +294,18 @@ jobs:
           done
           echo "::warning::showbook-e2e-web is not healthy after refresh (status: $status) — mobile e2e will fail until it recovers"
 
+      # Every deploy pulls a new image, and the 30-day cleanup below is far too
+      # slow for a small disk. Prod is already live and healthy here, so a
+      # cleanup problem only warns.
+      - name: Keep only the newest web images
+        working-directory: ${{ env.PROD_DIR }}
+        env:
+          KEEP: ${{ vars.WEB_IMAGES_KEEP || '3' }}
+        run: |
+          if ! bash scripts/prune-web-images.sh "$KEEP" "$DEPLOY_SHA"; then
+            echo "::warning::could not delete every old web image (WEB_IMAGES_KEEP=$KEEP)"
+          fi
+
       - name: Prune old images and build cache
         run: |
           set -euo pipefail

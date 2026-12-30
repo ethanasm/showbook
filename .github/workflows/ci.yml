@@ -195,6 +195,9 @@ jobs:
       - name: Test the pre-migration backup cleanup
         run: node --test scripts/prune-pre-migrate-backups.test.mjs
 
+      - name: Test the web image cleanup
+        run: node --test scripts/prune-web-images.test.mjs
+
       # The planner's own checks catch a lost or doubled test, not a wrong
       # price, which would only show up as slow shards.
       - name: Test the e2e shard planner
