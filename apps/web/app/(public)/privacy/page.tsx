@@ -356,8 +356,9 @@ export default function PrivacyPage() {
           don&apos;t buy, and what you buy. The iPhone app contacts it
           directly from that screen, and whenever the app starts if you
           subscribed through Apple. So it also sees your app and iOS
-          versions and your IP address, which it uses to work out your
-          country. It also gets your account ID when you delete your
+          versions, an ID Apple gives your device for our apps only (not
+          the advertising ID), and your IP address, which it uses to work
+          out your country. It also gets your account ID when you delete your
           account, so it can delete any record it has.
         </li>
         <li>
