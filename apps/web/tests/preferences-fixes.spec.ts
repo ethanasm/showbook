@@ -23,6 +23,11 @@ async function openFollowing(page: Page, section: 'regions' | 'venues', add: str
     .click();
 }
 
+/** The form in the dialog: Discover shows the same city field to someone who follows nothing yet. */
+function regionDialog(page: Page) {
+  return page.getByRole('dialog');
+}
+
 test.describe('Settings fixes', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -60,7 +65,7 @@ test.describe('Settings fixes', () => {
     const lng = page.locator('input[placeholder="-86.7816"]');
     await expect(lat).toBeVisible();
     await expect(lng).toBeVisible();
-    await page.locator('input[placeholder*="Nashville"]').fill('Nashville');
+    await regionDialog(page).locator('input[placeholder*="Nashville"]').fill('Nashville');
     await lat.fill('36.1627');
     await lng.fill('-86.7816');
     const addBtn = page.getByRole('button', { name: 'Follow Region', exact: true });
@@ -71,7 +76,7 @@ test.describe('Settings fixes', () => {
   test('the region form surfaces search errors', async ({ page }) => {
     await login(page);
     await openFollowing(page, 'regions', 'Follow another region');
-    await page.locator('input[placeholder*="Nashville"]').fill('Boston');
+    await regionDialog(page).locator('input[placeholder*="Nashville"]').fill('Boston');
     // The dropdown must reach a terminal state — never hang on "Searching…".
     // Poll until we observe one of the terminal outcomes.
     await expect.poll(async () => {

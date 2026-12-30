@@ -177,8 +177,9 @@ function getCopies(): string[] {
   return parseAdminEmails(process.env.HEALTH_EMAIL_CC);
 }
 
+/** `HEALTH_EMAIL_FROM` gives the summary its own sender; other mail keeps `EMAIL_FROM`. */
 function getFromAddress(): string {
-  return process.env.EMAIL_FROM ?? 'Showbook <digest@example.com>';
+  return process.env.HEALTH_EMAIL_FROM || process.env.EMAIL_FROM || 'Showbook <digest@example.com>';
 }
 
 function getAppUrl(): string {

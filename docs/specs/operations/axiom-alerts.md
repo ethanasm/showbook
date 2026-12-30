@@ -123,8 +123,9 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
 2. **Copies.** Set `HEALTH_EMAIL_CC` to the receiving address in the `.env.prod`
    of Showbook and of Vacation Price Tracker, and recreate the containers that
    send the emails. Deploy the Worker first, or it refuses the copies. The address in
-   both apps' `EMAIL_FROM` must be `HEALTH_FROM`, or the copies are dropped with
-   reason `from`.
+   both apps' `HEALTH_EMAIL_FROM` must be `HEALTH_FROM`, or the copies are dropped
+   with reason `from`. Its domain must be verified in Resend, and the
+   app's Resend key must be allowed to send from it, or no health email is sent.
 3. **Tiny Transit and Pinpoints.** Set `HEALTH_TO` with
    `npx wrangler secret put HEALTH_TO` (same `--config` as above). It must be a
    verified destination address in Cloudflare Email Routing. Optionally set

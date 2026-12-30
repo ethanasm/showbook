@@ -242,6 +242,27 @@ describe('runHealthCheck', () => {
     }
   });
 
+  it('sends from HEALTH_EMAIL_FROM when set, else from EMAIL_FROM', async () => {
+    process.env.ADMIN_EMAILS = 'ops@example.com';
+    const emailFrom = process.env.EMAIL_FROM;
+    process.env.EMAIL_FROM = 'Showbook <digest@example.test>';
+    const run = async () => {
+      const fake = makeResend();
+      await runHealthCheck({ costMeterReady, loadSpend: noSpend, pings: noopPings, resend: fake, generatePreamble: noPreamble });
+      return (fake.sendCalls[0]!.payload as { from: string }).from;
+    };
+    try {
+      process.env.HEALTH_EMAIL_FROM = '';
+      assert.equal(await run(), 'Showbook <digest@example.test>');
+      process.env.HEALTH_EMAIL_FROM = 'Showbook <health@example.test>';
+      assert.equal(await run(), 'Showbook <health@example.test>');
+    } finally {
+      delete process.env.HEALTH_EMAIL_FROM;
+      if (emailFrom === undefined) delete process.env.EMAIL_FROM;
+      else process.env.EMAIL_FROM = emailFrom;
+    }
+  });
+
   it('lower-cases ADMIN_EMAILS entries (matches parseAdminEmails behaviour)', async () => {
     process.env.ADMIN_EMAILS = 'OPS@Example.com';
     const fake = makeResend();
