@@ -1,9 +1,10 @@
-import { resolveRequestToday } from '@showbook/shared';
+import { lastShowDay, resolveRequestToday } from '@showbook/shared';
 
 /**
  * Lifecycle state for a show being created or edited.
  *
- * A date before today is always `past`. Today or later is `ticketed`
+ * A last day before today is always `past`; a festival is still on until
+ * its end date, so one added or edited on day two is not. Today or later is `ticketed`
  * when the user said they have tickets (`hasTickets`) or entered a
  * seat or price (both imply tickets), otherwise `watching`.
  *
@@ -18,6 +19,7 @@ export type DerivedShowState = 'past' | 'ticketed' | 'watching';
 export function deriveShowState(
   input: {
     date: string;
+    endDate?: string | null;
     seat?: string | null;
     pricePaid?: string | null;
     hasTickets?: boolean;
@@ -26,7 +28,8 @@ export function deriveShowState(
   now: Date = new Date(),
 ): DerivedShowState {
   const today = resolveRequestToday(input.clientToday, now);
-  if (input.date.slice(0, 10) < today) return 'past';
+  const lastDay = lastShowDay(input.date.slice(0, 10), input.endDate?.slice(0, 10));
+  if (lastDay < today) return 'past';
   if (input.hasTickets || input.seat || input.pricePaid) return 'ticketed';
   return 'watching';
 }

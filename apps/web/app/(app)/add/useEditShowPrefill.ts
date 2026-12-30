@@ -117,7 +117,12 @@ export function useEditShowPrefill(args: {
     const headlinerPerf = s.showPerformers.find(
       (sp) => sp.role === "headliner" && sp.sortOrder === 0,
     );
-    if (headlinerPerf) {
+    // A play watched from Discover has its title as the headliner and no
+    // production name. It is the show's name, not someone in the cast.
+    const titleOnly = s.kind === "theatre" && !s.productionName && headlinerPerf;
+    if (titleOnly) {
+      setProductionName(titleOnly.performer.name);
+    } else if (headlinerPerf) {
       setHeadlinerName(headlinerPerf.performer.name);
       setHeadliner({
         name: headlinerPerf.performer.name,
@@ -141,9 +146,10 @@ export function useEditShowPrefill(args: {
     });
     setVenueQuery(s.venue.name);
 
-    // Other performers
+    // Everyone else. Compared by row: two headliners can share the first spot,
+    // and one left out here would be deleted by the next save.
     const otherPerfs = s.showPerformers
-      .filter((sp) => !(sp.role === "headliner" && sp.sortOrder === 0))
+      .filter((sp) => sp !== headlinerPerf)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((sp) => ({
         name: sp.performer.name,

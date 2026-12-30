@@ -50,6 +50,11 @@ export interface UpcomingAnnouncementActionSheetProps {
    */
   canWatch: boolean;
   isWatching: boolean;
+  /**
+   * Set once the user has tickets for this show (or has been): the sheet
+   * then opens that show in place of the watch and mark-as-ticketed rows.
+   */
+  onOpenSavedShow?: () => void;
   /** Ticket URL — when null, the "Buy tickets" row is omitted. */
   ticketUrl: string | null | undefined;
   /** Toggle the announcement's watch state. Caller wraps the hook. */
@@ -75,6 +80,7 @@ export function UpcomingAnnouncementActionSheet({
   onClose,
   canWatch,
   isWatching,
+  onOpenSavedShow,
   ticketUrl,
   onToggleWatch,
   onMarkTicketed,
@@ -96,6 +102,12 @@ export function UpcomingAnnouncementActionSheet({
     onMarkTicketed();
   };
 
+  const handleOpenSavedShow = (): void => {
+    void hapticSelection();
+    onClose();
+    onOpenSavedShow?.();
+  };
+
   const onTicketmaster = isTicketmasterUrl(ticketUrl);
   const handleOpenTickets = (): void => {
     if (!ticketUrl) return;
@@ -107,7 +119,7 @@ export function UpcomingAnnouncementActionSheet({
   };
 
   // First-frame estimate only; the sheet measures the body after that.
-  const rowCount = (canWatch ? 1 : 0) + 1 + (ticketUrl ? 1 : 0);
+  const rowCount = (canWatch && !onOpenSavedShow ? 1 : 0) + 1 + (ticketUrl ? 1 : 0);
   const estimatedBodyHeight =
     BODY_PADDING_TOP +
     (header ? HEADER_HEIGHT : 0) +
@@ -155,7 +167,7 @@ export function UpcomingAnnouncementActionSheet({
           </Pressable>
         </View>
       ) : null}
-      {canWatch ? (
+      {canWatch && !onOpenSavedShow ? (
         <ActionRow
           icon={
             isWatching ? (
@@ -170,12 +182,21 @@ export function UpcomingAnnouncementActionSheet({
           testID="announcement-action-watch"
         />
       ) : null}
-      <ActionRow
-        icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
-        label="Mark as ticketed"
-        onPress={handleMarkTicketed}
-        testID="announcement-action-ticketed"
-      />
+      {onOpenSavedShow ? (
+        <ActionRow
+          icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
+          label="Open your show"
+          onPress={handleOpenSavedShow}
+          testID="announcement-action-open-show"
+        />
+      ) : (
+        <ActionRow
+          icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
+          label="Mark as ticketed"
+          onPress={handleMarkTicketed}
+          testID="announcement-action-ticketed"
+        />
+      )}
       {ticketUrl ? (
         <ActionRow
           icon={

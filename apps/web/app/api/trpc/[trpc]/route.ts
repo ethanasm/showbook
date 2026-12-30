@@ -1,6 +1,7 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { appRouter, createContext } from '@showbook/api';
 import { child } from '@showbook/observability';
+import { TIME_ZONE_HEADER } from '@showbook/shared';
 import { auth } from '@/auth';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
@@ -87,7 +88,13 @@ const handler = async (req: Request) => {
     req: capped.request,
     maxBatchSize: TRPC_MAX_BATCH_SIZE,
     router: appRouter,
-    createContext: () => createContext({ session, ip: clientIp(req), httpMethod: req.method }),
+    createContext: () =>
+      createContext({
+        session,
+        ip: clientIp(req),
+        httpMethod: req.method,
+        timeZone: req.headers.get(TIME_ZONE_HEADER),
+      }),
     onError: ({ path, error }) => {
       // 4xx-equivalent codes are expected client conditions (stale
       // session cookie after a user is deleted, missing required input,

@@ -381,6 +381,25 @@ describe('TicketEmailsRow', () => {
     assert.deepEqual(state.toasts, []);
   });
 
+  it('asks for the date of a ticket that came without one before adding it', () => {
+    state.tickets = [ticket('a'), ticket('b', { date: null })];
+    const { getByText, getByLabelText, getAllByRole } = render(<Mod.TicketEmailsRow />);
+    const boxes = () => getAllByRole('checkbox', { hidden: true }) as HTMLInputElement[];
+    assert.deepEqual(boxes().map((b) => b.checked), [true, false]);
+
+    // Ticked by hand, it still can't be added without a date.
+    fireEvent.click(boxes()[1]!);
+    assert.ok(getByText('Add selected (1)'));
+    fireEvent.click(boxes()[1]!);
+    fireEvent.click(boxes()[1]!);
+
+    fireEvent.change(getByLabelText('Date of Band b'), { target: { value: '2027-05-06' } });
+    fireEvent.click(getByText('Add selected (2)'));
+    const [, input] = state.calls[0] as [string, { ids: string[]; dates: Record<string, string> }];
+    assert.deepEqual(input.ids, ['a', 'b']);
+    assert.deepEqual(input.dates, { b: '2027-05-06' });
+  });
+
   it('adds a selection larger than one call in batches, with one toast', () => {
     state.tickets = Array.from({ length: 120 }, (_, i) => ticket(`t${i}`));
     const { getByText } = render(<Mod.TicketEmailsRow />);

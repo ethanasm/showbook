@@ -85,7 +85,8 @@ When a user adds a show via the structured form. The chat-mode Add uses an LLM t
 ┌─────────────────────────────────────────────────────────┐
 │  STEP 4: Save                                           │
 │                                                         │
-│  Determine state:                                       │
+│  Determine state (a festival's date is its last day;    │
+│  today is the visitor's own day, not the server's):     │
 │    date < today         → state = past                  │
 │    date ≥ today + seat  → state = ticketed              │
 │    date ≥ today, no seat→ state = watching              │
@@ -245,10 +246,10 @@ TM allows 5,000 calls/day. Per daily ingestion run (deduped across all users):
 **Schedule:** Daily, 3:00 AM user local time (or a fixed UTC time if simpler for v1).
 
 ```
--- Ticketed → Past
+-- Ticketed → Past, once the last day is over (a festival has an end_date)
 UPDATE shows
 SET state = 'past', updated_at = now()
-WHERE state = 'ticketed' AND date < CURRENT_DATE;
+WHERE state = 'ticketed' AND GREATEST(date, end_date) < CURRENT_DATE;
 
 -- Queue setlist enrichment for newly-past concerts
 INSERT INTO enrichment_queue (show_id, type, attempts, next_retry)
@@ -261,7 +262,7 @@ WHERE state = 'past'
 
 -- Delete expired watching shows
 DELETE FROM shows
-WHERE state = 'watching' AND date < CURRENT_DATE;
+WHERE state = 'watching' AND GREATEST(date, end_date) < CURRENT_DATE;
 ```
 
 ### Setlist enrichment retry

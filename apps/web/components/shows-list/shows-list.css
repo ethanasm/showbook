@@ -1600,6 +1600,24 @@ a.sl-rank:hover .sl-rank__name {
   font-size: var(--fs-body);
   cursor: pointer;
 }
+.sl-imp__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 0 4px 12px 40px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.sl-imp__ask-input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--ink);
+  font: inherit;
+}
 .sl-imp__row--dup {
   opacity: 0.6;
 }

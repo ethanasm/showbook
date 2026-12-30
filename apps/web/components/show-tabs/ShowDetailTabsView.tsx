@@ -45,6 +45,7 @@ import {
   type FestivalLineupSetlistEntry,
 } from "./FestivalSetlistTab";
 import { MediaTab } from "./MediaTab";
+import { saveNotesOnLeave } from "@/lib/save-notes-on-leave";
 import { NotesTab } from "./NotesTab";
 import { FanLoyaltyRings } from "./FanLoyaltyRing";
 import { PrimingStat } from "./PrimingStat";
@@ -172,8 +173,14 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     },
   );
 
+  // Notes sent but not confirmed. The Notes tab unmounts when another tab
+  // opens, so it gets them back from here, and tries again if saving failed.
+  const [unsavedNotes, setUnsavedNotes] = useState<string | null>(null);
   const setNotes = trpc.shows.setNotes.useMutation({
-    onSuccess: () => {
+    onMutate: ({ notes }) => setUnsavedNotes(notes),
+    onSuccess: (_result, { notes }) => {
+      utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes } : prev));
+      setUnsavedNotes((prev) => (prev === notes ? null : prev));
       utils.shows.detail.invalidate({ showId: show.id });
     },
   });
@@ -383,6 +390,10 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     },
     [show.id, setNotes],
   );
+  const handleLeaveWithNotes = useCallback(
+    (notes: string) => saveNotesOnLeave(show.id, notes),
+    [show.id],
+  );
   const handleToggleTicketStatus = useCallback(
     (status: "sold_out" | "cancelled") => {
       // Toggle: clicking the active status clears it, otherwise set it
@@ -531,7 +542,9 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     <NotesTab
       isPast={isPast}
       notes={show.notes ?? ""}
+      unsaved={unsavedNotes}
       onSave={handleSaveNotes}
+      onLeave={handleLeaveWithNotes}
     />
   );
 

@@ -80,7 +80,8 @@ export function LivePreview({
 }: LivePreviewProps) {
   const titled = kind === "theatre" || kind === "festival";
   const title = titled ? productionName : headliner.name;
-  const timing = classifyShowDate(date);
+  const runEnd = kind === "festival" ? endDate : undefined;
+  const timing = classifyShowDate(date, undefined, runEnd);
   const count = parseInt(ticketCount) || 1;
 
   const status = isEditMode
@@ -114,7 +115,7 @@ export function LivePreview({
   if (totalSongs > 0) details.push(["Setlist", `${totalSongs} songs`]);
 
   const venueLine = [venue.name, venue.city].filter(Boolean).join(", ");
-  const relative = date ? relativeDayLabel(date) : "";
+  const relative = date ? relativeDayLabel(date, undefined, runEnd) : "";
 
   return (
     <section

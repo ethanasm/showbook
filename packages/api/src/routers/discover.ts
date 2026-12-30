@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { eq, and, inArray, asc, sql, or, arrayOverlaps, getTableColumns } from 'drizzle-orm';
+import { eq, ne, and, inArray, asc, sql, or, arrayOverlaps, getTableColumns } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
-import { router, protectedProcedure } from '../trpc';
+import { requestToday, router, protectedProcedure } from '../trpc';
 import { enforceRateLimit } from '../rate-limit';
 import { assertUnderShowCap } from '../show-cap';
 import {
@@ -98,21 +98,20 @@ export function encodeCursor(showDate: string, id: string): string {
  * in progress. Ordering by raw `showDate` therefore pins every ongoing
  * run above today's events, dated weeks or months back, for the length
  * of its engagement — which reads as "past shows never pruned" at the
- * top of Discover. Clamping to CURRENT_DATE makes an in-progress run
+ * top of Discover. Clamping to today makes an in-progress run
  * sort with today's events; future rows are unaffected
  * (GREATEST(future, today) = future).
  *
  * Cursors are emitted from this same expression *selected as a column*,
- * never recomputed in JS — the database is the single clock, so a
- * non-UTC session timezone can't put cursor emission and cursor
- * comparison a day apart. Known, accepted limits (feeds are consumed as
+ * never recomputed in JS. `today` is the visitor's own day (see
+ * `requestToday`), not CURRENT_DATE, which is already tomorrow on a US
+ * evening. Known, accepted limits (feeds are consumed as
  * a single `limit: 100` page by both clients today, so cursors are
  * emitted but effectively never followed):
  *  - a pagination session that straddles midnight can re-serve rows
  *    from the clamped block (duplicates, never skips), because
- *    CURRENT_DATE advances between pages;
- *  - GREATEST(..., CURRENT_DATE) is unindexable (CURRENT_DATE is
- *    STABLE), so the ORDER BY sorts without an index — fine at this
+ *    today advances between pages;
+ *  - GREATEST(..., today) is unindexable, so the ORDER BY sorts without an index — fine at this
  *    table's scale (~2.5k rows); revisit as a UNION ALL of the
  *    in-progress and future halves if it ever shows up in EXPLAIN.
  *
@@ -121,8 +120,8 @@ export function encodeCursor(showDate: string, id: string): string {
  * import this file with `announcements` undefined, so column access
  * must stay lazy.
  */
-function effectiveShowDateSql(): SQL<string> {
-  return sql<string>`GREATEST(${announcements.showDate}, CURRENT_DATE)`;
+function effectiveShowDateSql(today: string): SQL<string> {
+  return sql<string>`GREATEST(${announcements.showDate}, ${today}::date)`;
 }
 
 // In-memory per-user rate limit for refreshNow. Resets on server restart,
@@ -130,14 +129,14 @@ function effectiveShowDateSql(): SQL<string> {
 const REFRESH_COOLDOWN_MS = 60 * 60 * 1000; // 1 hour
 const refreshTimestamps = new Map<string, number>();
 
-function cursorCondition(cursor: { showDate: string; id: string }) {
+function cursorCondition(cursor: { showDate: string; id: string }, today: string) {
   // (effectiveShowDate, id) > (cursor.showDate, cursor.id) under
   // ORDER BY ASC, ASC. Cursors are emitted in the same clamped space
   // (`effectiveShowDate`), so the comparison is consistent.
   return or(
-    sql`${effectiveShowDateSql()} > ${cursor.showDate}`,
+    sql`${effectiveShowDateSql(today)} > ${cursor.showDate}`,
     and(
-      sql`${effectiveShowDateSql()} = ${cursor.showDate}`,
+      sql`${effectiveShowDateSql(today)} = ${cursor.showDate}`,
       sql`${announcements.id} > ${cursor.id}`,
     ),
   )!;
@@ -162,10 +161,10 @@ function cursorCondition(cursor: { showDate: string; id: string }) {
  * followed-venues / artists / regions / near-you feeds did not. Sharing one
  * predicate keeps them from drifting apart again.
  */
-function stillUpcoming(): SQL {
+function stillUpcoming(today: string): SQL {
   return or(
-    sql`${announcements.showDate} >= CURRENT_DATE`,
-    sql`${announcements.runEndDate} >= CURRENT_DATE`,
+    sql`${announcements.showDate} >= ${today}::date`,
+    sql`${announcements.runEndDate} >= ${today}::date`,
   )!;
 }
 
@@ -205,6 +204,7 @@ export const discoverRouter = router({
     .input(paginationInput)
     .query(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
+      const today = requestToday(ctx);
       const { cursor, limit } = input;
 
       // Get all venue IDs the user follows
@@ -222,11 +222,11 @@ export const discoverRouter = router({
       // Build conditions
       const conditions: SQL[] = [
         inArray(announcements.venueId, venueIds),
-        stillUpcoming(),
+        stillUpcoming(today),
       ];
       const decoded = decodeCursor(cursor);
       if (decoded) {
-        conditions.push(cursorCondition(decoded));
+        conditions.push(cursorCondition(decoded, today));
       }
 
       const rows = await db
@@ -234,13 +234,13 @@ export const discoverRouter = router({
           announcement: announcements,
           venue: venues,
           headlinerImageUrl: performers.imageUrl,
-          effectiveShowDate: effectiveShowDateSql(),
+          effectiveShowDate: effectiveShowDateSql(today),
         })
         .from(announcements)
         .innerJoin(venues, eq(announcements.venueId, venues.id))
         .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
         .where(and(...conditions))
-        .orderBy(asc(effectiveShowDateSql()), asc(announcements.id))
+        .orderBy(asc(effectiveShowDateSql(today)), asc(announcements.id))
         .limit(limit + 1);
 
       let nextCursor: string | undefined;
@@ -282,6 +282,7 @@ export const discoverRouter = router({
    */
   digestFeed: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
+    const today = requestToday(ctx);
 
     const rows = await db
       .select({
@@ -307,7 +308,7 @@ export const discoverRouter = router({
           // Keep active multi-night runs whose first night has passed but
           // whose run is still ongoing; otherwise hide shows that turned past
           // between digest runs.
-          stillUpcoming(),
+          stillUpcoming(today),
         ),
       )
       .orderBy(asc(userDigestEntries.position));
@@ -342,6 +343,7 @@ export const discoverRouter = router({
     .input(paginationInput)
     .query(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
+      const today = requestToday(ctx);
       const { cursor, limit } = input;
 
       const followedPerformers = await db
@@ -370,11 +372,11 @@ export const discoverRouter = router({
       )!;
       const conditions: SQL[] = [
         followedMatch,
-        stillUpcoming(),
+        stillUpcoming(today),
       ];
       const decoded = decodeCursor(cursor);
       if (decoded) {
-        conditions.push(cursorCondition(decoded));
+        conditions.push(cursorCondition(decoded, today));
       }
 
       const rows = await db
@@ -382,13 +384,13 @@ export const discoverRouter = router({
           announcement: announcements,
           venue: venues,
           headlinerImageUrl: performers.imageUrl,
-          effectiveShowDate: effectiveShowDateSql(),
+          effectiveShowDate: effectiveShowDateSql(today),
         })
         .from(announcements)
         .innerJoin(venues, eq(announcements.venueId, venues.id))
         .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
         .where(and(...conditions))
-        .orderBy(asc(effectiveShowDateSql()), asc(announcements.id))
+        .orderBy(asc(effectiveShowDateSql(today)), asc(announcements.id))
         .limit(limit + 1);
 
       let nextCursor: string | undefined;
@@ -445,6 +447,7 @@ export const discoverRouter = router({
     )
     .query(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
+      const today = requestToday(ctx);
       enforceRateLimit(`discover.nearbyFeed:${userId}`, REGION_FEED_RATE_LIMIT);
       const { cursors = {}, perRegionLimit } = input;
 
@@ -473,13 +476,13 @@ export const discoverRouter = router({
             sql`${venues.longitude} BETWEEN ${minLng} AND ${maxLng}`,
           ];
           const decoded = decodeCursor(cursors[region.id]);
-          if (decoded) clauses.push(cursorCondition(decoded));
+          if (decoded) clauses.push(cursorCondition(decoded, today));
           return and(...clauses)!;
         },
       );
 
       const conditions: SQL[] = [
-        stillUpcoming(),
+        stillUpcoming(today),
         or(...regionClauses)!,
       ];
 
@@ -494,13 +497,13 @@ export const discoverRouter = router({
         .select({
           ...nearbyFeedColumns(),
           headlinerImageUrl: performers.imageUrl,
-          effectiveShowDate: effectiveShowDateSql(),
+          effectiveShowDate: effectiveShowDateSql(today),
         })
         .from(announcements)
         .innerJoin(venues, eq(announcements.venueId, venues.id))
         .leftJoin(performers, eq(announcements.headlinerPerformerId, performers.id))
         .where(and(...conditions))
-        .orderBy(asc(effectiveShowDateSql()), asc(announcements.id))
+        .orderBy(asc(effectiveShowDateSql(today)), asc(announcements.id))
         .limit(globalLimit);
 
       function findRegionForVenue(lat: number | null, lng: number | null) {
@@ -617,6 +620,7 @@ export const discoverRouter = router({
    */
   mapFeed: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
+    const today = requestToday(ctx);
     enforceRateLimit(`discover.mapFeed:${userId}`, REGION_FEED_RATE_LIMIT);
 
     const [followedVenues, followedPerformers, regions] = await Promise.all([
@@ -697,7 +701,7 @@ export const discoverRouter = router({
       .innerJoin(venues, eq(announcements.venueId, venues.id))
       .where(
         and(
-          stillUpcoming(),
+          stillUpcoming(today),
           or(...sourceClauses)!,
         ),
       )
@@ -819,6 +823,26 @@ export const discoverRouter = router({
   }),
 
   /**
+   * Announcements the user already has more than a watch on: a show with
+   * tickets, or one they went to. Discover shows that status in place of
+   * the Watch toggle and links to the show, because `unwatchlist` won't
+   * remove it.
+   */
+  savedShows: protectedProcedure.query(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    const rows = await db
+      .select({
+        announcementId: showAnnouncementLinks.announcementId,
+        showId: shows.id,
+        state: shows.state,
+      })
+      .from(showAnnouncementLinks)
+      .innerJoin(shows, eq(showAnnouncementLinks.showId, shows.id))
+      .where(and(eq(shows.userId, userId), ne(shows.state, 'watching')));
+    return rows.map((r) => ({ ...r, state: r.state as 'ticketed' | 'past' }));
+  }),
+
+  /**
    * Search Ticketmaster for attractions to follow as artists.
    */
   searchArtists: protectedProcedure
@@ -849,7 +873,6 @@ export const discoverRouter = router({
    * tap on a slow network, or an offline outbox that queued two watches,
    * would otherwise create two watching shows (`show_announcement_links`
    * is keyed on show and announcement, so nothing else dedupes per user).
-   * Mirrors `unwatchlist`, which removes whichever linked show it finds.
    *
    * For a multi-night non-festival run (runEndDate > runStartDate), the show
    * is created with date=NULL — the user picks a specific performance later
@@ -1064,16 +1087,22 @@ export const discoverRouter = router({
   /**
    * Remove an announcement from the user's watchlist by deleting
    * the linked show and the link itself.
+   *
+   * Only a show that is still `watching` is deleted. One the user has since
+   * bought tickets for, or been to, holds their seat, notes and photos, so
+   * it stays and the answer says so (`success: false` with its state). It
+   * is an answer rather than an error because an installed phone app would
+   * queue an error for retry; it refetches its watched list after this.
    */
   unwatchlist: protectedProcedure
     .input(z.object({ announcementId: z.string().uuid() }))
     .mutation(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
 
-      // Find the show linked to this announcement for the current user
-      const [link] = await db
+      const links = await db
         .select({
           showId: showAnnouncementLinks.showId,
+          state: shows.state,
         })
         .from(showAnnouncementLinks)
         .innerJoin(shows, eq(showAnnouncementLinks.showId, shows.id))
@@ -1082,16 +1111,30 @@ export const discoverRouter = router({
             eq(showAnnouncementLinks.announcementId, input.announcementId),
             eq(shows.userId, userId),
           ),
-        )
-        .limit(1);
+        );
 
-      if (!link) {
+      if (links.length === 0) {
         throw new Error('No watchlist entry found for this announcement');
       }
 
       // show_announcement_links and show_performers cascade on shows.id.
-      await db.delete(shows).where(eq(shows.id, link.showId));
+      // The state is checked again in the delete, so a show marked as
+      // ticketed since the read above is kept.
+      const deleted = await db
+        .delete(shows)
+        .where(
+          and(
+            inArray(
+              shows.id,
+              links.map((l) => l.showId),
+            ),
+            eq(shows.state, 'watching'),
+          ),
+        )
+        .returning({ id: shows.id });
+      if (deleted.length > 0) return { success: true };
 
-      return { success: true };
+      const kept = links.find((l) => l.state !== 'watching');
+      return { success: false, state: kept?.state ?? 'ticketed' };
     }),
 });

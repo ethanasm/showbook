@@ -121,7 +121,7 @@ export function toPickerTicket(ticket: ForwardedTicket): GmailTicket {
 
 /**
  * Ticked state is stored as differences from the default (every ticket the
- * user does not already have), so a ticket that arrives while the list is
+ * user does not already have, and that came with a date), so a ticket that arrives while the list is
  * open starts ticked. Tickets already added cannot be ticked, matching the
  * Gmail picker.
  */
@@ -129,7 +129,7 @@ export type SelectionOverrides = Readonly<Record<string, boolean>>;
 
 export function isSelected(ticket: ForwardedTicket, overrides: SelectionOverrides): boolean {
   if (ticket.duplicate) return false;
-  return overrides[ticket.id] ?? true;
+  return overrides[ticket.id] ?? Boolean(ticket.date);
 }
 
 export function selectedIds(
@@ -137,6 +137,14 @@ export function selectedIds(
   overrides: SelectionOverrides,
 ): string[] {
   return tickets.filter((t) => isSelected(t, overrides)).map((t) => t.id);
+}
+
+/** Ticked and dated: what Import adds. An undated one can only be dismissed. */
+export function importableIds(
+  tickets: readonly ForwardedTicket[],
+  overrides: SelectionOverrides,
+): string[] {
+  return tickets.filter((t) => t.date && isSelected(t, overrides)).map((t) => t.id);
 }
 
 export function toggleSelection(
@@ -211,5 +219,6 @@ export function buildPickerFlow(
     selectAll: () => onChange(setAllSelected(tickets, true)),
     deselectAll: () => onChange(setAllSelected(tickets, false)),
     truncated: false,
+    undatedSelectable: true,
   };
 }

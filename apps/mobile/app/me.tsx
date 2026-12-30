@@ -52,6 +52,7 @@ import { MUSIC_SERVICE_NAME, MUSIC_SERVICE_ROUTE, type MusicService } from '@/li
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
 import { discardQueuedWrites } from '@/lib/cache';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
+import { refreshFailureMessage } from '@/lib/refresh-failure';
 import { ticketEmailsRow } from '@/lib/email-forwarding';
 import { API_URL } from '@/lib/env';
 import { exportAccountData } from '@/lib/export-data';
@@ -118,6 +119,15 @@ export default function MeScreen(): React.JSX.Element {
     });
     try {
       const result = await warmCacheForOfflineUse({ client: utils.client, queryClient });
+      if (result.stopped === 'signed-out') return;
+      if (result.stopped === 'session-expired') {
+        showToast({
+          kind: 'error',
+          text: refreshFailureMessage('session-expired'),
+          action: { label: 'Sign in', onPress: () => void signOutAndRedirect(signOut, router) },
+        });
+        return;
+      }
       setLastWarmupAt(result.finishedAt);
       showToast({
         kind: result.failed === 0 ? 'success' : 'info',
@@ -133,7 +143,16 @@ export default function MeScreen(): React.JSX.Element {
       // The "syncing" toast is sticky; dismiss it so only the result stays.
       dismissToast(startedToast);
     }
-  }, [warming, network.online, showToast, dismissToast, utils.client, queryClient]);
+  }, [
+    warming,
+    network.online,
+    showToast,
+    dismissToast,
+    utils.client,
+    queryClient,
+    signOut,
+    router,
+  ]);
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);

@@ -9,6 +9,7 @@ import {
   buildPickerFlow,
   confirmationLine,
   importToast,
+  importableIds,
   isSelected,
   localDay,
   pendingHeading,
@@ -179,5 +180,15 @@ describe('email forwarding selection', () => {
     flow.deselectAll();
     flow.selectAll();
     assert.deepEqual(changes, [{ a: false }, { a: false, c: false }, { a: true, c: true }]);
+  });
+});
+
+describe('a ticket whose email had no date', () => {
+  const tickets = [ticket('a'), ticket('b', { date: null })];
+
+  it('starts unticked, and is never imported', () => {
+    assert.deepEqual(selectedIds(tickets, {}), ['a']);
+    assert.deepEqual(selectedIds(tickets, { b: true }), ['a', 'b']);
+    assert.deepEqual(importableIds(tickets, { b: true }), ['a']);
   });
 });
