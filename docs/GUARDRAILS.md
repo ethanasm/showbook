@@ -121,19 +121,15 @@ counts of its own:
 |---------|---------|--------------|-----------------------------|
 | Autocomplete requests | 100 | `SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY` | $0.283 |
 | Details / geocode lookups | 20 | `SHOWBOOK_PLACES_DETAILS_PER_DAY` | $0.100 |
-| Venue photo loads | 5 | `SHOWBOOK_PLACES_PHOTOS_PER_DAY` | $0.035 |
+| Venue photo loads | 20 | `SHOWBOOK_PLACES_PHOTOS_PER_DAY` | $0.140 |
 
-A user who exhausted all three would have spent $0.418 on Places, under the
-default $0.50 dollar cap. What else keeps Places cheap:
+A user who exhausted all three would have spent $0.523 on Places, so at the
+default $0.50 the dollar cap stops them just before the last sub-cap does.
+What else keeps Places cheap:
 
-- **Google photos load on the venue's own page only** (since 2026-12-30), on
-  web and in the app. The Venues list, the map's venue panel and the app's Home
-  show the venue's initials, or its stored picture when that is a free one
-  (`freeVenuePhotoSrc`, `freeVenueImageSource`). The server can't tell which
-  screen asked, so an app version from before the change can still spend its
-  user's five on Home. A photo that has loaded is kept by the browser or the
-  app and isn't paid for again while it is there (a day at most on the web);
-  the server keeps no copy, so each person's first load is paid.
+- A photo that has loaded is kept by the browser or the app and isn't paid for
+  again while it is there (a day at most on the web). The server keeps no copy,
+  so each person's first load is paid.
 - **Session tokens end to end.** Web and mobile make one token per search-box
   session and send it with every keystroke request and with the details call
   that ends the session, so Google bills the session as a unit (the first 12
@@ -230,10 +226,11 @@ accounts and system work all draw on it, and it resets at midnight UTC.
 - Past it, Places calls are refused for everyone with the `places` kind, so web
   and mobile say venue search is paused and when it returns. Venues already in
   Showbook still come up in search, a venue typed by hand still saves (its
-  coordinates come from Nominatim, which is free), and a venue page shows
-  initials instead of its photo. Adding a region needs Google's city search:
-  the web form takes coordinates by hand instead, the app has no other way.
-- It is shared, so eight users at every Places sub-cap use it up. The nightly
+  coordinates come from Nominatim, which is free), and venue photos that
+  aren't already on the device show initials or a plain tint. Adding a region
+  needs Google's city search: the web form takes coordinates by hand instead,
+  the app has no other way.
+- It is shared, so six users at the $0.50 cap use it up. The nightly
   venue job runs at 05:45 ET, inside the same UTC day as the US evening before
   it, and stops early when the limit is gone. Google coordinates are refreshed
   from day 25 of 30, so a venue can miss four nights before they are
@@ -387,7 +384,7 @@ users, default sub-caps):
 |---------------------------------|------------------|-------------------------|--------------------------|
 | `AutocompletePlacesRequest per day` | 10,500 | 100 users x 100, plus 40 from the nightly job, plus headroom for exempt accounts | $29.72 |
 | `GetPlaceRequest per day` | 4,000 | 100 users x 20 paid, 100 paid from the nightly job, and the nightly photo-name refresh, which is one free IDs-only call per venue that has a place ID | $20.00 if every call were billed Essentials |
-| `GetPhotoMediaRequest per day` | 600 | 100 users x 5, plus headroom for exempt accounts | $4.20 |
+| `GetPhotoMediaRequest per day` | 2,100 | 100 users x 20, plus headroom for exempt accounts | $14.70 |
 
 With the app's own $3 limit in place, a much lower set is enough: 1,100
 autocomplete, 800 details and 450 photos a day. Each is a little more than $3
@@ -397,7 +394,7 @@ nightly job's free photo-name calls (about 170 in December 2026) and has to
 grow with the venue table. Going lower has a cost: a search Google refuses
 comes back empty, so people see "no results" instead of "paused".
 
-The table's values bound Places at about $54 a day even if every in-app limit failed. With
+The table's values bound Places at about $64 a day even if every in-app limit failed. With
 fewer accounts than `SHOWBOOK_MAX_USERS` in use, start lower and raise the
 values as accounts are added: a quota below users x sub-cap only means Google
 refuses before the app's own counters do. The details number also has to
@@ -427,7 +424,7 @@ Also restrict the API key itself to Places API (New) under **APIs & Services
 | tRPC `adminProcedure` | `packages/api/src/trpc.ts`, `packages/api/src/admin.ts` | Operator-only mutations. Requires `ctx.session.user.id` to resolve to a `users.email` listed in `ADMIN_EMAILS` (comma-separated). Closed by default — empty/unset → no admins. Email check is case-insensitive and re-derived from the DB on every call. |
 | `/api/test/*` triple gate | `apps/web/app/api/test/_guard.ts` | Refuses to run unless **all three** are true: `NODE_ENV !== 'production'`, `ENABLE_TEST_ROUTES === '1'`, and the active DB name matches `TEST_DATABASE_NAME` (default `showbook_e2e`). |
 | iCal feed authorization | `apps/web/app/api/shows/[id]/ical/route.ts`, `apps/web/app/api/announcements/[id]/ical/route.ts` | Show feeds require the requesting user to own the show. Announcement feeds require an active follow on the linked venue or performer. |
-| Venue-photo proxy | `apps/web/app/api/venue-photo/[venueId]/route.ts` | Requires a session. Each fetch of a Google Places photo is charged to the session user ($7 / 1,000) and counted against their photo sub-cap (5 a day) and the app's daily Places limit; over either it answers 429 with the daily-limit body. Responses are cached by the browser, so a photo a user has already loaded is not fetched again. |
+| Venue-photo proxy | `apps/web/app/api/venue-photo/[venueId]/route.ts` | Requires a session. Each fetch of a Google Places photo is charged to the session user ($7 / 1,000) and counted against their photo sub-cap (20 a day) and the app's daily Places limit; over either it answers 429 with the daily-limit body. Responses are cached by the browser, so a photo a user has already loaded is not fetched again. |
 | Gmail scan REST | `apps/web/app/api/gmail/scan/route.ts` | Requires a session. Counts against the daily LLM call quota and runs as the session user, so every message's Groq call is charged to their meter. A scan that hits the cap stops and returns what it found. |
 | Performer / show image proxies | `apps/web/app/api/performer-photo/[performerId]/route.ts`, `apps/web/app/api/show-cover/[showId]/route.ts` | Require a session. Their lazy Ticketmaster lookups run as the session user and draw on that user's daily Ticketmaster share; a lookup that finds nothing is not repeated for 24 hours. |
 | Inbound email | `apps/web/lib/inbound-email.ts` (route `/api/inbound-email`), `packages/api/src/inbound-email/signature.ts` | No session: called by the Cloudflare Email Worker. 404 unless `INBOUND_EMAIL_DOMAIN` and `INBOUND_EMAIL_SECRET` are set. Every request must carry an HMAC-SHA256 over timestamp, envelope recipient and body hash, within five minutes; anything else is a 401. The headers are checked before any of the body is read (present, timestamp in the window, signature shaped like one), and reading stops at the size cap. The user is resolved from the unguessable token in the recipient address; an unknown or rotated address gets the same 200 as a real one, so addresses cannot be probed. |

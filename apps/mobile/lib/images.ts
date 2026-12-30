@@ -35,24 +35,13 @@ export interface VenuePhotoInput {
   googlePlaceId?: string | null;
 }
 
-/**
- * A venue picture for a list row or a Home ticket: the stored photo when it
- * loads for free, else null (the monogram). A Google Places photo costs $7
- * per 1,000 loads, so only the venue's own page asks for one.
- */
-export function freeVenueImageSource(
-  venue: Pick<VenuePhotoInput, 'photoUrl'>,
-): ImageSource | null {
-  return venue.photoUrl && /^https?:\/\//i.test(venue.photoUrl) ? { uri: venue.photoUrl } : null;
-}
-
-/** The venue's own page only: this one may load a paid Google Places photo. */
 export function venueImageSource(
   venue: VenuePhotoInput,
   token: string | null,
 ): ImageSource | null {
-  const free = freeVenueImageSource(venue);
-  if (free) return free;
+  if (venue.photoUrl && /^https?:\/\//i.test(venue.photoUrl)) {
+    return { uri: venue.photoUrl };
+  }
   if ((venue.photoUrl || venue.googlePlaceId) && token && API_URL) {
     return {
       uri: `${API_URL}/api/venue-photo/${venue.id}`,

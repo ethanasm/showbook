@@ -9,7 +9,6 @@ import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
 import { linkedSources } from "@/lib/catalog-format";
-import { freeVenuePhotoSrc } from "@/lib/image-proxy";
 import {
   Button,
   CenteredMessage,
@@ -221,7 +220,7 @@ export default function VenuesView() {
                       {editingVenueId === v.id ? (
                         <div className="cat-row__main">
                           <CatalogPhoto
-                            src={freeVenuePhotoSrc(v.photoUrl)}
+                            src={v.photoUrl || v.googlePlaceId ? `/api/venue-photo/${v.id}` : null}
                             name={v.name}
                             kind="venue"
                           />
@@ -239,7 +238,7 @@ export default function VenuesView() {
                       ) : (
                         <Link href={`/venues/${v.id}`} className="cat-row__main">
                           <CatalogPhoto
-                            src={freeVenuePhotoSrc(v.photoUrl)}
+                            src={v.photoUrl || v.googlePlaceId ? `/api/venue-photo/${v.id}` : null}
                             name={v.name}
                             kind="venue"
                           />

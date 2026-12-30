@@ -152,7 +152,7 @@ describe('config', () => {
   });
 });
 
-describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 5 photos)', () => {
+describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 20 photos)', () => {
   for (const sku of SKUS) {
     it(`${sku}: admits the sub-cap, refuses the next, and costs under the spend cap`, async () => {
       const user = freshUser(sku);
@@ -167,13 +167,15 @@ describe('Places sub-caps (defaults: 100 autocomplete, 20 details, 5 photos)', (
     });
   }
 
-  it('a user who maxes every Places sub-cap has spent about $0.42', async () => {
+  it('a user who maxes every Places sub-cap has spent about $0.52', async () => {
+    // Just over the default $0.50 cap, so raise it to see the sub-caps alone.
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1';
     const user = freshUser('all-places');
     for (const sku of SKUS) {
       for (let i = 0; i < placesSubcap(sku); i++) await asUser(user, () => chargePaidCall(sku));
     }
     const usage = await userDailyUsage(user);
-    assert.equal(Math.round(usage.spentUsd * 1e6), 100 * 2_830 + 20 * 5_000 + 5 * 7_000);
+    assert.equal(Math.round(usage.spentUsd * 1e6), 100 * 2_830 + 20 * 5_000 + 20 * 7_000);
     for (const sku of SKUS) {
       assert.equal(await refusedWith(() => asUser(user, () => chargePaidCall(sku))), 'places');
     }
@@ -519,6 +521,8 @@ describe("the whole app's daily Google Places limit", () => {
   });
 
   it('counts autocomplete, details and photos together up to $3, across users', async () => {
+    // Otherwise the personal cap refuses first.
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1';
     let spent = 0;
     outer: for (;;) {
       const user = freshUser('places-many');
