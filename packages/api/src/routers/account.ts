@@ -4,9 +4,30 @@ import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
 import { accounts, users } from '@showbook/db';
 import { revokeAppleAccount } from '../apple-auth';
+import { closeBilling } from '../billing/sync';
+import { enqueueCloseBilling } from '../job-queue';
+import { webBilling } from '../subscription';
 import { router, protectedProcedure } from '../trpc';
 
 const log = child({ component: 'api.account' });
+
+/** So nobody pays for an account that no longer exists. Throws when it can't make sure. */
+async function stopPaying(userId: string, stripeCustomer: string | null): Promise<void> {
+  if (!webBilling()) {
+    if (!stripeCustomer) return;
+    log.error({ event: 'billing.close.not_configured', userId }, 'Deletion refused: Stripe is not set up here');
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: "We couldn't cancel your subscription, so the account wasn't deleted. Try again later.",
+    });
+  }
+  try {
+    await closeBilling(userId, stripeCustomer);
+  } catch (err) {
+    log.warn({ event: 'billing.close.deferred', userId, err }, 'Could not cancel now; queued');
+    await enqueueCloseBilling(userId, stripeCustomer);
+  }
+}
 
 /**
  * Account router.
@@ -98,7 +119,7 @@ export const accountRouter = router({
       // Best-effort existence check so the audit log can distinguish
       // a real delete from a no-op against a stale session.
       const existing = await ctx.db
-        .select({ id: users.id })
+        .select({ id: users.id, stripeCustomer: users.stripeCustomerId })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
@@ -110,6 +131,8 @@ export const accountRouter = router({
         });
       }
 
+      await stopPaying(userId, existing[0]!.stripeCustomer);
+
       // Read before the cascade takes them.
       const appleAccounts = await ctx.db
         .select({ tokens: accounts.refresh_token })
@@ -120,7 +143,7 @@ export const accountRouter = router({
       const result = await ctx.db
         .delete(users)
         .where(eq(users.id, userId))
-        .returning({ id: users.id });
+        .returning({ id: users.id, stripeCustomer: users.stripeCustomerId });
 
       if (result.length === 0) {
         // Treat a missed delete as the same shape as "already gone"
@@ -139,6 +162,11 @@ export const accountRouter = router({
         },
         'User account deleted',
       );
+
+      // Again, for a checkout started in another tab meanwhile. One paid after
+      // this is cancelled when Stripe reports it (completeCheckout).
+      const { stripeCustomer } = result[0]!;
+      if (stripeCustomer) await stopPaying(userId, stripeCustomer);
 
       // Apple requires the sign-in itself to be revoked with the account.
       // After the delete, so a slow or failing call can't block it.

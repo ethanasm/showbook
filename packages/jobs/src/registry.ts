@@ -27,7 +27,15 @@ import {
   topFollowedPerformers,
   type CorpusFillMode,
 } from './setlist-corpus-fill';
-import { runAsSystem, runAsUserId, runSongIndexRebuild } from '@showbook/api';
+import {
+  checkSubscriptions,
+  closeBilling,
+  runAsSystem,
+  runAsUserId,
+  runSongIndexRebuild,
+  webBilling,
+} from '@showbook/api';
+import { db } from '@showbook/db';
 import { runDailyBacktest } from './prediction-eval';
 import { runSetlistStyleRefresh } from './setlist-style-refresh';
 import { runSpotifyRecentlyPlayed } from './spotify-recently-played';
@@ -74,6 +82,8 @@ export const JOBS = {
   // on-demand triggers still work.
   PRUNE_NIGHTLY: 'prune/nightly',
   BACKFILL_PERFORMER_IDS: 'backfill/performer-ids',
+  BILLING_CHECK_SUBSCRIPTIONS: 'billing/check-subscriptions',
+  BILLING_CLOSE_ACCOUNT: 'billing/close-account',
 } as const;
 
 // pg-boss v10 ignores constructor-level retry/expiration options when
@@ -259,6 +269,33 @@ type JobEntry = {
 };
 
 const JOBS_TABLE: JobEntry[] = [
+  // Looks again at subscriptions whose webhook may never have come. Not
+  // scheduled where nothing can be paid for.
+  {
+    name: JOBS.BILLING_CHECK_SUBSCRIPTIONS,
+    queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
+    schedule: webBilling() ? '*/15 * * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.BILLING_CHECK_SUBSCRIPTIONS,
+      run: () => checkSubscriptions(db),
+      summary: (r) => ({
+        event: 'billing.check.summary',
+        msg: 'Subscriptions checked',
+        ...r,
+      }),
+    }),
+  },
+  // An account was deleted while Stripe or RevenueCat was down. Retries for
+  // about three days: until it works, someone may be charged.
+  {
+    name: JOBS.BILLING_CLOSE_ACCOUNT,
+    queueOptions: { expireInSeconds: 300, retryLimit: 12, retryDelay: 60, retryBackoff: true },
+    handler: defineJobHandler<{ userId: string; customer: string | null }>({
+      name: JOBS.BILLING_CLOSE_ACCOUNT,
+      skipWhen: (job) => !job.data?.userId,
+      run: (job) => closeBilling(job.data.userId, job.data.customer),
+    }),
+  },
   // Combined nightly prune at 02:00 ET. Runs the three prune phases in a
   // guaranteed order — past-dated announcements first (so the orphan
   // sweep sees a freshly-pruned set; a past announcement whose performer

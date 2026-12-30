@@ -5,6 +5,7 @@ import { db } from "@showbook/db";
 import { needsSubscription } from "@showbook/shared";
 import { auth } from "@/auth";
 import { SubscriptionView } from "@/components/SubscriptionView";
+import { finishCheckout } from "@/lib/billing-return";
 import { Hydrate } from "@/lib/hydrate";
 import { dehydrateState, prefetch } from "@/lib/trpc-server";
 
@@ -15,16 +16,24 @@ export const metadata: Metadata = { title: "Subscribe" };
  * outside the app so nothing else has to load, and keeps the ways out:
  * signing out, downloading your data and deleting the account.
  */
-export default async function SubscribePage() {
+export default async function SubscribePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ session_id?: string | string[] }>;
+}) {
   const session = await auth();
   if (!session?.user?.id) redirect("/signin");
+  // Back from Stripe's payment page.
+  const { session_id: checkout } = await searchParams;
+  const confirming =
+    typeof checkout === "string" && (await finishCheckout(session.user.id, checkout));
   const status = await getSubscriptionStatus(db, session.user.id);
   if (!needsSubscription(status)) redirect("/home");
   await prefetch("subscription.status", undefined, async () => status);
 
   return (
     <Hydrate state={dehydrateState()}>
-      <SubscriptionView paywall />
+      <SubscriptionView paywall confirming={confirming} />
     </Hydrate>
   );
 }

@@ -1,0 +1,328 @@
+/**
+ * Keeping `user_subscriptions` in step with what was bought.
+ *
+ * RevenueCat's list is the truth. A finished checkout, a webhook, the billing
+ * page and the scheduled check all end in `syncAccount`, which reads the whole
+ * list and saves it, so it can run twice or out of order.
+ */
+
+import { and, asc, eq, gt, lt, lte, or, sql } from 'drizzle-orm';
+import { userSubscriptions, users, type Database } from '@showbook/db';
+import { child } from '@showbook/observability';
+import {
+  GRACE_DAYS,
+  productFor,
+  productPeriod,
+  RENEWAL_SLACK_MS,
+  subscriptionEndsAt,
+  webBilling,
+  type Subscription,
+  type WebBilling,
+} from '../subscription';
+import { recordTrial } from './trials';
+import { deleteCustomer, getPurchases, reportStripePurchase, type Purchase } from './revenuecat';
+import {
+  cancelSubscription,
+  expireOpenSessions,
+  getCheckout,
+  listedAs,
+  listSubscriptions,
+  markedFor,
+  showbookPrices,
+  type StripePrice,
+} from './stripe';
+
+const log = child({ component: 'api.billing' });
+
+const DAY_MS = 86_400_000;
+
+export function requireWebBilling(): WebBilling {
+  const billing = webBilling();
+  if (!billing) throw new Error('Paying on the website is not set up');
+  return billing;
+}
+
+type Saved = Pick<
+  Subscription,
+  'store' | 'sandbox' | 'productId' | 'isTrial' | 'periodStartedAt' | 'expiresAt' | 'graceUntil' | 'willRenew'
+>;
+
+/** Our own product for a purchase, or null when it isn't one of ours. */
+function ownProduct(purchase: Purchase, prices: Iterable<[string, StripePrice]>): string | null {
+  if (purchase.store === 'app_store') return productPeriod(purchase.productId) ? purchase.productId : null;
+  if (purchase.store !== 'stripe') return null;
+  for (const [period, price] of prices) {
+    if (purchase.productId === price.id || purchase.productId === price.product) {
+      return productFor(period as 'monthly' | 'yearly');
+    }
+  }
+  return null;
+}
+
+/** A purchase as the row to save. `before` is the row it replaces. */
+export function toRow(
+  purchase: Purchase,
+  productId: string,
+  before: Pick<Subscription, 'productId' | 'isTrial' | 'expiresAt'> | undefined,
+): Saved {
+  const row = {
+    store: purchase.store as Subscription['store'],
+    sandbox: purchase.is_sandbox,
+    productId,
+    isTrial: purchase.period_type === 'trial',
+    periodStartedAt: purchase.purchase_date,
+    expiresAt: purchase.expires_date,
+    graceUntil: null,
+    willRenew: purchase.unsubscribe_detected_at === null,
+  };
+  const earlier = (a: Date, b: Date) => (a < b ? a : b);
+  if (purchase.refunded_at) {
+    return { ...row, expiresAt: earlier(row.expiresAt, purchase.refunded_at), willRenew: false };
+  }
+  const failedAt = purchase.billing_issues_detected_at;
+  if (!failedAt) return row;
+  // A failed card doesn't shorten the trial, but gets no extra time after it: the
+  // app would be free for 16 more days. Apple can fail it a day early.
+  const trial = before?.isTrial && before.productId === productId ? before.expiresAt : null;
+  if (row.isTrial || trial) {
+    const expiresAt = trial ? earlier(trial, row.expiresAt) : row.expiresAt;
+    return { ...row, isTrial: true, expiresAt, graceUntil: expiresAt };
+  }
+  // For Stripe, RevenueCat adds the days it keeps retrying to the end date.
+  const expiresAt = row.store === 'stripe' ? earlier(row.expiresAt, failedAt) : row.expiresAt;
+  return {
+    ...row,
+    expiresAt,
+    graceUntil:
+      purchase.grace_period_expires_date ?? new Date(failedAt.getTime() + GRACE_DAYS * DAY_MS),
+  };
+}
+
+export interface SyncOptions {
+  /** When the event that led to this happened. */
+  eventAt?: Date;
+  /** The purchases moved to another account: end the Apple rows no longer listed here. */
+  movedAway?: boolean;
+}
+
+/** Read what this account bought and save it. Null when there is no such account. */
+export async function syncAccount(
+  db: Database,
+  userId: string,
+  { eventAt, movedAway = false }: SyncOptions = {},
+): Promise<Purchase[] | null> {
+  const billing = requireWebBilling();
+  const [account] = await db
+    .select({ customer: users.stripeCustomerId })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (!account) return null;
+
+  const readAt = new Date();
+  const [purchases, prices, rows] = await Promise.all([
+    getPurchases(billing.revenueCatKey, userId),
+    showbookPrices(billing.stripeKey),
+    db.select().from(userSubscriptions).where(eq(userSubscriptions.userId, userId)),
+  ]);
+
+  // The one to keep for each store: the one that lasts longest.
+  const best = new Map<string, Saved>();
+  const listed = new Set<string>();
+  const keyOf = (row: Pick<Saved, 'store' | 'sandbox'>) => `${row.store}:${row.sandbox}`;
+  for (const purchase of purchases) {
+    // Test mode is the only mode, so a real purchase has no business here.
+    const productId = purchase.is_sandbox ? ownProduct(purchase, prices) : null;
+    if (!productId) continue;
+    const before = rows.find((row) => keyOf(row) === `${purchase.store}:${purchase.is_sandbox}`);
+    const row = toRow(purchase, productId, before);
+    listed.add(`${keyOf(row)}:${productId}`);
+    const other = best.get(keyOf(row));
+    if (!other || endOf(other) < endOf(row)) best.set(keyOf(row), row);
+  }
+
+  // A purchase left out of the list hasn't ended. It runs to its own dates.
+  for (const row of rows) {
+    if (listed.has(`${keyOf(row)}:${row.productId}`)) continue;
+    const { userId: _, lastEventAt: __, updatedAt: ___, ...kept } = row;
+    if (movedAway && row.store === 'app_store') {
+      kept.expiresAt = row.expiresAt < readAt ? row.expiresAt : readAt;
+      kept.graceUntil = null;
+      kept.willRenew = false;
+    }
+    const found = best.get(keyOf(row));
+    if (!found || endOf(found) < endOf(kept)) best.set(keyOf(row), kept);
+  }
+
+  await db.transaction(async (tx) => {
+    for (const row of best.values()) {
+      if (row.isTrial) await recordTrial(tx, userId);
+      await tx
+        .insert(userSubscriptions)
+        .values({ userId, ...row, lastEventAt: eventAt ?? null, updatedAt: readAt })
+        .onConflictDoUpdate({
+          target: [userSubscriptions.userId, userSubscriptions.store, userSubscriptions.sandbox],
+          set: {
+            ...row,
+            updatedAt: readAt,
+            lastEventAt: sql`greatest(${userSubscriptions.lastEventAt}, excluded.last_event_at)`,
+          },
+          // Not over what a newer read saved.
+          setWhere: lte(userSubscriptions.updatedAt, readAt),
+        });
+    }
+  });
+
+  await stopRefunded(billing, account.customer, purchases, prices);
+  return purchases;
+}
+
+function endOf(row: Pick<Saved, 'expiresAt' | 'graceUntil'>): number {
+  return subscriptionEndsAt(row).getTime();
+}
+
+/** Stripe goes on charging after a refund unless the subscription is cancelled. */
+async function stopRefunded(
+  billing: WebBilling,
+  customer: string | null,
+  purchases: Purchase[],
+  prices: Map<string, StripePrice>,
+): Promise<void> {
+  const refunded = purchases.filter(
+    (p) => p.is_sandbox && p.store === 'stripe' && p.refunded_at && !p.unsubscribe_detected_at && ownProduct(p, prices),
+  );
+  if (!customer || refunded.length === 0) return;
+  for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
+    if (refunded.some((p) => listedAs(sub).includes(p.productId))) {
+      await cancelSubscription(billing.stripeKey, sub.id);
+      log.info({ event: 'billing.refund.cancelled' }, 'Cancelled a refunded subscription');
+    }
+  }
+}
+
+/**
+ * A finished Stripe checkout, from the page it returns to or from Stripe's
+ * webhook. `userId` is who is signed in; the webhook has nobody. `pending` is
+ * paid, but not in RevenueCat's answer yet: try again.
+ */
+export async function completeCheckout(
+  db: Database,
+  sessionId: string,
+  userId?: string,
+): Promise<'done' | 'pending' | 'not_paid' | 'not_ours'> {
+  const billing = requireWebBilling();
+  const session = await getCheckout(billing.stripeKey, sessionId);
+  const owner = markedFor(session.metadata);
+  if (!owner || (userId && owner !== userId)) return 'not_ours';
+  const { subscription } = session;
+  if (session.status !== 'complete' || !subscription) return 'not_paid';
+
+  const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, owner));
+  if (account) {
+    await reportStripePurchase(billing.revenueCatStripeKey, owner, subscription.id);
+  }
+  const purchases = account ? await syncAccount(db, owner) : null;
+  if (!purchases) {
+    // Paid while deleting the account, where it can no longer be cancelled.
+    if (subscription.status !== 'canceled') {
+      await cancelSubscription(billing.stripeKey, subscription.id);
+    }
+    log.warn({ event: 'billing.checkout.no_account', userId: owner }, 'Cancelled a subscription with no account');
+    return 'not_ours';
+  }
+  const saved = purchases.some(
+    (p) => p.store === 'stripe' && p.is_sandbox && listedAs(subscription).includes(p.productId),
+  );
+  if (!saved) {
+    log.error(
+      { event: 'billing.checkout.not_listed', userId: owner },
+      "RevenueCat took a purchase but doesn't list it yet",
+    );
+    return 'pending';
+  }
+  log.info(
+    { event: 'billing.checkout.completed', userId: owner, from: userId ? 'page' : 'webhook' },
+    'Checkout completed',
+  );
+  return 'done';
+}
+
+/** Have RevenueCat read this account's Stripe subscriptions again, then save. */
+export async function refreshAccount(db: Database, userId: string): Promise<void> {
+  const billing = requireWebBilling();
+  const [account] = await db
+    .select({ customer: users.stripeCustomerId })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (account?.customer) {
+    for (const sub of await listSubscriptions(billing.stripeKey, account.customer)) {
+      // One whose first payment never went through isn't a purchase.
+      if (sub.status !== 'incomplete') {
+        await reportStripePurchase(billing.revenueCatStripeKey, userId, sub.id);
+      }
+    }
+  }
+  await syncAccount(db, userId);
+}
+
+/**
+ * Stop everything an account pays Stripe for, and have RevenueCat forget it.
+ * Apple's subscriptions can only be cancelled with Apple.
+ */
+export async function closeBilling(userId: string, customer: string | null): Promise<void> {
+  const billing = requireWebBilling();
+  if (customer) {
+    await expireOpenSessions(billing.stripeKey, customer);
+    for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
+      await cancelSubscription(billing.stripeKey, sub.id);
+    }
+  }
+  await deleteCustomer(billing.revenueCatKey, userId);
+  log.info({ event: 'billing.closed', userId }, 'Billing closed for a deleted account');
+}
+
+/** Per run. Runs every 15 minutes, so this covers thousands of accounts a day. */
+const CHECK_AT_MOST = 40;
+
+/**
+ * Look again without being told, in case a webhook never came: hourly around a
+ * renewal, else daily, until a month after the end.
+ */
+export async function checkSubscriptions(
+  db: Database,
+  now: Date = new Date(),
+): Promise<{ checked: number; failed: number }> {
+  if (!webBilling()) return { checked: 0, failed: 0 };
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const endsAt = sql`greatest(${userSubscriptions.expiresAt}, ${userSubscriptions.graceUntil})`;
+  const due = await db
+    .select({ userId: userSubscriptions.userId })
+    .from(userSubscriptions)
+    .where(
+      or(
+        and(
+          eq(userSubscriptions.willRenew, true),
+          lte(userSubscriptions.expiresAt, now),
+          gt(userSubscriptions.expiresAt, ago(RENEWAL_SLACK_MS)),
+          lt(userSubscriptions.updatedAt, ago(DAY_MS / 24)),
+        ),
+        and(
+          lt(userSubscriptions.updatedAt, ago(DAY_MS)),
+          sql`${endsAt} > ${ago(30 * DAY_MS).toISOString()}::timestamptz`,
+        ),
+      ),
+    )
+    .groupBy(userSubscriptions.userId)
+    .orderBy(asc(sql`min(${userSubscriptions.updatedAt})`))
+    .limit(CHECK_AT_MOST);
+
+  let failed = 0;
+  for (const { userId } of due) {
+    try {
+      await syncAccount(db, userId);
+    } catch (err) {
+      failed += 1;
+      log.warn({ event: 'billing.check.failed', userId, err }, 'Could not check a subscription');
+    }
+  }
+  return { checked: due.length - failed, failed };
+}

@@ -21,12 +21,23 @@ import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preference
 import { trpc } from "@/lib/trpc";
 import "@/components/preferences/settings.css";
 
+const STATEMENT_NOTE =
+  "Payments are handled by Link, a Stripe company. Your statement will show LINK.COM.";
+
 /**
  * The subscription: as the page an account that has to subscribe is held on
- * (`paywall`), and as the page behind the Settings row. No payment provider
- * is connected, so the buttons change a test subscription.
+ * (`paywall`), and as the page behind the Settings row. Paying happens on
+ * Stripe's pages. Where Stripe isn't set up, the buttons change a pretend
+ * subscription instead. `confirming` is for a payment that is made but not
+ * recorded yet.
  */
-export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
+export function SubscriptionView({
+  paywall = false,
+  confirming = false,
+}: {
+  paywall?: boolean;
+  confirming?: boolean;
+}) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const [period, setPeriod] = useState<SubscriptionPeriod>("monthly");
@@ -35,6 +46,7 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
     // It may have been bought or cancelled on the phone since.
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
+    refetchInterval: confirming ? 5_000 : false,
   });
   const subscribe = trpc.subscription.testSubscribe.useMutation({
     // Also after a refusal: it may have been bought on the phone meanwhile.
@@ -47,6 +59,12 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
       router.refresh();
     },
   });
+  const leave = { onSuccess: ({ url }: { url: string }) => window.location.assign(url) };
+  const checkout = trpc.subscription.checkout.useMutation({
+    ...leave,
+    onError: () => utils.subscription.status.invalidate(),
+  });
+  const manage = trpc.subscription.manage.useMutation(leave);
   // However it was opened: here, on the phone, or by switching the mode off.
   const open = paywall && status !== undefined && !needsSubscription(status);
   useEffect(() => {
@@ -55,10 +73,23 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
   if (!status || open) return null;
 
   const { offer } = status;
-  const busy = subscribe.isPending || testEvent.isPending;
-  const notice = subscriptionNotice(status);
+  const busy = [subscribe, testEvent, checkout, manage].some((m) => m.isPending);
+  const failed = checkout.error ?? manage.error;
+  const paysStripe = status.stores.includes("stripe") && !status.pretend;
+  const notice = confirming ? null : subscriptionNotice(status);
+  const [title, intro] = confirming
+    ? [
+        "Payment received",
+        "Opening your account, which can take a minute. There's no need to pay again.",
+      ]
+    : paywall
+      ? [
+          "Subscribe to Showbook",
+          "Log every show you see, keep the photos and setlists, and hear when the artists and venues you follow announce something.",
+        ]
+      : ["Subscription", subscriptionSummary(status)];
   const storeNote = subscriptionStoreNote(status);
-  const canBuy = needsSubscription(status);
+  const canBuy = needsSubscription(status) && !confirming;
   const prices: { period: SubscriptionPeriod; usd: number }[] = [
     { period: "monthly", usd: offer.monthlyUsd },
     ...(offer.yearlyUsd === null ? [] : [{ period: "yearly" as const, usd: offer.yearlyUsd }]),
@@ -72,11 +103,9 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
             <Link href="/preferences">Settings</Link>
           </p>
         )}
-        <h1 className="set-title">{paywall ? "Subscribe to Showbook" : "Subscription"}</h1>
+        <h1 className="set-title">{title}</h1>
         <p className="set-sub" data-testid="subscription-summary">
-          {paywall
-            ? "Log every show you see, keep the photos and setlists, and hear when the artists and venues you follow announce something."
-            : subscriptionSummary(status)}
+          {intro}
         </p>
       </header>
 
@@ -87,6 +116,23 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
       )}
 
       {storeNote && <p className="set-note">{storeNote}</p>}
+
+      {failed && (
+        <p className="set-note" role="alert">
+          {failed.data?.code === "CONFLICT"
+            ? failed.message
+            : "Couldn't open the payment page. Nothing was charged. Try again in a minute."}
+        </p>
+      )}
+
+      {paysStripe && (
+        <div className="set-actions">
+          <Button variant="accent" disabled={busy} onClick={() => manage.mutate()}>
+            {status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
+          </Button>
+          <p className="set-note">{STATEMENT_NOTE}</p>
+        </div>
+      )}
 
       {canBuy && (
         <section className="dbk-card set-card" aria-label="Subscribe">
@@ -111,7 +157,15 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
               </p>
             ))}
           </div>
-          <Button variant="accent" disabled={busy} onClick={() => subscribe.mutate({ period, store: "stripe" })}>
+          <Button
+            variant="accent"
+            disabled={busy}
+            onClick={() =>
+              status.webCheckout
+                ? checkout.mutate({ period })
+                : subscribe.mutate({ period, store: "stripe" })
+            }
+          >
             {subscribeLabel(offer)}
           </Button>
           <p className="set-note">
@@ -123,11 +177,14 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
             {SUBSCRIPTION_ACCOUNT_NOTE} By subscribing you agree to the{" "}
             <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
           </p>
-          <p className="set-note">Test mode: nothing is charged.</p>
+          {status.webCheckout && <p className="set-note">{STATEMENT_NOTE}</p>}
+          <p className="set-note">
+            Test mode: nothing is charged.{status.webCheckout && " Pay with one of Stripe's test cards."}
+          </p>
         </section>
       )}
 
-      {!canBuy && status.sandbox && (
+      {status.pretend && (
         <section className="dbk-card set-card" aria-label="Test subscription">
           <p className="set-note">
             This is a test subscription and nothing is charged. Try what happens when:

@@ -7,6 +7,8 @@ const FRESH = {
   state: 'none',
   stores: [] as string[],
   sandbox: false,
+  pretend: false,
+  webCheckout: false,
   period: null as string | null,
   endsAt: null as string | null,
   email: USER.email,
@@ -17,6 +19,7 @@ const TRIAL = {
   state: 'trial',
   stores: ['app_store'],
   sandbox: true,
+  pretend: true,
   period: 'monthly',
   endsAt: '2027-01-13T12:00:00.000Z',
 };
@@ -84,6 +87,14 @@ test('a subscription that ends sends the phone back to the subscribe screen', as
   await page.getByTestId('subscription-test-end').click();
   await expect(page.getByTestId('subscription-notice')).toContainText('Your shows are still here');
   await expect(page.getByTestId('subscribe-button')).toContainText('Subscribe');
+});
+
+test('one bought on the website shows no way to change it here', async ({ page }) => {
+  await start(page, { ...TRIAL, stores: ['stripe'], pretend: false, webCheckout: true });
+  await page.goto('/subscribe');
+  await expect(page.getByText('You subscribed on the website.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-test-end')).toHaveCount(0);
+  await expect(page.getByRole('link')).toHaveCount(0);
 });
 
 test('nothing mentions it while it is off', async ({ page }) => {

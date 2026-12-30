@@ -30,5 +30,7 @@ export const users = pgTable('users', {
   // Unused: new Apple Music playlists are always public. Still here so the
   // release before that one keeps working; drop it in a later migration.
   appleMusicPlaylistsPublic: boolean('apple_music_playlists_public').notNull().default(false),
+  // Made by the first checkout on the website.
+  stripeCustomerId: text('stripe_customer_id').unique(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });

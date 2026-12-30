@@ -506,10 +506,12 @@ wording the website and the phone app share are in
 `packages/shared/src/subscription.ts`.
 
 `BILLING_MODE` is `off` unless set to `test`. While it is off nothing is locked,
-no screen mentions it, and only the data download reads the subscription table. In `test` mode
-the subscribe page starts and changes a test subscription and charges nothing.
-Any other value counts as off, and so does `test` on a `showbook_prod` database
-or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
+no screen mentions it, and only the data download reads the subscription table. `test` mode
+charges nothing: with the keys below the website sells through Stripe's sandbox,
+and without them the subscribe page changes a pretend subscription. The phone
+app only has the pretend one so far.
+Any other value counts as off, and so does `test` on a `showbook_prod` database,
+with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
 `subscription.mode_refused`. The demo account is never locked.
 
 - **Open without paying:** signing in, the demo, the public pages (terms and
@@ -534,14 +536,48 @@ or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
   is running, and only this app's own product ids count.
 - **Nothing is deleted when it ends.** The shows stay, and are back as soon as
   the account subscribes again.
-- **The trial** is `BILLING_TRIAL_DAYS` (14), once an account. The subscribe page
+- **The trial** is `BILLING_TRIAL_DAYS` (14), once a person: `used_trials` keeps
+  a keyed hash of the email and each sign-in, and outlives the account. A new
+  `TOKEN_KEY` forgets them all. The subscribe page
   names the day of the first charge, the price and how to cancel above the button.
 - **After a failed renewal** the app stays open for 16 days while the store
-  retries. When the first charge after a trial fails it closes at once.
+  retries. A card that fails around the end of a trial gets nothing beyond the
+  trial's last day.
+- **A renewal gets 24 hours to arrive.** Stripe charges an hour or more after the
+  period ends, so a subscription that will renew, with no failed payment, stays
+  open a day past its date.
 - **Android sells nothing.** There is no Google Play payment, so the Android app
   says so and shows no price.
 - **Free for good:** accounts created before `BILLING_FREE_BEFORE`. Unset means
   no account is.
+
+### Paying on the website
+
+Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
+`billing-return.ts`. It needs `STRIPE_SECRET_KEY`, `REVENUECAT_SECRET_KEY` and
+`REVENUECAT_STRIPE_PUBLIC_KEY`; each webhook answers 404 until its own keys are set.
+
+1. `subscription.checkout` refuses an account that already has access, then opens
+   Stripe Checkout. It also refuses when Stripe's price isn't the one shown.
+2. The return page and Stripe's webhook both call `completeCheckout`: it reports
+   the purchase to RevenueCat and saves what RevenueCat answers. Until the
+   purchase is in that answer the webhook gets a 503, so Stripe sends it again,
+   and the page waits instead of offering to pay twice.
+3. Every later change is read from RevenueCat by `syncAccount`, which a webhook, the
+   return from Stripe's billing page and `billing/check-subscriptions` (every 15
+   minutes) call. The webhook's own contents are never trusted. A purchase
+   missing from the answer runs to its own end date.
+
+- **One Stripe account sells several apps, and test servers share a sandbox.**
+  What Showbook makes carries `app` and `server` (`NEXTAUTH_URL`), and checkouts
+  marked otherwise are ignored.
+- **A refund** ends access and cancels that subscription in Stripe.
+- **Deleting an account** cancels everything Stripe lists for it first. If Stripe or
+  RevenueCat is down, `billing/close-account` keeps trying; if billing is off or
+  the job can't be queued, the account isn't deleted. A checkout paid afterwards
+  is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
+- **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
+  the same for returns.
 
 ## Per-user rate limits
 

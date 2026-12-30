@@ -1,21 +1,37 @@
 /**
- * The Showbook subscription (`../subscription.ts`). There is no way to pay
- * yet: the two test mutations stand in for a store, and work only in test mode.
+ * The Showbook subscription (`../subscription.ts`). Paying on the website goes
+ * through Stripe (`../billing`). The two test mutations stand in for a store
+ * that isn't connected, and work only in test mode.
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { userSubscriptions, type Database } from '@showbook/db';
+import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { needsSubscription, trialEnd, type SubscriptionPeriod } from '@showbook/shared';
+import { BillingProviderError } from '../billing/http';
+import {
+  cancelSubscription,
+  createCheckout,
+  createCustomer,
+  createPortal,
+  expireOpenSessions,
+  listSubscriptions,
+  showbookPrices,
+} from '../billing/stripe';
+import { refreshAccount } from '../billing/sync';
+import { enforceRateLimit } from '../rate-limit';
 import {
   getSubscriptionAccess,
   getSubscriptionStatus,
   GRACE_DAYS,
+  isPretend,
   productFor,
   productPeriod,
   subscriptionOffer,
+  webBilling,
+  type WebBilling,
 } from '../subscription';
 import { protectedProcedure, router } from '../trpc';
 
@@ -37,15 +53,122 @@ async function requireTestMode(db: Database, userId: string) {
   return access;
 }
 
+/** Before anything that calls Stripe or RevenueCat. */
+async function requireStripe(db: Database, userId: string): Promise<WebBilling> {
+  await requireTestMode(db, userId);
+  const billing = webBilling();
+  if (!billing) throw new TRPCError({ code: 'NOT_FOUND', message: "You can't pay on the website yet." });
+  enforceRateLimit(`subscription.billing:${userId}`, { max: 20, windowMs: 10 * 60_000 });
+  return billing;
+}
+
+async function customerOf(db: Database, userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ customer: users.stripeCustomerId })
+    .from(users)
+    .where(eq(users.id, userId));
+  return row?.customer ?? null;
+}
+
+async function ensureCustomer(
+  db: Database,
+  billing: WebBilling,
+  userId: string,
+  email: string | null,
+): Promise<string> {
+  const known = await customerOf(db, userId);
+  if (known) return known;
+  const made = await createCustomer(billing.stripeKey, userId, email);
+  await db
+    .update(users)
+    .set({ stripeCustomerId: made })
+    .where(and(eq(users.id, userId), isNull(users.stripeCustomerId)));
+  // Another tab may have been first.
+  return (await customerOf(db, userId)) ?? made;
+}
+
+const period = z.enum(['monthly', 'yearly']);
+
 export const subscriptionRouter = router({
   status: protectedProcedure.query(({ ctx }) => getSubscriptionStatus(ctx.db, ctx.session.user.id)),
 
+  /** The address of Stripe's payment page. */
+  checkout: protectedProcedure.input(z.object({ period })).mutation(async ({ ctx, input }) => {
+    const userId = ctx.session.user.id;
+    const billing = await requireStripe(ctx.db, userId);
+    // It may have been bought on the phone or in another tab.
+    await refreshAccount(ctx.db, userId);
+    const status = await getSubscriptionStatus(ctx.db, userId);
+    if (!status || !needsSubscription(status)) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
+    }
+    const usd = input.period === 'yearly' ? status.offer.yearlyUsd : status.offer.monthlyUsd;
+    const price = (await showbookPrices(billing.stripeKey)).get(input.period);
+    if (usd === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no yearly price.' });
+    if (price?.unit_amount !== Math.round(usd * 100)) {
+      log.error(
+        { event: 'billing.price_mismatch', period: input.period, shown: usd, charged: price?.unit_amount },
+        "Stripe's price is missing or isn't the one we show",
+      );
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Couldn't open the payment page." });
+    }
+
+    const start = async () => {
+      const customer = await ensureCustomer(ctx.db, billing, userId, status.email);
+      await expireOpenSessions(billing.stripeKey, customer);
+      for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
+        if (sub.status === 'active' || sub.status === 'trialing') {
+          log.error({ event: 'billing.checkout.out_of_step', userId }, 'Stripe has a subscription that opens nothing');
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: 'You already have a subscription. Wait a few minutes and reload the page.',
+          });
+        }
+        // Its payment failed. Left alone, Stripe could still charge for it later.
+        await cancelSubscription(billing.stripeKey, sub.id);
+      }
+      return createCheckout(billing.stripeKey, {
+        userId,
+        customer,
+        price: price.id,
+        trialDays: status.offer.trialDays,
+      });
+    };
+    const url = await start().catch(async (err: unknown) => {
+      // The customer was deleted in Stripe, which people can ask Link for.
+      const gone =
+        err instanceof BillingProviderError && err.code === 'resource_missing' && err.param === 'customer';
+      if (!gone) throw err;
+      await ctx.db.update(users).set({ stripeCustomerId: null }).where(eq(users.id, userId));
+      return start();
+    });
+    log.info(
+      { event: 'billing.checkout.started', userId, period: input.period, trialDays: status.offer.trialDays },
+      'Checkout started',
+    );
+    return { url };
+  }),
+
+  /** The address of Stripe's page for cancelling, the card and invoices. */
+  manage: protectedProcedure.mutation(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    const billing = await requireStripe(ctx.db, userId);
+    const customer = await customerOf(ctx.db, userId);
+    if (!customer) {
+      throw new TRPCError({ code: 'NOT_FOUND', message: "You didn't subscribe on the website." });
+    }
+    return { url: await createPortal(billing.stripeKey, customer) };
+  }),
+
   /** What a finished checkout does: a trial the first time, then a paid period. Charges nothing. */
   testSubscribe: protectedProcedure
-    .input(z.object({ period: z.enum(['monthly', 'yearly']), store: z.enum(['stripe', 'app_store']) }))
+    .input(z.object({ period, store: z.enum(['stripe', 'app_store']) }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       const { state, subscription } = await requireTestMode(ctx.db, userId);
+      if (input.store === 'stripe' && webBilling()) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Use the payment page.' });
+      }
       if (!needsSubscription({ state })) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
       }
@@ -88,7 +211,7 @@ export const subscriptionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       const [subscription] = (await requireTestMode(ctx.db, userId)).running;
-      if (!subscription?.sandbox) {
+      if (!subscription || !isPretend(subscription)) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no test subscription.' });
       }
       const now = new Date();
@@ -103,15 +226,14 @@ export const subscriptionRouter = router({
         cancel: { willRenew: false },
         resume: { willRenew: true },
         payment_failed: {
-          isTrial: false,
           expiresAt: now,
           // Only a renewal gets extra time, or a card that never works buys it.
           graceUntil: subscription.isTrial
-            ? null
+            ? now
             : new Date(now.getTime() + GRACE_DAYS * DAY_MS),
         },
         payment_fixed: paid,
-        end: { expiresAt: now, graceUntil: null },
+        end: { expiresAt: now, graceUntil: null, willRenew: false },
       }[input.event];
       await ctx.db
         .update(userSubscriptions)

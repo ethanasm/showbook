@@ -33,8 +33,16 @@ part of the stack, so stopping the stack takes the address offline.
    `https://<test host>/api/auth/callback/google`. Don't add the test host to
    the live client.
 5. **Payment keys.** Test ones only: a restricted Stripe sandbox key
-   (`rk_test_`) and the RevenueCat project's keys. Nothing reads them until the
-   Stripe checkout is built.
+   (`rk_test_`) and the RevenueCat project's keys. The Stripe key needs write on
+   Checkout Sessions, Customers, Customer portal and Subscriptions, and read on
+   Products and Prices.
+6. **Webhooks.** In the Stripe sandbox, add an endpoint at
+   `https://<test host>/api/billing/webhooks/stripe` for
+   `checkout.session.completed` only, on API version `2026-12-16.endive`. In
+   RevenueCat, add a sandbox-only webhook at
+   `https://<test host>/api/billing/webhooks/revenuecat` with the
+   `REVENUECAT_WEBHOOK_AUTH` value as its authorization header. Put both signing
+   secrets in the file.
 
 ## Use
 

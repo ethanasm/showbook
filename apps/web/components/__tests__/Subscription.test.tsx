@@ -7,6 +7,8 @@ const fresh: SubscriptionStatus = {
   state: 'none',
   stores: [],
   sandbox: false,
+  pretend: false,
+  webCheckout: false,
   period: null,
   endsAt: null,
   email: 'fan@test.local',
@@ -17,21 +19,28 @@ const active: SubscriptionStatus = {
   state: 'active',
   stores: ['app_store'],
   sandbox: true,
+  pretend: true,
   period: 'monthly',
   endsAt: '2027-01-30T12:00:00.000Z',
 };
 
-const state: { status: SubscriptionStatus | null; calls: unknown[]; went: string[] } = {
+const state: {
+  status: SubscriptionStatus | null;
+  calls: unknown[];
+  went: string[];
+  error?: { message: string; data?: { code: string } };
+} = {
   status: fresh,
   calls: [],
   went: [],
 };
 const mutation = (name: string) => ({
-  useMutation: (opts: { onSuccess?: () => void; onSettled?: () => void }) => ({
+  useMutation: (opts: { onSuccess?: (data: { url: string }) => void; onSettled?: () => void }) => ({
     isPending: false,
+    error: name === 'checkout' ? (state.error ?? null) : null,
     mutate: (input: unknown) => {
       state.calls.push([name, input]);
-      opts.onSuccess?.();
+      opts.onSuccess?.({ url: '#stripe' });
       opts.onSettled?.();
     },
   }),
@@ -44,6 +53,8 @@ mock.module('@/lib/trpc', {
         status: { useQuery: () => ({ data: state.status }) },
         testSubscribe: mutation('subscribe'),
         testEvent: mutation('event'),
+        checkout: mutation('checkout'),
+        manage: mutation('manage'),
       },
     },
   },
@@ -72,6 +83,7 @@ beforeEach(() => {
   state.status = fresh;
   state.calls = [];
   state.went = [];
+  state.error = undefined;
 });
 
 describe('the subscribe page', () => {
@@ -123,6 +135,45 @@ describe('the subscribe page', () => {
     assert.equal(queryByText(/a year/), null);
     assert.match(getByTestId('subscription-notice').textContent ?? '', /still here/);
     assert.ok(getByRole('button', { name: 'Subscribe' }));
+  });
+});
+
+describe('paying with Stripe', () => {
+  it("goes to Stripe's page, and names it for the bank statement", () => {
+    state.status = { ...fresh, webCheckout: true };
+    const { getByText } = render(<SubscriptionView paywall />);
+    assert.ok(getByText(/Your statement will show LINK\.COM/));
+    fireEvent.click(getByText('Start 14-day free trial'));
+    assert.deepEqual(state.calls, [['checkout', { period: 'monthly' }]]);
+  });
+
+  it('says when the page could not be opened, without the inner reason', () => {
+    state.status = { ...fresh, webCheckout: true };
+    state.error = { message: 'stripe answered 500', data: { code: 'INTERNAL_SERVER_ERROR' } };
+    const { getByRole, rerender } = render(<SubscriptionView paywall />);
+    assert.match(getByRole('alert').textContent ?? '', /Nothing was charged/);
+    state.error = { message: 'You already have a subscription.', data: { code: 'CONFLICT' } };
+    rerender(<SubscriptionView paywall />);
+    assert.match(getByRole('alert').textContent ?? '', /already have/);
+  });
+
+  it('never offers to pay twice while a payment is being recorded', () => {
+    state.status = { ...fresh, webCheckout: true };
+    const { getByText, queryByText } = render(<SubscriptionView paywall confirming />);
+    assert.ok(getByText('Payment received'));
+    assert.ok(getByText(/no need to pay again/));
+    assert.equal(queryByText('Start 14-day free trial'), null);
+  });
+
+  it('sends a subscriber there to cancel or fix the card, with no test buttons', () => {
+    state.status = { ...active, stores: ['stripe'], pretend: false, webCheckout: true };
+    const { getByText, queryByText, rerender } = render(<SubscriptionView />);
+    fireEvent.click(getByText('Manage subscription'));
+    assert.deepEqual(state.calls, [['manage', undefined]]);
+    assert.equal(queryByText('You cancel'), null);
+    state.status = { ...state.status, state: 'payment_problem' };
+    rerender(<SubscriptionView />);
+    assert.ok(getByText('Update payment method'));
   });
 });
 

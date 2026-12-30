@@ -70,6 +70,7 @@ import {
   PLACES_PAUSED_MESSAGE,
   type DailyLimitKind,
 } from './daily-limit';
+import { accountPlan } from './account-plan';
 import { COUNTED_LIMITS, groqSettledTodayMicros, recordLimitUse } from './limit-usage';
 
 // ─────────────────────────────────────────────────────────────────────
@@ -401,12 +402,13 @@ async function recordExempt(userId: string, amountMicros: number): Promise<void>
  * Vacation Price Tracker's, so one dashboard query reads both apps. `api` is
  * the Places SKU or the Groq model.
  */
-function logPaidCall(
+async function logPaidCall(
   actor: CostActor,
   api: string,
   costMicros: number,
   reservedMicros: number,
-): void {
+): Promise<void> {
+  const plan = actor.kind === 'user' ? await accountPlan(actor.userId) : undefined;
   log.info(
     {
       event: 'spend.paid_call',
@@ -416,6 +418,7 @@ function logPaidCall(
       cost_micros: costMicros,
       reserved_micros: reservedMicros,
       exempt: isExempt(actor),
+      ...(plan ? { plan } : {}),
     },
     'Paid call metered',
   );
@@ -428,7 +431,7 @@ async function finishLlmCall(
   costMicros: number,
   reservedMicros: number,
 ): Promise<void> {
-  logPaidCall(actor, model, costMicros, reservedMicros);
+  await logPaidCall(actor, model, costMicros, reservedMicros);
   const costUsd = costMicros / 1_000_000;
   // The first drives the 80% warning. The limit itself is `groqSpendLimit`,
   // which also holds the reservations of calls still running.
@@ -518,7 +521,7 @@ async function reserveFromPlacesLimit(
 
 /** An admitted Places call: log it and count it toward the day's 80% warning. */
 async function finishPlacesCall(actor: CostActor, sku: PaidSku, price: number): Promise<void> {
-  logPaidCall(actor, sku, price, price);
+  await logPaidCall(actor, sku, price, price);
   await recordLimitUse('places_spend_usd_day', price / 1_000_000);
 }
 

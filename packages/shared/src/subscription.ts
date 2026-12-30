@@ -32,6 +32,10 @@ export interface SubscriptionStatus {
   stores: SubscriptionStore[];
   /** True for a test subscription, which charges nobody. */
   sandbox: boolean;
+  /** True when the test buttons can change it: no store knows about it. */
+  pretend: boolean;
+  /** Whether subscribing on the website goes through Stripe. */
+  webCheckout: boolean;
   period: SubscriptionPeriod | null;
   /** ISO time the trial, the paid period or the extra time after a failed payment ends. */
   endsAt: string | null;

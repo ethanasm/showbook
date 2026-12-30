@@ -1,0 +1,511 @@
+/**
+ * Paying on the website against Postgres, with Stripe and RevenueCat faked at
+ * `fetch`. Run like `subscription.integration.test.ts`.
+ */
+
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { eq, inArray } from 'drizzle-orm';
+import { accounts, db, usedTrials, users, userSubscriptions } from '@showbook/db';
+import { accountPlan } from '../account-plan';
+import { __resetStripeCacheForTests } from '../billing/stripe';
+import { checkSubscriptions, closeBilling, completeCheckout, refreshAccount, syncAccount } from '../billing/sync';
+import { __resetRateLimitsForTests } from '../rate-limit';
+import { subscriptionState } from '../subscription';
+import { callerFor, cleanupByPrefix, createTestUser } from './_test-helpers';
+
+const PREFIX = 'a1b50002';
+const DAY_MS = 86_400_000;
+const day = (n: number) => new Date(Date.now() + n * DAY_MS);
+const user = (name: string) => `${PREFIX}-${name}`;
+const saved = { ...process.env };
+const realFetch = globalThis.fetch;
+
+interface FakeSub {
+  id: string;
+  customer: string;
+  status: string;
+  price: string;
+}
+/** The two providers, as far as Showbook sees them. */
+let calls: { method: string; path: string; body: URLSearchParams }[];
+let subs: FakeSub[];
+let sessions: { id: string; customer: string; status: string; subscription: string | null; metadata: Record<string, string> }[];
+let purchases: Record<string, Record<string, unknown>>;
+let reported: string[];
+let down: string | null;
+let monthlyCents: number;
+let customers = 0;
+
+const PRICES: Record<string, string> = { showbook_monthly: 'price_m', showbook_yearly: 'price_y' };
+
+function purchase(over: Record<string, unknown> = {}) {
+  return {
+    store: 'stripe',
+    is_sandbox: true,
+    period_type: 'normal',
+    purchase_date: day(-1),
+    expires_date: day(29),
+    billing_issues_detected_at: null,
+    unsubscribe_detected_at: null,
+    refunded_at: null,
+    ...over,
+  };
+}
+
+const asStripe = (sub: FakeSub) => ({
+  ...sub,
+  items: { data: [{ price: { id: sub.price, product: sub.price.replace('price', 'prod') } }] },
+});
+
+function answer(method: string, url: URL, init: RequestInit): unknown {
+  const path = url.pathname.replace('/v1', '');
+  const body = new URLSearchParams(url.host === 'api.stripe.com' ? String(init.body ?? '') : '');
+  calls.push({ method, path, body });
+  const id = decodeURIComponent(path.split('/')[2] ?? '');
+  if (url.host === 'api.revenuecat.com') {
+    if (path === '/receipts') {
+      const { fetch_token } = JSON.parse(String(init.body)) as { fetch_token: string };
+      reported.push(fetch_token);
+      return {};
+    }
+    if (method === 'DELETE') delete purchases[id];
+    return { subscriber: { subscriptions: purchases[id] ?? {} } };
+  }
+  const customer = url.searchParams.get('customer');
+  if (path === '/prices') {
+    return {
+      data: Object.entries(PRICES).map(([lookup_key, price]) => ({
+        id: price,
+        product: price.replace('price', 'prod'),
+        unit_amount: price === 'price_m' ? monthlyCents : 1999,
+        lookup_key,
+      })),
+    };
+  }
+  if (path === '/customers') return { id: `cus_${++customers}` };
+  if (path === '/subscriptions') {
+    return {
+      data: subs
+        .filter((s) => s.customer === customer && s.status !== 'canceled')
+        .map(asStripe),
+    };
+  }
+  if (path.startsWith('/subscriptions/')) {
+    const sub = subs.find((s) => s.id === id);
+    if (sub) sub.status = 'canceled';
+    return {};
+  }
+  if (path === '/checkout/sessions' && method === 'GET') {
+    return { data: sessions.filter((s) => s.customer === customer && s.status === 'open') };
+  }
+  if (path === '/checkout/sessions') {
+    const session = {
+      id: `cs_test_${sessions.length}`,
+      customer: body.get('customer')!,
+      status: 'open',
+      subscription: null,
+      metadata: {
+        app: body.get('metadata[app]')!,
+        app_user_id: body.get('metadata[app_user_id]')!,
+        server: body.get('metadata[server]')!,
+      },
+    };
+    sessions.push(session);
+    return { ...session, url: `https://pay.test/${session.id}` };
+  }
+  if (path.startsWith('/checkout/sessions/')) {
+    const session = sessions.find((s) => s.id === path.split('/')[3])!;
+    if (method === 'POST') session.status = 'expired';
+    const sub = subs.find((s) => s.id === session.subscription);
+    return { ...session, subscription: sub ? asStripe(sub) : null };
+  }
+  if (path === '/billing_portal/configurations') return method === 'GET' ? { data: [] } : { id: 'bpc_1' };
+  if (path === '/billing_portal/sessions') return { url: 'https://billing.test/1' };
+  throw new Error(`Unexpected ${method} ${path}`);
+}
+
+const called = (method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path);
+const rowsOf = (userId: string) =>
+  db.select().from(userSubscriptions).where(eq(userSubscriptions.userId, userId));
+const stateOf = async (userId: string) =>
+  (await callerFor(userId).subscription.status())?.state;
+const customerOf = async (userId: string) =>
+  (await db.select({ c: users.stripeCustomerId }).from(users).where(eq(users.id, userId)))[0]?.c ?? null;
+
+/** Goes to Stripe's page and pays. Returns the checkout's id. */
+async function pay(userId: string, over: Record<string, unknown> = {}): Promise<string> {
+  await callerFor(userId).subscription.checkout({ period: 'monthly' });
+  const session = sessions.at(-1)!;
+  const sub = { id: `sub_${subs.length}`, customer: session.customer, status: 'active', price: 'price_m' };
+  subs.push(sub);
+  Object.assign(session, { status: 'complete', subscription: sub.id });
+  purchases[userId] = { ...purchases[userId], price_m: purchase(over) };
+  return session.id;
+}
+const age = (userId: string, updatedAt: Date) =>
+  db.update(userSubscriptions).set({ updatedAt }).where(eq(userSubscriptions.userId, userId));
+
+async function cleanup() {
+  await cleanupByPrefix(PREFIX);
+  await db.delete(usedTrials);
+}
+before(cleanup);
+after(cleanup);
+beforeEach(() => {
+  Object.assign(process.env, {
+    BILLING_MODE: 'test',
+    STRIPE_SECRET_KEY: 'rk_test_x',
+    REVENUECAT_SECRET_KEY: 'sk_x',
+    REVENUECAT_STRIPE_PUBLIC_KEY: 'strp_x',
+    NEXTAUTH_URL: 'https://showbook.test/',
+    TOKEN_KEY: '11'.repeat(32),
+  });
+  calls = [];
+  subs = [];
+  sessions = [];
+  purchases = {};
+  reported = [];
+  down = null;
+  monthlyCents = 299;
+  __resetStripeCacheForTests();
+  __resetRateLimitsForTests();
+  globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    if (url.host === down) return Response.json({ error: { code: 'down' } }, { status: 500 });
+    const result = answer(init.method ?? 'GET', url, init);
+    return Response.json(JSON.parse(JSON.stringify(result)));
+  }) as typeof fetch;
+});
+afterEach(() => {
+  process.env = { ...saved };
+  globalThis.fetch = realFetch;
+});
+
+describe('subscribing on the website', () => {
+  it('opens the account once Stripe says the checkout is paid', async () => {
+    const id = user('buy');
+    await createTestUser(id);
+    const { url } = await callerFor(id).subscription.checkout({ period: 'monthly' });
+    assert.equal(url, 'https://pay.test/cs_test_0');
+    const sent = Object.fromEntries(called('POST', '/checkout/sessions')[0]!.body);
+    const customer = await customerOf(id);
+    assert.deepEqual(sent, {
+      mode: 'subscription',
+      'managed_payments[enabled]': 'true',
+      'line_items[0][price]': 'price_m',
+      'line_items[0][quantity]': '1',
+      customer,
+      client_reference_id: id,
+      payment_method_collection: 'always',
+      'metadata[app]': 'showbook',
+      'metadata[app_user_id]': id,
+      'metadata[server]': 'https://showbook.test',
+      'subscription_data[metadata][app]': 'showbook',
+      'subscription_data[metadata][app_user_id]': id,
+      'subscription_data[metadata][server]': 'https://showbook.test',
+      'subscription_data[trial_period_days]': '14',
+      'branding_settings[display_name]': 'Showbook',
+      success_url: 'https://showbook.test/subscribe?session_id={CHECKOUT_SESSION_ID}',
+      cancel_url: 'https://showbook.test/subscribe',
+    });
+    assert.equal(await completeCheckout(db, 'cs_test_0', id), 'not_paid');
+    assert.equal(await stateOf(id), 'none');
+
+    const session = await pay(id, { period_type: 'trial', expires_date: day(14) });
+    // The earlier page can't be paid any more, and there is still one customer.
+    assert.equal(sessions[0]!.status, 'expired');
+    assert.equal(await customerOf(id), customer);
+    assert.equal(await accountPlan(id), undefined);
+    assert.equal(await completeCheckout(db, session, user('someone-else')), 'not_ours');
+    assert.equal(await completeCheckout(db, session, id), 'done');
+    // The webhook comes too, and changes nothing.
+    assert.equal(await completeCheckout(db, session), 'done');
+    assert.deepEqual(reported, ['sub_0', 'sub_0']);
+    const status = await callerFor(id).subscription.status();
+    assert.deepEqual(
+      [status?.state, status?.stores, status?.period, status?.pretend, status?.webCheckout],
+      ['trial', ['stripe'], 'monthly', false, true],
+    );
+    assert.equal((await rowsOf(id)).length, 1);
+    assert.equal(await accountPlan(id), 'trial');
+
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'yearly' }), /already has/);
+    await assert.rejects(callerFor(id).subscription.testEvent({ event: 'end' }), /no test subscription/);
+    await assert.rejects(
+      callerFor(id).subscription.testSubscribe({ period: 'monthly', store: 'stripe' }),
+      /payment page/,
+    );
+  });
+
+  const MINE = { app: 'showbook', server: 'https://showbook.test' };
+  it('ignores checkouts of other apps and other servers', async () => {
+    for (const other of [{ app: 'vpt' }, { server: 'https://elsewhere.test' }]) {
+      subs = [{ id: 'sub_v', customer: 'cus_v', status: 'active', price: 'price_m' }];
+      sessions = [
+        {
+          id: 'cs_other', customer: 'cus_v', status: 'complete', subscription: 'sub_v',
+          metadata: { ...MINE, app_user_id: user('gone'), ...other },
+        },
+      ];
+      assert.equal(await completeCheckout(db, 'cs_other'), 'not_ours');
+      assert.equal(subs[0]!.status, 'active');
+    }
+  });
+
+  it('cancels a checkout paid after the account was deleted', async () => {
+    subs.push({ id: 'sub_g', customer: 'cus_g', status: 'trialing', price: 'price_m' });
+    sessions.push({
+      id: 'cs_gone', customer: 'cus_g', status: 'complete', subscription: 'sub_g',
+      metadata: { ...MINE, app_user_id: user('gone') },
+    });
+    assert.equal(await completeCheckout(db, 'cs_gone'), 'not_ours');
+    assert.equal(subs[0]!.status, 'canceled');
+    assert.equal(await completeCheckout(db, 'cs_gone'), 'not_ours');
+  });
+
+  it('is not done until RevenueCat lists the purchase', async () => {
+    const id = user('pending');
+    await createTestUser(id);
+    const session = await pay(id);
+    const listed = purchases[id]!;
+    purchases[id] = {};
+    assert.equal(await completeCheckout(db, session), 'pending');
+    assert.equal(await stateOf(id), 'none');
+    purchases[id] = listed;
+    assert.equal(await completeCheckout(db, session), 'done');
+    assert.equal(await stateOf(id), 'active');
+  });
+
+  it('never charges a price the page did not show', async () => {
+    const id = user('price');
+    await createTestUser(id);
+    monthlyCents = 499;
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /payment page/);
+    assert.equal(sessions.length, 0);
+  });
+
+  it('finds a purchase it had not heard of instead of selling another', async () => {
+    const id = user('unheard');
+    await createTestUser(id);
+    const session = await pay(id);
+    assert.ok(session);
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /already has/);
+    assert.equal(await stateOf(id), 'active');
+    // Stripe has one, but RevenueCat doesn't know what it is.
+    const odd = user('odd');
+    await createTestUser(odd);
+    await pay(odd);
+    purchases[odd] = {};
+    await assert.rejects(callerFor(odd).subscription.checkout({ period: 'monthly' }), /Wait a few minutes/);
+  });
+
+  it('gives one trial per person, whatever they delete', async () => {
+    await db.delete(usedTrials);
+    const id = user('trial');
+    await createTestUser(id);
+    await db.update(users).set({ email: 'Trial@Fan.test' }).where(eq(users.id, id));
+    await db.insert(accounts).values({
+      userId: id, type: 'oauth', provider: 'google', providerAccountId: `${PREFIX}-sub`,
+    });
+    await completeCheckout(db, await pay(id, { period_type: 'trial', expires_date: day(14) }), id);
+    assert.equal((await db.select().from(usedTrials)).length, 2);
+    await callerFor(id).account.delete({ confirmation: 'DELETE' });
+
+    const sameEmail = user('trial2');
+    await createTestUser(sameEmail);
+    await db.update(users).set({ email: 'trial@fan.test' }).where(eq(users.id, sameEmail));
+    const status = await callerFor(sameEmail).subscription.status();
+    assert.equal(status?.offer.trialDays, 0);
+    await callerFor(sameEmail).subscription.checkout({ period: 'yearly' });
+    const { body } = called('POST', '/checkout/sessions').at(-1)!;
+    assert.equal(body.has('subscription_data[trial_period_days]'), false);
+    assert.equal(body.get('line_items[0][price]'), 'price_y');
+  });
+});
+
+describe('managing it', () => {
+  it("opens Stripe's page, and reads a cancellation on the way back", async () => {
+    const id = user('manage');
+    await createTestUser(id);
+    await assert.rejects(callerFor(id).subscription.manage(), /on the website/);
+    await completeCheckout(db, await pay(id), id);
+    assert.deepEqual(await callerFor(id).subscription.manage(), { url: 'https://billing.test/1' });
+    await callerFor(id).subscription.manage();
+    // The page's settings are made once.
+    assert.equal(called('POST', '/billing_portal/configurations').length, 1);
+    purchases[id] = { price_m: purchase({ unsubscribe_detected_at: day(0) }) };
+    await refreshAccount(db, id);
+    assert.equal(await stateOf(id), 'cancelled');
+  });
+
+  it('is hidden while the keys are missing', async () => {
+    const id = user('nokeys');
+    await createTestUser(id);
+    delete process.env.REVENUECAT_SECRET_KEY;
+    assert.equal((await callerFor(id).subscription.status())?.webCheckout, false);
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /can't pay/);
+    await callerFor(id).subscription.testSubscribe({ period: 'monthly', store: 'stripe' });
+    assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 0 });
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe('what the stores report later', () => {
+  it('keeps the same plan from both stores apart, and one that is left out', async () => {
+    const id = user('both');
+    await createTestUser(id);
+    purchases[id] = {
+      showbook_monthly: purchase({ store: 'app_store' }),
+      // By product id this time: RevenueCat may use either.
+      prod_m: purchase({ expires_date: day(10) }),
+    };
+    assert.equal((await syncAccount(db, id))?.length, 2);
+    assert.deepEqual((await callerFor(id).subscription.status())?.stores, ['app_store', 'stripe']);
+
+    purchases[id] = { prod_m: purchase({ expires_date: day(-2), unsubscribe_detected_at: day(-9) }) };
+    await syncAccount(db, id);
+    assert.deepEqual((await callerFor(id).subscription.status())?.stores, ['app_store']);
+    purchases[id] = {};
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'active');
+    // Unless the purchase moved to another account.
+    await syncAccount(db, id, { movedAway: true });
+    assert.equal(await stateOf(id), 'ended');
+  });
+
+  it("ignores real purchases in test mode, other products and unknown accounts", async () => {
+    const id = user('ignore');
+    await createTestUser(id);
+    purchases[id] = {
+      price_m: purchase({ is_sandbox: false }),
+      vpt_monthly: purchase({ store: 'app_store' }),
+      price_other: purchase(),
+      showbook_yearly: purchase({ store: 'play_store' }),
+      forever: { expires_date: null },
+    };
+    await syncAccount(db, id);
+    assert.deepEqual(await rowsOf(id), []);
+    assert.equal(await syncAccount(db, '$RCAnonymousID:1'), null);
+  });
+
+  it('gives a failed renewal 16 days, and a failed first charge none', async () => {
+    const id = user('failed');
+    await createTestUser(id);
+    const failedAt = day(-1);
+    // RevenueCat adds the days it retries to Stripe's end date.
+    const failing = purchase({ billing_issues_detected_at: failedAt, expires_date: day(20) });
+    purchases[id] = { price_m: failing };
+    await syncAccount(db, id);
+    const [row] = await rowsOf(id);
+    assert.equal(row!.graceUntil?.getTime(), failedAt.getTime() + 16 * DAY_MS);
+    assert.equal(await stateOf(id), 'payment_problem');
+
+    const bad = user('badcard');
+    await createTestUser(bad);
+    await completeCheckout(db, await pay(bad, { period_type: 'trial', expires_date: day(14) }), bad);
+    // A card that fails early keeps the trial to its last day, and no longer.
+    purchases[bad] = { price_m: failing };
+    for (let i = 0; i < 2; i++) {
+      await syncAccount(db, bad);
+      assert.equal(await stateOf(bad), 'payment_problem');
+      const [trial] = await rowsOf(bad);
+      assert.equal(Math.round((trial!.expiresAt.getTime() - Date.now()) / DAY_MS), 14);
+      assert.equal(subscriptionState(trial!, day(14.1)), 'ended');
+    }
+    await db
+      .update(userSubscriptions)
+      .set({ expiresAt: day(-0.1) })
+      .where(eq(userSubscriptions.userId, bad));
+    subs.at(-1)!.status = 'past_due';
+    await syncAccount(db, bad);
+    assert.equal(await stateOf(bad), 'ended');
+    // Trying again with another card stops the one that failed.
+    const failedSub = subs.at(-1)!;
+    await callerFor(bad).subscription.checkout({ period: 'monthly' });
+    assert.equal(failedSub.status, 'canceled');
+    purchases[bad] = { price_m: purchase() };
+    await syncAccount(db, bad);
+    assert.equal(await stateOf(bad), 'active');
+    assert.equal(await accountPlan(bad), 'paid');
+  });
+
+  it('closes on a refund and stops the next charge', async () => {
+    const id = user('refund');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id), id);
+    purchases[id] = { price_m: purchase({ refunded_at: day(-0.01) }) };
+    // A different plan bought since then isn't touched.
+    subs.push({ id: 'sub_new', customer: subs[0]!.customer, status: 'active', price: 'price_y' });
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'ended');
+    assert.deepEqual(subs.map((s) => s.status), ['canceled', 'active']);
+  });
+
+  it('does not let an older answer replace a newer one', async () => {
+    const id = user('order');
+    await createTestUser(id);
+    purchases[id] = { price_m: purchase() };
+    await syncAccount(db, id, { eventAt: day(-1) });
+    await age(id, day(1));
+    purchases[id] = { price_m: purchase({ unsubscribe_detected_at: day(0) }) };
+    await syncAccount(db, id, { eventAt: day(-3) });
+    const [row] = await rowsOf(id);
+    assert.equal(row!.willRenew, true);
+    assert.ok(row!.lastEventAt! > day(-2));
+  });
+
+  it('looks again without a webhook', async () => {
+    const id = user('check');
+    await createTestUser(id);
+    purchases[id] = { price_m: purchase({ expires_date: day(-0.1) }) };
+    await syncAccount(db, id);
+    // Stripe charges a renewal an hour or more late, so it stays open.
+    assert.equal(await stateOf(id), 'active');
+    assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 0 });
+    await age(id, day(-0.05));
+    down = 'api.revenuecat.com';
+    assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 1 });
+    assert.equal(await stateOf(id), 'active');
+    down = null;
+    purchases[id] = { price_m: purchase({ expires_date: day(30) }) };
+    assert.deepEqual(await checkSubscriptions(db), { checked: 1, failed: 0 });
+    const [row] = await rowsOf(id);
+    assert.equal(subscriptionState(row!, day(29)), 'active');
+    // Once a day for one that is running, and never for one long over.
+    await age(id, day(-1.1));
+    assert.equal((await checkSubscriptions(db)).checked, 1);
+    await db
+      .update(userSubscriptions)
+      .set({ updatedAt: day(-40), expiresAt: day(-40) })
+      .where(eq(userSubscriptions.userId, id));
+    assert.equal((await checkSubscriptions(db)).checked, 0);
+  });
+});
+
+describe('deleting the account', () => {
+  it('stops the payments first, and refuses when it can neither do that nor queue it', async () => {
+    const id = user('leave');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id), id);
+    await callerFor(id).account.delete({ confirmation: 'DELETE' });
+    assert.equal(subs[0]!.status, 'canceled');
+    assert.equal(purchases[id], undefined);
+    assert.equal((await db.select().from(users).where(inArray(users.id, [id]))).length, 0);
+
+    const kept = user('kept');
+    await createTestUser(kept);
+    await completeCheckout(db, await pay(kept), kept);
+    delete process.env.STRIPE_SECRET_KEY;
+    await assert.rejects(
+      callerFor(kept).account.delete({ confirmation: 'DELETE' }),
+      /wasn't deleted/,
+    );
+    assert.equal(await customerOf(kept), subs[1]!.customer);
+    process.env.STRIPE_SECRET_KEY = 'rk_test_x';
+    down = 'api.stripe.com';
+    await assert.rejects(closeBilling('someone', 'cus_1'), /stripe answered 500/);
+  });
+});
+

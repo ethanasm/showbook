@@ -17,6 +17,7 @@ import {
   subscriptionOffer,
   SubscriptionRequiredError,
   subscriptionState,
+  webBilling,
   type Subscription,
 } from '../subscription';
 import { periodEnd } from '../routers/subscription';
@@ -68,6 +69,18 @@ const stateOf = async (subs: Subscription[], createdAt?: Date) =>
   (await getSubscriptionAccess(dbWith(subs, createdAt), 'u', NOW))?.state;
 
 describe('settings', () => {
+  it('takes only test keys, and needs all of them to sell on the website', () => {
+    assert.equal(webBilling(), null);
+    process.env.STRIPE_SECRET_KEY = 'rk_test_1';
+    process.env.REVENUECAT_SECRET_KEY = 'sk_1';
+    assert.equal(webBilling(), null);
+    process.env.REVENUECAT_STRIPE_PUBLIC_KEY = 'strp_1';
+    assert.ok(webBilling());
+    process.env.STRIPE_SECRET_KEY = 'rk_live_1';
+    assert.equal(billingMode(), 'off');
+    assert.equal(webBilling(), null);
+  });
+
   it('is off unless the mode is test, and "live" is not a mode', () => {
     assert.equal(billingMode(), 'test');
     for (const mode of [undefined, '', 'off', 'live', '1']) {
@@ -103,10 +116,19 @@ describe('subscriptionState', () => {
     assert.equal(subscriptionState(subscription(), NOW), 'active');
     assert.equal(subscriptionState(subscription({ isTrial: true }), NOW), 'trial');
     assert.equal(subscriptionState(subscription({ isTrial: true, willRenew: false }), NOW), 'cancelled');
-    assert.equal(subscriptionState(subscription({ expiresAt: NOW }), NOW), 'ended');
+    assert.equal(
+      subscriptionState(subscription({ expiresAt: NOW, willRenew: false }), NOW),
+      'ended',
+    );
     const failed = subscription({ expiresAt: day(-1), graceUntil: day(15) });
     assert.equal(subscriptionState(failed, NOW), 'payment_problem');
     assert.equal(subscriptionState(failed, day(15)), 'ended');
+  });
+
+  it('gives a renewal a day to be reported', () => {
+    const due = subscription({ expiresAt: NOW });
+    assert.equal(subscriptionState(due, day(0.9)), 'active');
+    assert.equal(subscriptionState(due, day(1)), 'ended');
   });
 
   it('never ends before the period that was paid for', () => {
