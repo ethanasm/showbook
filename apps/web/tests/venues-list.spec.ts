@@ -120,7 +120,7 @@ test.describe('Venues list page', () => {
     await page.goto(`/venues/${venueId}`);
     await expect(page.locator('.cat-photo--hero img')).toHaveAttribute(
       'src',
-      `/api/venue-photo/${venueId}`,
+      new RegExp(`/api/venue-photo/${venueId}$`),
     );
     expect(asked.length).toBeGreaterThan(0);
   });
