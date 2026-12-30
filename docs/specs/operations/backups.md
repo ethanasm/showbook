@@ -84,7 +84,7 @@ spare for missed runs.
 | Copy | Deleted by | Oldest | With snapshots |
 |---|---|---|---|
 | Nightly dump on the server | the host's own nightly script | 15 days | 23 days |
-| Nightly dump in Cloud Storage | the bucket's lifecycle rule, at 29 days | 30 days | not on the disk |
+| Nightly dump in Cloud Storage | the bucket's lifecycle rule, at 25 days; Google may run it late | 26 days or a little more | not on the disk |
 | `backups/pre-migrate-<sha>.dump`, one per deploy | `prune-backups.yml`, daily, at 15 days | 16 days | 24 days |
 | Disk snapshot | the snapshot schedule, 7 days | 8 days | |
 
