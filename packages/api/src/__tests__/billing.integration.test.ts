@@ -578,7 +578,7 @@ describe('a purchase nobody reported', () => {
     assert.equal((await checkSubscriptions(db, later(2))).failed, 1);
     down = null;
     assert.equal((await checkSubscriptions(db, later(2.5))).checked, 0);
-    await db.delete(userSubscriptions);
+    await db.delete(users).where(eq(users.id, id));
     assert.equal((await checkSubscriptions(db, later(70))).checked, 1);
     assert.equal((await checkSubscriptions(db, later(73))).checked, 0);
   });

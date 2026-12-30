@@ -2,7 +2,8 @@ import { child } from '@showbook/observability';
 
 const log = child({ component: 'health-check.axiom' });
 
-const APL_ENDPOINT = 'https://api.axiom.co/v1/datasets/_apl?format=tabular';
+// The datasets' own region. Axiom ends api.axiom.co/v1/datasets/_apl on 2026-12-31.
+const APL_ENDPOINT = 'https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular';
 const DEFAULT_ORG = 'showbook-egap';
 const DEFAULT_DATASET = 'showbook-prod';
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -138,6 +139,8 @@ export async function queryAxiom<TRow extends object>(
     }
 
     const body = (await res.json()) as TabularResponse;
+    // An answer in another shape must not read as "no errors found".
+    if (!Array.isArray(body?.tables)) throw new Error('axiom answered without tables');
     const rows = tabularToRows<TRow>(body);
     return {
       rows,

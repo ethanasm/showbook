@@ -346,7 +346,7 @@ ORG=showbook-egap
 TOKEN=xapt-...  # PAT — never commit
 
 # APL query against the Brandon-window:
-curl -sS -X POST "https://api.axiom.co/v1/datasets/_apl?format=tabular" \
+curl -sS -X POST "https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular" \
   -H "Authorization: Bearer $TOKEN" \
   -H "X-AXIOM-ORG-ID: $ORG" \
   -H "Content-Type: application/json" \

@@ -1,32 +1,49 @@
-# Axiom alerts to Claude
+# Alerts to Claude
 
-Operator runbook. When an Axiom monitor triggers, a Claude scheduled task
-starts within seconds, looks into it and reports in the Showbook project.
+Operator runbook. When an alert email arrives, a Claude scheduled task starts
+within seconds, looks into it and reports in the project the task belongs to.
 Nothing polls.
 
 ```
 Axiom monitor -> "Claude" email notifier
+UptimeRobot, Cloudflare, Google Cloud -> email to the operator
+  -> forwarded by a Gmail filter
   -> Cloudflare Email Routing, a private address on the inbound subdomain
   -> Email Worker (infra/alert-worker)
   -> POST the scheduled task's /fire URL
-  -> a new thread in the Showbook project
+  -> a new thread in the task's project
 ```
 
 Axiom's own Claude Code notifier needs its paid plan; the free plan has email
-and Discord only. The monitors cover Showbook and Vacation Price Tracker, so
-this does too. The plain email to the operator stays as a second notifier and
-does not depend on any of this.
+and Discord only. The Axiom monitors cover Showbook and Vacation Price Tracker;
+the other sources add Tiny Transit, Pinpoints and the server. The plain emails
+to the operator carry on and do not depend on any of this.
 
 ## What starts a run
 
 The Worker's header comment (`infra/alert-worker/src/index.ts`) has the rules:
-authentic Axiom mail, from our Axiom organization, triggered and not resolved.
-Everything else is dropped without an answer.
+authentic mail from a known sender, about something of ours, triggered and not
+resolved. Everything else is dropped without an answer.
+
+| Source | Sender | Ours when | Variable |
+|:--|:--|:--|:--|
+| Axiom | `@mail.axiom.co` | its Axiom links are to our organization | `AXIOM_ORG` |
+| UptimeRobot | `alert@uptimerobot.com` | the checked URL is on one of our sites | `SITE_HOSTS` |
+| Cloudflare | `noreply@notify.cloudflare.com` | the account named in dashboard links is ours | `CLOUDFLARE_ACCOUNT` (secret) |
+| Google Cloud | `alerting-noreply@google.com` | the project named in console links is ours | `GOOGLE_PROJECT` (secret) |
+
+A source whose variable is not set is refused. UptimeRobot's proof is the
+weakest: anyone who learned the private address could check one of our sites
+from their own account and send the alert here. A new site needs its host name
+added to `SITE_HOSTS`. Google Cloud's budget emails
+come from another address and are not covered. The Google Cloud rules were
+written without a real alert to test against, so check the first one.
 
 | Limit | Value | Where |
 |:--|:--|:--|
 | Runs for the same alert (monitor, service and event) | 1 per 60 minutes | `COOLDOWN_MINUTES` in `wrangler.jsonc` |
 | Runs in total | 10 per UTC day | `MAX_RUNS_PER_DAY` in `wrangler.jsonc` |
+| Of those, runs for UptimeRobot mail | 4 per UTC day | `MAX_UPTIME_RUNS` in `src/index.ts` |
 | Calls to the task | 30 per hour | Anthropic |
 
 Each run uses the operator's Claude plan. The task's saved prompt tells it to
@@ -37,13 +54,14 @@ investigate and report, not to change production.
 This repo is public. Keep these out of it, and never paste the token in a chat:
 
 - the task's fire URL and token (Worker secrets `FIRE_URL` and `FIRE_TOKEN`)
-- the receiving address (in the Cloudflare rule and the Axiom notifier only)
+- the receiving address (in the Cloudflare rule, the Axiom notifier and Gmail only)
+- the Cloudflare account and Google Cloud project ids (Worker secrets)
 
 ## Setup
 
 The subdomain already has Email Routing on (see `email-forwarding.md`).
 
-1. **Token.** Open the task "Investigate Axiom alerts" at
+1. **Token.** Open the task "Investigate app alerts" at
    `claude.ai/code/routines/<task id>`. It belongs to a project, so the list at
    claude.ai/code/routines leaves it out; Claude in the project can give the
    link. Choose Edit, add an **API** trigger and generate a token. Keep the
@@ -70,6 +88,23 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
    should appear in the project. A second test within an hour is dropped as a
    repeat.
 
+## Other sources
+
+1. Set the two secrets with `npx wrangler secret put CLOUDFLARE_ACCOUNT` and
+   `GOOGLE_PROJECT` (same `--config` as above), and deploy.
+2. In Gmail > Settings > Forwarding, add the private address. Gmail mails it a
+   confirmation link (or, in older versions, a code), which the Worker logs as
+   `alert.ignored`, `forwarding_confirmation`, with the `link` or `code`. Open
+   the link, or type the code into Gmail, but only right after adding the
+   address yourself: the log doesn't say who asked. Leave "Disable forwarding" selected,
+   so only the filter forwards.
+3. Create a filter that forwards only
+   `from:(alert@uptimerobot.com OR noreply@notify.cloudflare.com OR alerting-noreply@google.com)`
+   to that address.
+4. Press Test on one UptimeRobot monitor's alert contact. All tests share one
+   cooldown, so a second test within an hour starts nothing. Each run a test
+   starts counts as one of the day's 4 for UptimeRobot.
+
 ## When no run starts
 
 Look at Workers & Pages > `axiom-alerts-to-claude` > Logs. No line at all means
@@ -79,14 +114,15 @@ the mail never reached the Worker: check the routing rule and the notifier.
 |:--|:--|
 | `alert.fired` | The task accepted the alert. Look for its thread |
 | `alert.ignored`, `cooldown` or `daily_limit` | A limit above |
-| `alert.ignored`, `not_triggered` | A resolved alert, or Axiom reworded its email: fix `readAlert` |
-| `alert.ignored`, `dmarc` / `from` / `org` / `no_monitor` / `too_large` | Not accepted as one of our alerts. If a real one is refused, Axiom changed its sender or links |
+| `alert.ignored`, `not_triggered` | A resolved alert, or the sender reworded its email: fix `readAlert` |
+| `alert.ignored`, `dmarc` / `from` / `org` / `no_monitor` / `too_large` | Not accepted as one of our alerts. If a real one is refused, the sender changed its address or links, or `org` can mean its variable is not set |
+| `alert.ignored`, `forwarding_confirmation` | Gmail's confirmation for adding the forwarding address, with its `link` or `code` |
 | `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
 | `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |
 | `alert.fire_timeout` | No answer in 30 seconds. The run may have started, so it is not retried |
 | `alert.confirm_failed` | The run started, but the Worker couldn't store that. The same alert may start another run after two minutes instead of an hour |
 
-To stop runs, detach the "Claude" notifier from the monitors in Axiom. The
-plain email alerts carry on. Pausing the task or deleting its token instead
-leaves the Worker refusing mail, which the sender keeps retrying and then
-bounces.
+To stop runs, detach the "Claude" notifier from the monitors in Axiom and
+delete the Gmail filter. The plain email alerts carry on. Pausing the task or
+deleting its token instead leaves the Worker refusing mail, which the sender
+keeps retrying and then bounces.

@@ -80,7 +80,7 @@ sandbox):
 
 ```bash
 : "${AXIOM_ORG:=$(curl -sS https://api.axiom.co/v1/orgs -H "Authorization: Bearer $AXIOM_QUERY_TOKEN" | python3 -c 'import sys,json; print(json.load(sys.stdin)[0]["id"])')}"
-curl -sS -X POST "https://api.axiom.co/v1/datasets/_apl?format=tabular" \
+curl -sS -X POST "https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular" \
   -H "Authorization: Bearer $AXIOM_QUERY_TOKEN" \
   -H "X-AXIOM-ORG-ID: $AXIOM_ORG" \
   -H "Content-Type: application/json" \
@@ -275,7 +275,7 @@ docker logs showbook-prod-web --since 30m 2>&1 | jq -c 'select(.level=="error") 
 - **`err.cause` is missing in Axiom.** Pino's `err` serializer in `packages/observability/src/logger.ts` does NOT walk `cause`, so wrapped postgres-js / Drizzle errors lose their underlying SQLSTATE. If a `Failed query: …` log is unhelpful, fix the serializer first rather than working around it. Docker stdout has the same gap — it's the serializer, not the transport.
 - **Wrong token = empty results, not auth error.** `AXIOM_TOKEN` is ingest-only. If `AXIOM_QUERY_TOKEN` was created without `Query` capability on `showbook-prod`, Axiom returns 200 with no rows. Verify in the UI under Settings → Tokens.
 - **Org id ≠ dataset name.** The dataset is `showbook-prod`; the org slug is something else (e.g. `showbook-egap`). Do not hardcode it — let the `/v1/orgs` lookup resolve it. Setting `AXIOM_ORG_ID=showbook-prod` (the dataset) makes every query 404.
-- **Org header is required for query requests.** Omitting `X-AXIOM-ORG-ID` on `/v1/datasets/_apl` gives a 400; pointing it at the wrong org gives a 404 with empty body (not a clear auth error).
+- **Org header is required for query requests.** Omitting `X-AXIOM-ORG-ID` on `/v1/query/_apl` gives a 400; pointing it at the wrong org gives a 404 with empty body (not a clear auth error).
 - **Timezone.** `_time` is UTC. Bucket with `bin(_time, 1d)` / `bin_auto(_time)` when comparing against ET-scheduled jobs (digest at 08:00 ET = 12:00/13:00 UTC depending on DST). **`format_datetime` does not exist** in this Axiom deployment's APL — it compiles to `function 'format_datetime' not found`; do day-grouping with `bin`, not string formatting.
 - **App-supplied fields live in the `fields` map.** Only `CORE_FIELDS` (`event`, `component`, `userId`, `jobId`, `msg`, …) are real columns; everything else a call site logs (e.g. `trpc.error`'s `path`/`code`) is addressed as `fields["key"]` — usually via `extend x = tostring(fields["key"])` before a `summarize by`. A bare `where path == …` on a folded key silently matches nothing.
 
