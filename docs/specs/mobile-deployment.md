@@ -13,9 +13,8 @@ via `expo-auth-session`, `expo-secure-store`).
 > iOS and a physical Android device (one each)** — so the EAS project, the
 > iOS ad-hoc provisioning / device registration, the Google OAuth client
 > IDs, and the backend `/api/auth/mobile-token` audience are all proven
-> end-to-end. What remains before a first *store* submission is the
-> store-account setup (App Store Connect + Play app records, reviewer
-> demo account). See the checklist at the bottom. The steps below
+> end-to-end. What remains before a first *store* submission is in the
+> checklist at the bottom. The steps below
 > are the path forward; the per-step notes call out what's already done.
 
 ---
@@ -115,7 +114,7 @@ eas build  --profile production --platform all
 eas submit --profile production --platform all --latest
 ```
 
-- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2752 × 2064; `pnpm screenshots:store` makes them) → "Tap Try the demo on the sign-in screen, no account needed" in *App Review Information* → Submit for Review.
+- App Store Connect → new version → attach build → screenshots (iPhone 1206 × 2622 or 1179 × 2556, iPad 13" 2752 × 2064; `pnpm screenshots:store` makes them) → the review note from [`app-store-listing.md`](app-store-listing.md) in *App Review Information* → Submit for Review.
 - Play Console → Production → open the draft release the workflow left → release notes → staged rollout (start 10–20%).
 
 **5 — Ongoing.**
@@ -485,7 +484,7 @@ When you're ready for the real submission:
    is), description, keywords, what's new.
 2. Click **Submit for Review**. Apple's median review time is ~24–48 h.
    Common rejection reasons for an app like this: broken sign-in for
-   the reviewer (provide a demo Google account in *App Review
+   the reviewer (point them to "Try the demo" in *App Review
    Information*), insufficient privacy policy.
 
 ---
@@ -656,12 +655,17 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
 - [x] Play app-signing SHA-1 added to the restricted Maps key — covers
       Play-delivered Android installs (Play re-signs the app, so the EAS
       keystore SHA-1 alone wouldn't).
-- [ ] Legal pages reachable at public URLs and pasted into both consoles:
-      `/privacy`, `/terms`, and `/account-deletion` (Google Play *requires*
-      the data-deletion URL). They live under `apps/web/app/(public)/`; the
+- [x] Legal pages reachable at public URLs:
+      `/privacy`, `/terms`, and `/account-deletion`. They live under `apps/web/app/(public)/`; the
       contact address is env-driven — set `LEGAL_CONTACT_EMAIL` (and
       `LEGAL_GOVERNING_LAW`) in `.env.prod` so the pages show a real inbox
-      instead of generic wording. Apple also wants a support URL.
-- [ ] App Store Connect + Play Console app records created with bundle
+      instead of generic wording.
+- [ ] Legal URLs pasted into both consoles (Google Play *requires* the
+      data-deletion URL). Apple also wants a support URL.
+- [x] App Store Connect + Play Console app records created with bundle
       ID `me.ethanasm.showbook`.
-- [ ] Demo Google account ready to hand to Apple's reviewer.
+- [x] Demo for Apple's reviewer: "Try the demo" on the sign-in screen, no
+      account needed.
+- [ ] Privacy, age rating and content forms filled in (§ 2.2, § 3.1).
+- [ ] Listing copy and screenshots in both consoles.
+- [ ] Version `1.0.0` built for production (runbook step 4).
