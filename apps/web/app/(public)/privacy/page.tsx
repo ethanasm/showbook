@@ -351,8 +351,13 @@ export default function PrivacyPage() {
         <li>
           <strong>RevenueCat</strong> keeps a record of subscriptions for
           us, and tells us whether one bought through Apple is running.
-          It gets your account ID when you open the payment page, and
-          what you buy. It also gets your account ID when you delete your
+          It gets your account ID when you open the website&apos;s payment
+          page or the iPhone app&apos;s subscribe screen, even if you
+          don&apos;t buy, and what you buy. The iPhone app contacts it
+          directly from that screen, and whenever the app starts if you
+          subscribed through Apple. So it also sees your app and iOS
+          versions and your IP address, which it uses to work out your
+          country. It also gets your account ID when you delete your
           account, so it can delete any record it has.
         </li>
         <li>
