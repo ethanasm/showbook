@@ -96,11 +96,14 @@ mock.module('@/components/preferences/DeleteModals', {
 });
 
 let SubscriptionView: typeof import('../SubscriptionView').SubscriptionView;
+let ThanksForSubscribing: typeof import('../ThanksForSubscribing').ThanksForSubscribing;
 before(async () => {
+  ({ ThanksForSubscribing } = await import('../ThanksForSubscribing'));
   ({ SubscriptionView } = await import('../SubscriptionView'));
 });
 beforeEach(() => {
   cleanup();
+  window.localStorage.clear();
   state.status = fresh;
   state.calls = [];
   state.went = [];
@@ -298,5 +301,46 @@ describe('the page behind Settings', () => {
     state.status = null;
     rerender(<SubscriptionView />);
     assert.equal(container.innerHTML, '');
+  });
+});
+
+describe('withdrawing in two tabs', () => {
+  it('says it is done in the tab that came second', () => {
+    state.error = { message: 'There is nothing to withdraw from.', data: { code: 'BAD_REQUEST' } };
+    state.status = { ...active, state: 'ended', stores: [], pretend: false };
+    const { getByText } = render(<SubscriptionView />);
+    assert.ok(getByText(/You already withdrew from the contract.*fan@test\.local/));
+  });
+});
+
+describe('the thank-you after subscribing', () => {
+  const thanksIn = () => document.body.textContent?.includes('Thank you for subscribing') ?? false;
+
+  it('shows once, however they came back', () => {
+    const page = render(<SubscriptionView paywall />);
+    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
+    page.unmount();
+
+    // Came back without paying, then paid.
+    const unpaid = render(<ThanksForSubscribing />);
+    assert.equal(thanksIn(), false);
+    unpaid.unmount();
+    state.status = { ...active, state: 'trial' };
+    const paid = render(<ThanksForSubscribing />);
+    assert.match(paid.getByTestId('subscription-thanks').textContent!, /first charge is on Jan 30, 2027/);
+    fireEvent.click(paid.getByText('Done'));
+    assert.equal(thanksIn(), false);
+    paid.unmount();
+    render(<ThanksForSubscribing />);
+    assert.equal(thanksIn(), false);
+  });
+
+  it('is not for another account in the same browser', () => {
+    const page = render(<SubscriptionView paywall />);
+    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
+    page.unmount();
+    state.status = { ...active, email: 'other@test.local' };
+    render(<ThanksForSubscribing />);
+    assert.equal(thanksIn(), false);
   });
 });

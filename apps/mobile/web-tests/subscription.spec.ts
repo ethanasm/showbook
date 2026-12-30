@@ -132,6 +132,10 @@ test('an account that has to subscribe is held on the subscribe screen until it 
 
   await page.getByTestId('subscribe-button').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
+  const thanks = page.getByTestId('subscription-thanks');
+  await expect(thanks).toContainText('Your free trial has started. The first charge is on Jan 13, 2027');
+  await page.getByTestId('subscription-thanks-done').click();
+  await expect(thanks).toBeHidden();
 });
 
 test('prices in euros come with VAT and the right to withdraw', async ({ page }) => {

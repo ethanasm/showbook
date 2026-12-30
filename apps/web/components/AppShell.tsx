@@ -10,6 +10,7 @@ import { PrefsServerSync } from "@/components/PrefsServerSync";
 import { GlobalSearch, openGlobalSearch } from "@/components/GlobalSearch";
 import { DemoBanner } from "@/components/DemoBanner";
 import { SiteFooter } from "@/components/SiteFooter";
+import { ThanksForSubscribing } from "@/components/ThanksForSubscribing";
 import { trpc } from "@/lib/trpc";
 import { isDemoUserId } from "@showbook/shared";
 import { useSession } from "next-auth/react";
@@ -79,6 +80,7 @@ export function AppShell({ children, user }: { children: ReactNode; user?: Shell
         />
         <main id="main-content" className="app-shell__content">
           <GlobalSearch />
+          <ThanksForSubscribing />
           {children}
           {/* SiteFooter hides under 900 (bottom nav fills its role) via
               the `.app-shell .site-footer` rule in globals.css. */}

@@ -20,6 +20,17 @@ const SOLD_IN: Record<SubscriptionCurrency, string> = {
  * (docs/GUARDRAILS.md, "Before the UK can pay for real"). Empty this once it does.
  */
 const TEST_ONLY = ['GB'];
+/**
+ * Sold in euros, but with money of their own. Stripe's page starts with the price
+ * converted to it and offers euros beside it. Managed Payments doesn't let us switch
+ * that off (tried 2026-12-30).
+ */
+const CONVERTED = ['CZ', 'DK', 'HU', 'PL', 'RO', 'SE'];
+
+export function isConverted(country: string | null | undefined): boolean {
+  return CONVERTED.includes(country ?? '');
+}
+
 const CURRENCY = new Map(
   Object.entries(SOLD_IN).flatMap(([currency, countries]) =>
     countries.split(' ').map((country) => [country, currency as SubscriptionCurrency] as const),

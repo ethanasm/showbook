@@ -197,14 +197,21 @@ export async function billingCountry(key: string, customer: string): Promise<str
 }
 
 /** The newest invoice of a subscription, with how it was paid. */
-export async function latestInvoice(key: string, id: string): Promise<StripeInvoice | null> {
-  const sub = await call<{ latest_invoice: StripeInvoice | null }>(
+export async function latestInvoice(
+  key: string,
+  id: string,
+): Promise<{ invoice: StripeInvoice | null; paidIn: string | null }> {
+  const sub = await call<{
+    latest_invoice: StripeInvoice | null;
+    /** The buyer's own money, when Stripe converted the price. */
+    presentment_details?: { presentment_currency: string } | null;
+  }>(
     key,
     'GET',
     `/subscriptions/${encodeURIComponent(id)}`,
     { expand: { 0: 'latest_invoice.payments' } },
   );
-  return sub.latest_invoice;
+  return { invoice: sub.latest_invoice, paidIn: sub.presentment_details?.presentment_currency ?? null };
 }
 
 /** Why Stripe won't refund. `disputed`: the buyer's bank has the payment and decides. */
@@ -267,7 +274,7 @@ export async function createCheckout(
     managed_payments: { enabled: true },
     line_items: [{ price: input.price, quantity: 1 }],
     // Always, or Stripe picks one of ours by where the buyer seems to be, not the one
-    // we showed. Whether it can still offer a currency we have no price in is untested.
+    // we showed. It can still offer a currency we have no price in (`isConverted`).
     currency: input.currency,
     customer: input.customer,
     client_reference_id: input.userId,

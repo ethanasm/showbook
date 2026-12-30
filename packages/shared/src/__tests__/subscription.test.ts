@@ -7,6 +7,7 @@ import {
   subscriptionNotice,
   subscriptionStoreNote,
   subscriptionSummary,
+  subscriptionRefund,
   subscriptionTerms,
   subscriptionTestEvents,
   type SubscriptionOffer,
@@ -118,6 +119,12 @@ describe('the terms', () => {
       'You can withdraw within 14 days of subscribing, the first payment and each yearly renewal for a full refund.',
       'You get an email reminder before the trial ends and before each yearly renewal.',
     ]);
+    // Stripe's page starts with kronor there. Apple's never does.
+    const converted = { ...euro, converted: true as const };
+    assert.match(subscriptionTerms(converted, 'monthly', 'web', NOW).join(' '), /first shows this in your own currency/);
+    assert.doesNotMatch(subscriptionTerms(converted, 'monthly', 'iphone', NOW).join(' '), /own currency/);
+    assert.equal(subscriptionRefund({ amount: 3.49, currency: 'eur' }), '€3.49');
+    assert.equal(subscriptionRefund({ amount: 3.49, currency: 'eur', paidIn: 'SEK' }), '€3.49 (in SEK, as you paid it)');
     const pound: SubscriptionOffer = { ...OFFER, currency: 'gbp', trialDays: 0 };
     assert.deepEqual(subscriptionTerms(pound, 'monthly', 'iphone', NOW), [
       '£2.99 a month, VAT included, charged today and every month until you cancel.',

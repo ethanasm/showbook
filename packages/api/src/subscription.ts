@@ -22,7 +22,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { saleCurrency } from './billing/regions';
+import { isConverted, saleCurrency } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
   isDemoUserId,
@@ -149,6 +149,7 @@ export function subscriptionOffer(country?: string | null): SubscriptionOffer {
     // 0 means there is no yearly price.
     yearly: yearly > 0 ? yearly : null,
     trialDays: Math.floor(readNumber('BILLING_TRIAL_DAYS', 14)),
+    ...(isConverted(country) ? { converted: true as const } : {}),
   };
 }
 

@@ -132,6 +132,7 @@ describe('settings', () => {
     // Sweden has its own money, and pays in euros all the same.
     // Réunion is in the EU, with its own code.
     for (const country of ['DE', 'SE', 'RE']) assert.deepEqual(price(country), ['eur', 3.49, 29.99]);
+    assert.deepEqual(['DE', 'SE', 'US'].map((c) => subscriptionOffer(c).converted), [undefined, true, undefined]);
     assert.deepEqual(price('GB'), ['gbp', 2.99, 24.99]);
     for (const country of ['US', null]) {
       assert.deepEqual(price(country), ['usd', 2.99, 24.99]);

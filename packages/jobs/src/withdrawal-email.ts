@@ -4,7 +4,7 @@ import { Resend } from 'resend';
 import { recordEmailsSent, type WithdrawalEmail } from '@showbook/api';
 import { renderWithdrawal } from '@showbook/emails';
 import { child } from '@showbook/observability';
-import { subscriptionMoney } from '@showbook/shared';
+import { subscriptionRefund } from '@showbook/shared';
 import type { ResendLike } from './health-check';
 import { getFromAddress } from './notifications';
 
@@ -25,7 +25,7 @@ export async function sendWithdrawalEmail(
   }
   const html = await renderWithdrawal({
     at: new Date(job.at),
-    refund: job.refund && subscriptionMoney(job.refund.amount, job.refund.currency),
+    refund: job.refund && subscriptionRefund(job.refund),
     open: job.open,
     late: job.late,
     refused: job.refused,

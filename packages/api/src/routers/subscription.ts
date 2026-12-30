@@ -22,7 +22,7 @@ import {
   showbookPrices,
 } from '../billing/stripe';
 import { isRunning, refreshAccount } from '../billing/sync';
-import { findWithdrawal, withdraw } from '../billing/withdraw';
+import { findWithdrawal, withdraw, withoutIntent } from '../billing/withdraw';
 import { enforceRateLimit } from '../rate-limit';
 import {
   getSubscriptionAccess,
@@ -255,7 +255,7 @@ export const subscriptionRouter = router({
     const { until, refund } = found;
     return {
       until: until.toISOString(),
-      refund: refund && { amount: refund.amount, currency: refund.currency },
+      refund: refund && withoutIntent(refund),
     };
   }),
 

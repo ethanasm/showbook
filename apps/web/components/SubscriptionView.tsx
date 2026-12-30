@@ -11,8 +11,8 @@ import {
   SUBSCRIPTION_ACCOUNT_NOTE,
   subscriptionNotice,
   subscriptionDay,
-  subscriptionMoney,
   subscriptionPrice,
+  subscriptionRefund,
   subscriptionStoreNote,
   subscriptionSummary,
   subscriptionTerms,
@@ -21,6 +21,7 @@ import {
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
+import { rememberSubscribing } from "@/lib/new-subscriber";
 import { trpc } from "@/lib/trpc";
 import "@/components/preferences/settings.css";
 
@@ -185,7 +186,7 @@ export function SubscriptionView({
           <p className="set-note">
             Your subscription ends now.{" "}
             {withdrawal.data.refund
-              ? `You get your last payment back in full: ${subscriptionMoney(withdrawal.data.refund.amount, withdrawal.data.refund.currency)}.`
+              ? `You get your last payment back in full: ${subscriptionRefund(withdrawal.data.refund)}.`
               : "You haven't paid anything, so there is nothing to refund."}{" "}
             Your shows are kept. You can do this until {subscriptionDay(withdrawal.data.until)}.
           </p>
@@ -195,7 +196,10 @@ export function SubscriptionView({
           </p>
           {withdraw.error && (
             <p className="set-note" role="alert">
-              That didn&apos;t go through. Try again in a minute. You won&apos;t be refunded twice.
+              {withdraw.error.data?.code === "CONFLICT"
+                ? withdraw.error.message
+                : "That didn't go through. Try again in a minute."}{" "}
+              You won&apos;t be refunded twice.
             </p>
           )}
           <div className="set-actions">
@@ -209,6 +213,14 @@ export function SubscriptionView({
         </section>
       )}
 
+      {/* Its own window is gone by then, and its message with it. */}
+      {withdraw.error && !paysStripe && (
+        <p className="set-note" role="status">
+          You already withdrew from the contract, here or in another tab.
+          {status.email && ` We're emailing a confirmation to ${status.email}.`}
+        </p>
+      )}
+
       {withdraw.data && (
         <section className="dbk-card set-card" role="status">
           <h2 className="set-card__title">You withdrew from the contract</h2>
@@ -219,7 +231,7 @@ export function SubscriptionView({
             {!withdraw.data.finished
               ? null
               : withdraw.data.refund
-              ? `${subscriptionMoney(withdraw.data.refund.amount, withdraw.data.refund.currency)} is on its way back to you, which can take 5 to 10 business days.`
+              ? `${subscriptionRefund(withdraw.data.refund)} is on its way back to you, which can take 5 to 10 business days.`
               : withdraw.data.open
               ? "You had a payment that hasn't gone through. If it still does, we'll refund it and email you."
               : "Nothing was charged."}
@@ -260,11 +272,11 @@ export function SubscriptionView({
           <Button
             variant="accent"
             disabled={busy}
-            onClick={() =>
-              status.webCheckout
-                ? checkout.mutate({ period })
-                : subscribe.mutate({ period, store: "stripe" })
-            }
+            onClick={() => {
+              rememberSubscribing(status.email);
+              if (status.webCheckout) checkout.mutate({ period });
+              else subscribe.mutate({ period, store: "stripe" });
+            }}
           >
             {subscribeLabel(offer, period)}
           </Button>

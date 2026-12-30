@@ -42,6 +42,8 @@ interface FakeSub {
   periodStart?: number;
   /** What the newest invoice charged. */
   paid?: number;
+  /** The buyer's own money, when Stripe converted the price. */
+  paidIn?: string;
 }
 /** The two providers, as far as Showbook sees them. */
 let calls: { method: string; path: string; body: URLSearchParams }[];
@@ -93,6 +95,7 @@ const asStripe = (sub: FakeSub) => ({
       },
     ],
   },
+  presentment_details: sub.paidIn ? { presentment_currency: sub.paidIn } : null,
   latest_invoice: {
     status: sub.invoice ?? 'paid',
     amount_paid: sub.paid ?? 0,
@@ -110,6 +113,9 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
     if (path === '/receipts') {
       const { fetch_token } = JSON.parse(String(init.body)) as { fetch_token: string };
       reported.push(fetch_token);
+      // As the real one does (tried 2026-12-30).
+      const sub = subs.find((s) => s.id === fetch_token);
+      if (sub?.status === 'past_due') return Response.json({ code: 7103 }, { status: 400 });
       return {};
     }
     if (method === 'DELETE') delete purchases[id];
@@ -243,6 +249,7 @@ beforeEach(async () => {
       );
     }
     const result = answer(init.method ?? 'GET', url, init);
+    if (result instanceof Response) return result;
     return Response.json(JSON.parse(JSON.stringify(result)));
   }) as typeof fetch;
 });
@@ -633,6 +640,44 @@ describe('what the stores report later', () => {
     assert.equal(await accountPlan(bad), 'paid');
   });
 
+  it('learns from Stripe of a failed payment that RevenueCat never mentions', async () => {
+    const id = user('silent');
+    await createTestUser(id);
+    // The first charge after the trial, a moment ago: the trial is over, so no extra time.
+    const session = await pay(id, { period_type: 'trial', expires_date: day(14) });
+    await completeCheckout(db, session, id);
+    const sub: FakeSub = subs.at(-1)!;
+    const seconds = (at: Date) => Math.floor(at.getTime() / 1000);
+    Object.assign(sub, { status: 'past_due', periodStart: seconds(day(-0.01)) });
+    await refreshAccount(db, id);
+    assert.equal(await stateOf(id), 'ended');
+    // The page it paid on still opens, and doesn't wait for anything.
+    assert.equal(await completeCheckout(db, session, id), 'done');
+    assert.equal(await stateOf(id), 'ended');
+
+    // Paid with another card, then a renewal fails: 16 days from the day it was due.
+    sub.status = 'active';
+    purchases[id] = { price_m: purchase({ expires_date: day(-2) }) };
+    await refreshAccount(db, id);
+    assert.equal((await rowsOf(id))[0]!.isTrial, false);
+    const due = day(-2);
+    Object.assign(sub, { status: 'past_due', periodStart: seconds(due) });
+    const lastDay = async () => {
+      await refreshAccount(db, id);
+      const [row] = await rowsOf(id);
+      return Math.round((row!.graceUntil!.getTime() - due.getTime()) / DAY_MS);
+    };
+    assert.equal(await lastDay(), 16);
+    assert.equal(await stateOf(id), 'payment_problem');
+    // Unpaid into the next period: no second 16 days.
+    sub.periodStart = seconds(day(-1));
+    assert.equal(await lastDay(), 16);
+    // Stripe gives up.
+    sub.status = 'canceled';
+    await refreshAccount(db, id);
+    assert.equal(await stateOf(id), 'ended');
+  });
+
   it('closes on a refund and stops the next charge', async () => {
     const id = user('refund');
     await createTestUser(id);
@@ -819,7 +864,8 @@ describe('the EU and UK', () => {
     const id = user('withdraw');
     await createTestUser(id);
     await completeCheckout(db, await pay(id));
-    Object.assign(subs.at(-1)!, { paid: 349 });
+    // From Sweden, and paid in kronor.
+    Object.assign(subs.at(-1)!, { paid: 349, paidIn: 'sek' });
     // Not even queued: nothing happens.
     const sender = holder.__showbookSender as { send: unknown };
     const { send } = sender;
@@ -841,7 +887,7 @@ describe('the EU and UK', () => {
     assert.equal(await stateOf(id), 'ended');
     // The job does it all again and sends the email.
     const mails = await runQueued();
-    assert.deepEqual(mails.map((mail) => mail.refund), [{ amount: 3.49, currency: 'eur' }]);
+    assert.deepEqual(mails.map((mail) => mail.refund), [{ amount: 3.49, currency: 'eur', paidIn: 'SEK' }]);
     assert.equal(queued.sent.length, 1);
     await assert.rejects(from(id, 'DE').withdraw(), /nothing to withdraw/);
     assert.equal((await callerFor(id).subscription.status())?.offer.trialDays, 0);

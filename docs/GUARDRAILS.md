@@ -608,10 +608,21 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
   keys only. That goes by where the visitor is: someone from the UK who is abroad or
   on a VPN can still buy in dollars or euros.
-- **Before anyone can pay for real,** try a sandbox checkout from Sweden and Poland:
-  Stripe may still offer to convert euros to a currency we have no price in, for a
-  fee. And add the `billing.*` events in `CRITICAL_EVENTS` to the "Critical event"
-  Axiom monitor.
+- **Swedish kronor and other own money.** In the six EU countries we sell to in euros
+  that have their own money, Stripe's page starts with the price converted to it, for a
+  fee, and offers euros beside it. Managed Payments refuses to switch that off. Our
+  page says so first. The subscription and its invoices stay in euros, and a refund
+  goes back in what was paid.
+- **A failed payment is read from Stripe.** RevenueCat refuses such a subscription
+  (400, code 7103) and goes on listing it as it was, so `syncAccount` takes `past_due`
+  and `unpaid` from Stripe itself.
+- **Stripe's page waits for the webhooks.** After a payment it shows only a green tick
+  until every endpoint for `checkout.session.completed` on the Stripe account has
+  answered, or for 10 seconds. An endpoint of another app that is down slows ours too.
+- **The thank-you** shows once, on the first page after subscribing
+  (`ThanksForSubscribing.tsx`; on the phone `SubscriptionGate.tsx`).
+- **Before anyone can pay for real,** add the `billing.*` events in `CRITICAL_EVENTS`
+  to the "Critical event" Axiom monitor.
 - **Limits:** 20 checkouts, billing-page openings and iPhone refreshes per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 
@@ -636,10 +647,12 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   customer who is then given the renewals. The next account signs in over the last.
   Apple hands a renewal to whichever account the library runs for, so the app also
   starts it for anyone who already pays through Apple.
-- **RevenueCat must not move a running subscription to another account.** Its
-  default does. Set "Transfer if there are no active subscriptions" (Project
-  settings, "Transferring purchases seen on multiple App User IDs"). Someone who
-  tries it then reads that the subscription belongs to another Showbook account.
+- **Moving a subscription to another account is undecided.** RevenueCat's default
+  moves a running Apple subscription to the Showbook account that buys or restores
+  last. The setting is "Transferring purchases seen on multiple App User IDs" (Project
+  settings). It stays on the default until the sandbox test below. With "Transfer if
+  there are no active subscriptions" someone who tries it reads that the subscription
+  belongs to another Showbook account.
 - **The price and the trial are Apple's.** The screen shows the App Store's own
   price in its own money, and a trial only when Apple says this Apple account gets
   one. Someone who used the trial on the website can still get Apple's.
@@ -657,7 +670,7 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   Play build has no billing permission.
 - **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
-  both subscriptions made in App Store Connect, the transfer setting above changed,
+  both subscriptions made in App Store Connect, the transfer setting above decided,
   and the privacy page has to say that RevenueCat gets the account id when the
   iPhone's subscribe screen opens. In the sandbox, also try: account A subscribes,
   it renews with the app closed, A signs out, and B opens the subscribe screen. A

@@ -39,6 +39,8 @@ import {
 const log = child({ component: 'api.billing' });
 
 const DAY_MS = 86_400_000;
+/** How long a failed payment can still change a purchase after its last paid day. */
+const CAN_BE_LATE_MS = (GRACE_DAYS + 14) * DAY_MS;
 
 export function requireWebBilling(): WebBilling {
   const billing = webBilling();
@@ -103,6 +105,16 @@ export function toRow(
   return { ...row, expiresAt, graceUntil: row.store === 'stripe' ? stripeEnd : appleEnd };
 }
 
+/**
+ * The new period starts when its payment is due, so that is when it failed. A row
+ * that was failing already keeps its date, or every new period would add 16 days.
+ */
+function withFailedPayment(purchase: Purchase, sub: StripeSubscription, before: Saved | undefined): Purchase {
+  const dueAt = new Date((sub.items.data[0]?.current_period_start ?? sub.created) * 1000);
+  const failedAt = before?.graceUntil && before.expiresAt < dueAt ? before.expiresAt : dueAt;
+  return { ...purchase, billing_issues_detected_at: failedAt, expires_date: failedAt };
+}
+
 export interface SyncOptions {
   /** When the event that led to this happened. */
   eventAt?: Date;
@@ -130,24 +142,29 @@ export async function syncAccount(
     db.select().from(userSubscriptions).where(eq(userSubscriptions.userId, userId)),
   ]);
 
-  // Withdrawn or cancelled in Stripe, which RevenueCat can be slow to hear.
-  const running =
+  // What RevenueCat can be slow to hear, a cancellation, or never says, a failed
+  // payment (`isUnpaid`).
+  const since = new Date(readAt.getTime() - CAN_BE_LATE_MS);
+  const inStripe =
     account.customer &&
-    purchases.some((p) => p.is_sandbox && ownProduct(p, prices) && p.store === 'stripe' && p.expires_date > readAt)
-      ? (await listSubscriptions(billing.stripeKey, account.customer)).flatMap(listedAs)
+    purchases.some((p) => p.is_sandbox && ownProduct(p, prices) && p.store === 'stripe' && p.expires_date > since)
+      ? await listSubscriptions(billing.stripeKey, account.customer)
       : null;
 
   // The one to keep for each store: the one that lasts longest.
   const best = new Map<string, Saved>();
   const listed = new Set<string>();
   const keyOf = (row: Pick<Saved, 'store' | 'sandbox'>) => `${row.store}:${row.sandbox}`;
-  for (const purchase of purchases) {
+  for (const said of purchases) {
     // Test mode is the only mode, so a real purchase has no business here.
-    const productId = purchase.is_sandbox ? ownProduct(purchase, prices) : null;
+    const productId = said.is_sandbox ? ownProduct(said, prices) : null;
     if (!productId) continue;
-    const before = rows.find((row) => keyOf(row) === `${purchase.store}:${purchase.is_sandbox}`);
+    const before = rows.find((row) => keyOf(row) === `${said.store}:${said.is_sandbox}`);
+    const same = said.store === 'stripe' ? inStripe?.filter((sub) => listedAs(sub).includes(said.productId)) : null;
+    const unpaid = same?.some(isRunning) ? undefined : same?.find(isUnpaid);
+    const purchase = unpaid ? withFailedPayment(said, unpaid, before) : said;
     let row = toRow(purchase, productId, before);
-    if (running && row.store === 'stripe' && !running.includes(purchase.productId)) {
+    if (same?.length === 0) {
       const ends = [row.expiresAt, readAt, ...(before ? [before.expiresAt] : [])];
       const expiresAt = new Date(Math.min(...ends.map(Number)));
       row = { ...row, expiresAt, graceUntil: null, willRenew: false };
@@ -241,7 +258,7 @@ export async function completeCheckout(
     .select({ customer: users.stripeCustomerId })
     .from(users)
     .where(eq(users.id, owner));
-  if (account) {
+  if (account && !isUnpaid(subscription)) {
     await reportStripePurchase(billing.revenueCatStripeKey, owner, subscription.id);
   }
   const purchases = account ? await syncAccount(db, owner) : null;
@@ -293,6 +310,14 @@ export function isRunning(sub: StripeSubscription): boolean {
   return sub.status === 'active' || sub.status === 'trialing';
 }
 
+/**
+ * The payment after the trial or a renewal failed. RevenueCat refuses to read such a
+ * subscription ("The receipt is not valid") and goes on listing it as it was.
+ */
+function isUnpaid(sub: StripeSubscription): boolean {
+  return sub.status === 'past_due' || sub.status === 'unpaid';
+}
+
 /** Have RevenueCat read this account's Stripe subscriptions again, then save. */
 export async function refreshAccount(db: Database, userId: string): Promise<void> {
   const billing = requireWebBilling();
@@ -306,8 +331,8 @@ export async function refreshAccount(db: Database, userId: string): Promise<void
       log.error({ event: 'billing.paying_twice', userId }, 'Stripe has two running subscriptions for one account');
     }
     for (const sub of subs) {
-      // One whose first payment never went through isn't a purchase.
-      if (sub.status !== 'incomplete') {
+      // One whose very first payment never went through isn't a purchase.
+      if (sub.status !== 'incomplete' && !isUnpaid(sub)) {
         await reportStripePurchase(billing.revenueCatStripeKey, userId, sub.id);
       }
     }

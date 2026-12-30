@@ -12,7 +12,7 @@
 import { and, eq, lte, sql } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { WITHDRAWAL_DAYS, type SubscriptionCurrency } from '@showbook/shared';
+import { WITHDRAWAL_DAYS, type SubscriptionCurrency, type SubscriptionRefund } from '@showbook/shared';
 import { enqueueWithdrawal, type WithdrawalJob } from '../job-queue';
 import type { WebBilling } from '../subscription';
 import { canWithdraw } from './regions';
@@ -32,17 +32,13 @@ const log = child({ component: 'api.billing' });
 
 const DAY_MS = 86_400_000;
 
-export interface Refund {
-  amount: number;
-  currency: SubscriptionCurrency;
-}
 /** What the confirmation says. `at` is when it was asked for, as ISO text. */
 export interface WithdrawalEmail {
   userId: string;
   email: string;
   subscription: string;
   at: string;
-  refund: Refund | null;
+  refund: SubscriptionRefund | null;
   open: boolean;
   /** The second email: a payment that was open or not refunded before is now. */
   late: boolean;
@@ -54,7 +50,7 @@ export interface Withdrawal {
   /** The last day to do it. */
   until: Date;
   /** Null when nothing was paid, as during the trial. */
-  refund: (Refund & { paymentIntent: string }) | null;
+  refund: (SubscriptionRefund & { paymentIntent: string }) | null;
 }
 
 /** When the current window opened, or null when there is none. */
@@ -89,12 +85,16 @@ export async function findWithdrawal(
 
 type Payment = Withdrawal['refund'];
 
+export function withoutIntent({ paymentIntent: _, ...refund }: NonNullable<Payment>): SubscriptionRefund {
+  return refund;
+}
+
 /** `open` while a payment for the newest invoice could still go through. */
 async function newestInvoice(
   billing: WebBilling,
   id: string,
 ): Promise<{ payment: Payment; open: boolean }> {
-  const invoice = await latestInvoice(billing.stripeKey, id);
+  const { invoice, paidIn } = await latestInvoice(billing.stripeKey, id);
   if (invoice?.status !== 'paid' || invoice.amount_paid === 0) {
     return { payment: null, open: invoice?.status === 'open' || invoice?.status === 'draft' };
   }
@@ -105,6 +105,7 @@ async function newestInvoice(
     payment: {
       amount: invoice.amount_paid / 100,
       currency: invoice.currency as SubscriptionCurrency,
+      ...(paidIn && paidIn !== invoice.currency ? { paidIn: paidIn.toUpperCase() } : {}),
       paymentIntent: paid,
     },
     open: false,
@@ -114,7 +115,7 @@ async function newestInvoice(
 /** `open`: a payment could still go through, and would be refunded then. */
 export interface WithdrawalResult {
   /** What was paid back, or still has to be when that was refused. */
-  refund: Refund | null;
+  refund: SubscriptionRefund | null;
   open: boolean;
 }
 
@@ -194,7 +195,7 @@ export async function finishWithdrawal(
   if (failure) throw failure;
   const payment = last.payment ?? first.payment;
   return {
-    refund: payment && { amount: payment.amount, currency: payment.currency },
+    refund: payment && withoutIntent(payment),
     open: last.open,
     reported,
     refused,

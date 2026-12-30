@@ -30,6 +30,8 @@ export interface SubscriptionOffer {
   trialDays: number;
   /** The App Store's own price, as it writes it ("€3.49"). Shown instead of the amounts above. */
   storePrice?: string;
+  /** Set where Stripe's page first shows our euros converted to the country's own money. */
+  converted?: true;
 }
 
 export interface SubscriptionStatus {
@@ -81,6 +83,18 @@ export function subscriptionMoney(amount: number, currency: SubscriptionCurrency
   return `${SYMBOLS[currency]}${amount.toFixed(2)}`;
 }
 
+/** Money going back. `paidIn` is the buyer's own money, such as SEK, when Stripe converted the price. */
+export interface SubscriptionRefund {
+  amount: number;
+  currency: SubscriptionCurrency;
+  paidIn?: string;
+}
+
+/** "€3.49", or "€3.49 (in SEK, as you paid it)" */
+export function subscriptionRefund({ amount, currency, paidIn }: SubscriptionRefund): string {
+  return `${subscriptionMoney(amount, currency)}${paidIn ? ` (in ${paidIn}, as you paid it)` : ''}`;
+}
+
 /** "€3.49 a month" */
 export function subscriptionPrice(offer: SubscriptionOffer, period: SubscriptionPeriod): string {
   const amount = period === 'yearly' ? offer.yearly ?? 0 : offer.monthly;
@@ -129,6 +143,27 @@ export function subscriptionNotice(status: SubscriptionStatus): string | null {
   }
 }
 
+/**
+ * What the dialog after subscribing says, or null when the account isn't one that
+ * just subscribed. `settings` is what the app calls the screen with the subscription.
+ */
+export function subscriptionThanks(
+  status: SubscriptionStatus | null | undefined,
+  settings: 'Settings' | 'Me',
+): { title: string; lines: string[] } | null {
+  if (!status?.endsAt || (status.state !== 'trial' && status.state !== 'active')) return null;
+  const day = subscriptionDay(status.endsAt);
+  return {
+    title: 'Thank you for subscribing',
+    lines: [
+      status.state === 'trial'
+        ? `Your free trial has started. The first charge is on ${day}, unless you cancel before then.`
+        : `Your subscription is running and renews on ${day}.`,
+      `${SUBSCRIPTION_ACCOUNT_NOTE} You can see or cancel it any time under ${settings}, Subscription.`,
+    ],
+  };
+}
+
 const DAY_MS = 86_400_000;
 
 /** When a trial started at `now` turns into the first charge. */
@@ -157,6 +192,11 @@ export function subscriptionTerms(
   const local = offer.currency !== 'usd';
   const tax = local ? ', VAT included' : boughtOn === 'web' ? ' plus tax where it applies' : '';
   const rights = local ? buyerRights(offer, period, boughtOn) : [];
+  if (offer.converted && boughtOn === 'web') {
+    rights.unshift(
+      "The payment page first shows this in your own currency, at Stripe's exchange rate. You can switch it to euros there.",
+    );
+  }
   if (offer.trialDays === 0) {
     return [
       `${price}${tax}, charged today and every ${period === 'monthly' ? 'month' : 'year'} until you cancel.`,

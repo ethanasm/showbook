@@ -2,21 +2,27 @@
  * Holds an account that has to subscribe on `/subscribe`, wherever it was, and
  * lets it go once it has. An account whose status isn't known yet, or can't be
  * asked for offline, is let through: the server refuses it anyway. The status
- * is null while the subscription is off. Renders nothing.
+ * is null while the subscription is off. Thanks someone it lets go for
+ * subscribing (web twin: `ThanksForSubscribing.tsx`), else renders nothing.
  */
 
 import React from 'react';
-import { AppState } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { subscriptionThanks } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useNetwork } from '@/lib/network';
 import { gateMove, isHeld, PAYWALL } from '@/lib/subscription-gate';
+import { useTheme } from '@/lib/theme';
+import { TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+import { Button } from './design-system';
+import { Sheet } from './Sheet';
 import { useAppleRenewals } from './useApplePurchase';
 
-export function SubscriptionGate(): null {
+export function SubscriptionGate(): React.JSX.Element {
   const { token } = useAuth();
   const { online } = useNetwork();
   const router = useRouter();
@@ -30,6 +36,9 @@ export function SubscriptionGate(): null {
   const signedIn = Boolean(token);
   const locked = isHeld({ signedIn, online, status: data });
   const wasLocked = React.useRef(false);
+  const { colors } = useTheme().tokens;
+  const thanks = signedIn ? subscriptionThanks(data, 'Me') : null;
+  const [thanking, setThanking] = React.useState(false);
 
   React.useEffect(() => {
     const move = gateMove({ held: locked, wasHeld: wasLocked.current, signedIn, pathname });
@@ -39,6 +48,8 @@ export function SubscriptionGate(): null {
       router.replace(PAYWALL);
     } else if (move === 'release') {
       router.replace('/');
+      // Being let go offline says nothing about subscribing.
+      setThanking(online);
       // The download after signing in was refused.
       if (online) void warmCacheForOfflineUse({ client, queryClient }).catch(() => undefined);
     }
@@ -53,5 +64,26 @@ export function SubscriptionGate(): null {
     return () => sub.remove();
   }, [locked, refetch]);
 
-  return null;
+  // Always mounted: a sheet that opens as it mounts closes itself again.
+  return (
+    <Sheet open={thanking && thanks !== null} onClose={() => setThanking(false)} fit estimatedContentHeight={260}>
+      <View style={styles.thanks} testID="subscription-thanks">
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
+          {thanks?.title}
+        </Text>
+        {thanks?.lines.map((line) => (
+          <Text key={line} style={[styles.line, { color: colors.muted }]}>
+            {line}
+          </Text>
+        ))}
+        <Button label="Done" onPress={() => setThanking(false)} fullWidth testID="subscription-thanks-done" />
+      </View>
+    </Sheet>
+  );
 }
+
+const styles = StyleSheet.create({
+  thanks: { gap: 12, paddingTop: 4 },
+  title: TYPE_RAMP.headliner,
+  line: TYPE_RAMP.body,
+});
