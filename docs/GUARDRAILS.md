@@ -690,6 +690,38 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   this app installs its iOS code with CocoaPods.
 - **Android leaves the library out** (`apps/mobile/react-native.config.js`), so the
   Play build has no billing permission.
+- **A trial bought through Apple has to be cancelled at least 24 hours before it
+  ends** ([Apple](https://support.apple.com/en-us/118428)), so the iPhone's subscribe
+  screen and the thank-you say that. Stripe has no such limit.
+- **App Review buys in Apple's sandbox**
+  ([Apple](https://developer.apple.com/library/archive/technotes/tn2413/_index.html))
+  **against the live server.** Live mode isn't built. The rules for it:
+  - A running Apple sandbox purchase opens the account that made it, always, not only
+    during a review: every update is reviewed, and a forgotten switch is a rejection.
+  - Apart from reviewers, only development builds and TestFlight
+    [use the sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox),
+    never the App Store app. A TestFlight subscription
+    [stops within a week](https://developer.apple.com/help/app-store-connect/test-a-beta-version/subscription-renewal-rate-in-testflight),
+    but a tester can buy again. So people invited to TestFlight can use the app free,
+    and there must never be a public TestFlight link that uses the live server.
+  - RevenueCat's [sandbox setting](https://www.revenuecat.com/docs/projects/sandbox-access)
+    stays on "Anybody". Until the app's first real sale it then also takes purchases
+    from an Xcode configuration file, which Apple hasn't signed, so anyone could make
+    one. Never send `X-Is-Sandbox` from the live server, and check before launch that
+    such a purchase opens nothing there. If it does, let only named accounts in until
+    the first sale.
+  - Stripe's test mode opens nothing.
+  - A real purchase is never ended, replaced or outranked by a sandbox one.
+    RevenueCat's v1 answer has one entry per product, so a real and a sandbox purchase
+    of the same one can hide each other.
+  - A sandbox trial doesn't use up the account's free trial, and a sandbox row never
+    counts as paying (`usage.ts` leaves it out already).
+  - To change: `sync.ts` (`isRow`, `syncApple`'s filter and its single row, `save` and
+    its `recordTrial`), the order of rows and `trialUsed` in `subscription.ts`, and
+    `sandbox: true` written into `sync.ts`, `tell.ts` and `withdraw.ts` for Stripe.
+    The live webhook in RevenueCat has to send sandbox events too.
+  - Before submitting, buy once from TestFlight on the live server with a new account:
+    it has to open, have a row with `sandbox` set, and close by itself.
 - **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
   both subscriptions made in App Store Connect, the transfer setting above decided,
