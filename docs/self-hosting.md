@@ -62,11 +62,11 @@ defaults and inline notes. The groups are below.
 
 ### Email (Resend)
 
-`RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery), `EMAIL_PHYSICAL_ADDRESS` (the postal address in the digest footer; set it, or the footer shows a placeholder). In production the digest refuses to send while `EMAIL_FROM` is unset or an `example.com` address
+`RESEND_API_KEY`, `EMAIL_FROM` (unset → digest job logs and skips delivery), `EMAIL_PHYSICAL_ADDRESS` (the postal address in the digest footer, seen by every recipient: a PO box or business address, never a home one; unset shows a placeholder). In production the digest refuses to send while `EMAIL_FROM` is unset or an `example.com` address
 
 ### Legal (optional)
 
-`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, and `/account-deletion` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address
+`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW` set the contact address + governing law shown on the public `/privacy`, `/terms`, `/account-deletion` and `/support` pages; read per request, so a change needs only a container restart. Unset → the pages say "the operator of this site" and a generic jurisdiction rather than a made-up address
 
 ### Health-check cron (optional)
 
@@ -94,7 +94,7 @@ An admin (`ADMIN_EMAILS`) manages accounts on the admin page, on web and in the 
 
 ### Subscription (optional, off by default)
 
-`BILLING_MODE=test` makes the whole app need a subscription that charges nothing yet. There is no mode that takes real payments, and test mode is refused on the live database. Without more keys, subscribing changes a pretend subscription. To sell through Stripe's sandbox on the website, set `STRIPE_SECRET_KEY` (a restricted `rk_test_` key; any other kind keeps the subscription off), `REVENUECAT_SECRET_KEY` and `REVENUECAT_STRIPE_PUBLIC_KEY`, plus `STRIPE_WEBHOOK_SECRET` for `/api/billing/webhooks/stripe` (event `checkout.session.completed`, API version `2026-12-16.endive`) and `REVENUECAT_WEBHOOK_AUTH` and `REVENUECAT_WEBHOOK_SIGNING_SECRET` for `/api/billing/webhooks/revenuecat`. `BILLING_MONTHLY_USD` (2.99), `BILLING_YEARLY_USD` (19.99; 0 for no yearly price) and `BILLING_TRIAL_DAYS` (14; 0 for no trial) set the offer, and accounts created before `BILLING_FREE_BEFORE` (an ISO date, unset by default) have the app free for good. Details: [`docs/GUARDRAILS.md`](GUARDRAILS.md#subscription).
+`BILLING_MODE=test` makes the whole app need a subscription that charges nothing yet. There is no mode that takes real payments, and test mode is refused on the live database. Without more keys, subscribing changes a pretend subscription. To sell through Stripe's sandbox on the website, set `STRIPE_SECRET_KEY` (a test key, preferably a restricted `rk_test_` one; a live key keeps the subscription off), `REVENUECAT_SECRET_KEY` and `REVENUECAT_STRIPE_PUBLIC_KEY`, plus `STRIPE_WEBHOOK_SECRET` for `/api/billing/webhooks/stripe` (event `checkout.session.completed`, API version `2026-12-16.endive`) and `REVENUECAT_WEBHOOK_AUTH` and `REVENUECAT_WEBHOOK_SIGNING_SECRET` for `/api/billing/webhooks/revenuecat`. These six keys aren't in `.env.example`; `pnpm paytest:init` writes a [test copy's](specs/operations/payment-test-copy.md) settings file with a slot for each. `BILLING_MONTHLY_USD` (2.99), `BILLING_YEARLY_USD` (19.99; 0 for no yearly price) and `BILLING_TRIAL_DAYS` (14; 0 for no trial) set the offer, and accounts created before `BILLING_FREE_BEFORE` (an ISO date, unset by default) have the app free for good. Details: [`docs/GUARDRAILS.md`](GUARDRAILS.md#subscription).
 
 ### Provider limits to report against (optional)
 
@@ -126,5 +126,6 @@ Public legal pages ship with the web app under `apps/web/app/(public)/` — thes
 - `/privacy` — privacy policy (what's collected, retention, deletion)
 - `/terms` — terms of service
 - `/account-deletion` — data-deletion instructions (**required** by Google Play)
+- `/support` — contact address and answers to common questions (the App Store support URL)
 
 Contact address and governing law are env-driven (`LEGAL_CONTACT_EMAIL`, `LEGAL_GOVERNING_LAW`); set them in `.env.prod` (read per request; restart the web container after a change) or the pages fall back to generic wording with no address.

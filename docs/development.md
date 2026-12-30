@@ -125,6 +125,7 @@ showbook/
 │   ├── docker-compose.yml
 │   ├── docker-compose.prod.yml
 │   ├── docker-compose.e2e.yml  # long-lived backend for the Android e2e runs
+│   ├── docker-compose.paytest.yml  # test purchases, see specs/operations/payment-test-copy.md
 │   ├── email-worker/         #   Cloudflare Email Worker for ticket forwarding
 │   ├── alert-worker/         #   Cloudflare Email Worker: alert emails start a Claude run
 │   └── certs/                #   gitignored mkcert TLS for HTTPS dev

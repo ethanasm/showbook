@@ -1,6 +1,6 @@
 /**
  * Operator-specific details on the public legal pages (/privacy, /terms,
- * /account-deletion), read from the environment.
+ * /account-deletion) and /support, read from the environment.
  *
  * The pages that use this must be rendered per request
  * (`export const dynamic = "force-dynamic"`): the prod image is built in CI

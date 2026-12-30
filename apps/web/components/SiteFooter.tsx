@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 /**
- * Tiny three-link footer used across:
- *  - the public `(public)` route group (privacy, terms)
+ * Tiny footer used across:
+ *  - the public `(public)` route group (privacy, terms, support)
  *  - the `(auth)/signin` page
  *  - desktop breakpoints inside the authed `AppShell`
  *
@@ -22,6 +22,10 @@ export function SiteFooter() {
         <span aria-hidden="true">·</span>
         <Link href="/terms" className="site-footer__link">
           Terms
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link href="/support" className="site-footer__link">
+          Support
         </Link>
       </nav>
       <span className="site-footer__year">v1 · {year}</span>

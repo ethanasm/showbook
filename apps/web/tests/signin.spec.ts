@@ -187,6 +187,7 @@ test.describe('Public prose pages', () => {
     { path: '/privacy', title: /Privacy policy/ },
     { path: '/terms', title: /Terms of service/ },
     { path: '/account-deletion', title: /Delete your Showbook account/ },
+    { path: '/support', title: /Showbook support/ },
   ];
 
   for (const { path, title } of PAGES) {
@@ -198,6 +199,7 @@ test.describe('Public prose pages', () => {
         await expectInViewportReachable(page, 'Showbook home', 'link');
         await expectInViewportReachable(page, 'Privacy', 'link');
         await expectInViewportReachable(page, 'Terms', 'link');
+        await expectInViewportReachable(page, 'Support', 'link');
 
         const { colWidth, fontSize, maxCh } = await page.locator('.legal-doc').evaluate((el) => {
           const cs = getComputedStyle(el);
