@@ -19,3 +19,4 @@ export * from './demo';
 export * from './subscription';
 export * from './gmail-warning';
 export * from './signin-copy';
+export * from './photo-credit';

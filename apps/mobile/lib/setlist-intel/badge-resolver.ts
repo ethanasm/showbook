@@ -39,6 +39,7 @@ export function resolveBadge(
 
 export interface PreviewMatch {
   previewUrl: string | null;
+  storeUrl: string | null;
   spotifyTrackId: string | null;
 }
 
@@ -56,6 +57,7 @@ export function resolvePreview(
   const hit = previews?.[title.toLowerCase()];
   return {
     previewUrl: hit?.previewUrl ?? null,
+    storeUrl: hit?.storeUrl ?? null,
     spotifyTrackId: hit?.spotifyTrackId ?? null,
   };
 }

@@ -9,10 +9,11 @@ import { and, asc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import {
   geocodeVenueDetailed,
   getPlaceLocation,
-  getPlacePhotoName,
+  getPlacePhoto,
   GOOGLE_COORDS_MAX_AGE_MS,
   isDailyLimitError,
   isUniqueViolation,
+  placePhotoColumns,
   PLACES_LOOKUP_TTL_MS,
   venuePatchFromGeocode,
 } from '@showbook/api';
@@ -279,7 +280,7 @@ export async function runBackfillVenuePhotos(): Promise<BackfillVenuePhotosSumma
   // 502 and RemoteImage falls back to the initials placeholder. We only
   // write when the resource name actually changes.
   //
-  // This pass MUST stay on getPlacePhotoName (field mask `photos` only →
+  // This pass MUST stay on getPlacePhoto (field mask `photos` only →
   // Google's free "Essentials IDs Only" SKU). Using getPlaceDetails here
   // bills every one of these nightly calls at the Pro SKU — full-corpus ×
   // 30 nights blew past the 5k/month free tier and cost ~$10/day in
@@ -290,6 +291,7 @@ export async function runBackfillVenuePhotos(): Promise<BackfillVenuePhotosSumma
       name: venues.name,
       googlePlaceId: venues.googlePlaceId,
       photoUrl: venues.photoUrl,
+      photoCredit: venues.photoCredit,
     })
     .from(venues)
     .where(isNotNull(venues.googlePlaceId));
@@ -304,18 +306,20 @@ export async function runBackfillVenuePhotos(): Promise<BackfillVenuePhotosSumma
     if (index > 0) await sleep(WAIT_MS);
 
     try {
-      const photoName = await getPlacePhotoName(venue.googlePlaceId);
-      if (!photoName) {
+      const photo = await getPlacePhoto(venue.googlePlaceId);
+      if (!photo) {
         missing++;
         log.info({ event: 'venue.photo.missing', venueId: venue.id, venueName: venue.name }, 'No photo on Place');
         continue;
       }
 
-      if (photoName === venue.photoUrl) continue;
+      // The photographer is stored with the name, so a row that has the name
+      // but not yet its credit is written too.
+      if (photo.name === venue.photoUrl && venue.photoCredit?.photo === photo.name) continue;
 
       await db
         .update(venues)
-        .set({ photoUrl: photoName })
+        .set(placePhotoColumns(photo))
         .where(eq(venues.id, venue.id));
 
       if (venue.photoUrl == null) {

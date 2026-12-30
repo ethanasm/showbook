@@ -22,6 +22,8 @@
 export interface PreviewHandle {
   key: string;
   previewUrl: string | null;
+  /** The song in the iTunes Store. Apple requires it wherever a clip plays. */
+  storeUrl: string | null;
   spotifyTrackId: string | null;
   /** Display label for the floating mini-player. Falls back to the key. */
   label?: string;
@@ -60,6 +62,8 @@ export interface PreviewPlayerState {
   isPlaying: boolean;
   /** Label of the currently-playing row, surfaced by the mini-player. */
   currentLabel: string | null;
+  /** Store page of the playing clip, for the mini-player's badge. */
+  currentStoreUrl: string | null;
 }
 
 export interface PlayOptions {
@@ -69,10 +73,11 @@ export interface PlayOptions {
    * passes a closure that hits `setlistIntel.resolveTrackPreview` and
    * writes the result back into the React Query cache. Return value
    * mirrors the mutation's shape; only `previewUrl` is consumed by the
-   * driver, `spotifyTrackId` is returned for the caller to persist.
+   * driver, `storeUrl` by the mini-player, `spotifyTrackId` is returned for the caller to persist.
    */
   resolve?: () => Promise<{
     previewUrl: string | null;
+    storeUrl: string | null;
     spotifyTrackId: string | null;
   }>;
   /** Fires when no playable URL is reachable — even after `resolve`. */
@@ -91,6 +96,7 @@ const INITIAL_STATE: PreviewPlayerState = {
   loadingKey: null,
   isPlaying: false,
   currentLabel: null,
+  currentStoreUrl: null,
 };
 
 export class PreviewPlayerController {
@@ -143,17 +149,19 @@ export class PreviewPlayerController {
     }
     await this.driver.stop().catch(() => undefined);
 
-    let previewUrl = handle.previewUrl;
+    let { previewUrl, storeUrl } = handle;
     if (!previewUrl && options.resolve) {
       this.setState({
         currentTrackKey: null,
         loadingKey: handle.key,
         isPlaying: false,
         currentLabel: null,
+        currentStoreUrl: null,
       });
       try {
         const resolved = await options.resolve();
         previewUrl = resolved.previewUrl;
+        storeUrl = resolved.storeUrl;
       } catch {
         this.setState({ ...INITIAL_STATE });
         options.onUnavailable?.();
@@ -177,6 +185,7 @@ export class PreviewPlayerController {
         loadingKey: null,
         isPlaying: true,
         currentLabel: handle.label ?? null,
+        currentStoreUrl: storeUrl,
       });
     } catch {
       this.setState({ ...INITIAL_STATE });

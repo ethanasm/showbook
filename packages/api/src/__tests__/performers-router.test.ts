@@ -41,7 +41,7 @@ describe('performersRouter (unit)', () => {
       const performer = {
         id: '11111111-1111-4111-8111-111111111111',
         name: 'Test Artist',
-        imageUrl: null,
+        imageUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/A.jpg?width=600',
         musicbrainzId: null,
         ticketmasterAttractionId: null,
       };
@@ -58,6 +58,7 @@ describe('performersRouter (unit)', () => {
       assert.equal(result.isFollowed, true);
       assert.equal(result.showCount, 3);
       assert.equal(result.firstSeen, '2020-01-01');
+      assert.equal(result.photoCredit?.sourceUrl, 'https://commons.wikimedia.org/wiki/File:A.jpg');
       assert.equal(result.lastSeen, '2024-01-01');
       // No alias: resolved name is canonical, nothing to reset.
       assert.equal(result.name, 'Test Artist');

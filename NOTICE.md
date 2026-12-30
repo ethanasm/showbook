@@ -28,6 +28,17 @@ revisions: versions published with the MIT License keep it.
   theatre program, used only to test reading a cast list. The program belongs
   to its publisher and the license does not cover it.
 
+## Badges and logos
+
+- The Google Maps logo (`packages/shared/src/photo-credit.ts`) comes from
+  Google's attribution assets and is shown with Google's venue photos, as
+  Google requires.
+- The "Get it on iTunes Store" badge (`apps/web/public/itunes-store-badge.svg`,
+  `apps/mobile/images/itunes-store-badge*.png`) is Apple's artwork, shown with
+  Apple's song previews, as Apple requires.
+
+The license does not cover either.
+
 ## Code
 
 `patches/react-native-draggable-flatlist@4.0.3.patch` changes and quotes parts

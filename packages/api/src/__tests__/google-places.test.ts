@@ -10,6 +10,7 @@ import {
   getPlaceDetails,
   getPlaceLocation,
   getPlacePhotoMediaUrl,
+  getPlacePhoto,
   getPlacePhotoName,
   pickBestPhotoName,
 } from '../google-places';
@@ -309,6 +310,50 @@ test('getPlacePhotoName: applies pickBestPhotoName hero selection', async () => 
     }),
   );
   assert.equal(await getPlacePhotoName('place-2'), 'p/hero');
+});
+
+test('getPlacePhoto: returns the photographer and Maps link of the photo it picks', async () => {
+  stubFetch(async () =>
+    jsonResponse({
+      photos: [
+        {
+          name: 'p/portrait',
+          widthPx: 2000,
+          heightPx: 3000,
+          authorAttributions: [{ displayName: 'Someone Else' }],
+        },
+        {
+          name: 'p/hero',
+          widthPx: 3200,
+          heightPx: 2000,
+          authorAttributions: [
+            { displayName: ' Ana Ruiz ', uri: '//maps.google.com/maps/contrib/1' },
+          ],
+          googleMapsUri: 'https://www.google.com/maps/place//photo',
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(await getPlacePhoto('place-credit'), {
+    name: 'p/hero',
+    author: 'Ana Ruiz',
+    authorUrl: 'https://maps.google.com/maps/contrib/1',
+    sourceUrl: 'https://www.google.com/maps/place//photo',
+  });
+});
+
+test('getPlacePhoto: a photo without an author, or with an unsafe link, still counts', async () => {
+  stubFetch(async () =>
+    jsonResponse({
+      photos: [{ name: 'p/hero', widthPx: 3200, heightPx: 2000, googleMapsUri: 'javascript:alert(1)' }],
+    }),
+  );
+  assert.deepEqual(await getPlacePhoto('place-plain'), {
+    name: 'p/hero',
+    author: null,
+    authorUrl: null,
+    sourceUrl: null,
+  });
 });
 
 test('getPlacePhotoName: returns null when the place has no photos', async () => {

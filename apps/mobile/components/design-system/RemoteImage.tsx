@@ -44,6 +44,8 @@ export interface RemoteImageProps {
    * session-gated routes like /api/venue-photo/<id>.
    */
   headers?: Record<string, string>;
+  /** The picture didn't load and the initial shows instead. */
+  onFailed?: () => void;
 }
 
 function aspectRatio(aspect: Aspect): number {
@@ -68,6 +70,7 @@ export function RemoteImage({
   style,
   accessibilityLabel,
   headers,
+  onFailed,
 }: RemoteImageProps): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -164,7 +167,10 @@ export function RemoteImage({
           contentFit="cover"
           contentPosition={contentPosition}
           transition={200}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailed(true);
+            onFailed?.();
+          }}
           accessibilityIgnoresInvertColors
         />
       ) : null}

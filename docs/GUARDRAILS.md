@@ -102,7 +102,7 @@ providers' pricing pages on 2026-12-12; if a price changes, change it in
 | Places autocomplete request | Autocomplete Requests | $2.83 / 1,000 | `autocomplete()` |
 | Places details (`location,addressComponents,photos`) | Place Details Essentials | $5.00 / 1,000 | `getPlaceDetails()`, `getPlaceLocation()` |
 | Places photo media fetch | Place Details Photos | $7.00 / 1,000 | `/api/venue-photo/[venueId]` |
-| Places details, `photos` only | Place Details Essentials (IDs Only) | $0 | not charged (`getPlacePhotoName()`) |
+| Places details, `photos` only | Place Details Essentials (IDs Only) | $0 | not charged (`getPlacePhoto()`) |
 | Groq `openai/gpt-oss-120b` | per token | $0.33 in / $0.71 out per 1M | `withLlmRetry` |
 | Groq `qwen/qwen3.8-27b` (vision) | per token | $0.80 in / $4.00 out per 1M | `withLlmRetry` |
 

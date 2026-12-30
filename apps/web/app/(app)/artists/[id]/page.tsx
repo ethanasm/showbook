@@ -192,6 +192,7 @@ export default function ArtistDetailPage() {
                   alt={`${performer.name} portrait`}
                   name={performer.name}
                   kind="artists"
+                  credit={performer.photoCredit}
                 />
               }
               eyebrow={eyebrow}

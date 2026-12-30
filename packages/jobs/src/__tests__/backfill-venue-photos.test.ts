@@ -66,6 +66,7 @@ const VENUES_TABLE = {
   latitude: 'venues.latitude',
   longitude: 'venues.longitude',
   photoUrl: 'venues.photo_url',
+  photoCredit: 'venues.photo_credit',
   placesLookupAt: 'venues.places_lookup_at',
   googleCoordsAt: 'venues.google_coords_at',
 };
@@ -145,10 +146,15 @@ mock.module('@showbook/api', {
       SCRIPT.calls.push(`location:${placeId}`);
       return scripted(SCRIPT.location, placeId, null);
     },
-    getPlacePhotoName: async (placeId: string) => {
+    getPlacePhoto: async (placeId: string) => {
       SCRIPT.calls.push(`photo:${placeId}`);
-      return scripted(SCRIPT.photoName, placeId, null);
+      const name = scripted(SCRIPT.photoName, placeId, null);
+      return name && { name, author: 'Ana', authorUrl: null, sourceUrl: null };
     },
+    placePhotoColumns: (photo: { name: string; author: string }) => ({
+      photoUrl: photo.name,
+      photoCredit: { photo: photo.name, author: photo.author },
+    }),
     // Inlined to mirror `venuePatchFromGeocode` in packages/api/src/
     // venue-places.ts (mock.module replaces the whole boundary). The real
     // function is tested in packages/api venue-places.test.ts.
@@ -488,12 +494,15 @@ describe('runBackfillVenuePhotos', () => {
   });
 
   describe('photo refresh (free IDs-only calls)', () => {
-    const withPlace = (id: string, photoUrl: string | null) => ({
+    const withPlace = (id: string, photoUrl: string | null, creditFor = photoUrl) => ({
       id,
       name: id,
       googlePlaceId: `place-${id}`,
       photoUrl,
+      photoCredit: creditFor && { photo: creditFor, author: 'Bo' },
     });
+
+    const credited = (photo: string) => ({ photoUrl: photo, photoCredit: { photo, author: 'Ana' } });
 
     it('fills, refreshes, skips unchanged, and reports missing and failed', async () => {
       scriptRun({
@@ -501,6 +510,7 @@ describe('runBackfillVenuePhotos', () => {
           withPlace('new', null),
           withPlace('rotated', 'places/x/photos/old'),
           withPlace('same', 'places/x/photos/same'),
+          withPlace('uncredited', 'places/x/photos/c', null),
           withPlace('none', 'places/x/photos/gone'),
           withPlace('err', null),
           { id: 'no-place', name: 'no-place', googlePlaceId: null, photoUrl: null },
@@ -510,24 +520,27 @@ describe('runBackfillVenuePhotos', () => {
             'place-new': 'places/x/photos/a',
             'place-rotated': 'places/x/photos/b',
             'place-same': 'places/x/photos/same',
+            'place-uncredited': 'places/x/photos/c',
             'place-none': null,
             'place-err': new Error('fetch failed'),
           },
         },
       });
       const summary = await mod.runBackfillVenuePhotos();
-      assert.equal(summary.total, 6);
+      assert.equal(summary.total, 7);
       assert.equal(summary.updated, 1);
-      assert.equal(summary.photoRefreshed, 1);
+      assert.equal(summary.photoRefreshed, 2);
       assert.equal(summary.missing, 1);
       assert.equal(summary.failed, 1);
       assert.deepEqual(SCRIPT.updates, [
-        { id: 'new', vals: { photoUrl: 'places/x/photos/a' } },
-        { id: 'rotated', vals: { photoUrl: 'places/x/photos/b' } },
+        { id: 'new', vals: credited('places/x/photos/a') },
+        { id: 'rotated', vals: credited('places/x/photos/b') },
+        // Same photo, but its photographer wasn't stored yet.
+        { id: 'uncredited', vals: credited('places/x/photos/c') },
       ]);
       // Only the photo-name call: this pass must never make a paid call.
       assert.ok(SCRIPT.calls.every((c) => c.startsWith('photo:')));
-      assert.equal(SCRIPT.calls.length, 5);
+      assert.equal(SCRIPT.calls.length, 6);
       assert.deepEqual(events('error'), ['venue.photo.failed']);
     });
   });

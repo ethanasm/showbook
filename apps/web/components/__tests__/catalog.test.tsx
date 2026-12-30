@@ -86,6 +86,59 @@ describe('CatalogPhoto', () => {
   });
 });
 
+describe('CatalogPhoto credit', () => {
+  const google = {
+    source: 'google' as const,
+    author: 'Ana Ruiz',
+    authorUrl: 'https://maps.google.com/maps/contrib/1',
+    license: null,
+    licenseUrl: null,
+    sourceUrl: 'https://www.google.com/maps/place//photo',
+  };
+
+  it('names the photographer and links Google Maps, until the photo fails', () => {
+    const { container, getByRole, queryByTestId } = render(
+      <CatalogPhoto src="/api/venue-photo/v1" name="Brooklyn Steel" kind="venue" hero credit={google} />,
+    );
+    assert.equal(getByRole('link', { name: 'Ana Ruiz' }).getAttribute('href'), google.authorUrl);
+    assert.equal(getByRole('link', { name: 'Google Maps' }).getAttribute('href'), google.sourceUrl);
+    fireEvent.error(container.querySelector('img')!);
+    assert.equal(queryByTestId('photo-credit'), null);
+  });
+
+  it('names author, license and source of a Commons photo, and says it was cropped', () => {
+    const { getByTestId, getByRole } = render(
+      <CatalogPhoto
+        src="/api/performer-photo/p1"
+        name="Radiohead"
+        kind="artists"
+        credit={{
+          source: 'commons',
+          author: 'Jane',
+          authorUrl: null,
+          license: 'CC BY-SA 4.0',
+          licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+          sourceUrl: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+        }}
+      />,
+    );
+    assert.equal(
+      getByTestId('photo-credit').textContent,
+      'Photo: Jane (cropped), CC BY-SA 4.0, Wikimedia Commons',
+    );
+    assert.ok(getByRole('link', { name: 'CC BY-SA 4.0' }));
+  });
+
+  it('prints nothing without a photo or a credit', () => {
+    const { queryByTestId, rerender } = render(
+      <CatalogPhoto src={null} name="X" kind="venue" credit={google} />,
+    );
+    assert.equal(queryByTestId('photo-credit'), null);
+    rerender(<CatalogPhoto src="/api/venue-photo/v1" name="X" kind="venue" credit={null} />);
+    assert.equal(queryByTestId('photo-credit'), null);
+  });
+});
+
 describe('RowRename', () => {
   it('commits a changed, trimmed name on Enter, once', () => {
     const commits: string[] = [];

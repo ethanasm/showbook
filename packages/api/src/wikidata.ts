@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { child } from '@showbook/observability';
+import { stripHtml } from './gmail';
 import { isTransientFetchError, transientErrorCode } from './transient-fetch';
 
 const log = child({ component: 'api.wikidata' });
@@ -8,6 +9,7 @@ const log = child({ component: 'api.wikidata' });
 // Wikimedia User-Agent policy asks for a descriptive UA with contact
 // info — anonymous default UAs are rate-limited / blocked.
 const API_URL = 'https://www.wikidata.org/w/api.php';
+const COMMONS_API_URL = 'https://commons.wikimedia.org/w/api.php';
 const USER_AGENT =
   'Showbook/1.0 (https://showbook.ethanasm.me; theatre cast enrichment)';
 
@@ -79,6 +81,95 @@ export function commonsImageUrl(filename: string, width = 600): string {
   return `https://commons.wikimedia.org/wiki/Special:Redirect/file/${encodeURIComponent(
     normalized,
   )}?width=${width}`;
+}
+
+/** The file name in a URL `commonsImageUrl` made, or null for any other URL. */
+export function commonsFilename(imageUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(imageUrl);
+  } catch {
+    return null;
+  }
+  const prefix = '/wiki/Special:Redirect/file/';
+  if (url.hostname !== 'commons.wikimedia.org' || !url.pathname.startsWith(prefix)) return null;
+  try {
+    return decodeURIComponent(url.pathname.slice(prefix.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export interface CommonsFileCredit {
+  author: string | null;
+  license: string | null;
+  licenseUrl: string | null;
+}
+
+const MetadataValueSchema = z.object({ value: z.union([z.string(), z.number()]) }).optional();
+const ImageInfoResponseSchema = z.object({
+  query: z.object({
+    pages: z.array(
+      z.object({
+        imageinfo: z
+          .array(
+            z.object({
+              extmetadata: z
+                .object({
+                  Artist: MetadataValueSchema,
+                  Attribution: MetadataValueSchema,
+                  LicenseShortName: MetadataValueSchema,
+                  LicenseUrl: MetadataValueSchema,
+                })
+                .optional(),
+            }),
+          )
+          .optional(),
+      }),
+    ),
+  }),
+});
+
+/** Commons metadata is HTML written by anyone; keep one line of its text. */
+function metadataText(field: z.infer<typeof MetadataValueSchema>, maxLength = 120): string | null {
+  if (!field) return null;
+  // "Unknown author" is stored twice, the second time in a hidden element.
+  const html = String(field.value)
+    .slice(0, 4_000)
+    // `stripHtml` drops numeric entities, which would eat letters in names.
+    .replace(/&#(\d{2,6});/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/<(\w+)[^<>]*display:\s*none[^<>]*>[^<]*<\/\1>/gi, '');
+  const text = stripHtml(html).replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
+}
+
+/**
+ * Author and license of a Commons file. The uploader's own credit line
+ * (`Attribution`) wins over the author field when there is one. Throws when
+ * Commons can't be reached or refuses; null fields mean Commons didn't say.
+ */
+export async function fetchCommonsCredit(filename: string): Promise<CommonsFileCredit> {
+  const params = new URLSearchParams({
+    action: 'query',
+    titles: `File:${filename}`,
+    redirects: '1',
+    prop: 'imageinfo',
+    iiprop: 'extmetadata',
+    iiextmetadatafilter: 'Artist|Attribution|LicenseShortName|LicenseUrl',
+    format: 'json',
+    formatversion: '2',
+  });
+  const res = await fetchWithRetry(`${COMMONS_API_URL}?${params.toString()}`, 'commons.imageinfo');
+  if (!res.ok) throw new Error(`Commons imageinfo ${res.status}`);
+  const parsed = ImageInfoResponseSchema.parse(await res.json());
+  const meta = parsed.query.pages[0]?.imageinfo?.[0]?.extmetadata;
+  const licenseUrl = meta?.LicenseUrl ? String(meta.LicenseUrl.value) : '';
+  return {
+    author: metadataText(meta?.Attribution) ?? metadataText(meta?.Artist),
+    license: metadataText(meta?.LicenseShortName, 40),
+    licenseUrl: /^https?:\/\//.test(licenseUrl) ? licenseUrl.replace(/^http:/, 'https:') : null,
+  };
 }
 
 const SearchResponseSchema = z

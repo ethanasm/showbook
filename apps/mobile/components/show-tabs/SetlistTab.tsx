@@ -304,6 +304,7 @@ function SetlistTabPast({
                 }
                 showId={showId}
                 previewUrl={preview.previewUrl}
+                storeUrl={preview.storeUrl}
                 spotifyTrackId={preview.spotifyTrackId}
                 badge={resolved.badge}
                 songId={resolved.songId}
@@ -331,6 +332,7 @@ function SetlistTabPast({
                     }
                     showId={showId}
                     previewUrl={preview.previewUrl}
+                    storeUrl={preview.storeUrl}
                     spotifyTrackId={preview.spotifyTrackId}
                     badge={resolved.badge}
                     songId={resolved.songId}

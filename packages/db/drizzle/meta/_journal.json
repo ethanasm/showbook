@@ -575,6 +575,13 @@
       "when": 1798696800000,
       "tag": "0081_billed_in",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798697400000,
+      "tag": "0082_photo_credits_store_links",
+      "breakpoints": true
     }
   ]
 }

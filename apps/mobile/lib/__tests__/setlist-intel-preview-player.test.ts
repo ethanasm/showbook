@@ -25,6 +25,7 @@ describe('PreviewPlayerController', () => {
       loadingKey: null,
       isPlaying: false,
       currentLabel: null,
+      currentStoreUrl: null,
     });
   });
 
@@ -34,6 +35,7 @@ describe('PreviewPlayerController', () => {
       key: 'show-1:hot stuff',
       label: 'Hot Stuff',
       previewUrl: 'https://p.scdn.co/clip.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     assert.deepEqual(driver.playedUrls, ['https://p.scdn.co/clip.mp3']);
@@ -43,11 +45,31 @@ describe('PreviewPlayerController', () => {
     assert.equal(states[states.length - 1]?.isPlaying, true);
   });
 
+  it('exposes the store page while the clip plays, cached or resolved', async () => {
+    const { controller } = makeController();
+    const row = { key: 'row-a', spotifyTrackId: null };
+    await controller.play({ ...row, previewUrl: 'https://p/a.mp3', storeUrl: 'https://music.apple.com/a' });
+    assert.equal(controller.getState().currentStoreUrl, 'https://music.apple.com/a');
+    controller.handleEnded();
+    assert.equal(controller.getState().currentStoreUrl, null);
+    await controller.play(
+      { ...row, previewUrl: null, storeUrl: null },
+      {
+        resolve: async () => ({
+          previewUrl: 'https://p/b.mp3',
+          storeUrl: 'https://music.apple.com/b',
+          spotifyTrackId: null,
+        }),
+      },
+    );
+    assert.equal(controller.getState().currentStoreUrl, 'https://music.apple.com/b');
+  });
+
   it('fires onUnavailable when the URL is missing and no resolver is provided', async () => {
     const { driver, controller } = makeController();
     let fired = false;
     await controller.play(
-      { key: 'row-no-preview', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-no-preview', previewUrl: null, storeUrl: null, spotifyTrackId: null },
       {
         onUnavailable: () => {
           fired = true;
@@ -67,12 +89,14 @@ describe('PreviewPlayerController', () => {
     await controller.play({
       key: 'show-1:foo',
       previewUrl: 'https://p.scdn.co/a.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     assert.equal(controller.getState().currentTrackKey, 'show-1:foo');
     await controller.play({
       key: 'show-1:foo',
       previewUrl: 'https://p.scdn.co/a.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     assert.equal(controller.getState().currentTrackKey, null);
@@ -88,11 +112,13 @@ describe('PreviewPlayerController', () => {
     await controller.play({
       key: 'row-a',
       previewUrl: 'https://p.scdn.co/a.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     await controller.play({
       key: 'row-b',
       previewUrl: 'https://p.scdn.co/b.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     assert.deepEqual(driver.playedUrls, [
@@ -109,6 +135,7 @@ describe('PreviewPlayerController', () => {
       key: 'row-c',
       label: 'Track C',
       previewUrl: 'https://p.scdn.co/c.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     controller.handleEnded();
@@ -117,6 +144,7 @@ describe('PreviewPlayerController', () => {
       loadingKey: null,
       isPlaying: false,
       currentLabel: null,
+      currentStoreUrl: null,
     });
   });
 
@@ -130,12 +158,13 @@ describe('PreviewPlayerController', () => {
     const { driver, controller, states } = makeController();
     let resolverCalled = 0;
     await controller.play(
-      { key: 'row-lazy', label: 'Lazy', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-lazy', label: 'Lazy', previewUrl: null, storeUrl: null, spotifyTrackId: null },
       {
         resolve: async () => {
           resolverCalled += 1;
           return {
             previewUrl: 'https://p.scdn.co/resolved.mp3',
+            storeUrl: null,
             spotifyTrackId: 'spotify-123',
           };
         },
@@ -157,9 +186,9 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     let unavailable = 0;
     await controller.play(
-      { key: 'row-empty', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-empty', previewUrl: null, storeUrl: null, spotifyTrackId: null },
       {
-        resolve: async () => ({ previewUrl: null, spotifyTrackId: null }),
+        resolve: async () => ({ previewUrl: null, storeUrl: null, spotifyTrackId: null }),
         onUnavailable: () => {
           unavailable += 1;
         },
@@ -175,7 +204,7 @@ describe('PreviewPlayerController', () => {
     const { driver, controller } = makeController();
     let unavailable = 0;
     await controller.play(
-      { key: 'row-throws', previewUrl: null, spotifyTrackId: null },
+      { key: 'row-throws', previewUrl: null, storeUrl: null, spotifyTrackId: null },
       {
         resolve: async () => {
           throw new Error('boom');
@@ -197,12 +226,13 @@ describe('PreviewPlayerController', () => {
       {
         key: 'row-cached',
         previewUrl: 'https://p.scdn.co/cached.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       },
       {
         resolve: async () => {
           resolverCalled += 1;
-          return { previewUrl: 'should-not-use', spotifyTrackId: null };
+          return { previewUrl: 'should-not-use', storeUrl: null, spotifyTrackId: null };
         },
       },
     );
@@ -249,6 +279,7 @@ describe('PreviewPlayerController full-track driver branch', () => {
     await controller.play({
       key: 'row-1',
       previewUrl: 'https://preview.mp3',
+      storeUrl: null,
       spotifyTrackId: null,
     });
     assert.equal(driver.stops, 1, 'one stop from internal play()');

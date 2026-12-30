@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import {
+  useMaybePreviewPlayer,
   usePreviewPlayer,
   type PreviewHandle,
 } from "@/lib/preview-player";
@@ -32,8 +33,42 @@ export interface TrackPreviewProps {
   title: string;
   /** Cached preview URL when known, else null. */
   previewUrl: string | null;
+  /** The song in the iTunes Store, cached with the clip. */
+  storeUrl: string | null;
   /** Cached Spotify track id when known, else null. */
   spotifyTrackId: string | null;
+}
+
+/** The row's stable PreviewPlayer key. */
+function previewKey(showId: string, title: string): string {
+  return `${showId}:${title.toLowerCase()}`;
+}
+
+/**
+ * Apple's store badge, in the row whose clip was played last. Apple allows a
+ * clip only next to a badge that opens the song in its store. The artwork is
+ * Apple's: at least 30px high, never restyled, one on the page at a time.
+ */
+export function PreviewStoreBadge({ showId, title }: { showId: string; title: string }) {
+  const link = useMaybePreviewPlayer()?.storeLink;
+  if (link?.key !== previewKey(showId, title)) return null;
+  return (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="preview-store-badge"
+      data-testid="preview-store-badge"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/itunes-store-badge.svg"
+        width={102}
+        height={30}
+        alt={`Get ${title} on iTunes Store`}
+      />
+    </a>
+  );
 }
 
 export function TrackPreview(props: TrackPreviewProps) {
@@ -41,28 +76,32 @@ export function TrackPreview(props: TrackPreviewProps) {
   const [resolving, setResolving] = useState(false);
   const [resolved, setResolved] = useState<{
     previewUrl: string | null;
+    storeUrl: string | null;
     spotifyTrackId: string | null;
   } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
   const resolveMutation = trpc.setlistIntel.resolveTrackPreview.useMutation();
 
-  const key = `${props.showId}:${props.title.toLowerCase()}`;
+  const key = previewKey(props.showId, props.title);
   const isActive = player.currentTrackKey === key;
 
   const handle = useMemo<PreviewHandle>(
     () => ({
       key,
       previewUrl: resolved?.previewUrl ?? props.previewUrl,
+      storeUrl: resolved?.storeUrl ?? props.storeUrl,
       spotifyTrackId: resolved?.spotifyTrackId ?? props.spotifyTrackId,
       label: props.title,
     }),
     [
       key,
       props.previewUrl,
+      props.storeUrl,
       props.spotifyTrackId,
       props.title,
       resolved?.previewUrl,
+      resolved?.storeUrl,
       resolved?.spotifyTrackId,
     ],
   );
@@ -101,6 +140,7 @@ export function TrackPreview(props: TrackPreviewProps) {
       const resolvedHandle: PreviewHandle = {
         key,
         previewUrl: next.previewUrl,
+        storeUrl: next.storeUrl,
         spotifyTrackId: next.spotifyTrackId,
         label: props.title,
       };

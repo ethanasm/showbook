@@ -26,6 +26,7 @@ export interface PredictedSetlistRowProps {
   role: RowRole;
   showId: string;
   previewUrl: string | null;
+  storeUrl: string | null;
   spotifyTrackId: string | null;
   badge?: SongBadge;
   /** When provided, the title/evidence area becomes tappable and opens
@@ -40,6 +41,7 @@ export function PredictedSetlistRow({
   evidence,
   showId,
   previewUrl,
+  storeUrl,
   spotifyTrackId,
   badge,
   songId,
@@ -60,6 +62,7 @@ export function PredictedSetlistRow({
         showId={showId}
         title={title}
         previewUrl={previewUrl}
+        storeUrl={storeUrl}
         spotifyTrackId={spotifyTrackId}
       />
       <Pressable

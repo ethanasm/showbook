@@ -85,6 +85,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://audio-ssl.itunes.apple.com/preview.m4a',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -94,6 +95,27 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
     assert.equal(lastInstance?.crossOrigin, null);
   });
 
+  it('offers the store page of the last clip played, also after the clip ends', async () => {
+    const { result } = renderHook(() => usePreviewPlayer(), { wrapper });
+    const clip = (key: string, storeUrl: string | null) => ({
+      key,
+      previewUrl: 'https://p/a.mp3',
+      storeUrl,
+      spotifyTrackId: null,
+    });
+    await act(async () => {
+      await result.current.play(clip('row-a', 'https://music.apple.com/a'));
+    });
+    assert.deepEqual(result.current.storeLink, { key: 'row-a', url: 'https://music.apple.com/a' });
+    act(() => lastInstance?.emit('ended'));
+    assert.equal(result.current.currentTrackKey, null);
+    assert.equal(result.current.storeLink?.key, 'row-a');
+    await act(async () => {
+      await result.current.play(clip('row-b', null));
+    });
+    assert.equal(result.current.storeLink, null);
+  });
+
   it('tapping row B stops row A (single audio element reused)', async () => {
     const { result } = renderHook(() => usePreviewPlayer(), { wrapper });
 
@@ -101,6 +123,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -115,6 +138,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-b',
         previewUrl: 'https://p/b.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -134,6 +158,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -143,6 +168,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -157,6 +183,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -178,6 +205,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
         {
           key: 'show:row-a',
           previewUrl: null,
+          storeUrl: null,
           spotifyTrackId: null,
         },
         () => {
@@ -211,6 +239,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: 'sp123',
       });
     });
@@ -252,6 +281,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: null,
       });
     });
@@ -314,6 +344,7 @@ describe('PreviewPlayerProvider — single-stream contract', () => {
       await result.current.play({
         key: 'show:row-a',
         previewUrl: 'https://p/a.mp3',
+        storeUrl: null,
         spotifyTrackId: 'sp123',
       });
     });

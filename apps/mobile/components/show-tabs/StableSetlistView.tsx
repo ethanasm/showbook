@@ -102,6 +102,7 @@ export function StableSetlistView({
                 role={song.role}
                 showId={showId}
                 previewUrl={preview.previewUrl}
+                storeUrl={preview.storeUrl}
                 spotifyTrackId={preview.spotifyTrackId}
               />
             );
@@ -120,6 +121,7 @@ export function StableSetlistView({
                     role={song.role}
                     showId={showId}
                     previewUrl={preview.previewUrl}
+                    storeUrl={preview.storeUrl}
                     spotifyTrackId={preview.spotifyTrackId}
                   />
                 );

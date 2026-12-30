@@ -71,6 +71,7 @@ export function RemoteImage({
   size = "thumb",
   priority = false,
   className,
+  onFailed,
 }: {
   src: string | null | undefined;
   alt: string;
@@ -80,6 +81,8 @@ export function RemoteImage({
   size?: ImageSize;
   priority?: boolean;
   className?: string;
+  /** The picture didn't load and the initials show instead. */
+  onFailed?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -116,7 +119,10 @@ export function RemoteImage({
           // and trips onError. Bypass the optimizer for those — the
           // browser fetches them directly with the user's session.
           unoptimized={imageSrc.startsWith("/api/")}
-          onError={() => setFailed(true)}
+          onError={() => {
+            setFailed(true);
+            onFailed?.();
+          }}
           onLoad={() => setLoaded(true)}
         />
       ) : (

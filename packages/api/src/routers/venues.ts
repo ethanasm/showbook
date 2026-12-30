@@ -20,6 +20,7 @@ import { showMatchesAnnouncement, InputMaxLength } from '@showbook/shared';
 import { getPlaceDetails, PLACES_SESSION_TOKEN_PATTERN } from '../google-places';
 import { recallPlaceName } from '../places-suggestions';
 import { backfillVenuePlace } from '../venue-places';
+import { venuePhotoCredit } from '../photo-credit';
 import { matchOrCreateVenue } from '../venue-matcher';
 import { enqueueIngestVenue, enqueueScrapeVenue, releaseIngestDedupe } from '../job-queue';
 import { scrapeConfigSchema, parseScrapeConfig } from '../scrape-config';
@@ -457,7 +458,7 @@ export const venuesRouter = router({
 
     const follows = await ctx.db.query.userVenueFollows.findMany({
       where: eq(userVenueFollows.userId, userId),
-      with: { venue: true },
+      with: { venue: { columns: { photoCredit: false } } },
     });
 
     const venueRows = follows.map((f) => f.venue);
@@ -512,9 +513,11 @@ export const venuesRouter = router({
 
       const overrides = await loadVenueNameOverrides(ctx.db, userId, [venue.id]);
       const customName = overrides.get(venue.id) ?? null;
+      const photoCredit = await venuePhotoCredit(ctx.db, venue, userId);
 
       return {
         ...venue,
+        photoCredit,
         // `name` is the resolved name the UI renders; `canonicalName` is the
         // shared baseline so the UI can offer "reset to original".
         name: customName ?? venue.name,

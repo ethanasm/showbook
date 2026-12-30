@@ -254,6 +254,7 @@ export default function VenueDetailPage() {
                   alt={`${venue.name} venue photo`}
                   name={venue.name}
                   kind="venue"
+                  credit={venue.photoCredit}
                 />
               }
               eyebrow="Venue"

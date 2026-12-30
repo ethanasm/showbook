@@ -12,12 +12,13 @@
 
 import { describe, it, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { mock } from 'node:test';
 
 const stubMutation = {
   mutateAsync: async () => ({
     previewUrl: null,
+    storeUrl: null,
     spotifyTrackId: null,
   }),
   isPending: false,
@@ -75,6 +76,38 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     assert.equal(button.hasAttribute('disabled'), false);
     // The empty Phase-1 placeholder slot is replaced, not co-rendered.
     assert.equal(queryByTestId('predicted-row-preview-slot'), null);
+  });
+
+  it('shows the iTunes Store badge in the row once its clip plays, and nowhere before', async () => {
+    const original = globalThis.Audio;
+    class PlayingAudio extends EventTarget {
+      src = '';
+      preload = '';
+      async play() {}
+      pause() {}
+    }
+    (globalThis as unknown as { Audio: unknown }).Audio = PlayingAudio;
+    try {
+      const { getByTestId, findByTestId, queryByTestId } = renderRow({
+        position: 1,
+        title: 'Greek Song',
+        evidence: '12/12',
+        showId: 'show-xyz',
+        previewUrl: 'https://p/preview.mp3',
+        storeUrl: 'https://music.apple.com/us/album/x/1?i=2&app=itunes',
+        spotifyTrackId: null,
+      });
+      assert.equal(queryByTestId('preview-store-badge'), null);
+      fireEvent.click(getByTestId('track-preview-button'));
+      const badge = await findByTestId('preview-store-badge');
+      assert.equal(badge.getAttribute('href'), 'https://music.apple.com/us/album/x/1?i=2&app=itunes');
+      const image = badge.querySelector('img');
+      assert.equal(image?.getAttribute('alt'), 'Get Greek Song on iTunes Store');
+      // Apple's minimum on screens.
+      assert.equal(image?.getAttribute('height'), '30');
+    } finally {
+      (globalThis as unknown as { Audio: unknown }).Audio = original;
+    }
   });
 
   it('renders the TrackPreview button with null previewUrl + null trackId — still enabled because lazy resolve can fire on click', () => {

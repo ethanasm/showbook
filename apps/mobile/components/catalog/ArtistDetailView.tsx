@@ -368,6 +368,7 @@ function Hero({
         name={performer.name}
         variant={layout}
         accessibilityLabel={`${performer.name} hero image`}
+        credit={performer.photoCredit}
       >
         {banner && onBack ? (
           <View style={[styles.bannerBack, { top: topInset + 8 }]}>

@@ -671,6 +671,14 @@ h1.sd-ticket__title {
     height: 44px;
   }
 }
+.preview-store-badge {
+  display: block;
+  width: 102px;
+  margin: 8px 0 4px;
+}
+.preview-store-badge img {
+  display: block;
+}
 .track-preview__waveform {
   display: inline-flex;
   align-items: flex-end;

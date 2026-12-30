@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Tooltip } from "../design-system/Tooltip";
-import { TrackPreview } from "./TrackPreview";
+import { PreviewStoreBadge, TrackPreview } from "./TrackPreview";
 import "./show-tabs.css";
 
 interface PredictedSetlistRowProps {
@@ -38,6 +38,8 @@ interface PredictedSetlistRowProps {
   showId?: string;
   /** Phase 9 — cached preview URL from `trackPreviewsForShow`. */
   previewUrl?: string | null;
+  /** The song in the iTunes Store, from `trackPreviewsForShow`. */
+  storeUrl?: string | null;
   /** Phase 9 — cached Spotify track id from `trackPreviewsForShow`. */
   spotifyTrackId?: string | null;
 }
@@ -57,6 +59,7 @@ export function PredictedSetlistRow({
   songId,
   showId,
   previewUrl,
+  storeUrl,
   spotifyTrackId,
 }: PredictedSetlistRowProps) {
   const previewsOn = !!showId;
@@ -86,6 +89,7 @@ export function PredictedSetlistRow({
             showId={showId as string}
             title={title}
             previewUrl={previewUrl ?? null}
+            storeUrl={storeUrl ?? null}
             spotifyTrackId={spotifyTrackId ?? null}
           />
         ) : (
@@ -113,6 +117,7 @@ export function PredictedSetlistRow({
         {evidence && (
           <div className="predicted-row__evidence">{evidence}</div>
         )}
+        {previewsOn && <PreviewStoreBadge showId={showId as string} title={title} />}
       </div>
       <div className="predicted-row__badges">
         {badge?.firstTime && (

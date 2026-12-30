@@ -52,36 +52,40 @@ describe('resolvePreview', () => {
   const previews: PreviewMap = {
     'sympathy for the devil': {
       previewUrl: 'https://p.scdn.co/abc.mp3',
+      storeUrl: 'https://music.apple.com/a',
       spotifyTrackId: 'spotify-id-1',
     },
     'star star': {
       previewUrl: null,
+      storeUrl: null,
       spotifyTrackId: 'spotify-id-2',
     },
   };
 
   it('returns nulls when map is missing', () => {
     const result = resolvePreview('Star Star', null);
-    assert.deepEqual(result, { previewUrl: null, spotifyTrackId: null });
+    assert.deepEqual(result, { previewUrl: null, storeUrl: null, spotifyTrackId: null });
   });
 
   it('returns the cached pair for a match', () => {
     const result = resolvePreview('Sympathy for the Devil', previews);
     assert.deepEqual(result, {
       previewUrl: 'https://p.scdn.co/abc.mp3',
+      storeUrl: 'https://music.apple.com/a',
       spotifyTrackId: 'spotify-id-1',
     });
   });
 
   it('returns nulls for an unknown title', () => {
     const result = resolvePreview('Gimme Shelter', previews);
-    assert.deepEqual(result, { previewUrl: null, spotifyTrackId: null });
+    assert.deepEqual(result, { previewUrl: null, storeUrl: null, spotifyTrackId: null });
   });
 
   it('handles a cache row with a null preview but live track id', () => {
     const result = resolvePreview('Star Star', previews);
     assert.deepEqual(result, {
       previewUrl: null,
+      storeUrl: null,
       spotifyTrackId: 'spotify-id-2',
     });
   });

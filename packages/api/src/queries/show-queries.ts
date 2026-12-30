@@ -20,7 +20,8 @@
  * show-detail renderer.
  */
 export const showsWithRelationsShape = {
-  venue: true,
+  // The photo credit is only for the venue page (`venues.detail`).
+  venue: { columns: { photoCredit: false } },
   showPerformers: {
     with: { performer: true },
   },
