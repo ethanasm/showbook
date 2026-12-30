@@ -236,12 +236,15 @@ accounts and system work all draw on it, and it resets at midnight UTC.
 - It is shared, so eight users at every Places sub-cap use it up. The nightly
   venue job runs at 05:45 ET, inside the same UTC day as the US evening before
   it, and stops early when the limit is gone. Google coordinates are refreshed
-  from day 25 of 30, so a venue can miss four nights before they are dropped.
+  from day 25 of 30, so a venue can miss four nights before they are
+  removed, and its map pin with them, until it is looked up again.
 - `limit.warning` with `limit: places_spend_usd_day` fires at 80%, and the
   first refusal of the day logs `spend.rejected` with `limit: places` and
   `scope: app` at warn.
 - If the counter cannot be read, Places calls are refused for everyone, exempt
   accounts included.
+- The counter is in each stack's own database, so a dev or e2e stack given the
+  same Google key has a $3 of its own.
 
 Changing it needs the variable and a restart, no release. It must be above 0
 (0 falls back to the default); 0.000001 pauses Places.
@@ -386,11 +389,13 @@ users, default sub-caps):
 | `GetPlaceRequest per day` | 4,000 | 100 users x 20 paid, 100 paid from the nightly job, and the nightly photo-name refresh, which is one free IDs-only call per venue that has a place ID | $20.00 if every call were billed Essentials |
 | `GetPhotoMediaRequest per day` | 600 | 100 users x 5, plus headroom for exempt accounts | $4.20 |
 
-With the app's own $3 limit in place, a much lower set is enough: 300
-autocomplete, 400 details and 150 photos a day. That is about $3 at list price
-once the nightly job's free photo-name calls (about 170 of the 400 in
-December 2026) are left out, and the details number still has to grow with the
-venue table.
+With the app's own $3 limit in place, a much lower set is enough: 1,100
+autocomplete, 800 details and 450 photos a day. Each is a little more than $3
+buys of that method alone, so Google never refuses before the app does, and
+together they bound a day at about $10. The details number leaves room for the
+nightly job's free photo-name calls (about 170 in December 2026) and has to
+grow with the venue table. Going lower has a cost: a search Google refuses
+comes back empty, so people see "no results" instead of "paused".
 
 The table's values bound Places at about $54 a day even if every in-app limit failed. With
 fewer accounts than `SHOWBOOK_MAX_USERS` in use, start lower and raise the
@@ -731,9 +736,9 @@ place.
 Coverage for the cost-bearing guardrails lives in:
 
 - `packages/api/src/__tests__/cost-cap-procedures.test.ts` — the proof that a user cannot cost more than $0.50 a day. Drives the real tRPC procedures with only Google and Groq stubbed, in random mixes, and adds up the bill from what reached the stubs. Also the exempt list.
-- `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the app-wide Groq limit, the backstop, the Ticketmaster share.
+- `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the app-wide Groq and Places limits, the backstop, the Ticketmaster share.
 - `packages/api/src/__tests__/spend.integration.test.ts` — the same cap against real Postgres, under concurrency.
-- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is stopped for Groq only, and a store that recovers is used again.
+- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is stopped too, and a store that recovers is used again.
 - `packages/api/src/__tests__/budget.test.ts` ("with the counter store down") — the call quotas and the Ticketmaster and setlist.fm shares still refuse at their caps when Postgres is unreachable.
 - `apps/web/lib/__tests__/trpc-request-limits.test.ts` — the tRPC body caps, including that reading stops at the cap.
 - `packages/api/src/__tests__/media.integration.test.ts` — variants larger than the charged size, and parallel intents against one quota.

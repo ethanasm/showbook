@@ -337,9 +337,9 @@ describe('runBackfillVenuePhotos', () => {
       assert.deepEqual(events('warn'), ['venue.coords.dropped']);
     });
 
-    it('stops at the daily system allowance without touching the remaining rows', async () => {
+    it('stops at a daily limit, removing only what is past 30 days', async () => {
       scriptRun({
-        coords: [aged('v1', 40), aged('v2', 40), aged('v3', 40)],
+        coords: [aged('v1', 40), aged('v2', 40), aged('v3', 40), aged('v4', 26)],
         rest: {
           location: {
             'place-v1': { latitude: 1, longitude: 2 },
@@ -349,15 +349,25 @@ describe('runBackfillVenuePhotos', () => {
       });
       const summary = await mod.runBackfillVenuePhotos();
       assert.equal(summary.coordsRefreshed, 1);
-      // A refusal is not a failure, and not grounds to drop v2 or v3.
+      // A refusal is not a failure. v4 is still inside the 30 days, so it waits.
       assert.equal(summary.coordsFailed, 0);
-      assert.equal(summary.coordsDropped, 0);
+      assert.equal(summary.coordsDropped, 2);
       assert.deepEqual(SCRIPT.calls, ['location:place-v1', 'location:place-v2']);
       assert.deepEqual(
         SCRIPT.updates.map((u) => u.id),
-        ['v1'],
+        ['v1', 'v2', 'v3'],
       );
-      assert.deepEqual(events('warn'), ['venue.coords.daily_limit']);
+      assert.deepEqual(SCRIPT.updates[2]!.vals, {
+        latitude: null,
+        longitude: null,
+        googleCoordsAt: null,
+        placesLookupAt: null,
+      });
+      assert.deepEqual(events('warn'), [
+        'venue.coords.daily_limit',
+        'venue.coords.dropped',
+        'venue.coords.dropped',
+      ]);
     });
 
     it('counts an unexpected error as a failure and carries on', async () => {

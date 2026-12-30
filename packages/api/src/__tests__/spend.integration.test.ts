@@ -21,7 +21,7 @@ import { like } from 'drizzle-orm';
 import { counterKey, Limit, Scope, Unit, Window } from 'mcp-budget-governor';
 
 import { budgetBackend } from '../budget';
-import { runAsUser } from '../cost-actor';
+import { runAsSystem, runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
 import {
   _setGroqWaitsForTests,
@@ -180,6 +180,33 @@ describe('per-user daily cap on Postgres', () => {
     );
     assert.deepEqual({ ok, refused }, { ok: 10, refused: 50 });
     assert.equal(await budgetBackend().peek(key), before + cost * 10);
+  });
+
+  it("users, exempt accounts and system work stop together at the app's daily Places limit", async () => {
+    const price = skuPriceMicros('places.photo');
+    const key = counterKey(
+      new Limit({
+        name: SPEND_LIMITS.places,
+        cap: 1,
+        window: Window.DAY,
+        scope: Scope.GLOBAL,
+        unit: Unit.USD_MICROS,
+      }),
+      {},
+      new Date(),
+    );
+    const before = await budgetBackend().peek(key);
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = String((before + price * 10) / 1e6);
+    const photo = () => chargePaidCall('places.photo');
+    const { ok, refused } = await tally(
+      Array.from({ length: 60 }, (_, i) =>
+        i % 6 === 0
+          ? runAsSystem(photo)
+          : runAsUser({ userId: `${PREFIX}-places-${i}`, exempt: i % 2 === 0 }, photo),
+      ),
+    );
+    assert.deepEqual({ ok, refused }, { ok: 10, refused: 50 });
+    assert.equal(await budgetBackend().peek(key), before + price * 10);
   });
 
   it('the meter is a durable row, not process memory', async () => {
