@@ -226,7 +226,7 @@ function readContent(headers: Header[], body: string): Content {
 
 export type Alert =
   | { ok: true; key: string; text: string }
-  | { ok: false; reason: string; code?: string };
+  | { ok: false; reason: string; code?: string; link?: string };
 
 const refuse = (reason: string): Alert => ({ ok: false, reason });
 
@@ -290,6 +290,32 @@ function readGoogle({ text, links }: Content, ours: Ours, subject: string): Aler
   return { ok: true, key: keyOf('google', policy, subject), text: withSubject(subject, text) };
 }
 
+/**
+ * Gmail won't forward here until someone opens the link in this mail, or types
+ * its code back. Google has sent either one. The mail also has a link that
+ * cancels the request (/mail/uf-), which must never be the one logged.
+ */
+function readForwardingRequest({ text, links }: Content): Alert {
+  return {
+    ok: false,
+    reason: 'forwarding_confirmation',
+    code: /confirmation code[\s:]*(\d{6,12})\b/i.exec(text)?.[1],
+    // The lookbehind keeps a long run of dots from being tried at every dot.
+    link: links.map((link) => link.replace(/(?<![.,;])[.,;]+$/, '')).find(confirmsForwarding),
+  };
+}
+
+/** Same rule as the app's own gmail-confirmation.ts. */
+function confirmsForwarding(link: string): boolean {
+  if (!URL.canParse(link)) return false;
+  const { protocol, hostname, pathname } = new URL(link);
+  return (
+    protocol === 'https:' &&
+    /^mail(?:-settings)?\.google\.com$/.test(hostname) &&
+    /^\/mail\/(?:u\/\d+\/)?vf-/.test(pathname)
+  );
+}
+
 const UPTIME_KEY = 'uptimerobot:';
 
 function firstMatch(links: string[], find: RegExp): string {
@@ -330,12 +356,7 @@ export function readAlert(raw: string, ours: Ours): Alert {
     case 'alerting-noreply@google.com':
       return readGoogle(readContent(headers, body), ours, subject);
     case 'forwarding-noreply@google.com':
-      // Gmail won't forward here until someone types this code back.
-      return {
-        ok: false,
-        reason: 'forwarding_confirmation',
-        code: /confirmation code[\s:]*(\d{6,12})\b/i.exec(readContent(headers, body).text)?.[1],
-      };
+      return readForwardingRequest(readContent(headers, body));
     default:
       return refuse('from');
   }
@@ -450,7 +471,7 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
   let raw = '';
   for (const byte of bytes) raw += String.fromCharCode(byte);
   const alert = readAlert(raw, env);
-  if (!alert.ok) return log('alert.ignored', { reason: alert.reason, code: alert.code });
+  if (!alert.ok) return log('alert.ignored', { reason: alert.reason, code: alert.code, link: alert.link });
 
   const claim = await askGate(env, 'claim', alert.key);
   if (claim === 'pending') {

@@ -93,8 +93,10 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
 1. Set the two secrets with `npx wrangler secret put CLOUDFLARE_ACCOUNT` and
    `GOOGLE_PROJECT` (same `--config` as above), and deploy.
 2. In Gmail > Settings > Forwarding, add the private address. Gmail mails it a
-   code, which the Worker logs as `alert.ignored`, `forwarding_confirmation`,
-   with the `code`. Type that into Gmail. Leave "Disable forwarding" selected,
+   confirmation link (or, in older versions, a code), which the Worker logs as
+   `alert.ignored`, `forwarding_confirmation`, with the `link` or `code`. Open
+   the link, or type the code into Gmail, but only right after adding the
+   address yourself: the log doesn't say who asked. Leave "Disable forwarding" selected,
    so only the filter forwards.
 3. Create a filter that forwards only
    `from:(alert@uptimerobot.com OR noreply@notify.cloudflare.com OR alerting-noreply@google.com)`
@@ -114,7 +116,7 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.ignored`, `cooldown` or `daily_limit` | A limit above |
 | `alert.ignored`, `not_triggered` | A resolved alert, or the sender reworded its email: fix `readAlert` |
 | `alert.ignored`, `dmarc` / `from` / `org` / `no_monitor` / `too_large` | Not accepted as one of our alerts. If a real one is refused, the sender changed its address or links, or `org` can mean its variable is not set |
-| `alert.ignored`, `forwarding_confirmation` | Gmail's code for adding the forwarding address |
+| `alert.ignored`, `forwarding_confirmation` | Gmail's confirmation for adding the forwarding address, with its `link` or `code` |
 | `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
 | `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |
 | `alert.fire_timeout` | No answer in 30 seconds. The run may have started, so it is not retried |

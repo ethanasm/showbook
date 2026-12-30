@@ -348,15 +348,20 @@ describe('readAlert, other sources', () => {
   });
 
   it('stays fast on a large hostile body', () => {
-    const started = Date.now();
-    for (const piece of ['<', '<style ', '</style ', '<style>', '&#', 'href="', 'Checked URL ', ' ']) {
-      const body = `confirmation code${piece.repeat(Math.floor(250_000 / piece.length))}`;
+    // CPU time, because a busy CI machine stretches the clock. Reading these
+    // takes about half a second; one slow pattern takes far more than ten.
+    const started = process.cpuUsage();
+    const pieces = ['<', '<style ', '</style ', '<style>', '&#', 'href="', 'Checked URL ', ' ', '.'];
+    for (const piece of pieces) {
+      const start = piece === '.' ? 'https://mail.google.com/mail/vf-' : 'confirmation code';
+      const body = `${start}${piece.repeat(Math.floor(250_000 / piece.length))}x`;
       for (const from of ['alert@uptimerobot.com', 'forwarding-noreply@google.com']) {
         readAlert(mail(from, 'Monitor is DOWN: x', body, 'text/html'), OURS);
         readAlert(mail(from, 'Monitor is DOWN: x', body), OURS);
       }
     }
-    assert.ok(Date.now() - started < 3000);
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
   });
 
   it('keeps runs free for other sources when UptimeRobot mail floods in', async () => {
@@ -380,6 +385,30 @@ describe('readAlert, other sources', () => {
     await send(raw, fakeEnv());
     assert.equal(calls.length, 0);
     assert.match(logs[0]!, /forwarding_confirmation.*123456789/);
+  });
+
+  it('logs the link that confirms Gmail forwarding, never the one that cancels it', async () => {
+    const calls = stub(ok);
+    const raw = mail(
+      'Gmail Team <forwarding-noreply@google.com>',
+      '(Gmail Forwarding Confirmation - Receive Mail from someone@example.test',
+      'To cancel: https://mail-settings.google.com/mail/uf-CANCEL\n' +
+        'See https://support.google.com/mail/answer/10957\n' +
+        'To confirm: https://mail-settings.google.com/mail/vf-CONFIRM-abc_1',
+    );
+    await send(raw, fakeEnv());
+    assert.equal(calls.length, 0);
+    assert.match(logs[0]!, /"link":"https:\/\/mail-settings\.google\.com\/mail\/vf-CONFIRM-abc_1"/);
+    assert.doesNotMatch(logs[0]!, /uf-CANCEL/);
+  });
+
+  it('reads a confirmation link with an account number and drops the full stop after it', async () => {
+    stub(ok);
+    const from = 'Gmail Team <forwarding-noreply@google.com>';
+    await send(mail(from, 'x', 'Open https://mail.google.com/mail/u/1/vf-abc.'), fakeEnv());
+    assert.match(logs[0]!, /"link":"https:\/\/mail\.google\.com\/mail\/u\/1\/vf-abc"/);
+    await send(mail(from, 'x', 'Open https://mail.google.com/mail/vf-a/../uf-b'), fakeEnv());
+    assert.doesNotMatch(logs[1]!, /"link"/);
   });
 });
 

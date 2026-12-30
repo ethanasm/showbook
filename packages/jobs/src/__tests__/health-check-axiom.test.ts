@@ -88,7 +88,10 @@ describe('queryAxiom', () => {
     const headers = captured2.init.headers as Record<string, string>;
     assert.equal(headers['Authorization'], 'Bearer tok-abc');
     assert.equal(headers['X-AXIOM-ORG-ID'], 'showbook-egap');
-    assert.match(captured2.url, /api\.axiom\.co\/v1\/datasets\/_apl/);
+    assert.equal(
+      captured2.url,
+      'https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular',
+    );
     const body = JSON.parse(captured2.init.body as string);
     assert.equal(typeof body.apl, 'string');
   });
@@ -117,6 +120,16 @@ describe('queryAxiom', () => {
     assert.equal(result.skipped, false);
     assert.equal(result.rows, null);
     assert.match(result.error ?? '', /ECONNREFUSED/);
+  });
+
+  it('reports an answer in another shape instead of "no rows"', async () => {
+    process.env.AXIOM_QUERY_TOKEN = 'tok-abc';
+    installFetch(() => Response.json({ matches: [] }));
+
+    const result = await queryAxiom<FakeRow>('["x"]');
+    assert.equal(result.ok, false);
+    assert.equal(result.rows, null);
+    assert.match(result.error ?? '', /without tables/);
   });
 
   it('respects org id and dataset env overrides', async () => {
