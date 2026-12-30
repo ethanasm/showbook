@@ -292,7 +292,9 @@ export default function PrivacyPage() {
         <li>
           <strong>Expo</strong> — the mobile app checks Expo&apos;s
           servers for updates when it starts, so Expo sees your IP
-          address, platform and app version.
+          address, platform, app version and a random ID for that
+          install. After a crash it also gets the start of the error
+          message.
         </li>
         <li>
           <strong>Apple (song previews)</strong> — when you play a
