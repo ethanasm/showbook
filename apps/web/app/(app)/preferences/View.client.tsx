@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
-import { toast } from "sonner";
 import {
   Download,
   EyeOff,
@@ -17,12 +16,11 @@ import {
 } from "lucide-react";
 import { subscriptionSummary } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
-import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useTheme } from "@/components/design-system/ThemeProvider";
 import { SegmentedControl } from "@/components/design-system/SegmentedControl";
 import { Button, Toggle } from "@/components/design-system";
 import { SettingRow } from "@/components/PreferencesPrimitives";
-import { DeleteAccountModal, TypedDeleteModal } from "@/components/preferences/DeleteModals";
+import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
 import { MusicServiceRows } from "@/components/preferences/MusicServiceRows";
 import { ConnectedApps } from "@/components/preferences/ConnectedApps";
 import { TicketEmailsRow } from "@/components/preferences/EmailForwarding";
@@ -224,30 +222,5 @@ function PreferencesSkeleton() {
         />
       ))}
     </div>
-  );
-}
-
-/**
- * Wipes the user's show history .
- * Follows, regions and integrations stay.
- */
-function DeleteAllShowsModal({ onClose }: { onClose: () => void }) {
-  const utils = trpc.useUtils();
-  const invalidateSidebarCounts = useInvalidateSidebarCounts();
-  const deleteAll = trpc.shows.deleteAll.useMutation();
-  return (
-    <TypedDeleteModal
-      id="delete-all-shows"
-      title="Delete all your shows?"
-      body="This permanently erases every show in your history, upcoming and past, with their setlists, photos and notes. Follows, regions and integrations stay. It cannot be undone."
-      onClose={onClose}
-      onConfirm={async () => {
-        const { deleted } = await deleteAll.mutateAsync();
-        toast.success(deleted === 1 ? "Deleted 1 show" : `Deleted ${deleted} shows`);
-        await Promise.all([utils.shows.invalidate(), utils.performers.invalidate()]);
-        invalidateSidebarCounts();
-        onClose();
-      }}
-    />
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
 import { Button, Modal } from "@/components/design-system";
+import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { trpc } from "@/lib/trpc";
 import "@/components/preferences/settings.css";
 
@@ -12,7 +13,7 @@ import "@/components/preferences/settings.css";
  * string `DELETE` before the destructive button enables. `onConfirm`
  * throws to keep the modal open (the error message is toasted).
  */
-export function TypedDeleteModal({
+function TypedDeleteModal({
   id,
   title,
   body,
@@ -114,6 +115,31 @@ export function DeleteAccountModal({
         // user-scoped data to flash before the route redirect lands.
         utils.invalidate();
         await signOut({ callbackUrl: "/signin" });
+      }}
+    />
+  );
+}
+
+/**
+ * Wipes the user's show history.
+ * Follows, regions and integrations stay.
+ */
+export function DeleteAllShowsModal({ onClose }: { onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const invalidateSidebarCounts = useInvalidateSidebarCounts();
+  const deleteAll = trpc.shows.deleteAll.useMutation();
+  return (
+    <TypedDeleteModal
+      id="delete-all-shows"
+      title="Delete all your shows?"
+      body="This permanently erases every show in your history, upcoming and past, with their setlists, photos and notes. Follows, regions and integrations stay. It cannot be undone."
+      onClose={onClose}
+      onConfirm={async () => {
+        const { deleted } = await deleteAll.mutateAsync();
+        toast.success(deleted === 1 ? "Deleted 1 show" : `Deleted ${deleted} shows`);
+        await Promise.all([utils.shows.invalidate(), utils.performers.invalidate()]);
+        invalidateSidebarCounts();
+        onClose();
       }}
     />
   );

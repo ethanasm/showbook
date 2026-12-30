@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { getSubscriptionStatus } from "@showbook/api";
+import { db } from "@showbook/db";
 import { needsSubscription } from "@showbook/shared";
 import { auth } from "@/auth";
 import { SubscriptionView } from "@/components/SubscriptionView";
 import { Hydrate } from "@/lib/hydrate";
-import { dehydrateState, getServerCaller, prefetch } from "@/lib/trpc-server";
+import { dehydrateState, prefetch } from "@/lib/trpc-server";
 
 export const metadata: Metadata = { title: "Subscribe" };
 
@@ -15,9 +17,8 @@ export const metadata: Metadata = { title: "Subscribe" };
  */
 export default async function SubscribePage() {
   const session = await auth();
-  if (!session) redirect("/signin");
-  const caller = await getServerCaller();
-  const status = await caller.subscription.status();
+  if (!session?.user?.id) redirect("/signin");
+  const status = await getSubscriptionStatus(db, session.user.id);
   if (!needsSubscription(status)) redirect("/home");
   await prefetch("subscription.status", undefined, async () => status);
 

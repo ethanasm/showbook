@@ -23,10 +23,11 @@ const log = child({ component: 'api.subscription' });
 
 const DAY_MS = 86_400_000;
 
-function periodEnd(period: SubscriptionPeriod, from: Date): Date {
+export function periodEnd(period: SubscriptionPeriod, from: Date): Date {
   const end = new Date(from);
-  if (period === 'monthly') end.setUTCMonth(end.getUTCMonth() + 1);
-  else end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCMonth(end.getUTCMonth() + (period === 'monthly' ? 1 : 12));
+  // January 31 plus a month is the end of February, not the start of March.
+  if (end.getUTCDate() !== from.getUTCDate()) end.setUTCDate(0);
   return end;
 }
 
@@ -49,7 +50,10 @@ export const subscriptionRouter = router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
       }
       const now = new Date();
-      const { trialDays } = subscriptionOffer();
+      const { trialDays, yearlyUsd } = subscriptionOffer();
+      if (input.period === 'yearly' && yearlyUsd === null) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no yearly price.' });
+      }
       const isTrial = !subscription && trialDays > 0;
       const row = {
         productId: productFor(input.period),

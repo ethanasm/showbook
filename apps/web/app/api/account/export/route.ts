@@ -211,7 +211,7 @@ async function handleGet(request: Request) {
     regions,
     preferences: prefsRows[0] ?? null,
     activeDays: activeDays.map((r) => r.day),
-    subscriptions,
+    ...(subscriptions.length > 0 ? { subscriptions } : {}),
     spotifyPlaylists: playlists,
     spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
     spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),

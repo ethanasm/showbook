@@ -463,17 +463,19 @@ sale. The rules are in `packages/api/src/subscription.ts`; the shapes and
 wording the website and the phone app share are in
 `packages/shared/src/subscription.ts`.
 
-`BILLING_MODE` is `off` unless set to `test`. While it is off nothing reads the
-subscription table, nothing is locked and no screen mentions it. In `test` mode
+`BILLING_MODE` is `off` unless set to `test`. While it is off nothing is locked,
+no screen mentions it, and only the data download reads the subscription table. In `test` mode
 the subscribe page starts and changes a test subscription and charges nothing.
-Any other value counts as off, and so does `test` on a `showbook_prod` database;
-both log `subscription.mode_refused`. The demo account is never locked.
+Any other value counts as off, and so does `test` on a `showbook_prod` database
+or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
+`subscription.mode_refused`. The demo account is never locked.
 
 - **Open without paying:** signing in, the demo, the public pages (terms and
   privacy included), subscribing, downloading your data, and deleting your shows
   or account. Apple requires in-app account deletion whatever an account paid.
 - **Locked by default.** `enforceAuth` in `trpc.ts` refuses every signed-in
-  procedure that isn't in `OPEN_PROCEDURES`. The plain API routes call
+  procedure that isn't in `OPEN_PROCEDURES`, except the admin ones, which only
+  the operator can call. The plain API routes call
   `subscriptionRefusal`, which answers 403; `subscription-routes.test.ts` fails
   when a route that reads the session neither calls it nor is listed as open.
   Connected assistants go through the same procedures. Forwarded tickets bounce

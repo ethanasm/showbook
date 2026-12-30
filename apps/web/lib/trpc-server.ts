@@ -1,8 +1,10 @@
 import { cache } from "react";
 import { QueryClient, dehydrate, type DehydratedState } from "@tanstack/react-query";
-import { appRouter, createContext } from "@showbook/api";
+import { appRouter, canUseApp, createContext } from "@showbook/api";
+import { db } from "@showbook/db";
 import { TIME_ZONE_COOKIE, todayInTimeZone } from "@showbook/shared";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 
 export const getQueryClient = cache(
@@ -27,8 +29,14 @@ export async function getRequestToday(): Promise<string> {
   return todayInTimeZone(await getRequestTimeZone());
 }
 
+/**
+ * The caller for the app's pages. An account that has to subscribe goes to the
+ * subscribe page instead: moving between pages in the browser doesn't run the
+ * layout's check again.
+ */
 export const getServerCaller = cache(async () => {
   const [session, timeZone] = await Promise.all([auth(), getRequestTimeZone()]);
+  if (session?.user?.id && !(await canUseApp(db, session.user.id))) redirect("/subscribe");
   return appRouter.createCaller(
     createContext({
       session: session?.user?.id ? { user: { id: session.user.id } } : null,

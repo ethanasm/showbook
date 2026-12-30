@@ -27,11 +27,12 @@ const state: { status: SubscriptionStatus | null; calls: unknown[]; went: string
   went: [],
 };
 const mutation = (name: string) => ({
-  useMutation: (opts: { onSuccess: () => void }) => ({
+  useMutation: (opts: { onSuccess?: () => void; onSettled?: () => void }) => ({
     isPending: false,
     mutate: (input: unknown) => {
       state.calls.push([name, input]);
-      opts.onSuccess();
+      opts.onSuccess?.();
+      opts.onSettled?.();
     },
   }),
 });
@@ -56,7 +57,10 @@ mock.module('next/navigation', {
   },
 });
 mock.module('@/components/preferences/DeleteModals', {
-  namedExports: { DeleteAccountModal: ({ userEmail }: { userEmail: string }) => <p>Delete {userEmail}?</p> },
+  namedExports: {
+    DeleteAccountModal: ({ userEmail }: { userEmail: string }) => <p>Delete {userEmail}?</p>,
+    DeleteAllShowsModal: () => <p>Delete the shows?</p>,
+  },
 });
 
 let SubscriptionView: typeof import('../SubscriptionView').SubscriptionView;
@@ -71,7 +75,7 @@ beforeEach(() => {
 });
 
 describe('the subscribe page', () => {
-  it('says what will be charged and when, for the price picked', async () => {
+  it('says what will be charged and when, for the price picked', () => {
     const { getByText, getByLabelText, getByTestId } = render(<SubscriptionView paywall />);
     const terms = () => getByTestId('subscription-terms').textContent ?? '';
     assert.match(terms(), /Free for 14 days\. Then \$2\.99 a month plus tax/);
@@ -82,7 +86,20 @@ describe('the subscribe page', () => {
     assert.match(terms(), /\$19\.99 a year/);
     fireEvent.click(getByText('Start 14-day free trial'));
     assert.deepEqual(state.calls, [['subscribe', { period: 'yearly', store: 'stripe' }]]);
-    await Promise.resolve();
+    assert.deepEqual(state.went, []);
+  });
+
+  it('lets go once the account is open, wherever that happened', () => {
+    const { container, rerender } = render(<SubscriptionView paywall />);
+    state.status = active;
+    rerender(<SubscriptionView paywall />);
+    assert.deepEqual(state.went, ['/home']);
+    assert.equal(container.innerHTML, '');
+  });
+
+  it('lets go when the subscription is switched off', () => {
+    state.status = null;
+    render(<SubscriptionView paywall />);
     assert.deepEqual(state.went, ['/home']);
   });
 
@@ -92,6 +109,8 @@ describe('the subscribe page', () => {
     assert.equal(getByText('Download your data').getAttribute('href'), '/api/account/export');
     fireEvent.click(getByText('Delete account…'));
     assert.ok(getByText('Delete fan@test.local?'));
+    fireEvent.click(getByText('Delete all shows…'));
+    assert.ok(getByText('Delete the shows?'));
   });
 
   it('leaves out a yearly price and a trial that are not offered', () => {

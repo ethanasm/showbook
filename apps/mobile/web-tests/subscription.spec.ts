@@ -3,7 +3,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 /** The subscription on the phone, against a fake server that keeps one status. */
 
 const USER = { id: 'sub-user', email: 'sub@showbook.dev', name: 'Sub Tester', image: null };
-export const FRESH = {
+const FRESH = {
   state: 'none',
   stores: [] as string[],
   sandbox: false,
@@ -12,7 +12,7 @@ export const FRESH = {
   email: USER.email,
   offer: { monthlyUsd: 2.99, yearlyUsd: 19.99, trialDays: 14 },
 };
-export const TRIAL = {
+const TRIAL = {
   ...FRESH,
   state: 'trial',
   stores: ['app_store'],
@@ -24,7 +24,7 @@ export const TRIAL = {
 /** Procedures the server answers for an account that has to subscribe. */
 const OPEN = ['subscription.', 'account.'];
 
-export async function start(page: Page, first: typeof FRESH | null): Promise<void> {
+async function start(page: Page, first: typeof FRESH | null): Promise<void> {
   let status = first;
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'sub-token');

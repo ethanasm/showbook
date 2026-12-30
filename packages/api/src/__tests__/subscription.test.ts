@@ -19,6 +19,7 @@ import {
   subscriptionState,
   type Subscription,
 } from '../subscription';
+import { periodEnd } from '../routers/subscription';
 import { makeFakeDb } from './_fake-db';
 
 const NOW = new Date('2026-12-30T12:00:00Z');
@@ -113,6 +114,17 @@ describe('subscriptionState', () => {
   });
 });
 
+describe('periodEnd', () => {
+  it('stays inside the next month', () => {
+    const end = (period: 'monthly' | 'yearly', from: string) =>
+      periodEnd(period, new Date(`${from}T10:00:00Z`)).toISOString().slice(0, 10);
+    assert.equal(end('monthly', '2027-01-15'), '2027-02-15');
+    assert.equal(end('monthly', '2027-01-31'), '2027-02-28');
+    assert.equal(end('monthly', '2026-12-30'), '2027-01-30');
+    assert.equal(end('yearly', '2028-02-29'), '2029-02-28');
+  });
+});
+
 describe('who is locked', () => {
   it('reads nothing while it is off or for the demo', async () => {
     assert.equal(await getSubscriptionAccess(noDb, DEMO_USER_ID, NOW), null);
@@ -142,6 +154,15 @@ describe('who is locked', () => {
     assert.deepEqual([one?.state, one?.stores], ['active', ['stripe']]);
   });
 
+  it('shows the one that will charge, not the one that ends last', async () => {
+    const renewing = subscription({ expiresAt: day(3) });
+    const other = { store: 'app_store', expiresAt: day(300) } as const;
+    assert.equal(await stateOf([subscription({ ...other, willRenew: false }), renewing]), 'active');
+    const failed = subscription({ ...other, expiresAt: day(-1), graceUntil: day(15) });
+    assert.equal(await stateOf([failed, renewing]), 'active');
+    assert.equal(await stateOf([failed, subscription({ willRenew: false })]), 'payment_problem');
+  });
+
   it("ignores another app's purchase", async () => {
     assert.equal(await stateOf([subscription({ productId: 'other_monthly' })]), 'none');
   });
@@ -151,8 +172,9 @@ describe('who is locked', () => {
     assert.equal(await stateOf([], day(-1)), 'included');
     assert.equal(await stateOf([subscription({ expiresAt: day(-1) })], day(-1)), 'included');
     assert.equal(await stateOf([], day(1)), 'none');
+    // A mistake in it turns the subscription off rather than locking everyone.
     process.env.BILLING_FREE_BEFORE = 'soon';
-    assert.equal(await stateOf([], day(-1)), 'none');
+    assert.equal(billingMode(), 'off');
   });
 
   it('refuses everything except subscribing and leaving', async () => {

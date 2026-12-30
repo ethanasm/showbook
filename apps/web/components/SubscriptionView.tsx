@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -17,7 +17,7 @@ import {
   type SubscriptionPeriod,
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
-import { DeleteAccountModal } from "@/components/preferences/DeleteModals";
+import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
 import { trpc } from "@/lib/trpc";
 import "@/components/preferences/settings.css";
 
@@ -30,17 +30,15 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const [period, setPeriod] = useState<SubscriptionPeriod>("monthly");
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<"shows" | "account" | null>(null);
   const { data: status } = trpc.subscription.status.useQuery(undefined, {
     // It may have been bought or cancelled on the phone since.
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
   const subscribe = trpc.subscription.testSubscribe.useMutation({
-    onSuccess: async () => {
-      await utils.subscription.status.invalidate();
-      if (paywall) router.replace("/home");
-    },
+    // Also after a refusal: it may have been bought on the phone meanwhile.
+    onSettled: () => utils.subscription.status.invalidate(),
   });
   const testEvent = trpc.subscription.testEvent.useMutation({
     onSuccess: async () => {
@@ -49,7 +47,12 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
       router.refresh();
     },
   });
-  if (!status) return null;
+  // However it was opened: here, on the phone, or by switching the mode off.
+  const open = paywall && status !== undefined && !needsSubscription(status);
+  useEffect(() => {
+    if (open) router.replace("/home");
+  }, [open, router]);
+  if (!status || open) return null;
 
   const { offer } = status;
   const busy = subscribe.isPending || testEvent.isPending;
@@ -153,13 +156,17 @@ export function SubscriptionView({ paywall = false }: { paywall?: boolean }) {
           <a href="/api/account/export" download className="dbk-btn dbk-btn--soft dbk-btn--sm">
             Download your data
           </a>
-          <Button variant="danger" size="sm" onClick={() => setDeleting(true)}>
+          <Button variant="danger" size="sm" onClick={() => setDeleting("shows")}>
+            Delete all shows…
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => setDeleting("account")}>
             Delete account…
           </Button>
         </div>
       )}
-      {deleting && (
-        <DeleteAccountModal userEmail={status.email ?? ""} onClose={() => setDeleting(false)} />
+      {deleting === "shows" && <DeleteAllShowsModal onClose={() => setDeleting(null)} />}
+      {deleting === "account" && (
+        <DeleteAccountModal userEmail={status.email ?? ""} onClose={() => setDeleting(null)} />
       )}
     </div>
   );

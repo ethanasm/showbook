@@ -1,11 +1,12 @@
 /**
  * The Showbook subscription: who has it, and what is open without it.
  *
- * Off unless `BILLING_MODE=test`. While it is off nothing here
- * reads the database, nothing is locked and the clients show no sign of it.
+ * Off unless `BILLING_MODE=test`. While it is off nothing here reads the
+ * database, nothing is locked and the clients show no sign of it.
  * There is no mode that takes real payments yet: any other value counts as
  * off, so nobody can be locked out with no way to pay. So does test mode on
- * the live database, where it would lock real accounts.
+ * the live database, or with a `BILLING_FREE_BEFORE` that can't be read, where
+ * it would lock accounts that are meant to stay open.
  *
  * While it applies to an account, everything needs a trial or a paid
  * subscription except `OPEN_PROCEDURES`, the data download and the public
@@ -49,16 +50,22 @@ function isLiveDatabase(): boolean {
 export function billingMode(): 'off' | 'test' {
   const mode = process.env.BILLING_MODE || 'off';
   if (mode === 'off') return mode;
-  const reason = mode === 'test' ? (isLiveDatabase() ? 'live_database' : null) : 'unknown_mode';
+  const reason = refusedBecause(mode);
   if (!reason) return 'test';
-  if (warned !== mode) {
-    warned = mode;
+  if (warned !== reason) {
+    warned = reason;
     log.warn(
       { event: 'subscription.mode_refused', mode, reason },
       'BILLING_MODE can not be used here; the subscription stays off',
     );
   }
   return 'off';
+}
+
+function refusedBecause(mode: string): 'unknown_mode' | 'live_database' | 'bad_free_before' | null {
+  if (mode !== 'test') return 'unknown_mode';
+  if (isLiveDatabase()) return 'live_database';
+  return process.env.BILLING_FREE_BEFORE && !freeBefore() ? 'bad_free_before' : null;
 }
 
 function readNumber(name: string, fallback: number): number {
@@ -101,7 +108,7 @@ export function productPeriod(productId: string): SubscriptionPeriod | null {
 
 export interface SubscriptionAccess {
   state: SubscriptionState;
-  /** The one that keeps the app open longest, or the last to end. */
+  /** The one to show: the healthiest that is running, or the last that ended. */
   subscription: Subscription | null;
   /** Every one that is still running. */
   running: Subscription[];
@@ -120,6 +127,9 @@ export function subscriptionState(sub: Subscription, now: Date): SubscriptionSta
   if (!sub.willRenew) return 'cancelled';
   return sub.isTrial ? 'trial' : 'active';
 }
+
+/** Which of two to show: one that will charge before one that won't. */
+const SHOW_FIRST: SubscriptionState[] = ['active', 'trial', 'payment_problem', 'cancelled', 'ended'];
 
 /** Where the account stands, or null when the subscription doesn't apply to it. */
 export async function getSubscriptionAccess(
@@ -146,7 +156,12 @@ export async function getSubscriptionAccess(
       // Access comes only from this app's own products.
       subscription && productPeriod(subscription.productId) ? [subscription] : [],
     )
-    .sort((a, b) => subscriptionEndsAt(b).getTime() - subscriptionEndsAt(a).getTime());
+    .sort((a, b) => {
+      const rank = (sub: Subscription) => SHOW_FIRST.indexOf(subscriptionState(sub, now));
+      return (
+        rank(a) - rank(b) || subscriptionEndsAt(b).getTime() - subscriptionEndsAt(a).getTime()
+      );
+    });
   const running = subscriptions.filter((sub) => subscriptionState(sub, now) !== 'ended');
   const subscription = subscriptions[0] ?? null;
   const state = subscription ? subscriptionState(subscription, now) : 'none';
