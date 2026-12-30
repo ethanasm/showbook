@@ -174,10 +174,10 @@ Everything below is off until its variable is set.
   the container, so the site is without its database for a few seconds.
 - **Old backups.** `prune-backups.yml` follows the deploys, so nothing prunes
   the old host any more, and `/privacy` promises backups are gone within 30
-  days. Set up the nightly
-  backup on the new host, then within 30 days of the move delete
-  `$PROD_DIR/backups`, `/var/backups/showbook` and the old database volume on
-  the old one.
+  days. On the day of the move, set up the nightly backup on the new host and
+  a daily cron on the old one that deletes dumps older than 29 days from
+  `$PROD_DIR/backups` and the nightly folder. Within 30 days of the move,
+  delete the stopped database volume there.
 - **Disk.** Set the `PRE_MIGRATE_BACKUPS_KEEP` repo variable (for example
   `10`) and each healthy deploy deletes older `pre-migrate-*.dump` files.
 

@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 
 // Copy below is a reasonable consumer-app default in plain English; it
 // covers the disclosures legally required for the third-party
-// processors the app integrates with (Google Cloud hosting, Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music,
+// processors the app integrates with (Google Cloud hosting,
+// Google OAuth + Places + Maps, Esri, Apple Maps, Apple Music,
 // Ticketmaster, setlist.fm, Groq, Langfuse, Resend, Cloudflare,
 // OpenStreetMap Nominatim, Axiom, Expo Updates, iTunes Search, Wikidata) and the MCP connector for AI
 // assistants. Services only some accounts can use are covered by wording

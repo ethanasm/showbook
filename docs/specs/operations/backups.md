@@ -17,6 +17,10 @@ durable object store, monthly restore test.
 
 ## Schedule
 
+Prod runs its own host script, with the same steps as
+`scripts/backup-postgres.mjs` and `gcloud storage cp` for the copy. The rest of
+this page describes the repo's script.
+
 Host-side cron, not pg-boss. `pg-boss` runs inside the same Postgres
 we're backing up, so if the DB is unreachable the backup job can't
 fire either — defeating the point. Use the host's `cron` (or
@@ -74,13 +78,14 @@ the dump as compromised and re-run from the most recent durable copy.
 backup is gone within 30 days. The two pages also say where backups are:
 Google Cloud, on the server and separately from it. A daily disk snapshot
 holds every dump that is on the disk that day, so a dump on the server has to
-go early enough for the last snapshot of it to expire too.
+go early enough for the last snapshot of it to expire too, with a few days to
+spare for missed runs.
 
 | Copy | Deleted by | Oldest | With snapshots |
 |---|---|---|---|
 | Nightly dump on the server | the host's own nightly script | 15 days | 23 days |
 | Nightly dump in Cloud Storage | the bucket's lifecycle rule, at 29 days | 30 days | not on the disk |
-| `backups/pre-migrate-<sha>.dump`, one per deploy | `prune-backups.yml`, daily, at 20 days | 21 days | 29 days |
+| `backups/pre-migrate-<sha>.dump`, one per deploy | `prune-backups.yml`, daily, at 15 days | 16 days | 24 days |
 | Disk snapshot | the snapshot schedule, 7 days | 8 days | |
 
 Keep object versioning and soft delete off on the bucket: either one keeps
@@ -88,8 +93,10 @@ deleted files longer. Manual snapshots and disk images never expire, so delete
 them by hand. Change where backups go, or any number here, only together with
 those pages.
 
-Prod runs a host script instead of `scripts/backup-postgres.mjs`, with the
-same steps and `gcloud storage cp` for the copy.
+Two things nothing cleans up: a dump made by hand under another name, and old
+nightly dumps when the nightly script fails, because it deletes only after a
+good dump and upload. Delete hand-made dumps yourself, and fix a failing
+nightly run within a week.
 
 ## Monthly checklist
 
@@ -109,5 +116,5 @@ same steps and `gcloud storage cp` for the copy.
   Revisit when the DB has paying users.
 - **In-Postgres backup jobs.** See the cron rationale above.
 - **Encrypted at-rest dumps.** The remote target is responsible for
-  at-rest encryption (S3 SSE-S3 / B2 native). The local `/var/backups`
+  at-rest encryption (Cloud Storage encrypts by default). The local `/var/backups`
   directory should be mode 0700 owned by the backup user.
