@@ -42,7 +42,11 @@ function reportFailure(err: unknown): void {
   // A flush rejects with a list, one error per processor.
   const { name, code } = ((Array.isArray(err) ? err[0] : err) ?? {}) as { name?: string; code?: string | number };
   logger.warn(
-    { event: 'langfuse.export_failed', reason: name ?? 'unknown', status: code },
+    {
+      event: 'langfuse.export_failed',
+      // `status` is a number in every other event, and a network error's code is text.
+      ...(typeof code === 'number' ? { reason: name, status: code } : { reason: code ?? name ?? 'unknown' }),
+    },
     'Langfuse did not accept traces',
   );
 }

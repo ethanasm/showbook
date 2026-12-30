@@ -178,6 +178,16 @@ describe('the production client', () => {
     }
   });
 
+  it('names the network error when Langfuse cannot be reached', async () => {
+    process.env.LANGFUSE_PUBLIC_KEY = 'pk';
+    process.env.LANGFUSE_SECRET_KEY = 'sk';
+    process.env.LANGFUSE_BASEURL = 'http://127.0.0.1:1';
+    const warnings = captureWarnings();
+    await call();
+    await flushLangfuse();
+    assert.deepEqual(warnings, [{ event: 'langfuse.export_failed', reason: 'ECONNREFUSED' }]);
+  });
+
   it('waits for a send already under way when closing', async () => {
     let answer: () => void = () => {};
     const server = await langfuseServer(200, new Promise((resolve) => (answer = resolve)));
