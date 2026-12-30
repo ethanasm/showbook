@@ -8,12 +8,13 @@ export const metadata: Metadata = {
   description: "The agreement between you and Showbook.",
 };
 
-// Copy below covers the obligations the integrated third-party APIs
-// impose (Ticketmaster, setlist.fm, Apple, Google, Esri) plus the standard service / liability /
-// governing-law clauses. The end-user terms
-// Spotify requires are shown to the accounts that can connect it
-// (SPOTIFY_NOTICE in @showbook/shared), not here. Specifics that vary by deployment are
-// env-driven.
+// Copy below covers the obligations the integrated third-party APIs impose
+// (Ticketmaster, setlist.fm, Apple, Google, Esri) plus the standard service /
+// liability / governing-law clauses. The subscription part says what the code
+// does (docs/GUARDRAILS.md, "Subscription") and matches Tiny Transit's terms.
+// The end-user terms Spotify requires are shown to the accounts that can
+// connect it (SPOTIFY_NOTICE in @showbook/shared), not here. Specifics that
+// vary by deployment are env-driven.
 
 // Rendered per request so LEGAL_* from .env.prod reach the page (see lib/legal.ts).
 export const dynamic = "force-dynamic";
@@ -22,36 +23,110 @@ export default function TermsPage() {
   const { contactEmail, governingLaw } = readLegalSettings();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-29</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-30</p>
       <h1>Terms of service</h1>
       <p>
-        By using Showbook you agree to these terms. They&apos;re short.
+        These terms are between you and Ethan Smith, an individual
+        developer in the United States who runs Showbook (&quot;we&quot;
+        below). By using Showbook you agree to them.
+      </p>
+      {/* Goes when real payments start (docs/GUARDRAILS.md, "Subscription"). */}
+      <p>
+        <strong>Subscriptions aren&apos;t open yet.</strong> Today Showbook
+        is free. What these terms say about subscriptions applies from the
+        day they open. Even then, you pay nothing unless you subscribe.
       </p>
 
       <h2>The service</h2>
       <p>
-        Showbook is a personal entertainment-tracking app. Use it to log
-        shows you&apos;ve seen, plan ones you&apos;re going to, and
-        discover new ones from venues and artists you follow. The
-        service is provided as-is.
+        Showbook keeps a record of the live shows you&apos;ve seen and the
+        ones you&apos;re going to, and helps you find new ones from venues
+        and artists you follow. It doesn&apos;t sell tickets.
       </p>
+
+      <h2>Details can be wrong</h2>
+      <p>
+        Show dates, times, venues and setlists come from other
+        services and from venues&apos; own websites. They can be late, wrong
+        or missing, and a predicted setlist is only a guess. Some features
+        use AI to read emails, tickets, photos and what you type, and to fill
+        in show details or write short messages. AI makes mistakes too. Check
+        with the venue or the ticket seller before you buy or travel.
+      </p>
+
+      <h2>Subscriptions</h2>
+      <p>
+        You need a subscription to use Showbook. Without one you can still
+        try the demo, download your data, and delete your shows or account.
+        Some early accounts have Showbook free for good, and Settings says so
+        if yours does. Before you agree to anything, we show you the price,
+        the free trial if there is one, and the date of the first payment.
+      </p>
+      <ul>
+        <li>
+          <strong>Where it&apos;s sold.</strong> Only in the United States, in
+          US dollars. Once you have a subscription, it also works while you
+          travel.
+        </li>
+        <li>
+          <strong>Free trial.</strong> It lasts 14 days, and each person gets
+          one. You add a way to pay when it starts. Unless you cancel before it
+          ends, the first payment is taken that day. With Apple, cancel at
+          least 24 hours before it ends.
+        </li>
+        <li>
+          <strong>Renewal.</strong> A subscription renews every month or every
+          year, whichever you chose, for the same price until you cancel. If a
+          payment fails, you keep access only until the end of your free trial
+          or the time you already paid for. It comes back as soon as the payment
+          goes through.
+          If the price changes, we tell you first, by email or when you open
+          Showbook, and you can cancel.
+        </li>
+        <li>
+          <strong>Cancelling.</strong> On the website, open Settings, then
+          Manage subscription. If you subscribed on iPhone, cancel in your
+          Apple account. You keep access until the end of your free trial or
+          the time you paid for.
+        </li>
+        <li>
+          <strong>Who takes the payment.</strong> On the website, Link (part of
+          Stripe) sells the subscription, adds any sales tax to the price and appears
+          on your statement as LINK.COM. On iPhone, Apple does. One subscription works
+          on both once you sign in to the same Showbook account.
+        </li>
+        <li>
+          <strong>Refunds.</strong> Ask the one who took the payment: Link for
+          the website, Apple for iPhone. They decide. If your latest payment is
+          refunded in full, access ends right away. Email us if you get stuck.
+        </li>
+        <li>
+          <strong>When it ends.</strong> Showbook locks, and so do the daily
+          email, ticket forwarding and any AI assistant you connected. Your
+          account and your shows stay, and open again if you subscribe again.
+        </li>
+      </ul>
 
       <h2>Your account</h2>
       <ul>
         <li>
-          You sign in with Google or Apple. Keep that account secure — anyone
-          with access to it can access your Showbook data.
+          You sign in with Google or Apple. Keep that sign-in secure, because
+          anyone who can use it can use your Showbook account. A subscription
+          is for one person.
         </li>
         <li>
+          What you add stays yours. We store and use it only to run Showbook,
+          as the <a href="/privacy">privacy policy</a> describes.
           You&apos;re responsible for the content you add (notes,
           photos, tags) and for not uploading anything you don&apos;t
           have the right to share.
         </li>
         <li>
           You can delete your account at any time from Settings →
-          Delete shows or account. Cascade deletion is immediate; backups roll off
-          on the 30-day cycle described in the{" "}
-          <a href="/privacy">privacy policy</a>.
+          Delete shows or account. That cancels a subscription bought on the
+          website, and the time you had left ends with it. One bought on iPhone
+          has to be cancelled with Apple first, or Apple keeps charging you. The
+          privacy policy says when backups are deleted.
         </li>
       </ul>
 
@@ -75,14 +150,6 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>AI-assisted features</h2>
-      <p>
-        Some features use AI to read emails, tickets, photos, and what
-        you type, and to fill in show details or write short messages.
-        The results can be wrong. Check imported and extracted details
-        before relying on them, for example before heading to a venue.
-      </p>
-
       <h2>Acceptable use</h2>
       <p>
         Don&apos;t use Showbook to scrape, resell, or repackage data
@@ -91,7 +158,8 @@ export default function TermsPage() {
         assistant, and don&apos;t use automated clients to get around
         rate limits or reach anyone else&apos;s data. Don&apos;t upload
         illegal content, infringing material, or anything you
-        wouldn&apos;t want a moderator to review.
+        wouldn&apos;t want a moderator to review. We may suspend or close an
+        account that breaks these terms.
       </p>
 
       <h2>Third-party attribution</h2>
@@ -116,8 +184,8 @@ export default function TermsPage() {
         </li>
         <li>
           Playlist export, artist import and saving songs use{" "}
-          <strong>Apple Music</strong>, for people who connect an account with a subscription. Your use of Apple
-          Music stays under your own agreement with Apple. Showbook
+          <strong>Apple Music</strong>, for people who connect an account that has an Apple Music
+          subscription. Your use of Apple Music stays under your own agreement with Apple. Showbook
           isn&apos;t made, endorsed or sponsored by Apple.
         </li>
         <li>
@@ -143,29 +211,32 @@ export default function TermsPage() {
         together with these.
       </p>
 
-      <h2>Termination</h2>
+      <h2>Changing or ending the service</h2>
       <p>
-        We may suspend or terminate accounts that abuse the service or
-        violate these terms. You can terminate your own account at any
-        time from Settings.
+        We may change Showbook or shut it down. If we shut it down while you
+        have time left that you paid for, we will tell you first where we can,
+        and you won&apos;t be charged again.
       </p>
 
-      <h2>Disclaimers and limitation of liability</h2>
+      <h2>What we are responsible for</h2>
       <p>
-        The service is provided &quot;as is&quot; without warranty of
-        any kind. We are not liable for indirect, incidental, or
-        consequential damages arising from use of the service. To the
-        extent permitted by law, our total liability for any claim
-        related to the service is limited to the amount you paid for it
-        in the 12 months preceding the claim (which, for a free
-        product, is zero).
+        Showbook is provided &quot;as is&quot;, without warranty of any kind,
+        as far as the law allows. To the same extent, we are not liable for
+        indirect or consequential losses, such as a missed show, and our total
+        liability is limited to what you paid for Showbook in the 12 months
+        before the claim.
+      </p>
+      <p>
+        Nothing in these terms takes away rights you have as a consumer where
+        you live, or limits liability that the law does not let us limit.
       </p>
 
-      <h2>Changes</h2>
+      <h2>Changes to these terms</h2>
       <p>
-        We&apos;ll post material changes here with a new
-        &quot;last updated&quot; date and email users when the changes
-        affect their data rights.
+        When these terms change, we update this page and the date at the top.
+        If you have a subscription and a change affects it, we tell you before
+        it applies, by email or when you open Showbook, and you can cancel. We
+        email you about changes that affect your data rights.
       </p>
 
       <h2>Governing law</h2>

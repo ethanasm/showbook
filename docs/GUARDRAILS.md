@@ -619,7 +619,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   someone looks well before the 14 days the law gives for paying back. The trial stays used. Paying, withdrawing and subscribing again has no
   limit. Apple handles its own.
 - **Before the EU and UK can pay for real,** which is planned for after the launch, add their
-  countries to `SOLD_FOR_REAL` in `billing/regions.ts`. That goes by where the visitor is:
+  countries to `SOLD_FOR_REAL` in `billing/regions.ts`, and add the countries, currencies and
+  right to withdraw to `/terms`, which says US only. That goes by where the visitor is:
   someone from there who is abroad or on a VPN can already buy, in dollars, and can withdraw.
   The UK also needs someone to email the notice of the new 14
   days after the first payment and each yearly renewal, and a confirmation within
@@ -645,7 +646,14 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 - **The thank-you** shows once, on the first page after subscribing
   (`ThanksForSubscribing.tsx`; on the phone `SubscriptionGate.tsx`).
 - **Before anyone can pay for real,** add the `billing.*` events in `CRITICAL_EVENTS`
-  to the "Critical event" Axiom monitor.
+  to the "Critical event" Axiom monitor. Also take "not open yet"
+  wording out of `/terms`, `/account-deletion` and `/privacy` (search them for "yet",
+  "today" and "once").
+- **Closing a paying account for abuse** (un-approving it) doesn't stop its payments, and the
+  person can no longer sign in to cancel. Cancel a website subscription in Stripe as well,
+  and tell someone who pays through Apple to cancel there.
+- **`/terms` repeats these rules** (trial, renewal, failed payments, refunds, what locks), so a
+  change to one changes that page too.
 - **Limits:** 20 checkouts, billing-page openings and iPhone refreshes per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 
@@ -722,7 +730,8 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
     The live webhook in RevenueCat has to send sandbox events too.
   - Before submitting, buy once from TestFlight on the live server with a new account:
     it has to open, have a row with `sandbox` set, and close by itself.
-- **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
+- **Before anyone can buy:** both subscriptions have to be set to the United States only in App
+  Store Connect, because nothing here limits the country. The Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
   both subscriptions made in App Store Connect, the transfer setting above decided,
   and the privacy page has to say that RevenueCat gets the account id when the
