@@ -89,6 +89,15 @@ describe('hydrateQueryClient', () => {
     assert.equal(state?.dataUpdatedAt, 4242);
   });
 
+  it('keeps an answer that is newer than the saved one', async () => {
+    const storage = createMemoryStorage();
+    await storage.set(serializeQueryKey(['k']), { value: '"saved"', updatedAt: 10 });
+    const qc = new QueryClient();
+    qc.setQueryData(['k'], 'fresh', { updatedAt: 20 });
+    await hydrateQueryClient(qc, { storage });
+    assert.equal(qc.getQueryData(['k']), 'fresh');
+  });
+
   it('skips entries whose key is not a JSON array', async () => {
     const storage = createMemoryStorage();
     await storage.set('"not-an-array"', { value: '{}', updatedAt: 1 });
