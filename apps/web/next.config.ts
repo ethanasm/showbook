@@ -155,7 +155,6 @@ const nextConfig: NextConfig = {
     "pino-pretty",
     "thread-stream",
     "@axiomhq/pino",
-    "langfuse",
     // unpdf is a Node-only PDF parser used inside dynamic imports in
     // server routes; bundling it triggers `import.meta` and worker
     // resolution warnings, so we externalize it and load from

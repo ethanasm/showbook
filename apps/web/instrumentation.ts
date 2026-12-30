@@ -13,7 +13,7 @@ export async function register() {
   // The `!== 'nodejs' return` shape is not recognised the same way and
   // causes the edge build to try to resolve `fs`.
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { logger, flushObservability } = await import('@showbook/observability');
+    const { logger, flushObservability, closeObservability } = await import('@showbook/observability');
     const { startBoss, stopBoss, registerAllJobs } = await import('@showbook/jobs');
     const { validateEnv, envValidationOutcome } = await import('./lib/validate-env');
 
@@ -92,7 +92,7 @@ export async function register() {
     // immediately on next boot rather than waiting for expire.
     //
     // The compose files set `stop_grace_period: 30s`; we cap at 20 s
-    // so flushObservability still has ~10 s to drain to Axiom before
+    // so closeObservability still has ~10 s to drain to Axiom before
     // SIGKILL. Previously this was 8 s, which SIGKILLed mid-handler
     // for any digest run longer than 8 s (typical for users with
     // 500+ shows) — the partial-send state then duplicated on the
@@ -106,7 +106,7 @@ export async function register() {
       } catch (err) {
         logger.error({ event: 'pgboss.shutdown.failed', err }, 'pg-boss shutdown failed');
       }
-      await flushObservability();
+      await closeObservability();
       // The prod image sets NEXT_MANUAL_SIG_HANDLE, so Next's server.js
       // leaves signals to us and its listening socket would otherwise keep
       // the process alive until docker's SIGKILL at stop_grace_period.

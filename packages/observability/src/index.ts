@@ -3,7 +3,7 @@ export { getLangfuse, flushLangfuse } from './langfuse';
 export { withTrace, traceLLM, groqUsage } from './trace';
 export type { TraceAttrs, TraceLLMArgs } from './trace';
 
-import { flushLangfuse } from './langfuse';
+import { closeLangfuse, flushLangfuse } from './langfuse';
 import { flushLogger } from './logger';
 
 /**
@@ -13,4 +13,11 @@ import { flushLogger } from './logger';
  */
 export async function flushObservability(): Promise<void> {
   await Promise.all([flushLangfuse(), flushLogger()]);
+}
+
+/** The last flush before the process exits. Nothing can be traced after it. */
+export async function closeObservability(): Promise<void> {
+  await closeLangfuse();
+  // After, so a refused last send is still logged.
+  await flushLogger();
 }

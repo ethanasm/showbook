@@ -1,13 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { LangfuseOtelSpanAttributes, type LangfuseSpan } from '@langfuse/tracing';
+import type { Attributes } from '@opentelemetry/api';
 import { getLangfuse } from './langfuse';
 import { isContentMasked, maskContent, maskedErrorLabel } from './content-policy';
 
-type TraceClient = ReturnType<NonNullable<ReturnType<typeof getLangfuse>>['trace']>;
-
 interface TraceContext {
-  trace: TraceClient;
+  /** Who and what the trace is for. Langfuse filters by these on every observation. */
+  attributes: Attributes;
   /** True when this trace's content must not reach Langfuse (see content-policy.ts). */
   masked: boolean;
+  /** The trace's own observation, started by the first LLM call inside it. */
+  span(): LangfuseSpan | undefined;
 }
 
 const als = new AsyncLocalStorage<TraceContext>();
@@ -19,9 +22,30 @@ export interface TraceAttrs {
   tags?: string[];
 }
 
+function traceAttributes(attrs: TraceAttrs): Attributes {
+  return {
+    ...(attrs.userId ? { [LangfuseOtelSpanAttributes.TRACE_USER_ID]: attrs.userId } : {}),
+    ...(attrs.sessionId ? { [LangfuseOtelSpanAttributes.TRACE_SESSION_ID]: attrs.sessionId } : {}),
+    ...(attrs.tags?.length ? { [LangfuseOtelSpanAttributes.TRACE_TAGS]: attrs.tags } : {}),
+  };
+}
+
+/** Observability must never break the caller. */
+function quietly<T>(fn: () => T): T | undefined {
+  try {
+    return fn();
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Run `fn` inside a Langfuse trace. If Langfuse is not configured, runs `fn`
  * unchanged. Any `traceLLM` calls inside `fn` auto-nest under this trace.
+ *
+ * The trace is sent only if `fn` makes an LLM call. Every pg-boss job runs in
+ * here and few use one; the rest are in the logs, and would bury the AI calls
+ * and use up Langfuse's monthly allowance.
  *
  * A trace named in `content-policy.ts` (the email-extraction ones) records
  * that it ran and whether it failed, but not its output, and every generation
@@ -35,43 +59,59 @@ export async function withTrace<T>(
   const client = getLangfuse();
   if (!client) return fn();
 
+  const outer = als.getStore();
   // Masked by its own name, or because it runs inside a masked trace: a
   // helper that opens its own trace under the Gmail scan must not unmask it.
-  const masked = isContentMasked(name) || als.getStore()?.masked === true;
+  const masked = isContentMasked(name) || outer?.masked === true;
   const metadata = masked ? { ...attrs.metadata, contentMasked: true } : attrs.metadata;
-  const trace = client.trace({
-    name,
-    userId: attrs.userId,
-    sessionId: attrs.sessionId,
-    metadata,
-    tags: attrs.tags,
-  });
+  const attributes = { ...outer?.attributes, ...traceAttributes(attrs) };
+  const startTime = new Date();
+  let started = false;
+  let ended = false;
+  let span: LangfuseSpan | undefined;
+  const ctx: TraceContext = {
+    attributes,
+    masked,
+    span() {
+      if (!started) {
+        started = true;
+        const parent = outer?.span();
+        span = quietly(() => {
+          const observation = client.startObservation(
+            name,
+            { metadata },
+            { startTime, parentSpanContext: parent?.otelSpan.spanContext() },
+          );
+          observation.otelSpan.setAttributes(attributes);
+          return observation;
+        });
+        // `fn` can finish with work still running (Promise.all rejecting), and
+        // nothing else would end a span that this work starts.
+        if (ended) quietly(() => span?.end());
+      }
+      return span;
+    },
+  };
 
-  return als.run({ trace, masked }, async () => {
+  return als.run(ctx, async () => {
     try {
       const out = await fn();
-      try {
-        trace.update({ output: masked ? maskContent(out) : summarize(out) });
-      } catch {
-        // ignore
-      }
+      quietly(() => span?.update({ output: masked ? maskContent(out) : summarize(out) }));
       return out;
     } catch (err) {
-      try {
-        trace.update({
-          output: {
-            error: masked
-              ? maskedErrorLabel(err)
-              : err instanceof Error
-                ? err.message
-                : String(err),
-          },
-          metadata: { ...metadata, errored: true },
-        });
-      } catch {
-        // ignore
-      }
+      const message = errorText(err, masked);
+      quietly(() =>
+        span?.update({
+          output: { error: message },
+          level: 'ERROR',
+          statusMessage: message,
+          metadata: { errored: true },
+        }),
+      );
       throw err;
+    } finally {
+      ended = true;
+      quietly(() => span?.end());
     }
   });
 }
@@ -95,58 +135,64 @@ export async function traceLLM<TIn, TOut>(args: TraceLLMArgs<TIn, TOut>): Promis
   if (!client) return args.run();
 
   const ctx = als.getStore();
-  const parent = ctx?.trace;
+  const parent = ctx?.span();
 
   // Masked by its own name, or because it runs under a masked trace. Model,
   // parameters, usage (which is what Langfuse prices) and the error level
   // are still recorded; the prompt and the completion are not.
   const masked = isContentMasked(args.name) || ctx?.masked === true;
-  const generationArgs = {
-    name: args.name,
-    model: args.model,
-    input: masked ? maskContent(args.input) : args.input,
-    modelParameters: args.modelParameters as Record<string, string | number | boolean | string[] | null> | undefined,
-    metadata: masked ? { ...args.metadata, contentMasked: true } : args.metadata,
-  };
-  const generation = parent
-    ? parent.generation(generationArgs)
-    : client.generation(generationArgs);
+  const generation = quietly(() => {
+    const observation = client.startObservation(
+      args.name,
+      {
+        model: args.model,
+        input: masked ? maskContent(args.input) : args.input,
+        modelParameters: args.modelParameters as Record<string, string | number> | undefined,
+        metadata: masked ? { ...args.metadata, contentMasked: true } : args.metadata,
+      },
+      { asType: 'generation', parentSpanContext: parent?.otelSpan.spanContext() },
+    );
+    if (ctx) observation.otelSpan.setAttributes(ctx.attributes);
+    return observation;
+  });
 
   try {
     const out = await args.run();
     const usage = args.extractUsage?.(out);
     const rawOutput = args.extractOutput ? args.extractOutput(out) : summarize(out);
-    const output = masked ? maskContent(rawOutput) : rawOutput;
-    try {
-      generation.end({
-        output,
-        usage: usage
-          ? {
-              input: usage.promptTokens,
-              output: usage.completionTokens,
-              total: usage.totalTokens,
-            }
-          : undefined,
-      });
-    } catch {
-      // ignore
-    }
+    quietly(() =>
+      generation?.update({
+        output: masked ? maskContent(rawOutput) : rawOutput,
+        usageDetails: usage && usageDetails(usage),
+      }),
+    );
     return out;
   } catch (err) {
-    try {
-      generation.end({
-        level: 'ERROR',
-        statusMessage: masked
-          ? maskedErrorLabel(err)
-          : err instanceof Error
-            ? err.message
-            : String(err),
-      });
-    } catch {
-      // ignore
-    }
+    quietly(() => generation?.update({ level: 'ERROR', statusMessage: errorText(err, masked) }));
     throw err;
+  } finally {
+    quietly(() => generation?.end());
   }
+}
+
+function errorText(err: unknown, masked: boolean): string {
+  if (masked) return maskedErrorLabel(err);
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Langfuse's names for token counts, leaving out the ones the provider didn't report. */
+function usageDetails(usage: {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+}): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries({
+      input: usage.promptTokens,
+      output: usage.completionTokens,
+      total: usage.totalTokens,
+    }).filter((entry): entry is [string, number] => entry[1] !== undefined),
+  );
 }
 
 /**
