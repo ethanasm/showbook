@@ -212,7 +212,16 @@ async function handlePut(request: NextRequest) {
 
   // The phone app sends the camera's own file, GPS position included. Take it
   // out here, so it is never stored whatever version of the app sent it.
-  const locationsRemoved = stripLocation(body);
+  let locationsRemoved: number;
+  try {
+    locationsRemoved = stripLocation(body);
+  } catch (err) {
+    log.error(
+      { event: "media.upload.location_check_failed", err, key, userId, requestId, contentType },
+      "Could not check an upload for a GPS position; refusing it",
+    );
+    return plainResponse(422, "could not read this file");
+  }
 
   try {
     if (config.storageMode === "local") {

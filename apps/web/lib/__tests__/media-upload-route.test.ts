@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
-import { stripLocation } from '../../../../packages/api/src/strip-location';
+import { LocationStripError, stripLocation } from '../../../../packages/api/src/strip-location';
 
 const KEY = 'showbook/u1/photo.jpg';
 const photo = readFileSync(
@@ -13,6 +13,7 @@ const photo = readFileSync(
 );
 
 let storageMode: string;
+let strip: typeof stripLocation;
 let stored: { key: string; body: Buffer; to: string }[];
 
 mock.module('@/lib/request-user', { namedExports: { resolveRequestUserId: async () => 'u1' } });
@@ -44,7 +45,7 @@ mock.module('@showbook/api', {
     }),
     storeLocalObject: async (key: string, body: Buffer) => void stored.push({ key, body, to: 'local' }),
     uploadToR2: async (key: string, body: Buffer) => void stored.push({ key, body, to: 'r2' }),
-    stripLocation,
+    stripLocation: (file: Buffer) => strip(file),
   },
 });
 
@@ -54,6 +55,7 @@ before(async () => {
 });
 beforeEach(() => {
   stored = [];
+  strip = stripLocation;
 });
 
 describe('PUT /api/media/upload', () => {
@@ -75,4 +77,20 @@ describe('PUT /api/media/upload', () => {
       assert.equal(stripLocation(stored[0]!.body), 0);
     });
   }
+
+  it('stores nothing when it cannot check the file for a position', async () => {
+    storageMode = 'r2';
+    strip = () => {
+      throw new LocationStripError();
+    };
+    const res = await PUT(
+      new NextRequest(`https://showbook.test/api/media/upload?key=${KEY}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'image/jpeg' },
+        body: new Uint8Array(photo),
+      }),
+    );
+    assert.equal(res.status, 422);
+    assert.equal(stored.length, 0);
+  });
 });

@@ -591,9 +591,13 @@ describe('pictures sent to Groq', () => {
     ['festival poster', extractFestivalLineupFromImage],
   ] as const) {
     it(`a ${name} goes without the place it was taken`, async () => {
-      for (const image of [photo.toString('base64'), `data:image/jpeg;base64,${photo.toString('base64')}`]) {
+      for (const image of [
+        photo.toString('base64'),
+        `data:image/jpeg;base64,${photo.toString('base64')}`,
+        `data:image/jpeg;BASE64,${photo.toString('base64')}`,
+      ]) {
         const url = await sentImage(send, image);
-        assert.ok(url.startsWith('data:image/jpeg;base64,'));
+        assert.match(url, /^data:image\/jpeg;base64,/i);
         const sent = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
         assert.equal(sent.length, photo.length);
         assert.ok(photo.includes('37,46') && !sent.includes('37,46'));

@@ -266,7 +266,7 @@ export {
   listMediaObjects,
 } from './media-storage';
 export { getMediaConfig } from './media-config';
-export { stripLocation } from './strip-location';
+export { stripLocation, LocationStripError } from './strip-location';
 export {
   uploadToR2,
   deleteFromR2,

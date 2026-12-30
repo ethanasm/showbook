@@ -478,9 +478,9 @@ function detectImageMime(b64: string): string {
 
 /** The image as a data URL, without the place it was taken. */
 function toImageDataUrl(image: string): string {
-  const prefix = /^data:[^,]*;base64,/.exec(image)?.[0];
+  const prefix = /^data:[^,]*;base64,/i.exec(image)?.[0];
   // A data URL in some other encoding goes through as it is.
-  if (!prefix && image.startsWith('data:')) return image;
+  if (!prefix && /^data:/i.test(image)) return image;
   const base64 = prefix ? image.slice(prefix.length) : image;
   const head = prefix ?? `data:${detectImageMime(base64)};base64,`;
   const bytes = Buffer.from(base64, 'base64');
