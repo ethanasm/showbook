@@ -261,6 +261,7 @@ for (const vp of VIEWPORTS) {
         'me-offline-row',
         'me-admin-row',
         'me-export',
+        'me-support',
         'me-sign-out',
         'me-delete',
       ]) {

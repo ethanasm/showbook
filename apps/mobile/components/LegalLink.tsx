@@ -6,7 +6,16 @@ import { Linking, Text } from 'react-native';
 import { API_URL } from '@/lib/env';
 import { useTheme } from '@/lib/theme';
 
-export function LegalLink({ path, label }: { path: string; label: string }): React.JSX.Element {
+export function LegalLink({
+  path,
+  label,
+  color,
+}: {
+  path: string;
+  label: string;
+  /** Defaults to the theme's ink. */
+  color?: string;
+}): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
     <Text
@@ -14,7 +23,7 @@ export function LegalLink({ path, label }: { path: string; label: string }): Rea
       onPress={() => {
         if (API_URL) void Linking.openURL(`${API_URL}${path}`);
       }}
-      style={{ color: colors.ink, textDecorationLine: 'underline' }}
+      style={{ color: color ?? colors.ink, textDecorationLine: 'underline' }}
     >
       {label}
     </Text>

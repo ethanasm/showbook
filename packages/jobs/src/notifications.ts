@@ -25,7 +25,7 @@ import {
   recordEmailsSent,
   canUseApp,
 } from '@showbook/api';
-import { child } from '@showbook/observability';
+import { child, withTrace } from '@showbook/observability';
 import {
   isPointInAnyRegion,
   type RegionBbox,
@@ -749,12 +749,12 @@ export async function runDailyDigest(
       const displayName = user.displayName ?? 'there';
       let preamble: string | null = null;
       try {
-        preamble = await generateDigestPreamble({
-          displayName,
-          todayShows,
-          upcomingShows,
-          newAnnouncements,
-        });
+        // Its own trace, so the AI record can be found by the person it's about.
+        preamble = await withTrace(
+          'notifications.digest.preamble',
+          () => generateDigestPreamble({ displayName, todayShows, upcomingShows, newAnnouncements }),
+          { userId: user.userId, tags: ['llm'] },
+        );
       } catch (err) {
         log.warn(
           { err, event: 'notifications.digest.preamble_failed', userId: user.userId },
