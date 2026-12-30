@@ -76,8 +76,8 @@ function fakeStorage(): GateStorage {
   };
 }
 
-function fakeEnv(overrides: Partial<Env> = {}): Env {
-  const gate = new AlertGate({ storage: fakeStorage() });
+function fakeEnv(overrides: Partial<Env> & { gate?: { fetch: AlertGate['fetch'] } } = {}): Env {
+  const gate = overrides.gate ?? new AlertGate({ storage: fakeStorage() });
   return {
     FIRE_URL: 'https://api.example.test/fire',
     FIRE_TOKEN: 'token',
@@ -125,6 +125,33 @@ describe('readAlert', () => {
     assert.match(first.key, /^mon1TOR:.*service: showbook$/);
   });
 
+  it('keeps apart alerts that differ only in a digit', () => {
+    const state = (model: string) =>
+      `entered an alert state with the following message: Current value of 1 is above 0 for event: limit.warning ${model}`;
+    const small = readAlert(email({ state: state('gpt-20b') }), ORG);
+    const large = readAlert(email({ state: state('gpt-120b') }), ORG);
+    assert.ok(small.ok && large.ok);
+    assert.notEqual(small.key, large.key);
+  });
+
+  it('reads the mail behind the Test button on an Axiom notifier', () => {
+    // Text of a real one, 2026-12-29.
+    const text = [
+      'This message is to notify you that the monitor System Check: All Systems Go!',
+      'has entered an alert state with the following message: ',
+      '',
+      'Surprise! This is just a test notification.',
+      '',
+      `View Monitor ( https://app.axiom.co/${ORG}/monitors/view/test-check )`,
+    ].join('\n');
+    const alert = readAlert(
+      `Authentication-Results: ${PASS}\nFrom: no-reply@mail.axiom.co\n\n${text}`,
+      ORG,
+    );
+    assert.ok(alert.ok);
+    assert.match(alert.key, /^test-check:/);
+  });
+
   it('decodes base64 and single-part bodies', () => {
     const text = `has entered an alert state with the following message: é View Monitor https://app.axiom.co/${ORG}/monitors/view/m1`;
     const raw = (encoding: string, body: string) =>
@@ -159,7 +186,7 @@ describe('dmarcPassed', () => {
   it('accepts a pass, with or without details', () => {
     assert.equal(check(PASS), true);
     assert.equal(
-      check('mx.cloudflare.net 1; dkim=pass header.d=x (a (b)); dmarc=pass (p=QUARANTINE) header.from=axiom.co'),
+      check('mx.cloudflare.net 1; dkim=pass header.d=x (a (b)); dmarc=pass (p=QUARANTINE) header.from=axiom.co policy.dmarc=quarantine'),
       true,
     );
   });
@@ -174,6 +201,9 @@ describe('dmarcPassed', () => {
       ['mx.cloudflare.net; spf=fail smtp.mailfrom="x; dmarc=pass"'],
       ['mx.cloudflare.net; spf=fail (x; dmarc=pass)'],
       ['mx.cloudflare.net; dmarc=passable'],
+      [
+        'mx.cloudflare.net; dkim=fail header.s=a"b; dmarc=fail header.from=mail.axiom.co; spf=fail smtp.mailfrom="; dmarc=pass "@evil.test',
+      ],
     ]) {
       assert.equal(check(...values), false, values.join(' | '));
     }
@@ -244,6 +274,46 @@ describe('alert Worker', () => {
     const calls = stub(ok);
     await send(email(), env);
     assert.equal(calls.length, 1);
+  });
+
+  it('lets the redelivery through when the claim could not be released', async () => {
+    mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+    const real = new AlertGate({ storage: fakeStorage() });
+    let broken = true;
+    const env = fakeEnv({
+      gate: {
+        fetch: async (request) => {
+          const { action } = (await request.clone().json()) as { action: string };
+          if (broken && action === 'release') throw new Error('gate down');
+          return real.fetch(request);
+        },
+      },
+    });
+    stub(() => new Response('{}', { status: 503 }));
+    await assert.rejects(send(email(), env), /gate down/);
+    assert.match(logs.at(-1)!, /fire_failed.*503/);
+    broken = false;
+    mock.restoreAll();
+    const calls = stub(ok);
+    await assert.rejects(send(email(), env), /already being handled/);
+    assert.equal(calls.length, 0);
+    mock.timers.tick(120_000);
+    await send(email(), env);
+    assert.equal(calls.length, 1);
+  });
+
+  it('takes a released run off the day it was counted on', async () => {
+    const gate = new AlertGate({ storage: fakeStorage() });
+    const ask = async (action: string, key: string, now: number) => {
+      const body = JSON.stringify({ action, key, now, cooldownMs: 1, maxPerDay: 1 });
+      const response = await gate.fetch(new Request('https://gate/', { method: 'POST', body }));
+      return ((await response.json()) as { result: string }).result;
+    };
+    const midnight = 86_400_000 * 20_000;
+    assert.equal(await ask('claim', 'a', midnight - 1000), 'claimed');
+    assert.equal(await ask('claim', 'b', midnight + 1000), 'claimed');
+    await ask('release', 'a', midnight + 2000);
+    assert.equal(await ask('claim', 'c', midnight + 3000), 'daily_limit');
   });
 
   it('does not try again after a timeout, since the run may have started', async () => {

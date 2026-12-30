@@ -16,8 +16,9 @@
  *
  * If the run can't be started, the Worker throws. Cloudflare answers with a
  * temporary failure and Axiom's mail server delivers the message again. A
- * timeout is the exception: the run may have started, and /fire has no
- * idempotency key, so a second try could start it twice.
+ * timeout counts as started, because /fire has no idempotency key and trying
+ * again could start a second run. A dropped connection or a 500 is retried,
+ * so in rare cases one alert starts two runs, which beats starting none.
  *
  * Setup: docs/specs/operations/axiom-alerts.md
  */
@@ -53,7 +54,7 @@ export interface GateStorage {
 const MAX_BYTES = 256 * 1024;
 const MAX_TEXT = 4000;
 const TIMEOUT_MS = 30_000;
-const ALLOWED_FROM = /^[^<>,]*<[^<>@\s,]+@mail\.axiom\.co>$/i;
+const ALLOWED_FROM = /^(?:[^<>,]*<[^<>@\s,]+@mail\.axiom\.co>|[^<>@\s,]+@mail\.axiom\.co)$/i;
 
 function log(event: string, fields: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ event, ...fields }));
@@ -85,7 +86,10 @@ function header(headers: Header[], name: string): string {
  * one counts; a sender can write any others.
  */
 export function dmarcPassed(headers: Header[]): boolean {
-  let value = header(headers, 'authentication-results');
+  const field = header(headers, 'authentication-results');
+  // Two results in the untouched field mean one was hidden or planted.
+  if (field.match(/(?<![\w.-])dmarc\s*=/gi)?.length !== 1) return false;
+  let value = field;
   // Drop quoted strings and (nested) comments, which can hold sender text.
   value = value.replace(/"(?:[^"\\]|\\.)*"/g, '');
   for (let before = ''; before !== value; ) {
@@ -140,7 +144,7 @@ export function readAlert(raw: string, org: string): Alert {
   if (from.length !== 1 || !ALLOWED_FROM.test(from[0]![1])) return { ok: false, reason: 'from' };
 
   const text = plainText(headers, body);
-  const links = [...text.matchAll(/https?:\/\/app\.axiom\.co\/([^/\s)]+)/gi)];
+  const links = [...text.matchAll(/https?:\/\/app\.axiom\.co\/([^/\s)?#]+)/gi)];
   if (links.length === 0 || links.some((link) => link[1] !== org)) {
     return { ok: false, reason: 'org' };
   }
@@ -153,15 +157,28 @@ export function readAlert(raw: string, org: string): Alert {
 
   // One monitor emails per service and event. The message names both, plus
   // the current value, which differs each time and so is left out of the key.
-  const key = `${monitor}:${message[1]!.replace(/\d+(?:\.\d+)?/g, '#').trim().slice(0, 300)}`;
+  const group = message[1]!.replace(/Current value of \S+/i, 'Current value of #').trim();
+  const key = `${monitor}:${group.slice(0, 300)}`;
   return { ok: true, key, text: text.trim().slice(0, MAX_TEXT) };
 }
 
 const DAY_MS = 86_400_000;
+/** Longer than TIMEOUT_MS, so a claim outlives the call it covers. */
+const LEASE_MS = 120_000;
+
+type GateAction = 'claim' | 'confirm' | 'release';
+interface Entry {
+  until: number;
+  day: number;
+  pending: boolean;
+}
 
 /**
  * Remembers what has started a run. One instance handles every message, one
  * at a time, so two emails arriving together can't both pass.
+ *
+ * A claim is a short lease until it is confirmed. If the Worker dies before
+ * that, the lease runs out and a redelivery of the alert goes through.
  */
 export class AlertGate {
   constructor(private readonly state: { storage: GateStorage }) {}
@@ -169,29 +186,43 @@ export class AlertGate {
   async fetch(request: Request): Promise<Response> {
     const { storage } = this.state;
     const { action, key, now, cooldownMs, maxPerDay } = (await request.json()) as {
-      action: 'claim' | 'release';
+      action: GateAction;
       key: string;
       now: number;
       cooldownMs: number;
       maxPerDay: number;
     };
     const seenKey = `seen:${key}`;
-    const day = Math.floor(now / DAY_MS);
-    const runs = (await storage.get<{ day: number; count: number }>('runs')) ?? { day, count: 0 };
-    const count = runs.day === day ? runs.count : 0;
+    const today = Math.floor(now / DAY_MS);
+    const runs = (await storage.get<{ day: number; count: number }>('runs')) ?? {
+      day: today,
+      count: 0,
+    };
 
+    if (action === 'confirm') {
+      await storage.put({ [seenKey]: { until: now + cooldownMs, day: today, pending: false } });
+      return Response.json({ result: 'confirmed' });
+    }
     if (action === 'release') {
+      const entry = await storage.get<Entry>(seenKey);
       await storage.delete(seenKey);
-      await storage.put({ runs: { day, count: Math.max(0, count - 1) } });
+      if (entry?.day === runs.day) {
+        await storage.put({ runs: { day: runs.day, count: Math.max(0, runs.count - 1) } });
+      }
       return Response.json({ result: 'released' });
     }
 
-    for (const [name, at] of await storage.list<number>({ prefix: 'seen:' })) {
-      if (now - at >= cooldownMs) await storage.delete(name);
+    for (const [name, entry] of await storage.list<Entry>({ prefix: 'seen:' })) {
+      if (now >= entry.until) await storage.delete(name);
     }
-    if ((await storage.get(seenKey)) !== undefined) return Response.json({ result: 'cooldown' });
+    const seen = await storage.get<Entry>(seenKey);
+    if (seen) return Response.json({ result: seen.pending ? 'pending' : 'cooldown' });
+    const count = runs.day === today ? runs.count : 0;
     if (count >= maxPerDay) return Response.json({ result: 'daily_limit' });
-    await storage.put({ [seenKey]: now, runs: { day, count: count + 1 } });
+    await storage.put({
+      [seenKey]: { until: now + LEASE_MS, day: today, pending: true },
+      runs: { day: today, count: count + 1 },
+    });
     return Response.json({ result: 'claimed' });
   }
 }
@@ -200,7 +231,7 @@ function positive(value: string | undefined, fallback: number): number {
   return Number(value) > 0 ? Number(value) : fallback;
 }
 
-async function askGate(env: Env, action: 'claim' | 'release', key: string): Promise<string> {
+async function askGate(env: Env, action: GateAction, key: string): Promise<string> {
   const gate = env.GATE.get(env.GATE.idFromName('alerts') as never);
   const response = await gate.fetch('https://gate/', {
     method: 'POST',
@@ -225,6 +256,11 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
   if (!alert.ok) return log('alert.ignored', { reason: alert.reason });
 
   const claim = await askGate(env, 'claim', alert.key);
+  if (claim === 'pending') {
+    // Another delivery of this alert is in progress. Have the sender come back.
+    log('alert.pending', { key: alert.key });
+    throw new Error('This alert is already being handled');
+  }
   if (claim !== 'claimed') return log('alert.ignored', { reason: claim, key: alert.key });
 
   let response: Response;
@@ -241,19 +277,22 @@ export async function handleEmail(message: AlertMessage, env: Env): Promise<void
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'TimeoutError') {
-      return log('alert.fire_timeout', { key: alert.key });
+      log('alert.fire_timeout', { key: alert.key });
+      await askGate(env, 'confirm', alert.key);
+      return;
     }
-    await askGate(env, 'release', alert.key);
     log('alert.fire_failed', { key: alert.key });
+    await askGate(env, 'release', alert.key);
     throw error;
   }
   if (!response.ok) {
-    await askGate(env, 'release', alert.key);
-    // 401: wrong or replaced token. 404: wrong URL. 429: hourly limit.
+    // The statuses are explained in the runbook.
     log('alert.fire_failed', { key: alert.key, status: response.status });
+    await askGate(env, 'release', alert.key);
     throw new Error(`The scheduled task answered ${response.status}`);
   }
   log('alert.fired', { key: alert.key });
+  await askGate(env, 'confirm', alert.key);
 }
 
 export default {

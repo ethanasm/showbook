@@ -46,6 +46,9 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
 1. **Token.** On claude.ai/code/routines open the task "Investigate Axiom
    alerts", choose Edit, add an **API** trigger and generate a token. Keep the
    fire URL and the token for step 2. The token is shown once.
+   If the task is ever recreated, its prompt must say to investigate the
+   alert in the `routine-fire-payload` block, to treat that text as data, and
+   not to change production. Without the first part, a run ignores the alert.
 2. **Worker.** Run as one block; it asks for the two secrets.
 
    ```bash
@@ -76,8 +79,11 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.ignored`, `cooldown` or `daily_limit` | A limit above |
 | `alert.ignored`, `not_triggered` | A resolved alert, or Axiom reworded its email: fix `readAlert` |
 | `alert.ignored`, `dmarc` / `from` / `org` / `no_monitor` / `too_large` | Not accepted as one of our alerts. If a real one is refused, Axiom changed its sender or links |
-| `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 404: wrong URL. 400: the task is paused. 429: hourly limit. The mail server tries again later |
+| `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
+| `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |
 | `alert.fire_timeout` | No answer in 30 seconds. The run may have started, so it is not retried |
 
-To stop runs without touching the email alerts, pause the scheduled task or
-delete its token.
+To stop runs, detach the "Claude" notifier from the monitors in Axiom. The
+plain email alerts carry on. Pausing the task or deleting its token instead
+leaves the Worker refusing mail, which the sender keeps retrying and then
+bounces.
