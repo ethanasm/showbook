@@ -11,6 +11,7 @@ import { findUserByEmail } from './lib/user-by-email';
 import { webSignIn } from './lib/web-sign-in';
 import { appleConfig } from '@showbook/api/src/apple-auth';
 import { saveAppleToken } from '@showbook/api/src/apple-tokens';
+import { restoreLimitsOfNewUser } from '@showbook/api/src/limit-carryover';
 
 const log = child({ component: 'web.auth' });
 
@@ -75,7 +76,8 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
       }
       // Not the createUser event: Auth.js also fires that when it links a second
       // provider to an account that already exists.
-      if (isNewUser) {
+      if (isNewUser && user.id) {
+        await restoreLimitsOfNewUser(db, user.id);
         log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
       }
       log.info({ event: 'auth.signin', userId: user.id, isNewUser }, 'User signed in');

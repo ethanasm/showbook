@@ -350,12 +350,30 @@ The first call the dollar cap refuses for a user in a UTC day logs
 knows who hit the cap. The health job deletes counter rows that expired more
 than 14 days ago.
 
-### Known gap: deleting an account resets its limits
+### Deleting an account doesn't reset its limits
 
-Every per-user meter is keyed by user id, and deleting an account and signing
-up again makes a new id with fresh limits. The deployment-wide limits still
-hold, but one person repeating it could use up the shared Ticketmaster pool or a day's Groq or Places limit.
-Close this before opening sign-up to anyone.
+Every per-user meter is keyed by user id, and signing up again makes a new id.
+So deleting an account copies its open counters under a keyed hash of the email
+and of each sign-in, and a new account with the same email or sign-in starts
+from them (`packages/api/src/limit-carryover.ts`). It copies whatever counter
+is keyed by the user, so a new limit needs nothing extra.
+
+- **What is kept:** the hashes and the numbers, as `deleted:...` rows in
+  `mcpbg_counters`. They stop counting at midnight UTC at the latest, and the
+  health check at 07:00 ET deletes them, so none lasts two days.
+  `/privacy` and `/account-deletion` say so; keep them in step.
+- **Not the trial's record.** `used_trials` is for people who had a trial and
+  is kept as long as trials exist. The hashes are made the same way
+  (`identity-hashes.ts`), with a different key, so the two can't be matched.
+- **Work still running** for the deleted account can't spend: the account's
+  cost actor is closed when the deletion starts (`closeCostActor`).
+- **It never blocks anyone.** If the counters or `TOKEN_KEY` can't be used,
+  the account is still deleted, or made, and `limits.carry_failed` is logged.
+- **Not covered:** someone who signs up with another email and sign-in, which
+  an Apple relay address can be; and limits outside this meter: the per-minute
+  and per-hour ones in memory, and the forwarded emails per day.
+- The spend report counts the carried dollars for the old account and for the
+  new one, so that day's total reads too high.
 
 ### Deployment backstop
 

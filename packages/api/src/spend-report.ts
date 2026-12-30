@@ -17,6 +17,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '@showbook/db';
 
 import { budgetLog as log, ensureReady } from './budget';
+import { pruneCarriedLimits } from './limit-carryover';
 import { spendCounterKeys, systemDailyBudgetUsd, userDailyBudgetUsd } from './spend';
 
 /** Closed days' counters are kept this long for the spend report. */
@@ -127,8 +128,9 @@ export async function dailySpendReport(day: Date = new Date()): Promise<DailySpe
 }
 
 /**
- * Delete counters whose window closed more than `retentionDays` ago. Returns
- * how many rows went. Never throws.
+ * Delete counters whose window closed more than `retentionDays` ago, and those
+ * kept for deleted accounts as soon as theirs has. Returns how many of the
+ * former went. Never throws.
  */
 export async function pruneOldSpendCounters(
   retentionDays: number = SPEND_COUNTER_RETENTION_DAYS,
@@ -136,6 +138,7 @@ export async function pruneOldSpendCounters(
   if (!hasDurableCounters()) return 0;
   try {
     await ensureReady();
+    await pruneCarriedLimits(db);
     const result = await db.execute(sql`
       WITH gone AS (
         DELETE FROM mcpbg_counters
