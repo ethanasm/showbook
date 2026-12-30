@@ -111,8 +111,8 @@ Three states. Watching shows auto-delete on expiry.
 | *(new)* | `ticketed` | User adds future show via Add flow with seat/price | Full enrichment pipeline runs |
 | *(new)* | `past` | User adds show via Add flow with past date | Full enrichment pipeline runs. Setlist.fm queried immediately |
 | `watching` | `ticketed` | User taps "Got tickets", enters seat/price | Enrichment pipeline runs for any missing data |
-| `ticketed` | `past` | Automatic — `date < today` | Nightly job or on-access check. Triggers setlist.fm enrichment for concerts |
-| `watching` | *(deleted)* | Automatic — `date < today` | Nightly job. Row removed. Announcement remains in Discover (already aged out by then) |
+| `ticketed` | `past` | Automatic — last day (`end_date`, else `date`) `< today` | Nightly job or on-access check. Triggers setlist.fm enrichment for concerts |
+| `watching` | *(deleted)* | Automatic — last day (`end_date`, else `date`) `< today` | Nightly job. Row removed. Announcement remains in Discover (already aged out by then) |
 
 ---
 

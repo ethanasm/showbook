@@ -13,18 +13,21 @@ import * as realDb from '@showbook/db';
 
 interface Script {
   selectResults: unknown[][];
+  deleteResults: unknown[][];
   insertCount: number;
   updateCount: number;
   deleteCount: number;
 }
 const SCRIPT: Script = {
   selectResults: [],
+  deleteResults: [],
   insertCount: 0,
   updateCount: 0,
   deleteCount: 0,
 };
 function reset(opts: Partial<Script> = {}) {
   SCRIPT.selectResults = opts.selectResults ?? [];
+  SCRIPT.deleteResults = opts.deleteResults ?? [];
   SCRIPT.insertCount = 0;
   SCRIPT.updateCount = 0;
   SCRIPT.deleteCount = 0;
@@ -57,7 +60,7 @@ const fakeDb = {
   }),
   delete: () => mkChain(() => {
     SCRIPT.deleteCount += 1;
-    return [];
+    return SCRIPT.deleteResults.shift() ?? [];
   }),
   transaction: async (fn: (tx: unknown) => unknown) => fn(fakeDb),
   execute: async () => [],
@@ -626,7 +629,10 @@ describe('discoverRouter (with mocked db)', () => {
     });
 
     it('deletes the linked show when found', async () => {
-      reset({ selectResults: [[{ showId: 's1' }]] });
+      reset({
+        selectResults: [[{ showId: 's1', state: 'watching' }]],
+        deleteResults: [[{ id: 's1' }]],
+      });
       const result = await caller().call((c) =>
         c.unwatchlist({ announcementId: '11111111-1111-4111-8111-111111111111' }),
       );

@@ -10,6 +10,8 @@
 
 import { useCallback, useMemo, useState } from 'react';
 
+import { localIsoDate } from '@showbook/shared';
+
 import { useAuth } from '../auth';
 import { API_URL } from '../env';
 import { trpc, type RouterOutput } from '../trpc';
@@ -100,7 +102,7 @@ export function useGmailImport(
         setDailyLimit(result.dailyLimit);
         const initialSelected = new Set<string>();
         result.tickets.forEach((t, i) => {
-          if (!isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
+          if (t.date && !isDuplicateTicket(t, existingShows)) initialSelected.add(ticketKey(t, i));
         });
         setSelected(initialSelected);
         setPhase('picking');
@@ -117,19 +119,21 @@ export function useGmailImport(
   );
 
   const toggle = useCallback((key: string) => {
+    // No date in the email: it can't be filed, so it can't be ticked.
+    if (tickets.some((t, i) => ticketKey(t, i) === key && !t.date)) return;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
-  }, []);
+  }, [tickets, ticketKey]);
 
   const selectAll = useCallback(() => {
     setSelected(() => {
       const next = new Set<string>();
       tickets.forEach((t, i) => {
-        if (!isDuplicateTicket(t, existingShows)) next.add(ticketKey(t, i));
+        if (t.date && !isDuplicateTicket(t, existingShows)) next.add(ticketKey(t, i));
       });
       return next;
     });
@@ -149,6 +153,7 @@ export function useGmailImport(
       .filter(({ key }) => selected.has(key));
 
     for (const { t } of chosen) {
+      if (!t.date) continue;
       try {
         await utils.client.shows.create.mutate({
           kind: t.kind_hint ?? 'concert',
@@ -158,7 +163,12 @@ export function useGmailImport(
             city: t.venue_city ?? 'Unknown',
             stateRegion: t.venue_state ?? undefined,
           },
-          date: t.date ?? new Date().toISOString().split('T')[0],
+          date: t.date,
+          // A ticket email means tickets, seat and price or not. Left out, the
+          // show is filed as watching, which the nightly job deletes once the
+          // date has passed.
+          hasTickets: true,
+          clientToday: localIsoDate(),
           seat: t.seat ?? undefined,
           pricePaid: t.price ?? undefined,
           ticketCount: t.ticket_count ?? 1,
@@ -200,7 +210,7 @@ export function useGmailImport(
     let selectable = 0;
     tickets.forEach((t) => {
       if (isDuplicateTicket(t, existingShows)) duplicates += 1;
-      else selectable += 1;
+      else if (t.date) selectable += 1;
     });
     return {
       total: tickets.length,

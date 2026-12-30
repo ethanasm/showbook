@@ -47,7 +47,7 @@ import { setMobileTelemetryLogger } from '@/lib/telemetry';
 import { CacheBridge } from '@/lib/cache/CacheBridge';
 import { clearCacheOnSignOut } from '@/lib/cache';
 import { swallowAlreadyInState } from '@/lib/write-errors';
-import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
+import { stopWarmups, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
 import { loadAppFonts } from '@/lib/fonts';
 import { FeedbackProvider, useFeedback } from '@/lib/feedback';
@@ -592,6 +592,7 @@ function usePostSignInWarmup(
  * Watches the `user` transition. When the previous render had a user and
  * the current render has none, drop everything tied to the old session:
  * the React Query in-memory cache and the SQLite-backed persisted cache.
+ * The offline download stops first, so it can't put any of that back.
  * Changes that never reached the server stay on the phone for the same
  * account's next sign-in (`clearCacheOnSignOut`). Without this the next user — same
  * device, different account — sees the previous user's shows / venues /
@@ -603,6 +604,7 @@ function useSignOutCleanup(queryClient: QueryClient, userId: string | null): voi
     const prev = previousUserId.current;
     previousUserId.current = userId;
     if (prev && !userId) {
+      stopWarmups(queryClient);
       queryClient.clear();
       void clearCacheOnSignOut(prev);
     }

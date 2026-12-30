@@ -103,7 +103,7 @@ function decimalPrice(price: string | null): string | undefined {
  * `shows.create`. Model output is clamped to the create schema's limits so
  * an over-long seat string cannot fail the whole import.
  */
-export function ticketToShowInput(ticket: EmailImportTicket, importId: string, today: string) {
+export function ticketToShowInput(ticket: EmailImportTicket, importId: string, date: string) {
   return {
     kind: ticket.kind_hint ?? ('concert' as const),
     headliner: { name: ticket.headliner.slice(0, InputMaxLength.performerName) },
@@ -112,7 +112,11 @@ export function ticketToShowInput(ticket: EmailImportTicket, importId: string, t
       city: (ticket.venue_city ?? 'Unknown').slice(0, InputMaxLength.venueCity),
       stateRegion: ticket.venue_state?.slice(0, InputMaxLength.venueRegion) ?? undefined,
     },
-    date: isIsoDate(ticket.date) ? ticket.date : today,
+    date,
+    // A forwarded ticket is a ticket, with or without a seat or a price. Left
+    // out, it would be filed as watching, which the nightly job deletes once
+    // the date has passed.
+    hasTickets: true,
     seat: ticket.seat?.slice(0, InputMaxLength.seat) ?? undefined,
     pricePaid: decimalPrice(ticket.price),
     ticketCount:
@@ -300,6 +304,8 @@ export const emailForwardingRouter = router({
       idsInput.extend({
         /** The client's local calendar day, passed through to `shows.create`. */
         clientToday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        /** Dates the user typed for tickets whose email had none, by import id. */
+        dates: z.record(z.string().uuid(), z.string().max(10)).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -315,13 +321,20 @@ export const emailForwardingRouter = router({
           ),
         );
 
-      const today = input.clientToday ?? new Date().toISOString().slice(0, 10);
       const createShow = showsRouter.createCaller(ctx).create;
       let imported = 0;
       let failed = 0;
       let claimedElsewhere = 0;
       for (const row of rows) {
         if (!row.ticket) continue;
+        // No date in the email and none typed: it stays in the review list.
+        // Guessing one would file the show on the wrong day.
+        const typed = input.dates?.[row.id] ?? null;
+        const date = isIsoDate(row.ticket.date) ? row.ticket.date : typed;
+        if (!date || !isIsoDate(date)) {
+          failed += 1;
+          continue;
+        }
         // Claim the row before creating its show. A double tap, or the web
         // and the phone at once, both read it as pending above; only one
         // UPDATE finds it still pending, so only one show is created.
@@ -342,7 +355,7 @@ export const emailForwardingRouter = router({
         }
         try {
           const show = await createShow({
-            ...ticketToShowInput(claimed.ticket, row.id, today),
+            ...ticketToShowInput(claimed.ticket, row.id, date),
             clientToday: input.clientToday,
           });
           await ctx.db

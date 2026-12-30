@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { isShowUnderWay } from "@showbook/shared";
 import { Ticket } from "@/components/design-system/Ticket";
 import { KIND_LABELS } from "@/lib/kind-icons";
 import { useLiveCountdown } from "@/lib/useLiveCountdown";
@@ -24,6 +25,8 @@ export interface NextUpShow {
   dateLabel: string;
   /** Calendar date (YYYY-MM-DD); drives the live countdown. */
   dateYmd: string | null;
+  /** A festival's last day. Once it has started there is nothing to count down to. */
+  endDate?: string | null;
   /** Static countdown ("in 45 days"), shown until the live one ticks. */
   countdown: string;
   hasTix: boolean;
@@ -49,7 +52,9 @@ export function formatPaid(amount: number): string {
  */
 export function NextUpTicket({ show }: { show: NextUpShow }) {
   const live = useLiveCountdown(show.dateYmd, { fallback: show.countdown });
-  const { figure, caption } = stubCountdown(show.dateYmd ? live : show.countdown);
+  const { figure, caption } = stubCountdown(
+    isShowUnderWay(show.dateYmd, show.endDate) ? "on now" : show.dateYmd ? live : show.countdown,
+  );
   const kindLabel =
     (KIND_LABELS as Record<string, string>)[show.kind] ?? show.kind;
   // Price and seat only mean something once there is a ticket.

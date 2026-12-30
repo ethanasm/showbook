@@ -15,6 +15,7 @@ export {
   getCacheOutbox,
   lazyCacheSqliteLike,
   openCacheDatabase,
+  wipeCachedQueries,
 } from './db';
 export { attachQueryPersister, hydrateQueryClient, type PersisterOptions } from './persister';
 export { triggerForegroundSync } from './sync';
@@ -32,6 +33,7 @@ export {
 } from './invalidate';
 export {
   warmCacheForOfflineUse,
+  stopWarmups,
   readLastWarmup,
   writeLastWarmup,
   LAST_WARMUP_KEY,

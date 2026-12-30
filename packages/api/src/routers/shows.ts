@@ -158,6 +158,15 @@ const sourceRefsSchema = z
     message: 'sourceRefs is too large',
   });
 
+/**
+ * Only a festival spans days, and its end date decides when it is over. One
+ * sent with another kind (left in a form, or a play's closing night) would
+ * keep a one-night show upcoming until then, so it isn't stored.
+ */
+function endDateFor(input: { kind: string; endDate?: string }): string | null {
+  return input.kind === 'festival' ? input.endDate || null : null;
+}
+
 const headlinerInputSchema = z.object({
   name: z.string().min(1).max(InputMaxLength.performerName),
   tmAttractionId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
@@ -590,8 +599,15 @@ export const showsRouter = router({
       }
 
       // Date decides past vs upcoming; for upcoming, an explicit
-      // "Got tickets?" answer (or a seat / price) makes it ticketed.
-      const state = deriveShowState(input);
+      // "Got tickets?" answer (or a seat / price) makes it ticketed. So does
+      // coming from a ticket email: phone apps from before 2026-12-30 import
+      // those without saying so.
+      const endDate = endDateFor(input);
+      const state = deriveShowState({
+        ...input,
+        endDate,
+        hasTickets: input.hasTickets ?? Boolean(input.sourceRefs?.gmail),
+      });
 
       await assertUnderShowCap(ctx.db, userId);
 
@@ -727,7 +743,7 @@ export const showsRouter = router({
             state,
             venueId: venueResult.venue.id,
             date: input.date,
-            endDate: input.endDate ?? null,
+            endDate,
             seat: input.seat ?? null,
             pricePaid: input.pricePaid ?? null,
             ticketCount: input.ticketCount,
@@ -1090,8 +1106,10 @@ export const showsRouter = router({
       // and a past show whose date moves forward becomes ticketed, not
       // watching: the nightly job deletes past-dated watching shows, so a
       // date typo fixed back and forth would otherwise lose the show.
+      const endDate = endDateFor(input);
       const state = deriveShowState({
         ...input,
+        endDate,
         hasTickets: existing.state !== 'watching',
       });
 
@@ -1210,7 +1228,7 @@ export const showsRouter = router({
             state,
             venueId: venueResult.venue.id,
             date: input.date,
-            endDate: input.endDate ?? null,
+            endDate,
             seat: input.seat ?? null,
             pricePaid: input.pricePaid ?? null,
             ticketCount: input.ticketCount,

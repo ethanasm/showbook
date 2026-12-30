@@ -119,6 +119,13 @@ export function setCacheUser(userId: string): void {
   _userId = userId;
 }
 
+let _signOuts = 0;
+
+/** Changes at every sign-out, so late work can tell its session is over. */
+export function cacheSession(): number {
+  return _signOuts;
+}
+
 /**
  * Forget everything the signed-out user could read back, but keep the changes
  * that never reached the server. They stay theirs (`user_id`) and go out the
@@ -126,6 +133,7 @@ export function setCacheUser(userId: string): void {
  * goes.
  */
 export async function clearCacheOnSignOut(userId: string): Promise<void> {
+  _signOuts += 1;
   const db = lazyCacheSqliteLike();
   let waiting: unknown;
   try {
@@ -140,7 +148,11 @@ export async function clearCacheOnSignOut(userId: string): Promise<void> {
     await deleteCacheDatabase();
     return;
   }
-  // The file has to stay, so if this fails the next read does it first.
+  await wipeCachedQueries();
+}
+
+/** Delete the saved queries. If this fails, the next read does it first. */
+export async function wipeCachedQueries(): Promise<void> {
   _wipeOwed = true;
   await retryBusy(() => settleWipe()).catch(() => undefined);
 }

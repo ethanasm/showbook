@@ -262,6 +262,7 @@ export const AUDIT_STUBS: Record<string, unknown> = {
   'account.access': { gmail: true, spotify: true },
   'admin.amIAdmin': false,
   'discover.watchedAnnouncementIds': [],
+  'discover.savedShows': [],
   'discover.followedFeed': { items: [ANNOUNCEMENT], nextCursor: null },
   'discover.followedArtistsFeed': { items: [ANNOUNCEMENT], nextCursor: null },
   'discover.nearbyFeed': { items: [], hasRegions: false, nextCursors: {} },

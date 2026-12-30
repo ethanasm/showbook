@@ -14,6 +14,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { isShowUnderWay } from '@showbook/shared';
 import { useLiveCountdown } from '@showbook/shared/hooks';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -30,6 +31,8 @@ export interface NextUpTicketShow {
   city: string | null;
   /** YYYY-MM-DD. */
   date: string | null;
+  /** A festival's last day. */
+  endDate?: string | null;
 }
 
 export interface NextUpTicketProps {
@@ -69,7 +72,10 @@ export function NextUpTicket({
 }: NextUpTicketProps): React.JSX.Element {
   const { tokens } = useTheme();
   const ink = tokens.colors.accentText;
-  const countdown = stubCountdown(useLiveCountdown(show.date, { fallback: '' }));
+  const live = useLiveCountdown(show.date, { fallback: '' });
+  const underWay = isShowUnderWay(show.date, show.endDate);
+  const countdown = stubCountdown(underWay ? 'on now' : live);
+  const lead = underWay ? 'On now' : isTonight ? 'Tonight' : 'Next up';
   const dateLabel = longDateLabel(show.date);
   const where = show.city ? `${show.venue}, ${show.city}` : show.venue;
 
@@ -85,7 +91,7 @@ export function NextUpTicket({
       onLongPress={fireLongPress}
       delayLongPress={300}
       accessibilityRole="button"
-      accessibilityLabel={`${isTonight ? 'Tonight' : 'Next up'}: ${show.headliner} at ${show.venue}`}
+      accessibilityLabel={`${lead}: ${show.headliner} at ${show.venue}`}
       accessibilityActions={ROW_A11Y_ACTIONS}
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'longpress') onLongPress();
@@ -95,7 +101,7 @@ export function NextUpTicket({
       <View style={styles.tags}>
         <View style={[styles.tag, { backgroundColor: ink }]}>
           <Text style={[styles.tagText, { color: tokens.colors.accent }]}>
-            {isTonight ? 'Tonight' : 'Next up'}
+            {lead}
           </Text>
         </View>
         <SoftTag ink={ink} label={KIND_LABEL[show.kind] ?? show.kind} />

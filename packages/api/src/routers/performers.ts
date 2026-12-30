@@ -1,7 +1,8 @@
+import { lastShowDaySql } from '../last-show-day';
 import { z } from 'zod';
 import { eq, and, or, ne, sql, asc, gte, desc, count, max, min, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
-import { router, protectedProcedure } from '../trpc';
+import { requestToday, router, protectedProcedure } from '../trpc';
 import { performers, userPerformerFollows, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions } from '@showbook/db';
 import { enqueueIngestPerformer, releaseIngestDedupe } from '../job-queue';
 import { computePerformerAnnouncementsToDelete } from './preferences';
@@ -39,7 +40,7 @@ function tmISO(date: Date): string {
 export const performersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = requestToday(ctx);
 
     // Show-derived performers (with show counts + dates).
     const showRows = await ctx.db
@@ -50,8 +51,8 @@ export const performersRouter = router({
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
         showCount: count(shows.id),
-        pastShowsCount: sql<number>`count(case when ${shows.date} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${shows.date} >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
         lastSeen: max(shows.date),
         firstSeen: min(shows.date),
       })
@@ -469,7 +470,7 @@ export const performersRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = requestToday(ctx);
 
       const [performer] = await ctx.db
         .select({
