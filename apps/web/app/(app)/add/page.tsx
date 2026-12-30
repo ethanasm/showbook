@@ -116,10 +116,26 @@ export default function AddPage() {
     useManualHeadliner,
   } = form;
 
+  // Theatre and festivals go by their title, the rest by the artist.
+  const gmailShowName =
+    (kind === "theatre" || kind === "festival"
+      ? productionName || headlinerName
+      : headlinerName || productionName
+    ).trim();
   const gmail = useAddShowGmail({
     scanGmailForShow,
-    getHeadlinerName: () => headlinerName,
+    getShowName: () => gmailShowName,
     getVenueName: () => venue.name,
+    hasOtherEntries: () =>
+      Boolean(
+        gmailShowName || venue.name || venue.city || venueQuery || date || endDate || tourName ||
+          openerName || notes || seat || pricePaid || importUrlValue,
+      ) ||
+      ticketCount !== "1" ||
+      performers.length > 0 ||
+      castMembers.length > 0 ||
+      media.stagedMedia.length > 0,
+    openInboxImport: () => router.push("/shows?view=past&import=gmail"),
   });
 
   // Briefly ring a field the chat just filled.
@@ -252,7 +268,7 @@ export default function AddPage() {
 
       <AddShowGmail
         gmail={gmail}
-        headlinerName={headlinerName}
+        showName={gmailShowName}
         onSelect={handleSelectGmailResult}
       />
     </section>
