@@ -59,18 +59,18 @@ Showbook needs a subscription, and new subscribers get 14 days free. To look aro
 
 ADD SHOWS QUICKLY
 • Type it: "Phoebe Bridgers at the Greek on October 20, 2022" fills in the show for you to check
-• Take a photo of a festival poster to read the lineup, or of a playbill to read the cast
+• Choose a photo of a festival poster to read the lineup, or of a playbill to read the cast
 • Import tickets from Apple Wallet passes and email confirmations
 
 REMEMBER EVERY NIGHT
 • Setlists in order, encore included. Edit them, or write your own
+• See which songs were rare, and which you heard live for the first time
 • Photos and videos kept with each show, with the performers tagged
 • Your seat, what you paid, and your notes
 • Theatre casts with roles, and full festival lineups
 
 KNOW THE SETLIST BEFORE DOORS
 • Likely setlists for many upcoming concerts, based on the artist's recent shows, with a confidence score
-• Spot rare songs, and ones you haven't heard live yet
 • Play short song previews
 
 HEAR ABOUT NEW SHOWS
@@ -149,9 +149,9 @@ Leave "Sign-in required" off: there is no Showbook password to give. Fill in the
 contact name, phone and email in App Store Connect, not here.
 
 Apple asks for a demo account with an ended subscription, so that a reviewer can
-see the whole purchase. A reviewer who signs in with their own Apple Account gets
-the same thing: a new Showbook account opens on the subscribe screen. If they
-still ask, give them a test account whose subscription has ended.
+see the whole purchase. Showbook has no passwords to hand over, so the note offers
+a new sign-in instead, which opens on the same screen. Have a test account whose
+subscription has ended ready in case they still ask.
 
 ### Notes (4,000 bytes)
 
@@ -163,9 +163,9 @@ LOOK AROUND WITHOUT AN ACCOUNT
 On the first screen, tap "Try the demo, no sign-in". It opens a sample account with past and upcoming shows, setlists, followed artists and venues, and the map, without a subscription. The demo is shared and read-only, so saving a change shows a message instead.
 
 TEST THE SUBSCRIPTION AND EVERYTHING ELSE
-1. Tap "Sign in" in the demo's banner, then sign in with Apple. Any Apple Account works, and a new Showbook account is created. There is no username or password for us to give you.
-2. A new account opens on "Subscribe to Showbook". Choose $2.99 a month (showbook_monthly) or $24.99 a year (showbook_yearly). Both start with 14 days free for new subscribers. "Restore purchases" and links to the terms and privacy policy are on the same screen.
-3. After the sandbox purchase the full app opens, and you can add, edit and delete shows.
+1. Leave the demo with "Sign in" in its banner, or the person icon and then "Sign out". Sign in with Apple. Any Apple Account works, and a new Showbook account is created. Showbook has no passwords, so we offer this in place of a demo account with an expired subscription: a new account opens on the same purchase screen.
+2. The screen is "Subscribe to Showbook". Choose $2.99 a month (showbook_monthly) or $24.99 a year (showbook_yearly). Both start with 14 days free for new subscribers. "Restore purchases" and links to the terms and privacy policy are on the same screen.
+3. After the sandbox purchase, a short setup asks for your location, region and past tickets. Every step can be skipped. Then the full app opens, and you can add, edit and delete shows.
 To see the subscription later: person icon on Home, then Manage subscription.
 
 The subscription belongs to the Showbook account, so it also opens our website, where the same subscription is sold. The app has no link to buy there.
@@ -173,12 +173,14 @@ The subscription belongs to the Showbook account, so it also opens our website, 
 DELETE AN ACCOUNT
 Person icon on Home, "Delete shows or account", then Delete account. It is also on the subscribe screen, so it works without subscribing.
 
-OPTIONAL MUSIC SERVICES
-- Apple Music: a user can connect it to follow artists from their library, save songs, and make playlists from setlists. It needs their own Apple Music subscription. Showbook doesn't stream Apple Music. Song previews are iTunes clips and need no connection.
+OPTIONAL CONNECTIONS (person icon on Home)
+- Ticket emails: scan Gmail (read-only) or forward tickets to a private address. The user picks which shows to add.
+- AI assistants: connect Claude or another assistant, which can then read the user's shows, add shows and follow artists and venues. It can't edit or delete shows.
+- Apple Music: a user can connect it to follow artists from their library, save songs, and make playlists from setlists. New playlists are public in Apple Music where Apple allows it. It needs their own Apple Music subscription. Showbook doesn't stream Apple Music. Song previews are iTunes clips and need no connection.
 - Spotify: on for a few existing accounts only, because Spotify limits our app to five users. Its screens don't appear for anyone else, including the demo and new subscribers.
 
 OUTSIDE SERVICES
-Sign-in: Apple, Google. Payments: Apple, with RevenueCat keeping track of subscriptions. Event data: Ticketmaster. Setlists: setlist.fm. Venue search and photos: Google Places. Artist photos: Wikimedia Commons, Ticketmaster. Reading typed shows, ticket emails, posters and playbills: Groq (AI).
+Sign-in: Apple, Google. Payments: Apple, with RevenueCat keeping track of subscriptions. Event data: Ticketmaster. Setlists: setlist.fm. Venue search and photos: Google Places. Artist photos: Wikimedia Commons, Ticketmaster. Reading typed shows, ticket emails, posters and playbills: Groq (AI), with Langfuse recording the requests so we can fix mistakes. Photo storage and incoming ticket emails: Cloudflare. Daily email: Resend.
 ```
 
 ---
@@ -194,28 +196,34 @@ The subscription changes nothing: Apple's form doesn't ask about purchases.
 | User-generated content | No | Shows, photos and notes are seen only by the person who added them |
 | Social media, messaging and chat, shared location | No | People can't reach each other. The add-a-show chat is with the app |
 | Advertising | No | There is none |
-| Profanity or crude humor | **Infrequent** | Song titles, song previews and comedy show names come from outside and aren't filtered |
+| Profanity or crude humor | **Infrequent** | Song titles, song previews and show names come from outside and aren't filtered |
+| Mature or suggestive themes | **Infrequent** | The same |
+| Alcohol, tobacco or drug use or references | **Infrequent** | The same |
 | Every other content question | None | |
 
-That makes it 9+. The earlier draft answered no to everything, which gives 4+.
+That makes it 13+, because of the alcohol and drug references. Answering "none" to
+all three would give 4+, but Apple asks for honest answers (2.3.6).
 
 ## App Privacy
 
-For every row: linked to the person, never used for tracking. "New" is what
-changed since the first draft, which was written before the subscription.
+For every row: linked to the person, never used for tracking.
 
-| Data type | What it is | Purposes | New |
-|:--|:--|:--|:--|
-| Name, Email Address | From Google or Apple sign-in | App Functionality | |
-| User ID | The Showbook account ID, which RevenueCat also gets | App Functionality, Analytics | Analytics |
-| Purchase History | The subscription, plus ticket prices from imports | App Functionality, Analytics | The subscription, and Analytics |
-| Coarse Location | Home city. RevenueCat works out the country from the internet address | App Functionality, Analytics | The country, and Analytics |
-| Product Interaction | The days someone used Showbook, and plays from a connected music service | App Functionality, Analytics | The days, and Analytics |
-| Photos or Videos | What people attach to shows | App Functionality | |
-| Other User Content | Shows, notes, chat text | App Functionality | |
-| Emails or Text Messages | Ticket emails read during an import | App Functionality | |
-| Crash Data, Other Diagnostic Data | Crash and error reports | App Functionality | |
+| Data type | What it is | Purposes |
+|:--|:--|:--|
+| Name, Email Address | From Google or Apple sign-in | App Functionality |
+| User ID | The Showbook account ID, which RevenueCat also gets | App Functionality, Analytics |
+| Purchase History | The subscription, plus ticket prices from imports | App Functionality, Analytics |
+| Coarse Location (see below) | Home region. RevenueCat works out the country from the internet address | App Functionality, Analytics |
+| Product Interaction | The days someone used Showbook, and plays from a connected music service | App Functionality, Analytics |
+| Photos or Videos | What people attach to shows | App Functionality |
+| Other User Content | Shows, notes, chat text | App Functionality |
+| Emails or Text Messages | Ticket emails read during an import | App Functionality |
+| Crash Data, Other Diagnostic Data | Crash and error reports | App Functionality |
 
+- **Location counts as precise today.** When someone shares their location during
+  setup, the phone's unrounded coordinates are saved with the region. Apple calls
+  three or more decimals precise. Round them before saving, or declare Precise
+  Location too.
 - **Payment Info: not collected.** Apple takes the payment and Showbook never sees
   a card.
 - **Device ID: not collected.** The app switches off RevenueCat's device
@@ -234,8 +242,13 @@ The text above is written for launch day. These have to be true first:
 - [ ] The subscribe screen no longer says "Test mode: nothing is charged".
 - [ ] Anyone can sign up. A reviewer's new account must not be refused by an
   invitation list or the account limit.
+- [ ] Everything under "Before anyone can buy" in
+  [`GUARDRAILS.md`](../GUARDRAILS.md#subscription) is done.
+- [ ] Sign in with Apple works in production; the reviewer signs in with it.
+- [ ] Saved coordinates are rounded, or Precise Location is declared.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
-  "You can't pay for Showbook yet".
+  "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
+  account ID when the iPhone's subscribe screen opens, and works out a country.
 - [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
 - [ ] The app asks before it sends typed shows, posters and playbills to Groq
   (5.1.2(i)). Gmail import and email forwarding already ask.
