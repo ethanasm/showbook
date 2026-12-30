@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Calendar, ChevronLeft, ChevronRight } from '@/lib/icons';
 import { localIsoDate } from '@showbook/shared';
 
@@ -93,7 +93,11 @@ export function DateField({
         testID={testID}
         trailing={
           <Pressable
-            onPress={() => setOpen(true)}
+            onPress={() => {
+              // Otherwise the keyboard stays up behind the calendar.
+              Keyboard.dismiss();
+              setOpen(true);
+            }}
             accessibilityRole="button"
             accessibilityLabel={`Pick ${label.toLowerCase()} from a calendar`}
             testID={testID ? `${testID}-calendar` : undefined}

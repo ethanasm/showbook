@@ -10,13 +10,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SHOW_STATE_LABELS } from '@showbook/shared';
 import { trpc } from './trpc';
 import { useFeedback } from './feedback';
-import { runOptimisticMutation } from './mutations';
+import { runOptimisticMutation, wasRefused } from './mutations';
 import { getCacheOutbox, invalidateAllShowsLists } from './cache';
 
 export function useMarkWent(): (showId: string) => Promise<void> {
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();
+  const saving = React.useRef(new Set<string>());
 
   return React.useCallback(
     async (showId: string) => {
@@ -28,6 +29,8 @@ export function useMarkWent(): (showId: string) => Promise<void> {
             input: { showId, newState },
             outbox: getCacheOutbox(),
             call: (input) => utils.client.shows.updateState.mutate(input),
+            // A server that said no will say no again.
+            dropOnFailure: wasRefused,
             optimistic: {
               snapshot: () => queryClient.getQueryData(detailKey),
               apply: () => {
@@ -50,10 +53,17 @@ export function useMarkWent(): (showId: string) => Promise<void> {
         }
       };
 
-      if (!(await setState('past'))) return;
+      // A second tap while the first is being saved.
+      if (saving.current.has(showId)) return;
+      saving.current.add(showId);
+      const marked = await setState('past');
+      saving.current.delete(showId);
+      if (!marked) return;
       showToast({
         kind: 'success',
         text: `Marked as ${SHOW_STATE_LABELS.past}`,
+        // Longer than usual: it is the only way back.
+        durationMs: 10_000,
         action: {
           label: 'Undo',
           onPress: () => {

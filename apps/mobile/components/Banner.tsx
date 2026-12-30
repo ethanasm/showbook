@@ -12,36 +12,21 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
 import { useFeedback } from '@/lib/feedback';
 import { bannerVariantColors } from '@/lib/toast-colors';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 
-export function BannerHost({
-  onHeight,
-}: {
-  /** The strip's height, status bar area included, whenever it changes. */
-  onHeight?: (height: number) => void;
-}): React.JSX.Element | null {
+export function BannerHost(): React.JSX.Element | null {
   const { banners, dismissBanner } = useFeedback();
   const { tokens } = useTheme();
   const { colors } = tokens;
-  const insets = useSafeAreaInsets();
 
   if (banners.length === 0) return null;
 
   return (
-    <View
-      onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
-      style={{
-        backgroundColor: colors.bg,
-        paddingTop: insets.top,
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
-      }}
-    >
+    <View>
       {banners.map((b) => {
         const variant = bannerVariantColors(b.kind, colors);
         // The dismiss "X" needs to sit on the same solid background as

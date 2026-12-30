@@ -13,7 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Search as SearchIcon, X, MapPin, User, ArrowUpRight } from "lucide-react";
-import { Kind } from "@showbook/shared";
+import { Kind, keepSameSearch } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { DateTile } from "@/components/design-system/DateTile";
@@ -95,13 +95,26 @@ export function GlobalSearch() {
     groups: [],
   });
   const expandedGroups = expanded.query === debouncedQuery ? expanded.groups : [];
-  const { data: fullPage } = trpc.search.global.useQuery(
+  const {
+    data: fullPage,
+    isFetching: expanding,
+    refetch: refetchFullPage,
+  } = trpc.search.global.useQuery(
     { query: debouncedQuery, expand: expandedGroups },
-    { enabled: open && expandedGroups.length > 0 },
+    {
+      enabled: open && expandedGroups.length > 0,
+      placeholderData: keepSameSearch(debouncedQuery),
+    },
   );
   const data = (expandedGroups.length > 0 ? fullPage : undefined) ?? firstPage;
-  const expandGroup = (group: SearchGroup) =>
+  const expandGroup = (group: SearchGroup) => {
+    // Asked for already: loading, or it failed and this is another try.
+    if (expandedGroups.includes(group)) {
+      if (!expanding) void refetchFullPage();
+      return;
+    }
     setExpanded({ query: debouncedQuery, groups: [...expandedGroups, group] });
+  };
 
   // Upcoming Ticketmaster events — its own query so the user's own
   // shows/artists/venues render instantly while the TM round-trip loads.
@@ -273,7 +286,9 @@ export function GlobalSearch() {
         onClick={() => expandGroup(group)}
         data-testid={`global-search-see-all-${group}`}
       >
-        See all {data!.totals[group]}
+        {expanding && expandedGroups.includes(group)
+          ? "Loading…"
+          : `See all ${data!.totals[group]}`}
       </div>
     );
 

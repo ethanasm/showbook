@@ -59,6 +59,7 @@ import { useFeedback } from '@/lib/feedback';
 import { hapticSelection } from '@/lib/haptics';
 import { trpc } from '@/lib/trpc';
 import { invalidateDiscoverFeeds } from '@/lib/cache';
+import { keepSameSearch } from '@showbook/shared';
 import { useDebouncedValue } from '@showbook/shared/hooks';
 import {
   dedupeDiscoverArtists,
@@ -123,10 +124,20 @@ export default function SearchScreen(): React.JSX.Element {
     {
       enabled: Boolean(token) && !empty && network.online && expandedGroups.length > 0,
       staleTime: 30_000,
+      placeholderData: keepSameSearch(trimmed),
     },
   );
-  const expand = (group: RawGroup) => () =>
-    setExpanded({ query: trimmed, groups: [...expandedGroups, group] });
+  const seeAll = (group: RawGroup) => ({
+    loading: fullQuery.isFetching && expandedGroups.includes(group),
+    onPress: () => {
+      // Asked for already: loading, or it failed and this is another try.
+      if (expandedGroups.includes(group)) {
+        if (!fullQuery.isFetching) void fullQuery.refetch();
+        return;
+      }
+      setExpanded({ query: trimmed, groups: [...expandedGroups, group] });
+    },
+  });
 
   const results = (expandedGroups.length > 0 ? fullQuery.data : undefined) ?? searchQuery.data;
   const grouped: GroupedSearchResults = React.useMemo(
@@ -327,21 +338,21 @@ export default function SearchScreen(): React.JSX.Element {
             ) : (
               <>
                 {grouped.shows.count > 0 ? (
-                  <Group title="Shows" count={grouped.shows.count} listed={grouped.shows.items.length} onSeeAll={expand('shows')}>
+                  <Group title="Shows" count={grouped.shows.count} listed={grouped.shows.items.length} seeAll={seeAll('shows')}>
                     {grouped.shows.items.map((s) => (
                       <ShowResultRow key={s.id} show={s} query={trimmed} />
                     ))}
                   </Group>
                 ) : null}
                 {grouped.artists.count > 0 ? (
-                  <Group title="Artists" count={grouped.artists.count} listed={grouped.artists.items.length} onSeeAll={expand('performers')}>
+                  <Group title="Artists" count={grouped.artists.count} listed={grouped.artists.items.length} seeAll={seeAll('performers')}>
                     {grouped.artists.items.map((p) => (
                       <ArtistResultRow key={p.id} performer={p} query={trimmed} />
                     ))}
                   </Group>
                 ) : null}
                 {grouped.venues.count > 0 ? (
-                  <Group title="Venues" count={grouped.venues.count} listed={grouped.venues.items.length} onSeeAll={expand('venues')}>
+                  <Group title="Venues" count={grouped.venues.count} listed={grouped.venues.items.length} seeAll={seeAll('venues')}>
                     {grouped.venues.items.map((v) => (
                       <VenueResultRow key={v.id} venue={v} query={trimmed} />
                     ))}
@@ -397,7 +408,7 @@ function Group({
   title,
   count,
   listed = 0,
-  onSeeAll,
+  seeAll,
   children,
 }: {
   title: string;
@@ -405,16 +416,16 @@ function Group({
   count?: number;
   /** How many of them are listed. */
   listed?: number;
-  onSeeAll?: () => void;
+  seeAll?: { loading: boolean; onPress: () => void };
   children: React.ReactNode;
 }): React.JSX.Element {
   const { colors } = useTheme().tokens;
   return (
     <CatalogSection title={title} count={count}>
       <View style={styles.groupList}>{children}</View>
-      {onSeeAll && count !== undefined && count > listed ? (
+      {seeAll && count !== undefined && count > listed ? (
         <Pressable
-          onPress={onSeeAll}
+          onPress={seeAll.onPress}
           accessibilityRole="button"
           accessibilityLabel={`See all ${count} ${title.toLowerCase()}`}
           testID={`search-see-all-${title.toLowerCase()}`}
@@ -423,7 +434,9 @@ function Group({
             { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
           ]}
         >
-          <Text style={[styles.seeAllText, { color: colors.ink }]}>See all {count}</Text>
+          <Text style={[styles.seeAllText, { color: colors.ink }]}>
+            {seeAll.loading ? 'Loading…' : `See all ${count}`}
+          </Text>
         </Pressable>
       ) : null}
     </CatalogSection>

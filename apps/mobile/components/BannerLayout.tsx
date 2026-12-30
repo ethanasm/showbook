@@ -1,5 +1,5 @@
 /**
- * BannerLayout: the app's banners in a strip at the top, the screens below.
+ * BannerLayout: the offline strip and the app's banners at the top, the screens below.
  *
  * A banner used to be drawn over the screen and hid its header (logo,
  * search, profile). Here it takes its own space, so the screens move down
@@ -13,9 +13,12 @@
 
 import React, { createContext, useContext } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeedback } from '@/lib/feedback';
+import { useNetwork } from '@/lib/network';
+import { useTheme } from '@/lib/theme';
 import { BannerHost } from './Banner';
+import { OfflineBanner } from './OfflineBanner';
 
 const BannerOffsetContext = createContext(0);
 
@@ -30,12 +33,29 @@ export function useBannerOffset(): number {
 
 export function BannerLayout({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { banners } = useFeedback();
+  const { online } = useNetwork();
+  const { colors } = useTheme().tokens;
+  const insets = useSafeAreaInsets();
   const [height, setHeight] = React.useState(0);
+  const showing = banners.length > 0 || !online;
   return (
     <View style={styles.fill}>
-      <BannerHost onHeight={setHeight} />
+      {showing ? (
+        <View
+          onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+          style={{
+            backgroundColor: colors.bg,
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          }}
+        >
+          <OfflineBanner />
+          <BannerHost />
+        </View>
+      ) : null}
       <SafeAreaProvider style={styles.fill}>
-        <BannerOffsetContext.Provider value={banners.length > 0 ? height : 0}>
+        <BannerOffsetContext.Provider value={showing ? height : 0}>
           {children}
         </BannerOffsetContext.Provider>
       </SafeAreaProvider>

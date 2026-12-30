@@ -34,6 +34,8 @@ const FUTURE_SHOWS = [
 ];
 
 /** The user's own matches; the server lists eight until the group is expanded. */
+let expanding = false;
+let refetched = 0;
 let ownShows: { id: string; date: string; kind: string; state: string; title: string; venueName: string; venueCity: string }[] = [];
 
 const pushed: string[] = [];
@@ -55,13 +57,14 @@ mock.module('@/lib/trpc', {
           useQuery: (input: { expand?: string[] }, opts: { enabled: boolean }) => ({
             data: opts.enabled
               ? {
-                  shows: ownShows.slice(0, input.expand?.includes('shows') ? undefined : 8),
+                  shows: ownShows.slice(0, input.expand?.includes('shows') && !expanding ? undefined : 8),
                   performers: [],
                   venues: [],
                   totals: { shows: ownShows.length, performers: 0, venues: 0 },
                 }
               : undefined,
-            isFetching: false,
+            isFetching: Boolean(input.expand) && expanding,
+            refetch: async () => { refetched += 1; },
           }),
         },
         futureShows: {
@@ -87,6 +90,8 @@ before(async () => {
 beforeEach(() => {
   cleanup();
   ownShows = [];
+  expanding = false;
+  refetched = 0;
   pushed.length = 0;
   opened.length = 0;
 });
@@ -185,6 +190,29 @@ describe('GlobalSearch "See all"', () => {
     assert.equal(getAllByTestId('global-search-result-show').length, 11);
     assert.equal(queryByTestId('global-search-see-all-shows'), null);
     assert.deepEqual(pushed, []);
+  });
+
+  it('says it is loading, ignores more clicks, and tries again after a failure', () => {
+    seed(11);
+    expanding = true;
+    const { getAllByTestId, getByTestId, input } = openAndSearch();
+    const seeAll = () => getByTestId('global-search-see-all-shows');
+    fireEvent.click(seeAll());
+    assert.equal(seeAll().textContent, 'Loading…');
+    for (let i = 0; i < 4; i++) fireEvent.click(seeAll());
+    assert.equal(refetched, 0);
+    assert.equal(getAllByTestId('global-search-result-show').length, 8);
+
+    // The request ended without the rest of the rows.
+    ownShows = ownShows.slice();
+    const real = ownShows.slice;
+    ownShows.slice = ((from: number) => real.call(ownShows, from, 8)) as typeof real;
+    expanding = false;
+    fireEvent.mouseEnter(seeAll());
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    assert.equal(seeAll().textContent, 'See all 11');
+    fireEvent.click(seeAll());
+    assert.equal(refetched, 1);
   });
 
   it('is reachable with the arrow keys and Enter', () => {

@@ -63,7 +63,6 @@ import {
 } from '@/lib/network';
 import { ToastHost } from '../components/Toast';
 import { BannerLayout } from '../components/BannerLayout';
-import { OfflineBanner } from '../components/OfflineBanner';
 import { DemoBanner } from '../components/DemoBanner';
 import { ForwardedTicketsBanner } from '../components/ForwardedTicketsBanner';
 import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
@@ -137,7 +136,6 @@ export default function RootLayout(): React.JSX.Element {
                            * this entirely and tap → deep-link instead.
                            */}
                           <SpotifySdkMount />
-                          <OfflineBanner />
                           <ForwardedTicketsBanner />
                           <DemoBanner />
                           <WalletShareBridge />

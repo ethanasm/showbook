@@ -37,23 +37,36 @@ function tmISO(date: Date): string {
 }
 
 /**
- * First and last time the user saw an artist, and the next time they will.
- * An upcoming show is not one they have seen, so it only counts as `nextShow`.
+ * The last calendar day still running anywhere on Earth (UTC-12). A show with
+ * tickets counts as seen only once its day is over everywhere: the server
+ * doesn't know the user's time zone, and the UTC day turns over during an
+ * evening show in the US.
  */
-function seenDates(today: string) {
-  const past = sql`case when ${shows.date} < ${today} then ${shows.date} end`;
-  const upcoming = sql`case when ${shows.date} >= ${today} then ${shows.date} end`;
+function earliestToday(): string {
+  return new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * The first and last time the user saw an artist, the next time they will,
+ * and how many of each. Seen means marked Went, or tickets for a day that is
+ * over. A show that was only saved was never seen.
+ */
+function seenStats() {
+  const today = earliestToday();
+  const seen = sql`case when ${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${shows.date} < ${today}) then ${shows.date} end`;
+  const next = sql`case when ${shows.state} <> 'past' and ${shows.date} >= ${today} then ${shows.date} end`;
   return {
-    firstSeen: sql<string | null>`min(${past})::text`,
-    lastSeen: sql<string | null>`max(${past})::text`,
-    nextShow: sql<string | null>`min(${upcoming})::text`,
+    pastShowsCount: sql<number>`count(${seen})::int`,
+    futureShowsCount: sql<number>`count(${next})::int`,
+    firstSeen: sql<string | null>`min(${seen})::text`,
+    lastSeen: sql<string | null>`max(${seen})::text`,
+    nextShow: sql<string | null>`min(${next})::text`,
   };
 }
 
 export const performersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const today = new Date().toISOString().slice(0, 10);
 
     // Show-derived performers (with show counts + dates).
     const showRows = await ctx.db
@@ -64,9 +77,7 @@ export const performersRouter = router({
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
         showCount: count(shows.id),
-        pastShowsCount: sql<number>`count(case when ${shows.date} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${shows.date} >= ${today} then 1 end)::int`,
-        ...seenDates(today),
+        ...seenStats(),
       })
       .from(showPerformers)
       .innerJoin(performers, eq(showPerformers.performerId, performers.id))
@@ -408,7 +419,7 @@ export const performersRouter = router({
       const [stats] = await ctx.db
         .select({
           showCount: count(shows.id),
-          ...seenDates(new Date().toISOString().slice(0, 10)),
+          ...seenStats(),
         })
         .from(showPerformers)
         .innerJoin(shows, eq(showPerformers.showId, shows.id))

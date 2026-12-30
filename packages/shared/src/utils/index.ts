@@ -55,6 +55,7 @@ export {
   type BboxBounds,
 } from './regions';
 export { matchesSearchQuery, searchQueryTokens } from './search-filter';
+export { keepSameSearch } from './search-placeholder';
 export { EMAIL_IMPORT_BATCH_SIZE, chunk } from './batches';
 export {
   classifyShowDate,

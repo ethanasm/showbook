@@ -119,24 +119,28 @@ export function isOnToday(
   return hasShowDayArrived(show.date, nowMs) && !isShowEffectivelyPast(last, nowMs);
 }
 
-// The show Home leads with today, if there is one. The earliest wins, so after
-// midnight last night's show stays up rather than the next evening's; two on
-// one day put the one still to come (not yet marked Went) first.
+// The show Home leads with today, if there is one. One already marked Went
+// makes way for one still to come, then the earliest wins. After midnight last
+// night's show stays up, marked Went or not, rather than the next evening's.
 export function pickShowOnToday<
   T extends { state: string; kind: string; date: string | null; endDate?: string | null },
 >(shows: readonly T[], nowMs: number = Date.now()): T | null {
-  let best: T | null = null;
+  const now = new Date(nowMs);
+  const smallHours = now.getHours() < SHOW_DAY_ROLLOVER_HOUR;
+  const midnight = new Date(nowMs).setHours(0, 0, 0, 0);
+  // Compared left to right; the lowest leads.
+  const rank = (show: T): [number, number, number] => {
+    const start = startOfLocalDay(show.date!)!.getTime();
+    return [Number(smallHours && start === midnight), Number(show.state === 'past'), start];
+  };
+  let best: { show: T; rank: [number, number, number] } | null = null;
   for (const show of shows) {
     if (!isOnToday(show, nowMs)) continue;
-    if (
-      !best ||
-      show.date! < best.date! ||
-      (show.date === best.date && best.state === 'past' && show.state !== 'past')
-    ) {
-      best = show;
-    }
+    const r = rank(show);
+    const diff = best ? r.map((v, i) => v - best!.rank[i]).find((d) => d !== 0) ?? 0 : -1;
+    if (diff < 0) best = { show, rank: r };
   }
-  return best;
+  return best?.show ?? null;
 }
 
 // Display-level state: a ticketed show whose (last) day is over

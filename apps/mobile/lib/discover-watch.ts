@@ -101,7 +101,7 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
           kind: 'info',
           text: currentlyWatching
             ? "We'll remove it when you're back online."
-            : "We'll watch when you're back online.",
+            : "We'll save it when you're back online.",
         });
       }
     },
