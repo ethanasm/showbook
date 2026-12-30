@@ -1,7 +1,8 @@
 /**
  * Mounts the persistent cache once the QueryClient is available:
  *  - opens the SQLite store
- *  - hydrates the QueryClient from disk
+ *  - hydrates the QueryClient from disk, or empties the store when the app
+ *    starts signed out
  *  - attaches a subscriber that writes successful queries back
  *  - registers an AppState listener that refetches on foreground
  *
@@ -12,24 +13,34 @@
 import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { useAuth } from '../auth';
 import {
   attachQueryPersister,
   createSqliteStorage,
   hydrateQueryClient,
   useForegroundSync,
+  wipeCachedQueries,
 } from './index';
 
 export function CacheBridge({ children }: { children?: React.ReactNode }): React.JSX.Element {
   const queryClient = useQueryClient();
+  const { isLoading, user } = useAuth();
+  const signedIn = React.useRef(false);
+  signedIn.current = Boolean(user);
 
   React.useEffect(() => {
+    if (isLoading) return;
+    // Sign-out empties the store, but the app can be killed before that is
+    // done. What is left belongs to an account that is no longer signed in.
+    const keep = signedIn.current;
     let detach: (() => void) | undefined;
     let cancelled = false;
     void (async () => {
       try {
         const storage = await createSqliteStorage();
         if (cancelled) return;
-        await hydrateQueryClient(queryClient, { storage });
+        if (keep) await hydrateQueryClient(queryClient, { storage });
+        else await wipeCachedQueries();
         if (cancelled) return;
         detach = attachQueryPersister(queryClient, { storage });
       } catch {
@@ -41,7 +52,7 @@ export function CacheBridge({ children }: { children?: React.ReactNode }): React
       cancelled = true;
       detach?.();
     };
-  }, [queryClient]);
+  }, [queryClient, isLoading]);
 
   useForegroundSync(queryClient);
 
