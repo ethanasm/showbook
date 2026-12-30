@@ -4,7 +4,7 @@
  */
 import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { eq, pgClient, userActivityDays, userPerformerFollows, performers, users } from '@showbook/db';
+import { eq, pgClient, userActivityDays, userPerformerFollows, performers, users, userSubscriptions } from '@showbook/db';
 import { DatabaseMetrics } from '../app-metrics/database';
 import { startAppMetrics } from '../app-metrics';
 import { guarded, metricsLog, query, _resetReadingWarningForTests } from '../app-metrics/reading';
@@ -119,6 +119,20 @@ describe('user metrics', () => {
         { userId: IDLE, day: daysAgo(6) },
         { userId: IDLE, day: daysAgo(40) },
       ]);
+      const sub = {
+        store: 'stripe' as const,
+        sandbox: false,
+        productId: 'showbook_monthly',
+        periodStartedAt: new Date(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      };
+      await db.insert(userSubscriptions).values([
+        { ...sub, userId: USER },
+        // Both at once is one paying person, and a test purchase is nobody.
+        { ...sub, userId: USER, store: 'app_store', isTrial: true },
+        { ...sub, userId: IDLE, isTrial: true },
+        { ...sub, userId: IDLE, sandbox: true },
+      ]);
       await logUserStats();
       const now = last('users.stats') as Record<string, number>;
       const added = Object.fromEntries(
@@ -133,6 +147,8 @@ describe('user metrics', () => {
         active_1d: 1,
         active_7d: 2,
         active_30d: 2,
+        trialing: 1,
+        paying: 1,
       });
     }, () => cleanupByPrefix(PREFIX));
 

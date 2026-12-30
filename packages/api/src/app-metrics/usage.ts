@@ -3,7 +3,8 @@
  *
  * `_1d`, `_7d` and `_30d` are UTC calendar days including today, because
  * `user_activity_days` holds dates. The shared demo account is not a person, so
- * it is left out of every count.
+ * it is left out of every count. `trialing` and `paying` leave out test
+ * subscriptions, so both are 0 until real ones are sold.
  */
 
 import { DEMO_USER_ID } from '@showbook/shared';
@@ -24,7 +25,7 @@ const FEATURES: Record<string, string> = {
 export async function logUserStats(): Promise<void> {
   const stats = await guarded('users', async () => {
     const [row] = await query<Record<string, number>>(
-      `SELECT /* ${METRICS_MARK} */ u.*, a.* FROM
+      `SELECT /* ${METRICS_MARK} */ u.*, a.*, s.* FROM
         (SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE created_at >= current_date)::int AS new_1d,
                 count(*) FILTER (WHERE created_at >= current_date - 6)::int AS new_7d
@@ -32,7 +33,12 @@ export async function logUserStats(): Promise<void> {
         (SELECT count(DISTINCT user_id) FILTER (WHERE day = current_date)::int AS active_1d,
                 count(DISTINCT user_id) FILTER (WHERE day >= current_date - 6)::int AS active_7d,
                 count(DISTINCT user_id)::int AS active_30d
-         FROM user_activity_days WHERE day >= current_date - 29 AND user_id <> $1) a`,
+         FROM user_activity_days WHERE day >= current_date - 29 AND user_id <> $1) a,
+        (SELECT count(*) FILTER (WHERE NOT paid)::int AS trialing,
+                count(*) FILTER (WHERE paid)::int AS paying
+         FROM (SELECT bool_or(NOT is_trial) AS paid FROM user_subscriptions
+               WHERE NOT sandbox AND greatest(expires_at, grace_until) > now()
+               GROUP BY user_id) subscribers) s`,
       [DEMO_USER_ID],
     );
     return row!;

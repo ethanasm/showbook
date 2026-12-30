@@ -540,6 +540,13 @@
       "when": 1798675200000,
       "tag": "0076_user_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798682400000,
+      "tag": "0077_web_checkout",
+      "breakpoints": true
     }
   ]
 }

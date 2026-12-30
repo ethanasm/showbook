@@ -18,14 +18,16 @@ import type { EmailImportConfirmation } from '@showbook/db';
 
 const GOOGLE_FORWARDING_SENDER = 'forwarding-noreply@google.com';
 const ALLOWED_LINK_HOSTS = new Set(['mail-settings.google.com', 'mail.google.com']);
+// These read mail anyone can send, so each must stay linear on any input.
 const CODE_IN_SUBJECT = /\(#\s*(\d{6,12})\s*\)/;
-const CODE_IN_BODY = /confirmation code\s*:?\s*(\d{6,12})/i;
+const CODE_IN_BODY = /confirmation code\s*(?::\s*)?(\d{6,12})/i;
 const LINK = /https:\/\/[a-z0-9.-]+\/mail\/[^\s<>"')\]]+/gi;
-const EMAIL_ADDRESS = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/i;
+const EMAIL_ADDRESS = /[a-z0-9._%+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+/i;
 
 function confirmationLink(body: string): string | null {
   for (const match of body.matchAll(LINK)) {
-    const candidate = match[0].replace(/[.,;]+$/, '');
+    // The lookbehind keeps a long run of dots from being tried at every dot.
+    const candidate = match[0].replace(/(?<![.,;])[.,;]+$/, '');
     try {
       const url = new URL(candidate);
       if (

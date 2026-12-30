@@ -286,6 +286,7 @@ describe('spend.paid_call', () => {
         cost_micros: 5000,
         reserved_micros: 5000,
         exempt: false,
+        plan: 'free',
       },
     ]);
   });
