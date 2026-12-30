@@ -251,7 +251,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W20 | Context menu, tooltip, pagination footer, sort header, editable name | `components/ContextMenu.tsx`, `design-system/Tooltip.tsx`, `PaginationFooter.tsx`, `SortHeader.tsx`, `EditableName.tsx` | popover in `C-Shows`; pager in `C-Shows-Past` |
 | W21 | Loading skeletons (nine `loading.tsx`), navigation progress | `components/PageSkeleton.tsx`, `NavigationProgress.tsx` | derive from each screen |
 | W22 | `(app)/error`, `not-found`, `global-error`, empty and centred messages | `app/(app)/error.tsx`, `app/not-found.tsx`, `app/global-error.tsx`, `design-system/EmptyState.tsx`, `CenteredMessage.tsx` | `C-Shows-Empty` |
-| W23 | `/signin` | `app/(auth)/signin/*` | `C-Signin` |
+| W23 | `/signin` | `app/(auth)/signin/*` | see [Sign-in picture](#sign-in-picture) |
 | W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | `C-Consent` |
 | W25 | `/privacy`, `/terms`, `/account-deletion` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
@@ -279,6 +279,6 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | M15 | Gmail, ticket emails, Spotify, Apple Music, AI assistants, their sheets | `app/integrations/*`, `GmailConsentSheet.tsx`, `SpotifyConnectSheet.tsx`, `spotify-import/*` | `C-Mobile-Gmail`, `C-Mobile-Spotify`; detail from them |
 | M16 | Venues list and detail, Artists list and detail, Song detail | `app/venues/*`, `app/artists/*`, `app/songs/[id].tsx`, `VenueCard.tsx`, `ArtistCard.tsx` | `C-Mobile-Venues`, `-Venue`, `-Artists`, `-Artist`; Song detail from `C-Mobile-Artist` |
 | M17 | Search | `app/search.tsx`, `components/SearchBar.tsx` | sibling: `C-Mobile-Shows` |
-| M18 | Sign-in, first run (welcome, location, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | `C-Mobile-Signin`, `-Welcome`, `-Region` (template for every first-run step) |
+| M18 | Sign-in, first run (welcome, location, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | sign-in: see [Sign-in picture](#sign-in-picture); `C-Mobile-Welcome`, `-Region` (template for every first-run step) |
 | M19 | Offline screen and banner, over quota, error boundary, banners, toast, skeletons, pull to refresh | `app/_offline.tsx`, `app/over-quota.tsx`, `components/OfflineBanner.tsx`, `ErrorBoundary.tsx`, `Banner.tsx`, `Toast.tsx`, `skeletons.tsx` | `C-Mobile-Shows-Empty` |
 | M20 | `index`, `oauthredirect` | `app/index.tsx`, `app/oauthredirect.tsx` | redirect only, no work |

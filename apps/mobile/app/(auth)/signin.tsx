@@ -1,5 +1,5 @@
 /**
- * Sign-in screen (Datebook, `C-Mobile-Signin`).
+ * Sign-in screen (Datebook).
  *
  * Layout (top → bottom):
  *   - A yellow page with the logo and a fan of tickets (`SigninArt`), which
@@ -55,7 +55,8 @@ export default function SignInScreen(): React.JSX.Element {
   const [options, setOptions] = React.useState({ demo: false, apple: false });
   const insets = useSafeAreaInsets();
   // Short phones: the title and the buttons matter more than the subtitle.
-  const short = useWindowDimensions().height < 740;
+  const { height, fontScale } = useWindowDimensions();
+  const short = height < 740;
   // Only the button that was tapped shows the spinner.
   const busy = isSigningIn ? method : null;
   const start = (next: typeof method, run: () => Promise<void>) => () => {
@@ -99,7 +100,12 @@ export default function SignInScreen(): React.JSX.Element {
           <ContentColumn kind="narrow" style={styles.column}>
             <Text
               accessibilityRole="header"
-              style={[styles.heroTitle, short && styles.heroTitleShort]}
+              style={[
+                styles.heroTitle,
+                short && styles.heroTitleShort,
+                // Breaks after "life", at any system text size.
+                { maxWidth: (short ? 184 : 226) * fontScale },
+              ]}
             >
               {SIGNIN_TITLE}
             </Text>
@@ -170,7 +176,7 @@ export default function SignInScreen(): React.JSX.Element {
                 onPress={start('demo', signInToDemo)}
                 disabled={isSigningIn}
                 accessibilityRole="button"
-                accessibilityLabel="Try the demo"
+                accessibilityLabel="Try the demo, no sign-in"
                 accessibilityState={{ busy: busy === 'demo', disabled: isSigningIn }}
                 style={({ pressed }) => [
                   styles.demoButton,
@@ -233,8 +239,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   heroTitle: {
-    // Breaks after "life".
-    maxWidth: 226,
     color: colors.ink,
     fontFamily: TYPE_RAMP.heroTitle.fontFamily,
     fontSize: 54,
@@ -242,7 +246,6 @@ const styles = StyleSheet.create({
     letterSpacing: 54 * -0.055,
   },
   heroTitleShort: {
-    maxWidth: 184,
     fontSize: 44,
     lineHeight: 43,
     letterSpacing: 44 * -0.055,

@@ -132,7 +132,7 @@ test.describe('web brand placement', () => {
     await page.setViewportSize({ width: 210, height: 86 });
     await page.setContent(
       `<!doctype html><html data-theme="dark"><head><style>${css}
-       body { margin: 0; background: var(--bg); padding: 22px; }
+       body { margin: 0; background: var(--accent); padding: 22px; }
        </style></head><body>
          <div class="signin__brand">
            <span class="signin__brand-mark">${mark}</span>
@@ -150,7 +150,7 @@ test.describe('web brand placement', () => {
     await page.setViewportSize({ width: 210, height: 86 });
     await page.setContent(
       `<!doctype html><html data-theme="dark"><head><style>${css}
-       body { margin: 0; background: var(--bg); padding: 22px; }
+       body { margin: 0; background: var(--accent); padding: 22px; }
        </style></head><body>
          <div class="signin__brand">
            <span class="signin__brand-mark">${beforeMark(36)}</span>

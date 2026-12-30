@@ -30,6 +30,7 @@
 
 .signin__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   width: 100%;
   max-width: 480px;
@@ -102,6 +103,11 @@
 .signin__demo-button.dbk-btn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
+}
+
+/* Large text wraps instead of running off the screen. */
+.signin__body .dbk-btn {
+  white-space: normal;
 }
 
 /* The G sits on a disc of the label's colour. */

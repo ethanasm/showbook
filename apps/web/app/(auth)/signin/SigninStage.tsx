@@ -61,7 +61,7 @@ function Ticket({
 
 export function SigninStage() {
   return (
-    <aside className="signin__stage" aria-hidden="true">
+    <aside className="signin__stage" aria-hidden="true" data-audit-bleed="">
       <div className="signin-art">
         <Ticket kind="theatre" label="Theatre" date="Nov 21" name={['Oh,', 'Mary!']}>
           <Art>

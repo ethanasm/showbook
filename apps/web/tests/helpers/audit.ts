@@ -297,8 +297,9 @@ export async function hideDevIndicator(page: Page) {
  *     `overflow-x: auto|scroll` and does not scroll vertically (an
  *     intentional horizontal rail; a modal or list that only scrolls
  *     vertically does not count), text and inline elements inside a
- *     `text-overflow: ellipsis` box (truncation by design), and anything
- *     inside a Leaflet map. Only the outermost offender is reported.
+ *     `text-overflow: ellipsis` box (truncation by design), anything inside
+ *     a Leaflet map, and anything inside a `data-audit-bleed` box (a picture
+ *     that runs off the page on purpose). Only the outermost offender is reported.
  *
  * Works under CSS zoom on <html>: body.scrollWidth is in unzoomed pixels, so
  * it is scaled back by the zoom factor; bounding rects are already on screen.
@@ -373,19 +374,15 @@ export async function overflowFailures(page: Page): Promise<string[]> {
     // report excuses anything; a text-overflow: ellipsis box (single-line
     // truncation by design) excuses only text and inline, non-replaced
     // elements, so a wide block or image inside a truncated line is caught.
-    // An aria-hidden picture inside a clipping box is cropped on purpose (the
-    // sign-in tickets run off the page); the picture's own box is still checked.
     const excused = (start: Element | null, subject: Element | 'text'): boolean => {
       const inlineSubject =
         subject === 'text' ||
         (getComputedStyle(subject).display === 'inline' && !REPLACED.has(subject.tagName.toUpperCase()));
-      let decorative = false;
       for (let a = start; a && a !== document.body; a = a.parentElement) {
         if (flagged.has(a)) return true;
         if (a.classList.contains('leaflet-container')) return true;
         if (isHScroller(a)) return true;
-        if (a.getAttribute('aria-hidden') === 'true') decorative = true;
-        if (decorative && /^(hidden|clip)$/.test(getComputedStyle(a).overflowX)) return true;
+        if (a.hasAttribute('data-audit-bleed')) return true;
         if (inlineSubject) {
           const cs = getComputedStyle(a);
           if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') return true;
