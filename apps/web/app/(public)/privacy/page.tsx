@@ -319,15 +319,15 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>We store</strong> which store you paid in, the plan,
-          whether it&apos;s a free trial, its dates, whether it renews or
-          was refunded, the country in your billing address if you paid
-          on the website, your Stripe customer number, when you last
-          opened the payment page, and when we last checked your
-          subscription. We keep these until you delete your account.
+          whether it&apos;s a free trial, its dates, whether it
+          renews, was refunded or had a payment fail, the country in your
+          billing address if you paid on the website, your Stripe
+          customer number, when you last opened the payment page, and
+          when we last checked your subscription. We keep these until you delete your account.
         </li>
         <li>
-          <strong>Where you are</strong>, worked out from your internet
-          connection, picks the price the website shows you. We
+          <strong>The country you&apos;re visiting from</strong>, worked
+          out from your internet connection, picks the price the website shows you. We
           don&apos;t store that.
         </li>
         <li>

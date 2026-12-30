@@ -366,21 +366,35 @@ export async function subscriptionChanged(
     isEvent: true,
   });
   if (!row) return outOfStep(owner, subscription);
+  if (isRunning(subscription) && (what === 'started' || !row.billedIn)) {
+    await saveCountry(db, owner, subscription.customer);
+  }
   if (what === 'started') {
-    // Bought from another country, or through a VPN. The sale stands: someone looks at
-    // it in Stripe before the trial ends. The log names only the country, and the row
-    // says whose it is.
-    const billedIn = await billingCountry(billing.stripeKey, subscription.customer);
-    if (billedIn) await db.update(userSubscriptions).set({ billedIn }).where(isRow(owner, 'stripe'));
-    if (billedIn && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
-      log.error({ event: 'billing.sold_elsewhere', country: billedIn }, "Billed in a country the website doesn't sell in");
-    }
     log.info({ event: 'billing.checkout.completed', userId: owner, from: 'webhook' }, 'Checkout completed');
   }
   // At a renewal Stripe starts the new period an hour before it takes the money, and
   // RevenueCat lists it only once it is paid.
   const mustList = what === 'changed' ? undefined : subs.find((sub) => sub.id === id && isRunning(sub));
   return (await tellRevenueCat(db, owner, subs, { mustList, since })) ? 'done' : 'pending';
+}
+
+/**
+ * Where it was billed can be another country than where the buyer seemed to be, as
+ * through a VPN. The sale stands: someone looks at it in Stripe before the trial ends.
+ * That line names only the country, and the row says whose it is. Logged once, however
+ * often Stripe sends the event. Without a country in Stripe the row keeps what it has.
+ */
+async function saveCountry(db: Database, userId: string, customer: string): Promise<void> {
+  const billedIn = await billingCountry(requireWebBilling().stripeKey, customer);
+  if (!billedIn) return;
+  const changed = await db
+    .update(userSubscriptions)
+    .set({ billedIn })
+    .where(and(isRow(userId, 'stripe'), sql`${userSubscriptions.billedIn} is distinct from ${billedIn}`))
+    .returning({ userId: userSubscriptions.userId });
+  if (changed.length > 0 && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
+    log.error({ event: 'billing.sold_elsewhere', country: billedIn }, "Billed in a country the website doesn't sell in");
+  }
 }
 
 /**
@@ -460,8 +474,11 @@ export async function refreshAccount(
   if (found.subs.filter(isRunning).length > 1) {
     log.error({ event: 'billing.paying_twice', userId }, 'Stripe has two running subscriptions for one account');
   }
+  const running = found.subs.find(isRunning);
+  // The event that would have said so was lost.
+  if (running && found.row && !found.row.billedIn) await saveCountry(db, userId, running.customer);
   if (!tell || !found.row?.untoldSince) return true;
-  return tellRevenueCat(db, userId, found.subs, { mustList: found.subs.find(isRunning) });
+  return tellRevenueCat(db, userId, found.subs, { mustList: running });
 }
 
 /**

@@ -219,8 +219,10 @@ async function logged(work: () => Promise<unknown>): Promise<string[]> {
   for (let base: object = root; !write; base = Object.getPrototypeOf(base) as object) {
     write = Object.getOwnPropertySymbols(base).find((symbol) => symbol.description === 'pino.write');
   }
-  root[write] = (line: { event?: string }, _: string, level: number) =>
-    void seen.push(`${level >= 50 ? 'error' : level >= 40 ? 'warn' : 'info'} ${line.event}`);
+  root[write] = ({ event, country, userId }: Record<string, unknown>, _: string, level: number) => {
+    const how = level >= 50 ? 'error' : level >= 40 ? 'warn' : 'info';
+    seen.push([how, event, ...(country ? [country, userId ?? 'nobody'] : [])].join(' '));
+  };
   try {
     await work();
   } finally {
@@ -1227,16 +1229,42 @@ describe('the EU and UK', () => {
     }
   });
 
-  it('keeps a sale that was billed in a country it does not sell in', async () => {
+  it('keeps a sale that was billed in a country it does not sell in, and says so once', async () => {
     const id = user('elsewhere');
     await createTestUser(id);
     country = 'NO';
     const session = await pay(id);
-    assert.equal(await reportedByStripe(session), 'done');
-    assert.equal(called('GET', `/customers/${await customerOf(id)}`).length, 1);
+    const twice = await logged(async () => {
+      assert.equal(await reportedByStripe(session), 'done');
+      assert.equal(await reportedByStripe(session), 'done');
+    });
+    assert.deepEqual(twice.filter((line) => line.startsWith('error')), ['error billing.sold_elsewhere NO nobody']);
     assert.equal((await rowsOf(id))[0]!.billedIn, 'NO');
     assert.equal(subs.at(-1)!.status, 'active');
     assert.equal(await stateOf(id), 'active');
+    // Bought again, from somewhere else.
+    subs.at(-1)!.status = 'canceled';
+    await reportedByStripe(session, 'changed');
+    country = 'DE';
+    assert.deepEqual((await logged(async () => reportedByStripe(await pay(id)))).filter((line) => line.startsWith('error')), []);
+    assert.equal((await rowsOf(id))[0]!.billedIn, 'DE');
+  });
+
+  it('finds where it was billed when the first event was lost', async () => {
+    country = 'NO';
+    const looks: ((id: string, session: string) => Promise<unknown>)[] = [
+      (_, session) => reportedByStripe(session, 'paid'),
+      (id) => refreshAccount(db, id),
+    ];
+    for (const [i, look] of looks.entries()) {
+      const id = user(`lost-start-${i}`);
+      await createTestUser(id);
+      const session = await pay(id);
+      await completeCheckout(db, session, id);
+      const lines = await logged(() => look(id, session));
+      assert.ok(lines.includes('error billing.sold_elsewhere NO nobody'), lines.join());
+      assert.equal((await rowsOf(id))[0]!.billedIn, 'NO');
+    }
   });
 
   it('says so when Stripe refuses the refund, and writes again once it takes it', async () => {
