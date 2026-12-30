@@ -13,8 +13,8 @@ name: ios-launch
       text: "Sign in with Google"
     direction: DOWN
     visibilityPercentage: 60
-    # Took 5 to 76 seconds while loading expo-sqlite froze the start (fixed in
-    # patches/). run.sh warns above 30 seconds.
+    # Took 5 to 76 seconds while loading expo-sqlite froze the start (fixed by
+    # babel-plugin-lazy-sqlite-extensions.js). run.sh warns above 30 seconds.
     timeout: 180000
 - takeScreenshot: 1-signin
 - tapOn:

@@ -131,8 +131,7 @@
       "unrs-resolver"
     ],
     "patchedDependencies": {
-      "react-native-draggable-flatlist@4.0.3": "patches/react-native-draggable-flatlist@4.0.3.patch",
-      "expo-sqlite@58.0.20": "patches/expo-sqlite@58.0.20.patch"
+      "react-native-draggable-flatlist@4.0.3": "patches/react-native-draggable-flatlist@4.0.3.patch"
     }
   }
 }

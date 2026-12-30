@@ -19,14 +19,14 @@ finish() {
     head -c 6000 /tmp/shots/crashes/* || true
   fi
 }
-# How long the first screen took, from Maestro's own timing of that step. Slow
-# still passes, but the app once froze here for seconds without anyone noticing.
+# How long the first screen took, from Maestro's own timing of that step. A slow
+# one still passes, because it can be the Mac, but a long freeze gets noticed.
 report_first_screen() {
   local file ms
   while IFS= read -r file; do
     ms=$(jq -r 'map(select(.command.scrollUntilVisible)) | first | .metadata.duration // empty' "$file") || continue
     [ -n "$ms" ] || continue
-    echo "First screen on iOS $IOS: $((ms / 1000)) s after launch"
+    echo "First screen on iOS $IOS: $((ms / 1000)) s after Maestro's launch step"
     if [ "$ms" -gt 30000 ]; then
       echo "::warning::The first screen took $((ms / 1000)) seconds on iOS $IOS"
     fi
