@@ -12,7 +12,7 @@ The mobile app does NOT mirror the web app's blanket 80% coverage gate. Web's lo
 | 4. Integration (cache + fake tRPC) | Cache + sync + outbox round-trips against in-memory sqlite | `apps/mobile/lib/__tests__/**.integration.test.ts` | Yes | None |
 | 5. E2E (Android, automated) | Sign-in, add show, sign-out — 3 flows max | `apps/mobile/e2e/**` via Maestro on a self-hosted Linux runner inside the prod WSL box | **Nightly + push-to-main**; per-PR is opt-in via the `mobile-visual` label | None |
 | 6. E2E (iOS, manual) | Same 3 flows | Maestro against a Simulator on the dev Mac (`pnpm mobile:e2e:ios`) | Pre-push hygiene before merging mobile changes | None |
-| 7. Launch check (iOS 26 + 27, automated) | Build, sign-in screen, tabs, a sheet, a cold-start link, on stubbed data | `.github/workflows/mobile-ios.yml` on hosted Macs | Native or dependency changes + weekly | None |
+| 7. Launch check (iOS 26 + 27, automated) | Build, sign-in screen, tabs, a sheet, a cold-start link, on stubbed data | `.github/workflows/mobile-ios.yml` on hosted Macs | Nightly + ready PRs that change native code | None |
 
 **No coverage gate on `apps/mobile/app/**` or `apps/mobile/components/**`.** Layout has no meaningful branches; visual review of PRs covers what coverage can't.
 
@@ -65,5 +65,5 @@ Skip jest. The repo's pattern is `node:test` with tsx, and it works for RN compo
 - **No Detox** — Maestro is lighter, YAML-driven, and good enough for the 3 critical flows
 - **No per-PR E2E by default** — runs nightly + release only; per-PR is too slow for the default path. Devs can opt in on a per-PR basis with the `mobile-visual` label when they want an Android Maestro run + screenshot capture for visual review.
 - **No Maestro Cloud** — paid-only, free trial only. The self-hosted runner replaces it for Android; the full iOS flows are intentionally manual.
-- **No full iOS e2e** — the flows need the loopback-only e2e backend, which a hosted Mac can't reach. `.github/workflows/mobile-ios.yml` covers the part that breaks per iOS version: it builds with Xcode 27 and launches the app on an iOS 26 and an iOS 27 simulator against stubbed data (sign-in, tabs, a sheet, a cold-start link). It runs on native changes and weekly; standard macOS runners are free for public repos. Gestures, Google sign-in and Wallet import still need a manual pass.
+- **No full iOS e2e** — the flows need the loopback-only e2e backend, which a hosted Mac can't reach. `.github/workflows/mobile-ios.yml` covers the part that breaks per iOS version: it builds with Xcode 27 and launches the app on an iOS 26 and an iOS 27 simulator against stubbed data (sign-in, tabs, a sheet, a cold-start link). It runs nightly and on ready PRs whose native code differs from `main`; standard macOS runners are free for public repos. Gestures, Google sign-in and Wallet import still need a manual pass.
 - **No screen-level unit tests for layout-only screens** — typecheck + visual review is enough
