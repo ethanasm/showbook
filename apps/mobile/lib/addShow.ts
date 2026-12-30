@@ -28,6 +28,7 @@ import {
 } from '@showbook/shared';
 
 import { isYmd, normalizeDateInput } from './dateInput';
+import { priceError } from './price';
 import {
   emptyShowFormValues,
   type PerformerRow,
@@ -93,7 +94,7 @@ export function hasTicketsForCreate(
 // ---------------------------------------------------------------------------
 
 export interface ShowFormValidation {
-  errors: Partial<Record<'title' | 'venue' | 'date' | 'endDate', string>>;
+  errors: Partial<Record<'title' | 'venue' | 'date' | 'endDate' | 'pricePaid', string>>;
   /** Canonical YYYY-MM-DD when parseable, else the dash-normalized input. */
   date: string;
   endDate: string;
@@ -122,6 +123,8 @@ export function validateShowForm(
   if (values.kind === 'festival' && values.endDate.trim() && !isYmd(endDate)) {
     errors.endDate = DATE_ERROR;
   }
+  const price = priceError(values.pricePaid);
+  if (price) errors.pricePaid = price;
   return { errors, date, endDate };
 }
 

@@ -3,7 +3,7 @@
  * persisted via the optimistic mutation runner.
  *
  * The "dirty" indicator in the top bar lights up the moment any field
- * diverges from the server snapshot. Save calls `runOptimisticMutation`
+ * diverges from the server snapshot. Save calls `saveOrQueue`
  * which writes the patched detail into the React Query cache before
  * the network round-trip and rolls back on failure. The cache is
  * reconciled with the server payload on success.
@@ -32,7 +32,8 @@ import { useTheme } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { queuedMessage, saveOrQueue } from '@/lib/mutations';
+import { priceError } from '@/lib/price';
 import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
 import {
   buildShowFormFromDetail,
@@ -174,6 +175,8 @@ export default function EditShowScreen(): React.JSX.Element {
     ) {
       fieldErrors.endDate = 'Use YYYY-MM-DD (or “Aug 5, 2018”)';
     }
+    const price = priceError(values.pricePaid);
+    if (price) fieldErrors.pricePaid = price;
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       return;
@@ -193,7 +196,7 @@ export default function EditShowScreen(): React.JSX.Element {
     // setQueryData hits the same cache slot as the screen's read.
     const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
     try {
-      await runOptimisticMutation({
+      const outcome = await saveOrQueue({
         mutation: 'shows.update',
         input,
         outbox: getCacheOutbox(),
@@ -230,7 +233,10 @@ export default function EditShowScreen(): React.JSX.Element {
           invalidateShowsList(queryClient);
         },
       });
-      showToast({ kind: 'success', text: 'Saved' });
+      showToast({
+        kind: 'success',
+        text: outcome.status === 'queued' ? queuedMessage(outcome) : 'Saved',
+      });
       router.back();
     } catch (err) {
       showToast({ kind: 'error', text: toUserMessage(err, 'Could not save changes') });

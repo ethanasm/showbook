@@ -8,8 +8,10 @@ export {
   type SQLiteLike,
 } from './sqlite-storage';
 export {
+  clearCacheOnSignOut,
   closeCacheDatabase,
   deleteCacheDatabase,
+  discardQueuedWrites,
   getCacheOutbox,
   lazyCacheSqliteLike,
   openCacheDatabase,
@@ -26,6 +28,7 @@ export {
   invalidateShowsList,
   invalidateAllShowsLists,
   invalidateDiscoverFeeds,
+  patchShowsLists,
 } from './invalidate';
 export {
   warmCacheForOfflineUse,

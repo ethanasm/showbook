@@ -41,6 +41,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft } from '@/lib/icons';
 import { NestableScrollContainer } from 'react-native-draggable-flatlist';
@@ -68,7 +69,7 @@ import { useFormState } from '@/lib/useFormState';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
-import { runOptimisticMutation } from '@/lib/mutations';
+import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
 import { emptyShowFormValues, serializeShowFormForKind, type ShowFormValues } from '@/lib/showForm';
 import { useVenueSearch } from '@/lib/useVenueSearch';
@@ -271,7 +272,13 @@ export function AddShowScreen({
   const status = dateStatus(values.date, undefined, endDate);
   const label = addSaveLabel(values.date, undefined, endDate);
 
+  // The show's id, made here so that sending it twice can't add it twice. A
+  // new one after each show that is saved or queued.
+  const showIdRef = React.useRef<string | null>(null);
+  const submittingRef = React.useRef(false);
+
   const submit = React.useCallback(async () => {
+    if (submittingRef.current) return;
     const checked = validateShowForm(values);
     // Write canonical dates back so the user sees what we're sending.
     if (checked.date !== values.date) set('date', checked.date);
@@ -298,16 +305,19 @@ export function AddShowScreen({
             },
           }
         : undefined;
+    showIdRef.current ??= randomUUID();
     const input: CreateInput = {
+      id: showIdRef.current,
       ...payload,
       sourceRefs,
       ...(tickets !== undefined ? { hasTickets: tickets } : {}),
       clientToday: clientToday(),
     };
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const { result } = await runOptimisticMutation<
+      const outcome = await saveOrQueue<
         CreateInput,
         void,
         Awaited<ReturnType<typeof utils.client.shows.create.mutate>>
@@ -321,13 +331,15 @@ export function AddShowScreen({
           invalidateShowsList(queryClient);
         },
       });
-      const newId = result?.id;
+      showIdRef.current = null;
+      const newId = outcome.status === 'saved' ? outcome.result?.id : undefined;
+      const savedText = outcome.status === 'queued' ? queuedMessage(outcome) : 'Saved';
       if (variant === 'modal') {
         if (newId) {
           // Back to the Add tab, which shows the confirmation card.
           router.replace({ pathname: '/add', params: { savedShowId: newId } });
         } else {
-          showToast({ kind: 'success', text: 'Saved offline — will sync' });
+          showToast({ kind: 'success', text: savedText });
           router.back();
         }
         return;
@@ -339,11 +351,12 @@ export function AddShowScreen({
       if (newId) {
         saved.show(newId);
       } else {
-        showToast({ kind: 'success', text: 'Saved offline — will sync' });
+        showToast({ kind: 'success', text: savedText });
       }
     } catch (err) {
       showToast({ kind: 'error', text: toUserMessage(err, 'Could not save show') });
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }, [

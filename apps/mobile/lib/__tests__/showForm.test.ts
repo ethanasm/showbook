@@ -39,6 +39,11 @@ function makeValues(overrides: Partial<ShowFormValues>): ShowFormValues {
 }
 
 describe('serializeShowFormForKind', () => {
+  it('sends a decimal comma as cents, not as thousands', () => {
+    assert.equal(serializeShowFormForKind(makeValues({ pricePaid: '45,50' })).pricePaid, '45.50');
+    assert.equal(serializeShowFormForKind(makeValues({ pricePaid: '' })).pricePaid, undefined);
+  });
+
   it('concert: title becomes headliner, rows become support, tourName and seat retained', () => {
     const values = makeValues({
       kind: 'concert',

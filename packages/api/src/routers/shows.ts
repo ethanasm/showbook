@@ -13,6 +13,7 @@ import {
   setlistSongAppearances,
   songs,
   tourSetlists,
+  type Database,
 } from '@showbook/db';
 import { computeSongBadges, type SongBadgesMap } from '../song-badges';
 import {
@@ -247,6 +248,23 @@ async function reindexShowAfterWrite(showId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
+
+/**
+ * The show an earlier `create` with this client-made id already added, in the
+ * shape `create` returns, or null when there is none.
+ */
+async function loadCreatedShow(db: Database, userId: string, id: string) {
+  const show = await db.query.shows.findFirst({
+    where: eq(shows.id, id),
+    with: showsWithRelationsShape,
+  });
+  if (!show) return null;
+  if (show.userId !== userId) {
+    throw new TRPCError({ code: 'CONFLICT', message: 'That show id is already in use' });
+  }
+  const [resolved] = await applyNestedVenueNameOverrides(db, userId, [show], (s) => s.venue);
+  return resolved;
+}
 
 export const showsRouter = router({
   /**
@@ -546,6 +564,12 @@ export const showsRouter = router({
   create: protectedProcedure
     .input(
       z.object({
+        /**
+         * The new show's id, made by the client. Sending the same create
+         * again (a resend after a lost reply, a double tap) returns the show
+         * the first one made instead of adding a second.
+         */
+        id: z.string().uuid().optional(),
         kind: z.enum(['concert', 'theatre', 'comedy', 'festival']),
         headliner: headlinerInputSchema,
         venue: venueInputSchema,
@@ -568,6 +592,11 @@ export const showsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
+
+      if (input.id) {
+        const already = await loadCreatedShow(ctx.db, userId, input.id);
+        if (already) return already;
+      }
 
       // Date decides past vs upcoming; for upcoming, an explicit
       // "Got tickets?" answer (or a seat / price) makes it ticketed. So does
@@ -708,6 +737,7 @@ export const showsRouter = router({
         const [created] = await tx
           .insert(shows)
           .values({
+            ...(input.id ? { id: input.id } : {}),
             userId,
             kind: input.kind,
             state,
@@ -725,7 +755,10 @@ export const showsRouter = router({
             notes: input.notes ?? null,
             sourceRefs: input.sourceRefs ?? null,
           })
+          .onConflictDoNothing({ target: shows.id })
           .returning();
+        // The same create landed while this one was running.
+        if (!created) return null;
 
         const showPerformerRows: Array<typeof showPerformers.$inferInsert> = [];
         if (headlinerId) {
@@ -768,6 +801,8 @@ export const showsRouter = router({
 
         return created;
       });
+
+      if (!show) return loadCreatedShow(ctx.db, userId, input.id!);
 
       if (inlineSetlistsForInsert && headlinerId) {
         log.info(
@@ -1006,8 +1041,10 @@ export const showsRouter = router({
       }
 
       // Validate state transition
+      // Asking for the state the show already has is a resend whose first
+      // reply got lost, so it succeeds.
       const allowed = VALID_TRANSITIONS[existing.state];
-      if (!allowed || !allowed.includes(input.newState)) {
+      if (existing.state !== input.newState && !allowed?.includes(input.newState)) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: `Cannot transition from "${existing.state}" to "${input.newState}"`,

@@ -288,6 +288,51 @@ describe('shows router', () => {
     assert.ok(created!.showPerformers.length >= 1);
   });
 
+  it('create with a client-made id adds one show however often it is sent', async () => {
+    const id = crypto.randomUUID();
+    const input = {
+      id,
+      kind: 'comedy' as const,
+      headliner: { name: `${PREFIX} Resend Comic` },
+      venue: { name: `${PREFIX} Resend Room`, city: 'NYC' },
+      date: '2023-08-02',
+    };
+    const first = await callerFor(USER).shows.create(input);
+    assert.equal(first?.id, id);
+    const again = await callerFor(USER).shows.create({ ...input, seat: 'B2' });
+    assert.equal(again?.id, id);
+    assert.equal(again?.seat, null, 'the first show is returned as it is');
+
+    // Two at the same moment.
+    const parallelId = crypto.randomUUID();
+    const both = await Promise.all([
+      callerFor(USER).shows.create({ ...input, id: parallelId }),
+      callerFor(USER).shows.create({ ...input, id: parallelId }),
+    ]);
+    assert.deepEqual(both.map((s) => s?.id), [parallelId, parallelId]);
+
+    const rows = await db
+      .select({ id: shows.id })
+      .from(shows)
+      .where(inArray(shows.id, [id, parallelId]));
+    assert.equal(rows.length, 2);
+
+    // Someone else's id is refused, and tells them nothing about the show.
+    await assert.rejects(
+      callerFor(OTHER_USER).shows.create(input),
+      (err: unknown) => err instanceof TRPCError && err.code === 'CONFLICT',
+    );
+    await db.delete(shows).where(inArray(shows.id, [id, parallelId]));
+  });
+
+  it('updateState to the state the show already has succeeds', async () => {
+    const updated = await callerFor(USER).shows.updateState({
+      showId: SHOW_PAST,
+      newState: 'past',
+    });
+    assert.equal(updated?.state, 'past');
+  });
+
   it('create can include support performers and a setlist', async () => {
     const created = await callerFor(USER).shows.create({
       kind: 'concert',
