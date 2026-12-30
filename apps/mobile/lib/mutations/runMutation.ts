@@ -22,6 +22,7 @@
  * React Native, expo-sqlite, or a live tRPC client.
  */
 
+import { cacheSession } from '../cache/db';
 import type { Outbox, PendingMutation, PendingWrite } from '../cache/outbox';
 import {
   replaces,
@@ -96,7 +97,11 @@ function start<TInput, TSnapshot, TResult>(
   const { optimistic, outbox } = ctx;
   const snapshot = optimistic?.snapshot();
   optimistic?.apply(ctx.input);
-  const rollback = (): void => optimistic?.rollback(snapshot as TSnapshot);
+  const session = cacheSession();
+  const rollback = (): void => {
+    // After sign-out the snapshot is the old account's data in an empty cache.
+    if (cacheSession() === session) optimistic?.rollback(snapshot as TSnapshot);
+  };
 
   const write = { mutation: ctx.mutation, payload: ctx.input as unknown };
   const enqueued = outbox.enqueue({ id: ctx.pendingId, ...write }).then(async ({ id }) => ({

@@ -477,6 +477,36 @@ describe('sign-out', () => {
     assert.equal((await pending()).length, 2);
   });
 
+  it('does not put the old list back when a change fails after sign-out', async () => {
+    for (const run of [saveOrQueue, runOptimisticMutation]) {
+      for (const signOut of [true, false]) {
+        const qc = new QueryClient();
+        const key = ['mobile', 'venues.followed'];
+        qc.setQueryData(key, ['old']);
+        await assert.rejects(
+          run({
+            mutation: 'venues.follow',
+            input: { venueId: 'v' },
+            outbox: getCacheOutbox(),
+            optimistic: {
+              snapshot: () => qc.getQueryData(key),
+              apply: () => qc.setQueryData(key, ['old', 'v']),
+              rollback: (snap) => qc.setQueryData(key, snap),
+            },
+            call: async () => {
+              if (signOut) {
+                qc.clear();
+                await clearCacheOnSignOut('ana');
+              }
+              throw http(400);
+            },
+          }),
+        );
+        assert.deepEqual(qc.getQueryData(key), signOut ? undefined : ['old']);
+      }
+    }
+  });
+
   it('gives a note saved on the way out to the user who wrote it', async () => {
     await note('one', async () => {
       throw http(401);
