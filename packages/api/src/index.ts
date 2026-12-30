@@ -463,7 +463,7 @@ export {
 } from './spend-report';
 export type { DailySpendReport, UserSpend } from './spend-report';
 export { countersUsable } from './budget';
-export { restoreLimitsOfNewUser } from './limit-carryover';
+export { pruneCarriedLimits, restoreLimitsOfNewUser } from './limit-carryover';
 export { createGroqClient } from './groq-client';
 export { logDailyLimitUsage, recordEmailsSent } from './limit-usage';
 export type { WithdrawalJob } from './job-queue';

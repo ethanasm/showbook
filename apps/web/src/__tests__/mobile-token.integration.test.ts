@@ -25,7 +25,7 @@ import {
 import { upsertProviderUser } from '../../lib/mobile-token';
 import { EMAIL_TAKEN_REDIRECT, EmailTakenError } from '../../lib/email-linking';
 import { completeMobileSignIn } from '../../lib/mobile-signin';
-import { webSignIn } from '../../lib/web-sign-in';
+import { webSignedIn, webSignIn } from '../../lib/web-sign-in';
 import { findUserByEmail, linkedEmail } from '../../lib/user-by-email';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -281,7 +281,7 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
     assert.equal(await web('google', sub, { email, email_verified: false }), false);
   });
 
-  it('gives a new account made in the app the limits of its deleted one', async () => {
+  it('gives a new account the limits of its deleted one, in the app and on the website of its deleted one', async () => {
     const saved = process.env.TOKEN_KEY;
     process.env.TOKEN_KEY ??= '0'.repeat(64);
     try {
@@ -300,6 +300,15 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
       const { user } = (await response.json()) as { user: { id: string } };
       assert.notEqual(user.id, first);
       assert.equal((await userDailyUsage(user.id)).spentUsd, spentUsd);
+
+      // The website: Auth.js makes the rows, then fires the event.
+      await db.delete(users).where(eq(users.id, user.id));
+      const { id: web } = await upsertProviderUser(signIn);
+      const account = { ...google, type: 'oidc' as const };
+      await webSignedIn({ user: { id: web }, account, isNewUser: false });
+      assert.equal((await userDailyUsage(web)).spentUsd, 0);
+      await webSignedIn({ user: { id: web }, account, isNewUser: true });
+      assert.equal((await userDailyUsage(web)).spentUsd, spentUsd);
     } finally {
       if (saved === undefined) delete process.env.TOKEN_KEY;
     }

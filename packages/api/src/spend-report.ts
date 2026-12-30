@@ -138,7 +138,7 @@ export async function pruneOldSpendCounters(
   if (!hasDurableCounters()) return 0;
   try {
     await ensureReady();
-    await pruneCarriedLimits(db);
+    await pruneCarriedLimits();
     const result = await db.execute(sql`
       WITH gone AS (
         DELETE FROM mcpbg_counters

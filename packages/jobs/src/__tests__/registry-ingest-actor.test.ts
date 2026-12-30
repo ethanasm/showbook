@@ -172,11 +172,14 @@ describe('user-triggered ingest jobs run as the triggering user', () => {
     assert.equal(userLookupCount, 0);
   });
 
-  it('a user deleted between enqueue and run falls back to the system', async () => {
-    userLookups = [[]];
+  it('a user deleted between enqueue and run: the job ends without calling anything', async () => {
+    userLookups = [[], [], [], []];
     await run(JOBS.DISCOVER_INGEST_VENUE, { venueId: 'v1', userId: 'gone' });
-    assert.deepEqual(seen[0]?.actor, { kind: 'system' });
-    assert.equal(userLookupCount, 1);
+    await run(JOBS.DISCOVER_INGEST_PERFORMER, { performerId: 'p1', userId: 'gone' });
+    await run(JOBS.DISCOVER_INGEST_REGION, { regionId: 'r1', userId: 'gone' });
+    await run(JOBS.SETLIST_CORPUS_FILL, { performerId: 'p1', userId: 'gone' });
+    assert.deepEqual(seen, []);
+    assert.equal(userLookupCount, 4);
   });
 
   it('the actor does not outlive the job', async () => {

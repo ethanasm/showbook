@@ -8,10 +8,7 @@ import { child } from '@showbook/observability';
 import { authConfig } from './auth.config';
 import { appleAuthOptions } from './lib/apple-provider';
 import { findUserByEmail } from './lib/user-by-email';
-import { webSignIn } from './lib/web-sign-in';
-import { appleConfig } from '@showbook/api/src/apple-auth';
-import { saveAppleToken } from '@showbook/api/src/apple-tokens';
-import { restoreLimitsOfNewUser } from '@showbook/api/src/limit-carryover';
+import { webSignedIn, webSignIn } from './lib/web-sign-in';
 
 const log = child({ component: 'web.auth' });
 
@@ -65,23 +62,7 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
     },
   },
   events: {
-    async signIn({ user, account, isNewUser }) {
-      const apple = account?.provider === 'apple' ? appleConfig() : null;
-      if (account && apple) {
-        await saveAppleToken({
-          sub: account.providerAccountId,
-          clientId: apple.webClientId,
-          token: account.refresh_token,
-        });
-      }
-      // Not the createUser event: Auth.js also fires that when it links a second
-      // provider to an account that already exists.
-      if (isNewUser && user.id) {
-        await restoreLimitsOfNewUser(db, user.id);
-        log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
-      }
-      log.info({ event: 'auth.signin', userId: user.id, isNewUser }, 'User signed in');
-    },
+    signIn: webSignedIn,
     signOut(message) {
       const userId = 'token' in message ? message.token?.id : undefined;
       log.info({ event: 'auth.signout', userId }, 'User signed out');

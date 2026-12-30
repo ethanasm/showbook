@@ -5,9 +5,8 @@
  * user id, and a new account has a new id. So deleting an account copies its
  * open counters under a hash of the email and of each sign-in, and an account
  * made with one of those starts from them. A copy ends with its counter, at
- * midnight UTC at the latest, and is deleted by the next morning's health
- * check (`pruneOldSpendCounters`), sooner if anyone else deletes an account
- * or signs up.
+ * midnight UTC at the latest, and `prune/nightly` deletes it a few hours later.
+ * The morning health check does so again (`pruneOldSpendCounters`).
  *
  * It copies whatever is keyed by the user, so a new limit is covered without
  * a change here. Neither function throws: a broken counter store must not stop
@@ -15,7 +14,7 @@
  */
 
 import { sql } from 'drizzle-orm';
-import type { Database } from '@showbook/db';
+import { db as defaultDb, type Database } from '@showbook/db';
 
 import { budgetLog as log, ensureReady } from './budget';
 import { identityHashes } from './identity-hashes';
@@ -29,11 +28,16 @@ async function usable(): Promise<boolean> {
   return Boolean(process.env.DATABASE_URL) && (await ensureReady());
 }
 
-/** Delete the copies whose counter has ended. */
-export async function pruneCarriedLimits(db: Pick<Database, 'execute'>): Promise<void> {
-  await db.execute(sql`
-    DELETE FROM mcpbg_counters WHERE starts_with(key, ${PREFIX}) AND expires_at <= now()
+/** Delete the copies whose counter has ended. Returns how many; throws when it can't. */
+export async function pruneCarriedLimits(): Promise<number> {
+  if (!process.env.DATABASE_URL) return 0;
+  if (!(await ensureReady())) throw new Error('budget counter schema is not ready');
+  const gone = await defaultDb.execute(sql`
+    DELETE FROM mcpbg_counters
+     WHERE starts_with(key, ${PREFIX}) AND expires_at <= now()
+    RETURNING 1
   `);
+  return (gone as unknown as unknown[]).length;
 }
 
 /**
@@ -48,7 +52,6 @@ export async function keepLimitsOfDeletedUser(
   try {
     if (!(await usable())) return;
     await tx.transaction(async (sp) => {
-      await pruneCarriedLimits(sp);
       const mark = `:user=${userId}:`;
       for (const hash of await identityHashes(sp, userId, 'daily-limits')) {
         await sp.execute(sql`
@@ -70,7 +73,6 @@ export async function keepLimitsOfDeletedUser(
 export async function restoreLimitsOfNewUser(db: Executor, userId: string): Promise<void> {
   try {
     if (!(await usable())) return;
-    await pruneCarriedLimits(db);
     const hashes = await identityHashes(db, userId, 'daily-limits');
     if (hashes.length === 0) return;
     const prefixes = sql.join(hashes.map((hash) => sql`${`${PREFIX}${hash}:`}`), sql`, `);

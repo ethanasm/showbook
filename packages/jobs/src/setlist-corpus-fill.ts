@@ -56,7 +56,7 @@ export interface SetlistCorpusFillResult {
   fetched: number;
   inserted: number;
   updated: number;
-  skipped: 'no_mbid' | 'rate_limited' | null;
+  skipped: 'no_mbid' | 'rate_limited' | 'account_deleted' | null;
 }
 
 const MS_PER_DAY = 86_400_000;

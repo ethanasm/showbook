@@ -26,12 +26,15 @@ import {
   runSetlistCorpusFill,
   topFollowedPerformers,
   type CorpusFillMode,
+  type SetlistCorpusFillResult,
 } from './setlist-corpus-fill';
 import {
   checkSubscriptions,
   closeBilling,
+  pruneCarriedLimits,
   runAsSystem,
   runAsUserId,
+  UnknownCostActorError,
   runSongIndexRebuild,
   runWithdrawal,
   sendRenewalReminders,
@@ -211,13 +214,22 @@ async function runJob<T = unknown>(
  * actor, counts as the system, and the queue becomes a way around both caps.
  * A job with no `userId` was not caused by a user and runs as the system.
  */
-function runAsTrigger<T>(
+async function runAsTrigger<T>(
   userId: string | undefined,
+  skipped: T,
   fn: () => Promise<T>,
 ): Promise<T> {
-  // A user deleted between enqueue and run: the job still runs, on the
-  // system allowance. Request paths refuse instead (the default).
-  return userId ? runAsUserId(userId, fn, { onMissing: 'system' }) : runAsSystem(fn);
+  if (!userId) return runAsSystem(fn);
+  try {
+    return await runAsUserId(userId, fn);
+  } catch (err) {
+    // The account was deleted before the job ran. Running it as the system
+    // would spend past that user's limits, so it ends here. If others follow
+    // the target, the nightly run picks it up.
+    if (!(err instanceof UnknownCostActorError)) throw err;
+    log.info({ event: 'job.skipped', reason: 'account_deleted', userId }, 'Job skipped');
+    return skipped;
+  }
 }
 
 type IngestSummary = { events: number; rateLimited?: true };
@@ -361,6 +373,7 @@ const JOBS_TABLE: JobEntry[] = [
           null;
         let media: Awaited<ReturnType<typeof runPruneOrphanMedia>> | null = null;
         let langfuseTraces: number | null = null;
+        let carriedLimits: number | null = null;
         // Isolated phases, but failures are re-thrown at the end so the
         // job still lands in pg-boss `failed` state (preserving the
         // `failed_jobs` health signal + retry). All prune phases are
@@ -432,13 +445,22 @@ const JOBS_TABLE: JobEntry[] = [
           );
           phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
         }
+        try {
+          carriedLimits = await pruneCarriedLimits();
+        } catch (err) {
+          log.error(
+            { err, event: 'prune.carried_limits.failed' },
+            'Deleting the daily limits of deleted accounts failed',
+          );
+          phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
+        }
         if (phaseErrors.length > 0) {
           throw new Error(
             `prune/nightly: ${phaseErrors.length} phase(s) failed`,
             { cause: phaseErrors[0] },
           );
         }
-        return { past, catalog, media, langfuseTraces };
+        return { past, catalog, media, langfuseTraces, carriedLimits };
       },
       summary: (r) => ({
         event: 'prune.nightly.summary',
@@ -449,6 +471,7 @@ const JOBS_TABLE: JobEntry[] = [
         orphanPerformers: r.catalog?.performers ?? null,
         mediaRowsDeleted: r.media?.rowsDeleted ?? null,
         langfuseTraces: r.langfuseTraces,
+        carriedLimits: r.carriedLimits,
       }),
     }),
   },
@@ -1101,7 +1124,7 @@ const JOBS_TABLE: JobEntry[] = [
       name: JOBS.DISCOVER_INGEST_VENUE,
       skipWhen: (job) => !job.data?.venueId,
       run: (job) =>
-        runAsTrigger(job.data.userId, () => ingestVenue(job.data.venueId)),
+        runAsTrigger(job.data.userId, { events: 0 }, () => ingestVenue(job.data.venueId)),
       summary: (r) => ({
         event: 'discover.ingest.venue.complete',
         msg: 'Venue ingest complete',
@@ -1117,7 +1140,7 @@ const JOBS_TABLE: JobEntry[] = [
       name: JOBS.DISCOVER_INGEST_PERFORMER,
       skipWhen: (job) => !job.data?.performerId,
       run: (job) =>
-        runAsTrigger(job.data.userId, () =>
+        runAsTrigger(job.data.userId, { events: 0 }, () =>
           ingestPerformer(job.data.performerId),
         ),
       summary: (r) => ({
@@ -1135,7 +1158,7 @@ const JOBS_TABLE: JobEntry[] = [
       name: JOBS.DISCOVER_INGEST_REGION,
       skipWhen: (job) => !job.data?.regionId,
       run: (job) =>
-        runAsTrigger(job.data.userId, () => ingestRegion(job.data.regionId)),
+        runAsTrigger(job.data.userId, { events: 0 }, () => ingestRegion(job.data.regionId)),
       summary: (r) => ({
         event: 'discover.ingest.region.complete',
         msg: 'Region ingest complete',
@@ -1155,11 +1178,14 @@ const JOBS_TABLE: JobEntry[] = [
       name: JOBS.SETLIST_CORPUS_FILL,
       skipWhen: (job) => !job.data?.performerId,
       run: async (job) => {
-        const result = await runAsTrigger(job.data.userId, () =>
-          runSetlistCorpusFill({
-            performerId: job.data.performerId,
-            mode: job.data.mode ?? 'predict',
-          }),
+        const target = {
+          performerId: job.data.performerId,
+          mode: job.data.mode ?? 'predict',
+        };
+        const result = await runAsTrigger<SetlistCorpusFillResult>(
+          job.data.userId,
+          { ...target, fetched: 0, inserted: 0, updated: 0, skipped: 'account_deleted' },
+          () => runSetlistCorpusFill(target),
         );
         // Chain a performer-scoped song-index rebuild so the freshly
         // ingested corpus is queryable for the algorithm. Inline-await

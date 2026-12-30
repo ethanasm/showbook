@@ -82,9 +82,9 @@ $1 + $3 = $4 at the defaults, however many accounts there are. Implementation: `
 - **A retry is charged again.** The Places client retries a dropped
   connection, and the first request may already have been billed, so each
   retry takes a new charge first and is not sent if the charge is refused.
-- **A request path never spends for an account that does not exist.**
-  `runAsUserId` throws for a user id with no row. Only a queued job whose
-  user was deleted before it ran falls back to the system allowance.
+- **Nothing spends for an account that does not exist.** `runAsUserId` throws
+  for a user id with no row, and a queued job whose user was deleted before it
+  ran ends without calling anything.
 - **A refusal is one error shape.** `DailyLimitError` (tRPC
   `TOO_MANY_REQUESTS`, HTTP 429) with `error.data.dailyLimit = { limit,
   resetsAt }`, where `limit` is `spend`, `places`, `ai`, `ticketmaster` or
@@ -359,14 +359,17 @@ from them (`packages/api/src/limit-carryover.ts`). It copies whatever counter
 is keyed by the user, so a new limit needs nothing extra.
 
 - **What is kept:** the hashes and the numbers, as `deleted:...` rows in
-  `mcpbg_counters`. They stop counting at midnight UTC at the latest, and the
-  health check at 07:00 ET deletes them, so none lasts two days.
+  `mcpbg_counters`. They stop counting at midnight UTC at the latest, and
+  `prune/nightly` deletes them at 02:00 ET. The health check does so again at
+  07:00 ET, so none lasts two days even if one of the two fails.
   `/privacy` and `/account-deletion` say so; keep them in step.
 - **Not the trial's record.** `used_trials` is for people who had a trial and
   is kept as long as trials exist. The hashes are made the same way
   (`identity-hashes.ts`), with a different key, so the two can't be matched.
 - **Work still running** for the deleted account can't spend: the account's
-  cost actor is closed when the deletion starts (`closeCostActor`).
+  cost actor is closed when the deletion starts (`closeCostActor`). An AI call
+  in progress at that moment is carried over at its worst-case price, so the
+  new account can start up to $0.17 too high until midnight UTC.
 - **It never blocks anyone.** If the counters or `TOKEN_KEY` can't be used,
   the account is still deleted, or made, and `limits.carry_failed` is logged.
 - **Not covered:** someone who signs up with another email and sign-in, which
