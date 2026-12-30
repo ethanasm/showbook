@@ -176,7 +176,7 @@ Person icon on Home, "Delete shows or account", then Delete account. It is also 
 OPTIONAL CONNECTIONS (person icon on Home)
 - Ticket emails: scan Gmail (read-only) or forward tickets to a private address. The user picks which shows to add.
 - AI assistants: connect Claude or another assistant, which can then read the user's shows, add shows and follow artists and venues. It can't edit or delete shows.
-- Apple Music: a user can connect it to follow artists from their library, save songs, and make playlists from setlists. New playlists are public in Apple Music where Apple allows it. It needs their own Apple Music subscription. Showbook doesn't stream Apple Music. Song previews are iTunes clips and need no connection.
+- Apple Music: a user can connect it to follow artists from their library, save songs, and make playlists from setlists. New playlists are public in Apple Music where Apple allows it. It needs their own Apple Music subscription. Showbook doesn't stream Apple Music. Song previews are iTunes clips, each with an iTunes Store badge that opens the song, and need no connection.
 - Spotify: on for a few existing accounts only, because Spotify limits our app to five users. Its screens don't appear for anyone else, including the demo and new subscribers.
 
 OUTSIDE SERVICES
