@@ -34,11 +34,26 @@ export interface UnwrappedEmail {
 
 const FORWARD_SUBJECT = /^\s*(?:(?:fwd?|wg|tr|rv|enc)\s*:\s*)+/i;
 const FORWARD_MARKER =
-  /^[\s>*_-]*(?:-{2,}\s*)?(?:forwarded message|begin forwarded message|original message|forwarded by)\b.*$/im;
-const HEADER_LINE = /^[\s>]*\*?(from|date|sent|subject|to|cc)\s*:\*?\s*(.*)$/i;
+  /^[\s>*_-]*(?:forwarded message|begin forwarded message|original message|forwarded by)\b/i;
+const HEADER_LINE = /^[\s>]*\*?(from|date|sent|subject|to|cc)\s*:\*?([^]*)/i;
+
+// Anyone can send this mail, so nothing here may take more than linear time.
+/** How far into a line the marker may start and end. Real ones are short. */
+const MARKER_MAX_LEN = 200;
+/** Longer than any date a mail client prints. */
+const DATE_MAX_LEN = 100;
+
+/** Index of the end of the first line that marks a forward, or null. */
+function findMarkerEnd(body: string): number | null {
+  for (const line of body.matchAll(/[^\r\n]+/g)) {
+    if (FORWARD_MARKER.test(line[0].slice(0, MARKER_MAX_LEN))) return line.index + line[0].length;
+  }
+  return null;
+}
 
 /** Dates as mail clients print them in a forward block, to something Date parses. */
 function parseQuotedDate(value: string): string | null {
+  if (value.length > DATE_MAX_LEN) return null;
   const cleaned = value
     .replace(/\s+at\s+/i, ' ')
     .replace(/[\u202f\u00a0]/g, ' ')
@@ -76,8 +91,8 @@ function findHeaderBlock(
 
 export function unwrapForwardedEmail(input: ForwardInput): UnwrappedEmail {
   const subjectIsForward = FORWARD_SUBJECT.test(input.subject);
-  const marker = FORWARD_MARKER.exec(input.body);
-  if (!subjectIsForward && !marker) {
+  const markerEnd = findMarkerEnd(input.body);
+  if (!subjectIsForward && markerEnd === null) {
     return {
       forwarded: false,
       subject: input.subject,
@@ -90,8 +105,7 @@ export function unwrapForwardedEmail(input: ForwardInput): UnwrappedEmail {
   const subject = input.subject.replace(FORWARD_SUBJECT, '').trim();
   // Read the block that follows the marker when there is one, so a signature
   // above it that happens to contain "From:" is not mistaken for it.
-  const searchFrom = marker ? marker.index + marker[0].length : 0;
-  const lines = input.body.slice(searchFrom).split(/\r?\n/);
+  const lines = input.body.slice(markerEnd ?? 0).split(/\r?\n/);
   const block = findHeaderBlock(lines);
 
   if (!block) {

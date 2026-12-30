@@ -447,6 +447,26 @@ describe('unwrapForwardedEmail', () => {
   });
 });
 
+describe('unwrapForwardedEmail on a large hostile body', () => {
+  it('stays fast', () => {
+    const started = process.cpuUsage();
+    const marker = 'Forwarded message\nFrom: a@example.test\n';
+    for (const [start, piece, end] of [
+      ['', '\n', 'x'],
+      ['', '-', 'x'],
+      ['', '> \n', 'x'],
+      [`${marker}Date: `, ' ', 'x'],
+      [`${marker}To:`, ' ', 'a\rb'],
+      ['', 'From: a\n', ''],
+    ] as const) {
+      const body = `${start}${piece.repeat(Math.floor(500_000 / piece.length))}${end}`;
+      unwrapForwardedEmail({ subject: 'Fwd: x', from: 'a@example.test', date: '', body });
+    }
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
+  });
+});
+
 describe('detectGmailForwardingConfirmation', () => {
   const body = [
     'someone@gmail.test has requested to automatically forward mail to your email address.',
