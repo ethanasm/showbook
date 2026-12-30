@@ -12,16 +12,19 @@
  *   5b. The server can't be reached → the row stays and the replay sends it.
  *   5c. The server turned it down → drop the row, roll back, throw.
  *
+ * A roll back after sign-out does nothing: the cache is someone else's by then.
+ *
  * The two runners differ in 5b. `saveOrQueue` treats a queued write as saved:
  * the patch stays on screen and it returns `{ status: 'queued' }`. Prefer it:
  * a screen that says "try again" about a write that is already queued gets
  * the same thing saved twice. `runOptimisticMutation` rolls back and throws,
  * for callers that explain the queued state themselves.
  *
- * Every dependency is injected so the runners are unit-testable without
- * React Native, expo-sqlite, or a live tRPC client.
+ * Every dependency but the sign-out counter is injected, so the runners are
+ * unit-testable without React Native, expo-sqlite, or a live tRPC client.
  */
 
+import { cacheSession } from '../cache/db';
 import type { Outbox, PendingMutation, PendingWrite } from '../cache/outbox';
 import {
   replaces,
@@ -96,7 +99,11 @@ function start<TInput, TSnapshot, TResult>(
   const { optimistic, outbox } = ctx;
   const snapshot = optimistic?.snapshot();
   optimistic?.apply(ctx.input);
-  const rollback = (): void => optimistic?.rollback(snapshot as TSnapshot);
+  const session = cacheSession();
+  const rollback = (): void => {
+    // After sign-out the snapshot is the old account's data in an empty cache.
+    if (cacheSession() === session) optimistic?.rollback(snapshot as TSnapshot);
+  };
 
   const write = { mutation: ctx.mutation, payload: ctx.input as unknown };
   const enqueued = outbox.enqueue({ id: ctx.pendingId, ...write }).then(async ({ id }) => ({
