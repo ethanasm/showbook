@@ -8,14 +8,13 @@ export const metadata: Metadata = {
   description: "The agreement between you and Showbook.",
 };
 
-// Copy below covers the obligations the integrated third-party APIs
-// impose (Ticketmaster, setlist.fm, Apple, Google, Esri) plus the standard service / liability /
-// governing-law clauses. The subscription part says what the code does
-// (docs/GUARDRAILS.md, "Subscription") and matches Tiny Transit's terms. The
-// end-user terms
-// Spotify requires are shown to the accounts that can connect it
-// (SPOTIFY_NOTICE in @showbook/shared), not here. Specifics that vary by deployment are
-// env-driven.
+// Copy below covers the obligations the integrated third-party APIs impose
+// (Ticketmaster, setlist.fm, Apple, Google, Esri) plus the standard service /
+// liability / governing-law clauses. The subscription part says what the code
+// does (docs/GUARDRAILS.md, "Subscription") and matches Tiny Transit's terms.
+// The end-user terms Spotify requires are shown to the accounts that can
+// connect it (SPOTIFY_NOTICE in @showbook/shared), not here. Specifics that
+// vary by deployment are env-driven.
 
 // Rendered per request so LEGAL_* from .env.prod reach the page (see lib/legal.ts).
 export const dynamic = "force-dynamic";
@@ -47,7 +46,7 @@ export default function TermsPage() {
 
       <h2>Details can be wrong</h2>
       <p>
-        Show dates, times, venues, prices and setlists come from other
+        Show dates, times, venues and setlists come from other
         services and from venues&apos; own websites. They can be late, wrong
         or missing, and a predicted setlist is only a guess. Some features
         use AI to read emails, tickets, photos and what you type, and to fill
@@ -78,8 +77,9 @@ export default function TermsPage() {
         <li>
           <strong>Renewal.</strong> A subscription renews every month or every
           year, whichever you chose, for the same price until you cancel. If a
-          payment fails, access ends when the time you have paid for, or your
-          free trial, does. It comes back as soon as the payment goes through.
+          payment fails, you keep access only until the end of your free trial
+          or the time you already paid for. It comes back as soon as the payment
+          goes through.
           If the price changes, we tell you first, by email or when you open
           Showbook, and you can cancel.
         </li>
@@ -91,8 +91,8 @@ export default function TermsPage() {
         </li>
         <li>
           <strong>Who takes the payment.</strong> On the website, Link (part of
-          Stripe) sells the subscription, collects any tax and appears on your
-          statement as LINK.COM. On iPhone, Apple does. One subscription works
+          Stripe) sells the subscription, adds any sales tax to the price and appears
+          on your statement as LINK.COM. On iPhone, Apple does. One subscription works
           on both once you sign in to the same Showbook account.
         </li>
         <li>
