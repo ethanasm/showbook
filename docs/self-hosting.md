@@ -74,7 +74,7 @@ defaults and inline notes. The groups are below.
 
 ### Observability (optional)
 
-Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`).
+Langfuse and Axiom keys. Langfuse records model, token usage and outcome for every Groq call; for email and PDF-ticket extraction the prompt and response content are masked before they are sent (`packages/observability/src/content-policy.ts`). `prune/nightly` deletes the records after 21 days, as the privacy page promises.
 
 ### Email forwarding (optional)
 

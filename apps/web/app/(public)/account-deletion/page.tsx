@@ -21,7 +21,7 @@ export default function AccountDeletionPage() {
   const { contactEmail } = readLegalSettings();
   return (
     <article className="legal-doc">
-      <p className="legal-doc__updated">Last updated: 2026-12-29</p>
+      <p className="legal-doc__updated">Last updated: 2026-12-30</p>
       <h1>Delete your Showbook account</h1>
       <p>
         Showbook is a personal tracker for live shows. You can
@@ -120,6 +120,28 @@ export default function AccountDeletionPage() {
           older log lines until the window rolls off.
         </li>
         <li>
+          <strong>AI request records</strong> — what was sent to the AI
+          features (what you typed, your recent shows, your name and the
+          shows in your daily email), what came back, and your user ID,
+          stored with Langfuse (see the <a href="/privacy">privacy policy</a>). Each
+          record is deleted within 30 days of being made, and
+          Langfuse&apos;s own backups can hold it for up to 30 days
+          after that. Records from before December 30, 2026 are the
+          exception: Langfuse may still have them, with no end date, and
+          they can include ticket emails read by Gmail import back then.
+        </li>
+        <li>
+          <strong>Usage counters and background jobs</strong> — your
+          user ID with how much of the outside services we use you used
+          each day, and with recent background tasks. Deleted within 30 days.
+        </li>
+        <li>
+          <strong>Free trials, once Showbook can be paid for</strong> —
+          one-way fingerprints of the email and sign-in that had a free
+          trial, so there is one per person, for as long as we offer
+          trials. There are none today.
+        </li>
+        <li>
           <strong>Email send records</strong> — Resend (our email
           provider) keeps its own send / bounce records of the daily
           digests we sent you, per Resend&apos;s retention policy. We
@@ -133,8 +155,8 @@ export default function AccountDeletionPage() {
         </li>
       </ul>
       <p>
-        No other data is retained. We don&apos;t sell user data and
-        deletion is not contingent on any review.
+        We don&apos;t sell user data and deletion is not contingent on
+        any review.
       </p>
 
       <h2>Contact</h2>
