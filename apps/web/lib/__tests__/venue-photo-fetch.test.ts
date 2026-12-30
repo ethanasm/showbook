@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchUpstream } from '../image-proxy';
-import { fetchVenuePhoto } from '../venue-photo-fetch';
+import { DEMO_USER_ID } from '@showbook/shared';
+import { demoSkipsVenuePhoto, fetchVenuePhoto } from '../venue-photo-fetch';
 
 const CDN = 'https://lh3.googleusercontent.com/p/1';
 const google = (name: string) => `https://places.googleapis.com/v1/${name}/media`;
@@ -76,5 +77,23 @@ describe('fetchVenuePhoto', () => {
     );
     assert.equal((await run('old')).ok, false);
     assert.deepEqual(steps, ['charge', `fetch ${google('old')}`, `fetch ${CDN}`]);
+  });
+});
+
+describe('demoSkipsVenuePhoto', () => {
+  const byPlaceId = { photoUrl: null, googlePlaceId: 'place-1' };
+  const byName = { photoUrl: 'places/1/photos/2', googlePlaceId: null };
+  const ticketmaster = { photoUrl: 'https://s1.ticketm.net/a.jpg', googlePlaceId: 'place-1' };
+
+  it('skips Google photos for the demo account', () => {
+    assert.equal(demoSkipsVenuePhoto(DEMO_USER_ID, byPlaceId), true);
+    assert.equal(demoSkipsVenuePhoto(DEMO_USER_ID, byName), true);
+  });
+
+  it('leaves the demo its free pictures, and everyone else every photo', () => {
+    assert.equal(demoSkipsVenuePhoto(DEMO_USER_ID, ticketmaster), false);
+    for (const venue of [byPlaceId, byName, ticketmaster]) {
+      assert.equal(demoSkipsVenuePhoto('user-1', venue), false);
+    }
   });
 });
