@@ -207,6 +207,7 @@ all three would give 4+, but Apple asks for honest answers (2.3.6).
 ## App Privacy
 
 For every row: linked to the person, never used for tracking.
+The privacy page says the same under "Cookies and tracking"; change both together.
 
 | Data type | What it is | Purposes |
 |:--|:--|:--|

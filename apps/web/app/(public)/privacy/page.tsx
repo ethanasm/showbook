@@ -306,6 +306,32 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
+      {/* California (Business and Professions Code 22575(b)(5) and (6)) asks for
+          both answers. An ad, analytics or tracking script would make them false,
+          along with the App Privacy answers in docs/specs/app-store-listing.md. */}
+      <h2>Cookies and tracking</h2>
+      <p>
+        We don&apos;t track you across other websites or apps. Showbook
+        has no ads, no advertising or analytics cookies, and no trackers
+        from other companies. Our own cookies only sign you in, keep
+        sign-ins and connections secure, and remember your time zone.
+      </p>
+      <p>
+        Some things load straight from other companies: maps, some artist
+        and album pictures, song previews, and a music service&apos;s own
+        code when you connect it or play from it. Those companies see
+        your IP address and may see that you&apos;re using Showbook. They
+        could set their own cookies, or link your visit to what they know
+        about you from other sites. Their privacy policies cover what they
+        do, and so do Google&apos;s, Apple&apos;s and Stripe&apos;s when
+        you use their sign-in or payment pages.
+      </p>
+      <p>
+        If your browser sends a &quot;Do Not Track&quot; or Global Privacy
+        Control signal, nothing changes, because we do no tracking for it
+        to turn off.
+      </p>
+
       <h2>Paying for Showbook</h2>
       <p>
         {open
