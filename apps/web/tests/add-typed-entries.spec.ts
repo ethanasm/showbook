@@ -57,12 +57,21 @@ test.describe('Add page saves what was typed', () => {
 
   test('a name typed over a picked artist replaces it', async ({ page }) => {
     const headliner = page.getByRole('textbox', { name: 'Headliner' });
-    await headliner.fill('Big Thief');
-    await page
-      .getByTestId('add-headliner-results')
-      .getByRole('button', { name: /Typed Entries Hall/ })
-      .click();
-    await expect(page.locator('#add-date')).toHaveValue('2024-05-02');
+    const pickBigThief = async () => {
+      await headliner.fill('Big Thief');
+      await page
+        .getByTestId('add-headliner-results')
+        .getByRole('button', { name: /Typed Entries Hall/ })
+        .click();
+      await expect(page.locator('#add-date')).toHaveValue('2024-05-02');
+    };
+    // Artists are matched by Ticketmaster ID first, so an ID left over from the
+    // pick saves the wrong artist only once that artist is in the catalog.
+    await pickBigThief();
+    await saveAndOpen(page);
+    await page.goto('/add');
+    await page.waitForLoadState('networkidle');
+    await pickBigThief();
 
     // No click on a suggestion: the typed name alone has to be enough.
     await headliner.fill('Zebra Katz');
