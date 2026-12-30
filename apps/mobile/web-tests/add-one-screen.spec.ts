@@ -112,7 +112,7 @@ test.describe('mobile web — Add one screen', () => {
     await page.screenshot({ path: join(OUT_DIR, 'add-upcoming.png') });
 
     const notYet = page.getByRole('radio', { name: 'Not yet' });
-    await expect(page.getByText('Saves as watching')).toBeVisible();
+    await expect(page.getByText('Just saving it')).toBeVisible();
     await notYet.click();
     await expect(notYet).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Yes', exact: true })).not.toBeChecked();

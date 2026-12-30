@@ -203,23 +203,24 @@ export default function ArtistsView() {
     }
 
     const flip = sort.dir === "asc" ? 1 : -1;
+    // Artists not seen yet go last in both directions.
     const cmpStr = (a: string | null, b: string | null) => {
       if (a === b) return 0;
       if (a == null) return 1;
       if (b == null) return -1;
-      return a.localeCompare(b);
+      return a.localeCompare(b) * flip;
     };
 
     result = [...result].sort((a, b) => {
       switch (sort.field) {
         case "name":
-          return cmpStr(a.name, b.name) * flip;
+          return cmpStr(a.name, b.name);
         case "shows":
           return (a.showCount - b.showCount) * flip;
         case "firstSeen":
-          return cmpStr(a.firstSeen, b.firstSeen) * flip;
+          return cmpStr(a.firstSeen, b.firstSeen);
         case "lastSeen":
-          return cmpStr(a.lastSeen, b.lastSeen) * flip;
+          return cmpStr(a.lastSeen, b.lastSeen);
       }
     });
 

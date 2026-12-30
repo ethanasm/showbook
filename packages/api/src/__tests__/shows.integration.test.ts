@@ -964,14 +964,22 @@ describe('shows router', () => {
   });
 
   it('updateState requires a valid transition', async () => {
-    // Already 'past' — no allowed transitions out.
+    // A past show only goes back to ticketed (the Undo of "I went").
     await assert.rejects(
       () => callerFor(USER).shows.updateState({
         showId: SHOW_PAST,
-        newState: 'ticketed',
+        newState: 'watching',
       }),
       (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
     );
+  });
+
+  it('updateState undoes "I went": ticketed → past → ticketed', async () => {
+    const wentShow = fakeUuid(PREFIX, 'went-undo');
+    await createTestShow({ id: wentShow, userId: USER, venueId: VENUE, state: 'ticketed', date: '2099-09-09' });
+    const caller = callerFor(USER);
+    assert.equal((await caller.shows.updateState({ showId: wentShow, newState: 'past' })).state, 'past');
+    assert.equal((await caller.shows.updateState({ showId: wentShow, newState: 'ticketed' })).state, 'ticketed');
   });
 
   it('updateState rejects unknown showId', async () => {
