@@ -33,6 +33,10 @@
  * before phase 1 so a queued follow doesn't get clobbered by a fresh
  * `venues.followed` payload.
  *
+ * A run belongs to the session it started in. Sign-out calls `stopWarmups`,
+ * and a refused token ends the run too: nothing more is asked for, and a
+ * reply that arrives after sign-out isn't saved.
+ *
  * Last-synced timestamp is stored in `query_cache` under
  * `['mobile', 'meta', 'lastWarmupAt']` so we don't need a v3 schema.
  */
@@ -41,6 +45,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { getCacheOutbox } from './db';
 import { replayOutboxOnce, type OutboxDispatch } from '../network';
+import { isUnauthorizedError } from '../refresh-failure';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -152,6 +157,8 @@ export interface WarmupResult {
   succeeded: number;
   failed: number;
   failures: WarmupFailure[];
+  /** Why the run ended early, or null when it went through everything. */
+  stopped: 'signed-out' | 'session-expired' | null;
 }
 
 export interface WarmupOptions {
@@ -185,6 +192,24 @@ export function readLastWarmup(qc: QueryClient): number | null {
 
 export function writeLastWarmup(qc: QueryClient, at: number): void {
   qc.setQueryData<LastWarmupRecord>(LAST_WARMUP_KEY, { at });
+}
+
+// ---------------------------------------------------------------------------
+// Stopping at sign-out
+// ---------------------------------------------------------------------------
+
+const sessions = new WeakMap<QueryClient, number>();
+
+function sessionOf(qc: QueryClient): number {
+  return sessions.get(qc) ?? 0;
+}
+
+/**
+ * End every run in progress on this client. Call it before clearing the
+ * cache at sign-out, so no late reply puts the old account's data back.
+ */
+export function stopWarmups(qc: QueryClient): void {
+  sessions.set(qc, sessionOf(qc) + 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -257,8 +282,10 @@ function withoutCursors(data: unknown): unknown {
   };
 }
 
+type WarmupCache = Pick<QueryClient, 'getQueryData' | 'getQueryState' | 'setQueryData'>;
+
 function seedDiscoverFeed(
-  qc: QueryClient,
+  qc: WarmupCache,
   key: QueryKey,
   data: unknown,
 ): void {
@@ -306,6 +333,12 @@ export async function warmCacheForOfflineUse(
   let completed = 0;
   let failed = 0;
   const concurrency = opts.concurrency ?? 4;
+  const session = sessionOf(opts.queryClient);
+  let refused = false;
+  const stopReason = (): WarmupResult['stopped'] => {
+    if (sessionOf(opts.queryClient) !== session) return 'signed-out';
+    return refused ? 'session-expired' : null;
+  };
 
   // ──────────────── Pre-flight: drain pending writes first ────────────────
   //
@@ -342,9 +375,11 @@ export async function warmCacheForOfflineUse(
   };
 
   async function step<T>(label: string, fn: () => Promise<T>): Promise<T | null> {
+    if (stopReason()) return null;
     emit(label);
     try {
       const value = await fn();
+      if (stopReason() === 'signed-out') return null;
       completed += 1;
       opts.onProgress?.({
         total: completed + failed,
@@ -354,6 +389,8 @@ export async function warmCacheForOfflineUse(
       });
       return value;
     } catch (err) {
+      if (stopReason() === 'signed-out') return null;
+      if (isUnauthorizedError(err)) refused = true;
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
       failures.push({ label, message });
@@ -368,7 +405,13 @@ export async function warmCacheForOfflineUse(
   }
 
   const c = opts.client;
-  const qc = opts.queryClient;
+  // Every write below goes through this, so none can land after sign-out.
+  const qc: WarmupCache = {
+    getQueryData: (key: QueryKey) => opts.queryClient.getQueryData(key),
+    getQueryState: (key: QueryKey) => opts.queryClient.getQueryState(key),
+    setQueryData: (key: QueryKey, data: unknown) =>
+      stopReason() === 'signed-out' ? undefined : opts.queryClient.setQueryData(key, data),
+  } as WarmupCache;
 
   // ──────────────── Phase 1: roots (serial) ────────────────
 
@@ -645,7 +688,8 @@ export async function warmCacheForOfflineUse(
   // ──────────────── Finalise ────────────────
 
   const finishedAt = now();
-  writeLastWarmup(qc, finishedAt);
+  const stopped = stopReason();
+  if (!stopped) writeLastWarmup(opts.queryClient, finishedAt);
 
   return {
     startedAt,
@@ -654,5 +698,6 @@ export async function warmCacheForOfflineUse(
     succeeded: completed,
     failed,
     failures,
+    stopped,
   };
 }

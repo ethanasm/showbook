@@ -51,6 +51,7 @@ import { usePreferences } from '../components/settings/usePreferences';
 import { MUSIC_SERVICE_NAME, MUSIC_SERVICE_ROUTE, type MusicService } from '@/lib/account-access';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
+import { refreshFailureMessage } from '@/lib/refresh-failure';
 import { ticketEmailsRow } from '@/lib/email-forwarding';
 import { API_URL } from '@/lib/env';
 import { exportAccountData } from '@/lib/export-data';
@@ -116,6 +117,11 @@ export default function MeScreen(): React.JSX.Element {
     });
     try {
       const result = await warmCacheForOfflineUse({ client: utils.client, queryClient });
+      if (result.stopped === 'signed-out') return;
+      if (result.stopped === 'session-expired') {
+        showToast({ kind: 'error', text: refreshFailureMessage('session-expired') });
+        return;
+      }
       setLastWarmupAt(result.finishedAt);
       showToast({
         kind: result.failed === 0 ? 'success' : 'info',
