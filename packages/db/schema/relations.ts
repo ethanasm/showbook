@@ -6,6 +6,7 @@ import { shows, showPerformers } from './shows';
 import { announcements, showAnnouncementLinks } from './announcements';
 import { userVenueFollows, userPerformerFollows } from './follows';
 import { userVenueNames } from './user-venue-names';
+import { userPerformerNames } from './user-performer-names';
 import { userRegions } from './regions';
 import { enrichmentQueue } from './enrichment';
 import { userPreferences } from './preferences';
@@ -161,6 +162,20 @@ export const userVenueNamesRelations = relations(
     venue: one(venues, {
       fields: [userVenueNames.venueId],
       references: [venues.id],
+    }),
+  })
+);
+
+export const userPerformerNamesRelations = relations(
+  userPerformerNames,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userPerformerNames.userId],
+      references: [users.id],
+    }),
+    performer: one(performers, {
+      fields: [userPerformerNames.performerId],
+      references: [performers.id],
     }),
   })
 );

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { eq, and, or, ne, sql, asc, gte, desc, count, max, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requestToday, router, protectedProcedure } from '../trpc';
-import { performers, userPerformerFollows, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions } from '@showbook/db';
+import { performers, userPerformerFollows, userPerformerNames, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions, type Database } from '@showbook/db';
 import { enqueueIngestPerformer, releaseIngestDedupe } from '../job-queue';
 import { computePerformerAnnouncementsToDelete } from './preferences';
 import { searchAttractions, searchEvents, selectBestImage, extractMusicbrainzId, type TMEvent } from '../ticketmaster';
@@ -14,6 +14,7 @@ import {
   dedupeUpcomingAgainstUserShows,
 } from '../performer-upcoming';
 import { matchOrCreatePerformer } from '../performer-matcher';
+import { applyPerformerNameOverrides, loadPerformerNameOverrides } from '../performer-names';
 import { enforceRateLimit } from '../rate-limit';
 import { assertUnderFollowCap } from '../follow-caps';
 import { FOLLOW_RATE_LIMIT, UNFOLLOW_RATE_LIMIT } from '../follow-rate-limits';
@@ -35,6 +36,48 @@ const UPCOMING_HORIZON_MONTHS = 12;
 // TM's Discovery API rejects datetimes carrying milliseconds; strip them.
 function tmISO(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/**
+ * A user may only alias a performer they have a stake in: a follow, or a show
+ * of theirs featuring the performer. Throws FORBIDDEN otherwise. This keeps the
+ * alias table from filling with rows for arbitrary catalog ids, and matches the
+ * affordance (rename is only offered on an artist the user already tracks).
+ */
+async function assertPerformerStake(
+  db: Database,
+  userId: string,
+  performerId: string,
+): Promise<void> {
+  const [follow] = await db
+    .select({ performerId: userPerformerFollows.performerId })
+    .from(userPerformerFollows)
+    .where(
+      and(
+        eq(userPerformerFollows.userId, userId),
+        eq(userPerformerFollows.performerId, performerId),
+      ),
+    )
+    .limit(1);
+  if (follow) return;
+
+  const [show] = await db
+    .select({ id: shows.id })
+    .from(showPerformers)
+    .innerJoin(shows, eq(showPerformers.showId, shows.id))
+    .where(
+      and(
+        eq(shows.userId, userId),
+        eq(showPerformers.performerId, performerId),
+      ),
+    )
+    .limit(1);
+  if (!show) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'Not authorized to rename this performer',
+    });
+  }
 }
 
 /**
@@ -110,7 +153,8 @@ export const performersRouter = router({
         isFollowed: true,
       });
     }
-    return merged;
+    // Apply this user's per-artist name aliases over the shared catalog name.
+    return applyPerformerNameOverrides(ctx.db, userId, merged);
   }),
 
   /**
@@ -420,8 +464,20 @@ export const performersRouter = router({
           ),
         );
 
+      // Resolve this user's alias over the canonical name for the header.
+      const alias = (
+        await loadPerformerNameOverrides(ctx.db, userId, [performer.id])
+      ).get(performer.id);
+
       return {
         ...performer,
+        // `name` is the resolved name the UI renders; `canonicalName` is the
+        // shared baseline so the UI can offer "reset to original" (mirrors
+        // venues.detail).
+        name: alias ?? performer.name,
+        canonicalName: performer.name,
+        hasCustomName: alias != null,
+        customName: alias ?? null,
         isFollowed: Boolean(followRow),
         showCount: stats?.showCount ?? 0,
         firstSeen: stats?.firstSeen ?? null,
@@ -616,45 +672,64 @@ export const performersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
 
-      // Performers are a shared global record. Require the caller to have a
-      // stake (a follow OR a show featuring them) before mutating the
-      // canonical name. Otherwise any user could rename any artist for
-      // everyone else.
-      const [follow] = await ctx.db
-        .select({ performerId: userPerformerFollows.performerId })
-        .from(userPerformerFollows)
+      // Renaming an artist is a per-user alias, not a global edit. A row in
+      // `user_performer_names` overrides the shared `performers.name` for this
+      // user only; every read path COALESCEs it (see performer-names.ts).
+      // Previously this mutated the shared `performers.name`, so any user with
+      // a stake (a follow or a show — trivially acquired) could rename an
+      // artist for everyone else who had that performer. Mirrors venues.rename.
+      await assertPerformerStake(ctx.db, userId, input.performerId);
+
+      const trimmed = input.name.trim();
+      const [row] = await ctx.db
+        .insert(userPerformerNames)
+        .values({ userId, performerId: input.performerId, customName: trimmed })
+        .onConflictDoUpdate({
+          target: [userPerformerNames.userId, userPerformerNames.performerId],
+          set: { customName: trimmed, updatedAt: new Date() },
+        })
+        .returning();
+      log.info(
+        { event: 'performer.rename', userId, performerId: input.performerId },
+        'Performer alias set',
+      );
+      // Return the performer id as `id` plus the alias so optimistic caches
+      // that write `{ ...prev, name }` keep working.
+      return { id: input.performerId, name: row.customName, customName: row.customName };
+    }),
+
+  /**
+   * Clear a per-user performer-name override, falling back to the canonical
+   * `performers.name`. Returns the canonical name so the client can repaint.
+   */
+  resetName: protectedProcedure
+    .input(z.object({ performerId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      await assertPerformerStake(ctx.db, userId, input.performerId);
+
+      await ctx.db
+        .delete(userPerformerNames)
         .where(
           and(
-            eq(userPerformerFollows.userId, userId),
-            eq(userPerformerFollows.performerId, input.performerId),
+            eq(userPerformerNames.userId, userId),
+            eq(userPerformerNames.performerId, input.performerId),
           ),
-        )
-        .limit(1);
+        );
 
-      if (!follow) {
-        const [show] = await ctx.db
-          .select({ id: shows.id })
-          .from(showPerformers)
-          .innerJoin(shows, eq(showPerformers.showId, shows.id))
-          .where(
-            and(
-              eq(shows.userId, userId),
-              eq(showPerformers.performerId, input.performerId),
-            ),
-          )
-          .limit(1);
-        if (!show) {
-          throw new TRPCError({ code: 'FORBIDDEN', message: 'Not authorized to rename this performer' });
-        }
-      }
-
-      const [updated] = await ctx.db
-        .update(performers)
-        .set({ name: input.name.trim() })
+      const [performer] = await ctx.db
+        .select({ name: performers.name })
+        .from(performers)
         .where(eq(performers.id, input.performerId))
-        .returning();
-      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Performer not found' });
-      return updated;
+        .limit(1);
+      if (!performer) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Performer not found' });
+      }
+      log.info(
+        { event: 'performer.rename.reset', userId, performerId: input.performerId },
+        'Performer alias cleared',
+      );
+      return { id: input.performerId, name: performer.name, customName: null };
     }),
 
   delete: protectedProcedure

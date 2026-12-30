@@ -167,7 +167,7 @@ describe('get_show', () => {
     const db = scriptedDb({
       authUserId: USER_ID,
       findFirst: { shows: [{ ...second, notes: first!.notes }] },
-      selectResults: [[]],
+      selectResults: [[], []],
     });
     const res = (await getShowTool.run({ showId: IDS.show2 }, ctxWith(realCaller(db)))) as {
       notes: string;
@@ -185,7 +185,7 @@ describe('get_show', () => {
     const db = scriptedDb({
       authUserId: USER_ID,
       findFirst: { shows: [showRow({ id: IDS.show1, setlist: ['Kyoto'], ticketUrl: 'https://tm.example/1' })] },
-      selectResults: [[]],
+      selectResults: [[], []],
     });
     const res = (await getShowTool.run({ showId: IDS.show1 }, ctxWith(realCaller(db)))) as {
       legacySetlist: string[];
@@ -214,6 +214,7 @@ describe('list_artists', () => {
           { id: IDS.phoebe, name: 'Phoebe Bridgers', showCount: 2, pastShowsCount: 2, futureShowsCount: 0, lastSeen: '2025-07-04', firstSeen: '2024-09-12' },
         ],
         [{ id: IDS.hamilton, name: 'Followed Only' }, { id: IDS.phoebe, name: 'Phoebe Bridgers' }],
+        [], // no per-user performer-name aliases
       ],
     });
     const res = (await listArtistsTool.run(
@@ -237,6 +238,7 @@ describe('list_artists', () => {
       selectResults: [
         [{ id: IDS.boygenius, name: 'boygenius', showCount: 1, pastShowsCount: 1, futureShowsCount: 0, lastSeen: null, firstSeen: null }],
         [{ id: IDS.phoebe, name: 'Phoebe Bridgers' }],
+        [], // no per-user performer-name aliases
       ],
     });
     const res = (await listArtistsTool.run(

@@ -58,6 +58,10 @@ export {
   applyVenueNameOverrides,
   applyNestedVenueNameOverrides,
 } from './venue-names';
+export {
+  loadPerformerNameOverrides,
+  applyPerformerNameOverrides,
+} from './performer-names';
 export { geocodeVenue } from './geocode';
 export type { GeocodeResult } from './geocode';
 export { matchOrCreatePerformer } from './performer-matcher';

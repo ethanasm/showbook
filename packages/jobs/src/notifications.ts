@@ -21,6 +21,7 @@ import {
   predictedSetlistCached,
   signUnsubscribeToken,
   loadVenueNameOverrides,
+  loadPerformerNameOverrides,
   recordEmailsSent,
 } from '@showbook/api';
 import { child } from '@showbook/observability';
@@ -160,6 +161,7 @@ export function whenLabel(row: {
  */
 async function getHeadlinersForShows(
   showIds: string[],
+  userId?: string,
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (showIds.length === 0) return out;
@@ -192,7 +194,11 @@ async function getHeadlinersForShows(
   if (performerLookupIds.length === 0) return out;
 
   const performerRows = await db
-    .select({ showId: showPerformers.showId, name: performers.name })
+    .select({
+      showId: showPerformers.showId,
+      performerId: performers.id,
+      name: performers.name,
+    })
     .from(showPerformers)
     .innerJoin(performers, eq(showPerformers.performerId, performers.id))
     .where(
@@ -202,10 +208,23 @@ async function getHeadlinersForShows(
       ),
     );
 
+  // Resolve this user's per-performer name aliases so the digest shows the
+  // same renamed headliner the app does (mirrors the venue-name overrides
+  // applied at the call sites). Canonical name when the user has no alias.
+  const performerOverrides = userId
+    ? await loadPerformerNameOverrides(
+        db,
+        userId,
+        performerRows.map((r) => r.performerId),
+      )
+    : new Map<string, string>();
+
   // First headliner wins, matching the prior limit(1) behaviour. Festivals
   // without a production_name fall through here too (legacy data).
   for (const row of performerRows) {
-    if (!out.has(row.showId)) out.set(row.showId, row.name);
+    if (!out.has(row.showId)) {
+      out.set(row.showId, performerOverrides.get(row.performerId) ?? row.name);
+    }
   }
 
   return out;
@@ -628,6 +647,7 @@ export async function runDailyDigest(
 
       const todayHeadliners = await getHeadlinersForShows(
         todayRows.map((r) => r.id),
+        user.userId,
       );
 
       // Per-user venue-name overrides so the digest shows the user's
@@ -689,6 +709,7 @@ export async function runDailyDigest(
       );
       const upcomingHeadliners = await getHeadlinersForShows(
         upcomingFiltered.map((r) => r.id),
+        user.userId,
       );
       const upcomingVenueOverrides = await loadVenueNameOverrides(
         db,

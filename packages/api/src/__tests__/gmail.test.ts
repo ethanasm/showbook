@@ -12,6 +12,8 @@ import {
   getAttachment,
   buildTicketSearchQuery,
   buildBulkScanQueries,
+  stripHtml,
+  STRIP_HTML_MAX_LEN,
 } from '../gmail';
 
 let origFetch: typeof globalThis.fetch;
@@ -440,5 +442,39 @@ describe('getAttachment', () => {
       assert.equal(err.status, 404);
       return true;
     });
+  });
+});
+
+describe('stripHtml', () => {
+  it('strips tags, scripts and styles from well-formed HTML', () => {
+    assert.equal(
+      stripHtml('<p>Hello <b>world</b></p><script>bad()</script><style>x{}</style>'),
+      'Hello world',
+    );
+  });
+
+  it('turns block tags into newlines', () => {
+    assert.equal(stripHtml('<p>a</p><p>b</p>'), 'a\nb');
+  });
+
+  it('decodes entities, &amp; last', () => {
+    assert.equal(stripHtml('a &amp;lt; b'), 'a &lt; b');
+  });
+
+  it('is linear, not quadratic, on a pathological run of "<"', () => {
+    // 200k lone "<" used to make the old /<[^>]+>/g backtrack to end-of-input
+    // at every position (~20s, stalling the single Node process). The linear
+    // rewrite handles it in milliseconds; a generous ceiling catches a
+    // regression without being flaky on a slow CI box.
+    const start = Date.now();
+    const out = stripHtml('<'.repeat(200_000));
+    assert.ok(Date.now() - start < 2_000, 'stripHtml must stay linear');
+    assert.ok(typeof out === 'string');
+  });
+
+  it('caps oversized input before processing', () => {
+    const huge = 'a'.repeat(STRIP_HTML_MAX_LEN + 10_000);
+    const out = stripHtml(huge);
+    assert.ok(out.length <= STRIP_HTML_MAX_LEN, 'output bounded by the cap');
   });
 });

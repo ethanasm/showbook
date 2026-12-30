@@ -293,13 +293,27 @@ function decodeBase64Url(encoded: string): string {
 }
 
 /** HTML mail body to plain text. Exported for the forwarded-mail parser. */
+/**
+ * Upper bound on the HTML we will run the tag-stripper over. A mail body far
+ * larger than this is never a real ticket; the cap bounds the worst-case work
+ * so a pathological body (e.g. hundreds of KB of lone `<`) can't tie up the
+ * single Node process. Callers already truncate upstream, but this is the last
+ * line of defence for every stripHtml caller (own Gmail scan, bulk scan,
+ * forwarded mail). 512 KB is well above any genuine ticket email.
+ */
+export const STRIP_HTML_MAX_LEN = 512 * 1024;
+
 export function stripHtml(html: string): string {
+  // Bound the input: the regexes below are linear, but a hard cap keeps the
+  // total work bounded no matter what pattern an attacker crafts.
+  const input =
+    html.length > STRIP_HTML_MAX_LEN ? html.slice(0, STRIP_HTML_MAX_LEN) : html;
   // Iteratively strip <script>/<style> blocks until stable; a single pass can
   // leave fragments behind for malformed/nested inputs like `<scr<script>ipt>`.
   // The `(?:<\/tag\b[^>]*>|$)` tail consumes through end-of-input when the
   // closing tag is missing, and accepts arbitrary whitespace/junk inside the
   // closing tag (e.g. `</script\n bar>`).
-  let cleaned = html;
+  let cleaned = input;
   for (let i = 0; i < 5; i++) {
     const before = cleaned;
     cleaned = cleaned
@@ -310,7 +324,11 @@ export function stripHtml(html: string): string {
   return cleaned
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|tr|h[1-6]|li|td)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
+    // `[^<>]*` (not `[^>]+`) can't cross another `<`, so on a run of lone `<`
+    // each match attempt fails at the very next char instead of scanning to
+    // end-of-input and backtracking — linear, not quadratic. Equivalent to
+    // `<[^>]+>` for well-formed tags (which contain no `<`).
+    .replace(/<[^<>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')

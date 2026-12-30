@@ -206,29 +206,46 @@ export const preferencesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
 
-      const existing = await ctx.db
-        .select({ id: userRegions.id })
-        .from(userRegions)
-        .where(eq(userRegions.userId, userId));
+      // Enforce the cap under a per-user advisory lock so concurrent adds
+      // can't each pass a stale count and land the user over the limit (a
+      // plain SELECT-then-INSERT lets parallel calls race past it). Unlike a
+      // follow (soft cap, deduped, no side effect), each region add enqueues a
+      // Ticketmaster ingest job, so the burst is worth serializing. The xact
+      // lock releases on commit or rollback. The key is a `user_regions:`-
+      // prefixed hashtext, so at worst it shares a 32-bit slot with an
+      // unrelated lock and serializes briefly — never a correctness issue.
+      const region = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${'user_regions:' + userId}))`,
+        );
 
-      if (existing.length >= entityLimit('regions')) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: entityLimitExceededError('regions'),
-        });
-      }
+        const existing = await tx
+          .select({ id: userRegions.id })
+          .from(userRegions)
+          .where(eq(userRegions.userId, userId));
 
-      const [region] = await ctx.db
-        .insert(userRegions)
-        .values({
-          userId,
-          cityName: input.cityName,
-          latitude: input.latitude,
-          longitude: input.longitude,
-          radiusMiles: input.radiusMiles,
-        })
-        .returning();
+        if (existing.length >= entityLimit('regions')) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: entityLimitExceededError('regions'),
+          });
+        }
 
+        const [row] = await tx
+          .insert(userRegions)
+          .values({
+            userId,
+            cityName: input.cityName,
+            latitude: input.latitude,
+            longitude: input.longitude,
+            radiusMiles: input.radiusMiles,
+          })
+          .returning();
+        return row;
+      });
+
+      // Enqueue after commit so the ingest job never references a region that
+      // a rolled-back transaction didn't actually create.
       const ingestJobId = await enqueueIngestRegion(region.id, { userId });
 
       return { ...region, ingestJobId };
