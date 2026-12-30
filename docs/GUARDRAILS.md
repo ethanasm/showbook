@@ -583,7 +583,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 - **Where the website sells:** the US, the EU and the UK, one list in
   `billing/regions.ts`. Cloudflare's country header decides, on the server too:
   dollars, euros (all 27 countries and the EU territories) or pounds. Elsewhere the
-  page shows no price. Someone already subscribed keeps everything wherever they are.
+  page shows no price. A sale billed somewhere else stands, and logs
+  `billing.sold_elsewhere` so that someone looks at it before the trial ends. Someone already subscribed keeps everything wherever they are.
 - **Prices** are in `subscription.ts`. Before every checkout Stripe's price is read
   again, and it is refused unless the amount and the tax setting are exactly the
   ones shown: tax on top in dollars, VAT inside in euros and pounds. The button
@@ -594,15 +595,23 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
   Stripe at once and ends access. The job repeats all of that if the request failed
   half-way, sends the email, and looks again for two weeks while a payment is still
-  open or Stripe refuses the refund. The email then says that the money is still
-  owed, and a second one follows once it is refunded. `syncAccount` ends a Stripe purchase that Stripe no longer has, because
-  RevenueCat can go on listing it. The trial stays used. Paying, withdrawing and
-  subscribing again has no limit. Apple handles its own.
+  open or Stripe refuses the refund. After a refusal the email says that the money is
+  still owed, or that the bank decides when the payment is disputed, and a second one
+  follows once it is refunded. Each refusal fails the morning health check, so
+  someone looks well before the 14 days the law gives for paying back. `syncAccount`
+  ends a Stripe purchase that Stripe no longer has, because RevenueCat can go on
+  listing it. The trial stays used. Paying, withdrawing and subscribing again has no
+  limit. Apple handles its own.
 - **Before the UK can pay for real,** someone has to email the notice of the new 14
   days after the first payment and each yearly renewal, and a confirmation within
   24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
   untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
-  keys only.
+  keys only. That goes by where the visitor is: someone from the UK who is abroad or
+  on a VPN can still buy in dollars or euros.
+- **Before anyone can pay for real,** try a sandbox checkout from Sweden and Poland:
+  Stripe may still offer to convert euros to a currency we have no price in, for a
+  fee. And add the `billing.*` events in `CRITICAL_EVENTS` to the "Critical event"
+  Axiom monitor.
 - **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 

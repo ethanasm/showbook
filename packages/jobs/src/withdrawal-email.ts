@@ -41,7 +41,7 @@ export async function sendWithdrawalEmail(
         : 'You withdrew from your Showbook subscription',
       html,
     },
-    { idempotencyKey: `withdrawal-${job.subscription}${job.late ? '-late' : ''}` },
+    { idempotencyKey: `withdrawal-${job.subscription}${job.late ? '-late' : job.refused ? '-refused' : ''}` },
   );
   // Withdrawing twice before the first one finished: it has had its email.
   if (error?.name === 'invalid_idempotent_request') return;

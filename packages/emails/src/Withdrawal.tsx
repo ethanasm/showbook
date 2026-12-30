@@ -11,8 +11,8 @@ export interface WithdrawalProps {
   open: boolean;
   /** The second email: that payment went through, or that refund did. */
   late: boolean;
-  /** The refund didn't go through at first. When `late`, it has now. */
-  refused: boolean;
+  /** Why the first refund wasn't taken. When `late`, one has been now. */
+  refused: 'refused' | 'disputed' | null;
   accountEmail: string;
   /** Where to ask about it. */
   contactEmail: string | null;
@@ -31,6 +31,9 @@ function moment(at: Date): string {
 type Money = Pick<WithdrawalProps, 'refund' | 'open' | 'late' | 'refused'>;
 
 function money({ refund, open, late, refused }: Money): string {
+  if (refund && refused === 'disputed' && !late) {
+    return `Your last payment of ${refund} is disputed, so your bank decides whether you get it back, and we can not refund it. If the bank does not return it to you, write to us and we will.`;
+  }
   if (refund && refused && !late) {
     return `We owe you a refund of ${refund}, your last payment. It did not go through yet. We will keep trying, and write to you again when it has.`;
   }

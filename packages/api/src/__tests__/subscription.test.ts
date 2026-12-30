@@ -119,6 +119,9 @@ describe('settings', () => {
     // The UK has a price, but not for real money yet.
     const real = (country: string) => saleCurrency(country, { test: false });
     assert.deepEqual(['US', 'DE', 'GB'].map(real), ['usd', 'eur', null]);
+    process.env.BILLING_MODE = 'off';
+    process.env.BILLING_TEST_COUNTRY = 'DE';
+    assert.equal(subscriptionOffer('US').currency, 'usd');
   });
 
   it('sells in euros in the EU, in pounds in the UK and in dollars elsewhere', () => {
