@@ -122,7 +122,9 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
    covers its subdomains too, and blocks nothing.
 2. **Copies.** Set `HEALTH_EMAIL_CC` to the receiving address in the `.env.prod`
    of Showbook and of Vacation Price Tracker, and recreate the containers that
-   send the emails. Deploy the Worker first, or it refuses the copies.
+   send the emails. Deploy the Worker first, or it refuses the copies. The address in
+   both apps' `EMAIL_FROM` must be `HEALTH_FROM`, or the copies are dropped with
+   reason `from`.
 3. **Tiny Transit and Pinpoints.** Set `HEALTH_TO` with
    `npx wrangler secret put HEALTH_TO` (same `--config` as above). It must be a
    verified destination address in Cloudflare Email Routing. Optionally set
@@ -147,7 +149,7 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.ignored`, `forwarding_confirmation` | Gmail's confirmation for adding the forwarding address, with its `link` or `code` |
 | `alert.ignored`, `healthy` / `not_health` | A health email that found nothing, or another email from the same sender |
 | `health.checked` | The daily check of Tiny Transit or Pinpoints, with each result |
-| `health.email_failed` | Its email wasn't sent: `HEALTH_TO` is not set or not verified. A run still starts if something is wrong |
+| `health.email_failed` with `code` | Its email wasn't sent. `not_set_up`: `HEALTH_TO` is not set. `E_RECIPIENT_NOT_ALLOWED`: it is not a verified address. `E_SENDER_…`: a problem with `HEALTH_SENDER` or its domain. A run still starts if something is wrong |
 | `health.run_failed` | Its run didn't start; the line before says why. The email still went out |
 | `alert.fire_failed` with `status` | 401: token replaced or deleted, make a new one. 403: the account can't use the endpoint. 404: wrong URL. 400: the task is paused. 429: hourly limit. 500 or 503: a problem at Anthropic. The mail server tries again later |
 | `alert.pending` | The same alert arrived twice within two minutes. The mail server tries again later |

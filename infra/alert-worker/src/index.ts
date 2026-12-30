@@ -61,7 +61,7 @@ export interface Env extends Ours, HealthEnv {
   /** Who gets the daily health emails, and the address they come from. */
   HEALTH_TO?: string;
   HEALTH_SENDER?: string;
-  EMAIL?: { send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown> };
+  EMAIL?: { send(message: { from: { name: string; email: string }; to: string; subject: string; text: string }): Promise<unknown> };
 }
 
 /** The parts of Cloudflare's types this Worker uses. */
@@ -556,11 +556,11 @@ async function reportHealth(report: Report, env: Env): Promise<void> {
   const { subject, text } = render(report);
   log('health.checked', { app: report.id, status, checks: report.checks });
   try {
-    if (!env.EMAIL || !env.HEALTH_TO || !env.HEALTH_SENDER) throw new Error('email is not set up');
-    await env.EMAIL.send({ from: `${report.app} <${env.HEALTH_SENDER}>`, to: env.HEALTH_TO, subject, text });
+    if (!env.EMAIL || !env.HEALTH_TO || !env.HEALTH_SENDER) throw { code: 'not_set_up' };
+    await env.EMAIL.send({ from: { name: report.app, email: env.HEALTH_SENDER }, to: env.HEALTH_TO, subject, text });
   } catch (error) {
-    // The class only: the message can hold the address.
-    log('health.email_failed', { app: report.id, error: error instanceof Error ? error.name : 'unknown' });
+    // Cloudflare's code only (E_RECIPIENT_NOT_ALLOWED): the message can hold the address.
+    log('health.email_failed', { app: report.id, code: (error as { code?: unknown }).code ?? 'unknown' });
   }
   if (status === 'ok') return;
   try {

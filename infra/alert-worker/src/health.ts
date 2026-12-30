@@ -86,11 +86,14 @@ async function checkFeeds(url: string, waitMs: number): Promise<Check> {
   }
 }
 
-/** One row of numbers for the last 24 hours of Tiny Transit's logs. */
+/**
+ * One row of numbers for the last 24 hours of Tiny Transit's logs. BART is left
+ * out of the feeds: the app logs its failed reads but not its good ones.
+ */
 const TRANSIT_APL = `['vacation-price-tracker-prod']
 | where service == "tiny-transit"
 | summarize lines = count(), errors = countif(level == "error"), feed_ok = countif(event == "feed_ok"),
-  feed_errors = countif(event == "feed_error"), requests = countif(event == "http.request"),
+  feed_errors = countif(event == "feed_error" and tostring(['fields']['feed']) != "bart"), requests = countif(event == "http.request"),
   failed = countif(event == "http.request" and toint(status) >= 500)`;
 
 async function checkLogs(env: HealthEnv, now: number): Promise<Check> {
@@ -124,7 +127,7 @@ async function checkLogs(env: HealthEnv, now: number): Promise<Check> {
       'lines', 'errors', 'feed_ok', 'feed_errors', 'requests', 'failed',
     ].map(value) as [number, number, number, number, number, number];
     if (lines === 0) return { name, status: 'warn', summary: 'No log lines at all, so logging may be broken' };
-    const summary = `${requests} API requests, ${failed} failed; ${feedOk + feedErrors} feed reads, ${feedErrors} failed; ${errors} errors`;
+    const summary = `${requests} API requests, ${failed} failed; ${feedOk + feedErrors} reads of 511, ${feedErrors} failed; ${errors} errors`;
     // A few failed reads a day are normal for the agencies' feeds.
     const bad = errors > 25 || (failed >= 20 && failed > requests / 100) || (feedErrors >= 10 && feedErrors > (feedOk + feedErrors) / 5);
     return { name, status: bad ? 'warn' : 'ok', summary };

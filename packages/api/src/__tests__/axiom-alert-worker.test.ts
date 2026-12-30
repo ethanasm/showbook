@@ -493,7 +493,7 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
       const answer = answers.find(([key]) => (key.startsWith('https://') ? url === key : url.includes(key)));
       return answer![1]();
     });
-    const mails: Array<{ from: string; to: string; subject: string; text: string }> = [];
+    const mails: Array<{ from: { name: string; email: string }; to: string; subject: string; text: string }> = [];
     await handleSchedule(
       fakeEnv({
         HEALTH_TO: 'operator@example.test',
@@ -513,7 +513,8 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
     assert.equal(mails.length, 2);
     assert.equal(transit.subject, '[Tiny Transit health] OK');
     assert.equal(transit.to, 'operator@example.test');
-    assert.match(transit.text, /740 API requests, 0 failed; 152 feed reads, 2 failed/);
+    assert.deepEqual(transit.from, { name: 'Tiny Transit', email: 'health@example.test' });
+    assert.match(transit.text, /740 API requests, 0 failed; 152 reads of 511, 2 failed/);
     assert.match(transit.text, /None failing. Not in use right now: BART/);
     assert.equal(pinpoints.subject, '[Pinpoints health] OK');
     assert.match(pinpoints.text, /Flight data. From 2026-12-22, 10 days old/);
@@ -569,10 +570,10 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
   it('starts the run even when the email fails, and logs no address', async () => {
     const down = { 'https://pinpoints.ethanasm.me/': () => new Response('', { status: 500 }) };
     const { runs } = await check(down, {
-      EMAIL: { send: async () => { throw new Error('operator@example.test is not verified'); } },
+      EMAIL: { send: async () => { throw Object.assign(new Error('operator@example.test is not verified'), { code: 'E_RECIPIENT_NOT_ALLOWED' }); } },
     });
     assert.equal(runs.length, 1);
-    assert.match(logs.join('\n'), /health.email_failed/);
+    assert.match(logs.join('\n'), /health.email_failed[^\n]*E_RECIPIENT_NOT_ALLOWED/);
     assert.doesNotMatch(logs.join('\n'), /operator@/);
   });
 });
