@@ -14,7 +14,8 @@ export const userSubscriptions = pgTable(
     store: text('store').$type<'app_store' | 'stripe'>().notNull(),
     // A purchase that charged nobody.
     sandbox: boolean('sandbox').notNull(),
-    // `showbook_monthly` or `showbook_yearly`; the same id in both stores.
+    // `showbook_monthly` or `showbook_yearly`; Apple's id as it is. Stripe
+    // makes its own `prod_` and `price_` ids, which are matched to these.
     productId: text('product_id').notNull(),
     // True until the first charge.
     isTrial: boolean('is_trial').notNull().default(false),

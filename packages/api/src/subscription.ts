@@ -106,6 +106,10 @@ export function productPeriod(productId: string): SubscriptionPeriod | null {
   return PRODUCTS[productId] ?? null;
 }
 
+/**
+ * Each store's row stands on its own: a purchase that a payment provider's
+ * answer leaves out hasn't ended, and its row runs to its own dates.
+ */
 export interface SubscriptionAccess {
   state: SubscriptionState;
   /** The one to show: the healthiest that is running, or the last that ended. */

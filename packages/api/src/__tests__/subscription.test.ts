@@ -146,6 +146,12 @@ describe('who is locked', () => {
     const apple = subscription({ store: 'app_store', productId: 'showbook_yearly', expiresAt: day(300) });
     const both = await getSubscriptionStatus(dbWith([stripe, apple]), 'u', NOW);
     assert.deepEqual([both?.stores, both?.period], [['app_store', 'stripe'], 'yearly']);
+    const same = await getSubscriptionStatus(
+      dbWith([stripe, { ...apple, productId: stripe.productId }]),
+      'u',
+      NOW,
+    );
+    assert.deepEqual(same?.stores, ['app_store', 'stripe']);
     const one = await getSubscriptionStatus(
       dbWith([stripe, { ...apple, expiresAt: day(-5) }]),
       'u',
