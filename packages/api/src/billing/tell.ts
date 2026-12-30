@@ -52,13 +52,14 @@ interface Turn {
 /**
  * Have RevenueCat read these subscriptions from Stripe again. False when it wouldn't:
  * the row keeps `untoldSince`, and the scheduled check tries again.
- * `mustList` is one that it has to show as paid for afterwards.
+ * `mustList` is one that it has to show as paid for afterwards, `since` when the event
+ * behind this happened.
  */
 export async function tellRevenueCat(
   db: Database,
   userId: string,
   subs: StripeSubscription[],
-  mustList?: StripeSubscription,
+  { mustList, since }: { mustList?: StripeSubscription; since?: Date } = {},
 ): Promise<boolean> {
   const billing = webBilling();
   if (!billing) return false;
@@ -76,7 +77,8 @@ export async function tellRevenueCat(
   const { claim } = taken;
   try {
     const startedAt = new Date();
-    const turn: Turn = { db, userId, row, claim, since: taken.untoldSince ?? startedAt, giveUpAt };
+    const began = Math.min(...[since, taken.untoldSince, startedAt].flatMap((date) => (date ? [date.getTime()] : [])));
+    const turn: Turn = { db, userId, row, claim, since: new Date(began), giveUpAt };
     const recent = startedAt.getTime() / 1000 - RECENT_S;
     for (const sub of subs) {
       if (isUnpaid(sub) || (!isRunning(sub) && (sub.ended_at ?? 0) < recent)) continue;
@@ -87,7 +89,7 @@ export async function tellRevenueCat(
       .update(userSubscriptions)
       .set({ untoldSince: null })
       // Not a change saved since.
-      .where(and(row, lte(userSubscriptions.untoldSince, startedAt)));
+      .where(and(row, lte(userSubscriptions.updatedAt, startedAt)));
     return true;
   } finally {
     await db

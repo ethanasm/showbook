@@ -568,7 +568,7 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
    read the subscription from Stripe and save it. **That row alone decides access to
    what was bought on the website,** in the iPhone app too.
 3. Then the webhook tells RevenueCat (`billing/tell.ts`), which keeps the record of who
-   paid. While RevenueCat hasn't taken it, or doesn't list a purchase that is paid for, the row
+   paid. While RevenueCat hasn't taken it, or doesn't list a purchase that Stripe just said is paid for, the row
    keeps `untold_since`, Stripe gets a 503 and sends the event again, and access
    stays as it is.
 4. Every later change is read by `syncAccount`: Stripe's purchases from Stripe, Apple's

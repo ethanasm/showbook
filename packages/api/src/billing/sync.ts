@@ -133,17 +133,17 @@ async function save(
   row: Saved,
   { readAt, eventAt, untold = false }: { readAt: Date; eventAt?: Date; untold?: boolean },
 ): Promise<void> {
-  const told = untold ? { untoldSince: readAt } : {};
   await db.transaction(async (tx) => {
     if (row.isTrial) await recordTrial(tx, userId);
     await tx
       .insert(userSubscriptions)
-      .values({ userId, ...row, ...told, lastEventAt: eventAt ?? null, updatedAt: readAt })
+      .values({ userId, ...row, untoldSince: untold ? readAt : null, lastEventAt: eventAt ?? null, updatedAt: readAt })
       .onConflictDoUpdate({
         target: [userSubscriptions.userId, userSubscriptions.store, userSubscriptions.sandbox],
         set: {
           ...row,
-          ...told,
+          // From when it began, so that it can be told how long it has gone on.
+          ...(untold ? { untoldSince: sql`coalesce(${userSubscriptions.untoldSince}, excluded.untold_since)` } : {}),
           updatedAt: readAt,
           lastEventAt: sql`greatest(${userSubscriptions.lastEventAt}, excluded.last_event_at)`,
         },
@@ -378,7 +378,7 @@ export async function subscriptionChanged(
   // At a renewal Stripe starts the new period an hour before it takes the money, and
   // RevenueCat lists it only once it is paid.
   const mustList = what === 'changed' ? undefined : subs.find((sub) => sub.id === id && isRunning(sub));
-  return (await tellRevenueCat(db, owner, subs, mustList)) ? 'done' : 'pending';
+  return (await tellRevenueCat(db, owner, subs, { mustList, since })) ? 'done' : 'pending';
 }
 
 /**
@@ -430,7 +430,7 @@ async function endRefunded(
     .set({
       refundedIds: sql`array_append(array_remove(${userSubscriptions.refundedIds}, ${id}), ${id})`,
       updatedAt: now,
-      untoldSince: now,
+      untoldSince: sql`coalesce(${userSubscriptions.untoldSince}, ${now.toISOString()}::timestamptz)`,
       ...(another
         ? {}
         : {
@@ -459,7 +459,7 @@ export async function refreshAccount(
     log.error({ event: 'billing.paying_twice', userId }, 'Stripe has two running subscriptions for one account');
   }
   if (!tell || !found.row?.untoldSince) return true;
-  return tellRevenueCat(db, userId, found.subs, found.subs.find(isRunning));
+  return tellRevenueCat(db, userId, found.subs, { mustList: found.subs.find(isRunning) });
 }
 
 /**

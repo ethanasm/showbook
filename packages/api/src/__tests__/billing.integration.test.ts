@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { eq, inArray } from 'drizzle-orm';
 import { accounts, db, usedTrials, users, userSubscriptions } from '@showbook/db';
 import { accountPlan } from '../account-plan';
-import { __resetStripeCacheForTests } from '../billing/stripe';
-import { __speedUpTellingForTests } from '../billing/tell';
+import { __resetStripeCacheForTests, type StripeSubscription } from '../billing/stripe';
+import { __speedUpTellingForTests, tellRevenueCat } from '../billing/tell';
+import { child } from '@showbook/observability';
 import { chargeRefunded, checkSubscriptions, closeBilling, completeCheckout, refreshAccount, subscriptionChanged, syncAccount } from '../billing/sync';
 import { __resetRateLimitsForTests } from '../rate-limit';
 import { subscriptionState } from '../subscription';
@@ -207,6 +208,25 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
   if (path === '/billing_portal/configurations') return method === 'GET' ? { data: [] } : { id: 'bpc_1' };
   if (path === '/billing_portal/sessions') return { url: 'https://billing.test/1' };
   throw new Error(`Unexpected ${method} ${path}`);
+}
+
+/** The events logged while `work` runs, each with its level. */
+async function logged(work: () => Promise<unknown>): Promise<string[]> {
+  const seen: string[] = [];
+  // Every child logger writes through this one.
+  const root = Object.getPrototypeOf(child({})) as Record<symbol, unknown>;
+  let write: symbol | undefined;
+  for (let base: object = root; !write; base = Object.getPrototypeOf(base) as object) {
+    write = Object.getOwnPropertySymbols(base).find((symbol) => symbol.description === 'pino.write');
+  }
+  root[write] = (line: { event?: string }, _: string, level: number) =>
+    void seen.push(`${level >= 50 ? 'error' : level >= 40 ? 'warn' : 'info'} ${line.event}`);
+  try {
+    await work();
+  } finally {
+    delete root[write];
+  }
+  return seen;
 }
 
 const called = (method: string, path: string) =>
@@ -882,16 +902,58 @@ describe('what the stores report later', () => {
     assert.ok((await rowsOf(id))[0]!.untoldSince);
   });
 
+  it('says it as an error once it has gone on for long', async () => {
+    const id = user('stuck');
+    await createTestUser(id);
+    const session = await pay(id);
+    const listed = purchases[id]!;
+    await reportedByStripe(session);
+    failing = '/receipts';
+    failingWith = { status: 401, code: '7225' };
+    assert.deepEqual(await logged(() => reportedByStripe(session, 'changed')), ['warn billing.report.refused']);
+    // Another event doesn't start the clock again.
+    const began = day(-2);
+    await db.update(userSubscriptions).set({ untoldSince: began }).where(eq(userSubscriptions.userId, id));
+    assert.deepEqual(await logged(() => reportedByStripe(session, 'changed')), ['error billing.report.refused']);
+    assert.equal((await rowsOf(id))[0]!.untoldSince!.getTime(), began.getTime());
+    failing = null;
+    purchases[id] = {};
+    assert.deepEqual(await logged(() => reportedByStripe(session, 'paid')), ['error billing.checkout.not_listed']);
+    // Nor does the check take it for told.
+    assert.deepEqual(await checkSubscriptions(db), { checked: 0, failed: 1 });
+    assert.ok((await rowsOf(id))[0]!.untoldSince);
+    // Stripe trying an event again that is that old counts as well.
+    await db.update(userSubscriptions).set({ untoldSince: null }).where(eq(userSubscriptions.userId, id));
+    const again = () => subscriptionChanged(db, subs.at(-1)!.id, 'paid', began);
+    assert.deepEqual(await logged(again), ['error billing.checkout.not_listed']);
+    purchases[id] = listed;
+    assert.equal(await reportedByStripe(session, 'paid'), 'done');
+    assert.equal((await rowsOf(id))[0]!.untoldSince, null);
+  });
+
+  it('posts nothing more once the account is deleted', async () => {
+    const id = user('deleted-meanwhile');
+    await createTestUser(id);
+    const session = await pay(id);
+    busy = 1;
+    retryAfter = 5;
+    const telling = reportedByStripe(session);
+    while (busy > 0) await new Promise((r) => setTimeout(r, 10));
+    await db.delete(users).where(eq(users.id, id));
+    assert.equal(await telling, 'pending');
+    assert.deepEqual(reported, []);
+  });
+
   it('remembers what was refused, though another turn got through', async () => {
     const id = user('two-turns');
     await createTestUser(id);
     const session = await pay(id);
-    // Listed by neither: one event needs that, the other doesn't.
+    await reportedByStripe(session);
+    // The other turn cleared the mark, and this one's purchase isn't listed.
     purchases[id] = {};
-    const both = await Promise.all([reportedByStripe(session, 'paid'), reportedByStripe(session, 'changed')]);
-    assert.deepEqual(both, ['pending', 'done']);
-    await reportedByStripe(session, 'changed');
-    assert.equal(await reportedByStripe(session, 'paid'), 'pending');
+    assert.equal((await rowsOf(id))[0]!.untoldSince, null);
+    const sub = asStripe(subs.at(-1)!) as StripeSubscription;
+    assert.equal(await tellRevenueCat(db, id, [sub], { mustList: sub }), false);
     assert.ok((await rowsOf(id))[0]!.untoldSince);
   });
 
@@ -921,6 +983,7 @@ describe('what the stores report later', () => {
     await reportedByStripe(second);
     assert.notEqual(subs.at(-1)!.customer, subs.at(-2)!.customer);
     assert.equal(await reportedByStripe(first, 'changed'), 'done');
+    assert.equal(await stateOf(id), 'active');
     assert.equal(await completeCheckout(db, first, id), 'done');
     assert.equal(await stateOf(id), 'active');
   });

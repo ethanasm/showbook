@@ -181,7 +181,7 @@ export async function finishWithdrawal(
       willRenew: false,
       // A sync that read Stripe before the cancellation can't undo this.
       updatedAt: new Date(),
-      untoldSince: new Date(),
+      untoldSince: sql`coalesce(${sub.untoldSince}, now())`,
     })
     .where(
       and(
