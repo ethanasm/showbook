@@ -245,9 +245,8 @@ The text above is written for launch day. These have to be true first:
   [`GUARDRAILS.md`](../GUARDRAILS.md#subscription) is done.
 - [ ] Sign in with Apple works in production; the reviewer signs in with it.
 - [ ] Regions saved before the rounding are rounded too.
-- [ ] Photos and videos from the phone app are uploaded as the original file, which
-  can hold the GPS position where they were taken. Remove it, or declare Precise
-  Location.
+- [ ] No stored photo holds a GPS position. New uploads have it removed on the server
+  (`packages/api/src/strip-location.ts`); one photo from before that still has it.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
   "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
   account ID when the iPhone's subscribe screen opens, and works out a country.

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isDailyLimitError } from './daily-limit';
 import { createGroqClient } from './groq-client';
+import { stripLocation } from './strip-location';
 import {
   LlmCallError,
   LlmEmptyResponseError,
@@ -475,6 +476,17 @@ function detectImageMime(b64: string): string {
   return 'image/jpeg';
 }
 
+/** The image as a data URL, without the place it was taken. */
+function toImageDataUrl(image: string): string {
+  const prefix = /^data:[^,]*;base64,/.exec(image)?.[0];
+  // A data URL in some other encoding goes through as it is.
+  if (!prefix && image.startsWith('data:')) return image;
+  const base64 = prefix ? image.slice(prefix.length) : image;
+  const head = prefix ?? `data:${detectImageMime(base64)};base64,`;
+  const bytes = Buffer.from(base64, 'base64');
+  return stripLocation(bytes) > 0 ? head + bytes.toString('base64') : head + base64;
+}
+
 // ---------------------------------------------------------------------------
 // extractCast — playbill image → principal cast list
 // ---------------------------------------------------------------------------
@@ -482,9 +494,7 @@ function detectImageMime(b64: string): string {
 export async function extractCast(
   imageBase64: string,
 ): Promise<CastMember[]> {
-  const dataUrl = imageBase64.startsWith('data:')
-    ? imageBase64
-    : `data:${detectImageMime(imageBase64)};base64,${imageBase64}`;
+  const dataUrl = toImageDataUrl(imageBase64);
 
   const mime = detectImageMime(imageBase64.replace(/^data:[^;]+;base64,/, ''));
 
@@ -895,9 +905,7 @@ function safeExtractFestivalLineup(
 export async function extractFestivalLineupFromImage(
   imageBase64: string,
 ): Promise<FestivalLineup> {
-  const dataUrl = imageBase64.startsWith('data:')
-    ? imageBase64
-    : `data:${detectImageMime(imageBase64)};base64,${imageBase64}`;
+  const dataUrl = toImageDataUrl(imageBase64);
   const mime = detectImageMime(imageBase64.replace(/^data:[^;]+;base64,/, ''));
 
   const tracedInput = [

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   getMediaConfig,
   storeLocalObject,
+  stripLocation,
   uploadToR2,
 } from "@showbook/api";
 import { and, db, eq, mediaAssets } from "@showbook/db";
@@ -209,6 +210,10 @@ async function handlePut(request: NextRequest) {
     return plainResponse(413, "payload too large");
   }
 
+  // The phone app sends the camera's own file, GPS position included. Take it
+  // out here, so it is never stored whatever version of the app sent it.
+  const locationsRemoved = stripLocation(body);
+
   try {
     if (config.storageMode === "local") {
       await storeLocalObject(key, body);
@@ -255,6 +260,7 @@ async function handlePut(request: NextRequest) {
       requestId,
       contentType,
       bytes: body.length,
+      locationsRemoved,
       elapsedMs: Date.now() - startedAt,
       storageMode: config.storageMode,
     },
