@@ -120,6 +120,8 @@ concert,setlist,gig,live music,theatre,comedy,festival,tracker,tickets,venue,dia
 
 - Support URL: the prod web origin's `/account-deletion` page links and
   `LEGAL_CONTACT_EMAIL` cover support; point this at the prod web origin.
+- Support email, wherever a store form asks for one: `showbook@ethanasm.me`
+  (also production's `LEGAL_CONTACT_EMAIL`).
 - Privacy Policy URL: prod `/privacy` (required; must be live before review —
   see the checklist in `mobile-deployment.md`).
 
