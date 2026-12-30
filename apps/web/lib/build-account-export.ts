@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, getTableColumns, inArray } from "drizzle-orm";
 import { forwardingAddress, inboundEmailConfig } from "@showbook/api";
 import {
   accounts,
@@ -92,7 +92,10 @@ export async function buildAccountExport(userId: string) {
     .where(eq(showSpotifyPlaylists.userId, userId));
 
   const spotifySkippedArtists = await db
-    .select({ spotifyArtistId: userSpotifySkippedArtists.spotifyArtistId })
+    .select({
+      spotifyArtistId: userSpotifySkippedArtists.spotifyArtistId,
+      skippedAt: userSpotifySkippedArtists.skippedAt,
+    })
     .from(userSpotifySkippedArtists)
     .where(eq(userSpotifySkippedArtists.userId, userId));
 
@@ -103,6 +106,9 @@ export async function buildAccountExport(userId: string) {
       accountId: userSpotifyTokens.spotifyUserId,
       displayName: userSpotifyTokens.displayName,
       plan: userSpotifyTokens.product,
+      scope: userSpotifyTokens.scope,
+      revokedAt: userSpotifyTokens.revokedAt,
+      revokedReason: userSpotifyTokens.revokedReason,
       connectedAt: userSpotifyTokens.createdAt,
       updatedAt: userSpotifyTokens.updatedAt,
       lastUsedAt: userSpotifyTokens.lastUsedAt,
@@ -116,7 +122,10 @@ export async function buildAccountExport(userId: string) {
     .from(showAppleMusicPlaylists)
     .where(eq(showAppleMusicPlaylists.userId, userId));
   const appleMusicSkippedArtists = await db
-    .select({ artistName: userAppleMusicSkippedArtists.artistName })
+    .select({
+      artistName: userAppleMusicSkippedArtists.artistName,
+      skippedAt: userAppleMusicSkippedArtists.skippedAt,
+    })
     .from(userAppleMusicSkippedArtists)
     .where(eq(userAppleMusicSkippedArtists.userId, userId));
   const [appleMusicToken] = await db
@@ -140,7 +149,9 @@ export async function buildAccountExport(userId: string) {
       isTrial: userSubscriptions.isTrial,
       periodStartedAt: userSubscriptions.periodStartedAt,
       expiresAt: userSubscriptions.expiresAt,
+      graceUntil: userSubscriptions.graceUntil,
       willRenew: userSubscriptions.willRenew,
+      sandbox: userSubscriptions.sandbox,
     })
     .from(userSubscriptions)
     .where(eq(userSubscriptions.userId, userId));
@@ -163,7 +174,11 @@ export async function buildAccountExport(userId: string) {
     .limit(1);
 
   const signIns = await db
-    .select({ provider: accounts.provider, accountId: accounts.providerAccountId })
+    .select({
+      provider: accounts.provider,
+      accountId: accounts.providerAccountId,
+      scope: accounts.scope,
+    })
     .from(accounts)
     .where(eq(accounts.userId, userId));
 
@@ -260,10 +275,12 @@ export async function buildAccountExport(userId: string) {
     newForYou,
     showAnnouncements,
   ].flatMap((rows) => rows.map((r) => r.venueId)));
+  // How the operator has the venue's website read is not about the user.
+  const { scrapeConfig: _, ...venueColumns } = getTableColumns(venues);
   const venueRows =
     venueIds.length === 0
       ? []
-      : await db.select().from(venues).where(inArray(venues.id, venueIds));
+      : await db.select(venueColumns).from(venues).where(inArray(venues.id, venueIds));
   const performerIds = unique([
     showPerformerRows,
     performerFollows,
@@ -319,9 +336,9 @@ export async function buildAccountExport(userId: string) {
     connectedAssistants,
     spotifyPlaylists: playlists,
     spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
-    spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),
+    spotifySkippedArtists,
     appleMusicPlaylists,
-    appleMusicSkippedArtists: appleMusicSkippedArtists.map((r) => r.artistName),
+    appleMusicSkippedArtists,
     musicServices: account
       ? { spotify: account.spotify, appleMusic: account.appleMusic }
       : null,

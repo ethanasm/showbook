@@ -126,7 +126,7 @@ describe('buildAccountExport', { skip: !process.env.DATABASE_URL }, () => {
   it('holds what the user made and what we keep about them', async () => {
     const out = await buildAccountExport(ME);
     assert.equal(out.user.image, 'https://example.test/a.png');
-    assert.deepEqual(out.signIns, [{ provider: 'google', accountId: `${ME}-google` }]);
+    assert.deepEqual(out.signIns, [{ provider: 'google', accountId: `${ME}-google`, scope: null }]);
     assert.equal(out.shows[0]!.notes, `${ME} notes`);
     assert.equal(out.venueNames[0]!.customName, `${ME} my hall`);
     assert.equal(out.performerNames[0]!.customName, `${ME} my band`);

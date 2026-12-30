@@ -18,9 +18,41 @@ const NOT_EXPORTED: Record<string, string> = {
   enrichmentQueue: 'which shows still need a setlist looked up; gone once found',
   setlistSongAppearances: 'an index rebuilt from the setlists in `shows`',
 };
-const USER_COLUMNS_NOT_EXPORTED: Record<string, string> = {
-  id: 'read from the session',
-  appleMusicPlaylistsPublic: 'unused',
+const SECRET = 'a sign-in secret';
+/** Columns the export leaves out of the tables it reads one column at a time. */
+const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
+  users: { appleMusicPlaylistsPublic: 'unused' },
+  accounts: {
+    type: 'the protocol, the same for everyone',
+    token_type: 'the protocol, the same for everyone',
+    refresh_token: SECRET,
+    access_token: SECRET,
+    id_token: SECRET,
+    session_state: SECRET,
+    expires_at: 'when a secret we leave out ends',
+  },
+  userSpotifyTokens: {
+    accessTokenEnc: SECRET,
+    refreshTokenEnc: SECRET,
+    expiresAt: 'when a secret we leave out ends',
+    lastRefreshedAt: 'when a secret we leave out was renewed',
+  },
+  userAppleMusicTokens: { userTokenEnc: SECRET },
+  userSubscriptions: {
+    lastEventAt: 'when we last heard from the store',
+    updatedAt: 'when we last heard from the store',
+  },
+  emailImports: { messageKey: 'a one-way fingerprint, named on /privacy' },
+  mcpOauthGrants: { clientId: 'exported as the name of the assistant' },
+  userDigestEntries: {
+    announcementId: 'exported as the announcement itself',
+    position: 'exported as the order',
+  },
+  showAnnouncementLinks: { announcementId: 'exported as the announcement itself' },
+  predictionSnapshots: {
+    corpusSignature: 'about the artist, not the user',
+    predictionJson: 'about the artist, not the user',
+  },
 };
 
 const source = readFileSync(new URL('../build-account-export.ts', import.meta.url), 'utf8');
@@ -28,13 +60,21 @@ const tables = Object.entries(schema).flatMap(([name, value]) =>
   is(value, PgTable) ? [{ name, table: value as PgTable }] : [],
 );
 
-/** Tables with a foreign key to `users`, or to another table that has one. */
+/**
+ * Tables with a foreign key to `users` or a user id column, or with a foreign
+ * key to another such table. Tables made outside the schema, like the usage
+ * counters, can't be found here: `/privacy` has to name those.
+ */
 function userTables(): string[] {
   const owned = new Set<PgTable>([schema.users]);
   for (let before = 0; before !== owned.size; ) {
     before = owned.size;
     for (const { table } of tables) {
-      if (getTableConfig(table).foreignKeys.some((fk) => owned.has(fk.reference().foreignTable))) {
+      const { columns, foreignKeys } = getTableConfig(table);
+      if (
+        columns.some((c) => /(^|_)user_id$/.test(c.name) && c.name !== 'spotify_user_id') ||
+        foreignKeys.some((fk) => owned.has(fk.reference().foreignTable))
+      ) {
         owned.add(table);
       }
     }
@@ -55,9 +95,19 @@ describe('buildAccountExport', () => {
     assert.deepEqual(missing, []);
   });
 
-  it('reads every column of the user row', () => {
-    const missing = Object.keys(getTableColumns(schema.users))
-      .filter((key) => !(key in USER_COLUMNS_NOT_EXPORTED) && !source.includes(`users.${key},`));
+  it('reads every column of those tables', () => {
+    const byName = new Map(tables.map(({ name, table }) => [name, table]));
+    const missing = userTables()
+      .filter((name) => !(name in NOT_EXPORTED))
+      // `.select()` takes every column.
+      .filter((name) => !new RegExp(`\\.select\\(\\)\\s*\\.from\\(${name}\\)`).test(source))
+      .flatMap((name) =>
+        Object.keys(getTableColumns(byName.get(name)!))
+          .filter((column) => !['id', 'userId', 'servedToUserId'].includes(column))
+          .filter((column) => !(column in (COLUMNS_NOT_EXPORTED[name] ?? {})))
+          .filter((column) => !new RegExp(`\\b${name}\\.${column}\\b`).test(source))
+          .map((column) => `${name}.${column}`),
+      );
     assert.deepEqual(missing, []);
   });
 });

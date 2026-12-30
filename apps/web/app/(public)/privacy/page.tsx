@@ -64,7 +64,7 @@ export default function PrivacyPage() {
         <li>
           <strong>Follows and preferences</strong> — venues and artists
           you follow, your region(s) for nearby-show discovery, your own
-          names for venues, theme settings, notification toggles.
+          names for venues and artists, theme settings, notification toggles.
         </li>
         <li>
           <strong>Location (mobile, optional)</strong> — if you allow
@@ -107,9 +107,10 @@ export default function PrivacyPage() {
           Kept for 30 days for troubleshooting.
         </li>
         <li>
-          <strong>Usage counters</strong> — how much of the paid services
-          we use (AI and Google Places) your account used each day, to
-          keep costs within limits.
+          <strong>Usage counters</strong> — how much of the outside
+          services we use (such as AI, Google Places, Ticketmaster and
+          setlist.fm) your account used each day, to stay within costs
+          and limits.
         </li>
         <li>
           <strong>IP address</strong> — held briefly in memory to stop
@@ -129,7 +130,8 @@ export default function PrivacyPage() {
         <li>
           <strong>To give you the service you signed up for</strong>{" "}
           (contract) — your account, shows, follows, preferences, photos
-          and videos, and the AI features you use to add shows.
+          and videos, the AI features you use to add shows, and your
+          subscription once you can pay for one.
         </li>
         <li>
           <strong>Because you said yes</strong> (consent) — Gmail import,
@@ -141,7 +143,8 @@ export default function PrivacyPage() {
         <li>
           <strong>To keep Showbook working, safe and affordable</strong>{" "}
           (legitimate interests) — logs, AI request records, usage
-          counters, the days you use Showbook, IP addresses, backups, and
+          counters, the days you use Showbook, IP addresses, backups,
+          keeping free trials to one per person once there are any, and
           the daily email, which you can turn off.
         </li>
       </ul>
@@ -332,10 +335,12 @@ export default function PrivacyPage() {
       <p>
         Showbook&apos;s server is in the United States, and most of the
         services above process data there. If you&apos;re in the EU or
-        UK, that means your data leaves it. Their data processing terms
-        cover this with the European Commission&apos;s standard
-        contractual clauses and the UK addendum, or with the EU-US Data
-        Privacy Framework. Email us for a copy.
+        UK, that means your data leaves it. The companies that
+        store or process your account&apos;s data for us (such as Google
+        Cloud, Cloudflare, Groq, Axiom and Resend) cover this in their
+        data processing terms, with the European Commission&apos;s
+        standard contractual clauses and the UK addendum, or with the
+        EU-US Data Privacy Framework. Email us for a copy.
       </p>
 
       <h2>AI assistants you connect</h2>
@@ -395,8 +400,8 @@ export default function PrivacyPage() {
           outcome) is kept until you delete your account.
         </li>
         <li>
-          <strong>Completed background jobs</strong> — archived for 24
-          h, deleted after 7 days.
+          <strong>Completed background jobs</strong> — deleted after 7
+          days.
         </li>
       </ul>
 
@@ -411,7 +416,8 @@ export default function PrivacyPage() {
           data&quot; gives you a JSON file of what our database holds
           about you. It lists your photos and videos but doesn&apos;t
           include the files, and it leaves out sign-in tokens, logs, AI
-          request records and usage counters. Email us if you want any of
+          request records, usage counters, background job records and
+          the fingerprints of forwarded emails. Email us if you want any of
           those.
         </li>
         <li>
