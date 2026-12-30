@@ -273,6 +273,10 @@ and mobile: one shared account anyone can open without signing in
   (`DemoReadOnlyError`, `data.demoReadOnly` on the wire), so a visitor
   changes nothing the next one sees. New mutations are covered without extra
   code; an integration test walks the whole router.
+- Two mutations are let through because they only look something up:
+  `enrichment.parseChat` and `enrichment.fetchTMEventByUrl` (`DEMO_LOOKUPS`),
+  so a visitor can fill in the Add form. They are charged to the demo user's
+  one daily cap below, so a busy visitor can use it up for everyone else.
 - Gmail, Spotify and Apple Music answer "off" for it in `getUserAccess` whatever the admin
   page says, and it cannot authorize an MCP client. A new REST route that
   writes, or that connects an outside account, must refuse it too
