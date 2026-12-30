@@ -49,8 +49,9 @@ const LOOK_MS = 20_000;
 export function useAppleRenewals(status: SubscriptionStatus | null | undefined): void {
   const { user } = useAuth();
   const userId = user?.id;
+  // This runs on every screen, so an answer it can't read must not break the app.
   const apiKey =
-    status?.stores.includes('app_store') && !status.pretend ? status.appStoreKey : null;
+    status?.stores?.includes('app_store') && !status.pretend ? status.appStoreKey : null;
   React.useEffect(() => {
     const store = apiKey && userId ? loadAppStore() : null;
     if (!store || !apiKey || !userId) return;
