@@ -11,10 +11,11 @@ import { and, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import {
-  billingMode,
+  appleSandboxFlags,
   productFor,
   productPeriod,
   RENEWAL_SLACK_MS,
+  stripeIsSandbox,
   webBilling,
   type Subscription,
   type WebBilling,
@@ -101,8 +102,7 @@ function fromStripe(
   const start = at(item.current_period_start);
   const row: Saved = {
     store: 'stripe',
-    // Test mode is the only mode.
-    sandbox: true,
+    sandbox: stripeIsSandbox(),
     productId,
     isTrial: sub.status === 'trialing',
     periodStartedAt: start,
@@ -123,8 +123,8 @@ function fromStripe(
 
 const endOf = (row: Pick<Saved, 'expiresAt'>) => row.expiresAt.getTime();
 const longest = (a: Saved | undefined, b: Saved) => (a && endOf(a) >= endOf(b) ? a : b);
-const isRow = (userId: string, store: Subscription['store']) =>
-  and(eq(userSubscriptions.userId, userId), eq(userSubscriptions.store, store), eq(userSubscriptions.sandbox, true));
+const isRow = (userId: string, store: Subscription['store'], sandbox = stripeIsSandbox()) =>
+  and(eq(userSubscriptions.userId, userId), eq(userSubscriptions.store, store), eq(userSubscriptions.sandbox, sandbox));
 
 /** `untold`: RevenueCat has to hear of it. */
 async function save(
@@ -134,7 +134,8 @@ async function save(
   { readAt, eventAt, untold = false }: { readAt: Date; eventAt?: Date; untold?: boolean },
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    if (row.isTrial) await recordTrial(tx, userId);
+    // One in Apple's sandbox, on the live server, is App Review or TestFlight.
+    if (row.isTrial && (!row.sandbox || stripeIsSandbox())) await recordTrial(tx, userId);
     await tx
       .insert(userSubscriptions)
       .values({ userId, ...row, untoldSince: untold ? readAt : null, lastEventAt: eventAt ?? null, updatedAt: readAt })
@@ -232,27 +233,46 @@ async function syncApple(
 ): Promise<Purchase[]> {
   const { revenueCatKey } = requireWebBilling();
   const readAt = new Date();
-  const [purchases, [before]] = await Promise.all([
+  const flags = appleSandboxFlags();
+  const [purchases, ...rows] = await Promise.all([
     getPurchases(revenueCatKey, userId),
-    db.select().from(userSubscriptions).where(isRow(userId, 'app_store')),
+    ...flags.map((sandbox) => db.select().from(userSubscriptions).where(isRow(userId, 'app_store', sandbox))),
   ]);
+  for (const [i, sandbox] of flags.entries()) {
+    const best = latestFromApple(purchases, sandbox, rows[i]?.[0], movedAway ? readAt : null);
+    if (best) await save(db, userId, best, { readAt, eventAt });
+  }
+  return purchases;
+}
+
+/**
+ * The row for Apple's real purchases, or for its test ones. RevenueCat lists one of each
+ * product, so in live mode a real one and a test one can hide each other; the row of the
+ * hidden one stays. `endedAt`: when they moved to another account.
+ */
+function latestFromApple(
+  purchases: Purchase[],
+  sandbox: boolean,
+  before: Subscription | undefined,
+  endedAt: Date | null,
+): Saved | undefined {
   let best: Saved | undefined;
-  // Test mode is the only mode, so a real purchase has no business here.
-  const listed = purchases.filter((p) => p.is_sandbox && p.store === 'app_store' && productPeriod(p.productId));
+  const listed = purchases.filter(
+    (p) => p.is_sandbox === sandbox && p.store === 'app_store' && productPeriod(p.productId),
+  );
   for (const purchase of listed) best = longest(best, fromApple(purchase, before));
   // A purchase left out of the list hasn't ended. It runs to its own dates.
   if (before && !listed.some((p) => p.productId === before.productId)) {
-    const { store, sandbox, productId, isTrial, periodStartedAt, expiresAt, paymentFailedAt, willRenew } = before;
+    const { store, productId, isTrial, periodStartedAt, expiresAt, paymentFailedAt, willRenew } = before;
     const kept = { store, sandbox, productId, isTrial, periodStartedAt, expiresAt, paymentFailedAt, willRenew };
     best = longest(
       best,
-      movedAway
-        ? { ...kept, expiresAt: earliest(expiresAt, readAt), paymentFailedAt: null, willRenew: false }
+      endedAt
+        ? { ...kept, expiresAt: earliest(expiresAt, endedAt), paymentFailedAt: null, willRenew: false }
         : kept,
     );
   }
-  if (best) await save(db, userId, best, { readAt, eventAt });
-  return purchases;
+  return best;
 }
 
 async function customerOf(db: Database, userId: string): Promise<{ customer: string | null } | undefined> {
@@ -392,7 +412,7 @@ async function saveCountry(db: Database, userId: string, customer: string): Prom
     .set({ billedIn })
     .where(and(isRow(userId, 'stripe'), sql`${userSubscriptions.billedIn} is distinct from ${billedIn}`))
     .returning({ userId: userSubscriptions.userId });
-  if (changed.length > 0 && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
+  if (changed.length > 0 && !saleCurrency(billedIn, { test: stripeIsSandbox() })) {
     log.error({ event: 'billing.sold_elsewhere', country: billedIn }, "Billed in a country the website doesn't sell in");
   }
 }

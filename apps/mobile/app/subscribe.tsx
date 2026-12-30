@@ -87,8 +87,8 @@ export default function SubscribeScreen(): React.JSX.Element {
   const storeNote = subscriptionStoreNote(status);
   const notice = subscriptionNotice(status);
   // There is no Google Play payment, so Android must not offer one.
-  const canBuy = canSubscribe(status) && Platform.OS !== 'android';
   const viaApple = status.appStoreKey != null;
+  const canBuy = canSubscribe(status) && Platform.OS !== 'android' && (viaApple || status.testMode);
   const paysApple = status.stores.includes('app_store') && !status.pretend;
   const note = [styles.note, { color: colors.muted }];
   const offers = (['monthly', 'yearly'] as const).flatMap((value) => {
@@ -153,7 +153,9 @@ export default function SubscribeScreen(): React.JSX.Element {
       ) : null}
       {locked && !unpaid && !canBuy ? (
         <Text style={note} testID="subscription-not-sold">
-          You can&apos;t subscribe in the Android app.
+          {Platform.OS === 'android'
+            ? "You can't subscribe in the Android app."
+            : "You can't subscribe in the iPhone app yet."}
         </Text>
       ) : null}
       {canBuy && viaApple && apple.waiting ? (
@@ -232,7 +234,7 @@ export default function SubscribeScreen(): React.JSX.Element {
             <LegalLink path="/terms" label="terms" /> and the{' '}
             <LegalLink path="/privacy" label="privacy policy" />.
           </Text>
-          <Text style={note}>Test mode: nothing is charged.</Text>
+          {status.testMode ? <Text style={note}>Test mode: nothing is charged.</Text> : null}
         </View>
       ) : null}
       {canBuy && viaApple && apple.problem !== 'old_app' ? (

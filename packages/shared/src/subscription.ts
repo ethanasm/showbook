@@ -53,6 +53,8 @@ export interface SubscriptionStatus {
   stores: SubscriptionStore[];
   /** True for a test subscription, which charges nobody. */
   sandbox: boolean;
+  /** Nothing this server sells is charged. */
+  testMode: boolean;
   /** True when the test buttons can change it: no store knows about it. */
   pretend: boolean;
   /** Whether subscribing on the website goes through Stripe. */

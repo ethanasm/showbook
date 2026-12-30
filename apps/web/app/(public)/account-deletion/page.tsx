@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { readLegalSettings } from "@/lib/legal";
+import { subscriptionsOpen } from "@/lib/subscriptions-open";
 import { ContactEmail } from "../contact-email";
 
 export const metadata: Metadata = {
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default function AccountDeletionPage() {
   const { contactEmail } = readLegalSettings();
+  const open = subscriptionsOpen();
   return (
     <article className="legal-doc">
       <p className="legal-doc__updated">Last updated: 2026-12-30</p>
@@ -133,9 +135,9 @@ export default function AccountDeletionPage() {
         <li>
           <strong>Usage counters and background jobs</strong> — your
           user ID with how much of the outside services we use you used
-          each day, and with recent background tasks (once Showbook can be
-          paid for, also your Stripe customer number). Deleted within 30
-          days.
+          each day, and with recent background tasks (
+          {open ? "also your Stripe customer number, if you have one" : "once Showbook can be paid for, also your Stripe customer number"}
+          ). Deleted within 30 days.
         </li>
         <li>
           <strong>That day&apos;s limits</strong> — one-way fingerprints
@@ -144,7 +146,7 @@ export default function AccountDeletionPage() {
           the daily limits. Deleted within two days.
         </li>
         <li>
-          <strong>Subscriptions, once Showbook can be paid for</strong> —
+          <strong>Subscriptions{open ? "" : ", once Showbook can be paid for"}</strong> —
           deleting your account cancels a subscription bought on the
           website. One bought through Apple has to be cancelled with
           Apple. Stripe and Apple keep your payment history. Stripe also
@@ -152,10 +154,10 @@ export default function AccountDeletionPage() {
           only opened the payment page.
         </li>
         <li>
-          <strong>Free trials, once Showbook can be paid for</strong> —
+          <strong>Free trials{open ? "" : ", once Showbook can be paid for"}</strong> —
           one-way fingerprints of the email and sign-in that had a free
           trial, so there is one per person, for as long as we offer
-          trials. There are none today.
+          trials.{open ? "" : " There are none today."}
         </li>
         <li>
           <strong>Email send records</strong> — Resend (our email

@@ -7,6 +7,7 @@ const fresh: SubscriptionStatus = {
   state: 'none',
   stores: [],
   sandbox: false,
+  testMode: true,
   pretend: false,
   webCheckout: false,
   soldOnWeb: true,
@@ -113,6 +114,14 @@ beforeEach(() => {
 });
 
 describe('the subscribe page', () => {
+  it('speaks of a test only in test mode', () => {
+    state.status = { ...fresh, webCheckout: true };
+    assert.ok(render(<SubscriptionView paywall />).getByText(/nothing is charged/));
+    cleanup();
+    state.status = { ...fresh, webCheckout: true, testMode: false };
+    assert.equal(render(<SubscriptionView paywall />).queryByText(/nothing is charged|test card/), null);
+  });
+
   it('says what will be charged and when, for the price picked', () => {
     const { getByText, getByLabelText, getByTestId } = render(<SubscriptionView paywall />);
     const terms = () => getByTestId('subscription-terms').textContent ?? '';

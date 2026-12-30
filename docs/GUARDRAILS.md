@@ -275,7 +275,10 @@ create (`apps/web/lib/admission.ts`, applied in the web sign-in callback and
 in `/api/auth/mobile-token`). An address that already has an account is
 always admitted unless the operator un-approved it, an exempt address is
 always admitted and is not counted, and anyone else is admitted only while
-the count of approved accounts is under the limit. A refused
+the count of approved accounts is under the limit. Once subscriptions are sold for
+real only those with one are counted (`packages/api/src/places.ts`), because nobody else
+can cost anything. Someone who signed up earlier can still subscribe past the limit; the
+deployment-wide backstop bounds what that costs. A refused
 sign-in sees "not taking new accounts" on web and mobile.
 `AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS` run first and mean what they
 always meant; leave them unset to open sign-in to anyone, up to the limit.
@@ -524,19 +527,28 @@ person's music account to another person's Showbook.
 
 ## Subscription
 
-Everything in the app needs a trial or a paid subscription. Built, but not for
-sale. The rules are in `packages/api/src/subscription.ts`; the shapes and
+Everything in the app needs a trial or a paid subscription. Built, but switched
+off. The rules are in `packages/api/src/subscription.ts`; the shapes and
 wording the website and the phone app share are in
 `packages/shared/src/subscription.ts`.
 
-`BILLING_MODE` is `off` unless set to `test`. While it is off nothing is locked,
-no screen mentions it, and only the data download reads the subscription table. `test` mode
-charges nothing: with the keys below the website sells through Stripe's sandbox,
-and without them the subscribe page changes a pretend subscription. The iPhone
-app buys from Apple's sandbox once `REVENUECAT_IOS_PUBLIC_KEY` is set as well.
-Any other value counts as off, and so does `test` on a `showbook_prod` database,
-with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
-`subscription.mode_refused`. The demo account is never locked.
+`BILLING_MODE` (`billing/mode.ts`) is `off`, `test` or `live`. While it is off nothing is
+locked, no screen mentions it, and only the data download reads the subscription table.
+
+- **`test`** charges nothing: with the keys below the website sells through Stripe's
+  sandbox, and without them the subscribe page changes a pretend subscription. The iPhone
+  app buys from Apple's sandbox once `REVENUECAT_IOS_PUBLIC_KEY` is set as well. It is
+  refused on a `showbook_prod` database and with a Stripe key that isn't a test key.
+- **`live`** charges real money on the website, in the US only. It is refused anywhere but on a
+  `showbook_prod` database, and unless `STRIPE_SECRET_KEY` is a live key and the RevenueCat
+  keys and all three webhook secrets are set. There are no pretend subscriptions. The
+  iPhone app sells nothing until `REVENUECAT_IOS_PUBLIC_KEY` is set. Nothing here
+  refunds by itself while the website sells only in the US.
+- **A mode that is refused counts as off,** and logs `subscription.mode_refused` with the
+  reason. So does any other value, and either mode with a `BILLING_FREE_BEFORE` or
+  `BILLING_FREE_EMAILS` that can't be read. Nobody can then be locked out with no way to pay.
+
+The demo account is never locked.
 
 - **Open without paying:** signing in, the demo, the public pages (terms and
   privacy included), subscribing, downloading your data, and deleting your shows
@@ -574,8 +586,16 @@ with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that is
   open a day past its date.
 - **Android sells nothing.** There is no Google Play payment, so the Android app
   says so and shows no price.
-- **Free for good:** accounts created before `BILLING_FREE_BEFORE`. Unset means
-  no account is.
+- **Free for good:** accounts created before `BILLING_FREE_BEFORE`, and those whose email is
+  in `BILLING_FREE_EMAILS` (separated by commas, capitals ignored). They never see the subscribe page or a
+  checkout, count as neither subscribers nor trials, and keep the daily limits. The
+  addresses are a server setting because this repository is public: never write one in
+  code, tests or docs. An account only ever has an address that Google or Apple
+  verified, and an Apple Hide My Email address matches nothing. List only Gmail or
+  Google-hosted addresses: another one can change hands (`apps/web/lib/email-linking.ts`).
+- **Live mode doesn't open sign-in.** `AUTH_ALLOWED_EMAILS` still decides who may sign in. The terms, privacy
+  and account deletion pages say "not open yet" until live mode is on and that list is
+  empty (`apps/web/lib/subscriptions-open.ts`). Change their "Last updated" date that day.
 
 ### Paying on the website
 
@@ -666,10 +686,10 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   10 seconds, so an endpoint of another app that is down slows ours too.
 - **The thank-you** shows once, on the first page after subscribing
   (`ThanksForSubscribing.tsx`; on the phone `SubscriptionGate.tsx`).
-- **Before anyone can pay for real,** add the `billing.*` events in `CRITICAL_EVENTS`
-  to the "Critical event" Axiom monitor. Also take "not open yet"
-  wording out of `/terms`, `/account-deletion` and `/privacy` (search them for "yet",
-  "today" and "once").
+- **Before anyone can pay for real,** add `subscription.mode_refused` and the `billing.*`
+  events in `CRITICAL_EVENTS` to the "Critical event" Axiom monitor.
+- **Checkout is refused unless Stripe's answer says Managed Payments is on.** Without it we
+  would be the seller and owe the sales tax.
 - **Closing a paying account for abuse** (un-approving it) doesn't stop its payments, and the
   person can no longer sign in to cancel. Cancel a website subscription in Stripe as well,
   and tell someone who pays through Apple to cancel there.
@@ -724,9 +744,11 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   screen and the thank-you say that. Stripe has no such limit.
 - **App Review buys in Apple's sandbox**
   ([Apple](https://developer.apple.com/library/archive/technotes/tn2413/_index.html))
-  **against the live server.** Live mode isn't built. The rules for it:
+  **against the live server.** The rules for that, in live mode:
   - A running Apple sandbox purchase opens the account that made it, always, not only
     during a review: every update is reviewed, and a forgotten switch is a rejection.
+  - At most 10 accounts are open through test purchases at once, those that bought or renewed
+    last. A new reviewer always gets in, and TestFlight can't become a free version.
   - Apart from reviewers, only development builds and TestFlight
     [use the sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox),
     never the App Store app. A TestFlight subscription
@@ -742,13 +764,12 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   - Stripe's test mode opens nothing.
   - A real purchase is never ended, replaced or outranked by a sandbox one.
     RevenueCat's v1 answer has one entry per product, so a real and a sandbox purchase
-    of the same one can hide each other.
+    of the same one can hide each other. They are kept in separate rows, and one
+    that is hidden runs to its own end date.
   - A sandbox trial doesn't use up the account's free trial, and a sandbox row never
     counts as paying (`usage.ts` leaves it out already).
-  - To change: `sync.ts` (`isRow`, `syncApple`'s filter and its single row, `save` and
-    its `recordTrial`), the order of rows and `trialUsed` in `subscription.ts`, and
-    `sandbox: true` written into `sync.ts`, `tell.ts` and `withdraw.ts` for Stripe.
-    The live webhook in RevenueCat has to send sandbox events too.
+  - None of it counts while `REVENUECAT_IOS_PUBLIC_KEY` is unset. The live webhook in
+    RevenueCat has to send sandbox events too.
   - Before submitting, buy once from TestFlight on the live server with a new account:
     it has to open, have a row with `sandbox` set, and close by itself.
 - **Before anyone can buy:** both subscriptions have to be set to the United States only in App

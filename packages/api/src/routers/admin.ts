@@ -14,6 +14,7 @@ import { isVenuePlaceholder, InputMaxLength } from '@showbook/shared';
 import { enforceRateLimit } from '../rate-limit';
 import { isAdminEmail } from '../admin';
 import { isCostExemptEmail } from '../cost-actor';
+import { takesPlace } from '../places';
 import { maxUsers, userDailyBudgetUsd } from '../spend';
 import { dailySpendReport } from '../spend-report';
 import { featureCounts, featureUserLimit } from '../user-access';
@@ -661,6 +662,7 @@ export const adminRouter = router({
           approved: users.approved,
           gmailEnabled: users.gmailEnabled,
           spotifyEnabled: users.spotifyEnabled,
+          takesPlace: takesPlace(),
         })
         .from(users)
         .orderBy(desc(users.createdAt))
@@ -676,8 +678,8 @@ export const adminRouter = router({
       systemUsd: report.systemUsd,
       maxUsers: maxUsers(),
       // Counted the way the admission gate counts against
-      // SHOWBOOK_MAX_USERS: approved, exempt accounts left out.
-      approvedUsers: rows.filter((r) => r.approved && !isCostExemptEmail(r.email)).length,
+      // SHOWBOOK_MAX_USERS, exempt accounts left out.
+      approvedUsers: rows.filter((r) => r.takesPlace && !isCostExemptEmail(r.email)).length,
       counts,
       users: rows.map((r) => ({
         ...r,

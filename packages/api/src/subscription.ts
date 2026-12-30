@@ -1,15 +1,9 @@
 /**
  * The Showbook subscription: who has it, and what is open without it.
  *
- * Paying on the website is in `billing/`, and works once Stripe's and
- * RevenueCat's test keys are set.
- *
- * Off unless `BILLING_MODE=test`. While it is off nothing here reads the
- * database, nothing is locked and the clients show no sign of it.
- * There is no mode that takes real payments yet: any other value counts as
- * off, so nobody can be locked out with no way to pay. So does test mode on
- * the live database, or with a `BILLING_FREE_BEFORE` that can't be read, where
- * it would lock accounts that are meant to stay open.
+ * Paying is in `billing/`, and whether any of it is on in `billing/mode.ts`. While
+ * it is off nothing here reads the database, nothing is locked and the clients
+ * show no sign of it.
  *
  * While it applies to an account, everything needs a trial or a paid
  * subscription except `OPEN_PROCEDURES`, the data download and the public
@@ -19,9 +13,10 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, gt } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { billingMode, freeBefore, freeEmails } from './billing/mode';
 import { saleCurrency } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
@@ -47,38 +42,6 @@ export type Subscription = typeof userSubscriptions.$inferSelect;
 /** How long after a failed payment the store may still try it. Apple's limit; Stripe's is 2 weeks. */
 const RETRY_DAYS = 60;
 
-let warned: string | null = null;
-
-/** By name, as scripts/guard-not-prod-db.mjs does. */
-function isLiveDatabase(): boolean {
-  return /\/showbook_prod(_[^/?]*)?(\?|$)/.test(process.env.DATABASE_URL ?? '');
-}
-
-export function billingMode(): 'off' | 'test' {
-  const mode = process.env.BILLING_MODE || 'off';
-  if (mode === 'off') return mode;
-  const reason = refusedBecause(mode);
-  if (!reason) return 'test';
-  if (warned !== reason) {
-    warned = reason;
-    log.warn(
-      { event: 'subscription.mode_refused', mode, reason },
-      'BILLING_MODE can not be used here; the subscription stays off',
-    );
-  }
-  return 'off';
-}
-
-function refusedBecause(
-  mode: string,
-): 'unknown_mode' | 'live_database' | 'not_a_test_key' | 'bad_free_before' | null {
-  if (mode !== 'test') return 'unknown_mode';
-  if (isLiveDatabase()) return 'live_database';
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
-  if (stripeKey && !/^(rk|sk)_test_/.test(stripeKey)) return 'not_a_test_key';
-  return process.env.BILLING_FREE_BEFORE && !freeBefore() ? 'bad_free_before' : null;
-}
-
 export interface WebBilling {
   stripeKey: string;
   revenueCatKey: string;
@@ -88,7 +51,7 @@ export interface WebBilling {
 
 /**
  * The keys for paying on the website, or null when they aren't all set. Then
- * subscribing on the website only changes a pretend subscription.
+ * subscribing on the website only changes a pretend subscription, in test mode.
  */
 export function webBilling(): WebBilling | null {
   if (billingMode() === 'off') return null;
@@ -104,7 +67,8 @@ export function webBilling(): WebBilling | null {
 
 /**
  * The iPhone app's public key, or null when Apple isn't connected. Then
- * subscribing on the phone only changes a pretend subscription. The app gets it
+ * subscribing on the phone only changes a pretend subscription, or is refused in live
+ * mode. The app gets it
  * from here, so a server decides whether its phones can buy. It takes the
  * website's keys too: those read back what was bought.
  */
@@ -158,12 +122,22 @@ export function subscriptionOffer(country?: string | null): SubscriptionOffer {
   };
 }
 
-/** Accounts made before this have the app free for good. Unset: none do. */
-function freeBefore(): Date | null {
-  const raw = process.env.BILLING_FREE_BEFORE;
-  const date = raw ? new Date(raw) : null;
-  return date && !Number.isNaN(date.getTime()) ? date : null;
+/** Whether what the website sells now is a test purchase. Live mode ignores Stripe's test ones. */
+export function stripeIsSandbox(): boolean {
+  return billingMode() !== 'live';
 }
+
+/**
+ * Which of Apple's purchases count: test ones in test mode, and in live mode both,
+ * because App Review and TestFlight buy in Apple's sandbox on the live server.
+ */
+export function appleSandboxFlags(): boolean[] {
+  if (billingMode() === 'test') return [true];
+  return appStoreKey() ? [false, true] : [false];
+}
+
+/** Test purchases open this many accounts at once in live mode, or TestFlight would be a free version. */
+const MOST_TEST_ACCOUNTS = 10;
 
 // ---------------------------------------------------------------------------
 // Who has it
@@ -220,6 +194,43 @@ export function subscriptionState(sub: Subscription, now: Date): SubscriptionSta
 /** Which of two to show: one that will charge before one that won't. */
 const SHOW_FIRST: SubscriptionState[] = ['active', 'trial', 'payment_problem', 'cancelled', 'unpaid', 'ended'];
 
+/**
+ * Free for good. An account only ever holds an address that Google or Apple said was
+ * verified, so a match is enough. An Apple Hide My Email address isn't the person's own
+ * and matches nothing.
+ */
+function isFree(account: { email: string | null; createdAt: Date }): boolean {
+  const cutoff = freeBefore();
+  const email = account.email?.trim().toLowerCase();
+  return (cutoff !== null && account.createdAt < cutoff) || (email !== undefined && freeEmails().includes(email));
+}
+
+/** Whether this account's test purchase is among the latest ones, so that a new App Review always gets in. */
+async function isLatestTester(db: Db, userId: string, now: Date): Promise<boolean> {
+  const sub = userSubscriptions;
+  const latest = await db
+    .select({ userId: sub.userId })
+    .from(sub)
+    .where(
+      and(
+        eq(sub.store, 'app_store'),
+        eq(sub.sandbox, true),
+        gt(sub.expiresAt, new Date(now.getTime() - RENEWAL_SLACK_MS)),
+      ),
+    )
+    .orderBy(desc(sub.periodStartedAt), sub.userId)
+    .limit(MOST_TEST_ACCOUNTS);
+  return latest.some((row) => row.userId === userId);
+}
+
+/** What counts in live mode: real purchases, and Apple's test ones within the limit. */
+async function countedLive(db: Db, userId: string, subs: Subscription[], now: Date): Promise<Subscription[]> {
+  const real = subs.filter((sub) => !sub.sandbox);
+  if (real.some((sub) => !hasEnded(sub, now)) || !appleSandboxFlags().includes(true)) return real;
+  const tests = subs.filter((sub) => sub.sandbox && sub.store === 'app_store' && !hasEnded(sub, now));
+  return tests.length > 0 && (await isLatestTester(db, userId, now)) ? [...tests, ...real] : real;
+}
+
 /** Where the account stands, or null when the subscription doesn't apply to it. */
 export async function getSubscriptionAccess(
   db: Db,
@@ -240,26 +251,21 @@ export async function getSubscriptionAccess(
   const [account] = rows;
   if (!account) return null;
 
-  const subscriptions = rows
-    .flatMap(({ subscription }) =>
-      // Access comes only from this app's own products.
-      subscription && productPeriod(subscription.productId) ? [subscription] : [],
-    )
-    .sort((a, b) => {
-      const rank = (sub: Subscription) => SHOW_FIRST.indexOf(subscriptionState(sub, now));
-      return (
-        rank(a) - rank(b) || b.expiresAt.getTime() - a.expiresAt.getTime()
-      );
-    });
+  const bought = rows.flatMap(({ subscription }) =>
+    // Access comes only from this app's own products.
+    subscription && productPeriod(subscription.productId) ? [subscription] : [],
+  );
+  const counted = billingMode() === 'live' ? await countedLive(db, userId, bought, now) : bought;
+  const subscriptions = counted.sort((a, b) => {
+    const rank = (sub: Subscription) => SHOW_FIRST.indexOf(subscriptionState(sub, now));
+    return rank(a) - rank(b) || b.expiresAt.getTime() - a.expiresAt.getTime();
+  });
   const running = subscriptions.filter((sub) => !hasEnded(sub, now));
   const subscription = subscriptions[0] ?? null;
   const state = subscription ? subscriptionState(subscription, now) : 'none';
   const access = { state, subscription, subscriptions, running, email: account.email };
-  const cutoff = freeBefore();
-  if (needsSubscription(access) && cutoff && account.createdAt < cutoff) {
-    return { ...access, state: 'included' };
-  }
-  return access;
+  // One that is running is still shown, or nobody could cancel it.
+  return needsSubscription(access) && isFree(account) ? { ...access, state: 'included' } : access;
 }
 
 /** False when this account has to subscribe before it can use the app. */
@@ -312,7 +318,7 @@ export async function assertCanCall(db: Db, userId: string, path: string): Promi
 
 /** True for one made with the test buttons, which no store knows about. */
 export function isPretend(sub: Subscription | null): boolean {
-  return sub !== null && sub.sandbox && !sellsFor(sub.store);
+  return billingMode() === 'test' && sub !== null && sub.sandbox && !sellsFor(sub.store);
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +344,7 @@ export async function getSubscriptionStatus(
 ): Promise<SubscriptionStatus | null> {
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
-  const { state, subscription, subscriptions, email } = access;
+  const { state, subscriptions, email } = access;
   // One the store is still trying to charge for has to stay in sight.
   const shown = subscriptions.filter((sub) => !hasEnded(sub, now) || subscriptionState(sub, now) === 'unpaid');
   const live = shown[0] ?? null;
@@ -346,11 +352,14 @@ export async function getSubscriptionStatus(
   const billing = webBilling();
   const soldOnWeb = currencyIn(country) !== null;
   if (billing && !country && !soldOnWeb) sayNoCountry(now);
-  const trialUsed = subscription !== null || (billing !== null && (await hasUsedTrial(db, userId)));
+  // Trying it in TestFlight doesn't use up the real one.
+  const hadOne = subscriptions.some((sub) => billingMode() === 'test' || !sub.sandbox);
+  const trialUsed = hadOne || (billing !== null && (await hasUsedTrial(db, userId)));
   return {
     state,
     stores: shown.map((sub) => sub.store),
     sandbox: live?.sandbox ?? false,
+    testMode: billingMode() === 'test',
     pretend: isPretend(live),
     webCheckout: billing !== null,
     soldOnWeb,
