@@ -14,7 +14,7 @@ import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { WITHDRAWAL_DAYS, type SubscriptionCurrency, type SubscriptionRefund } from '@showbook/shared';
 import { enqueueWithdrawal, type WithdrawalJob } from '../job-queue';
-import type { WebBilling } from '../subscription';
+import { stripeIsSandbox, type WebBilling } from '../subscription';
 import { canWithdraw } from './regions';
 import {
   billingCountry,
@@ -72,7 +72,7 @@ export async function findWithdrawal(
 ): Promise<Withdrawal | null> {
   const billedIn = await billingCountry(billing.stripeKey, customer);
   for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
-    if (sub.status === 'incomplete' || !canWithdraw(billedIn, sub.currency)) continue;
+    if (sub.status === 'incomplete' || !canWithdraw(billedIn, sub.currency, { test: stripeIsSandbox() })) continue;
     const start = windowStart(sub);
     if (!start) continue;
     const until = new Date(start.getTime() + WITHDRAWAL_DAYS * DAY_MS);
@@ -187,7 +187,7 @@ export async function finishWithdrawal(
       and(
         eq(sub.userId, userId),
         eq(sub.store, 'stripe'),
-        eq(sub.sandbox, true),
+        eq(sub.sandbox, stripeIsSandbox()),
         // Not one bought since.
         lte(sub.periodStartedAt, new Date(at)),
       ),

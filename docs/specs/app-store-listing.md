@@ -180,7 +180,7 @@ OPTIONAL CONNECTIONS (person icon on Home)
 - Spotify: on for a few existing accounts only, because Spotify limits our app to five users. Its screens don't appear for anyone else, including the demo and new subscribers.
 
 OUTSIDE SERVICES
-Sign-in: Apple, Google. Payments: Apple, with RevenueCat keeping track of subscriptions. Event data: Ticketmaster. Setlists: setlist.fm. Venue search and photos: Google Places. Artist photos: Wikimedia Commons, Ticketmaster. Reading typed shows, ticket emails, posters and playbills: Groq (AI), with Langfuse recording the requests so we can fix mistakes. Photo storage and incoming ticket emails: Cloudflare. Daily email: Resend.
+Sign-in: Apple, Google. Payments: Apple, with RevenueCat keeping track of subscriptions. Event data: Ticketmaster. Setlists: setlist.fm. Venue search and photos: Google Places. Artist photos: Wikimedia Commons, Ticketmaster. AI: Groq reads typed shows, posters, playbills, PDF tickets and ticket emails, and writes the confirmation after a save and the start of the daily email (from the user's name, seats and shows). Langfuse records the requests so we can fix mistakes. The app asks before any of it is sent; the user can say no and add shows by hand, or change the answer with "AI help" (person icon on Home). Photo storage and incoming ticket emails: Cloudflare. Daily email: Resend.
 ```
 
 ---
@@ -252,8 +252,9 @@ The text above is written for launch day. These have to be true first:
   "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
   account ID when the iPhone's subscribe screen opens, and works out a country.
 - [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
-- [ ] The app asks before it sends typed shows, posters and playbills to Groq
-  (5.1.2(i)). Gmail import and email forwarding already ask.
+- [x] The app asks before it sends anything to Groq (5.1.2(i)): one question
+  covers typed shows, uploads, saved shows and the daily email. Gmail import and
+  email forwarding ask their own.
 - [ ] The iPhone and iPad models and iOS versions it was tested on are added to
   the review note. Apple asks for them.
 

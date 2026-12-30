@@ -17,7 +17,11 @@ import { fakeCtx, makeFakeDb } from './_fake-db';
 const USER_ID = 'rate-limit-user';
 
 function caller(userId = USER_ID) {
-  return enrichmentRouter.createCaller(fakeCtx(makeFakeDb(), userId) as never);
+  // Agreed to both AI questions, so the quota is what refuses the call.
+  const agreed = [{ ai: new Date(), gmail: new Date() }];
+  return enrichmentRouter.createCaller(
+    fakeCtx(makeFakeDb({ selectResults: [agreed] }), userId) as never,
+  );
 }
 
 function exhaustBucket(key: string, max: number, windowMs: number) {

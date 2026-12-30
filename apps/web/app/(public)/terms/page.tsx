@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { GOVERNING_LAW_FALLBACK, readLegalSettings } from "@/lib/legal";
+import { subscriptionsOpen } from "@/lib/subscriptions-open";
 import { ContactEmail } from "../contact-email";
 
 export const metadata: Metadata = {
@@ -30,12 +31,13 @@ export default function TermsPage() {
         developer in the United States who runs Showbook (&quot;we&quot;
         below). By using Showbook you agree to them.
       </p>
-      {/* Goes when real payments start (docs/GUARDRAILS.md, "Subscription"). */}
-      <p>
-        <strong>Subscriptions aren&apos;t open yet.</strong> Today Showbook
-        is free. What these terms say about subscriptions applies from the
-        day they open. Even then, you pay nothing unless you subscribe.
-      </p>
+      {!subscriptionsOpen() && (
+        <p>
+          <strong>Subscriptions aren&apos;t open yet.</strong> Today Showbook
+          is free. What these terms say about subscriptions applies from the
+          day they open. Even then, you pay nothing unless you subscribe.
+        </p>
+      )}
 
       <h2>The service</h2>
       <p>

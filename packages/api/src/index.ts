@@ -479,6 +479,7 @@ export {
   isUserActive,
   userHasFeature,
 } from './user-access';
+export { hasAiConsent } from './ai-consent';
 export type { AccessFeature, FeatureCount, UserAccess } from './user-access';
 export {
   AppleCodeRejectedError,

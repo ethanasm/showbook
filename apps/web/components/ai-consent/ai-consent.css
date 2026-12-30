@@ -1,0 +1,29 @@
+.ai-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+.ai-ask__list {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-ask a {
+  color: var(--accent-strong);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.ai-ask__error {
+  color: var(--danger);
+}
+.ai-ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

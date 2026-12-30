@@ -18,6 +18,7 @@ import { LivePreview } from "./LivePreview";
 import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
 import { FestivalLineupModal } from "@/components/add/FestivalLineupModal";
 import { AddShowChat } from "@/components/add/AddShowChat";
+import { useConsent } from "@/components/ai-consent/useConsent";
 import { AddShowGmail, useAddShowGmail } from "@/components/add/AddShowGmail";
 import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { getDailyLimit } from "@/lib/daily-limit";
@@ -83,6 +84,7 @@ export default function AddPage() {
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
     createShow, updateShow,
+    askAi, aiConsentModal,
     extractCast,
     parseChat,
     scanGmailForShow,
@@ -122,7 +124,9 @@ export default function AddPage() {
       ? productionName || headlinerName
       : headlinerName || productionName
     ).trim();
+  const { ask: askGmail, modal: gmailConsentModal } = useConsent("gmail");
   const gmail = useAddShowGmail({
+    askConsent: askGmail,
     scanGmailForShow,
     getShowName: () => gmailShowName,
     getVenueName: () => venue.name,
@@ -1235,6 +1239,7 @@ export default function AddPage() {
             {!isEditMode && (
               <aside className="add-assist" aria-label="Fill in by chat">
                 <AddShowChat
+                  askAi={askAi}
                   parseChat={parseChat}
                   festivalFlowPhase={festivalFlow.phase}
                   onFestivalFile={openFestivalPicker}
@@ -1253,6 +1258,8 @@ export default function AddPage() {
         flow={festivalFlow}
         submitLabel="Add to show"
       />
+      {aiConsentModal}
+      {gmailConsentModal}
     </>
   );
 }

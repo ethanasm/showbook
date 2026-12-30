@@ -191,6 +191,9 @@ after(() => {
   }
 });
 
+/** The user's yes to AI, read before each AI call (`ai-consent.ts`). */
+const AGREED = [{ ai: new Date(), gmail: new Date() }];
+
 function callerFor(userId: string, email: string | null = null, selects: unknown[][] = []) {
   return api.enrichmentRouter.createCaller(
     api.fakeCtx(api.makeFakeDb({ authUserId: userId, authEmail: email, selectResults: selects }), userId) as never,
@@ -237,10 +240,10 @@ async function act(userId: string, email: string | null, action: Action, n: numb
         await callerFor(userId, email, [[]]).geocodeVenue({ venueName: `Hall ${n}`, city: 'Town' });
         break;
       case 'parseChat':
-        await callerFor(userId, email).parseChat({ freeText: `saw someone at a hall, number ${n}` });
+        await callerFor(userId, email, [AGREED]).parseChat({ freeText: `saw someone at a hall, number ${n}` });
         break;
       case 'extractCast':
-        await callerFor(userId, email).extractCast({ imageBase64: IMAGE_B64 });
+        await callerFor(userId, email, [AGREED]).extractCast({ imageBase64: IMAGE_B64 });
         break;
     }
   } catch (err) {

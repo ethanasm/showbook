@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
+import { isDemoUserId, resolveRequestToday, resolveYearlessDate } from '@showbook/shared';
 import { TRPCError } from '@trpc/server';
 import { withTrace, child } from '@showbook/observability';
-import { router, protectedProcedure, gmailProcedure } from '../trpc';
+import { router, protectedProcedure, aiProcedure, gmailScanProcedure } from '../trpc';
+import { aiConsentRequired, hasAiConsent } from '../ai-consent';
 import { enforceRateLimit } from '../rate-limit';
 import {
   enforceLLMQuota,
@@ -280,7 +281,7 @@ export const enrichmentRouter = router({
   //   user: "I also saw him October 23, 2016"
   //
   // resolve "him" → "Bon Iver" instead of returning an empty headliner.
-  parseChat: protectedProcedure
+  parseChat: aiProcedure
     .input(
       z.object({
         freeText: z.string().min(1),
@@ -305,9 +306,15 @@ export const enrichmentRouter = router({
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
+        /**
+         * The user said yes to AI. Only read for the demo account, where the
+         * answer can't be saved: an app too old to ask doesn't send it.
+         */
+        aiConsent: z.literal(true).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
+      if (isDemoUserId(ctx.session.user.id) && !input.aiConsent) throw aiConsentRequired();
       await enforceLLMQuota(ctx.session.user.id);
       const today = resolveRequestToday(input.clientToday);
       const parsed = await withTrace(
@@ -380,6 +387,10 @@ export const enrichmentRouter = router({
         venueName,
         date: show.date ?? null,
       });
+
+      // A show saved by hand gets the plain wording unless the user agreed
+      // to its details going to the AI service.
+      if (!(await hasAiConsent(ctx.db, userId))) return { message: fallback, fallback };
 
       const message = await withTrace(
         'trpc.enrichment.summarizeShowSaved',
@@ -457,7 +468,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // extractCast — playbill image → cast list
   // ---------------------------------------------------------------------------
-  extractCast: protectedProcedure
+  extractCast: aiProcedure
     .input(
       z.object({
         imageBase64: z.string().min(1),
@@ -558,7 +569,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // extractFromPdf — PDF ticket image(s) → structured show data
   // ---------------------------------------------------------------------------
-  extractFromPdf: protectedProcedure
+  extractFromPdf: aiProcedure
     .input(z.object({ fileBase64: z.string().min(1).max(PDF_BASE64_MAX_LEN) }))
     .mutation(async ({ input, ctx }) => {
       await enforceLLMQuota(ctx.session.user.id);
@@ -582,7 +593,7 @@ export const enrichmentRouter = router({
   // extractFestivalLineup — festival poster image OR schedule PDF → lineup
   // with per-artist headliner/support tiers + festival metadata
   // ---------------------------------------------------------------------------
-  extractFestivalLineup: protectedProcedure
+  extractFestivalLineup: aiProcedure
     .input(
       z
         .object({
@@ -704,7 +715,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // scanGmailForShow — search Gmail for a specific show's tickets
   // ---------------------------------------------------------------------------
-  scanGmailForShow: gmailProcedure
+  scanGmailForShow: gmailScanProcedure
     .input(
       z.object({
         accessToken: z.string().min(1),
@@ -760,7 +771,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // bulkScanGmail — scan all ticket emails with pagination
   // ---------------------------------------------------------------------------
-  bulkScanGmail: gmailProcedure
+  bulkScanGmail: gmailScanProcedure
     .input(
       z.object({
         accessToken: z.string().min(1),
@@ -929,7 +940,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // gmailCollectMessages — fetch all ticket email IDs (fast step)
   // ---------------------------------------------------------------------------
-  gmailCollectMessages: gmailProcedure
+  gmailCollectMessages: gmailScanProcedure
     .input(z.object({ accessToken: z.string().min(1) }))
     .mutation(async ({ input, ctx }) => {
       await enforceBulkScanRateLimit(ctx.session.user.id);
@@ -959,7 +970,7 @@ export const enrichmentRouter = router({
   // ---------------------------------------------------------------------------
   // gmailProcessBatch — process a batch of message IDs with LLM (slow step)
   // ---------------------------------------------------------------------------
-  gmailProcessBatch: gmailProcedure
+  gmailProcessBatch: gmailScanProcedure
     .input(z.object({
       accessToken: z.string().min(1),
       messageIds: z.array(z.string()).max(50),

@@ -148,6 +148,9 @@ before(async () => {
 });
 
 const USER_ID = `enrich-${Math.random()}`;
+/** The user's yes to both AI questions, read before each AI call. */
+const AGREED = [{ ai: new Date(), gmail: new Date() }];
+
 function caller(userId = USER_ID, selectResults: unknown[][] = []) {
   return enrichmentRouter.createCaller(
     fakeCtx(makeFakeDb({ selectResults }), userId) as never,
@@ -356,7 +359,7 @@ describe('enrichmentRouter procedures (mocked)', () => {
 
   it('parseChat returns the parsed structure (mocked)', async () => {
     parseShowInputCalls.length = 0;
-    const result = await caller().parseChat({ freeText: 'foo' });
+    const result = await caller(USER_ID, [AGREED]).parseChat({ freeText: 'foo' });
     assert.equal(result.headliner, 'X');
     // Default call shape: freeText only, context with undefined recentShows
     // (we always pass a context object so the LLM wrapper has a stable
@@ -375,7 +378,7 @@ describe('enrichmentRouter procedures (mocked)', () => {
     // client supplies `recentShows`, the router must hand it through
     // to parseShowInput so the LLM prompt can resolve pronouns.
     parseShowInputCalls.length = 0;
-    await caller().parseChat({
+    await caller(USER_ID, [AGREED]).parseChat({
       freeText: 'I also saw him October 23, 2016',
       recentShows: [
         {
@@ -404,7 +407,7 @@ describe('enrichmentRouter procedures (mocked)', () => {
     // A date with no year ("Feb 7") resolves against this day.
     parseShowInputCalls.length = 0;
     const utcDay = new Date().toISOString().slice(0, 10);
-    await caller().parseChat({ freeText: 'Wolf Parade Feb 7', clientToday: utcDay });
+    await caller(USER_ID, [AGREED]).parseChat({ freeText: 'Wolf Parade Feb 7', clientToday: utcDay });
     assert.equal((parseShowInputCalls[0].context as { today?: unknown }).today, utcDay);
   });
 
@@ -418,7 +421,7 @@ describe('enrichmentRouter procedures (mocked)', () => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     parseShowInputDateHint = past.toISOString().slice(0, 10);
     try {
-      const result = await caller().parseChat({
+      const result = await caller(USER_ID, [AGREED]).parseChat({
         freeText: `Wolf Parade ${months[mm]} ${dd}`,
         clientToday: utcDay,
       });
@@ -430,14 +433,14 @@ describe('enrichmentRouter procedures (mocked)', () => {
   });
 
   it('extractCast returns the parsed list', async () => {
-    const result = await caller().extractCast({
+    const result = await caller(USER_ID, [AGREED]).extractCast({
       imageBase64: 'data:image/png;base64,xx',
     });
     assert.deepEqual(result.cast, []);
   });
 
   it('scanGmailForShow returns [] when there are no messages', async () => {
-    const result = await caller().scanGmailForShow({
+    const result = await caller(USER_ID, [AGREED]).scanGmailForShow({
       accessToken: 'tok',
       headliner: 'X',
     });
@@ -445,7 +448,7 @@ describe('enrichmentRouter procedures (mocked)', () => {
   });
 
   it('bulkScanGmail returns a result when no messages found', async () => {
-    const result = await caller().bulkScanGmail({ accessToken: 'tok' });
+    const result = await caller(USER_ID, [AGREED]).bulkScanGmail({ accessToken: 'tok' });
     assert.ok(result);
   });
 
