@@ -300,8 +300,19 @@ function readForwardingRequest({ text, links }: Content): Alert {
     ok: false,
     reason: 'forwarding_confirmation',
     code: /confirmation code[\s:]*(\d{6,12})\b/i.exec(text)?.[1],
-    link: links.find((link) => /^https:\/\/mail(?:-settings)?\.google\.com\/mail\/vf-/i.test(link)),
+    link: links.map((link) => link.replace(/[.,;]+$/, '')).find(confirmsForwarding),
   };
+}
+
+/** Same rule as the app's own gmail-confirmation.ts. */
+function confirmsForwarding(link: string): boolean {
+  if (!URL.canParse(link)) return false;
+  const { protocol, hostname, pathname } = new URL(link);
+  return (
+    protocol === 'https:' &&
+    /^mail(?:-settings)?\.google\.com$/.test(hostname) &&
+    /^\/mail\/(?:u\/\d+\/)?vf-/.test(pathname)
+  );
 }
 
 const UPTIME_KEY = 'uptimerobot:';

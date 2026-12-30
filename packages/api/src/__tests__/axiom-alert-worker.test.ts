@@ -396,6 +396,15 @@ describe('readAlert, other sources', () => {
     assert.match(logs[0]!, /"link":"https:\/\/mail-settings\.google\.com\/mail\/vf-CONFIRM-abc_1"/);
     assert.doesNotMatch(logs[0]!, /uf-CANCEL/);
   });
+
+  it('reads a confirmation link with an account number and drops the full stop after it', async () => {
+    stub(ok);
+    const from = 'Gmail Team <forwarding-noreply@google.com>';
+    await send(mail(from, 'x', 'Open https://mail.google.com/mail/u/1/vf-abc.'), fakeEnv());
+    assert.match(logs[0]!, /"link":"https:\/\/mail\.google\.com\/mail\/u\/1\/vf-abc"/);
+    await send(mail(from, 'x', 'Open https://mail.google.com/mail/vf-a/../uf-b'), fakeEnv());
+    assert.doesNotMatch(logs[1]!, /"link"/);
+  });
 });
 
 describe('dmarcPassed', () => {

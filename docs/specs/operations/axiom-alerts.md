@@ -95,7 +95,8 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
 2. In Gmail > Settings > Forwarding, add the private address. Gmail mails it a
    confirmation link (or, in older versions, a code), which the Worker logs as
    `alert.ignored`, `forwarding_confirmation`, with the `link` or `code`. Open
-   the link, or type the code into Gmail. Leave "Disable forwarding" selected,
+   the link, or type the code into Gmail, but only right after adding the
+   address yourself: the log doesn't say who asked. Leave "Disable forwarding" selected,
    so only the filter forwards.
 3. Create a filter that forwards only
    `from:(alert@uptimerobot.com OR noreply@notify.cloudflare.com OR alerting-noreply@google.com)`
