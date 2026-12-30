@@ -88,7 +88,10 @@ describe('queryAxiom', () => {
     const headers = captured2.init.headers as Record<string, string>;
     assert.equal(headers['Authorization'], 'Bearer tok-abc');
     assert.equal(headers['X-AXIOM-ORG-ID'], 'showbook-egap');
-    assert.match(captured2.url, /api\.axiom\.co\/v1\/datasets\/_apl/);
+    assert.equal(
+      captured2.url,
+      'https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular',
+    );
     const body = JSON.parse(captured2.init.body as string);
     assert.equal(typeof body.apl, 'string');
   });
