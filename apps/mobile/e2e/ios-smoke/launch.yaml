@@ -74,14 +74,15 @@ name: ios-launch
 # iOS may ask "Open in Showbook?" first. On a slow runner that alert took
 # over a minute to appear, so wait for it or for the screen itself.
 - extendedWaitUntil:
-    visible: "Open|Appearance"
+    visible: "Open|Connections"
     timeout: 180000
 - runFlow:
     when:
       visible: "Open"
     commands:
       - tapOn: "Open"
+# On a slow runner iOS can also take a minute after that to start the app.
 - extendedWaitUntil:
-    visible: "Appearance"
-    timeout: 60000
+    visible: "Connections"
+    timeout: 180000
 - takeScreenshot: 7-cold-link
