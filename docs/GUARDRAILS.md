@@ -643,7 +643,10 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 - **The thank-you** shows once, on the first page after subscribing
   (`ThanksForSubscribing.tsx`; on the phone `SubscriptionGate.tsx`).
 - **Before anyone can pay for real,** add the `billing.*` events in `CRITICAL_EVENTS`
-  to the "Critical event" Axiom monitor.
+  to the "Critical event" Axiom monitor. Also take "Subscriptions aren't open yet"
+  out of `/terms` and "You can't pay for Showbook yet" out of `/privacy`.
+- **`/terms` repeats these rules** (trial, renewal, failed payments, refunds, what locks), so a
+  change to one changes that page too.
 - **Limits:** 20 checkouts, billing-page openings and iPhone refreshes per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 
