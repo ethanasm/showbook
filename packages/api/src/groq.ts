@@ -1,9 +1,10 @@
 import type Groq from 'groq-sdk';
+import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { child } from '@showbook/observability';
 import { isDailyLimitError } from './daily-limit';
 import { createGroqClient } from './groq-client';
-import { stripLocation } from './strip-location';
+import { LocationStripError, stripLocation } from './strip-location';
 import {
   LlmCallError,
   LlmEmptyResponseError,
@@ -484,7 +485,12 @@ function toImageDataUrl(image: string): string {
   const base64 = prefix ? image.slice(prefix.length) : image;
   const head = prefix ?? `data:${detectImageMime(base64)};base64,`;
   const bytes = Buffer.from(base64, 'base64');
-  return stripLocation(bytes) > 0 ? head + bytes.toString('base64') : head + base64;
+  try {
+    return stripLocation(bytes) > 0 ? head + bytes.toString('base64') : head + base64;
+  } catch (err) {
+    if (!(err instanceof LocationStripError)) throw err;
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Could not read this picture', cause: err });
+  }
 }
 
 // ---------------------------------------------------------------------------

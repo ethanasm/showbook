@@ -605,6 +605,18 @@ describe('pictures sent to Groq', () => {
     });
   }
 
+  it('a picture built to be too much work is refused, not sent', async () => {
+    const image = Buffer.from('<exif:GPSa'.repeat(100_000)).toString('base64');
+    let called = false;
+    __test.setClient({
+      chat: { completions: { create: async () => ((called = true), { choices: [] }) } },
+    });
+    for (const send of [extractCast, extractFestivalLineupFromImage]) {
+      await assert.rejects(send(image), { name: 'TRPCError', code: 'BAD_REQUEST' });
+    }
+    assert.equal(called, false);
+  });
+
   it('a picture without a position goes as it came', async () => {
     const image = 'data:image/png;base64,iVBORw0KGgo';
     assert.equal(await sentImage(extractCast, image), image);

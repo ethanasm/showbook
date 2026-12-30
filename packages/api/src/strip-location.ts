@@ -15,7 +15,9 @@ import { crc32, inflateSync } from 'node:zlib';
  *    also in the clip inside a motion photo
  *
  * Not covered: a position in a camera maker's private notes, in a telemetry
- * track (action cameras, drones), or in the hex text ImageMagick adds to PNGs.
+ * track (action cameras, drones), in the hex text ImageMagick adds to PNGs, in
+ * XMP fields with another prefix (some drones), or in XMP's rare `rdf:value`
+ * form.
  *
  * Returns how many places held a position. Throws `LocationStripError` for a
  * file built to need far more work than a real one: this runs on the web
@@ -68,6 +70,10 @@ const SPACE = 0x20;
 const TAG_GPS_IFD = 0x8825;
 const TYPE_LONG = 4;
 const TYPE_IFD = 13;
+/** GPS tags run from 0 to 31, and the longest value is a short text. */
+const MAX_GPS_TAG = 31;
+const MAX_GPS_ENTRIES = 64;
+const MAX_GPS_VALUE = 64 * 1024;
 const MAX_IFD_ENTRIES = 1000;
 const MAX_IFD_CHAIN = 8;
 /** Bytes per value by TIFF type. An unknown type counts as one byte. */
@@ -124,17 +130,25 @@ function stripTiffGps(tiff: Buffer, little: boolean, budget: Budget): number {
   }
   return removed;
 
-  /** Leaves an empty table behind. */
+  /**
+   * Leaves an empty table behind. A damaged pointer can lead into the picture,
+   * so what it leads to has to look like a GPS table.
+   */
   function clearGpsTable(at: number): boolean {
     const count = entryCount(at);
-    if (count === 0) return false;
+    if (count === 0 || count > MAX_GPS_ENTRIES) return false;
     budget.step(count);
+    let gpsTags = 0;
+    for (let n = 0; n < count; n++) {
+      if (u16(at + 2 + n * 12) <= MAX_GPS_TAG) gpsTags += 1;
+    }
+    if (gpsTags * 2 <= count) return false;
     for (let n = 0; n < count; n++) {
       const entry = at + 2 + n * 12;
       const size = (TIFF_TYPE_SIZE[u16(entry + 2)] ?? 1) * u32(entry + 4);
       const valueAt = u32(entry + 8);
       // Up to four bytes sit in the entry itself, which is cleared below.
-      if (size > 4 && valueAt >= 8 && valueAt < tiff.length) {
+      if (size > 4 && size <= MAX_GPS_VALUE && valueAt >= 8 && valueAt < tiff.length) {
         budget.clear(tiff, valueAt, Math.min(valueAt + size, tiff.length));
       }
     }
@@ -323,6 +337,8 @@ function* readPngChunks(file: Buffer, budget: Budget): Generator<PngChunk> {
 const PNG_XMP_KEYWORD = 'XML:com.adobe.xmp\0';
 /** For all of a file's compressed XMP together. */
 const MAX_XMP_BYTES = 4 * 1024 * 1024;
+/** Starting to unpack is slow, however little there is. A PNG has one XMP. */
+const UNPACK_STEPS = 5000;
 
 /**
  * PNG may compress its XMP, which can't be edited without changing its size.
@@ -346,6 +362,7 @@ function stripPngCompressedXmp(file: Buffer, budget: Budget): number {
       dataAt = languageEnd === -1 ? body.length : body.indexOf(0, languageEnd + 1) + 1;
     }
     if (unpackable > 0) {
+      budget.step(UNPACK_STEPS);
       try {
         const xmp = inflateSync(body.subarray(dataAt), { maxOutputLength: unpackable });
         unpackable -= xmp.length;

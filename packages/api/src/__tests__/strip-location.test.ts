@@ -47,22 +47,29 @@ const PNG_START = fixture('photo.png').subarray(0, 8);
 const XMP_KEYWORD = Buffer.from('XML:com.adobe.xmp\0', 'latin1');
 
 /** Exif with an artist and a two-entry GPS table, using the given value types. */
-function exif(artistType: number, gpsType: number): Buffer {
+function exif(
+  little: boolean,
+  { artistType = 2, gpsType = 2, latitudeCount = 3, gpsAt = 38 } = {},
+): Buffer {
   const out = Buffer.alloc(110);
+  const u16 = (value: number, at: number) =>
+    little ? out.writeUInt16LE(value, at) : out.writeUInt16BE(value, at);
+  const u32 = (value: number, at: number) =>
+    little ? out.writeUInt32LE(value, at) : out.writeUInt32BE(value, at);
   const entry = (at: number, tag: number, type: number, count: number, value: number) => {
-    out.writeUInt16LE(tag, at);
-    out.writeUInt16LE(type, at + 2);
-    out.writeUInt32LE(count, at + 4);
-    out.writeUInt32LE(value, at + 8);
+    u16(tag, at);
+    u16(type, at + 2);
+    u32(count, at + 4);
+    u32(value, at + 8);
   };
-  out.write('II*\0', 0, 'latin1');
-  out.writeUInt32LE(8, 4);
-  out.writeUInt16LE(2, 8);
+  out.write(little ? 'II*\0' : 'MM\0*', 0, 'latin1');
+  u32(8, 4);
+  u16(2, 8);
   entry(10, 0x13b, artistType, 4, 0);
   out.write('Anna', 18);
-  entry(22, 0x8825, 4, 1, 38);
-  out.writeUInt16LE(2, 38);
-  entry(40, 2, 5, 3, 70);
+  entry(22, 0x8825, 4, 1, gpsAt);
+  u16(2, 38);
+  entry(40, 2, 5, latitudeCount, 70);
   entry(52, 27, gpsType, 4, 0);
   out.write('LATITUDE', 70);
   return out;
@@ -189,14 +196,41 @@ describe('stripLocation', () => {
     }
   });
 
-  it('clears the position when an Exif value has a type it does not know', () => {
-    // 129 is Exif 3.0 text; 0 is damage.
-    for (const [artist, gps] of [[129, 2], [0, 2], [2, 129], [2, 0]] as const) {
-      const file = exif(artist, gps);
-      assert.equal(stripLocation(file), 1);
-      assert.ok(!file.includes('LATITUDE'));
-      assert.ok(file.includes('Anna'), 'the artist stays');
-    }
+  for (const [order, little] of [['little', true], ['big', false]] as const) {
+    it(`clears ${order}-endian Exif, value types it does not know included`, () => {
+      // 129 is Exif 3.0 text; 0 is damage.
+      for (const types of [{}, { artistType: 129 }, { artistType: 0 }, { gpsType: 129 }, { gpsType: 0 }]) {
+        const file = exif(little, types);
+        assert.equal(stripLocation(file), 1);
+        assert.ok(!file.includes('LATITUDE'));
+        assert.ok(file.includes('Anna'), 'the artist stays');
+      }
+    });
+
+    it(`leaves the picture alone when ${order}-endian GPS details are damaged`, () => {
+      const picture = Buffer.alloc(3_000_000, 0xa5);
+      // A value said to run on for megabytes, and a pointer into the picture.
+      for (const damage of [{ latitudeCount: 300_000 }, { gpsAt: 200 }]) {
+        const file = Buffer.concat([exif(little, damage), picture]);
+        stripLocation(file);
+        assert.ok(file.subarray(-picture.length).equals(picture));
+      }
+    });
+  }
+
+  it('reads past a clip with a 64-bit size', () => {
+    const whole = fixture('video-udta.mov');
+    const ftyp = whole.subarray(0, whole.readUInt32BE(0));
+    const moovAt = whole.indexOf('moov') - 4;
+    const moov = whole.subarray(moovAt, moovAt + whole.readUInt32BE(moovAt));
+    const mdat = Buffer.alloc(16 + 100, 0x11);
+    mdat.writeUInt32BE(1, 0);
+    mdat.write('mdat', 4);
+    mdat.writeBigUInt64BE(BigInt(mdat.length), 8);
+    const file = Buffer.concat([ftyp, mdat, moov]);
+    assert.ok(file.includes('+37.7749'));
+    assert.equal(stripLocation(file), 1);
+    assert.ok(!file.includes('+37.7749'));
   });
 
   it('clears every picture in a file that holds two', () => {
@@ -262,9 +296,9 @@ describe('stripLocation', () => {
     };
     /** Tables that each clear the same stretch, or headers that share a table. */
     const overlappingClears = () => {
-      const tables = 10;
-      const stretch = 5_000_000;
-      const tableSize = 2 + 12_000;
+      const tables = 100;
+      const stretch = 60_000;
+      const tableSize = 2 + 64 * 12;
       const head = 8 + 2 + 12 * tables + 4;
       const file = Buffer.alloc(head + tables * tableSize + stretch);
       file.write('II*\0', 0, 'latin1');
@@ -277,8 +311,8 @@ describe('stripLocation', () => {
         file.writeUInt16LE(4, pointer + 2);
         file.writeUInt32LE(1, pointer + 4);
         file.writeUInt32LE(table, pointer + 8);
-        file.writeUInt16LE(1000, table);
-        for (let j = 0; j < 1000; j++) {
+        file.writeUInt16LE(64, table);
+        for (let j = 0; j < 64; j++) {
           const entry = table + 2 + j * 12;
           file.writeUInt16LE(1, entry + 2);
           file.writeUInt32LE(stretch, entry + 4);
@@ -309,6 +343,13 @@ describe('stripLocation', () => {
       ['GPS tables that all clear the same bytes', overlappingClears],
       ['thousands of Exif headers', sharedTable],
       ['XMP tags that never close', () => Buffer.from('<exif:GPSa'.repeat(500_000))],
+      [
+        'thousands of compressed XMP chunks',
+        () => {
+          const empty = Buffer.concat([XMP_KEYWORD, Buffer.from([0]), deflateSync('')]);
+          return Buffer.concat([PNG_START, ...Array<Buffer>(100_000).fill(pngChunk('zTXt', empty))]);
+        },
+      ],
       ['nested boxes', () => boxes(20_000, (_, i) => [(20_000 - i) * 8, 'moov'])],
       ['millions of empty boxes', () => boxes(2_000_000, () => [8, 'free'])],
     ] as const) {
