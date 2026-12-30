@@ -405,7 +405,12 @@ export default function PrivacyPage() {
           read by Gmail import back then.
         </li>
         <li>
-          <strong>Usage counters</strong> — deleted within 30 days.
+          <strong>Usage counters</strong> — deleted within 30 days. If
+          you delete your account, we also keep that day&apos;s counters
+          under one-way fingerprints of your email and sign-in, so that
+          signing up again doesn&apos;t reset the daily limits. Those are
+          deleted within two days. On their own they can&apos;t be turned
+          back into your email.
         </li>
         <li>
           <strong>Email forwarding</strong> — ticket details wait

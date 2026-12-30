@@ -62,7 +62,7 @@ import {
   GROQ_PRICES,
   readPositiveNumber,
 } from './budget';
-import { currentCostActor, type CostActor } from './cost-actor';
+import { currentCostActor, isClosedActor, type CostActor } from './cost-actor';
 import {
   AI_PAUSED_MESSAGE,
   DailyLimitError,
@@ -344,13 +344,28 @@ function meterUnavailable(
   throw new DailyLimitError('deployment');
 }
 
+/** Work still running for an account that was deleted can't spend or use a shared key. */
+function refusedAsDeleted(
+  actor: CostActor,
+  limit: DailyLimitKind | 'setlistfm',
+  detail: Record<string, unknown> = {},
+): boolean {
+  if (actor.kind !== 'user' || !isClosedActor(actor)) return false;
+  log.info(
+    { event: 'spend.rejected', limit, reason: 'account_deleted', userId: actor.userId, actor: 'user', ...detail },
+    'Call refused: the account was deleted',
+  );
+  return true;
+}
+
 /**
- * Before a capped actor spends: the counter store has to be usable. An
- * exempt account passes here and is stopped, if the store really is down, by
- * the app-wide limit it draws on next.
+ * Before an actor spends: a deleted account can't, and for a capped one the
+ * counter store has to be usable. An exempt account passes here and is
+ * stopped, if the store really is down, by the app-wide limit it draws on next.
  */
 async function assertMeterReady(actor: CostActor, detail: Record<string, unknown>): Promise<void> {
   const ready = await ensureReady();
+  if (refusedAsDeleted(actor, 'spend', detail)) throw new DailyLimitError('spend');
   if (!ready && !isExempt(actor)) {
     meterUnavailable(actor, detail, new Error('budget counter schema is not ready'));
   }
@@ -852,6 +867,7 @@ let tmPoolWarnedDay = '';
  */
 export async function takeTicketmasterCall(): Promise<boolean> {
   const actor = currentCostActor();
+  if (refusedAsDeleted(actor, 'ticketmaster')) return false;
   if (actor.kind !== 'user' || actor.exempt) return true;
   const limit = new Limit({
     name: SPEND_LIMITS.ticketmaster,
@@ -937,6 +953,7 @@ export const FESTIVAL_FILLS_PER_USER_PER_DAY = 20;
  */
 export async function takeFestivalFill(): Promise<boolean> {
   const actor = currentCostActor();
+  if (refusedAsDeleted(actor, 'setlistfm')) return false;
   if (actor.kind !== 'user' || actor.exempt) return true;
   if ((await setlistfmCallsLeft()) < FESTIVAL_FILL_CALLS) return false;
   const limit = new Limit({
@@ -983,6 +1000,7 @@ export async function setlistfmCallsLeft(): Promise<number> {
  */
 export async function takeSetlistFmCall(): Promise<boolean> {
   const actor = currentCostActor();
+  if (refusedAsDeleted(actor, 'setlistfm')) return false;
   if (actor.kind !== 'user' || actor.exempt) return true;
   const { own, pool } = setlistfmLimits();
   const allowed =

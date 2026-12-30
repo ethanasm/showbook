@@ -296,14 +296,4 @@ describe('runAsUserId', () => {
     );
     assert.equal(ran, false);
   });
-
-  it('a queued job whose user was deleted opts in to the system allowance', async () => {
-    SCRIPT.selectResults = [[]];
-    assert.deepEqual(
-      await actorDb.runAsUserId('deleted', async () => actor.currentCostActor(), {
-        onMissing: 'system',
-      }),
-      { kind: 'system' },
-    );
-  });
 });

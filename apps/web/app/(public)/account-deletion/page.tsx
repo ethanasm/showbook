@@ -138,6 +138,12 @@ export default function AccountDeletionPage() {
           days.
         </li>
         <li>
+          <strong>That day&apos;s limits</strong> — one-way fingerprints
+          of your email and sign-in, with how much of the outside services
+          you used that day, so that signing up again doesn&apos;t reset
+          the daily limits. Deleted within two days.
+        </li>
+        <li>
           <strong>Subscriptions, once Showbook can be paid for</strong> —
           deleting your account cancels a subscription bought on the
           website. One bought through Apple has to be cancelled with

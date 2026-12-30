@@ -14,10 +14,18 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, accounts, users, eq, and } from '@showbook/db';
 import { sql } from 'drizzle-orm';
+import {
+  appRouter,
+  chargePaidCall,
+  countersUsable,
+  createContext,
+  runAsUserId,
+  userDailyUsage,
+} from '@showbook/api';
 import { upsertProviderUser } from '../../lib/mobile-token';
 import { EMAIL_TAKEN_REDIRECT, EmailTakenError } from '../../lib/email-linking';
 import { completeMobileSignIn } from '../../lib/mobile-signin';
-import { webSignIn } from '../../lib/web-sign-in';
+import { webSignedIn, webSignIn } from '../../lib/web-sign-in';
 import { findUserByEmail, linkedEmail } from '../../lib/user-by-email';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -271,6 +279,39 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
     assert.equal(await web('google', sub, { email: makeEmail('nobody') }), true);
     assert.equal(await web('apple', sub, { email }), true);
     assert.equal(await web('google', sub, { email, email_verified: false }), false);
+  });
+
+  it('gives a new account the limits of its deleted one, in the app and on the website of its deleted one', async () => {
+    const saved = process.env.TOKEN_KEY;
+    process.env.TOKEN_KEY ??= '0'.repeat(64);
+    try {
+      assert.ok(await countersUsable());
+      const google = { provider: 'google' as const, providerAccountId: makeGoogleSub('again') };
+      const email = makeEmail('again');
+      const signIn = { ...google, email, name: null, image: null, emailVerified: true, linkByEmail: true };
+      const { id: first } = await upsertProviderUser(signIn);
+      await runAsUserId(first, () => chargePaidCall('places.photo'));
+      const { spentUsd } = await userDailyUsage(first);
+      assert.ok(spentUsd > 0);
+      const caller = appRouter.createCaller(createContext({ session: { user: { id: first } } }));
+      await caller.account.delete({ confirmation: 'DELETE' });
+
+      const response = await completeMobileSignIn(signIn, 'x'.repeat(32));
+      const { user } = (await response.json()) as { user: { id: string } };
+      assert.notEqual(user.id, first);
+      assert.equal((await userDailyUsage(user.id)).spentUsd, spentUsd);
+
+      // The website: Auth.js makes the rows, then fires the event.
+      await db.delete(users).where(eq(users.id, user.id));
+      const { id: web } = await upsertProviderUser(signIn);
+      const account = { ...google, type: 'oidc' as const };
+      await webSignedIn({ user: { id: web }, account, isNewUser: false });
+      assert.equal((await userDailyUsage(web)).spentUsd, 0);
+      await webSignedIn({ user: { id: web }, account, isNewUser: true });
+      assert.equal((await userDailyUsage(web)).spentUsd, spentUsd);
+    } finally {
+      if (saved === undefined) delete process.env.TOKEN_KEY;
+    }
   });
 
   it('finishes a first sign-in that broke off before its account row', async () => {
