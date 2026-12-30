@@ -368,7 +368,10 @@ export default function MeScreen(): React.JSX.Element {
           label="Help and support"
           accessory="chevron"
           onPress={() => {
-            if (API_URL) void Linking.openURL(`${API_URL}/support`);
+            if (!API_URL) return;
+            Linking.openURL(`${API_URL}/support`).catch(() => {
+              showToast({ kind: 'error', text: "Couldn't open the support page" });
+            });
           }}
           testID="me-support"
         />

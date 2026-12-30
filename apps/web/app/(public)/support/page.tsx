@@ -45,8 +45,9 @@ export default function SupportPage() {
         </li>
         <li>
           <strong>Forward ticket emails.</strong> Turn on{" "}
-          <strong>Ticket emails</strong> in Settings to get a private
-          address. Tickets you forward to it wait there for you to add.
+          <strong>Ticket emails</strong> to get a private address: it&apos;s
+          in Settings on the website, and behind the person icon in the phone
+          app. Tickets you forward to it wait there for you to add.
         </li>
         <li>
           <strong>Use setlist.fm.</strong> If you mark shows as attended
@@ -67,25 +68,36 @@ export default function SupportPage() {
 
       <h2>Why is there no predicted setlist for my show?</h2>
       <p>
-        Predictions are for concerts and festivals, and need recent setlists
-        for that artist on setlist.fm. For an artist who is new to Showbook,
-        check back in a few hours. Some smaller artists don&apos;t have
+        Predictions are for concerts and festivals. They need a date on the
+        show and recent setlists for that artist on setlist.fm, which
+        Showbook collects overnight in the month before the show, or sooner
+        for artists many people follow. Some smaller artists don&apos;t have
         enough setlists to predict from.
       </p>
 
       <h2>When does the real setlist appear?</h2>
       <p>
         After the show, Showbook looks on setlist.fm once a day for about two
-        weeks, so it depends on when someone posts it there. You can also add
-        the songs yourself: choose <strong>Edit show</strong> on the website, or{" "}
-        <strong>Edit setlist</strong> in the phone app.
+        weeks, so it depends on when someone posts it there. For a concert,
+        you can also add the songs yourself: open <strong>Edit show</strong>{" "}
+        on the website, or press and hold the show in the phone app and
+        choose <strong>Edit setlist</strong>.
       </p>
 
       <h2>How do I fix or remove a show?</h2>
       <p>
-        On the website, open the show and choose <strong>Edit show</strong>.
-        In the phone app, press and hold the show in your list for{" "}
-        <strong>Edit show</strong> and <strong>Delete show</strong>.
+        On the website, open the show and choose <strong>Edit show</strong>{" "}
+        or <strong>Delete</strong> (under <strong>More</strong> on a small
+        screen). In the phone app, press and hold the show in your list, or
+        tap its three dots, for <strong>Edit show</strong> and{" "}
+        <strong>Delete show</strong>.
+      </p>
+
+      <h2>Why did a show I saved disappear?</h2>
+      <p>
+        A show you saved without tickets is removed once its last date has
+        passed. Choose <strong>I have tickets</strong> before then and it
+        stays in your history.
       </p>
 
       <h2>I signed in and my shows are gone</h2>
@@ -105,8 +117,9 @@ export default function SupportPage() {
 
       <h2>How do I stop the daily email?</h2>
       <p>
-        Turn off <strong>Daily email</strong> in Settings, or use the
-        unsubscribe link at the bottom of any daily email.
+        Turn off <strong>Daily email</strong> in Settings on the website or
+        behind the person icon in the phone app, or use the unsubscribe link
+        at the bottom of any daily email.
       </p>
 
       <h2>How do I download or delete my data?</h2>
