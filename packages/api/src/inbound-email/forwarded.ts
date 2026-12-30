@@ -38,15 +38,13 @@ const FORWARD_MARKER =
 const HEADER_LINE = /^[\s>]*\*?(from|date|sent|subject|to|cc)\s*:\*?([^]*)/i;
 
 // Anyone can send this mail, so nothing here may take more than linear time.
-/** How far into a line the marker may start and end. Real ones are short. */
-const MARKER_MAX_LEN = 200;
 /** Longer than any date a mail client prints. */
 const DATE_MAX_LEN = 100;
 
 /** Index of the end of the first line that marks a forward, or null. */
 function findMarkerEnd(body: string): number | null {
-  for (const line of body.matchAll(/[^\r\n]+/g)) {
-    if (FORWARD_MARKER.test(line[0].slice(0, MARKER_MAX_LEN))) return line.index + line[0].length;
+  for (const line of body.matchAll(/[^\r\n\u2028\u2029]+/g)) {
+    if (FORWARD_MARKER.test(line[0])) return line.index + line[0].length;
   }
   return null;
 }

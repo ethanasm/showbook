@@ -448,6 +448,18 @@ describe('unwrapForwardedEmail', () => {
 });
 
 describe('unwrapForwardedEmail on a large hostile body', () => {
+  it('treats an over-long date as unknown', () => {
+    const dated = (gap: string) =>
+      unwrapForwardedEmail({
+        subject: 'Fwd: x',
+        from: 'a@example.test',
+        date: '',
+        body: `From: b@example.test\nDate: Dec 3, 2026${gap}3:00 PM\n\nhi`,
+      }).date;
+    assert.ok(dated(' at '));
+    assert.equal(dated(' '.repeat(200)), null);
+  });
+
   it('stays fast', () => {
     const started = process.cpuUsage();
     const marker = 'Forwarded message\nFrom: a@example.test\n';
@@ -455,7 +467,7 @@ describe('unwrapForwardedEmail on a large hostile body', () => {
       ['', '\n', 'x'],
       ['', '-', 'x'],
       ['', '> \n', 'x'],
-      [`${marker}Date: `, ' ', 'x'],
+      [`${marker}Date: 2020`, ' ', 'x'],
       [`${marker}To:`, ' ', 'a\rb'],
       ['', 'From: a\n', ''],
     ] as const) {
