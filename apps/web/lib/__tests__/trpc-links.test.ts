@@ -1,8 +1,9 @@
 /**
  * The web client's link split. A fake fetch answers `search.global`
- * immediately and `search.futureShows` after a delay standing in for the
- * Ticketmaster round-trip. Under the old single `httpBatchLink` both rode
- * one request and global resolved only when futureShows did.
+ * immediately and `search.futureShows` only when the test lets it, standing
+ * in for the Ticketmaster round-trip. Under the old single `httpBatchLink` both rode
+ * one request and global resolved only when futureShows did. The test holds the
+ * answer instead of timing it, so a slow machine can't fail it.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,20 +12,18 @@ import superjson from 'superjson';
 import { deviceTimeZone, TIME_ZONE_HEADER } from '@showbook/shared';
 import { buildTrpcHttpLink } from '../trpc-links';
 
-const TM_DELAY_MS = 300;
-
 function ok(data: unknown) {
   return { result: { data: superjson.serialize(data) } };
 }
 
-function fakeServer() {
+function fakeServer(ticketmaster: Promise<void> = Promise.resolve()) {
   const calls: string[] = [];
   const fetchImpl = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     const paths = url.pathname.replace(/^\/api\/trpc\//, '').split(',');
     calls.push(paths.join(','));
     const slow = paths.some((p) => p === 'search.futureShows');
-    if (slow) await new Promise((r) => setTimeout(r, TM_DELAY_MS));
+    if (slow) await ticketmaster;
     const body = url.searchParams.get('batch') === '1'
       ? paths.map((p) => ok(p))
       : ok(paths[0]);
@@ -38,24 +37,24 @@ function fakeServer() {
 
 describe('buildTrpcHttpLink (web)', () => {
   it('sends search.futureShows on its own request so search.global is not held back', async () => {
-    const { calls, fetchImpl } = fakeServer();
+    let answerTicketmaster = () => {};
+    const ticketmaster = new Promise<void>((resolve) => {
+      answerTicketmaster = resolve;
+    });
+    const { calls, fetchImpl } = fakeServer(ticketmaster);
     const client = createTRPCUntypedClient({
       links: [buildTrpcHttpLink('http://test.local/api/trpc', fetchImpl)],
     });
 
-    const t0 = Date.now();
-    let globalAt = 0;
-    const global = client.query('search.global', { query: 'Wolf Parade' }).then((d) => {
-      globalAt = Date.now() - t0;
-      return d;
-    });
+    const global = client.query('search.global', { query: 'Wolf Parade' });
     const future = client.query('search.futureShows', { query: 'Wolf Parade' });
-    const [g, f] = await Promise.all([global, future]);
 
-    assert.equal(g, 'search.global');
-    assert.equal(f, 'search.futureShows');
+    // Sharing a request with futureShows would leave this waiting for good,
+    // which node:test reports as a failure.
+    assert.equal(await global, 'search.global');
+    answerTicketmaster();
+    assert.equal(await future, 'search.futureShows');
     assert.deepEqual([...calls].sort(), ['search.futureShows', 'search.global']);
-    assert.ok(globalAt < TM_DELAY_MS, `search.global resolved at ${globalAt}ms, behind the TM delay`);
   });
 
   it('still batches local queries together', async () => {
