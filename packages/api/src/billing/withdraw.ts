@@ -16,12 +16,12 @@ import { WITHDRAWAL_DAYS, type SubscriptionCurrency, type SubscriptionRefund } f
 import { enqueueWithdrawal, type WithdrawalJob } from '../job-queue';
 import type { WebBilling } from '../subscription';
 import { canWithdraw } from './regions';
-import { reportStripePurchase } from './revenuecat';
 import {
   billingCountry,
   cancelSubscription,
   latestInvoice,
   listSubscriptions,
+  paidWith,
   refundPayment,
   type RefundRefusal,
   type StripeSubscription,
@@ -98,7 +98,7 @@ async function newestInvoice(
   if (invoice?.status !== 'paid' || invoice.amount_paid === 0) {
     return { payment: null, open: invoice?.status === 'open' || invoice?.status === 'draft' };
   }
-  const paid = invoice.payments?.data.find((p) => p.status === 'paid')?.payment.payment_intent;
+  const paid = paidWith(invoice);
   // Never tell someone they get nothing back when they did pay.
   if (!paid) throw new Error('Stripe has a paid invoice with no payment to refund');
   return {
@@ -135,6 +135,7 @@ export async function withdraw(
   const job = { userId, email, subscription: found.subscription, at: new Date().toISOString() };
   await enqueueWithdrawal(job, 60);
   try {
+    // RevenueCat is left to the job, and to Stripe's own report of the refund.
     const { refund, open, refused } = await finishWithdrawal(db, job);
     return refused ? unfinished : { refund, open, finished: true };
   } catch (err) {
@@ -147,7 +148,7 @@ export async function withdraw(
 export async function finishWithdrawal(
   db: Database,
   { userId, subscription, at }: Pick<WithdrawalJob, 'userId' | 'subscription' | 'at'>,
-): Promise<WithdrawalResult & { reported: boolean; refused: RefundRefusal | null }> {
+): Promise<WithdrawalResult & { refused: RefundRefusal | null }> {
   const billing = requireWebBilling();
   // Refund first: if the server stops here, nobody is cancelled and unpaid. When
   // the refund doesn't go through, it still has to stop charging.
@@ -180,6 +181,7 @@ export async function finishWithdrawal(
       willRenew: false,
       // A sync that read Stripe before the cancellation can't undo this.
       updatedAt: new Date(),
+      untoldSince: sql`coalesce(${sub.untoldSince}, now())`,
     })
     .where(
       and(
@@ -190,33 +192,23 @@ export async function finishWithdrawal(
         lte(sub.periodStartedAt, new Date(at)),
       ),
     );
-  const reported = await tellRevenueCat(db, billing, userId, subscription);
   // The queue tries again soon.
   if (failure) throw failure;
   const payment = last.payment ?? first.payment;
   return {
     refund: payment && withoutIntent(payment),
     open: last.open,
-    reported,
     refused,
   };
 }
 
 /** Otherwise it lists the purchase as running until it hears from Stripe. */
-async function tellRevenueCat(
-  db: Database,
-  billing: WebBilling,
-  userId: string,
-  subscription: string,
-): Promise<boolean> {
+async function tell(db: Database, userId: string): Promise<boolean> {
   try {
     // RevenueCat has forgotten a deleted account, and has to go on doing so.
     const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId));
-    if (!account) return true;
-    await reportStripePurchase(billing.revenueCatStripeKey, userId, subscription);
     // With anything bought since.
-    await refreshAccount(db, userId);
-    return true;
+    return !account || (await refreshAccount(db, userId, { tell: true }));
   } catch (err) {
     log.warn({ event: 'billing.withdrawal.not_reported', userId, err }, 'Could not tell RevenueCat of a withdrawal');
     return false;
@@ -236,7 +228,8 @@ export async function runWithdrawal(
   job: WithdrawalJob,
   sendEmail: (mail: WithdrawalEmail) => Promise<void>,
 ): Promise<void> {
-  const { refund, open, reported, refused } = await finishWithdrawal(db, job);
+  const { refund, open, refused } = await finishWithdrawal(db, job);
+  const reported = await tell(db, job.userId);
   const { userId, email, subscription, at, looks = 0, refunded = false } = job;
   const late = looks > 0;
   const paidBack = refund !== null && !refused;

@@ -34,7 +34,7 @@ part of the stack, so stopping the stack takes the address offline.
    the live client.
 5. **Payment keys.** Test ones only: a restricted Stripe sandbox key
    (`rk_test_`) and the RevenueCat project's keys. The Stripe key needs write on
-   Checkout Sessions, Customers, Customer portal, Subscriptions and Refunds, and
+   Checkout Sessions, Customers, Customer portal, Subscriptions and Charges and Refunds (a refund is read from its charge), and
    read on Products, Prices, Invoices and PaymentIntents. `BILLING_TEST_COUNTRY=DE` or `GB` shows
    the EU or UK version. `REVENUECAT_IOS_PUBLIC_KEY` (`appl_`) turns on buying in an
    iPhone build pointed at this address, signed in to the App Store with one of

@@ -18,10 +18,11 @@ import {
   createCustomer,
   createPortal,
   expireOpenSessions,
+  isRunning,
   listSubscriptions,
   showbookPrices,
 } from '../billing/stripe';
-import { isRunning, refreshAccount } from '../billing/sync';
+import { refreshAccount } from '../billing/sync';
 import { findWithdrawal, withdraw, withoutIntent } from '../billing/withdraw';
 import { enforceRateLimit } from '../rate-limit';
 import {

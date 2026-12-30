@@ -109,10 +109,13 @@ export interface StripeSubscription {
   /** Seconds. */
   created: number;
   trial_end: number | null;
+  /** When it was over. Not when it was asked to end. */
+  ended_at?: number | null;
   items: {
     data: {
       price: { id: string; product: string; recurring: { interval: string } | null };
       current_period_start: number;
+      current_period_end: number;
     }[];
   };
 }
@@ -178,14 +181,40 @@ export async function createCustomer(
   return customer.id;
 }
 
-/** Every subscription of this customer that isn't over. */
-export async function listSubscriptions(key: string, customer: string): Promise<StripeSubscription[]> {
+/** Every subscription of this customer, without those that are over unless asked. */
+export async function listSubscriptions(
+  key: string,
+  customer: string,
+  { ended = false } = {},
+): Promise<StripeSubscription[]> {
   const { data } = await unlessMissing(
-    call<{ data: StripeSubscription[] }>(key, 'GET', '/subscriptions', { customer, limit: 100 }),
+    call<{ data: StripeSubscription[] }>(key, 'GET', '/subscriptions', {
+      customer,
+      limit: 100,
+      status: ended ? 'all' : undefined,
+    }),
     { data: [] },
   );
   // Stripe leaves out cancelled ones, but not those whose first payment never came.
   return data.filter((sub) => sub.status !== 'incomplete_expired');
+}
+
+export function isRunning(sub: StripeSubscription): boolean {
+  return sub.status === 'active' || sub.status === 'trialing';
+}
+
+/** One whose very first payment never went through isn't a purchase. */
+export function hasBegun(sub: StripeSubscription): boolean {
+  return !sub.status.startsWith('incomplete');
+}
+
+/**
+ * It began, and isn't paid for now: the payment after the trial or a renewal failed.
+ * RevenueCat refuses to read such a subscription ("The receipt is not valid") and
+ * goes on listing it as it was.
+ */
+export function isUnpaid(sub: StripeSubscription): boolean {
+  return sub.status === 'past_due' || sub.status === 'unpaid' || sub.status === 'paused';
 }
 
 /** Null when there is no such subscription. */
@@ -227,6 +256,32 @@ export async function latestInvoice(
     { expand: { 0: 'latest_invoice.payments' } },
   );
   return { invoice: sub.latest_invoice, paidIn: sub.presentment_details?.presentment_currency ?? null };
+}
+
+/** The payment behind an invoice that is paid. */
+export function paidWith(invoice: StripeInvoice | null): string | null {
+  if (invoice?.status !== 'paid') return null;
+  return invoice.payments?.data.find((p) => p.status === 'paid')?.payment.payment_intent ?? null;
+}
+
+export interface StripeCharge {
+  id: string;
+  payment_intent: string | null;
+  /** All of it. Part of it only shows in `amount_refunded`. */
+  refunded: boolean;
+}
+
+/** Null when there is no such charge. */
+export function getCharge(key: string, id: string): Promise<StripeCharge | null> {
+  return unlessMissing(call(key, 'GET', `/charges/${encodeURIComponent(id)}`), null);
+}
+
+export async function listCharges(key: string, customer: string): Promise<StripeCharge[]> {
+  const { data } = await unlessMissing(
+    call<{ data: StripeCharge[] }>(key, 'GET', '/charges', { customer, limit: 100 }),
+    { data: [] },
+  );
+  return data;
 }
 
 /** Why Stripe won't refund. `disputed`: the buyer's bank has the payment and decides. */

@@ -22,10 +22,10 @@ const SOLD_IN: Record<SubscriptionCurrency, string> = {
   sek: 'SE',
 };
 /**
- * Priced, but only for test payments: UK law wants notices that nothing sends yet
- * (docs/GUARDRAILS.md, "Before the UK can pay for real"). Empty this once it does.
+ * The rest is only for test payments: the launch is in the US alone, and the EU and
+ * UK come later (docs/GUARDRAILS.md, "Before the EU and UK can pay for real").
  */
-const TEST_ONLY = ['GB'];
+const SOLD_FOR_REAL = ['US'];
 
 const CURRENCY = new Map(
   Object.entries(SOLD_IN).flatMap(([currency, countries]) =>
@@ -43,7 +43,7 @@ export function saleCurrency(
   { test }: { test: boolean },
 ): SubscriptionCurrency | null {
   if (!country) return process.env.NODE_ENV === 'production' ? null : 'usd';
-  if (!test && TEST_ONLY.includes(country)) return null;
+  if (!test && !SOLD_FOR_REAL.includes(country)) return null;
   return CURRENCY.get(country) ?? null;
 }
 

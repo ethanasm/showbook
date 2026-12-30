@@ -27,6 +27,12 @@ export const userSubscriptions = pgTable(
     willRenew: boolean('will_renew').notNull().default(true),
     // The payment (`expiresAt`) whose reminder went out, or needs none.
     remindedFor: timestamp('reminded_for', { withTimezone: true }),
+    // Stripe subscriptions paid back in full. Nothing opens the app for them again.
+    refundedIds: text('refunded_ids').array().notNull().default([]),
+    // A change to a Stripe purchase that RevenueCat still has to be told of.
+    untoldSince: timestamp('untold_since', { withTimezone: true }),
+    // Someone is telling it. Runs out by itself when the server stops half-way.
+    tellingUntil: timestamp('telling_until', { withTimezone: true }),
     lastEventAt: timestamp('last_event_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
