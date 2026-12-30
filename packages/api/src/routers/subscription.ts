@@ -9,7 +9,7 @@ import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { needsSubscription, trialEnd, type SubscriptionPeriod } from '@showbook/shared';
+import { canSubscribe, needsSubscription, trialEnd, type SubscriptionPeriod, type SubscriptionState } from '@showbook/shared';
 import { BillingProviderError } from '../billing/http';
 import {
   cancelSubscription,
@@ -22,12 +22,12 @@ import {
   showbookPrices,
 } from '../billing/stripe';
 import { isRunning, refreshAccount } from '../billing/sync';
-import { findWithdrawal, withdraw } from '../billing/withdraw';
+import { findWithdrawal, withdraw, withoutIntent } from '../billing/withdraw';
 import { enforceRateLimit } from '../rate-limit';
 import {
+  canUseApp,
   getSubscriptionAccess,
   getSubscriptionStatus,
-  GRACE_DAYS,
   isPretend,
   productFor,
   productPeriod,
@@ -39,8 +39,6 @@ import {
 import { protectedProcedure, router } from '../trpc';
 
 const log = child({ component: 'api.subscription' });
-
-const DAY_MS = 86_400_000;
 
 export function periodEnd(period: SubscriptionPeriod, from: Date): Date {
   const end = new Date(from);
@@ -127,6 +125,32 @@ async function claimBilling<T>(
   }
 }
 
+/** The store is still trying to charge for that one, so a second could cost twice. */
+function refuseUnpaid(status: { state: SubscriptionState } | null): void {
+  if (status?.state !== 'unpaid') return;
+  throw new TRPCError({
+    code: 'CONFLICT',
+    message: "Your last payment didn't go through and is being tried again. Update your payment method instead.",
+  });
+}
+
+/**
+ * Before anything new is bought, here or from Apple. Left alone, Stripe could still
+ * charge for one whose payment failed, also when it is due to be cancelled.
+ */
+async function stopUnpaid(billing: WebBilling, customer: string, userId: string): Promise<void> {
+  for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
+    if (isRunning(sub)) {
+      log.error({ event: 'billing.checkout.out_of_step', userId }, 'Stripe has a subscription that opens nothing');
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'You already have a subscription. Wait a few minutes and try again.',
+      });
+    }
+    await cancelSubscription(billing.stripeKey, sub.id);
+  }
+}
+
 const period = z.enum(['monthly', 'yearly']);
 
 export const subscriptionRouter = router({
@@ -141,7 +165,8 @@ export const subscriptionRouter = router({
     // It may have been bought on the phone or in another tab.
     await refreshAccount(ctx.db, userId);
     const status = await getSubscriptionStatus(ctx.db, userId, ctx.country);
-    if (!status || !needsSubscription(status)) {
+    refuseUnpaid(status);
+    if (!status || !canSubscribe(status)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
     if (!status.soldOnWeb) {
@@ -163,17 +188,7 @@ export const subscriptionRouter = router({
     const start = async () => {
       const customer = await ensureCustomer(ctx.db, billing, userId, status.email);
       await expireOpenSessions(billing.stripeKey, customer);
-      for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
-        if (isRunning(sub)) {
-          log.error({ event: 'billing.checkout.out_of_step', userId }, 'Stripe has a subscription that opens nothing');
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'You already have a subscription. Wait a few minutes and reload the page.',
-          });
-        }
-        // Its payment failed. Left alone, Stripe could still charge for it later.
-        await cancelSubscription(billing.stripeKey, sub.id);
-      }
+      await stopUnpaid(billing, customer, userId);
       return createCheckout(billing.stripeKey, {
         userId,
         customer,
@@ -214,9 +229,13 @@ export const subscriptionRouter = router({
       const userId = ctx.session.user.id;
       const billing = await requireStripe(ctx.db, userId);
       await refreshAccount(ctx.db, userId);
-      const open = !needsSubscription(await getSubscriptionAccess(ctx.db, userId));
-      const customer = input?.buying && !open ? await customerOf(ctx.db, userId) : null;
+      const access = await getSubscriptionAccess(ctx.db, userId);
+      const open = !needsSubscription(access);
+      if (!input?.buying || open) return { open };
+      refuseUnpaid(access);
+      const customer = await customerOf(ctx.db, userId);
       if (customer) {
+        await claimBilling(ctx.db, userId, () => stopUnpaid(billing, customer, userId), { toPay: false });
         // A payment page left open in a browser could still be paid. Failing to
         // close it is no reason to refuse Apple's.
         await expireOpenSessions(billing.stripeKey, customer).catch((err: unknown) =>
@@ -237,7 +256,11 @@ export const subscriptionRouter = router({
     if (!customer) {
       throw new TRPCError({ code: 'NOT_FOUND', message: "You didn't subscribe on the website." });
     }
-    return { url: await createPortal(billing.stripeKey, customer) };
+    // Settings is closed to an account that has to pay first.
+    const locked = !(await canUseApp(ctx.db, userId));
+    return {
+      url: await createPortal(billing.stripeKey, customer, locked ? '/subscribe' : '/preferences/subscription'),
+    };
   }),
 
   /**
@@ -255,7 +278,7 @@ export const subscriptionRouter = router({
     const { until, refund } = found;
     return {
       until: until.toISOString(),
-      refund: refund && { amount: refund.amount, currency: refund.currency },
+      refund: refund && withoutIntent(refund),
     };
   }),
 
@@ -293,7 +316,7 @@ export const subscriptionRouter = router({
       if (sellsFor(input.store)) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Use the payment page.' });
       }
-      if (!needsSubscription({ state })) {
+      if (!canSubscribe({ state })) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
       }
       const now = new Date();
@@ -307,7 +330,7 @@ export const subscriptionRouter = router({
         isTrial,
         periodStartedAt: now,
         expiresAt: isTrial ? trialEnd(trialDays, now) : periodEnd(input.period, now),
-        graceUntil: null,
+        paymentFailedAt: null,
         willRenew: true,
         updatedAt: now,
       };
@@ -334,8 +357,8 @@ export const subscriptionRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const [subscription] = (await requireTestMode(ctx.db, userId)).running;
-      if (!subscription || !isPretend(subscription)) {
+      const { state, subscription } = await requireTestMode(ctx.db, userId);
+      if (!subscription || canSubscribe({ state }) || !isPretend(subscription)) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no test subscription.' });
       }
       const now = new Date();
@@ -343,21 +366,15 @@ export const subscriptionRouter = router({
         isTrial: false,
         periodStartedAt: now,
         expiresAt: periodEnd(productPeriod(subscription.productId) ?? 'monthly', now),
-        graceUntil: null,
+        paymentFailedAt: null,
       };
       const change = {
         trial_ends: paid,
         cancel: { willRenew: false },
         resume: { willRenew: true },
-        payment_failed: {
-          expiresAt: now,
-          // Only a renewal gets extra time, or a card that never works buys it.
-          graceUntil: subscription.isTrial
-            ? now
-            : new Date(now.getTime() + GRACE_DAYS * DAY_MS),
-        },
+        payment_failed: { expiresAt: now, paymentFailedAt: now },
         payment_fixed: paid,
-        end: { expiresAt: now, graceUntil: null, willRenew: false },
+        end: { expiresAt: now, paymentFailedAt: null, willRenew: false },
       }[input.event];
       await ctx.db
         .update(userSubscriptions)

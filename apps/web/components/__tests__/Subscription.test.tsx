@@ -96,11 +96,14 @@ mock.module('@/components/preferences/DeleteModals', {
 });
 
 let SubscriptionView: typeof import('../SubscriptionView').SubscriptionView;
+let ThanksForSubscribing: typeof import('../ThanksForSubscribing').ThanksForSubscribing;
 before(async () => {
+  ({ ThanksForSubscribing } = await import('../ThanksForSubscribing'));
   ({ SubscriptionView } = await import('../SubscriptionView'));
 });
 beforeEach(() => {
   cleanup();
+  window.localStorage.clear();
   state.status = fresh;
   state.calls = [];
   state.went = [];
@@ -211,6 +214,19 @@ describe('paying with Stripe', () => {
     assert.ok(getByText('Update payment method'));
   });
 
+  it('asks for the card of a failed payment, not for a second subscription', () => {
+    state.status = { ...active, state: 'unpaid', stores: ['stripe'], pretend: false, webCheckout: true };
+    const { getByText, queryByText, rerender } = render(<SubscriptionView paywall />);
+    assert.ok(getByText('Payment failed'));
+    assert.equal(queryByText(/^(Start free trial|Subscribe and pay)/), null);
+    fireEvent.click(getByText('Update payment method'));
+    assert.deepEqual(state.calls, [['manage', undefined]]);
+    state.status = { ...state.status, stores: ['app_store'] };
+    rerender(<SubscriptionView paywall />);
+    assert.ok(getByText('Manage subscription with Apple'));
+    assert.equal(queryByText('Update payment method'), null);
+  });
+
   it("links to Apple's page for one bought on the iPhone, and not for a pretend one", () => {
     state.status = { ...active, pretend: false, webCheckout: true };
     const { getByText, queryByText, rerender } = render(<SubscriptionView />);
@@ -298,5 +314,46 @@ describe('the page behind Settings', () => {
     state.status = null;
     rerender(<SubscriptionView />);
     assert.equal(container.innerHTML, '');
+  });
+});
+
+describe('withdrawing in two tabs', () => {
+  it('says it is done in the tab that came second', () => {
+    state.error = { message: 'There is nothing to withdraw from.', data: { code: 'BAD_REQUEST' } };
+    state.status = { ...active, state: 'ended', stores: [], pretend: false };
+    const { getByText } = render(<SubscriptionView />);
+    assert.ok(getByText(/You already withdrew from the contract.*fan@test\.local/));
+  });
+});
+
+describe('the thank-you after subscribing', () => {
+  const thanksIn = () => document.body.textContent?.includes('Thank you for subscribing') ?? false;
+
+  it('shows once, however they came back', () => {
+    const page = render(<SubscriptionView paywall />);
+    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
+    page.unmount();
+
+    // Came back without paying, then paid.
+    const unpaid = render(<ThanksForSubscribing />);
+    assert.equal(thanksIn(), false);
+    unpaid.unmount();
+    state.status = { ...active, state: 'trial' };
+    const paid = render(<ThanksForSubscribing />);
+    assert.match(paid.getByTestId('subscription-thanks').textContent!, /first charge is on Jan 30, 2027/);
+    fireEvent.click(paid.getByText('Done'));
+    assert.equal(thanksIn(), false);
+    paid.unmount();
+    render(<ThanksForSubscribing />);
+    assert.equal(thanksIn(), false);
+  });
+
+  it('is not for another account in the same browser', () => {
+    const page = render(<SubscriptionView paywall />);
+    fireEvent.click(page.getByText('Start free trial, then $2.99 a month'));
+    page.unmount();
+    state.status = { ...active, email: 'other@test.local' };
+    render(<ThanksForSubscribing />);
+    assert.equal(thanksIn(), false);
   });
 });

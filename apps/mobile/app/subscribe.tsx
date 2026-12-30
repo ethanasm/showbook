@@ -11,6 +11,7 @@ import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import {
   APPLE_SUBSCRIPTIONS_URL,
+  canSubscribe,
   needsSubscription,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
@@ -61,7 +62,7 @@ export default function SubscribeScreen(): React.JSX.Element {
   const subscribe = trpc.subscription.testSubscribe.useMutation(handlers);
   const testEvent = trpc.subscription.testEvent.useMutation(handlers);
   const apple = useApplePurchase(
-    needsSubscription(status) && network.online ? (status?.appStoreKey ?? null) : null,
+    canSubscribe(status) && network.online ? (status?.appStoreKey ?? null) : null,
   );
   const busy = subscribe.isPending || testEvent.isPending || apple.busy || !network.online;
   const onBack = () => (router.canGoBack() ? router.back() : router.replace('/me'));
@@ -82,10 +83,11 @@ export default function SubscribeScreen(): React.JSX.Element {
 
   const { offer } = status;
   const locked = needsSubscription(status);
+  const unpaid = status.state === 'unpaid';
   const storeNote = subscriptionStoreNote(status);
   const notice = subscriptionNotice(status);
   // There is no Google Play payment, so Android must not offer one.
-  const canBuy = locked && Platform.OS !== 'android';
+  const canBuy = canSubscribe(status) && Platform.OS !== 'android';
   const viaApple = status.appStoreKey != null;
   const paysApple = status.stores.includes('app_store') && !status.pretend;
   const note = [styles.note, { color: colors.muted }];
@@ -99,12 +101,12 @@ export default function SubscribeScreen(): React.JSX.Element {
 
   return (
     <SettingsScreen
-      title={locked ? 'Subscribe to Showbook' : 'Subscription'}
+      title={unpaid ? subscriptionSummary(status) : locked ? 'Subscribe to Showbook' : 'Subscription'}
       subtitle={locked ? undefined : subscriptionSummary(status)}
       onBack={locked ? undefined : onBack}
     >
       <Stack.Screen options={{ gestureEnabled: !locked }} />
-      {locked ? (
+      {locked && !unpaid ? (
         <Text style={note}>
           Log every show you see, keep the photos and setlists, and hear when the artists and venues
           you follow announce something.
@@ -120,8 +122,8 @@ export default function SubscribeScreen(): React.JSX.Element {
       {paysApple ? (
         <View style={styles.actions}>
           <Button
-            label="Manage subscription"
-            variant="secondary"
+            label={unpaid ? 'Update payment method' : 'Manage subscription'}
+            variant={unpaid ? 'primary' : 'secondary'}
             onPress={() =>
               void Linking.openURL(APPLE_SUBSCRIPTIONS_URL).catch(() =>
                 showToast({ kind: 'error', text: "Couldn't open Apple's page" }),
@@ -136,7 +138,20 @@ export default function SubscribeScreen(): React.JSX.Element {
         </View>
       ) : null}
 
-      {locked && !canBuy ? (
+      {unpaid && !status.pretend ? (
+        <View style={styles.actions}>
+          <Button
+            label="Check again"
+            variant="secondary"
+            onPress={apple.checkAgain}
+            loading={apple.busy}
+            disabled={busy}
+            fullWidth
+            testID="subscription-check-payment"
+          />
+        </View>
+      ) : null}
+      {locked && !unpaid && !canBuy ? (
         <Text style={note} testID="subscription-not-sold">
           You can&apos;t subscribe in the Android app.
         </Text>

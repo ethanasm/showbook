@@ -6,7 +6,9 @@
 export type SubscriptionPeriod = 'monthly' | 'yearly';
 export type SubscriptionStore = 'app_store' | 'stripe';
 /**
- * `none` never subscribed and `ended` used to: neither can use the app.
+ * `none` never subscribed and `ended` used to: neither can use the app. Nor can
+ * `unpaid`, whose payment failed and is being tried again: it has to fix that one, not
+ * buy another. `payment_problem` failed too, but has days left.
  * `included` is an account that has the app free for good.
  */
 export type SubscriptionState =
@@ -16,10 +18,23 @@ export type SubscriptionState =
   | 'active'
   | 'cancelled'
   | 'payment_problem'
+  | 'unpaid'
   | 'ended';
 
-/** Euros in the EU, pounds in the UK, dollars everywhere else. */
-export type SubscriptionCurrency = 'usd' | 'eur' | 'gbp';
+/**
+ * Euros or the country's own money in the EU, pounds in the UK, dollars everywhere
+ * else. Amounts are in whole units: 2.99, not 299.
+ */
+export type SubscriptionCurrency =
+  | 'usd'
+  | 'eur'
+  | 'gbp'
+  | 'czk'
+  | 'dkk'
+  | 'huf'
+  | 'pln'
+  | 'ron'
+  | 'sek';
 
 export interface SubscriptionOffer {
   currency: SubscriptionCurrency;
@@ -47,15 +62,22 @@ export interface SubscriptionStatus {
   /** RevenueCat's public key for buying on the iPhone. Null when Apple isn't connected. */
   appStoreKey: string | null;
   period: SubscriptionPeriod | null;
-  /** ISO time the trial, the paid period or the extra time after a failed payment ends. */
+  /** ISO time the trial, the paid period or a failed payment ended it. */
   endsAt: string | null;
   /** The account a purchase would belong to. */
   email: string | null;
   offer: SubscriptionOffer;
 }
 
-/** Whether this account has to subscribe before it can use the app. */
-export function needsSubscription(status: Pick<SubscriptionStatus, 'state'> | null | undefined): boolean {
+type HasState = Pick<SubscriptionStatus, 'state'> | null | undefined;
+
+/** Whether this account has to pay before it can use the app. */
+export function needsSubscription(status: HasState): boolean {
+  return canSubscribe(status) || status?.state === 'unpaid';
+}
+
+/** Whether it may buy one. Not while a store is still trying to charge for another. */
+export function canSubscribe(status: HasState): boolean {
   return status?.state === 'none' || status?.state === 'ended';
 }
 
@@ -75,10 +97,35 @@ export function subscriptionDay(iso: string): string {
   });
 }
 
-const SYMBOLS: Record<SubscriptionCurrency, string> = { usd: '$', eur: '€', gbp: '£' };
+const SYMBOLS: Partial<Record<SubscriptionCurrency, string>> = { usd: '$', eur: '€', gbp: '£' };
+/** Written after the amount. */
+const UNITS: Partial<Record<SubscriptionCurrency, string>> = {
+  czk: 'Kč',
+  dkk: 'kr',
+  huf: 'Ft',
+  pln: 'zł',
+  ron: 'lei',
+  sek: 'kr',
+};
 
 export function subscriptionMoney(amount: number, currency: SubscriptionCurrency): string {
-  return `${SYMBOLS[currency]}${amount.toFixed(2)}`;
+  const symbol = SYMBOLS[currency];
+  if (symbol) return `${symbol}${amount.toFixed(2)}`;
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const number = amount.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${number} ${UNITS[currency] ?? currency.toUpperCase()}`;
+}
+
+/** Money going back. `paidIn` is the buyer's own money, such as SEK, when Stripe converted the price. */
+export interface SubscriptionRefund {
+  amount: number;
+  currency: SubscriptionCurrency;
+  paidIn?: string;
+}
+
+/** "€3.49", or "€3.49 (in SEK, as you paid it)" */
+export function subscriptionRefund({ amount, currency, paidIn }: SubscriptionRefund): string {
+  return `${subscriptionMoney(amount, currency)}${paidIn ? ` (in ${paidIn}, as you paid it)` : ''}`;
 }
 
 /** "€3.49 a month" */
@@ -105,6 +152,8 @@ export function subscriptionSummary(status: SubscriptionStatus): string {
       return `Cancelled, ends ${day}`;
     case 'payment_problem':
       return `Payment failed, ends ${day}`;
+    case 'unpaid':
+      return 'Payment failed';
     case 'ended':
       return 'Ended';
     case 'none':
@@ -122,11 +171,34 @@ export function subscriptionNotice(status: SubscriptionStatus): string | null {
       return `You can use Showbook until ${day}. Your shows are kept after that.`;
     case 'payment_problem':
       return `The last payment didn't go through. Update your payment method to keep using Showbook after ${day}.`;
+    case 'unpaid':
+      return "Update your payment method to keep using Showbook. Your shows are still here.";
     case 'ended':
       return 'Your subscription has ended. Your shows are still here and come back when you subscribe.';
     default:
       return null;
   }
+}
+
+/**
+ * What the dialog after subscribing says, or null when the account isn't one that
+ * just subscribed. `settings` is what the app calls the screen with the subscription.
+ */
+export function subscriptionThanks(
+  status: SubscriptionStatus | null | undefined,
+  settings: 'Settings' | 'Me',
+): { title: string; lines: string[] } | null {
+  if (!status?.endsAt || (status.state !== 'trial' && status.state !== 'active')) return null;
+  const day = subscriptionDay(status.endsAt);
+  return {
+    title: 'Thank you for subscribing',
+    lines: [
+      status.state === 'trial'
+        ? `Your free trial has started. The first charge is on ${day}, unless you cancel before then.`
+        : `Your subscription is running and renews on ${day}.`,
+      `${SUBSCRIPTION_ACCOUNT_NOTE} You can see or cancel it any time under ${settings}, Subscription.`,
+    ],
+  };
 }
 
 const DAY_MS = 86_400_000;
@@ -257,6 +329,7 @@ export function subscriptionTestEvents(
     case 'cancelled':
       return [{ event: 'resume', label: 'You resume it' }, end];
     case 'payment_problem':
+    case 'unpaid':
       return [{ event: 'payment_fixed', label: 'The payment goes through' }, end];
     default:
       return [];

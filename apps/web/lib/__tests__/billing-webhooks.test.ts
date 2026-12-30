@@ -16,6 +16,8 @@ mock.module('@showbook/api', {
     isSignedBy,
     webBilling: () => (on ? {} : null),
     completeCheckout: run('checkout'),
+    subscriptionChanged: run('changed'),
+    chargeRefunded: run('refunded'),
     refreshAccount: run('refresh'),
     syncAccount: run('sync'),
     isRateLimited: () => false,
@@ -59,26 +61,64 @@ const revenueCat = (event: unknown, authorization = 'Bearer pass', secret = 'rcs
     signed(secret, 'x-revenuecat-webhook-signature', event, { authorization }),
   );
 const paid = (over: object = {}) => ({
-  type: 'checkout.session.completed',
-  data: { object: { id: 'cs_1', metadata: { app: 'showbook' } } },
+  type: 'customer.subscription.created',
+  created: 5,
+  data: { object: { id: 'sub_1', status: 'trialing', metadata: { app: 'showbook' } } },
   ...over,
 });
 
 describe("Stripe's webhook", () => {
-  it('finishes a checkout, and asks for another try until it is saved', async () => {
+  it('records a new subscription, and asks for another try until it is saved', async () => {
     assert.equal((await stripe(paid())).status, 200);
-    assert.deepEqual(calls, [['checkout', 'cs_1']]);
+    assert.deepEqual(calls, [['changed', 'sub_1', 'started', new Date(5000)]]);
     result = 'pending';
     assert.equal((await stripe(paid())).status, 503);
     result = new Error('down');
     assert.equal((await stripe(paid())).status, 500);
   });
 
+  it('tells the start of a subscription from its later changes', async () => {
+    const event = async (what: string, status: string, before?: string) => {
+      calls = [];
+      const object = { id: 'sub_1', status, metadata: { app: 'showbook' } };
+      const previous_attributes = before ? { status: before } : {};
+      await stripe({ type: `customer.subscription.${what}`, data: { object, previous_attributes } });
+      return (calls[0] as unknown[])[2];
+    };
+    assert.equal(await event('created', 'active'), 'started');
+    assert.equal(await event('created', 'incomplete'), 'changed');
+    assert.equal(await event('updated', 'active', 'incomplete'), 'started');
+    assert.equal(await event('updated', 'active', 'past_due'), 'paid');
+    assert.equal(await event('updated', 'active'), 'changed');
+    assert.equal(await event('updated', 'past_due', 'active'), 'changed');
+    assert.equal(await event('deleted', 'canceled'), 'changed');
+  });
+
+  it('hears of payments and refunds', async () => {
+    const invoice = (app: string) => ({
+      type: 'invoice.paid',
+      created: 5,
+      data: {
+        object: {
+          id: 'in_1',
+          customer: 'cus_1',
+          parent: { subscription_details: { subscription: 'sub_1', metadata: { app } } },
+        },
+      },
+    });
+    await stripe(invoice('vpt'));
+    assert.deepEqual(calls, []);
+    await stripe(invoice('showbook'));
+    await stripe({ type: 'charge.refunded', data: { object: { id: 'ch_1', customer: 'cus_1', metadata: {} } } });
+    assert.deepEqual(calls, [['changed', 'sub_1', 'paid', new Date(5000)], ['refunded', 'cus_1']]);
+  });
+
   it('accepts and ignores what is not ours', async () => {
     for (const event of [
       paid({ type: 'invoice.paid' }),
-      paid({ data: { object: { id: 'cs_1', metadata: { app: 'vpt' } } } }),
-      paid({ data: { object: { id: 'cs_1', metadata: null } } }),
+      paid({ type: 'checkout.session.completed' }),
+      paid({ data: { object: { id: 'sub_1', metadata: { app: 'vpt' } } } }),
+      paid({ data: { object: { id: 'sub_1', metadata: null } } }),
       { odd: true },
     ]) {
       assert.equal((await stripe(event)).status, 200);

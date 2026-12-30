@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
   APPLE_SUBSCRIPTIONS_URL,
+  canSubscribe,
   needsSubscription,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
   subscriptionNotice,
   subscriptionDay,
-  subscriptionMoney,
   subscriptionPrice,
+  subscriptionRefund,
   subscriptionStoreNote,
   subscriptionSummary,
   subscriptionTerms,
@@ -21,6 +22,7 @@ import {
 } from "@showbook/shared";
 import { Button } from "@/components/design-system/Button";
 import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
+import { rememberSubscribing } from "@/lib/new-subscriber";
 import { trpc } from "@/lib/trpc";
 import "@/components/preferences/settings.css";
 
@@ -98,7 +100,8 @@ export function SubscriptionView({
   const { offer } = status;
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);
   const failed = checkout.error ?? manage.error;
-  const notice = confirming ? null : subscriptionNotice(status);
+  const unpaid = status.state === "unpaid";
+  const notice = subscriptionNotice(status);
   const [title, intro] = confirming
     ? [
         "Payment received",
@@ -106,7 +109,9 @@ export function SubscriptionView({
           ? "This is taking longer than usual. Don't pay again: you can close this page, and your account opens as soon as the payment is confirmed."
           : "Opening your account, which can take a minute. There's no need to pay again.",
       ]
-    : paywall
+    : unpaid
+      ? [subscriptionSummary(status), notice]
+      : paywall
       ? [
           "Subscribe to Showbook",
           "Log every show you see, keep the photos and setlists, and hear when the artists and venues you follow announce something.",
@@ -114,7 +119,7 @@ export function SubscriptionView({
       : ["Subscription", subscriptionSummary(status)];
   const storeNote = subscriptionStoreNote(status);
   // Not straight after withdrawing, where it would read as part of it.
-  const canBuy = needsSubscription(status) && !confirming && !withdraw.data;
+  const canBuy = canSubscribe(status) && !confirming && !withdraw.data;
   const periods: SubscriptionPeriod[] =
     offer.yearly === null ? ["monthly"] : ["monthly", "yearly"];
 
@@ -132,7 +137,7 @@ export function SubscriptionView({
         </p>
       </header>
 
-      {notice && (
+      {notice && !confirming && !unpaid && (
         <p className="set-note" role="status" data-testid="subscription-notice">
           {notice}
         </p>
@@ -162,7 +167,7 @@ export function SubscriptionView({
       {paysStripe && (
         <div className="set-actions">
           <Button variant="accent" disabled={busy} onClick={() => manage.mutate()}>
-            {status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
+            {unpaid || status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
           </Button>
           {withdrawal.data && !withdrawing && !withdraw.data && (
             <Button variant="soft" disabled={busy} onClick={() => setWithdrawing(true)}>
@@ -185,7 +190,7 @@ export function SubscriptionView({
           <p className="set-note">
             Your subscription ends now.{" "}
             {withdrawal.data.refund
-              ? `You get your last payment back in full: ${subscriptionMoney(withdrawal.data.refund.amount, withdrawal.data.refund.currency)}.`
+              ? `You get your last payment back in full: ${subscriptionRefund(withdrawal.data.refund)}.`
               : "You haven't paid anything, so there is nothing to refund."}{" "}
             Your shows are kept. You can do this until {subscriptionDay(withdrawal.data.until)}.
           </p>
@@ -195,7 +200,10 @@ export function SubscriptionView({
           </p>
           {withdraw.error && (
             <p className="set-note" role="alert">
-              That didn&apos;t go through. Try again in a minute. You won&apos;t be refunded twice.
+              {withdraw.error.data?.code === "CONFLICT"
+                ? withdraw.error.message
+                : "That didn't go through. Try again in a minute."}{" "}
+              You won&apos;t be refunded twice.
             </p>
           )}
           <div className="set-actions">
@@ -209,6 +217,14 @@ export function SubscriptionView({
         </section>
       )}
 
+      {/* Its own window is gone by then, and its message with it. */}
+      {withdraw.error && !paysStripe && (
+        <p className="set-note" role="status">
+          You already withdrew from the contract, here or in another tab.
+          {status.email && ` We're emailing a confirmation to ${status.email}.`}
+        </p>
+      )}
+
       {withdraw.data && (
         <section className="dbk-card set-card" role="status">
           <h2 className="set-card__title">You withdrew from the contract</h2>
@@ -219,7 +235,7 @@ export function SubscriptionView({
             {!withdraw.data.finished
               ? null
               : withdraw.data.refund
-              ? `${subscriptionMoney(withdraw.data.refund.amount, withdraw.data.refund.currency)} is on its way back to you, which can take 5 to 10 business days.`
+              ? `${subscriptionRefund(withdraw.data.refund)} is on its way back to you, which can take 5 to 10 business days.`
               : withdraw.data.open
               ? "You had a payment that hasn't gone through. If it still does, we'll refund it and email you."
               : "Nothing was charged."}
@@ -260,11 +276,11 @@ export function SubscriptionView({
           <Button
             variant="accent"
             disabled={busy}
-            onClick={() =>
-              status.webCheckout
-                ? checkout.mutate({ period })
-                : subscribe.mutate({ period, store: "stripe" })
-            }
+            onClick={() => {
+              rememberSubscribing(status.email);
+              if (status.webCheckout) checkout.mutate({ period });
+              else subscribe.mutate({ period, store: "stripe" });
+            }}
           >
             {subscribeLabel(offer, period)}
           </Button>

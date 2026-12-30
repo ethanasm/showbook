@@ -1,4 +1,4 @@
-import { completeCheckout, isSignedBy, syncAccount, webBilling } from '@showbook/api';
+import { chargeRefunded, isSignedBy, subscriptionChanged, syncAccount, webBilling } from '@showbook/api';
 import { db } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -54,22 +54,80 @@ async function handle(
 
 const stripeEvent = z.object({
   type: z.string(),
+  /** Seconds. The same when it is sent again. */
+  created: z.number().nullish(),
   data: z.object({
-    object: z.object({ id: z.string(), metadata: z.record(z.string(), z.string()).nullish() }),
+    object: z.object({
+      id: z.string(),
+      status: z.string().nullish(),
+      metadata: z.record(z.string(), z.string()).nullish(),
+      customer: z.string().nullish(),
+      /** An invoice's. */
+      parent: z
+        .object({
+          subscription_details: z
+            .object({
+              subscription: z.string(),
+              metadata: z.record(z.string(), z.string()).nullish(),
+            })
+            .nullish(),
+        })
+        .nullish(),
+    }),
+    previous_attributes: z.object({ status: z.string().nullish() }).nullish(),
   }),
 });
 
-/** A finished checkout. Other apps and servers on the Stripe account land here too, and are ignored. */
+type StripeEvent = z.infer<typeof stripeEvent>;
+
+/** What a subscription's own event says about it. */
+function changeIn({ type, data }: StripeEvent): 'started' | 'paid' | 'changed' {
+  const { status } = data.object;
+  const before = data.previous_attributes?.status;
+  if (status !== 'trialing' && status !== 'active') return 'changed';
+  // One without a trial starts as `incomplete`, until its first payment.
+  if (type === 'customer.subscription.created' || before === 'incomplete') return 'started';
+  return before === 'past_due' || before === 'unpaid' || before === 'paused' ? 'paid' : 'changed';
+}
+
+/**
+ * A subscription started, changed or ended, or money was paid or given back. Other
+ * apps and servers on the Stripe account land here too, and are ignored. Never
+ * `checkout.session.completed`, which Stripe's page waits up to 10 seconds for, or
+ * `invoice.created`, which holds up every app's renewals when one doesn't answer.
+ */
 export async function handleStripeWebhook(request: Request): Promise<Response> {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!webBilling() || !secret) return answer(404);
   const read = await readSigned(request, 'stripe', secret, request.headers.get('stripe-signature'));
   if (read instanceof Response) return read;
   const event = stripeEvent.safeParse(read.event).data;
-  if (event?.type !== 'checkout.session.completed') return answer(200);
-  const { id, metadata } = event.data.object;
-  if (metadata?.app !== 'showbook') return answer(200);
-  return handle('stripe', async () => (await completeCheckout(db, id)) !== 'pending');
+  if (!event) return answer(200);
+  const { id, metadata, customer, parent } = event.data.object;
+  const since = event.created ? new Date(event.created * 1000) : new Date();
+  const changed = (sub: string, what: 'started' | 'paid' | 'changed', app: string | undefined) =>
+    app === 'showbook'
+      ? handle('stripe', async () => (await subscriptionChanged(db, sub, what, since)) !== 'pending')
+      : answer(200);
+  switch (event.type) {
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted':
+      return changed(id, changeIn(event), metadata?.app);
+    case 'invoice.paid': {
+      const paid = parent?.subscription_details;
+      return paid ? changed(paid.subscription, 'paid', paid.metadata?.app) : answer(200);
+    }
+    case 'charge.refunded':
+      // Marked by nothing but whose customer it is.
+      if (!customer) return answer(200);
+      return handle('stripe', async () => {
+        await chargeRefunded(db, customer);
+        return true;
+      });
+    default:
+      return answer(200);
+  }
 }
 
 const ids = z.array(z.string()).nullish();

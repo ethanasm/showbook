@@ -11,11 +11,9 @@ import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import {
   billingMode,
-  GRACE_DAYS,
   productFor,
   productPeriod,
   RENEWAL_SLACK_MS,
-  subscriptionEndsAt,
   webBilling,
   type Subscription,
   type WebBilling,
@@ -28,6 +26,7 @@ import {
   cancelSubscription,
   expireOpenSessions,
   getCheckout,
+  getSubscription,
   listedAs,
   listSubscriptions,
   markedFor,
@@ -39,6 +38,8 @@ import {
 const log = child({ component: 'api.billing' });
 
 const DAY_MS = 86_400_000;
+/** After its last paid day, how long Stripe is still asked about a purchase. */
+const CAN_BE_LATE_MS = 30 * DAY_MS;
 
 export function requireWebBilling(): WebBilling {
   const billing = webBilling();
@@ -48,7 +49,7 @@ export function requireWebBilling(): WebBilling {
 
 type Saved = Pick<
   Subscription,
-  'store' | 'sandbox' | 'productId' | 'isTrial' | 'periodStartedAt' | 'expiresAt' | 'graceUntil' | 'willRenew'
+  'store' | 'sandbox' | 'productId' | 'isTrial' | 'periodStartedAt' | 'expiresAt' | 'paymentFailedAt' | 'willRenew'
 >;
 
 /** Our own product for a purchase, or null when it isn't one of ours. */
@@ -76,7 +77,7 @@ export function toRow(
     isTrial: purchase.period_type === 'trial',
     periodStartedAt: purchase.purchase_date,
     expiresAt: purchase.expires_date,
-    graceUntil: null,
+    paymentFailedAt: null,
     willRenew: purchase.unsubscribe_detected_at === null,
   };
   const earlier = (a: Date, b: Date) => (a < b ? a : b);
@@ -85,22 +86,31 @@ export function toRow(
   }
   const failedAt = purchase.billing_issues_detected_at;
   if (!failedAt) return row;
-  // A failed card doesn't shorten the trial, but gets no extra time after it: the
-  // app would be free for 16 more days. Apple can fail it a day early.
-  const trial = before?.isTrial && before.productId === productId ? before.expiresAt : null;
-  if (row.isTrial || trial) {
-    const expiresAt = trial ? earlier(trial, row.expiresAt) : row.expiresAt;
-    return { ...row, isTrial: true, expiresAt, graceUntil: expiresAt };
-  }
-  // For Stripe, RevenueCat adds the days it keeps retrying to the end date.
-  const expiresAt = row.store === 'stripe' ? earlier(row.expiresAt, failedAt) : row.expiresAt;
-  const longest = new Date(failedAt.getTime() + GRACE_DAYS * DAY_MS);
-  // Once Stripe gives up and cancels, RevenueCat's end date moves to that moment.
-  const stripeEnd = purchase.expires_date > failedAt ? earlier(purchase.expires_date, longest) : longest;
-  // Apple's own days count only when they are more than ours.
-  const apples = purchase.grace_period_expires_date;
-  const appleEnd = apples && apples > longest ? apples : longest;
-  return { ...row, expiresAt, graceUntil: row.store === 'stripe' ? stripeEnd : appleEnd };
+  // It ends access when the paid days do, with no extra time. A trial keeps its last
+  // day, although Apple can try the card a day early.
+  const trialEnd = before?.isTrial && before.productId === productId ? before.expiresAt : null;
+  const isTrial = row.isTrial || trialEnd !== null;
+  // For Stripe, RevenueCat can add the days it keeps retrying to the end date.
+  const paidUntil = row.store === 'stripe' && !isTrial ? failedAt : trialEnd;
+  return {
+    ...row,
+    isTrial,
+    expiresAt: paidUntil ? earlier(paidUntil, row.expiresAt) : row.expiresAt,
+    paymentFailedAt: failedAt,
+  };
+}
+
+/** The new period starts when its payment is due, so that is when it failed. */
+function withFailedPayment(purchase: Purchase, sub: StripeSubscription): Purchase {
+  const failedAt = new Date((sub.items.data[0]?.current_period_start ?? sub.created) * 1000);
+  // Cancelled in the meantime: nothing to pay, and free to subscribe again.
+  const cancelled = sub.cancel_at_period_end || sub.cancel_at ? failedAt : null;
+  return {
+    ...purchase,
+    billing_issues_detected_at: failedAt,
+    expires_date: failedAt,
+    unsubscribe_detected_at: purchase.unsubscribe_detected_at ?? cancelled,
+  };
 }
 
 export interface SyncOptions {
@@ -130,27 +140,35 @@ export async function syncAccount(
     db.select().from(userSubscriptions).where(eq(userSubscriptions.userId, userId)),
   ]);
 
-  // Withdrawn or cancelled in Stripe, which RevenueCat can be slow to hear.
-  const running =
+  // What RevenueCat can be slow to hear, a cancellation, or never says, a failed
+  // payment (`isUnpaid`).
+  const since = new Date(readAt.getTime() - CAN_BE_LATE_MS);
+  const inStripe =
     account.customer &&
-    purchases.some((p) => p.is_sandbox && ownProduct(p, prices) && p.store === 'stripe' && p.expires_date > readAt)
-      ? (await listSubscriptions(billing.stripeKey, account.customer)).flatMap(listedAs)
+    purchases.some((p) => p.is_sandbox && ownProduct(p, prices) && p.store === 'stripe' && p.expires_date > since)
+      ? await listSubscriptions(billing.stripeKey, account.customer)
       : null;
 
   // The one to keep for each store: the one that lasts longest.
   const best = new Map<string, Saved>();
   const listed = new Set<string>();
   const keyOf = (row: Pick<Saved, 'store' | 'sandbox'>) => `${row.store}:${row.sandbox}`;
-  for (const purchase of purchases) {
+  for (const said of purchases) {
     // Test mode is the only mode, so a real purchase has no business here.
-    const productId = purchase.is_sandbox ? ownProduct(purchase, prices) : null;
+    const productId = said.is_sandbox ? ownProduct(said, prices) : null;
     if (!productId) continue;
-    const before = rows.find((row) => keyOf(row) === `${purchase.store}:${purchase.is_sandbox}`);
+    const before = rows.find((row) => keyOf(row) === `${said.store}:${said.is_sandbox}`);
+    const same =
+      said.store === 'stripe'
+        ? inStripe?.filter((sub) => hasBegun(sub) && listedAs(sub).includes(said.productId))
+        : null;
+    const unpaid = same?.some(isRunning) ? undefined : same?.find(isUnpaid);
+    const purchase = unpaid ? withFailedPayment(said, unpaid) : said;
     let row = toRow(purchase, productId, before);
-    if (running && row.store === 'stripe' && !running.includes(purchase.productId)) {
+    if (same?.length === 0) {
       const ends = [row.expiresAt, readAt, ...(before ? [before.expiresAt] : [])];
       const expiresAt = new Date(Math.min(...ends.map(Number)));
-      row = { ...row, expiresAt, graceUntil: null, willRenew: false };
+      row = { ...row, expiresAt, paymentFailedAt: null, willRenew: false };
     }
     listed.add(`${keyOf(row)}:${productId}`);
     const other = best.get(keyOf(row));
@@ -163,7 +181,7 @@ export async function syncAccount(
     const { userId: _, lastEventAt: __, updatedAt: ___, ...kept } = row;
     if (movedAway && row.store === 'app_store') {
       kept.expiresAt = row.expiresAt < readAt ? row.expiresAt : readAt;
-      kept.graceUntil = null;
+      kept.paymentFailedAt = null;
       kept.willRenew = false;
     }
     const found = best.get(keyOf(row));
@@ -193,8 +211,8 @@ export async function syncAccount(
   return purchases;
 }
 
-function endOf(row: Pick<Saved, 'expiresAt' | 'graceUntil'>): number {
-  return subscriptionEndsAt(row).getTime();
+function endOf(row: Pick<Saved, 'expiresAt'>): number {
+  return row.expiresAt.getTime();
 }
 
 /** Stripe goes on charging after a refund unless the subscription is cancelled. */
@@ -220,37 +238,85 @@ async function stopRefunded(
   }
 }
 
-/**
- * A finished Stripe checkout, from the page it returns to or from Stripe's
- * webhook. `userId` is who is signed in; the webhook has nobody. `pending` is
- * paid, but not in RevenueCat's answer yet: try again.
- */
-export async function completeCheckout(
-  db: Database,
-  sessionId: string,
-  userId?: string,
-): Promise<'done' | 'pending' | 'not_paid' | 'not_ours'> {
+type Recorded = 'done' | 'pending' | 'not_paid' | 'not_ours';
+
+/** The page Stripe's checkout returns to. `userId` is who is signed in. */
+export async function completeCheckout(db: Database, sessionId: string, userId: string): Promise<Recorded> {
   const billing = requireWebBilling();
   const session = await getCheckout(billing.stripeKey, sessionId);
   const owner = session && markedFor(session.metadata);
-  if (!owner || (userId && owner !== userId)) return 'not_ours';
-  const { subscription } = session;
-  if (session.status !== 'complete' || !subscription) return 'not_paid';
+  if (!owner || owner !== userId) return 'not_ours';
+  if (session.status !== 'complete' || !session.subscription) return 'not_paid';
+  const result = await recordSubscription(db, owner, session.subscription, {
+    listed: true,
+    since: new Date(session.subscription.created * 1000),
+  });
+  if (result === 'done') log.info({ event: 'billing.checkout.completed', userId, from: 'page' }, 'Checkout completed');
+  return result;
+}
 
-  const [account] = await db
-    .select({ customer: users.stripeCustomerId })
-    .from(users)
-    .where(eq(users.id, owner));
-  if (account) {
-    await reportStripePurchase(billing.revenueCatStripeKey, owner, subscription.id);
+/**
+ * Stripe's webhook. `started` comes once for each subscription, when its trial or
+ * first paid period begins, and `paid` for each payment and each one put right.
+ * `since` is when Stripe first said so.
+ */
+export async function subscriptionChanged(
+  db: Database,
+  id: string,
+  what: 'started' | 'paid' | 'changed',
+  since: Date,
+): Promise<Recorded> {
+  const billing = requireWebBilling();
+  const subscription = await getSubscription(billing.stripeKey, id);
+  const owner = subscription && markedFor(subscription.metadata);
+  if (!owner) return 'not_ours';
+  if (!hasBegun(subscription)) return 'not_paid';
+  // At a renewal Stripe starts the new period an hour before it takes the money, and
+  // RevenueCat lists it only once it is paid.
+  const listed = what !== 'changed';
+  const result = await recordSubscription(db, owner, subscription, { listed, since });
+  if (result !== 'done' || what !== 'started') return result;
+  // Bought from another country, or through a VPN. The sale stands: someone looks at
+  // it in Stripe before the trial ends.
+  const billedIn = await billingCountry(billing.stripeKey, subscription.customer);
+  if (billedIn && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
+    log.error({ event: 'billing.sold_elsewhere', userId: owner }, "Billed in a country the website doesn't sell in");
+  }
+  log.info({ event: 'billing.checkout.completed', userId: owner, from: 'webhook' }, 'Checkout completed');
+  return result;
+}
+
+/** Stripe's webhook: money went back, here or straight from Stripe or Link. */
+export async function chargeRefunded(db: Database, customer: string): Promise<void> {
+  const [account] = await db.select({ id: users.id }).from(users).where(eq(users.stripeCustomerId, customer));
+  if (account) await refreshAccount(db, account.id);
+}
+
+/** `pending`: it should be in RevenueCat's answer (`listed`), and isn't yet. Try again. */
+async function recordSubscription(
+  db: Database,
+  owner: string,
+  subscription: StripeSubscription,
+  { listed: shouldBeListed, since }: { listed: boolean; since: Date },
+): Promise<Recorded> {
+  const billing = requireWebBilling();
+  const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, owner));
+  if (account && !isUnpaid(subscription)) {
+    try {
+      await reportStripePurchase(billing.revenueCatStripeKey, owner, subscription.id);
+    } catch (err) {
+      // One that is over is saved from Stripe's own answer all the same.
+      if (isRunning(subscription)) throw err;
+      log.warn({ event: 'billing.report.refused', userId: owner, err }, 'RevenueCat did not take an ended subscription');
+    }
   }
   const purchases = account ? await syncAccount(db, owner) : null;
   if (!purchases) {
     // Paid while deleting the account, where it can no longer be cancelled.
     if (subscription.status !== 'canceled') {
       await cancelSubscription(billing.stripeKey, subscription.id);
+      log.warn({ event: 'billing.checkout.no_account', userId: owner }, 'Cancelled a subscription with no account');
     }
-    log.warn({ event: 'billing.checkout.no_account', userId: owner }, 'Cancelled a subscription with no account');
     return 'not_ours';
   }
   // An ended or unpaid purchase of the same plan is an earlier one. A checkout whose
@@ -264,33 +330,34 @@ export async function completeCheckout(
       !p.billing_issues_detected_at &&
       p.expires_date > new Date(),
   );
-  if (isRunning(subscription) && !listed) {
+  if (shouldBeListed && isRunning(subscription) && !listed) {
     // Usual for a moment, and asked again until it is there.
-    const late = subscription.created * 1000 < Date.now() - NOT_LISTED_MS;
+    const late = since.getTime() < Date.now() - NOT_LISTED_MS;
     log[late ? 'error' : 'warn'](
       { event: 'billing.checkout.not_listed', userId: owner },
       "RevenueCat took a purchase but doesn't list it yet",
     );
     return 'pending';
   }
-  // Stripe always reports a checkout, so once is enough.
-  if (!userId && account?.customer) {
-    // Bought from another country, or through a VPN. The sale stands: someone looks at
-    // it in Stripe before the trial ends.
-    const billedIn = await billingCountry(billing.stripeKey, account.customer);
-    if (billedIn && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
-      log.error({ event: 'billing.sold_elsewhere', userId: owner }, "Billed in a country the website doesn't sell in");
-    }
-  }
-  log.info(
-    { event: 'billing.checkout.completed', userId: owner, from: userId ? 'page' : 'webhook' },
-    'Checkout completed',
-  );
   return 'done';
 }
 
 export function isRunning(sub: StripeSubscription): boolean {
   return sub.status === 'active' || sub.status === 'trialing';
+}
+
+/** One whose very first payment never went through isn't a purchase. */
+function hasBegun(sub: StripeSubscription): boolean {
+  return !sub.status.startsWith('incomplete');
+}
+
+/**
+ * It began, and isn't paid for now: the payment after the trial or a renewal failed.
+ * RevenueCat refuses to read such a subscription ("The receipt is not valid") and
+ * goes on listing it as it was.
+ */
+function isUnpaid(sub: StripeSubscription): boolean {
+  return sub.status === 'past_due' || sub.status === 'unpaid' || sub.status === 'paused';
 }
 
 /** Have RevenueCat read this account's Stripe subscriptions again, then save. */
@@ -306,8 +373,7 @@ export async function refreshAccount(db: Database, userId: string): Promise<void
       log.error({ event: 'billing.paying_twice', userId }, 'Stripe has two running subscriptions for one account');
     }
     for (const sub of subs) {
-      // One whose first payment never went through isn't a purchase.
-      if (sub.status !== 'incomplete') {
+      if (hasBegun(sub) && !isUnpaid(sub)) {
         await reportStripePurchase(billing.revenueCatStripeKey, userId, sub.id);
       }
     }
@@ -350,7 +416,6 @@ export async function checkSubscriptions(
   if (!webBilling()) return { checked: 0, failed: 0 };
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const sub = userSubscriptions;
-  const endsAt = sql`greatest(${sub.expiresAt}, ${sub.graceUntil})`;
   const triedAt = sql`max(${users.billingCheckedAt})`;
   const due = await db
     .select({ userId: users.id })
@@ -366,7 +431,7 @@ export async function checkSubscriptions(
         ),
         and(
           lt(sub.updatedAt, ago(DAY_MS)),
-          sql`${endsAt} > ${ago(30 * DAY_MS).toISOString()}::timestamptz`,
+          sql`${sub.expiresAt} > ${ago(30 * DAY_MS).toISOString()}::timestamptz`,
         ),
         // Went to the payment page. The purchase may never have been recorded.
         and(

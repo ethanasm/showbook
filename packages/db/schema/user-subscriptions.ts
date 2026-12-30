@@ -21,8 +21,8 @@ export const userSubscriptions = pgTable(
     periodStartedAt: timestamp('period_started_at', { withTimezone: true }).notNull(),
     // End of the trial, or of the period that has been paid for.
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    // Set by a failed renewal: the app stays open until then while it is retried.
-    graceUntil: timestamp('grace_until', { withTimezone: true }),
+    // Set by a failed payment, for the message. It never extends access.
+    paymentFailedAt: timestamp('payment_failed_at', { withTimezone: true }),
     // False once the user cancels. The app stays open to `expiresAt`.
     willRenew: boolean('will_renew').notNull().default(true),
     lastEventAt: timestamp('last_event_at', { withTimezone: true }),

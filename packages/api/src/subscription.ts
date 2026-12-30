@@ -44,8 +44,8 @@ export type Subscription = typeof userSubscriptions.$inferSelect;
 // Settings
 // ---------------------------------------------------------------------------
 
-/** How long the app stays open after a failed payment. Apple retries for up to this long. */
-export const GRACE_DAYS = 16;
+/** How long after a failed payment the store may still try it. Apple's limit; Stripe's is 2 weeks. */
+const RETRY_DAYS = 60;
 
 let warned: string | null = null;
 
@@ -125,11 +125,17 @@ function readNumber(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-/** With VAT inside the euro and pound ones. Each has to match Stripe's. */
+/** With VAT inside, except in dollars. Each has to match Stripe's. */
 const PRICES: Record<SubscriptionCurrency, { monthly: number; yearly: number }> = {
   usd: { monthly: 2.99, yearly: 24.99 },
   eur: { monthly: 3.49, yearly: 29.99 },
   gbp: { monthly: 2.99, yearly: 24.99 },
+  czk: { monthly: 79, yearly: 699 },
+  dkk: { monthly: 29, yearly: 199 },
+  huf: { monthly: 1490, yearly: 9990 },
+  pln: { monthly: 14.99, yearly: 99.99 },
+  ron: { monthly: 14.99, yearly: 129.99 },
+  sek: { monthly: 39, yearly: 299 },
 };
 
 /** The test country shows another country's version of the page, in test mode only. */
@@ -182,15 +188,11 @@ export interface SubscriptionAccess {
   state: SubscriptionState;
   /** The one to show: the healthiest that is running, or the last that ended. */
   subscription: Subscription | null;
+  /** All of them, in the order to show them. */
+  subscriptions: Subscription[];
   /** Every one that is still running. */
   running: Subscription[];
   email: string | null;
-}
-
-/** What the last report said: when it ends if nothing else happens. */
-export function subscriptionEndsAt(sub: Pick<Subscription, 'expiresAt' | 'graceUntil'>): Date {
-  const grace = sub.graceUntil;
-  return grace && grace > sub.expiresAt ? grace : sub.expiresAt;
 }
 
 /**
@@ -200,19 +202,23 @@ export function subscriptionEndsAt(sub: Pick<Subscription, 'expiresAt' | 'graceU
 export const RENEWAL_SLACK_MS = 24 * 60 * 60 * 1000;
 
 function hasEnded(sub: Subscription, now: Date): boolean {
-  const renewing = sub.willRenew && !sub.graceUntil;
-  return subscriptionEndsAt(sub).getTime() + (renewing ? RENEWAL_SLACK_MS : 0) <= now.getTime();
+  const renewing = sub.willRenew && !sub.paymentFailedAt;
+  return sub.expiresAt.getTime() + (renewing ? RENEWAL_SLACK_MS : 0) <= now.getTime();
 }
 
 export function subscriptionState(sub: Subscription, now: Date): SubscriptionState {
-  if (hasEnded(sub, now)) return 'ended';
-  if (sub.graceUntil) return 'payment_problem';
+  const failedAt = sub.paymentFailedAt;
+  if (hasEnded(sub, now)) {
+    const retried = failedAt && sub.willRenew && failedAt.getTime() + RETRY_DAYS * 86_400_000 > now.getTime();
+    return retried ? 'unpaid' : 'ended';
+  }
+  if (failedAt) return 'payment_problem';
   if (!sub.willRenew) return 'cancelled';
   return sub.isTrial ? 'trial' : 'active';
 }
 
 /** Which of two to show: one that will charge before one that won't. */
-const SHOW_FIRST: SubscriptionState[] = ['active', 'trial', 'payment_problem', 'cancelled', 'ended'];
+const SHOW_FIRST: SubscriptionState[] = ['active', 'trial', 'payment_problem', 'cancelled', 'unpaid', 'ended'];
 
 /** Where the account stands, or null when the subscription doesn't apply to it. */
 export async function getSubscriptionAccess(
@@ -242,13 +248,13 @@ export async function getSubscriptionAccess(
     .sort((a, b) => {
       const rank = (sub: Subscription) => SHOW_FIRST.indexOf(subscriptionState(sub, now));
       return (
-        rank(a) - rank(b) || subscriptionEndsAt(b).getTime() - subscriptionEndsAt(a).getTime()
+        rank(a) - rank(b) || b.expiresAt.getTime() - a.expiresAt.getTime()
       );
     });
-  const running = subscriptions.filter((sub) => subscriptionState(sub, now) !== 'ended');
+  const running = subscriptions.filter((sub) => !hasEnded(sub, now));
   const subscription = subscriptions[0] ?? null;
   const state = subscription ? subscriptionState(subscription, now) : 'none';
-  const access = { state, subscription, running, email: account.email };
+  const access = { state, subscription, subscriptions, running, email: account.email };
   const cutoff = freeBefore();
   if (needsSubscription(access) && cutoff && account.createdAt < cutoff) {
     return { ...access, state: 'included' };
@@ -332,8 +338,10 @@ export async function getSubscriptionStatus(
 ): Promise<SubscriptionStatus | null> {
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
-  const { state, subscription, running, email } = access;
-  const live = running[0] ?? null;
+  const { state, subscription, subscriptions, email } = access;
+  // One the store is still trying to charge for has to stay in sight.
+  const shown = subscriptions.filter((sub) => !hasEnded(sub, now) || subscriptionState(sub, now) === 'unpaid');
+  const live = shown[0] ?? null;
   const offer = subscriptionOffer(country);
   const billing = webBilling();
   const soldOnWeb = currencyIn(country) !== null;
@@ -341,14 +349,14 @@ export async function getSubscriptionStatus(
   const trialUsed = subscription !== null || (billing !== null && (await hasUsedTrial(db, userId)));
   return {
     state,
-    stores: running.map((sub) => sub.store),
+    stores: shown.map((sub) => sub.store),
     sandbox: live?.sandbox ?? false,
     pretend: isPretend(live),
     webCheckout: billing !== null,
     soldOnWeb,
     appStoreKey: appStoreKey(),
     period: live ? productPeriod(live.productId) : null,
-    endsAt: live ? subscriptionEndsAt(live).toISOString() : null,
+    endsAt: live ? live.expiresAt.toISOString() : null,
     email,
     offer: trialUsed ? { ...offer, trialDays: 0 } : offer,
   };

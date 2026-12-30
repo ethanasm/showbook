@@ -37,7 +37,7 @@ export async function logUserStats(): Promise<void> {
         (SELECT count(*) FILTER (WHERE NOT paid)::int AS trialing,
                 count(*) FILTER (WHERE paid)::int AS paying
          FROM (SELECT bool_or(NOT is_trial) AS paid FROM user_subscriptions
-               WHERE NOT sandbox AND greatest(expires_at, grace_until) > now()
+               WHERE NOT sandbox AND expires_at > now()
                GROUP BY user_id) subscribers) s`,
       [DEMO_USER_ID],
     );

@@ -99,8 +99,13 @@ export interface CheckoutSession {
 }
 export interface StripeSubscription {
   id: string;
+  customer: string;
   status: string;
+  /** Set by cancelling, which ends it then. */
+  cancel_at?: number | null;
+  cancel_at_period_end?: boolean;
   currency: string;
+  metadata: Record<string, string> | null;
   /** Seconds. */
   created: number;
   trial_end: number | null;
@@ -150,7 +155,7 @@ export async function showbookPrices(
 
 /**
  * What Stripe charges in this currency, in cents. Null when it isn't set, or when
- * its tax isn't as we show it: on top in dollars, inside in euros and pounds.
+ * its tax isn't as we show it: on top in dollars, inside in the others.
  */
 export function chargedIn(
   price: StripePrice | undefined,
@@ -183,6 +188,11 @@ export async function listSubscriptions(key: string, customer: string): Promise<
   return data.filter((sub) => sub.status !== 'incomplete_expired');
 }
 
+/** Null when there is no such subscription. */
+export function getSubscription(key: string, id: string): Promise<StripeSubscription | null> {
+  return unlessMissing(call(key, 'GET', `/subscriptions/${encodeURIComponent(id)}`), null);
+}
+
 /** The country of the billing address, which Checkout saves on the customer. */
 export async function billingCountry(key: string, customer: string): Promise<string | null> {
   const found = await unlessMissing(
@@ -197,14 +207,21 @@ export async function billingCountry(key: string, customer: string): Promise<str
 }
 
 /** The newest invoice of a subscription, with how it was paid. */
-export async function latestInvoice(key: string, id: string): Promise<StripeInvoice | null> {
-  const sub = await call<{ latest_invoice: StripeInvoice | null }>(
+export async function latestInvoice(
+  key: string,
+  id: string,
+): Promise<{ invoice: StripeInvoice | null; paidIn: string | null }> {
+  const sub = await call<{
+    latest_invoice: StripeInvoice | null;
+    /** The buyer's own money, when Stripe converted the price. */
+    presentment_details?: { presentment_currency: string } | null;
+  }>(
     key,
     'GET',
     `/subscriptions/${encodeURIComponent(id)}`,
     { expand: { 0: 'latest_invoice.payments' } },
   );
-  return sub.latest_invoice;
+  return { invoice: sub.latest_invoice, paidIn: sub.presentment_details?.presentment_currency ?? null };
 }
 
 /** Why Stripe won't refund. `disputed`: the buyer's bank has the payment and decides. */
@@ -267,7 +284,7 @@ export async function createCheckout(
     managed_payments: { enabled: true },
     line_items: [{ price: input.price, quantity: 1 }],
     // Always, or Stripe picks one of ours by where the buyer seems to be, not the one
-    // we showed. Whether it can still offer a currency we have no price in is untested.
+    // we showed.
     currency: input.currency,
     customer: input.customer,
     client_reference_id: input.userId,
@@ -327,6 +344,7 @@ const PORTAL_SETTINGS = {
 export async function createPortal(
   key: string,
   customer: string,
+  returnTo: '/subscribe' | '/preferences/subscription',
 ): Promise<string> {
   if (portal?.key !== key) {
     const { data } = await call<{ data: { id: string; metadata: Record<string, string> | null }[] }>(
@@ -348,7 +366,7 @@ export async function createPortal(
   const session = await call<{ url: string }>(key, 'POST', '/billing_portal/sessions', {
     customer,
     configuration: portal.id,
-    return_url: `${siteUrl()}/preferences/subscription?updated=1`,
+    return_url: `${siteUrl()}${returnTo}?updated=1`,
   });
   return session.url;
 }

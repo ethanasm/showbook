@@ -13,7 +13,6 @@ import {
   canUseApp,
   getSubscriptionAccess,
   getSubscriptionStatus,
-  subscriptionEndsAt,
   subscriptionOffer,
   SubscriptionRequiredError,
   subscriptionState,
@@ -46,7 +45,7 @@ function subscription(over: Partial<Subscription> = {}): Subscription {
     isTrial: false,
     periodStartedAt: day(-20),
     expiresAt: day(10),
-    graceUntil: null,
+    paymentFailedAt: null,
     willRenew: true,
     lastEventAt: null,
     updatedAt: NOW,
@@ -124,14 +123,17 @@ describe('settings', () => {
     assert.equal(subscriptionOffer('US').currency, 'usd');
   });
 
-  it('sells in euros in the EU, in pounds in the UK and in dollars elsewhere', () => {
+  it('sells in euros or own money in the EU, in pounds in the UK and in dollars elsewhere', () => {
     const price = (country: string | null) => {
       const { currency, monthly, yearly } = subscriptionOffer(country);
       return [currency, monthly, yearly];
     };
-    // Sweden has its own money, and pays in euros all the same.
     // Réunion is in the EU, with its own code.
-    for (const country of ['DE', 'SE', 'RE']) assert.deepEqual(price(country), ['eur', 3.49, 29.99]);
+    for (const country of ['DE', 'RE']) assert.deepEqual(price(country), ['eur', 3.49, 29.99]);
+    assert.deepEqual(['CZ', 'DK', 'HU', 'PL', 'RO', 'SE'].map(price), [
+      ['czk', 79, 699], ['dkk', 29, 199], ['huf', 1490, 9990],
+      ['pln', 14.99, 99.99], ['ron', 14.99, 129.99], ['sek', 39, 299],
+    ]);
     assert.deepEqual(price('GB'), ['gbp', 2.99, 24.99]);
     for (const country of ['US', null]) {
       assert.deepEqual(price(country), ['usd', 2.99, 24.99]);
@@ -170,9 +172,15 @@ describe('subscriptionState', () => {
       subscriptionState(subscription({ expiresAt: NOW, willRenew: false }), NOW),
       'ended',
     );
-    const failed = subscription({ expiresAt: day(-1), graceUntil: day(15) });
-    assert.equal(subscriptionState(failed, NOW), 'payment_problem');
-    assert.equal(subscriptionState(failed, day(15)), 'ended');
+  });
+
+  it('ends with the paid days when a payment fails, and waits for it to be paid', () => {
+    const failed = subscription({ expiresAt: day(2), paymentFailedAt: NOW });
+    assert.equal(subscriptionState(failed, day(1.9)), 'payment_problem');
+    assert.equal(subscriptionState(failed, day(2)), 'unpaid');
+    // The store has given up by now, or it was cancelled.
+    assert.equal(subscriptionState(failed, day(60)), 'ended');
+    assert.equal(subscriptionState({ ...failed, willRenew: false }, day(2)), 'ended');
   });
 
   it('gives a renewal a day to be reported', () => {
@@ -181,9 +189,6 @@ describe('subscriptionState', () => {
     assert.equal(subscriptionState(due, day(1)), 'ended');
   });
 
-  it('never ends before the period that was paid for', () => {
-    assert.deepEqual(subscriptionEndsAt(subscription({ graceUntil: day(2) })), day(10));
-  });
 });
 
 describe('periodEnd', () => {
@@ -238,9 +243,22 @@ describe('who is locked', () => {
     const renewing = subscription({ expiresAt: day(3) });
     const other = { store: 'app_store', expiresAt: day(300) } as const;
     assert.equal(await stateOf([subscription({ ...other, willRenew: false }), renewing]), 'active');
-    const failed = subscription({ ...other, expiresAt: day(-1), graceUntil: day(15) });
+    const failed = subscription({ ...other, expiresAt: day(-1), paymentFailedAt: day(-1) });
     assert.equal(await stateOf([failed, renewing]), 'active');
-    assert.equal(await stateOf([failed, subscription({ willRenew: false })]), 'payment_problem');
+    // One that is still paid for keeps the app open.
+    assert.equal(await stateOf([failed, subscription({ willRenew: false })]), 'cancelled');
+  });
+
+  it('locks an unpaid one, and still names the store to pay', async () => {
+    const failed = subscription({ expiresAt: day(-1), paymentFailedAt: day(-1) });
+    const old = subscription({ store: 'app_store', expiresAt: day(-0.5), willRenew: false });
+    assert.equal(await canUseApp(dbWith([failed]), 'u'), false);
+    const status = await getSubscriptionStatus(dbWith([old, failed]), 'u', null, NOW);
+    assert.deepEqual([status?.state, status?.stores], ['unpaid', ['stripe']]);
+    // Also beside one that keeps the app open.
+    const running = { ...old, expiresAt: day(5) };
+    const both = await getSubscriptionStatus(dbWith([failed, running]), 'u', null, NOW);
+    assert.deepEqual([both?.state, both?.stores], ['cancelled', ['app_store', 'stripe']]);
   });
 
   it("ignores another app's purchase", async () => {

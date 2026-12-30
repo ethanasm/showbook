@@ -543,9 +543,11 @@ with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that is
   a keyed hash of the email and each sign-in, and outlives the account. A new
   `TOKEN_KEY` forgets them all. The subscribe page
   names the day of the first charge, the price and how to cancel above the button.
-- **After a failed renewal** the app stays open for 16 days while the store
-  retries, or until Stripe gives up if that is sooner. A card that fails around the end of a trial gets nothing beyond the
-  trial's last day.
+- **A failed payment gets no extra time.** Access ends when the days already paid
+  for do, or on the trial's last day, on the website and the iPhone alike. The state
+  is then `unpaid`: the store is still trying, so the subscribe page asks for a new
+  payment method and refuses a second subscription. It opens again once the payment
+  goes through, and becomes `ended` when the store gives up or it is cancelled.
 - **A renewal gets 24 hours to arrive.** Stripe charges an hour or more after the
   period ends, so a subscription that will renew, with no failed payment, stays
   open a day past its date.
@@ -562,18 +564,18 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 
 1. `subscription.checkout` refuses an account that already has access, then opens
    Stripe Checkout. It also refuses when Stripe's price isn't the one shown.
-2. The return page and Stripe's webhook both call `completeCheckout`: it reports
-   the purchase to RevenueCat and saves what RevenueCat answers. Until the
+2. The return page (`completeCheckout`) and Stripe's webhook (`subscriptionChanged`)
+   both report the purchase to RevenueCat and save what RevenueCat answers. Until the
    purchase is in that answer the webhook gets a 503, so Stripe sends it again,
    and the page waits instead of offering to pay twice.
-3. Every later change is read from RevenueCat by `syncAccount`, which a webhook, the
+3. Every later change is read from RevenueCat by `syncAccount`, which both webhooks, the
    return from Stripe's billing page and `billing/check-subscriptions` (every 15
    minutes) call. That check also covers anyone who opened the payment page in the
    last three days with nothing recorded. The webhook's own contents are never trusted. A purchase
    missing from the answer runs to its own end date.
 
 - **One Stripe account sells several apps, and test servers share a sandbox.**
-  What Showbook makes carries `app` and `server` (`NEXTAUTH_URL`), and checkouts
+  What Showbook makes carries `app` and `server` (`NEXTAUTH_URL`), and subscriptions
   marked otherwise are ignored.
 - **A refund** ends access and cancels that subscription in Stripe.
 - **Deleting an account** cancels everything Stripe lists for it first. If Stripe or
@@ -582,16 +584,17 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
 - **Where the website sells:** the US, the EU and the UK, one list in
   `billing/regions.ts`. Cloudflare's country header decides, on the server too:
-  dollars, euros (all 27 countries and the EU territories) or pounds. Elsewhere the
+  dollars, pounds, the own money of the six EU countries without the euro, or euros in
+  the other 21 and the EU territories. Elsewhere the
   page shows no price. A sale billed somewhere else stands, and logs
   `billing.sold_elsewhere` so that someone looks at it before the trial ends. Someone already subscribed keeps everything wherever they are.
 - **Prices** are in `subscription.ts`. Before every checkout Stripe's price is read
   again, and it is refused unless the amount and the tax setting are exactly the
-  ones shown: tax on top in dollars, VAT inside in euros and pounds. The button
+  ones shown: tax on top in dollars, VAT inside in the others. The button
   says that it leads to paying and names the price.
 - **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
   for 14 days after subscribing, after the first payment and after each yearly
-  renewal. Anyone billed in the EU or UK, or paying in euros or pounds, has it. After
+  renewal. Anyone billed in the EU or UK, or paying in anything but dollars, has it. After
   a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
   Stripe at once and ends access. The job repeats all of that if the request failed
   half-way, sends the email, and looks again for two weeks while a payment is still
@@ -608,10 +611,23 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
   keys only. That goes by where the visitor is: someone from the UK who is abroad or
   on a VPN can still buy in dollars or euros.
-- **Before anyone can pay for real,** try a sandbox checkout from Sweden and Poland:
-  Stripe may still offer to convert euros to a currency we have no price in, for a
-  fee. And add the `billing.*` events in `CRITICAL_EVENTS` to the "Critical event"
-  Axiom monitor.
+- **Every EU country without the euro has its own price.** Without one Stripe's page
+  converts ours, at its own rate and for a fee, and Managed Payments refuses to switch
+  that off. It can still happen to a buyer who is somewhere else than Cloudflare says. The
+  subscription then stays in our currency, and a refund goes back in what was paid.
+- **A failed payment is read from Stripe.** RevenueCat refuses such a subscription
+  (400, code 7103) and goes on listing it as it was, so `syncAccount` takes
+  that from Stripe itself.
+- **The webhook listens to `customer.subscription.created`, `.updated` and
+  `.deleted`, `invoice.paid` and `charge.refunded`.** Never add `invoice.created`:
+  Stripe holds up every app's renewals while one endpoint for it doesn't answer. Nor
+  `checkout.session.completed`. Stripe's page shows only a green
+  tick until every endpoint for that one on the Stripe account has answered, or for
+  10 seconds, so an endpoint of another app that is down slows ours too.
+- **The thank-you** shows once, on the first page after subscribing
+  (`ThanksForSubscribing.tsx`; on the phone `SubscriptionGate.tsx`).
+- **Before anyone can pay for real,** add the `billing.*` events in `CRITICAL_EVENTS`
+  to the "Critical event" Axiom monitor.
 - **Limits:** 20 checkouts, billing-page openings and iPhone refreshes per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 
@@ -630,22 +646,23 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   it calls it again, a few times. If RevenueCat still doesn't list the purchase, the
   button goes away and the screen says not to subscribe again; the webhook or
   "Check again" opens the account. It also closes a Stripe payment page left open in
-  a browser. One waiting for a parent can be given up.
+  a browser, and cancels a Stripe subscription whose payment failed. While that one is
+  still being tried it refuses instead. One waiting for a parent can be given up.
 - **Purchases belong to the Showbook account.** The app starts RevenueCat with the
   account's id and never signs out of it, because that would make an anonymous
   customer who is then given the renewals. The next account signs in over the last.
   Apple hands a renewal to whichever account the library runs for, so the app also
   starts it for anyone who already pays through Apple.
-- **RevenueCat must not move a running subscription to another account.** Its
-  default does. Set "Transfer if there are no active subscriptions" (Project
-  settings, "Transferring purchases seen on multiple App User IDs"). Someone who
-  tries it then reads that the subscription belongs to another Showbook account.
+- **Moving a subscription to another account is undecided.** RevenueCat's default
+  moves a running Apple subscription to the Showbook account that buys or restores
+  last. The setting is "Transferring purchases seen on multiple App User IDs" (Project
+  settings). It stays on the default until the sandbox test below. With "Transfer if
+  there are no active subscriptions" someone who tries it reads that the subscription
+  belongs to another Showbook account.
 - **The price and the trial are Apple's.** The screen shows the App Store's own
   price in its own money, and a trial only when Apple says this Apple account gets
   one. Someone who used the trial on the website can still get Apple's.
-- **A failed renewal** gets 16 days whatever Apple's own grace period is set to, or
-  Apple's when that is longer. A failed first charge gets nothing, even if Apple is set to give it days. In
-  App Store Connect choose "Only Paid to Paid Renewals", so that Apple agrees.
+- **Apple's grace period stays off** in App Store Connect. Days it names are ignored.
 - **Cancelling, refunds and withdrawing are Apple's.** "Manage subscription" opens
   Apple's page. Deleting the account can't cancel it, and the delete screens on both
   the phone and the website say so.
@@ -657,7 +674,7 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   Play build has no billing permission.
 - **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
-  both subscriptions made in App Store Connect, the transfer setting above changed,
+  both subscriptions made in App Store Connect, the transfer setting above decided,
   and the privacy page has to say that RevenueCat gets the account id when the
   iPhone's subscribe screen opens. In the sandbox, also try: account A subscribes,
   it renews with the app closed, A signs out, and B opens the subscribe screen. A

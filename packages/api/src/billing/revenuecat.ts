@@ -19,7 +19,6 @@ const purchaseSchema = z.object({
   period_type: z.string(),
   purchase_date: date,
   expires_date: date,
-  grace_period_expires_date: optionalDate,
   billing_issues_detected_at: optionalDate,
   unsubscribe_detected_at: optionalDate,
   refunded_at: optionalDate,
