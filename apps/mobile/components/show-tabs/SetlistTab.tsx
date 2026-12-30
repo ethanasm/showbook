@@ -204,6 +204,7 @@ function SetlistTabUpcoming(props: SetlistTabProps): React.JSX.Element {
         <StableSetlistView
           prediction={prediction}
           showId={showId}
+          artistName={artistName}
           trackPreviews={trackPreviews}
         />
       ) : null}
@@ -294,6 +295,7 @@ function SetlistTabPast({
                 key={`main-${idx}-${song.title}`}
                 position={idx + 1}
                 title={song.title}
+                artist={artistName}
                 evidence={formatSetlistNote(song.note)}
                 role={
                   song.isOpenerOrCloser
@@ -304,6 +306,7 @@ function SetlistTabPast({
                 }
                 showId={showId}
                 previewUrl={preview.previewUrl}
+                storeUrl={preview.storeUrl}
                 spotifyTrackId={preview.spotifyTrackId}
                 badge={resolved.badge}
                 songId={resolved.songId}
@@ -321,6 +324,7 @@ function SetlistTabPast({
                     key={`encore-${idx}-${song.title}`}
                     position={idx + 1}
                     title={song.title}
+                    artist={artistName}
                     evidence={formatSetlistNote(song.note)}
                     role={
                       idx === 0
@@ -331,6 +335,7 @@ function SetlistTabPast({
                     }
                     showId={showId}
                     previewUrl={preview.previewUrl}
+                    storeUrl={preview.storeUrl}
                     spotifyTrackId={preview.spotifyTrackId}
                     badge={resolved.badge}
                     songId={resolved.songId}

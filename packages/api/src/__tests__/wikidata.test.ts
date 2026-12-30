@@ -24,12 +24,16 @@ mock.module('@showbook/observability', {
 let searchWikidataPeople: typeof import('../wikidata').searchWikidataPeople;
 let resolveWikidataEntity: typeof import('../wikidata').resolveWikidataEntity;
 let commonsImageUrl: typeof import('../wikidata').commonsImageUrl;
+let commonsFilename: typeof import('../wikidata').commonsFilename;
+let fetchCommonsCredit: typeof import('../wikidata').fetchCommonsCredit;
 
 before(async () => {
   const mod = await import('../wikidata');
   searchWikidataPeople = mod.searchWikidataPeople;
   resolveWikidataEntity = mod.resolveWikidataEntity;
   commonsImageUrl = mod.commonsImageUrl;
+  commonsFilename = mod.commonsFilename;
+  fetchCommonsCredit = mod.fetchCommonsCredit;
 });
 
 function jsonResponse(body: unknown, ok = true, status = 200) {
@@ -194,5 +198,86 @@ describe('resolveWikidataEntity', () => {
     installFetch({ entities: () => jsonResponse({ entities: {} }) });
     const data = await resolveWikidataEntity('Q404');
     assert.deepEqual(data, { imageUrl: null, musicbrainzId: null });
+  });
+});
+
+describe('commonsFilename', () => {
+  it('reads back the name commonsImageUrl was given', () => {
+    assert.equal(commonsFilename(commonsImageUrl('Beyoncé live, 50%?.jpg')), 'Beyoncé_live,_50%?.jpg');
+  });
+
+  it('is null for any other address', () => {
+    for (const url of [
+      'https://s1.ticketm.net/dam/a/1.jpg',
+      'https://commons.wikimedia.org/wiki/File:A.jpg',
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/',
+      'https://commons.wikimedia.org/wiki/Special:Redirect/file/%E0%A4%A',
+      'not a url',
+    ]) {
+      assert.equal(commonsFilename(url), null, url);
+    }
+  });
+});
+
+describe('fetchCommonsCredit', () => {
+  function commons(extmetadata: Record<string, { value: string | number }> | undefined) {
+    let asked = '';
+    globalThis.fetch = (async (input: string | URL) => {
+      asked = String(input);
+      return jsonResponse({ query: { pages: [{ imageinfo: [{ extmetadata }] }] } });
+    }) as unknown as typeof fetch;
+    return () => new URL(asked);
+  }
+
+  it('reduces the author HTML to text and keeps the license link', async () => {
+    const asked = commons({
+      Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Jane">Jan&#233;  &quot;J&#x27;s&quot; &amp; Co</a>\n' },
+      LicenseShortName: { value: 'CC BY-SA 4.0' },
+      LicenseUrl: { value: 'http://creativecommons.org/licenses/by-sa/4.0' },
+    });
+    assert.deepEqual(await fetchCommonsCredit('A_b.jpg'), {
+      author: 'Jané "J\'s" & Co',
+      license: 'CC BY-SA 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+    });
+    assert.equal(asked().hostname, 'commons.wikimedia.org');
+    assert.equal(asked().searchParams.get('titles'), 'File:A_b.jpg');
+  });
+
+  it('prefers the credit line the uploader asked for', async () => {
+    commons({ Artist: { value: 'Jane' }, Attribution: { value: 'Jane Doe / Example' } });
+    assert.equal((await fetchCommonsCredit('a.jpg')).author, 'Jane Doe / Example');
+  });
+
+  it('says "Unknown author" once', async () => {
+    commons({
+      Artist: {
+        value:
+          '<span lang="en">Unknown author</span><span style="display: none;">Unknown author</span>',
+      },
+    });
+    assert.equal((await fetchCommonsCredit('a.jpg')).author, 'Unknown author');
+    commons({
+      Artist: { value: 'Anonymous<span style="display: none;">Unknown author</span>' },
+    });
+    assert.equal((await fetchCommonsCredit('a.jpg')).author, 'Anonymous');
+  });
+
+  it('shortens a long author and drops a link that is not a web address', async () => {
+    commons({ Artist: { value: 'x'.repeat(500) }, LicenseUrl: { value: 'javascript:alert(1)' } });
+    const credit = await fetchCommonsCredit('a.jpg');
+    assert.equal(credit.author?.length, 120);
+    assert.equal(credit.licenseUrl, null);
+  });
+
+  it('is all null for a file without metadata, and throws when Commons refuses', async () => {
+    commons(undefined);
+    assert.deepEqual(await fetchCommonsCredit('a.jpg'), {
+      author: null,
+      license: null,
+      licenseUrl: null,
+    });
+    globalThis.fetch = (async () => jsonResponse({}, false, 429)) as unknown as typeof fetch;
+    await assert.rejects(() => fetchCommonsCredit('a.jpg'), /429/);
   });
 });

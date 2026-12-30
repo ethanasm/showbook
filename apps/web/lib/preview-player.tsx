@@ -42,6 +42,8 @@ export interface PreviewHandle {
   key: string;
   /** 30s iTunes preview clip URL. Null when there is none. */
   previewUrl: string | null;
+  /** The song on Apple Music. Apple requires it wherever a clip plays. */
+  storeUrl: string | null;
   /** Spotify track id, when known. Used by the Web Playback SDK driver. */
   spotifyTrackId: string | null;
   /** Optional friendly label surfaced in logs / observability. */
@@ -89,6 +91,11 @@ interface PreviewPlayerContextValue {
   prime: () => void;
   /** Currently-playing row's `key`, or null when idle. */
   currentTrackKey: string | null;
+  /**
+   * The playing clip's song page, and the row it belongs to. Null when
+   * nothing plays, so only one row ever shows links.
+   */
+  storeLink: { key: string; url: string } | null;
   /** True while the active row is loading or playing. */
   isPlaying: boolean;
   /**
@@ -123,6 +130,7 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
   const primedRef = useRef(false);
   const [currentTrackKey, setCurrentTrackKey] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [storeLink, setStoreLink] = useState<PreviewPlayerContextValue["storeLink"]>(null);
   const [hasFullTrackDriver, setHasFullTrackDriver] = useState(false);
 
   // Lazy-create the audio element. Browsers throttle creation off the
@@ -196,6 +204,7 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
 
       // Stop previous playback (single-stream contract).
       stop();
+      setStoreLink(null);
 
       const driver = driverRef.current;
       if (driver && handle.spotifyTrackId) {
@@ -219,6 +228,7 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
       try {
         await el.play();
         setCurrentTrackKey(handle.key);
+        setStoreLink(handle.storeUrl ? { key: handle.key, url: handle.storeUrl } : null);
         setIsPlaying(true);
       } catch {
         // Autoplay rejected or src load failed.
@@ -262,6 +272,7 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
       stop,
       prime,
       currentTrackKey,
+      storeLink: storeLink?.key === currentTrackKey ? storeLink : null,
       isPlaying,
       setFullTrackDriver,
       hasFullTrackDriver,
@@ -271,6 +282,7 @@ export function PreviewPlayerProvider({ children }: { children: ReactNode }) {
       stop,
       prime,
       currentTrackKey,
+      storeLink,
       isPlaying,
       setFullTrackDriver,
       hasFullTrackDriver,

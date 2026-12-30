@@ -25,6 +25,17 @@ Third-party material and trademarks keep their own terms.
   theatre program, used only to test reading a cast list. The program belongs
   to its publisher and the license does not cover it.
 
+## Badges and logos
+
+- The Google Maps logo (`packages/shared/src/photo-credit.ts`) comes from
+  Google's attribution assets and is shown with Google's venue photos, as
+  Google requires.
+- The "Listen on Apple Music" badge (`apps/web/public/apple-music-badge.svg`,
+  `apps/mobile/images/apple-music-badge*.png`) is Apple's artwork, shown with
+  Apple's song previews.
+
+The license does not cover either.
+
 ## Code
 
 `patches/react-native-draggable-flatlist@4.0.3.patch` changes and quotes parts

@@ -45,14 +45,18 @@ export { PreviewPlayerProvider } from '@/lib/preview-player-provider';
 export interface TrackPreviewButtonProps {
   showId: string;
   title: string;
+  artist: string;
   previewUrl: string | null;
+  storeUrl: string | null;
   spotifyTrackId: string | null;
 }
 
 export function TrackPreviewButton({
   showId,
   title,
+  artist,
   previewUrl,
+  storeUrl,
   spotifyTrackId,
 }: TrackPreviewButtonProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -68,10 +72,12 @@ export function TrackPreviewButton({
   // row plays immediately without bouncing back through the cache.
   const [resolved, setResolved] = React.useState<{
     previewUrl: string | null;
+    storeUrl: string | null;
     spotifyTrackId: string | null;
   } | null>(null);
 
   const effectivePreviewUrl = resolved?.previewUrl ?? previewUrl;
+  const effectiveStoreUrl = resolved?.storeUrl ?? storeUrl;
   const effectiveSpotifyId = resolved?.spotifyTrackId ?? spotifyTrackId;
 
   const key = `${showId}:${title.toLowerCase()}`;
@@ -122,6 +128,7 @@ export function TrackPreviewButton({
 
   const cacheResolved = (next: {
     previewUrl: string | null;
+    storeUrl: string | null;
     spotifyTrackId: string | null;
   }) => {
     setResolved(next);
@@ -138,6 +145,7 @@ export function TrackPreviewButton({
             ...prev.previews,
             [title.toLowerCase()]: {
               previewUrl: next.previewUrl,
+              storeUrl: next.storeUrl,
               spotifyTrackId: next.spotifyTrackId,
             },
           },
@@ -146,12 +154,18 @@ export function TrackPreviewButton({
     );
   };
 
-  const playPreview = async (handlePreviewUrl: string, trackId: string | null) => {
+  const playPreview = async (
+    handlePreviewUrl: string,
+    handleStoreUrl: string | null,
+    trackId: string | null,
+  ) => {
     const handle: PreviewHandle = {
       key,
       previewUrl: handlePreviewUrl,
+      storeUrl: handleStoreUrl,
       spotifyTrackId: trackId,
       label: title,
+      artist,
     };
     await ctx.controller.play(handle, {
       onUnavailable: () => setUnavailable(true),
@@ -187,7 +201,7 @@ export function TrackPreviewButton({
       return;
     }
     if (effectivePreviewUrl) {
-      await playPreview(effectivePreviewUrl, effectiveSpotifyId);
+      await playPreview(effectivePreviewUrl, effectiveStoreUrl, effectiveSpotifyId);
       return;
     }
     if (effectiveSpotifyId) {
@@ -205,7 +219,7 @@ export function TrackPreviewButton({
         return;
       }
       if (next.previewUrl) {
-        await playPreview(next.previewUrl, next.spotifyTrackId);
+        await playPreview(next.previewUrl, next.storeUrl, next.spotifyTrackId);
         return;
       }
       if (next.spotifyTrackId) {

@@ -22,6 +22,7 @@ interface ITunesSearchResultRaw {
     artistName?: string;
     trackName?: string;
     previewUrl?: string;
+    trackViewUrl?: string;
     trackTimeMillis?: number;
     kind?: string;
   }>;
@@ -31,7 +32,27 @@ export interface ITunesTrackPreview {
   artist: string;
   title: string;
   previewUrl: string;
+  /** The song's Apple Music page. */
+  storeUrl: string;
   durationMs: number | null;
+}
+
+/**
+ * Apple's `trackViewUrl` with `app=music`, which opens the song in Apple
+ * Music. Null for anything that isn't an Apple page.
+ */
+function appleMusicUrl(trackViewUrl: string | undefined): string | null {
+  if (!trackViewUrl) return null;
+  let url: URL;
+  try {
+    url = new URL(trackViewUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  if (url.hostname !== 'music.apple.com' && url.hostname !== 'itunes.apple.com') return null;
+  url.searchParams.set('app', 'music');
+  return url.toString();
 }
 
 /** Results to look through. The right recording is often not near the top. */
@@ -49,6 +70,9 @@ const SEARCH_LIMIT = 50;
  * that song by that artist. iTunes ranks loosely: a cover, or another song by
  * the same artist, can come first. A shared credit ("X & Y") or a suffix that
  * names the same song ("Song (Live)") is accepted when nothing closer exists.
+ *
+ * A song without an Apple page is skipped: Apple allows its clips only next to
+ * a link to the song.
  *
  * Returns `null` when iTunes answered and has no such clip, which callers
  * may cache. Anything else throws an `ITunesError`: status 403 is Apple's
@@ -102,9 +126,11 @@ export async function searchTrackPreview(
     throw new ITunesError('iTunes returned non-JSON body', response.status);
   }
   let top: ITunesSearchResultRaw['results'][number] | undefined;
+  let storeUrl: string | null = null;
   let best = 0;
   for (const r of data.results ?? []) {
-    if (r.kind !== 'song' || !r.previewUrl) continue;
+    const page = appleMusicUrl(r.trackViewUrl);
+    if (r.kind !== 'song' || !r.previewUrl || !page) continue;
     const score = matchScore(
       { title: r.trackName ?? '', artist: r.artistName ?? '' },
       { title, artist },
@@ -112,13 +138,15 @@ export async function searchTrackPreview(
     if (score > best) {
       best = score;
       top = r;
+      storeUrl = page;
     }
   }
-  if (!top?.previewUrl) return null;
+  if (!top?.previewUrl || !storeUrl) return null;
   return {
     artist: top.artistName ?? artist,
     title: top.trackName ?? title,
     previewUrl: top.previewUrl,
+    storeUrl,
     durationMs: typeof top.trackTimeMillis === 'number' ? top.trackTimeMillis : null,
   };
 }

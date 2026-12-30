@@ -27,7 +27,7 @@ mock.module('@/lib/trpc', {
       setlistIntel: {
         resolveTrackPreview: {
           useMutation: () => ({
-            mutateAsync: async () => ({ previewUrl: null, spotifyTrackId: null }),
+            mutateAsync: async () => ({ previewUrl: null, storeUrl: null, spotifyTrackId: null }),
             isPending: false,
             reset: () => undefined,
           }),

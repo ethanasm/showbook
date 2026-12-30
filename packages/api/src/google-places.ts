@@ -117,6 +117,10 @@ const PhotoSchema = z
     name: z.string().optional(),
     widthPx: z.number().optional(),
     heightPx: z.number().optional(),
+    authorAttributions: z
+      .array(z.object({ displayName: z.string().optional(), uri: z.string().optional() }).passthrough())
+      .optional(),
+    googleMapsUri: z.string().optional(),
   })
   .passthrough();
 
@@ -340,7 +344,22 @@ export async function getPlaceLocation(
   return { latitude, longitude };
 }
 
-// Photo-name-only Place Details lookup for the nightly venue-photo refresh.
+export interface PlacePhoto {
+  name: string;
+  author: string | null;
+  authorUrl: string | null;
+  /** The photo itself on Google Maps. */
+  sourceUrl: string | null;
+}
+
+/** Google's contributor links can come without a scheme ("//maps.google.com/..."). */
+function httpsUrl(uri: string | undefined): string | null {
+  if (!uri) return null;
+  const url = uri.startsWith('//') ? `https:${uri}` : uri;
+  return url.startsWith('https://') ? url : null;
+}
+
+// Photo-only Place Details lookup for the nightly venue-photo refresh.
 //
 // COST CONTRACT — the field mask here is what keeps the refresh free. The
 // `photos` field belongs to Google's "Place Details Essentials (IDs Only)"
@@ -351,7 +370,16 @@ export async function getPlaceLocation(
 // refresh into ~$10/day in 2026-06. Only IDs-Only fields (id, name, photos,
 // attributions) may ever be added to this mask; anything else silently
 // re-prices every nightly call.
-export async function getPlacePhotoName(placeId: string): Promise<string | null> {
+//
+// The author and the photo's Maps link are part of `photos`, so the credit
+// comes with the name at no cost.
+//
+// Null means no photo, or a request Google refused. Pass `throwOnError` to
+// tell the two apart.
+export async function getPlacePhoto(
+  placeId: string,
+  { throwOnError = false }: { throwOnError?: boolean } = {},
+): Promise<PlacePhoto | null> {
   const API_KEY = getApiKey();
   if (!API_KEY) return null;
 
@@ -367,7 +395,10 @@ export async function getPlacePhotoName(placeId: string): Promise<string | null>
     null,
   );
 
-  if (!res.ok) return null;
+  if (!res.ok) {
+    if (throwOnError) throw new Error(`Place photos ${res.status}`);
+    return null;
+  }
 
   const raw = await res.json();
   const parsed = PlacePhotosResponseSchema.safeParse(raw);
@@ -376,9 +407,25 @@ export async function getPlacePhotoName(placeId: string): Promise<string | null>
       { event: 'places.details.parse_failed', placeId, call: 'getPlacePhotoName', issues: parsed.error.issues.slice(0, 5) },
       'place photos response did not match expected shape',
     );
+    if (throwOnError) throw new Error('Place photos response not understood');
     return null;
   }
-  return pickBestPhotoName(parsed.data.photos);
+  const photos = parsed.data.photos ?? [];
+  const name = pickBestPhotoName(photos);
+  if (!name) return null;
+  const photo = photos.find((p) => p.name === name);
+  const author = photo?.authorAttributions?.[0];
+  return {
+    name,
+    author: author?.displayName?.trim() || null,
+    authorUrl: httpsUrl(author?.uri),
+    sourceUrl: httpsUrl(photo?.googleMapsUri),
+  };
+}
+
+/** `getPlacePhoto` for callers that only serve the picture. */
+export async function getPlacePhotoName(placeId: string): Promise<string | null> {
+  return (await getPlacePhoto(placeId))?.name ?? null;
 }
 
 // Iterate the top 5 Places photos and pick the first that looks like a hero:

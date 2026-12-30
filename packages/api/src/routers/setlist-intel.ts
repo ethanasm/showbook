@@ -336,6 +336,8 @@ async function runStablePrediction(opts: {
 /** Fan loyalty and the discovered rail: one Spotify search per setlist song. */
 const LIBRARY_LIMIT = { max: 30, windowMs: 60_000 };
 
+const NO_PREVIEW = { previewUrl: null, storeUrl: null, spotifyTrackId: null };
+
 /** How long "iTunes has no clip" is believed before asking again. */
 const PREVIEW_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -1192,7 +1194,7 @@ export const setlistIntelRouter = router({
     .query(async ({ ctx, input }): Promise<{
       previews: Record<
         string,
-        { previewUrl: string | null; spotifyTrackId: string | null }
+        { previewUrl: string | null; storeUrl: string | null; spotifyTrackId: string | null }
       >;
     }> => {
       const userId = ctx.session.user.id;
@@ -1224,17 +1226,21 @@ export const setlistIntelRouter = router({
         .select({
           title: songs.title,
           previewUrl: songs.previewUrl,
+          storeUrl: songs.previewStoreUrl,
         })
         .from(songs)
         .where(inArray(songs.performerId, performerIds));
 
       const previews: Record<
         string,
-        { previewUrl: string | null; spotifyTrackId: string | null }
+        { previewUrl: string | null; storeUrl: string | null; spotifyTrackId: string | null }
       > = {};
       for (const row of rows) {
         previews[row.title.toLowerCase()] = {
-          previewUrl: row.previewUrl,
+          // Without its store link a clip may not be played. Null sends the
+          // tap to `resolveTrackPreview`, which finds the link.
+          previewUrl: row.storeUrl ? row.previewUrl : null,
+          storeUrl: row.storeUrl,
           spotifyTrackId: null,
         };
       }
@@ -1267,6 +1273,7 @@ export const setlistIntelRouter = router({
     )
     .mutation(async ({ ctx, input }): Promise<{
       previewUrl: string | null;
+      storeUrl: string | null;
       spotifyTrackId: string | null;
     }> => {
       const userId = ctx.session.user.id;
@@ -1297,6 +1304,7 @@ export const setlistIntelRouter = router({
         .select({
           id: songs.id,
           previewUrl: songs.previewUrl,
+          storeUrl: songs.previewStoreUrl,
           previewCheckedAt: songs.previewCheckedAt,
         })
         .from(songs)
@@ -1311,9 +1319,11 @@ export const setlistIntelRouter = router({
       const checkedRecently =
         !!cached?.previewCheckedAt &&
         Date.now() - cached.previewCheckedAt.getTime() < PREVIEW_MISS_TTL_MS;
-      if (cached && (cached.previewUrl || checkedRecently)) {
-        return { previewUrl: cached.previewUrl, spotifyTrackId: null };
+      if (cached?.previewUrl && cached.storeUrl) {
+        return { previewUrl: cached.previewUrl, storeUrl: cached.storeUrl, spotifyTrackId: null };
       }
+      // A clip stored before we kept store links is looked up again.
+      if (cached && !cached.previewUrl && checkedRecently) return NO_PREVIEW;
 
       // One user may take half of the deployment's iTunes budget, no more.
       enforceRateLimit(`setlist-intel.itunes-lookup:${userId}`, {
@@ -1328,7 +1338,7 @@ export const setlistIntelRouter = router({
           { event: 'itunes.preview.user_rate_limited', userId, title: input.title },
           'iTunes preview lookup skipped — deployment-wide rate limit',
         );
-        return { previewUrl: null, spotifyTrackId: null };
+        return NO_PREVIEW;
       }
 
       let preview: Awaited<ReturnType<typeof searchITunesPreview>>;
@@ -1342,11 +1352,12 @@ export const setlistIntelRouter = router({
             'iTunes preview lookup threw',
           );
         }
-        return { previewUrl: null, spotifyTrackId: null };
+        return NO_PREVIEW;
       }
 
       const resolved = {
         previewUrl: preview?.previewUrl ?? null,
+        previewStoreUrl: preview?.storeUrl ?? null,
         previewCheckedAt: new Date(),
         ...(preview?.durationMs != null && { durationMs: preview.durationMs }),
       };
@@ -1368,7 +1379,11 @@ export const setlistIntelRouter = router({
         },
         'Track preview resolved',
       );
-      return { previewUrl: resolved.previewUrl, spotifyTrackId: null };
+      return {
+        previewUrl: resolved.previewUrl,
+        storeUrl: resolved.previewStoreUrl,
+        spotifyTrackId: null,
+      };
     }),
 
   /**

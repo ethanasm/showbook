@@ -424,6 +424,7 @@ function Hero({
       name={venue.name}
       variant={layout}
       accessibilityLabel={`${venue.name} venue photo`}
+      credit={venue.photoCredit}
     >
       {banner && onBack ? (
         <View style={[styles.bannerBack, { top: topInset + 8 }]}>

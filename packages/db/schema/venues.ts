@@ -23,6 +23,16 @@ export const venues = pgTable(
     ticketmasterVenueId: text('ticketmaster_venue_id'),
     googlePlaceId: text('google_place_id'),
     photoUrl: text('photo_url'),
+    // Who took the Google Places photo in `photo_url`. `photo` repeats the
+    // name it belongs to: writers of `photo_url` need not touch this column,
+    // because a credit for another photo is ignored and looked up again
+    // (packages/api/src/photo-credit.ts).
+    photoCredit: jsonb('photo_credit').$type<{
+      photo: string;
+      author: string | null;
+      authorUrl: string | null;
+      sourceUrl: string | null;
+    }>(),
     // When `latitude`/`longitude` were last written from a Google Places
     // response; null when they came from Ticketmaster, Nominatim or an
     // operator. Google's Places policies allow caching coordinates for 30

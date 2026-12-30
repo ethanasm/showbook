@@ -192,6 +192,14 @@ export default function ArtistDetailPage() {
                   alt={`${performer.name} portrait`}
                   name={performer.name}
                   kind="artists"
+                  credit={performer.photoCredit}
+                  // The photo route can find an artist's first photo as it
+                  // serves it; its credit comes with a fresh read.
+                  onLoaded={
+                    performer.imageUrl
+                      ? undefined
+                      : () => void utils.performers.detail.invalidate({ performerId: performer.id })
+                  }
                 />
               }
               eyebrow={eyebrow}

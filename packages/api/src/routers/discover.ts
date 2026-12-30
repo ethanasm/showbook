@@ -282,11 +282,13 @@ export const discoverRouter = router({
   digestFeed: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
     const today = requestToday(ctx);
+    // The photo credit is only for the venue page (`venues.detail`).
+    const { photoCredit: _, ...venue } = getTableColumns(venues);
 
     const rows = await db
       .select({
         announcement: announcements,
-        venue: venues,
+        venue,
         headlinerImageUrl: performers.imageUrl,
         reason: userDigestEntries.reason,
         onSaleSoon: userDigestEntries.onSaleSoon,

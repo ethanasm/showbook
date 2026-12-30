@@ -329,7 +329,7 @@ describe('predictedFestivalSetlists — per-artist fan-out', () => {
 
 function makeTrackPreviewsDb(
   show: { id: string; userId: string; showPerformers: Array<{ role: string; sortOrder: number; performer: { id: string; name: string } }> },
-  songRows: Array<{ title: string; previewUrl: string | null }>,
+  songRows: Array<{ title: string; previewUrl: string | null; storeUrl: string | null }>,
 ) {
   const db = makeFakeDb({
     selectResults: [
@@ -364,14 +364,17 @@ describe('trackPreviewsForShow — resolver wiring (P10 fix #1)', () => {
         {
           title: 'Big Opener',
           previewUrl: 'https://p/opener.mp3',
+          storeUrl: 'https://music.apple.com/opener',
         },
         {
           title: 'CASE Insensitive',
           previewUrl: 'https://p/case.mp3',
+          storeUrl: null,
         },
         {
           title: 'Missing Track',
           previewUrl: null,
+          storeUrl: null,
         },
       ],
     );
@@ -386,14 +389,18 @@ describe('trackPreviewsForShow — resolver wiring (P10 fix #1)', () => {
     ]);
     assert.deepEqual(result.previews['big opener'], {
       previewUrl: 'https://p/opener.mp3',
+      storeUrl: 'https://music.apple.com/opener',
       spotifyTrackId: null,
     });
+    // A clip without its store link is held back until the link is found.
     assert.deepEqual(result.previews['case insensitive'], {
-      previewUrl: 'https://p/case.mp3',
+      previewUrl: null,
+      storeUrl: null,
       spotifyTrackId: null,
     });
     assert.deepEqual(result.previews['missing track'], {
       previewUrl: null,
+      storeUrl: null,
       spotifyTrackId: null,
     });
   });

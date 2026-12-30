@@ -35,6 +35,10 @@ export const songs = pgTable(
     // 30-second preview clip from Apple's iTunes Search API. Never a
     // Spotify URL: Spotify's terms bar storing its content.
     previewUrl: text('preview_url'),
+    // The song's Apple Music page, from the same lookup. Apple only
+    // allows a clip next to a badge that links to the song, so a clip without
+    // this is not played; the next tap looks the song up again.
+    previewStoreUrl: text('preview_store_url'),
     // When the iTunes lookup last finished for this row. Lets the cache
     // check tell "iTunes has no clip" from "we never asked".
     previewCheckedAt: timestamp('preview_checked_at'),

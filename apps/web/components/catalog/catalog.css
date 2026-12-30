@@ -301,6 +301,56 @@
     border-radius: var(--r-lg);
   }
 }
+.cat-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 168px;
+  margin: 0;
+}
+.photo-credit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.photo-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.photo-credit a:hover {
+  color: var(--ink);
+}
+.photo-credit__license {
+  white-space: nowrap;
+}
+/* Google fixes the logo's size (16 to 19px high), colors and clear space. */
+.photo-credit__maps {
+  display: block;
+  padding-bottom: 5px;
+}
+.photo-credit__maps svg {
+  display: block;
+  fill: #1f1f1f;
+}
+[data-theme="dark"] .photo-credit__maps svg {
+  fill: #ffffff;
+}
+@media (max-width: 599px) {
+  /* The photo is small here: the credit goes beside it. */
+  .cat-figure {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 14px;
+    width: 100%;
+  }
+}
 .cat-photo .remote-image {
   width: 100%;
   height: 100%;

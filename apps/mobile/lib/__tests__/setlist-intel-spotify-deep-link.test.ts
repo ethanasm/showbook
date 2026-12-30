@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildNativeDeepLink,
   buildSpotifyOpenPlan,
+  buildSpotifySongSearchPlan,
   buildSpotifyTrackOpenPlan,
   buildWebUrl,
   extractPlaylistId,
@@ -120,5 +121,14 @@ describe('buildSpotifyTrackOpenPlan', () => {
     assert.equal(buildSpotifyTrackOpenPlan('abc/../foo'), null);
     assert.equal(buildSpotifyTrackOpenPlan('abc?si=x'), null);
     assert.equal(buildSpotifyTrackOpenPlan('javascript:alert(1)'), null);
+  });
+});
+
+describe('buildSpotifySongSearchPlan', () => {
+  it('searches for the song and artist, with everything escaped', () => {
+    assert.deepEqual(buildSpotifySongSearchPlan('Why?/&#', 'AC/DC'), {
+      primary: 'spotify:search:Why%3F%2F%26%23%20AC%2FDC',
+      fallback: 'https://open.spotify.com/search/Why%3F%2F%26%23%20AC%2FDC',
+    });
   });
 });

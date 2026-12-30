@@ -106,3 +106,16 @@ export function buildSpotifyTrackOpenPlan(
     fallback: `https://open.spotify.com/track/${trimmed}`,
   };
 }
+
+/**
+ * Open Spotify on a search for a song. A search, not a track link: finding
+ * the track would mean putting Spotify's data beside Apple's preview clip,
+ * which its terms bar.
+ */
+export function buildSpotifySongSearchPlan(title: string, artist: string): SpotifyOpenPlan {
+  const query = encodeURIComponent(`${title} ${artist}`.trim());
+  return {
+    primary: `spotify:search:${query}`,
+    fallback: `https://open.spotify.com/search/${query}`,
+  };
+}

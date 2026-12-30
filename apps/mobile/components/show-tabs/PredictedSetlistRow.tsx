@@ -22,10 +22,12 @@ export type RowRole = 'opener' | 'closer' | 'encore_open' | 'encore_close' | 'co
 export interface PredictedSetlistRowProps {
   position: number;
   title: string;
+  artist: string;
   evidence: string;
   role: RowRole;
   showId: string;
   previewUrl: string | null;
+  storeUrl: string | null;
   spotifyTrackId: string | null;
   badge?: SongBadge;
   /** When provided, the title/evidence area becomes tappable and opens
@@ -37,9 +39,11 @@ export interface PredictedSetlistRowProps {
 export function PredictedSetlistRow({
   position,
   title,
+  artist,
   evidence,
   showId,
   previewUrl,
+  storeUrl,
   spotifyTrackId,
   badge,
   songId,
@@ -59,7 +63,9 @@ export function PredictedSetlistRow({
       <TrackPreviewButton
         showId={showId}
         title={title}
+        artist={artist}
         previewUrl={previewUrl}
+        storeUrl={storeUrl}
         spotifyTrackId={spotifyTrackId}
       />
       <Pressable

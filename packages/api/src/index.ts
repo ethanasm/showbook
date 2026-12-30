@@ -83,6 +83,7 @@ export {
 export {
   getPlacePhotoMediaUrl,
   getPlaceDetails,
+  getPlacePhoto,
   getPlacePhotoName,
   getPlaceLocation,
 } from './google-places';
@@ -117,6 +118,7 @@ export {
   GOOGLE_COORDS_MAX_AGE_MS,
   PLACES_LOOKUP_TTL_MS,
 } from './venue-places';
+export { placePhotoColumns } from './photo-credit';
 export { geocodeVenueDetailed } from './geocode';
 export type { GeocodeOutcome } from './geocode';
 export {

@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { Tooltip } from "../design-system/Tooltip";
-import { TrackPreview } from "./TrackPreview";
+import { PreviewSongLinks, TrackPreview } from "./TrackPreview";
 import "./show-tabs.css";
 
 interface PredictedSetlistRowProps {
   position: number;
   title: string;
+  /** Whose song it is, for the Spotify link. */
+  artist: string;
   evidence: string;
   /** Place a 24px disabled slot for the Phase-9 TrackPreview button. */
   showPreviewSlot?: boolean;
@@ -38,6 +40,8 @@ interface PredictedSetlistRowProps {
   showId?: string;
   /** Phase 9 — cached preview URL from `trackPreviewsForShow`. */
   previewUrl?: string | null;
+  /** The song on Apple Music, from `trackPreviewsForShow`. */
+  storeUrl?: string | null;
   /** Phase 9 — cached Spotify track id from `trackPreviewsForShow`. */
   spotifyTrackId?: string | null;
 }
@@ -51,12 +55,14 @@ interface PredictedSetlistRowProps {
 export function PredictedSetlistRow({
   position,
   title,
+  artist,
   evidence,
   showPreviewSlot = true,
   badge,
   songId,
   showId,
   previewUrl,
+  storeUrl,
   spotifyTrackId,
 }: PredictedSetlistRowProps) {
   const previewsOn = !!showId;
@@ -86,6 +92,7 @@ export function PredictedSetlistRow({
             showId={showId as string}
             title={title}
             previewUrl={previewUrl ?? null}
+            storeUrl={storeUrl ?? null}
             spotifyTrackId={spotifyTrackId ?? null}
           />
         ) : (
@@ -112,6 +119,9 @@ export function PredictedSetlistRow({
         )}
         {evidence && (
           <div className="predicted-row__evidence">{evidence}</div>
+        )}
+        {previewsOn && (
+          <PreviewSongLinks showId={showId as string} title={title} artist={artist} />
         )}
       </div>
       <div className="predicted-row__badges">

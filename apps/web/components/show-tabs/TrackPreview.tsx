@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { SpotifyMark } from "@/components/BrandIcons";
 import { trpc } from "@/lib/trpc";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
+  useMaybePreviewPlayer,
   usePreviewPlayer,
   type PreviewHandle,
 } from "@/lib/preview-player";
@@ -32,8 +35,77 @@ export interface TrackPreviewProps {
   title: string;
   /** Cached preview URL when known, else null. */
   previewUrl: string | null;
+  /** The song on Apple Music, cached with the clip. */
+  storeUrl: string | null;
   /** Cached Spotify track id when known, else null. */
   spotifyTrackId: string | null;
+}
+
+/** The row's stable PreviewPlayer key. */
+function previewKey(showId: string, title: string): string {
+  return `${showId}:${title.toLowerCase()}`;
+}
+
+/**
+ * Links to the song, only in the row that is playing: the Apple Music badge,
+ * and Spotify for accounts that have it. Apple allows a
+ * clip only next to a badge that opens the song. The artwork is
+ * Apple's: at least 30px high, never restyled, one on the page at a time.
+ */
+export function PreviewSongLinks({
+  showId,
+  title,
+  artist,
+}: {
+  showId: string;
+  title: string;
+  artist: string;
+}) {
+  const link = useMaybePreviewPlayer()?.storeLink;
+  if (link?.key !== previewKey(showId, title)) return null;
+  return (
+    <div className="preview-links">
+      <a
+        href={link.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="preview-links__apple"
+        data-testid="preview-store-badge"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/apple-music-badge.svg"
+          width={103}
+          height={30}
+          alt={`Listen to ${title} on Apple Music`}
+        />
+      </a>
+      <SpotifySongLink title={title} artist={artist} />
+    </div>
+  );
+}
+
+/**
+ * A search for the song, not a track link: finding the track would mean
+ * putting Spotify's data beside Apple's clip, which its terms bar.
+ */
+function SpotifySongLink({ title, artist }: { title: string; artist: string }) {
+  if (!useAccountAccess().spotify) return null;
+  return (
+    <a
+      href={`https://open.spotify.com/search/${encodeURIComponent(`${title} ${artist}`)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="preview-links__spotify"
+      aria-label={`Open in Spotify: ${title}`}
+      data-testid="preview-spotify-link"
+    >
+      <SpotifyMark size={18} />
+      <span>
+        <small>Open in</small> Spotify
+      </span>
+    </a>
+  );
 }
 
 export function TrackPreview(props: TrackPreviewProps) {
@@ -41,28 +113,32 @@ export function TrackPreview(props: TrackPreviewProps) {
   const [resolving, setResolving] = useState(false);
   const [resolved, setResolved] = useState<{
     previewUrl: string | null;
+    storeUrl: string | null;
     spotifyTrackId: string | null;
   } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
   const resolveMutation = trpc.setlistIntel.resolveTrackPreview.useMutation();
 
-  const key = `${props.showId}:${props.title.toLowerCase()}`;
+  const key = previewKey(props.showId, props.title);
   const isActive = player.currentTrackKey === key;
 
   const handle = useMemo<PreviewHandle>(
     () => ({
       key,
       previewUrl: resolved?.previewUrl ?? props.previewUrl,
+      storeUrl: resolved?.storeUrl ?? props.storeUrl,
       spotifyTrackId: resolved?.spotifyTrackId ?? props.spotifyTrackId,
       label: props.title,
     }),
     [
       key,
       props.previewUrl,
+      props.storeUrl,
       props.spotifyTrackId,
       props.title,
       resolved?.previewUrl,
+      resolved?.storeUrl,
       resolved?.spotifyTrackId,
     ],
   );
@@ -101,6 +177,7 @@ export function TrackPreview(props: TrackPreviewProps) {
       const resolvedHandle: PreviewHandle = {
         key,
         previewUrl: next.previewUrl,
+        storeUrl: next.storeUrl,
         spotifyTrackId: next.spotifyTrackId,
         label: props.title,
       };

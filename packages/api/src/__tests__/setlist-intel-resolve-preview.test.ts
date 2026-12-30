@@ -11,7 +11,7 @@
 import { before, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-let itunesResult: { previewUrl: string; durationMs: number | null } | null = null;
+let itunesResult: { previewUrl: string; storeUrl: string; durationMs: number | null } | null = null;
 let itunesThrows: Error | null = null;
 let itunesCalls = 0;
 let tokenReads = 0;
@@ -72,6 +72,7 @@ beforeEach(async () => {
 interface CachedRow {
   id: string;
   previewUrl: string | null;
+  storeUrl: string | null;
   previewCheckedAt: Date | null;
 }
 
@@ -122,26 +123,33 @@ function makeCaller(userId: string, cached: CachedRow | null = null) {
 }
 
 const CLIP = 'https://audio-ssl.itunes.apple.com/clip.m4a';
+const STORE = 'https://music.apple.com/us/album/x/1?i=2&app=music';
 
 describe('resolveTrackPreview', () => {
   test('stores and returns the iTunes clip without reading a Spotify token', async () => {
-    itunesResult = { previewUrl: CLIP, durationMs: 331_667 };
+    itunesResult = { previewUrl: CLIP, storeUrl: STORE, durationMs: 331_667 };
     const { resolve, writes } = makeCaller('preview-hit');
-    assert.deepEqual(await resolve(), { previewUrl: CLIP, spotifyTrackId: null });
+    assert.deepEqual(await resolve(), {
+      previewUrl: CLIP,
+      storeUrl: STORE,
+      spotifyTrackId: null,
+    });
     assert.equal(tokenReads, 0);
     assert.equal(writes.length, 1);
     assert.equal(writes[0]!.op, 'insert');
     assert.equal(writes[0]!.row.previewUrl, CLIP);
+    assert.equal(writes[0]!.row.previewStoreUrl, STORE);
     assert.equal(writes[0]!.row.durationMs, 331_667);
     assert.ok(writes[0]!.row.previewCheckedAt instanceof Date);
     assert.equal('spotifyTrackId' in writes[0]!.row, false);
   });
 
   test('updates an existing row that was never looked up', async () => {
-    itunesResult = { previewUrl: CLIP, durationMs: null };
+    itunesResult = { previewUrl: CLIP, storeUrl: STORE, durationMs: null };
     const { resolve, writes } = makeCaller('preview-update', {
       id: 'song-1',
       previewUrl: null,
+      storeUrl: null,
       previewCheckedAt: null,
     });
     assert.equal((await resolve()).previewUrl, CLIP);
@@ -157,20 +165,45 @@ describe('resolveTrackPreview', () => {
   });
 
   test('answers a title outside the setlist but does not store it', async () => {
-    itunesResult = { previewUrl: CLIP, durationMs: null };
+    itunesResult = { previewUrl: CLIP, storeUrl: STORE, durationMs: null };
     const { resolve, writes } = makeCaller('preview-foreign');
     assert.equal((await resolve('Spam')).previewUrl, CLIP);
     assert.equal(writes.length, 0);
   });
 
   test('asks again once a miss is over 30 days old', async () => {
-    itunesResult = { previewUrl: CLIP, durationMs: null };
+    itunesResult = { previewUrl: CLIP, storeUrl: STORE, durationMs: null };
     const { resolve } = makeCaller('preview-old-miss', {
       id: 'song-1',
       previewUrl: null,
+      storeUrl: null,
       previewCheckedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000),
     });
     assert.equal((await resolve()).previewUrl, CLIP);
+  });
+
+  // Clips stored before store links were kept.
+  const linkless = { id: 'song-1', previewUrl: CLIP, storeUrl: null };
+
+  test('looks a clip without a store link up again, however recent, and stores the link', async () => {
+    itunesResult = { previewUrl: CLIP, storeUrl: STORE, durationMs: null };
+    const { resolve, writes } = makeCaller('preview-linkless', {
+      ...linkless,
+      previewCheckedAt: new Date(),
+    });
+    assert.equal((await resolve()).storeUrl, STORE);
+    assert.equal(writes[0]!.op, 'update');
+    assert.equal(writes[0]!.row.previewStoreUrl, STORE);
+  });
+
+  test('never serves a clip whose store link could not be found', async () => {
+    itunesThrows = new ITunesErrorMock('iTunes unreachable', 0);
+    const { resolve, writes } = makeCaller('preview-linkless-fail', {
+      ...linkless,
+      previewCheckedAt: new Date(),
+    });
+    assert.deepEqual(await resolve(), { previewUrl: null, storeUrl: null, spotifyTrackId: null });
+    assert.equal(writes.length, 0);
   });
 
   test('one user may start 10 iTunes lookups a minute', async () => {
@@ -179,14 +212,18 @@ describe('resolveTrackPreview', () => {
     assert.equal(itunesCalls, 10);
   });
 
-  for (const [name, previewUrl] of [['a clip', CLIP], ['a known miss', null]] as const) {
+  for (const [name, previewUrl, storeUrl] of [
+    ['a clip', CLIP, STORE],
+    ['a known miss', null, null],
+  ] as const) {
     test(`serves ${name} from the row without calling iTunes`, async () => {
       const { resolve, writes } = makeCaller(`preview-cached-${name}`, {
         id: 'song-1',
         previewUrl,
+        storeUrl,
         previewCheckedAt: new Date(),
       });
-      assert.deepEqual(await resolve(), { previewUrl, spotifyTrackId: null });
+      assert.deepEqual(await resolve(), { previewUrl, storeUrl, spotifyTrackId: null });
       assert.equal(itunesCalls, 0);
       assert.equal(writes.length, 0);
     });
@@ -206,7 +243,7 @@ describe('resolveTrackPreview', () => {
   }
 
   test('the deployment-wide limit (20/min) skips the 21st iTunes call and stores nothing', async () => {
-    itunesResult = { previewUrl: CLIP, durationMs: null };
+    itunesResult = { previewUrl: CLIP, storeUrl: STORE, durationMs: null };
     for (let i = 0; i < 20; i += 1) {
       await makeCaller(`preview-limit-${i % 2}`).resolve(`Song ${i}`);
     }

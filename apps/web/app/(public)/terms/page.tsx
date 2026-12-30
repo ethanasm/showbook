@@ -204,6 +204,10 @@ export default function TermsPage() {
           <strong>Google Places</strong>, subject to Google&apos;s terms
           of service.
         </li>
+        <li>
+          Some artist photos come from <strong>Wikimedia Commons</strong>,
+          under the license named on the artist&apos;s page.
+        </li>
       </ul>
 
       <h2>Services not open to everyone</h2>

@@ -5,6 +5,8 @@ import { ArrowDown, ArrowUp, Check, ChevronLeft, Plus, Search } from "lucide-rea
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Card } from "@/components/design-system/Card";
 import { RemoteImage } from "@/components/design-system/RemoteImage";
+import type { PhotoCredit as Credit } from "@showbook/shared";
+import { PhotoCredit } from "./PhotoCredit";
 import type { SortConfig } from "@/components/SortHeader";
 import "./catalog.css";
 
@@ -117,6 +119,8 @@ export function CatalogPhoto({
   round,
   hero,
   alt = "",
+  credit,
+  onLoaded,
 }: {
   src: string | null;
   name: string;
@@ -124,11 +128,15 @@ export function CatalogPhoto({
   round?: boolean;
   hero?: boolean;
   alt?: string;
+  /** Printed under the photo while the photo shows. */
+  credit?: Credit | null;
+  onLoaded?: () => void;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const cls = ["cat-photo", round && "cat-photo--round", hero && "cat-photo--hero"]
     .filter(Boolean)
     .join(" ");
-  return (
+  const photo = (
     <span className={cls}>
       <RemoteImage
         src={src}
@@ -138,8 +146,19 @@ export function CatalogPhoto({
         aspect="square"
         size={hero ? "card" : "thumb"}
         priority={hero}
+        onFailed={() => setFailedSrc(src)}
+        onLoaded={onLoaded}
       />
     </span>
+  );
+  if (credit === undefined) return photo;
+  // The wrapper stays when the credit comes or goes: changing it would mount
+  // the photo again, and every request for a venue photo costs money.
+  return (
+    <figure className="cat-figure">
+      {photo}
+      {credit && src && failedSrc !== src && <PhotoCredit credit={credit} />}
+    </figure>
   );
 }
 

@@ -12,18 +12,24 @@
 
 import { describe, it, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { mock } from 'node:test';
 
 const stubMutation = {
   mutateAsync: async () => ({
     previewUrl: null,
+    storeUrl: null,
     spotifyTrackId: null,
   }),
   isPending: false,
   isError: false,
   reset: () => undefined,
 };
+
+let spotifyOn = false;
+mock.module('@/lib/useAccountAccess', {
+  namedExports: { useAccountAccess: () => ({ spotify: spotifyOn }) },
+});
 
 mock.module('@/lib/trpc', {
   namedExports: {
@@ -45,7 +51,10 @@ before(async () => {
   PreviewPlayerMod = await import('../../lib/preview-player');
 });
 
-beforeEach(() => cleanup());
+beforeEach(() => {
+  cleanup();
+  spotifyOn = false;
+});
 
 function renderRow(props: Parameters<typeof PredictedSetlistRowMod.PredictedSetlistRow>[0]) {
   const { PreviewPlayerProvider } = PreviewPlayerMod;
@@ -62,6 +71,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     const { getByTestId, queryByTestId } = renderRow({
       position: 1,
       title: 'Greek Song',
+      artist: 'Mitski',
       evidence: '12/12',
       showId: 'show-xyz',
       previewUrl: 'https://p/preview.mp3',
@@ -77,10 +87,49 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     assert.equal(queryByTestId('predicted-row-preview-slot'), null);
   });
 
+  for (const on of [false, true]) it(`shows the song links once its clip plays, ${on ? 'with' : 'without'} Spotify`, async () => {
+    spotifyOn = on;
+    const original = globalThis.Audio;
+    class PlayingAudio extends EventTarget {
+      src = '';
+      preload = '';
+      async play() {}
+      pause() {}
+    }
+    (globalThis as unknown as { Audio: unknown }).Audio = PlayingAudio;
+    try {
+      const { getByTestId, findByTestId, queryByTestId } = renderRow({
+        position: 1,
+        title: 'Greek Song',
+        artist: 'Mitski',
+        evidence: '12/12',
+        showId: 'show-xyz',
+        previewUrl: 'https://p/preview.mp3',
+        storeUrl: 'https://music.apple.com/us/album/x/1?i=2&app=music',
+        spotifyTrackId: null,
+      });
+      assert.equal(queryByTestId('preview-store-badge'), null);
+      fireEvent.click(getByTestId('track-preview-button'));
+      const badge = await findByTestId('preview-store-badge');
+      assert.equal(badge.getAttribute('href'), 'https://music.apple.com/us/album/x/1?i=2&app=music');
+      const image = badge.querySelector('img');
+      assert.equal(image?.getAttribute('alt'), 'Listen to Greek Song on Apple Music');
+      // Apple's minimum on screens.
+      assert.equal(image?.getAttribute('height'), '30');
+      assert.equal(
+        queryByTestId('preview-spotify-link')?.getAttribute('href') ?? null,
+        on ? 'https://open.spotify.com/search/Greek%20Song%20Mitski' : null,
+      );
+    } finally {
+      (globalThis as unknown as { Audio: unknown }).Audio = original;
+    }
+  });
+
   it('renders the TrackPreview button with null previewUrl + null trackId — still enabled because lazy resolve can fire on click', () => {
     const { getByTestId } = renderRow({
       position: 2,
       title: 'Unresolved Title',
+      artist: 'Mitski',
       evidence: '11/12',
       showId: 'show-xyz',
       previewUrl: null,
@@ -98,6 +147,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     const { getByTestId, queryByTestId } = renderRow({
       position: 3,
       title: 'No Show Context',
+      artist: 'Mitski',
       evidence: '8/12',
       // showId intentionally omitted
       previewUrl: null,
@@ -115,6 +165,7 @@ describe('PredictedSetlistRow badge tooltips', () => {
     const { getByTestId } = renderRow({
       position: 4,
       title: 'A Rare First Listen',
+      artist: 'Mitski',
       evidence: 'actual · setlist.fm',
       badge: {
         firstTime: true,
@@ -143,6 +194,7 @@ describe('PredictedSetlistRow badge tooltips', () => {
     const { getByTestId } = renderRow({
       position: 1,
       title: 'Everything Chip',
+      artist: 'Mitski',
       evidence: 'core',
       badge: {
         firstTime: false,

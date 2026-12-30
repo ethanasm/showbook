@@ -44,7 +44,7 @@ export interface SetlistTabBadgePayload {
  */
 export type SetlistTrackPreviewMap = Record<
   string,
-  { previewUrl: string | null; spotifyTrackId: string | null }
+  { previewUrl: string | null; storeUrl: string | null; spotifyTrackId: string | null }
 >;
 
 interface SetlistTabProps {
@@ -110,10 +110,13 @@ function resolveBadge(
 function resolvePreview(
   title: string,
   previews: SetlistTrackPreviewMap | null | undefined,
-): { previewUrl: string | null; spotifyTrackId: string | null } {
+): { previewUrl: string | null; storeUrl: string | null; spotifyTrackId: string | null } {
   const hit = previews?.[title.toLowerCase()];
   return {
-    previewUrl: hit?.previewUrl ?? null,
+    // Without its store link (an entry cached by an older version) a clip may
+    // not be played; null sends the tap to the server, which finds the link.
+    previewUrl: hit?.storeUrl ? hit.previewUrl : null,
+    storeUrl: hit?.storeUrl ?? null,
     spotifyTrackId: hit?.spotifyTrackId ?? null,
   };
 }
@@ -276,9 +279,11 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
             key={`main-${idx}-${song.title}`}
             position={idx + 1}
             title={song.title}
+            artist={artistName}
             evidence={song.evidence}
             showId={props.showId}
             previewUrl={preview.previewUrl}
+            storeUrl={preview.storeUrl}
             spotifyTrackId={preview.spotifyTrackId}
           />
         );
@@ -293,9 +298,11 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
                 key={`encore-${idx}-${song.title}`}
                 position={idx + 1}
                 title={song.title}
+                artist={artistName}
                 evidence={song.evidence}
                 showId={props.showId}
                 previewUrl={preview.previewUrl}
+                storeUrl={preview.storeUrl}
                 spotifyTrackId={preview.spotifyTrackId}
               />
             );
@@ -550,11 +557,13 @@ function SetlistTabPast({
                   key={`main-${idx}-${song.title}`}
                   position={idx + 1}
                   title={song.title}
+                  artist={artistName}
                   evidence={formatSetlistNote(song.note)}
                   badge={resolved.badge}
                   songId={resolved.songId}
                   showId={showId}
                   previewUrl={preview.previewUrl}
+                  storeUrl={preview.storeUrl}
                   spotifyTrackId={preview.spotifyTrackId}
                 />
               );
@@ -570,11 +579,13 @@ function SetlistTabPast({
                       key={`encore-${idx}-${song.title}`}
                       position={idx + 1}
                       title={song.title}
+                      artist={artistName}
                       evidence={formatSetlistNote(song.note)}
                       badge={resolved.badge}
                       songId={resolved.songId}
                       showId={showId}
                       previewUrl={preview.previewUrl}
+                      storeUrl={preview.storeUrl}
                       spotifyTrackId={preview.spotifyTrackId}
                     />
                   );

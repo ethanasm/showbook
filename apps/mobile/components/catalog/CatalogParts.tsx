@@ -19,8 +19,10 @@ import { ChevronLeft } from '@/lib/icons';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
-import type { RowSubtitle } from '@/lib/catalog-display';
+import { DETAIL_SINGLE_COLUMN_MAX, type RowSubtitle } from '@/lib/catalog-display';
+import type { PhotoCredit as Credit } from '@showbook/shared';
 import { RemoteImage } from '../design-system/RemoteImage';
+import { PhotoCredit } from './PhotoCredit';
 
 export const ROUND_BUTTON_SIZE = 44;
 
@@ -143,6 +145,8 @@ export function HeroImage({
   kind = 'concert',
   variant,
   accessibilityLabel,
+  credit,
+  onLoaded,
   children,
 }: {
   uri: string | null | undefined;
@@ -151,13 +155,17 @@ export function HeroImage({
   kind?: Kind;
   variant: 'banner' | 'tile';
   accessibilityLabel: string;
+  /** Printed under the photo while the photo shows. */
+  credit?: Credit | null;
+  onLoaded?: () => void;
   children?: React.ReactNode;
 }): React.JSX.Element {
   const { tokens } = useTheme();
+  const [failedUri, setFailedUri] = React.useState<string | null>(null);
   const [width, setWidth] = React.useState(0);
   const height = variant === 'banner' ? BANNER_HEIGHT : TILE_SIZE;
   const onLayout = (e: LayoutChangeEvent): void => setWidth(Math.round(e.nativeEvent.layout.width));
-  return (
+  const image = (
     <View
       onLayout={onLayout}
       style={[
@@ -175,6 +183,8 @@ export function HeroImage({
           width={width}
           height={height}
           accessibilityLabel={accessibilityLabel}
+          onFailed={() => setFailedUri(uri)}
+          onLoaded={onLoaded}
         />
       ) : (
         <View
@@ -185,6 +195,19 @@ export function HeroImage({
         />
       )}
       {children}
+    </View>
+  );
+  if (credit === undefined) return image;
+  // The wrapper stays when the credit comes or goes: changing it would mount
+  // the photo again, and every request for a venue photo costs money.
+  return (
+    <View style={variant === 'tile' ? styles.creditedTile : undefined}>
+      {image}
+      {credit && uri && failedUri !== uri ? (
+        <View style={variant === 'banner' ? styles.bannerCredit : undefined}>
+          <PhotoCredit credit={credit} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -313,6 +336,16 @@ const styles = StyleSheet.create({
   },
   rowSub: {
     ...TYPE_RAMP.bodySmall,
+  },
+  creditedTile: {
+    width: TILE_SIZE,
+  },
+  // Lines up with the text column the detail views put under a banner.
+  bannerCredit: {
+    width: '100%',
+    maxWidth: DETAIL_SINGLE_COLUMN_MAX,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
   },
   banner: {
     width: '100%',

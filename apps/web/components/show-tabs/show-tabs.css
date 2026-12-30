@@ -671,6 +671,48 @@ h1.sd-ticket__title {
     height: 44px;
   }
 }
+.preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 10px;
+  margin: 8px 0 4px;
+}
+.preview-links a {
+  position: relative;
+  flex: none;
+}
+/* A finger-sized target around the 30px artwork. */
+.preview-links a::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+.preview-links__apple img {
+  display: block;
+}
+/* Same size, black and border as Apple's badge, which can't be changed. */
+.preview-links__spotify {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px 0 7px;
+  border: 1px solid #a6a6a6;
+  border-radius: 6px;
+  background: #000;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 13px;
+  white-space: nowrap;
+}
+.preview-links__spotify small {
+  display: block;
+  font-size: 7px;
+  font-weight: 500;
+  line-height: 8px;
+}
 .track-preview__waveform {
   display: inline-flex;
   align-items: flex-end;

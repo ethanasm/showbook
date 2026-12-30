@@ -14,6 +14,7 @@ import {
   dedupeUpcomingAgainstUserShows,
 } from '../performer-upcoming';
 import { matchOrCreatePerformer } from '../performer-matcher';
+import { artistPhotoCredit } from '../photo-credit';
 import { applyPerformerNameOverrides, loadPerformerNameOverrides } from '../performer-names';
 import { enforceRateLimit } from '../rate-limit';
 import { assertUnderFollowCap } from '../follow-caps';
@@ -471,6 +472,7 @@ export const performersRouter = router({
 
       return {
         ...performer,
+        photoCredit: await artistPhotoCredit(performer.imageUrl),
         // `name` is the resolved name the UI renders; `canonicalName` is the
         // shared baseline so the UI can offer "reset to original" (mirrors
         // venues.detail).
@@ -509,7 +511,7 @@ export const performersRouter = router({
         where: (s, { inArray }) => inArray(s.id, ids),
         orderBy: [desc(shows.date)],
         with: {
-          venue: true,
+          venue: { columns: { photoCredit: false } },
           showPerformers: {
             with: { performer: true },
           },

@@ -36,6 +36,7 @@ describe('searchTrackPreview — happy path', () => {
             artistName: 'No Doubt',
             trackName: 'Tragic Kingdom',
             previewUrl: 'https://audio-ssl.itunes.apple.com/preview-1.m4a',
+            trackViewUrl: 'https://music.apple.com/us/album/tragic-kingdom/1?i=2&uo=4',
             trackTimeMillis: 331667,
             kind: 'song',
           },
@@ -48,6 +49,11 @@ describe('searchTrackPreview — happy path', () => {
     assert.equal(result.artist, 'No Doubt');
     assert.equal(result.title, 'Tragic Kingdom');
     assert.equal(result.previewUrl, 'https://audio-ssl.itunes.apple.com/preview-1.m4a');
+    // `app=music` opens the song in Apple Music.
+    assert.equal(
+      result.storeUrl,
+      'https://music.apple.com/us/album/tragic-kingdom/1?i=2&uo=4&app=music',
+    );
     assert.equal(result.durationMs, 331667);
     // Query string includes both artist + title joined by space, plus the
     // song-entity filter that scopes results away from music-videos.
@@ -64,6 +70,7 @@ describe('searchTrackPreview — happy path', () => {
             artistName: 'X',
             trackName: 'Y',
             previewUrl: 'https://audio/y.m4a',
+            trackViewUrl: 'https://music.apple.com/us/album/y/1?i=2',
             kind: 'song',
           },
         ],
@@ -80,6 +87,7 @@ describe('searchTrackPreview — matching', () => {
     artistName,
     trackName,
     previewUrl: `https://audio-ssl.itunes.apple.com/${id}.m4a`,
+    trackViewUrl: `https://music.apple.com/us/album/x/1?i=${id}`,
     kind: 'song',
   });
   const answer = (...results: unknown[]) => {
@@ -153,6 +161,20 @@ describe('searchTrackPreview — matching', () => {
     answer(song('Airbourne', 'Home', 'x'));
     assert.equal(await searchTrackPreview('Air', 'Home'), null);
   });
+
+  for (const [name, trackViewUrl] of [
+    ['no store page', undefined],
+    ['a page that is not Apple’s', 'https://example.com/song'],
+    ['a page that is not https', 'http://music.apple.com/us/album/x/1'],
+    ['a broken address', 'not a url'],
+  ] as const) {
+    it(`skips a clip with ${name}, and takes the next one`, async () => {
+      answer({ ...song('Tool', 'Sober', 'nolink'), trackViewUrl }, song('Tool', 'Sober', 'linked'));
+      assert.match((await searchTrackPreview('Tool', 'Sober'))?.previewUrl ?? '', /linked\.m4a/);
+      answer({ ...song('Tool', 'Sober', 'nolink'), trackViewUrl });
+      assert.equal(await searchTrackPreview('Tool', 'Sober'), null);
+    });
+  }
 
   it('matches names in other scripts', async () => {
     answer(song('宇多田ヒカル', 'First Love', 'jp'));

@@ -1,7 +1,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { useState } from 'react';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import {
   BackLink,
   CatalogHead,
@@ -83,6 +83,75 @@ describe('CatalogPhoto', () => {
       (container.firstChild as HTMLElement).className,
       'cat-photo cat-photo--round cat-photo--hero',
     );
+  });
+});
+
+describe('CatalogPhoto credit', () => {
+  const google = {
+    source: 'google' as const,
+    author: 'Ana Ruiz',
+    authorUrl: 'https://maps.google.com/maps/contrib/1',
+    license: null,
+    licenseUrl: null,
+    sourceUrl: 'https://www.google.com/maps/place//photo',
+  };
+
+  it('names the photographer and links Google Maps, until the photo fails', () => {
+    const { container, getByRole, queryByTestId } = render(
+      <CatalogPhoto src="/api/venue-photo/v1" name="Brooklyn Steel" kind="venue" hero credit={google} />,
+    );
+    assert.equal(getByRole('link', { name: 'Ana Ruiz' }).getAttribute('href'), google.authorUrl);
+    assert.equal(getByRole('link', { name: 'Google Maps' }).getAttribute('href'), google.sourceUrl);
+    fireEvent.error(container.querySelector('img')!);
+    assert.equal(queryByTestId('photo-credit'), null);
+    // A second <img> would ask for the paid photo again.
+    assert.equal(container.querySelector('img'), null);
+  });
+
+  it('keeps the same photo when its credit arrives later', async () => {
+    let loads = 0;
+    const photo = (credit: typeof google | null) => (
+      <CatalogPhoto src="/api/venue-photo/v1" name="X" kind="venue" credit={credit} onLoaded={() => loads++} />
+    );
+    const { container, rerender, getByTestId } = render(photo(null));
+    const image = container.querySelector('img')!;
+    fireEvent.load(image);
+    await waitFor(() => assert.equal(loads, 1));
+    rerender(photo(google));
+    assert.equal(container.querySelector('img'), image);
+    assert.ok(getByTestId('photo-credit'));
+  });
+
+  it('names author, license and source of a Commons photo, and says it was cropped', () => {
+    const { getByTestId, getByRole } = render(
+      <CatalogPhoto
+        src="/api/performer-photo/p1"
+        name="Radiohead"
+        kind="artists"
+        credit={{
+          source: 'commons',
+          author: 'Jane',
+          authorUrl: null,
+          license: 'CC BY-SA 4.0',
+          licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+          sourceUrl: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+        }}
+      />,
+    );
+    assert.equal(
+      getByTestId('photo-credit').textContent,
+      'Photo: Jane (cropped), CC BY-SA 4.0, Wikimedia Commons',
+    );
+    assert.ok(getByRole('link', { name: 'CC BY-SA 4.0' }));
+  });
+
+  it('prints nothing without a photo or a credit', () => {
+    const { queryByTestId, rerender } = render(
+      <CatalogPhoto src={null} name="X" kind="venue" credit={google} />,
+    );
+    assert.equal(queryByTestId('photo-credit'), null);
+    rerender(<CatalogPhoto src="/api/venue-photo/v1" name="X" kind="venue" credit={null} />);
+    assert.equal(queryByTestId('photo-credit'), null);
   });
 });
 

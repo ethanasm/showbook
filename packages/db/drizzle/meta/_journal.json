@@ -582,6 +582,13 @@
       "when": 1798700400000,
       "tag": "0082_accepted_ai_at",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798704000000,
+      "tag": "0083_photo_credits_store_links",
+      "breakpoints": true
     }
   ]
 }

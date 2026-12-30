@@ -40,6 +40,9 @@ describe('venuesRouter (unit)', () => {
         name: 'Test Venue',
         city: 'NYC',
         country: 'US',
+        googlePlaceId: 'place-1',
+        photoUrl: 'places/p/photos/a',
+        photoCredit: { photo: 'places/p/photos/a', author: 'Ana', authorUrl: null, sourceUrl: null },
         latitude: null,
         longitude: null,
       };
@@ -65,6 +68,7 @@ describe('venuesRouter (unit)', () => {
       const result = await caller(db).detail({ venueId: VENUE_ID });
       assert.equal(result.id, VENUE_ID);
       assert.equal(result.isFollowed, true);
+      assert.equal(result.photoCredit?.author, 'Ana');
       assert.equal(result.userShowCount, 4);
       assert.equal(result.upcomingCount, 3);
       assert.equal(result.name, 'Test Venue');
