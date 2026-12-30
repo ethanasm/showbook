@@ -92,10 +92,10 @@ outside the `creating-prs` skill too.
 
 ## Keep the README and guides current
 
-`README.md` is for a visitor who has never seen Showbook: what it is,
-pictures, and how to get it running. Keep it short and plain, and keep
-technical detail out of it. That detail lives here, and a change that makes
-any of it wrong updates it **in the same PR**:
+`README.md` is for a visitor who has never seen Showbook: what it is, and
+pictures. Keep it short and plain, and keep self-hosting and technical detail
+out of it. That detail lives here, and a change that makes any of it wrong
+updates it **in the same PR**:
 
 - `docs/self-hosting.md`: production deployment, every env var, external-API
   cost and quota notes, daily email, legal pages.
@@ -106,6 +106,9 @@ any of it wrong updates it **in the same PR**:
 
 If a change makes a sentence or picture in the README untrue, fix that too
 (`pnpm screenshots:readme` retakes the pictures).
+
+The license is PolyForm Shield, so don't call Showbook open source. Anything
+copied into the repository from someone else gets an entry in `NOTICE.md`.
 
 ## Working environment (Claude on the web)
 

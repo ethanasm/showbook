@@ -50,27 +50,17 @@ The iPhone app does nearly everything the website does, and your shows are still
 
 Search for the show and pick it, or type something like "Hozier at Madison Square Garden on 9/26" and let Showbook fill in the rest. If you already use setlist.fm, you can bring over the shows you've marked there. It can also find tickets in your email.
 
-## Run it yourself
+## The code
 
-You'll need Docker, Node 22.12 or newer, and pnpm.
-
-```bash
-git clone https://github.com/ethanasm/showbook.git && cd showbook
-cp apps/web/.env.example apps/web/.env.local
-cp apps/web/.env.example .env.dev
-pnpm install
-pnpm dev:up
-pnpm dev:db:migrate
-```
-
-Then open https://localhost:3001. That address needs a local certificate, signing in needs a Google OAuth client, and a few features need API keys. The [development guide](docs/development.md) walks through all three, and has the commands, the tests and a tour of the code (TypeScript throughout: Next.js, Expo, tRPC and Postgres).
+Showbook is TypeScript throughout: Next.js, Expo, tRPC and Postgres. The [development guide](docs/development.md) has a tour of the code, the commands and the tests.
 
 More to read:
 
-- [Putting it on a server](docs/self-hosting.md), with every setting
 - [Asking Claude about your shows](docs/ask-claude.md)
 - [Where the show data comes from](docs/specs/data-sources.md) and [how setlists are predicted](docs/specs/setlist-intelligence/README.md)
 
 Questions are welcome at [showbook@ethanasm.me](mailto:showbook@ethanasm.me). If you've found a security problem, please [report it privately](docs/SECURITY.md).
 
-The account in the pictures is made up. The photos in it are real and come from Wikimedia Commons ([credits](docs/screenshots/CREDITS.md)). Showbook is [MIT licensed](LICENSE).
+The account in the pictures is made up. The photos in it are real and come from Wikimedia Commons ([credits](docs/screenshots/CREDITS.md)).
+
+Copyright © 2026 Ethan Smith. The code is public to read, learn from and change under the [PolyForm Shield License 1.0.0](LICENSE). In short, it allows any use except providing a product that competes with Showbook or with another product the owner provides using this code; the license text decides. Versions already published under the MIT License keep it. [Other people's work](NOTICE.md) in this repository keeps its own terms.

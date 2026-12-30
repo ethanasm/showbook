@@ -28,7 +28,7 @@ function errorMessage(error: string | undefined): string | null {
     case 'AccessDenied':
       return "This account isn't on the allowlist. If you think it should be, reach out to the owner.";
     case 'AtCapacity':
-      return "Showbook isn't taking new accounts right now. Every place on this server is taken. The code is open source, so you can run your own.";
+      return "Showbook isn't taking new accounts right now. Every place on this server is taken.";
     case 'EmailTaken':
       return SIGNIN_EMAIL_TAKEN;
     case 'DemoBusy':
