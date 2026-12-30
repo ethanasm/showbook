@@ -348,15 +348,20 @@ describe('readAlert, other sources', () => {
   });
 
   it('stays fast on a large hostile body', () => {
-    const started = Date.now();
-    for (const piece of ['<', '<style ', '</style ', '<style>', '&#', 'href="', 'Checked URL ', ' ']) {
-      const body = `confirmation code${piece.repeat(Math.floor(250_000 / piece.length))}`;
+    // CPU time, because a busy CI machine stretches the clock. Reading these
+    // takes about half a second; one slow pattern takes far more than ten.
+    const started = process.cpuUsage();
+    const pieces = ['<', '<style ', '</style ', '<style>', '&#', 'href="', 'Checked URL ', ' ', '.'];
+    for (const piece of pieces) {
+      const start = piece === '.' ? 'https://mail.google.com/mail/vf-' : 'confirmation code';
+      const body = `${start}${piece.repeat(Math.floor(250_000 / piece.length))}x`;
       for (const from of ['alert@uptimerobot.com', 'forwarding-noreply@google.com']) {
         readAlert(mail(from, 'Monitor is DOWN: x', body, 'text/html'), OURS);
         readAlert(mail(from, 'Monitor is DOWN: x', body), OURS);
       }
     }
-    assert.ok(Date.now() - started < 3000);
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
   });
 
   it('keeps runs free for other sources when UptimeRobot mail floods in', async () => {

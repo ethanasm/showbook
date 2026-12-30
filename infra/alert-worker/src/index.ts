@@ -300,7 +300,8 @@ function readForwardingRequest({ text, links }: Content): Alert {
     ok: false,
     reason: 'forwarding_confirmation',
     code: /confirmation code[\s:]*(\d{6,12})\b/i.exec(text)?.[1],
-    link: links.map((link) => link.replace(/[.,;]+$/, '')).find(confirmsForwarding),
+    // The lookbehind keeps a long run of dots from being tried at every dot.
+    link: links.map((link) => link.replace(/(?<![.,;])[.,;]+$/, '')).find(confirmsForwarding),
   };
 }
 
