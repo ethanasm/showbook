@@ -261,13 +261,15 @@ function latestFromApple(
     (p) => p.is_sandbox === sandbox && p.store === 'app_store' && productPeriod(p.productId),
   );
   for (const purchase of listed) best = longest(best, fromApple(purchase, before));
+  // One hidden behind the other kind may well be here still, whatever moved.
+  const hidden = purchases.some((p) => p.productId === before?.productId && p.is_sandbox !== sandbox);
   // A purchase left out of the list hasn't ended. It runs to its own dates.
   if (before && !listed.some((p) => p.productId === before.productId)) {
     const { store, productId, isTrial, periodStartedAt, expiresAt, paymentFailedAt, willRenew } = before;
     const kept = { store, sandbox, productId, isTrial, periodStartedAt, expiresAt, paymentFailedAt, willRenew };
     best = longest(
       best,
-      endedAt
+      endedAt && !hidden
         ? { ...kept, expiresAt: earliest(expiresAt, endedAt), paymentFailedAt: null, willRenew: false }
         : kept,
     );

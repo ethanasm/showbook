@@ -13,7 +13,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { billingMode, freeBefore, freeEmails } from './billing/mode';
@@ -68,8 +68,7 @@ export function webBilling(): WebBilling | null {
 /**
  * The iPhone app's public key, or null when Apple isn't connected. Then
  * subscribing on the phone only changes a pretend subscription, or is refused in live
- * mode. The app gets it
- * from here, so a server decides whether its phones can buy. It takes the
+ * mode. The app gets it from here, so a server decides whether its phones can buy. It takes the
  * website's keys too: those read back what was bought.
  */
 export function appStoreKey(): string | null {
@@ -208,6 +207,12 @@ function isFree(account: { email: string | null; createdAt: Date }): boolean {
 /** Whether this account's test purchase is among the latest ones, so that a new App Review always gets in. */
 async function isLatestTester(db: Db, userId: string, now: Date): Promise<boolean> {
   const sub = userSubscriptions;
+  const at = now.toISOString();
+  // As in `hasEnded`.
+  const running = (row: string) => sql.raw(
+    `${row}.expires_at > '${at}'::timestamptz - CASE WHEN ${row}.will_renew AND ${row}.payment_failed_at IS NULL
+      THEN interval '${RENEWAL_SLACK_MS / 1000} seconds' ELSE interval '0' END`,
+  );
   const latest = await db
     .select({ userId: sub.userId })
     .from(sub)
@@ -215,7 +220,10 @@ async function isLatestTester(db: Db, userId: string, now: Date): Promise<boolea
       and(
         eq(sub.store, 'app_store'),
         eq(sub.sandbox, true),
-        gt(sub.expiresAt, new Date(now.getTime() - RENEWAL_SLACK_MS)),
+        running('user_subscriptions'),
+        // Paying for real, so it needs no place here.
+        sql`NOT EXISTS (SELECT 1 FROM ${sub} paid
+          WHERE paid.user_id = ${sub.userId} AND NOT paid.sandbox AND ${running('paid')})`,
       ),
     )
     .orderBy(desc(sub.periodStartedAt), sub.userId)

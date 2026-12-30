@@ -34,8 +34,10 @@ export function billingMode(): BillingMode {
   if (mode === 'off') return mode;
   const reason = refusedBecause(mode);
   if (!reason) return mode as BillingMode;
-  if (warned !== reason) {
-    warned = reason;
+  // Once a day, so that the morning health check goes on failing until it is put right.
+  const today = `${reason} ${new Date().toISOString().slice(0, 10)}`;
+  if (warned !== today) {
+    warned = today;
     log[mode === 'live' ? 'error' : 'warn'](
       { event: 'subscription.mode_refused', mode, reason },
       'BILLING_MODE can not be used here; the subscription stays off',

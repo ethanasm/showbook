@@ -784,6 +784,9 @@ describe('for real', () => {
     assert.equal((await rowsOf(id)).length, 2);
     const status = await callerFor(id).subscription.status();
     assert.deepEqual([status?.state, status?.sandbox, status?.stores], ['cancelled', false, ['app_store']]);
+    // Nor does moving one of them end the other, which may well have stayed.
+    await syncAccount(db, id, { movedAway: true });
+    assert.equal(await stateOf(id), 'cancelled');
     // The test one ending changes nothing either.
     purchases[id] = { showbook_monthly: apple({ expires_date: day(-2), unsubscribe_detected_at: day(-3) }) };
     await syncAccount(db, id);
@@ -791,7 +794,7 @@ describe('for real', () => {
   });
 
   it('keeps ten accounts open through test purchases, the latest ones', async () => {
-    await db.delete(userSubscriptions).where(eq(userSubscriptions.sandbox, true));
+    // Later than any other test's, whose rows are in the same table.
     const ids = Array.from({ length: 11 }, (_, i) => user(`tester-${i}`));
     for (const [i, id] of ids.entries()) {
       await createTestUser(id);
@@ -800,15 +803,20 @@ describe('for real', () => {
         store: 'app_store',
         sandbox: true,
         productId: 'showbook_monthly',
-        periodStartedAt: day(-1 + i / 100),
-        expiresAt: day(1),
+        periodStartedAt: day(1 + i / 100),
+        expiresAt: day(2),
       });
     }
     assert.deepEqual(await Promise.all(ids.map(stateOf)), ['none', ...Array<string>(10).fill('active')]);
-    // Paying for real takes no place among them.
-    purchases[ids[0]!] = { showbook_monthly: apple({ is_sandbox: false }) };
-    await syncAccount(db, ids[0]!);
-    assert.equal(await stateOf(ids[0]!), 'active');
+    // Someone who also pays for real takes no place among them.
+    purchases[ids[10]!] = { showbook_monthly: apple({ is_sandbox: false }) };
+    await syncAccount(db, ids[10]!);
+    assert.deepEqual(await Promise.all(ids.map(stateOf)), Array<string>(11).fill('active'));
+    // Nor does one that ended.
+    const tenth = and(eq(userSubscriptions.userId, ids[10]!), eq(userSubscriptions.sandbox, true));
+    await db.update(userSubscriptions).set({ expiresAt: day(-0.5), willRenew: false }).where(tenth);
+    await db.delete(userSubscriptions).where(and(eq(userSubscriptions.userId, ids[10]!), eq(userSubscriptions.sandbox, false)));
+    assert.deepEqual(await Promise.all([ids[0]!, ids[10]!].map(stateOf)), ['active', 'none']);
   });
 
   it("ignores what was bought in Stripe's sandbox", async () => {

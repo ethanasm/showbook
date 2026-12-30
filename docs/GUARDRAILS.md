@@ -276,8 +276,8 @@ in `/api/auth/mobile-token`). An address that already has an account is
 always admitted unless the operator un-approved it, an exempt address is
 always admitted and is not counted, and anyone else is admitted only while
 the count of approved accounts is under the limit. Once subscriptions are sold for
-real only those with one are counted (`packages/api/src/places.ts`), because nobody else
-can cost anything. Someone who signed up earlier can still subscribe past the limit; the
+real only those with one are counted (`packages/api/src/places.ts`), because an
+account that is locked can't cost anything. The few that are free for good aren't counted. Someone who signed up earlier can still subscribe past the limit; the
 deployment-wide backstop bounds what that costs. A refused
 sign-in sees "not taking new accounts" on web and mobile.
 `AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS` run first and mean what they
@@ -596,6 +596,8 @@ The demo account is never locked.
 - **Live mode doesn't open sign-in.** `AUTH_ALLOWED_EMAILS` still decides who may sign in. The terms, privacy
   and account deletion pages say "not open yet" until live mode is on and that list is
   empty (`apps/web/lib/subscriptions-open.ts`). Change their "Last updated" date that day.
+  Until then everyone on the sign-in list has to be on the free list too: anyone else would be
+  charged while the pages say that nobody is.
 
 ### Paying on the website
 
@@ -648,7 +650,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   again, and it is refused unless the amount and the tax setting are exactly the
   ones shown: tax on top in dollars, VAT inside in the others. The button
   says that it leads to paying and names the price.
-- **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
+- **Withdrawing** (`billing/withdraw.ts`; test mode only while real sales are US only) is a
+  right in the EU and UK, apart from cancelling:
   for 14 days after subscribing, after the first payment and after each yearly
   renewal. Anyone billed in the EU or UK, or paying in anything but dollars, has it. After
   a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
@@ -662,7 +665,10 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 - **Before the EU and UK can pay for real,** which is planned for after the launch, add their
   countries to `SOLD_FOR_REAL` in `billing/regions.ts`, and add the countries, currencies and
   right to withdraw to `/terms`, which says US only. That goes by where the visitor is:
-  someone from there who is abroad or on a VPN can already buy, in dollars, and can withdraw.
+  someone from there who is abroad or on a VPN can already buy, in dollars. The website doesn't
+  offer them to withdraw in live mode, and no UK reminder goes out, until their country is in that list. So when
+  `billing.sold_elsewhere` names one of these countries, someone tells the buyer about
+  their 14 days, and cancels and refunds in Stripe if they ask.
   The UK also needs someone to email the notice of the new 14
   days after the first payment and each yearly renewal, and a confirmation within
   24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
