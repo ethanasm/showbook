@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { applyEffectiveShowState, lastShowDay, parseLocalDate } from "@showbook/shared";
+import { applyEffectiveShowState, lastShowDay, parseLocalDate, SHOW_STATE_LABELS, pickShowOnToday, showDaysAway } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { EmptyState, RowMenu } from "@/components/design-system";
 import {
@@ -12,6 +12,7 @@ import {
   type GetStartedStep,
 } from "@/components/home/GetStartedHub";
 import { NextUpTicket } from "@/components/home/NextUpTicket";
+import { CityPrompt } from "@/components/CityPrompt";
 import "@/components/home/home.css";
 import { toDateParts } from "@/lib/date-parts";
 import { countdownText } from "@/lib/countdown";
@@ -84,28 +85,27 @@ export default function HomeView() {
   const { upcoming, past, stats } = useMemo(() => {
     if (!shows || !mounted) return { upcoming: [], past: [], stats: null };
 
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-
-    // Effective state first: a ticketed show flips to past 3 h after its
-    // doors anchor, so tonight's show moves from Next up to Recently the
-    // same evening instead of after the nightly transition.
+    // Effective state first: a ticketed show reads as past from 4 AM the
+    // morning after, whatever the nightly job has done by then.
     const effShows = shows.map((s) => applyEffectiveShowState(s));
+    // Tonight's show leads the page until then, even once it is marked Went.
+    const onToday = pickShowOnToday(effShows);
 
     const upcomingShows = effShows
       .filter(
         (s) =>
           (s.state === "ticketed" || s.state === "watching") &&
           s.date !== null &&
+          s !== onToday &&
           // A festival is still ahead of us until its last day.
-          parseLocalDate(lastShowDay(s.date, s.endDate)) >= now,
+          (showDaysAway(lastShowDay(s.date, s.endDate)) ?? -1) >= 0,
       )
       .sort(
         (a, b) => new Date(a.date!).getTime() - new Date(b.date!).getTime(),
       );
 
     const pastShows = effShows
-      .filter((s) => s.state === "past" && s.date !== null)
+      .filter((s) => s.state === "past" && s.date !== null && s !== onToday)
       .sort(
         (a, b) => new Date(b.date!).getTime() - new Date(a.date!).getTime(),
       );
@@ -123,7 +123,7 @@ export default function HomeView() {
     });
 
     return {
-      upcoming: upcomingShows,
+      upcoming: onToday ? [onToday, ...upcomingShows] : upcomingShows,
       past: pastShows,
       stats: {
         shows: thisYearShows.length,
@@ -173,7 +173,11 @@ export default function HomeView() {
   if (noShows) {
     return (
       <div data-testid="home-empty-state">
-        <GetStartedHub variant="expanded" access={access} />
+        <GetStartedHub
+          variant="expanded"
+          access={access}
+          cityPrompt={prefs && !hasRegion ? <CityPrompt /> : undefined}
+        />
       </div>
     );
   }
@@ -254,7 +258,7 @@ export default function HomeView() {
                 dateYmd: heroShow.date,
                 endDate: heroShow.endDate,
                 countdown: countdownText(heroShow.date, heroShow.endDate),
-                hasTix: heroShow.state === "ticketed",
+                state: heroShow.state,
                 headlinerImageUrl: getHeadlinerImageUrl(heroShow),
               }}
             />
@@ -266,7 +270,7 @@ export default function HomeView() {
           <EmptyState
             kind="shows"
             title="No upcoming shows"
-            body="Your next ticketed or watched show will land here with the date, venue, and countdown."
+            body="The next show you save or have tickets for lands here, with the date, venue and countdown."
           />
         </section>
       )}
@@ -334,7 +338,7 @@ export default function HomeView() {
                     <div
                       className={`hm-card__state${hasTix ? " hm-card__state--ticketed" : ""}`}
                     >
-                      {hasTix ? "Ticketed" : "Watching"}
+                      {SHOW_STATE_LABELS[u.state]}
                     </div>
                     <div className="hm-card__when">{countdownText(u.date, u.endDate)}</div>
                   </div>
@@ -468,7 +472,7 @@ export default function HomeView() {
             <EmptyState
               kind="shows"
               title="No past shows"
-              body="Once a show is marked attended, it joins your recent history here."
+              body="Shows you've been to land here the day after."
             />
           </div>
         )}

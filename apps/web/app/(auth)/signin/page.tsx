@@ -1,10 +1,12 @@
 import Image from 'next/image';
+import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { Check } from 'lucide-react';
 import { appleConfig } from '@showbook/api';
-import { isDemoEnabled } from '@showbook/shared';
+import { isDemoEnabled, SIGNIN_BENEFITS } from '@showbook/shared';
 import { signIn } from '@/auth';
-import { Button, ShowbookMark, Tag } from '@/components/design-system';
+import { Button, ShowbookMark } from '@/components/design-system';
 import { SiteFooter } from '@/components/SiteFooter';
 import { child } from '@showbook/observability';
 import {
@@ -44,14 +46,6 @@ function errorMessage(error: string | undefined): string | null {
   }
 }
 
-// Sample tickets for the decorative stack on the yellow stage. Under 900
-// only the first two show (the stage becomes a short band above the form).
-const SAMPLE_TICKETS = [
-  { title: 'Wolf Parade', venue: 'The Castro Theatre, San Francisco', month: 'Feb', day: '7' },
-  { title: 'Hairspray', venue: 'San Francisco Playhouse', month: 'Jul', day: '26' },
-  { title: 'Jeff Arcuri', venue: 'The Masonic, San Francisco', month: 'Jan', day: '24' },
-] as const;
-
 async function openDemo() {
   'use server';
   const entry = await enterDemo(await headers());
@@ -87,24 +81,17 @@ export default async function SignInPage({
   return (
     <div className="signin">
       <aside className="signin__stage" aria-hidden="true">
-        <p className="signin__stage-caption signin__stage-caption--top">Your shows, past and ahead</p>
-        <div className="signin__stack">
-          {SAMPLE_TICKETS.map((t) => (
-            <div key={t.title} className="signin__ticket">
-              <div className="signin__ticket-body">
-                <span className="signin__ticket-eyebrow">Admit one</span>
-                <span className="signin__ticket-title">{t.title}</span>
-                <span className="signin__ticket-venue">{t.venue}</span>
-              </div>
-              <div className="signin__ticket-stub">
-                {t.month}
-                <br />
-                {t.day}
-              </div>
-            </div>
-          ))}
+        {/* The real show page at phone width, with the README's sample data. */}
+        <div className="signin__shot">
+          <Image
+            src="/signin-setlist.webp"
+            alt=""
+            width={780}
+            height={1560}
+            sizes="(min-width: 900px) 400px, 300px"
+            priority
+          />
         </div>
-        <p className="signin__stage-caption signin__stage-caption--bottom">Track, discover, remember</p>
       </aside>
 
       <div className="signin__side">
@@ -121,11 +108,13 @@ export default async function SignInPage({
             ones still ahead.
           </p>
 
-          <ul className="signin__kinds" aria-label="Show kinds">
-            <li><Tag tone="concert">Concerts</Tag></li>
-            <li><Tag tone="theatre">Theatre</Tag></li>
-            <li><Tag tone="comedy">Comedy</Tag></li>
-            <li><Tag tone="festival">Festivals</Tag></li>
+          <ul className="signin__benefits">
+            {SIGNIN_BENEFITS.map((benefit) => (
+              <li key={benefit}>
+                <Check size={20} strokeWidth={2.4} aria-hidden="true" />
+                {benefit}
+              </li>
+            ))}
           </ul>
 
           {errorText ? (
@@ -188,7 +177,8 @@ export default async function SignInPage({
           ) : null}
 
           <p className="signin__legal">
-            By continuing you agree to keep things tasteful. We only read your name and email.
+            By continuing you agree to the <Link href="/terms">terms</Link> and the{' '}
+            <Link href="/privacy">privacy policy</Link>.
           </p>
         </main>
 

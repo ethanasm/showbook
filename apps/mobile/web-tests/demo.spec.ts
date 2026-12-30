@@ -30,6 +30,10 @@ test('opens the demo and signs out of it', async ({ page }) => {
   answer();
   const banner = page.getByText("You're in the demo. Changes aren't saved.");
   await expect(banner).toBeVisible({ timeout: 15_000 });
+  // The banner takes its own space instead of covering the Home header.
+  const strip = (await banner.boundingBox())!;
+  const search = (await page.getByRole('button', { name: 'Search' }).first().boundingBox())!;
+  expect(search.y).toBeGreaterThanOrEqual(strip.y + strip.height);
   await expect(page.getByText('Step 1 of 3')).toHaveCount(0);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();

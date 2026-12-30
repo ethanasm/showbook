@@ -339,7 +339,7 @@ describe('media router', () => {
       (err: unknown) =>
         err instanceof TRPCError &&
         err.code === 'BAD_REQUEST' &&
-        /once the show starts/i.test(err.message),
+        /from the day of the show/i.test(err.message),
     );
   });
 

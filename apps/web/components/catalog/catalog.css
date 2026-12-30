@@ -547,6 +547,11 @@
 .cat-row--artist .cat-row__last {
   grid-area: dates;
 }
+.cat-row__next {
+  margin-left: 10px;
+  font-weight: 600;
+  color: var(--ink);
+}
 .cat-row--artist .cat-follow {
   align-self: end;
 }
@@ -655,6 +660,10 @@
   }
   .cat-row--artist .cat-row__last {
     grid-area: last;
+  }
+  .cat-row__next {
+    display: block;
+    margin-left: 0;
   }
   .cat-row--artist .cat-follow {
     align-self: center;
@@ -783,7 +792,7 @@
 }
 @media (min-width: 600px) {
   .cat-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   }
 }
 .cat-stat.dbk-card {

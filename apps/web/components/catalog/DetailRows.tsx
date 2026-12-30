@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import type { Kind } from "@showbook/shared";
-import { effectiveShowDate, formatOnSaleDate, localToday, runDates } from "@showbook/shared";
+import { effectiveShowDate, formatOnSaleDate, localToday, runDates, SHOW_STATE_LABELS } from "@showbook/shared";
 import { DateTile } from "@/components/design-system/DateTile";
 import { RowMenu, type RowMenuItem } from "@/components/design-system/RowMenu";
 import { Tag } from "@/components/design-system/Tag";
@@ -27,8 +27,8 @@ function tileKind(kind: string): Kind {
 }
 
 const STATE_TAG: Record<string, string> = {
-  ticketed: "Ticketed",
-  watching: "Watching",
+  ticketed: SHOW_STATE_LABELS.ticketed,
+  watching: SHOW_STATE_LABELS.watching,
 };
 
 export interface HistoryRowShow {

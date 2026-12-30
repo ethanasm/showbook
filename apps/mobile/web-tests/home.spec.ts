@@ -203,16 +203,16 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('get-started-step-follow')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Dismiss get started' })).toBeVisible();
 
-      // Next up ticket: headliner, doors line, countdown stub, More.
+      // Next up ticket: headliner, countdown stub, More.
       const ticket = page.getByTestId('home-next-up');
       await expect(ticket.getByText('Jeff Arcuri')).toBeVisible();
-      await expect(ticket.getByText(/doors 7:00 pm/)).toBeVisible();
+      await expect(ticket.getByText(/7:00/)).toHaveCount(0);
       await expect(ticket.getByText('days to go')).toBeVisible();
       await page.getByRole('button', { name: 'More actions for Jeff Arcuri' }).click();
       await expect(sheet(page)).toBeVisible({ timeout: 5_000 });
       await closeSheet(page);
 
-      // Rows: upcoming, recently attended, wishlist, each with More.
+      // Rows: upcoming, recent, saved, each with More.
       for (const name of ['Wolf Parade', 'Sylvan Esso', 'Hamilton', 'Fred Armisen', 'Khruangbin']) {
         await expect(page.getByRole('button', { name: `More actions for ${name}` })).toBeVisible();
       }
@@ -234,7 +234,7 @@ for (const vp of VIEWPORTS) {
       // Section links, with their original accessibility labels.
       await expect(page.getByRole('link', { name: 'See all upcoming shows' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'See all past shows' })).toBeVisible();
-      await expect(page.getByText('Wishlist', { exact: true })).toBeVisible();
+      await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
     });
 
     test('a row opens its show', async ({ page }) => {
@@ -426,7 +426,7 @@ test.describe('home screenshots', () => {
         await seed(page, theme);
         await mockTrpc(page, DEFAULT_STUBS);
         await page.goto('/');
-        await expect(page.getByText(/recently attended/i).first()).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByText(/^Recently/).first()).toBeVisible({ timeout: 15_000 });
         await page.waitForTimeout(800);
         await page.screenshot({ path: join(SHOTS_DIR!, `home-${theme}-${vp.name}.png`), fullPage: true });
       });

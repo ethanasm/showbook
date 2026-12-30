@@ -41,7 +41,7 @@ export const MUTATION_LABEL: Record<PendingMutation, string> = {
   'shows.create': 'Create show',
   'shows.update': 'Edit show',
   'shows.delete': 'Delete show',
-  'shows.updateState': 'Change show state',
+  'shows.updateState': 'Change show status',
   'shows.setSetlist': 'Update setlist',
   'shows.setNotes': 'Update notes',
   'shows.setTicketStatus': 'Update ticket status',
@@ -58,8 +58,8 @@ export const MUTATION_LABEL: Record<PendingMutation, string> = {
   'spotify.createHypePlaylist': 'Create hype playlist',
   'spotify.createHeardPlaylist': 'Create heard playlist',
   'appleMusic.createPlaylist': 'Create Apple Music playlist',
-  'discover.watchlist': 'Watch event',
-  'discover.unwatchlist': 'Stop watching event',
+  'discover.watchlist': 'Save show',
+  'discover.unwatchlist': 'Remove saved show',
 };
 
 export function PendingWritesDrawer({

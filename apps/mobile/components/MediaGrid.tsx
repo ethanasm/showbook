@@ -144,7 +144,7 @@ export function MediaGrid({
               ? atCap && capDetail
                 ? `This show is at the per-show limit — ${capDetail}. Remove media to make room.`
                 : 'Add up to 12 photos or videos from your night out.'
-              : 'You can add photos and videos once the show starts.'
+              : 'You can add photos and videos from the day of the show.'
           }
           cta={
             canUpload && !atCap

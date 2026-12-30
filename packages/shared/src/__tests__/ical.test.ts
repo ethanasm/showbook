@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildIcs,
-  defaultShowTime,
   slugifyForFilename,
   type IcsEvent,
 } from "../utils/ical";
@@ -11,8 +10,7 @@ function event(overrides: Partial<IcsEvent> = {}): IcsEvent {
   return {
     uid: "evt-1@showbook",
     summary: "Test Concert",
-    dtstart: new Date(2025, 5, 15, 19, 0, 0),
-    dtend: new Date(2025, 5, 15, 22, 0, 0),
+    when: { startDate: "2025-06-15" },
     ...overrides,
   };
 }
@@ -37,10 +35,30 @@ test("buildIcs: emits VEVENT with UID, DTSTART, DTEND, SUMMARY", () => {
   const out = buildIcs([event()]);
   assert.match(out, /BEGIN:VEVENT\r\n/);
   assert.match(out, /UID:evt-1@showbook/);
-  assert.match(out, /DTSTART:20250615T190000/);
-  assert.match(out, /DTEND:20250615T220000/);
+  // All day: no start time is stored, so none is made up.
+  assert.match(out, /DTSTART;VALUE=DATE:20250615\r\n/);
+  assert.match(out, /DTEND;VALUE=DATE:20250616\r\n/);
   assert.match(out, /SUMMARY:Test Concert/);
   assert.match(out, /END:VEVENT/);
+});
+
+test("buildIcs: a run covers every day, across a month end", () => {
+  const out = buildIcs([event({ when: { startDate: "2025-08-29", endDate: "2025-08-31" } })]);
+  assert.match(out, /DTSTART;VALUE=DATE:20250829\r\n/);
+  assert.match(out, /DTEND;VALUE=DATE:20250901\r\n/);
+});
+
+test("buildIcs: an end before the start is ignored", () => {
+  const out = buildIcs([event({ when: { startDate: "2025-08-29", endDate: "2025-08-01" } })]);
+  assert.match(out, /DTEND;VALUE=DATE:20250830\r\n/);
+});
+
+test("buildIcs: an on-sale moment keeps its real time, in UTC", () => {
+  const out = buildIcs([
+    event({ when: { start: new Date("2025-06-01T17:00:00Z"), end: new Date("2025-06-01T17:30:00Z") } }),
+  ]);
+  assert.match(out, /DTSTART:20250601T170000Z\r\n/);
+  assert.match(out, /DTEND:20250601T173000Z\r\n/);
 });
 
 test("buildIcs: includes optional LOCATION when provided", () => {
@@ -88,19 +106,6 @@ test("buildIcs: folds long lines past 75 chars", () => {
   const out = buildIcs([event({ summary: longSummary })]);
   // Folded continuation lines start with a single space.
   assert.ok(out.includes("\r\n A"), "expected folded continuation");
-});
-
-// ── defaultShowTime ─────────────────────────────────────────────────────
-
-test("defaultShowTime: returns 7pm-10pm local on the given date", () => {
-  const { start, end } = defaultShowTime("2025-12-31");
-  assert.equal(start.getFullYear(), 2025);
-  assert.equal(start.getMonth(), 11);
-  assert.equal(start.getDate(), 31);
-  assert.equal(start.getHours(), 19);
-  assert.equal(start.getMinutes(), 0);
-  // 3-hour duration
-  assert.equal(end.getTime() - start.getTime(), 3 * 60 * 60 * 1000);
 });
 
 // ── slugifyForFilename ──────────────────────────────────────────────────

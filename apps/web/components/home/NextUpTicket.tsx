@@ -8,6 +8,7 @@ import { KIND_LABELS } from "@/lib/kind-icons";
 import { useLiveCountdown } from "@/lib/useLiveCountdown";
 import { stubCountdown } from "@/lib/home-format";
 import "./home.css";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 export interface NextUpShow {
   id: string;
@@ -29,7 +30,7 @@ export interface NextUpShow {
   endDate?: string | null;
   /** Static countdown ("in 45 days"), shown until the live one ticks. */
   countdown: string;
-  hasTix: boolean;
+  state: "past" | "ticketed" | "watching";
   headlinerImageUrl?: string | null;
 }
 
@@ -58,8 +59,9 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
   const kindLabel =
     (KIND_LABELS as Record<string, string>)[show.kind] ?? show.kind;
   // Price and seat only mean something once there is a ticket.
-  const paid = show.hasTix && show.paid > 0 ? formatPaid(show.paid) : null;
-  const seat = show.hasTix ? show.seat : "";
+  const hasTix = show.state !== "watching";
+  const paid = hasTix && show.paid > 0 ? formatPaid(show.paid) : null;
+  const seat = hasTix ? show.seat : "";
 
   return (
     <div className="hm-next" data-testid="hero-card" data-show-id={show.id}>
@@ -82,10 +84,12 @@ export function NextUpTicket({ show }: { show: NextUpShow }) {
         <div className="hm-next__body">
           <div className="hm-next__text">
             <div className="hm-next__chips">
-              <span className="hm-next__chip hm-next__chip--lead">Next up</span>
+              <span className="hm-next__chip hm-next__chip--lead">
+                {/today|tonight/i.test(figure) ? figure : "Next up"}
+              </span>
               <span className="hm-next__chip">{kindLabel}</span>
               <span className="hm-next__chip">
-                {show.hasTix ? "Ticketed" : "Watching"}
+                {SHOW_STATE_LABELS[show.state]}
               </span>
             </div>
             <h2 className="hm-next__title">

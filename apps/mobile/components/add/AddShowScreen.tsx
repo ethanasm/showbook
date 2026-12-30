@@ -62,6 +62,7 @@ import { SavedShowCard } from './SavedShowCard';
 import { useSavedShowConfirmation } from './useSavedShowConfirmation';
 import { Ticket, useTicketInk } from '../design-system/Ticket';
 import { ContentColumn } from '../design-system/ContentColumn';
+import { useBannerOffset } from '../BannerLayout';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { breakpointForWidth, type Breakpoint } from '@/lib/responsive';
@@ -134,6 +135,7 @@ export function AddShowScreen({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
+  const bannerOffset = useBannerOffset();
   const window = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = React.useState(0);
   const onRootLayout = React.useCallback((e: LayoutChangeEvent) => {
@@ -499,6 +501,7 @@ export function AddShowScreen({
       <TabBarSafeArea enabled={variant === 'tab'} style={styles.fill}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={bannerOffset}
           style={{ flex: 1 }}
         >
           {/*

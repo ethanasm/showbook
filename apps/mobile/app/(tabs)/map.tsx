@@ -537,7 +537,7 @@ export default function MapScreen(): React.JSX.Element {
 
   const loggedShows = React.useMemo(
     // Effective state keeps the Past/Upcoming layers in step with Home and
-    // Shows: a ticketed show counts as past 3 h after its doors anchor.
+    // Shows: a ticketed show counts as past from 4 AM the morning after.
     () =>
       ((showsQuery.data ?? []) as MapShow[]).map((s) => ({
         ...s,
@@ -820,7 +820,7 @@ export default function MapScreen(): React.JSX.Element {
                   : layer === 'past'
                     ? 'Log a past show with a venue and it lands here.'
                     : layer === 'upcoming'
-                      ? 'Ticketed and watchlisted shows land here.'
+                      ? 'Shows you saved or have tickets for land here.'
                       : 'Follow venues, artists, or regions to discover shows here.'
             }
           />

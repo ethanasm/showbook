@@ -14,6 +14,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Drama, Music, Smile, Tent, X as XIcon, type LucideIcon } from '@/lib/icons';
 
+import { DateField } from './DateField';
 import { FormField, FormRow } from './FormField';
 import { VenueTypeahead, type VenueSuggestion } from './VenueTypeahead';
 import { DailyLimitNotice } from './DailyLimitNotice';
@@ -23,7 +24,6 @@ import { Collapsible } from './Collapsible';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
-import { normalizeDashes } from '@/lib/dateInput';
 import { cleanPriceInput } from '@/lib/price';
 import { InputMaxLength } from '@showbook/shared';
 import type {
@@ -49,17 +49,17 @@ const KIND_OPTIONS: { value: ShowFormKind; label: string; Icon: LucideIcon }[] =
 ];
 
 const TITLE_LABEL: Record<ShowFormKind, string> = {
-  concert: 'Headliner',
+  concert: 'Artist',
   theatre: 'Production',
-  comedy: 'Headliner',
+  comedy: 'Comedian',
   festival: 'Festival name',
 };
 
 const TITLE_PLACEHOLDER: Record<ShowFormKind, string> = {
-  concert: 'Artist',
-  theatre: 'Production name',
-  comedy: 'Comedian',
-  festival: 'Festival name',
+  concert: 'Who played?',
+  theatre: 'Name of the show',
+  comedy: 'Who performed?',
+  festival: 'Name of the festival',
 };
 
 export interface ShowFormFieldsProps {
@@ -150,7 +150,7 @@ export function ShowFormFields({
 
   return (
     <View style={styles.wrap}>
-      <FormField label="Kind" highlighted={highlightedFields?.has('kind')}>
+      <FormField label="What kind of show?" highlighted={highlightedFields?.has('kind')}>
         <View style={styles.kindRow} accessibilityRole="radiogroup" testID="kind-picker">
           {KIND_OPTIONS.map(({ value, label, Icon }) => {
             const on = values.kind === value;
@@ -275,41 +275,29 @@ export function ShowFormFields({
       </FormField>
 
       <FormRow>
-        <FormField
+        <DateField
           label={isFestival ? 'Start date' : 'Date'}
           highlighted={highlightedFields?.has('date')}
           flex={1}
           value={values.date}
-          onChangeText={(v) => {
-            // Normalize en-dash / em-dash / other Unicode dash variants
-            // to ASCII hyphen on every keystroke. iOS smart punctuation
-            // can silently substitute en-dash (U+2013) inside a date,
-            // and the field looks identical to the user but fails the
-            // YYYY-MM-DD validator. Stripping eagerly means the user
-            // can't accidentally end up with a "wrong" date that looks
-            // right.
-            set('date', normalizeDashes(v));
+          onChange={(v) => {
+            set('date', v);
             clearError?.('date');
           }}
-          placeholder="YYYY-MM-DD"
-          autoCapitalize="none"
-          keyboardType="numbers-and-punctuation"
           error={errors?.date}
           testID="date-input"
         />
         {isFestival ? (
-          <FormField
+          <DateField
             label="End date"
             flex={1}
             value={values.endDate}
-            onChangeText={(v) => {
-              set('endDate', normalizeDashes(v));
+            onChange={(v) => {
+              set('endDate', v);
               clearError?.('endDate');
             }}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            keyboardType="numbers-and-punctuation"
             error={errors?.endDate}
+            testID="end-date-input"
           />
         ) : null}
       </FormRow>

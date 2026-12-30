@@ -34,8 +34,8 @@ export interface FirstRunFlow {
   position: (key: FirstRunStepKey) => StepPosition;
   /** Advance from `key`: push the next screen, or finish if it's the last. */
   goNext: (key: FirstRunStepKey) => void;
-  /** Mark first-run complete and route into the app. */
-  finish: () => Promise<void>;
+  /** Mark first-run complete and route into the app, then on to `next`. */
+  finish: (next?: '/integrations/gmail') => Promise<void>;
 }
 
 export function useFirstRunFlow(): FirstRunFlow {
@@ -56,7 +56,7 @@ export function useFirstRunFlow(): FirstRunFlow {
   const steps = computeFirstRunSteps({ hasRegions, hasShows });
 
   const recordOnboarding = useRecordOnboarding();
-  const finish = useCallback(async () => {
+  const finish = useCallback(async (next?: '/integrations/gmail') => {
     // Local flag first: `useLeaveWizardIfOnboarded` ignores a done cache
     // once `isFirstRun` is false, so it won't race this replace.
     await markFirstRunComplete();
@@ -64,6 +64,8 @@ export function useFirstRunFlow(): FirstRunFlow {
     // local flag; `useOnboardingRecordSync` retries from the tabs.
     recordOnboarding();
     router.replace('/(tabs)');
+    // On top of the tabs, so Back lands on Home.
+    if (next) router.push(next);
   }, [recordOnboarding, markFirstRunComplete, router]);
 
   const goNext = useCallback(

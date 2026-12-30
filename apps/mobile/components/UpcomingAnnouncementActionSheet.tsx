@@ -18,7 +18,7 @@
 
 import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { isTicketmasterUrl } from '@showbook/shared';
+import { isTicketmasterUrl, SHOW_STATE_ACTIONS } from '@showbook/shared';
 import { BookmarkCheck, BookmarkPlus, ExternalLink, Ticket, X } from '@/lib/icons';
 
 import { Sheet } from './Sheet';
@@ -177,7 +177,7 @@ export function UpcomingAnnouncementActionSheet({
             )
           }
           iconBackground={isWatching ? colors.accent : colors.ink}
-          label={isWatching ? 'Remove from watchlist' : 'Save to watchlist'}
+          label={isWatching ? 'Remove from Saved' : SHOW_STATE_ACTIONS.watching}
           onPress={handleToggleWatch}
           testID="announcement-action-watch"
         />
@@ -192,7 +192,7 @@ export function UpcomingAnnouncementActionSheet({
       ) : (
         <ActionRow
           icon={<Ticket size={20} color={colors.ink} strokeWidth={2} />}
-          label="Mark as ticketed"
+          label={SHOW_STATE_ACTIONS.ticketed}
           onPress={handleMarkTicketed}
           testID="announcement-action-ticketed"
         />

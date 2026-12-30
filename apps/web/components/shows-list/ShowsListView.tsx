@@ -31,6 +31,7 @@ import { useBulkImportScan, type ImportSource } from "./useBulkImportScan";
 import { BulkImportModal, GmailConsentModal } from "./BulkImportModal";
 import "@/components/design-system/datebook.css";
 import "./shows-list.css";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 // `ShowsListMode` is re-exported so the existing `import { type ShowsListMode }
 // from "@/components/shows-list/ShowsListView"` consumers stay green.
@@ -243,7 +244,7 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
   const summary = isUpcoming
     ? upcomingTotal === 0
       ? "Nothing upcoming."
-      : `${upcomingTotal} upcoming: ${ticketedCount} ticketed, ${watchingCount} watching.`
+      : `${upcomingTotal} upcoming: ${ticketedCount} with tickets, ${watchingCount} saved.`
     : pastTotal === 0
       ? "No past shows yet."
       : `${plural(pastTotal, "show")}${pastYears.length > 0 ? ` since ${pastYears[pastYears.length - 1]}` : ""}.`;
@@ -551,11 +552,11 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               {dateTbdShows.map((s) => (
                 <Link key={s.id} href={`/shows/${s.id}`} className="dbk-chip sl-tbd__chip">
                   {getHeadliner(s)}
-                  <span className="dbk-chip__count">Watching</span>
+                  <span className="dbk-chip__count">{SHOW_STATE_LABELS.watching}</span>
                 </Link>
               ))}
             </div>
-            <p className="sl-tbd__note">Watched shows with no date yet wait here.</p>
+            <p className="sl-tbd__note">Saved shows with no date yet wait here.</p>
           </section>
         )}
 

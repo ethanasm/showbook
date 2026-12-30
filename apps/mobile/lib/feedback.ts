@@ -95,8 +95,9 @@ export function FeedbackProvider({
         durationMs: input.durationMs ?? DEFAULT_TOAST_MS,
         action: input.action,
       };
-      // Tapping the same refused action twice shows one toast, not two.
-      setToasts((prev) => [...prev.filter((t) => t.text !== toast.text), toast]);
+      // Tapping the same refused action twice shows one toast, not two. One
+      // with a button stays: its Undo may be for another show.
+      setToasts((prev) => [...prev.filter((t) => t.action || t.text !== toast.text), toast]);
       if (toast.durationMs > 0) {
         setTimeout(() => dismissToast(id), toast.durationMs);
       }

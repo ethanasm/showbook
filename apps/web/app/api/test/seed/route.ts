@@ -73,8 +73,8 @@ interface ShowSeed {
 
 // Forward-looking fixtures (ticketed / watching) are anchored relative to
 // "now" so they can't rot into the past. A ticketed show flips to its
-// effective "past" state 3 h after the assumed 19:00 doors hour (see
-// `effectiveShowState`, #597), so a hardcoded near-future calendar date
+// effective "past" state at 4 AM the morning after (see
+// `effectiveShowState`), so a hardcoded near-future calendar date
 // silently became past the moment that day arrived — which is exactly what
 // broke the hype-playlist pre-show specs once 2026-06-20 elapsed. Historical
 // "past" shows keep their fixed dates; only the upcoming ones move with the

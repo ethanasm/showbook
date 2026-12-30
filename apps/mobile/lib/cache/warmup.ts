@@ -240,7 +240,7 @@ function trpcKey(path: readonly string[], input: unknown): QueryKey {
 //
 // The Discover screen and this warm-up both write the same three feed cache
 // keys, but at different page sizes: the screen fetches the FULL set
-// (`limit: 100` / default `perRegionLimit`) on focus, while warm-up fetches a
+// (`DISCOVER_FEED_LIMIT` / default `perRegionLimit`) on focus, while warm-up fetches a
 // deliberately tiny snapshot (`limit: 12` / `perRegionLimit: 8`) so a cold
 // offline open renders *something* without bloating the persisted cache.
 //

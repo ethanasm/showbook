@@ -7,6 +7,7 @@ import "./design-system.css";
 import type { ShowKind } from "./KindBadge";
 import { KindSwatch } from "./KindSwatch";
 import { useLiveCountdown } from "@/lib/useLiveCountdown";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 export interface HeroShow {
   id?: string;
@@ -109,7 +110,7 @@ export function HeroCard({ show }: HeroCardProps) {
       <div className="hero-card__grid">
         {/* Left side */}
         <div className="hero-card__main">
-          {/* Kind marker. The "Next up · in N days · doors 7:00 pm" pulse
+          {/* Kind marker. The "Next up · in N days" pulse
               label moved out to the section eyebrow above the card, and the
               gold-bordered Ticketed chip became a word after the kind — so
               the card opens on the headliner rather than on three
@@ -117,7 +118,7 @@ export function HeroCard({ show }: HeroCardProps) {
           <div style={{ marginBottom: 12 }}>
             <KindSwatch
               kind={show.kind}
-              suffix={show.hasTix ? "· Ticketed" : undefined}
+              suffix={show.hasTix ? `· ${SHOW_STATE_LABELS.ticketed}` : undefined}
             />
           </div>
 
@@ -200,12 +201,6 @@ export function HeroCard({ show }: HeroCardProps) {
                 )}
               </div>
               <div className="hero-card__meta-sub">{show.city}</div>
-            </div>
-
-            <div>
-              <div className="hero-card__meta-label">Doors</div>
-              <div className="hero-card__meta-value">7:00 pm</div>
-              <div className="hero-card__meta-sub">Show 8:00 pm</div>
             </div>
 
             <div>

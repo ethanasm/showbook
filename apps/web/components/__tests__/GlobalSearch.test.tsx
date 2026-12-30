@@ -33,6 +33,11 @@ const FUTURE_SHOWS = [
   },
 ];
 
+/** The user's own matches; the server lists eight until the group is expanded. */
+let expanding = false;
+let refetched = 0;
+let ownShows: { id: string; date: string; kind: string; state: string; title: string; venueName: string; venueCity: string }[] = [];
+
 const pushed: string[] = [];
 const opened: unknown[][] = [];
 
@@ -49,9 +54,17 @@ mock.module('@/lib/trpc', {
     trpc: {
       search: {
         global: {
-          useQuery: () => ({
-            data: { shows: [], performers: [], venues: [] },
-            isFetching: false,
+          useQuery: (input: { expand?: string[] }, opts: { enabled: boolean }) => ({
+            data: opts.enabled
+              ? {
+                  shows: ownShows.slice(0, input.expand?.includes('shows') && !expanding ? undefined : 8),
+                  performers: [],
+                  venues: [],
+                  totals: { shows: ownShows.length, performers: 0, venues: 0 },
+                }
+              : undefined,
+            isFetching: Boolean(input.expand) && expanding,
+            refetch: async () => { refetched += 1; },
           }),
         },
         futureShows: {
@@ -76,6 +89,9 @@ before(async () => {
 
 beforeEach(() => {
   cleanup();
+  ownShows = [];
+  expanding = false;
+  refetched = 0;
   pushed.length = 0;
   opened.length = 0;
 });
@@ -148,5 +164,71 @@ describe('GlobalSearch future shows on Ticketmaster', () => {
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
     assert.deepEqual(opened, []);
     assert.deepEqual(pushed, ['/add?tmEventId=tm-unlinked']);
+  });
+});
+
+describe('GlobalSearch "See all"', () => {
+  function seed(n: number) {
+    ownShows = Array.from({ length: n }, (_, i) => ({
+      id: `own-${i}`,
+      date: `20${10 + i}-05-01`,
+      kind: 'concert',
+      state: 'past',
+      title: 'Phoenix',
+      venueName: 'The Fillmore',
+      venueCity: 'San Francisco',
+    }));
+  }
+
+  it('shows the real total and lists the rest in place', () => {
+    seed(11);
+    const { getAllByTestId, getByTestId, queryByTestId } = openAndSearch();
+    assert.equal(getAllByTestId('global-search-result-show').length, 8);
+    const seeAll = getByTestId('global-search-see-all-shows');
+    assert.equal(seeAll.textContent, 'See all 11');
+    fireEvent.click(seeAll);
+    assert.equal(getAllByTestId('global-search-result-show').length, 11);
+    assert.equal(queryByTestId('global-search-see-all-shows'), null);
+    assert.deepEqual(pushed, []);
+  });
+
+  it('says it is loading, ignores more clicks, and tries again after a failure', () => {
+    seed(11);
+    expanding = true;
+    const { getAllByTestId, getByTestId, input } = openAndSearch();
+    const seeAll = () => getByTestId('global-search-see-all-shows');
+    fireEvent.click(seeAll());
+    assert.equal(seeAll().textContent, 'Loading…');
+    for (let i = 0; i < 4; i++) fireEvent.click(seeAll());
+    assert.equal(refetched, 0);
+    assert.equal(getAllByTestId('global-search-result-show').length, 8);
+
+    // The request ended without the rest of the rows.
+    ownShows = ownShows.slice();
+    const real = ownShows.slice;
+    ownShows.slice = ((from: number) => real.call(ownShows, from, 8)) as typeof real;
+    expanding = false;
+    fireEvent.mouseEnter(seeAll());
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    assert.equal(seeAll().textContent, 'See all 11');
+    fireEvent.click(seeAll());
+    assert.equal(refetched, 1);
+  });
+
+  it('is reachable with the arrow keys and Enter', () => {
+    seed(9);
+    const { input, getAllByTestId } = openAndSearch();
+    for (let i = 0; i < 8; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const rows = getAllByTestId('global-search-result-show');
+    assert.equal(rows.length, 9);
+    // The highlight stays put, now on the first row that appeared.
+    assert.equal(rows[8]!.getAttribute('aria-selected'), 'true');
+  });
+
+  it('has no "See all" when everything is listed', () => {
+    seed(3);
+    const { queryByTestId } = openAndSearch();
+    assert.equal(queryByTestId('global-search-see-all-shows'), null);
   });
 });

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
+import { discoverAction } from './helpers/discover';
 
 async function loginAsTestUser(page: Page) {
   await loginAndSeedAsWorker(page);
@@ -18,10 +19,10 @@ test.describe('Discover overhaul', () => {
     for (const chip of ['all', 'new', 'venues', 'artists', 'regions']) {
       await expect(page.getByTestId(`discover-filter-${chip}`)).toBeVisible();
     }
-    await expect(page.getByRole('button', { name: /^Following/ })).toBeVisible();
+    await expect(await discoverAction(page, /^Following/)).toBeVisible();
 
     // Refresh button
-    await expect(page.getByRole('button', { name: /^Refresh$/ })).toBeVisible();
+    await expect(await discoverAction(page, /^Refresh$/)).toBeVisible();
   });
 
   test('multi-night theatre run renders as one card with date range and "90 dates" badge', async ({ page }) => {
@@ -56,14 +57,13 @@ test.describe('Discover overhaul', () => {
       await route.continue();
     });
 
-    const btn = page.getByRole('button', { name: /^Refresh$/ });
-    await btn.click();
+    await (await discoverAction(page, /^Refresh$/)).click();
 
     // The button flips to disabled the moment the mutation is in flight
     // (refreshNow.isPending) AND stays disabled while the ingest poller
     // sees pending jobs (totalPending > 0). Either is a reliable signal
     // that the click was handled.
-    const refreshing = page.getByRole('button', { name: /Refresh(ing)?/i });
+    const refreshing = await discoverAction(page, /Refresh(ing)?/i);
     await expect(refreshing).toBeDisabled({ timeout: 5000 });
 
     // While work is in flight the label is "Refreshing…" on the button;
@@ -71,7 +71,7 @@ test.describe('Discover overhaul', () => {
     // a "Loading shows…" status line appears next to it. Either is fine —
     // we just need to see one of them within the window.
     await expect(
-      page.getByRole('button', { name: /Refreshing/i })
+      refreshing.filter({ hasText: /Refreshing/i })
         .or(page.getByText(/Loading shows/i)),
     ).toBeVisible({ timeout: 5000 });
   });
@@ -136,11 +136,11 @@ test.describe('Date TBD UX on show detail page', () => {
     // Find the Hamilton run row and click Watch.
     const hamiltonRow = page.locator('[class*="discover-row"]', { hasText: 'Hamilton' }).first();
     await expect(hamiltonRow).toBeVisible();
-    const watchBtn = hamiltonRow.getByRole('button', { name: /Watch/i });
+    const watchBtn = hamiltonRow.getByRole('button', { name: /Save/i });
     await watchBtn.click();
 
     // After the mutation lands the row should switch to a Watching state.
-    await expect(hamiltonRow.getByRole('button', { name: /Watching/i })).toBeVisible({
+    await expect(hamiltonRow.getByRole('button', { name: /Saved/i })).toBeVisible({
       timeout: 5000,
     });
 

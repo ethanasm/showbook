@@ -66,6 +66,7 @@ export default function ArtistsListScreen(): React.JSX.Element {
       imageUrl: r.imageUrl ?? null,
       showCount: r.showCount,
       lastSeen: r.lastSeen,
+      nextShow: r.nextShow,
       isFollowed: r.isFollowed,
     }));
     return [...followedOnly, ...withShows];

@@ -360,7 +360,7 @@ test('a discoverable row opens the announcement actions', async ({ page }) => {
   await page
     .getByRole('button', { name: /^Caroline Polachek, Concert, / })
     .click({ position: { x: 24, y: 20 } });
-  await expect(page.getByText(/Buy tickets|Save to watchlist|Mark as ticketed/).first()).toBeVisible();
+  await expect(page.getByText(/Buy tickets|Save to watchlist|I have tickets/).first()).toBeVisible();
   // Same header as the announcement's sheet on Discover.
   await expect(page.getByTestId('announcement-action-title')).toHaveText('Caroline Polachek');
 });

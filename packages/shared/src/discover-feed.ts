@@ -677,6 +677,18 @@ export function describeSelection(selection: DiscoverSelection, nameOf: NameOf):
   }).join(' ');
 }
 
+/**
+ * What each client asks the followed-venue and followed-artist feeds for.
+ * High enough that a heavy follower's whole feed loads, so the counts are
+ * real totals; `upcomingCount` says "+" for the rare one that is cut off.
+ */
+export const DISCOVER_FEED_LIMIT = 1000;
+
+/** "230 upcoming", or "1000+ upcoming" when a feed had more than it sent. */
+export function upcomingCount(count: number, cutoffDate: string | null): string {
+  return `${count}${cutoffDate === null ? '' : '+'} upcoming`;
+}
+
 /** "7 shows at Punch Line", "1 new show near you". */
 export function selectionSummary(
   count: number,

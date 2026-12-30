@@ -31,7 +31,15 @@ afterEach(() => {
   window.matchMedia = originalMatchMedia;
 });
 
-function Harness({ toggles }: { toggles: string[] }) {
+function Harness({
+  toggles,
+  dayArrived = true,
+  ticketUrl,
+}: {
+  toggles: string[];
+  dayArrived?: boolean;
+  ticketUrl?: string;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [status, setStatus] = useState<'sold_out' | 'cancelled' | null>(null);
   return (
@@ -42,7 +50,8 @@ function Harness({ toggles }: { toggles: string[] }) {
         state="ticketed"
         cells={[]}
         lineup={[]}
-        onMarkAttended={() => {}}
+        onMarkWent={dayArrived ? () => {} : undefined}
+        ticketUrl={ticketUrl}
         onEdit={() => {}}
         onAddToCalendarHref="/api/calendar/s1.ics"
         onDelete={() => setConfirming(true)}
@@ -71,6 +80,19 @@ describe('OverviewTab, compact', () => {
     assert.equal(queryByTestId('show-section-actions'), null);
     // Secondary actions wait behind More.
     assert.equal(queryByTestId('action-delete-show'), null);
+  });
+
+  it('makes Tickets the main button until the day of the show', () => {
+    const url = 'https://www.ticketmaster.com/event/1';
+    const { getByTestId, queryByTestId, rerender } = render(
+      <Harness toggles={[]} dayArrived={false} ticketUrl={url} />,
+    );
+    assert.equal(queryByTestId('action-mark-went'), null);
+    assert.equal(getByTestId('action-open-tickets').getAttribute('href'), url);
+    assert.match(getByTestId('action-open-tickets').className, /dbk-btn--ink/);
+    rerender(<Harness toggles={[]} ticketUrl={url} />);
+    assert.equal(getByTestId('action-mark-went').textContent, 'I went');
+    assert.match(getByTestId('action-open-tickets').className, /dbk-btn--soft/);
   });
 
   it('Delete from the sheet leaves focus on Cancel in the confirm', async () => {

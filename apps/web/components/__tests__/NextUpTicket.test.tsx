@@ -32,7 +32,7 @@ const base: NextUpShow = {
   dateLabel: 'Sunday, Jan 24',
   dateYmd: null,
   countdown: 'in 45 days',
-  hasTix: true,
+  state: 'ticketed',
 };
 
 describe('NextUpTicket', () => {
@@ -42,7 +42,7 @@ describe('NextUpTicket', () => {
     assert.equal(card.getAttribute('data-show-id'), 'show-1');
     assert.ok(getByText('Next up'));
     assert.ok(getByText('Comedy'));
-    assert.ok(getByText('Ticketed'));
+    assert.ok(getByText('Have tickets'));
     assert.equal(getByText('Jeff Arcuri').getAttribute('href'), '/artists/artist-1');
     assert.equal(getByText('Opener One').getAttribute('href'), '/artists/artist-2');
     assert.equal(getByText('Opener Two').tagName, 'SPAN');
@@ -78,7 +78,7 @@ describe('NextUpTicket', () => {
     assert.ok(getByText('Row G'));
     assert.ok(getByText('Seat'));
     assert.equal(queryByText(/Paid/), null);
-    rerender(<Mod.NextUpTicket show={{ ...base, hasTix: false }} />);
+    rerender(<Mod.NextUpTicket show={{ ...base, state: 'watching' }} />);
     assert.equal(queryByText(/Paid/), null);
     assert.equal(queryByText('Row G'), null);
   });
@@ -89,14 +89,14 @@ describe('NextUpTicket', () => {
     assert.equal(Mod.formatPaid(1250), '$1,250');
   });
 
-  it('renders plain names without ids, Watching, and no photo by default', () => {
+  it('renders plain names without ids, Saved, and no photo by default', () => {
     const { getByText, container } = render(
       <Mod.NextUpTicket
-        show={{ ...base, headlinerId: undefined, venueId: undefined, seat: '', support: [], hasTix: false }}
+        show={{ ...base, headlinerId: undefined, venueId: undefined, seat: '', support: [], state: 'watching' }}
       />,
     );
     assert.equal(getByText('Jeff Arcuri').tagName, 'H2');
-    assert.ok(getByText('Watching'));
+    assert.ok(getByText('Saved'));
     assert.equal(container.querySelector('.hm-next__photo'), null);
   });
 

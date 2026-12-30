@@ -18,8 +18,8 @@ import { hapticSelection } from '@/lib/haptics';
 import type { DateStatus } from '@/lib/addShow';
 
 const TICKET_OPTIONS = [
-  { value: true, label: 'Yes', sub: 'Saves as ticketed' },
-  { value: false, label: 'Not yet', sub: 'Saves as watching' },
+  { value: true, label: 'Yes', sub: 'Have tickets' },
+  { value: false, label: 'Not yet', sub: 'Just saving it' },
 ] as const;
 
 export interface AddTimingSectionProps {

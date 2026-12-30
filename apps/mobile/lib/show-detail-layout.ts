@@ -1,3 +1,4 @@
+import { SHOW_STATE_LABELS, showDaysAway, showDayWord } from '@showbook/shared';
 /**
  * Pure helpers for the Datebook show detail (Task 4.3): which layout the
  * screen takes for the width it is given, and the strings the ticket
@@ -49,18 +50,6 @@ function parseYmd(date: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-/** Whole calendar days from `now` to `date` (negative when past). */
-export function calendarDaysFrom(date: string, now: Date = new Date()): number | null {
-  const d = parseYmd(date);
-  if (!d) return null;
-  const ms = startOfDay(d).getTime() - startOfDay(now).getTime();
-  return Math.round(ms / 86_400_000);
-}
-
 export interface TicketStub {
   /** Large figure ("59"), or null when the label stands alone. */
   value: string | null;
@@ -80,18 +69,18 @@ export function ticketStub(
 ): TicketStub {
   if (!date) return { value: null, label: 'Date to be announced' };
   if (isPast) {
-    const days = calendarDaysFrom(endDate ?? date, now);
-    if (days === null) return { value: null, label: 'Attended' };
-    const ago = Math.max(0, -days);
-    if (ago === 0) return { value: null, label: 'Attended tonight' };
-    if (ago === 1) return { value: null, label: 'Attended yesterday' };
-    return { value: String(ago), label: 'days ago' };
+    const days = showDaysAway(endDate ?? date, now.getTime());
+    const went = SHOW_STATE_LABELS.past;
+    if (days === null || days > 0) return { value: null, label: went };
+    if (days === 0) return { value: null, label: `${went} ${showDayWord(now.getTime()).toLowerCase()}` };
+    if (days === -1) return { value: null, label: `${went} yesterday` };
+    return { value: String(-days), label: 'days ago' };
   }
-  const days = calendarDaysFrom(date, now);
+  const days = showDaysAway(date, now.getTime());
   if (days === null) return { value: null, label: 'Upcoming' };
   if (days <= 0) {
-    const toEnd = endDate ? calendarDaysFrom(endDate, now) : null;
-    return { value: null, label: toEnd !== null && toEnd > 0 ? 'On now' : 'Tonight' };
+    const toEnd = endDate ? showDaysAway(endDate, now.getTime()) : null;
+    return { value: null, label: toEnd !== null && toEnd > 0 ? 'On now' : showDayWord(now.getTime()) };
   }
   if (days === 1) return { value: null, label: 'Tomorrow' };
   return { value: String(days), label: 'days to go' };
@@ -110,10 +99,9 @@ export function ticketDateLine(date: string | null, endDate: string | null): str
   return `${short} – ${full(end)}`;
 }
 
-/** The State cell: "Have tickets", "Watching" or "Attended". */
-export function stateLabel(isPast: boolean, state: string): string {
-  if (isPast) return 'Attended';
-  return state === 'ticketed' ? 'Have tickets' : 'Watching';
+/** The State cell: "Have tickets", "Saved" or "Went". */
+export function stateLabel(isPast: boolean, state: 'past' | 'ticketed' | 'watching'): string {
+  return SHOW_STATE_LABELS[isPast ? 'past' : state];
 }
 
 export interface PaidCell {

@@ -1,6 +1,6 @@
 import { lastShowDaySql } from '../last-show-day';
 import { z } from 'zod';
-import { eq, and, or, ne, sql, asc, gte, desc, count, max, min, inArray, arrayOverlaps } from 'drizzle-orm';
+import { eq, and, or, ne, sql, asc, gte, desc, count, max, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requestToday, router, protectedProcedure } from '../trpc';
 import { performers, userPerformerFollows, userPerformerNames, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions, type Database } from '@showbook/db';
@@ -80,10 +80,26 @@ async function assertPerformerStake(
   }
 }
 
+/**
+ * The first and last time the user saw an artist, the next time they will,
+ * and how many of each. Seen means marked Went, or tickets for a day that is
+ * over. A show that was only saved was never seen.
+ */
+function seenStats(today: string) {
+  const seen = sql`case when ${shows.state} = 'past' or (${shows.state} = 'ticketed' and ${lastShowDaySql()} < ${today}) then ${shows.date} end`;
+  const next = sql`case when ${shows.state} <> 'past' and ${lastShowDaySql()} >= ${today} then ${shows.date} end`;
+  return {
+    pastShowsCount: sql<number>`count(${seen})::int`,
+    futureShowsCount: sql<number>`count(${next})::int`,
+    firstSeen: sql<string | null>`min(${seen})::text`,
+    lastSeen: sql<string | null>`max(${seen})::text`,
+    nextShow: sql<string | null>`min(${next})::text`,
+  };
+}
+
 export const performersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const today = requestToday(ctx);
 
     // Show-derived performers (with show counts + dates).
     const showRows = await ctx.db
@@ -94,10 +110,7 @@ export const performersRouter = router({
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
         showCount: count(shows.id),
-        pastShowsCount: sql<number>`count(case when ${lastShowDaySql()} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${lastShowDaySql()} >= ${today} then 1 end)::int`,
-        lastSeen: max(shows.date),
-        firstSeen: min(shows.date),
+        ...seenStats(requestToday(ctx)),
       })
       .from(showPerformers)
       .innerJoin(performers, eq(showPerformers.performerId, performers.id))
@@ -136,6 +149,7 @@ export const performersRouter = router({
         futureShowsCount: 0,
         lastSeen: null,
         firstSeen: null,
+        nextShow: null,
         isFollowed: true,
       });
     }
@@ -439,8 +453,7 @@ export const performersRouter = router({
       const [stats] = await ctx.db
         .select({
           showCount: count(shows.id),
-          firstSeen: min(shows.date),
-          lastSeen: max(shows.date),
+          ...seenStats(requestToday(ctx)),
         })
         .from(showPerformers)
         .innerJoin(shows, eq(showPerformers.showId, shows.id))
@@ -469,6 +482,7 @@ export const performersRouter = router({
         showCount: stats?.showCount ?? 0,
         firstSeen: stats?.firstSeen ?? null,
         lastSeen: stats?.lastSeen ?? null,
+        nextShow: stats?.nextShow ?? null,
       };
     }),
 
