@@ -381,6 +381,21 @@ describe('readAlert, other sources', () => {
     assert.equal(calls.length, 0);
     assert.match(logs[0]!, /forwarding_confirmation.*123456789/);
   });
+
+  it('logs the link that confirms Gmail forwarding, never the one that cancels it', async () => {
+    const calls = stub(ok);
+    const raw = mail(
+      'Gmail Team <forwarding-noreply@google.com>',
+      '(Gmail Forwarding Confirmation - Receive Mail from someone@example.test',
+      'To cancel: https://mail-settings.google.com/mail/uf-CANCEL\n' +
+        'See https://support.google.com/mail/answer/10957\n' +
+        'To confirm: https://mail-settings.google.com/mail/vf-CONFIRM-abc_1',
+    );
+    await send(raw, fakeEnv());
+    assert.equal(calls.length, 0);
+    assert.match(logs[0]!, /"link":"https:\/\/mail-settings\.google\.com\/mail\/vf-CONFIRM-abc_1"/);
+    assert.doesNotMatch(logs[0]!, /uf-CANCEL/);
+  });
 });
 
 describe('dmarcPassed', () => {
