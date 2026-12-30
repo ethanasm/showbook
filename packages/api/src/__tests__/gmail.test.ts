@@ -478,3 +478,23 @@ describe('stripHtml', () => {
     assert.ok(out.length <= STRIP_HTML_MAX_LEN, 'output bounded by the cap');
   });
 });
+
+describe('stripHtml on unfinished tags', () => {
+  it('stays fast', () => {
+    const started = process.cpuUsage();
+    for (const piece of ['<style ', '</style ', '<script ', '</script ', '<script></script ']) {
+      const run = piece.repeat(Math.floor(500_000 / piece.length));
+      stripHtml(run);
+      stripHtml(`<style>${run}`);
+      stripHtml(`<script>${run}`);
+    }
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
+  });
+
+  it('drops a block whose closing tag is unfinished, and keeps what follows a finished one', () => {
+    assert.equal(stripHtml('a<style>b</style c'), 'a');
+    assert.equal(stripHtml('a<style x>b</STYLE\n y>c<script>d</script>e'), 'ace');
+    assert.equal(stripHtml('a<styles>b'), 'a b');
+  });
+});

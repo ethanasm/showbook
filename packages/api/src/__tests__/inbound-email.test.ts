@@ -447,6 +447,38 @@ describe('unwrapForwardedEmail', () => {
   });
 });
 
+describe('unwrapForwardedEmail on a large hostile body', () => {
+  it('treats an over-long date as unknown', () => {
+    const dated = (gap: string) =>
+      unwrapForwardedEmail({
+        subject: 'Fwd: x',
+        from: 'a@example.test',
+        date: '',
+        body: `From: b@example.test\nDate: Dec 3, 2026${gap}3:00 PM\n\nhi`,
+      }).date;
+    assert.ok(dated(' at '));
+    assert.equal(dated(' '.repeat(200)), null);
+  });
+
+  it('stays fast', () => {
+    const started = process.cpuUsage();
+    const marker = 'Forwarded message\nFrom: a@example.test\n';
+    for (const [start, piece, end] of [
+      ['', '\n', 'x'],
+      ['', '-', 'x'],
+      ['', '> \n', 'x'],
+      [`${marker}Date: 2020`, ' ', 'x'],
+      [`${marker}To:`, ' ', 'a\rb'],
+      ['', 'From: a\n', ''],
+    ] as const) {
+      const body = `${start}${piece.repeat(Math.floor(500_000 / piece.length))}${end}`;
+      unwrapForwardedEmail({ subject: 'Fwd: x', from: 'a@example.test', date: '', body });
+    }
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
+  });
+});
+
 describe('detectGmailForwardingConfirmation', () => {
   const body = [
     'someone@gmail.test has requested to automatically forward mail to your email address.',
@@ -471,6 +503,32 @@ describe('detectGmailForwardingConfirmation', () => {
         requester: 'someone@gmail.test',
       },
     );
+  });
+
+  it('stays fast on a large hostile body', () => {
+    // CPU time, because a busy CI machine stretches the clock.
+    const started = process.cpuUsage();
+    const link = 'https://mail.google.com/mail/vf-';
+    for (const [start, piece] of [
+      [link, '.'],
+      ['confirmation code', ' '],
+      ['', 'a'],
+      ['', 'a@'],
+      ['a@', 'a.'],
+      ['', 'https://'],
+      ['', link],
+    ] as const) {
+      const hostile = `${start}${piece.repeat(Math.floor(250_000 / piece.length))} x`;
+      for (const text of [hostile, hostile.replace(/ x$/, 'x')]) {
+        detectGmailForwardingConfirmation({
+          fromAddress: 'forwarding-noreply@google.com',
+          subject: 'Confirmation',
+          body: text,
+        });
+      }
+    }
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
   });
 
   it('falls back to the body for the code and the requester', () => {

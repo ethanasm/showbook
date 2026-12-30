@@ -74,6 +74,7 @@ export const JOB_NAMES = {
   BACKFILL_PERFORMER_SPOTIFY_IDS: 'backfill/performer-spotify-ids',
   BACKFILL_PERFORMER_WIKIDATA_IDS: 'backfill/performer-wikidata-ids',
   BACKFILL_SHOW_TICKET_URLS: 'backfill/show-ticket-urls',
+  BILLING_CLOSE_ACCOUNT: 'billing/close-account',
 } as const;
 
 export type CorpusFillMode = 'predict' | 'deep' | 'refresh';
@@ -585,4 +586,13 @@ export async function performersWithRecentCorpusFill(
     // cooldown gate is the backstop against an actual rate-limit storm.
     return new Set();
   }
+}
+
+/**
+ * Cancel a deleted account's subscription later, with retries. Throws when it
+ * can't be queued: the account must not go while something still charges for it.
+ */
+export async function enqueueCloseBilling(userId: string, customer: string | null): Promise<void> {
+  const boss = await getSender();
+  await boss.send(JOB_NAMES.BILLING_CLOSE_ACCOUNT, { userId, customer });
 }

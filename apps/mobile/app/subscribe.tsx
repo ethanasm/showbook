@@ -1,7 +1,7 @@
 /**
  * The subscription: the screen an account that has to subscribe is held on
- * (`SubscriptionGate`), and the one behind the row on Me. No payment provider
- * is connected, so the buttons change a test subscription. Web twin:
+ * (`SubscriptionGate`), and the one behind the row on Me. Apple's
+ * payments aren't connected yet, so the buttons change a pretend subscription. Web twin:
  * `apps/web/components/SubscriptionView.tsx`.
  */
 
@@ -145,7 +145,7 @@ export default function SubscribeScreen(): React.JSX.Element {
         </View>
       ) : null}
 
-      {!locked && status.sandbox ? (
+      {status.pretend ? (
         <View style={styles.actions}>
           <Text style={note}>
             This is a test subscription and nothing is charged. Try what happens when:

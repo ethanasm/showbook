@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { auth } from "@/auth";
 import { SubscriptionView } from "@/components/SubscriptionView";
+import { refreshSubscription } from "@/lib/billing-return";
 import { Hydrate } from "@/lib/hydrate";
 import { dehydrateState, getServerCaller, prefetch } from "@/lib/trpc-server";
 
 export const metadata: Metadata = { title: "Subscription" };
 
-export default async function SubscriptionPage() {
+export default async function SubscriptionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ updated?: string }>;
+}) {
+  // Back from Stripe's page, maybe having cancelled.
+  if ((await searchParams).updated) await refreshSubscription((await auth())?.user?.id);
   const caller = await getServerCaller();
   const status = await caller.subscription.status();
   // Switched off, or doesn't apply to this account.

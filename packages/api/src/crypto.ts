@@ -20,7 +20,7 @@
  * over with an empty string.
  */
 
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12; // GCM-recommended IV size
@@ -122,4 +122,13 @@ export function decrypt(encoded: string): string {
   } catch (err) {
     throw new CryptoError('decrypt() authentication failed', err);
   }
+}
+
+/**
+ * A one-way hash that only this deployment can compute, for recognising a value
+ * without keeping it. `purpose` keeps two uses from producing the same hash.
+ */
+export function keyedHash(purpose: string, value: string): string {
+  const key = createHmac('sha256', getKey()).update(purpose).digest();
+  return createHmac('sha256', key).update(value).digest('hex');
 }

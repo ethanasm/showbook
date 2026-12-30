@@ -292,7 +292,6 @@ function decodeBase64Url(encoded: string): string {
   return Buffer.from(base64, 'base64').toString('utf-8');
 }
 
-/** HTML mail body to plain text. Exported for the forwarded-mail parser. */
 /**
  * Upper bound on the HTML we will run the tag-stripper over. A mail body far
  * larger than this is never a real ticket; the cap bounds the worst-case work
@@ -303,22 +302,42 @@ function decodeBase64Url(encoded: string): string {
  */
 export const STRIP_HTML_MAX_LEN = 512 * 1024;
 
+/**
+ * Removes `<tag ...>...</tag ...>`, through the end of the input when the
+ * closing tag is missing or unfinished. It reads the input once: as a single
+ * regex this is quadratic on a run of unfinished tags.
+ */
+function dropElement(html: string, tag: 'style' | 'script'): string {
+  const open = new RegExp(`<${tag}\\b`, 'gi');
+  const close = new RegExp(`</${tag}\\b`, 'gi');
+  let kept = '';
+  let at = 0;
+  for (let match; (match = open.exec(html)); ) {
+    const openEnd = html.indexOf('>', match.index);
+    if (openEnd === -1) break;
+    kept += html.slice(at, match.index);
+    close.lastIndex = openEnd + 1;
+    const closing = close.exec(html);
+    const closeEnd = closing ? html.indexOf('>', closing.index) : -1;
+    if (closeEnd === -1) return kept;
+    at = open.lastIndex = closeEnd + 1;
+  }
+  return kept + html.slice(at);
+}
+
+/** HTML mail body to plain text. Exported for the forwarded-mail parser. */
 export function stripHtml(html: string): string {
-  // Bound the input: the regexes below are linear, but a hard cap keeps the
-  // total work bounded no matter what pattern an attacker crafts.
+  // Bound the input: each step below is linear, but a hard cap keeps the
+  // total work bounded no matter what an attacker crafts.
   const input =
     html.length > STRIP_HTML_MAX_LEN ? html.slice(0, STRIP_HTML_MAX_LEN) : html;
   // Iteratively strip <script>/<style> blocks until stable; a single pass can
   // leave fragments behind for malformed/nested inputs like `<scr<script>ipt>`.
-  // The `(?:<\/tag\b[^>]*>|$)` tail consumes through end-of-input when the
-  // closing tag is missing, and accepts arbitrary whitespace/junk inside the
-  // closing tag (e.g. `</script\n bar>`).
+  // Whitespace or junk inside the closing tag (e.g. `</script\n bar>`) is fine.
   let cleaned = input;
   for (let i = 0; i < 5; i++) {
     const before = cleaned;
-    cleaned = cleaned
-      .replace(/<style\b[^>]*>[\s\S]*?(?:<\/style\b[^>]*>|$)/gi, '')
-      .replace(/<script\b[^>]*>[\s\S]*?(?:<\/script\b[^>]*>|$)/gi, '');
+    cleaned = dropElement(dropElement(cleaned, 'style'), 'script');
     if (cleaned === before) break;
   }
   return cleaned
