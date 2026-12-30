@@ -105,10 +105,12 @@ export default function AccountDeletionPage() {
       <h2>What is retained, and for how long</h2>
       <ul>
         <li>
-          <strong>Database backups</strong> — daily copies, plus one
-          before each app update, that still include the deleted rows.
-          They stay on Showbook&apos;s own server, are deleted after 30
-          days, and are never restored selectively.
+          <strong>Backups</strong> — daily copies of the database and of
+          the server&apos;s disk, plus a database copy before each app
+          update, that still include the deleted rows. They&apos;re
+          stored with Google Cloud, on Showbook&apos;s server and
+          separately from it, are deleted within 30 days, and are never
+          restored selectively.
         </li>
         <li>
           <strong>Operational logs</strong> — event names,

@@ -194,7 +194,7 @@ ship asymmetric features silently.
 
 - TypeScript everywhere (Next.js + Expo + Drizzle + tRPC)
 - Nx monorepo with pnpm
-- Self-hosted on desktop (local Postgres, Caddy, Cloudflare Tunnel)
+- Self-hosted on one Google Cloud server (Postgres in Docker, Cloudflare Tunnel)
 - pg-boss for background jobs (runs inside Next.js process)
 - Groq for LLM (chat-mode Add, playbill cast extraction)
 - Ticketmaster Discovery API as primary data source

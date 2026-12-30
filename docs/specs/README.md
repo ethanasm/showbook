@@ -14,7 +14,7 @@ point `showbook.md`.
 - **Schemas:** Draft — reviewed, feedback incorporated
 - **Data sources:** Draft — TM primary, setlist.fm secondary, manual fallback
 - **Pipelines:** Draft — enrichment + discovery feed defined
-- **Infrastructure:** Done — Nx/TypeScript stack, self-hosted on desktop
+- **Infrastructure:** Done — Nx/TypeScript stack, self-hosted on one Google Cloud server
 
 ## Files
 
