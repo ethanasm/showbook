@@ -71,6 +71,24 @@ test('a different fingerprint runs it', () => {
   assert.equal(decide(), 'true');
 });
 
+// Shaped like pnpm-lock.yaml: a `packages` key per version, then `snapshots`.
+const lock = (tool, lib) => `packages:
+
+  '@expo/prebuild-config@${tool}':
+    resolution: {integrity: x}
+
+  ua-parser-js@${lib}:
+    resolution: {integrity: x}
+`;
+
+test('a new version of an iOS build tool runs it, one of another package does not', () => {
+  const before = commit({ 'pnpm-lock.yaml': lock('58.0.21', '1.0.41') });
+  const lib = commit({ 'pnpm-lock.yaml': lock('58.0.21', '1.0.42') });
+  assert.equal(decide(before), 'false');
+  commit({ 'pnpm-lock.yaml': lock('58.0.22', '1.0.42') });
+  assert.equal(decide(lib), 'true');
+});
+
 for (const file of [
   'patches/some-package.patch',
   'apps/mobile/modules/sdk/ios/Sdk.swift',

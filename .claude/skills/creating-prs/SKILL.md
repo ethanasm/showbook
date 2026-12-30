@@ -162,9 +162,10 @@ changed, the iPhone check:
 - in a cloud session: `gh api -X POST repos/ethanasm/showbook/pulls/<n>/ccr/ready_for_review`,
   or `mcp__github__update_pull_request` with `draft: false`
 
-If a browser test then needs more than one push to fix, turn the PR back into
-a draft first (`gh pr ready <n> --undo`, or `.../ccr/convert_to_draft`). Don't
-merge on a draft's green run: the browser tests show as skipped there.
+If a browser test fails, fix it with the PR still ready, so the next run shows
+whether the fix works. The fix comes after the `## Review response`, so it
+needs another review round. Don't merge on a draft's green run: the browser
+tests show as skipped there.
 
 ### 8. React to events
 
