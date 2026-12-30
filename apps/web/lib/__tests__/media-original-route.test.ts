@@ -31,7 +31,7 @@ mock.module('@showbook/db', {
 });
 mock.module('@showbook/api', {
   namedExports: {
-    getMediaConfig: () => ({ storageMode }),
+    getMediaConfig: () => ({ storageMode, allowedImageTypes: ['image/jpeg', 'image/heic'] }),
     getMediaReadUrl: async (key: string) => `https://storage.test/${key}`,
     readLocalObject: async (key: string) => Buffer.from(`local ${key}`),
   },
@@ -67,7 +67,7 @@ describe('GET /api/media/original/[assetId]', () => {
     const res = await load();
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'image/heic');
-    assert.match(res.headers.get('cache-control')!, /private/);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
     assert.equal(await res.text(), 'stored https://storage.test/showbook/u1/p.heic');
     assert.deepEqual(filters, { id: ID, userId: 'u1', status: 'ready' });
   });
@@ -85,12 +85,13 @@ describe('GET /api/media/original/[assetId]', () => {
     assert.equal((await load()).status, 403);
   });
 
-  it('answers 404 for a bad id, an unknown photo, a video, or a photo with no original', async () => {
+  it('answers 404 for a bad id, an unknown photo, a video, a photo with no original, or a file that isn’t an image', async () => {
     assert.equal((await load('nope')).status, 404);
     for (const found of [
       [],
       [{ ...phonePhoto, mediaType: 'video' }],
       [{ mediaType: 'photo', variants: { card: phonePhoto.variants.source! } }],
+      [{ mediaType: 'photo', variants: { source: { key: 'k', mimeType: 'text/html' } } }],
     ]) {
       rows = found;
       assert.equal((await load()).status, 404);

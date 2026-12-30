@@ -1,7 +1,14 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
+
+/** The browser decoded the picture, rather than showing a broken-image box. */
+async function expectDrawn(photo: Locator) {
+  await expect
+    .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 60000 })
+    .toBeGreaterThan(0);
+}
 
 async function loginAndSeed(page: Page) {
   await loginAndSeedAsWorker(page);
@@ -49,6 +56,7 @@ test.describe('media upload UX', () => {
     await expect(page.getByTestId('media-gallery').locator('img')).toHaveCount(1, {
       timeout: 20000,
     });
+    await expectDrawn(page.getByTestId('media-gallery').locator('img'));
     await expect(page.getByTestId('media-quota')).toContainText('/ 300 MB show');
 
     await page.setViewportSize({ width: 760, height: 860 });
@@ -140,10 +148,11 @@ test.describe('photos added from the phone app', () => {
     await expect(photos).toHaveCount(2, { timeout: 60000 });
     for (const photo of await photos.all()) {
       await photo.scrollIntoViewIfNeeded();
-      await expect
-        .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 60000 })
-        .toBeGreaterThan(0);
+      await expectDrawn(photo);
     }
+    // The PNG came straight from storage; only the HEIC was converted.
+    const srcs = await photos.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src')!));
+    expect(srcs.filter((src) => src.startsWith('blob:'))).toHaveLength(1);
     await page.screenshot({ path: testInfo.outputPath('phone-photos.png'), fullPage: true });
   });
 });

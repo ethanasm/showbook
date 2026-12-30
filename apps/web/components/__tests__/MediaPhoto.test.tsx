@@ -1,16 +1,19 @@
 /** Gallery photos: ready-made sizes, phone originals, and HEIC conversion. */
 
+import { StrictMode } from 'react';
 import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 let heic = true;
+let gate: Promise<void> | undefined;
 const conversions: string[] = [];
 mock.module('heic-to', {
   namedExports: {
     isHeic: async () => heic,
     heicTo: async ({ type }: { type: string }) => {
       conversions.push(type);
+      await gate;
       return new Blob(['jpeg'], { type });
     },
   },
@@ -39,6 +42,7 @@ after(() => {
 beforeEach(() => {
   cleanup();
   heic = true;
+  gate = undefined;
   status = 200;
   requests = [];
   conversions.length = 0;
@@ -90,5 +94,67 @@ describe('MediaPhoto', () => {
     await waitFor(() => failed.getByText(/can’t be shown/));
     cleanup();
     show({}).getByText(/can’t be shown/);
+  });
+
+  it('tries again when a refetch brings a new link', () => {
+    const { container, rerender } = render(<MediaPhoto assetId="a1" urls={{ card: '/expired' }} />);
+    fireEvent.error(container.querySelector('img')!);
+    assert.equal(container.querySelector('img'), null);
+    rerender(<MediaPhoto assetId="a1" urls={{ card: '/fresh' }} />);
+    assert.equal(container.querySelector('img')!.getAttribute('src'), '/fresh');
+  });
+
+  it('converts a photo that failed before React was listening', async () => {
+    const proto = HTMLImageElement.prototype;
+    const real = Object.getOwnPropertyDescriptor(proto, 'complete')!;
+    Object.defineProperty(proto, 'complete', { configurable: true, get: () => true });
+    try {
+      const { container } = render(
+        <StrictMode>
+          <MediaPhoto assetId="a1" urls={{ source: '/p.heic' }} />
+        </StrictMode>,
+      );
+      await waitFor(() =>
+        assert.equal(container.querySelector('img')?.getAttribute('src'), 'blob:photo'),
+      );
+    } finally {
+      Object.defineProperty(proto, 'complete', real);
+    }
+  });
+
+  it('converts one photo at a time, and skips one that left the page', async () => {
+    let open!: () => void;
+    gate = new Promise((resolve) => (open = resolve));
+    const views = ['a', 'b', 'c'].map((id) => {
+      const view = render(<MediaPhoto assetId={id} urls={{ source: `/${id}.heic` }} />);
+      fireEvent.error(view.container.querySelector('img')!);
+      return view;
+    });
+    await waitFor(() => assert.equal(conversions.length, 1));
+    assert.deepEqual(requests, ['/api/media/original/a']);
+    views[1]!.unmount();
+    open();
+    await waitFor(() =>
+      assert.equal(views[2]!.container.querySelector('img')?.getAttribute('src'), 'blob:photo'),
+    );
+    assert.deepEqual(requests, ['/api/media/original/a', '/api/media/original/c']);
+  });
+
+  it('gives up on a conversion that hangs, so the next photo still loads', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    gate = new Promise(() => {});
+    const stuck = render(<MediaPhoto assetId="a" urls={{ source: '/a.heic' }} />);
+    fireEvent.error(stuck.container.querySelector('img')!);
+    const settle = () => act(async () => { for (let i = 0; i < 50; i++) await new Promise(setImmediate); });
+    await settle();
+    assert.equal(conversions.length, 1);
+    gate = undefined;
+    t.mock.timers.tick(60_000);
+    await settle();
+    stuck.getByText(/can’t be shown/);
+    const next = render(<MediaPhoto assetId="b" urls={{ source: '/b.heic' }} />);
+    fireEvent.error(next.container.querySelector('img')!);
+    await settle();
+    assert.equal(next.container.querySelector('img')?.getAttribute('src'), 'blob:photo');
   });
 });

@@ -42,14 +42,20 @@ async function handleGet(req: Request, { params }: { params: Promise<{ assetId: 
     )
     .limit(1);
   const source = asset?.mediaType === 'photo' ? asset.variants?.source : undefined;
-  if (!source) return refuse(404, 'Not Found');
+  // The type was declared by the uploading client, so only images go out as is.
+  if (!source || !getMediaConfig().allowedImageTypes.includes(source.mimeType.toLowerCase())) {
+    return refuse(404, 'Not Found');
+  }
 
   try {
     let body: BodyInit;
     if (getMediaConfig().storageMode === 'local') {
       body = new Uint8Array(await readLocalObject(source.key));
     } else {
-      const stored = await fetch(await getMediaReadUrl(source.key), { cache: 'no-store' });
+      const stored = await fetch(await getMediaReadUrl(source.key), {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(60_000),
+      });
       if (!stored.ok || !stored.body) throw new Error(`Storage answered ${stored.status}`);
       body = stored.body;
     }
@@ -57,9 +63,7 @@ async function handleGet(req: Request, { params }: { params: Promise<{ assetId: 
       headers: {
         'Content-Type': source.mimeType,
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'",
-        // One file per asset, never rewritten.
-        'Cache-Control': 'private, max-age=86400',
+        'Cache-Control': 'private, no-store',
       },
     });
   } catch (err) {
