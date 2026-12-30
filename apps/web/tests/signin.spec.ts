@@ -95,6 +95,33 @@ test.describe('Sign-in page', () => {
     }
   });
 
+  // The home page has the same top part.
+  for (const path of ['/signin', '/']) {
+    test(`no ticket leaves the window and there is no hole beside the text on ${path}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const [width, height] of [[900, 700], [1024, 768], [1280, 720], [1440, 900], [1718, 873], [1920, 600], [1920, 1080], [2560, 1300], [3440, 1440]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto(path);
+        const { edge, text, left, right } = await page.evaluate(() => {
+          const title = document.createRange();
+          title.selectNodeContents(document.querySelector('.signin__title')!);
+          const button = document.querySelector('.signin__body button, .signin__body a')!;
+          const art = Array.from(document.querySelectorAll('[data-art]'), (el) => el.getBoundingClientRect());
+          return {
+            edge: title.getBoundingClientRect().left,
+            text: Math.max(title.getBoundingClientRect().right, button.getBoundingClientRect().right),
+            left: Math.min(...art.map((r) => r.left)),
+            right: Math.max(...art.map((r) => r.right)),
+          };
+        });
+        expect(right, `right edge of the tickets at ${width}`).toBeLessThanOrEqual(width);
+        expect(left, `tickets clear of the text at ${width}`).toBeGreaterThan(text);
+        expect(left - text, `gap beside the text at ${width}`).toBeLessThan(Math.min(width * 0.1, 100));
+        if (width === 3440) expect(Math.abs(edge - (width - right)), 'text and tickets are centred').toBeLessThan(20);
+      }
+    });
+  }
+
   for (const width of CONTROL_WIDTHS) {
     test(`every sign-in control is reachable at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

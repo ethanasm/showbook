@@ -158,9 +158,21 @@
 }
 
 @media (min-width: 900px) {
+  .signin {
+    --title-size: clamp(64px, min(8.4vw, 13.2vh), 150px);
+    /* The widest line of the text: "shows." or the buttons. */
+    --text: max(340px, calc(3 * var(--title-size)));
+    --gap: clamp(28px, 4vw, 72px);
+    /* The text and the picture sit in the middle of the window as one group.
+       1.24 is the fan's width over the board's height (--fan / 900, below). */
+    --edge: max(
+      clamp(44px, 4.4vw, 96px),
+      calc((100vw - var(--text) - var(--gap) - 124vh) / 2)
+    );
+  }
   .signin__brand {
     top: 44px;
-    left: clamp(44px, 4.4vw, 96px);
+    left: var(--edge);
   }
   .signin .signin__panel {
     --ink: var(--accent-text);
@@ -173,8 +185,6 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    --title-size: clamp(64px, min(8.4vw, 13.2vh), 150px);
-    --edge: clamp(44px, 4.4vw, 96px);
     /* Room for the headline, which is wider than the buttons on big screens. */
     width: max(460px, calc(var(--edge) + 3.2 * var(--title-size)));
     margin: 0;
@@ -452,16 +462,21 @@
   }
 }
 
+/* --left and --fan are where the fan starts on the board and how wide it is,
+   counting the corners that turn past the board's edges. If you move or turn
+   the outer tickets, measure both again,
+   and change the 1.24 in --edge with --fan: no ticket may leave the window. */
 @media (min-width: 900px) {
   .signin__stage {
     position: absolute;
-    inset: 0 0 0 500px;
+    inset: 0 24px 0 calc(var(--edge) + var(--text) + var(--gap));
   }
   .signin-art {
-    --u: min(calc(100cqh / 900), calc(100cqw / 860));
-    right: 0;
+    --left: -127;
+    --fan: 1116;
+    --u: min(calc(100cqh / 900), calc(100cqw / var(--fan)));
     bottom: 0;
-    left: auto;
+    left: calc(-1 * var(--left) * var(--u));
   }
   .signin-art__ticket--theatre {
     --x: 335;
