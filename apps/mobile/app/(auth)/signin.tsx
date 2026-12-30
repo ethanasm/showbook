@@ -9,7 +9,7 @@
  *   - The ink "Sign in with Google" pill (spinner while signing in).
  *   - "Sign in with Apple", when the device and the server both support it.
  *   - "Try the demo", when the server has the demo account switched on.
- *   - Links to the terms and the privacy policy.
+ *   - Links to the terms, the privacy policy and the support page.
  *
  * The colours are the same in light and dark mode, like the website's.
  *
@@ -197,7 +197,8 @@ export default function SignInScreen(): React.JSX.Element {
             <Text style={[styles.footer, { color: colors.muted }]}>
               By continuing you agree to the{' '}
               <LegalLink path="/terms" label="terms" color={colors.ink} /> and the{' '}
-              <LegalLink path="/privacy" label="privacy policy" color={colors.ink} />.
+              <LegalLink path="/privacy" label="privacy policy" color={colors.ink} />.{' '}
+              <LegalLink path="/support" label="Need help?" color={colors.ink} />
             </Text>
           </ContentColumn>
         </View>

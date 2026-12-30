@@ -23,7 +23,7 @@ async function expectInViewportReachable(page: Page, name: RegExp | string, role
 
 // Links inside a sentence, so not held to the 44px touch height.
 async function expectLegalLinks(page: Page) {
-  for (const name of ['terms', 'privacy policy']) {
+  for (const name of ['terms', 'privacy policy', 'Need help?']) {
     const link = page.getByRole('link', { name, exact: true });
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeInViewport({ ratio: 1 });
@@ -216,6 +216,7 @@ test.describe('Public prose pages', () => {
     { path: '/privacy', title: /Privacy policy/ },
     { path: '/terms', title: /Terms of service/ },
     { path: '/account-deletion', title: /Delete your Showbook account/ },
+    { path: '/support', title: /Showbook support/ },
   ];
 
   for (const { path, title } of PAGES) {
@@ -227,6 +228,7 @@ test.describe('Public prose pages', () => {
         await expectInViewportReachable(page, 'Showbook home', 'link');
         await expectInViewportReachable(page, 'Privacy', 'link');
         await expectInViewportReachable(page, 'Terms', 'link');
+        await expectInViewportReachable(page, 'Support', 'link');
 
         const { colWidth, fontSize, maxCh } = await page.locator('.legal-doc').evaluate((el) => {
           const cs = getComputedStyle(el);

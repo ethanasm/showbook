@@ -104,6 +104,7 @@ export const AUDIT_ROUTES: AuditRoute[] = [
   pub('privacy', () => '/privacy'),
   pub('terms', () => '/terms'),
   pub('account-deletion', () => '/account-deletion'),
+  pub('support', () => '/support'),
   // W2 Get started hub: shows but no follows. Last, because the specs reseed
   // around it (see seedVariant), which changes every seeded show id.
   {

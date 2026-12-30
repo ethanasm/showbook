@@ -56,6 +56,7 @@ for (const w of WIDTHS) {
       await expect(page.getByRole('heading', { name: 'Your life in shows.' })).toBeVisible();
       await expect(page.getByText(/What you saw, what they played/)).toBeVisible();
       await expect(page.getByTestId('signin-art').locator('img')).toHaveCount(7);
+      await expect(page.getByRole('link', { name: 'Need help?' })).toBeInViewport();
       await expectColumn(page, 'content-column', w.width);
       // The web bundle runs the E2E bypass with no baked session, so a tap
       // surfaces the sign-in error.

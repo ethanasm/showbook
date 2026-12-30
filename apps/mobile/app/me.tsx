@@ -9,14 +9,14 @@
  *     Theme stays on this phone; the rest are saved to the account, as on
  *     web Settings.
  *   - Your stuff: Following, Artists, Venues, and the offline copy.
- *   - Account: Admin (operators only), the data download, sign out, delete.
+ *   - Account: Admin (operators only), the data download, help, sign out, delete.
  *
  * Column: full width on phone, 640 and centred on medium and tablet.
  * Sign-out asks first, then `signOutAndRedirect` swaps to sign-in.
  */
 
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,6 +25,7 @@ import {
   Download,
   EyeOff,
   Heart,
+  HelpCircle,
   List,
   LogOut,
   Mail,
@@ -55,6 +56,7 @@ import { signOutAndRedirect, useAuth } from '@/lib/auth';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { refreshFailureMessage } from '@/lib/refresh-failure';
 import { ticketEmailsRow } from '@/lib/email-forwarding';
+import { API_URL } from '@/lib/env';
 import { useFeedback } from '@/lib/feedback';
 import {
   SPOILER_OPTIONS,
@@ -360,6 +362,18 @@ export default function MeScreen(): React.JSX.Element {
           onPress={account.onExport}
           disabled={account.exporting || !network.online}
           testID="me-export"
+        />
+        <SettingsRow
+          icon={HelpCircle}
+          label="Help and support"
+          accessory="chevron"
+          onPress={() => {
+            if (!API_URL) return;
+            Linking.openURL(`${API_URL}/support`).catch(() => {
+              showToast({ kind: 'error', text: "Couldn't open the support page" });
+            });
+          }}
+          testID="me-support"
         />
         <SettingsRow icon={LogOut} label="Sign out" onPress={account.onSignOut} testID="me-sign-out" />
         {isDemoUserId(user?.id) ? null : (

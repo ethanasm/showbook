@@ -153,7 +153,8 @@ export default async function SignInPage({
 
           <p className="signin__legal">
             By continuing you agree to the <Link href="/terms">terms</Link> and the{' '}
-            <Link href="/privacy">privacy policy</Link>.
+            <Link href="/privacy">privacy policy</Link>.{' '}
+            <Link href="/support">Need help?</Link>
           </p>
         </div>
       </main>
