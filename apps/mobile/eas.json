@@ -19,7 +19,7 @@
         "EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_IOS": "34481287343-tmo2nq7fsc1gg2ro4sqa12doarj7hebb.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_ANDROID": "34481287343-u94op07p7nn0t59lasb6ms2j1c6ent8h.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID_WEB": "34481287343-01ok53umjvm72puhvfrqpuq7qs5jhdir.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyAwQyMwb2NcFlTrH9gdrk88M2mbBHL_Cig"
+        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyAT8U9OICCebEUvNz7vCG2fdYcOvv-PlLU"
       },
       "ios": {
         "image": "macos-tahoe-26.6-xcode-27.2"
