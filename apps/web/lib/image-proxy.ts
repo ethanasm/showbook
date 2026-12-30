@@ -93,6 +93,8 @@ export type FetchUpstreamResult = {
   upstream: Response;
   contentType: string;
   ok: boolean;
+  // The first response was a redirect, so the upstream accepted the URL.
+  redirected: boolean;
   // When the failure is specifically a refused redirect target, the
   // caller logs `venue.photo.proxy.redirect_not_allowed` with this
   // hostname (empty string if the Location header was missing or
@@ -121,22 +123,24 @@ export async function fetchUpstream(
     redirect: 'manual',
   });
 
-  if (upstream.status >= 300 && upstream.status < 400) {
+  const redirected = upstream.status >= 300 && upstream.status < 400;
+  if (redirected) {
     const location = upstream.headers.get('location');
     if (!location) {
-      return { upstream, contentType: '', ok: false, refusedRedirectHost: '' };
+      return { upstream, contentType: '', ok: false, redirected, refusedRedirectHost: '' };
     }
     let redirectHost: string;
     try {
       redirectHost = new URL(location).hostname.toLowerCase();
     } catch {
-      return { upstream, contentType: '', ok: false, refusedRedirectHost: '' };
+      return { upstream, contentType: '', ok: false, redirected, refusedRedirectHost: '' };
     }
     if (!ALLOWED_REDIRECT_HOSTS.has(redirectHost)) {
       return {
         upstream,
         contentType: '',
         ok: false,
+        redirected,
         refusedRedirectHost: redirectHost,
       };
     }
@@ -156,5 +160,5 @@ export async function fetchUpstream(
     upstream.ok &&
     upstream.body !== null &&
     ALLOWED_CONTENT_TYPE.test(contentType);
-  return { upstream, contentType, ok };
+  return { upstream, contentType, ok, redirected };
 }

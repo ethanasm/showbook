@@ -46,6 +46,7 @@ afterEach(() => {
   delete process.env.SHOWBOOK_SETLISTFM_DAILY_QUOTA;
   delete process.env.GROQ_MONTHLY_USD_LIMIT;
   delete process.env.GROQ_DAILY_USD_LIMIT;
+  delete process.env.GOOGLE_PLACES_DAILY_USD_LIMIT;
   mock.restoreAll();
 });
 
@@ -327,6 +328,29 @@ describe('spend.paid_call', () => {
     assert.equal(warning!.limit, 'groq_spend_usd_day');
     assert.equal(warning!.cap, 0.002);
     assert.equal(warning!.scope, 'app');
+  });
+
+  it("warns once when the app's Google Places spend passes 80% of the day's limit", async () => {
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = '0.025';
+    for (let i = 0; i < 5; i++) {
+      // $0.005 each: 80% of $0.025 is reached by the fourth.
+      assert.equal(events('limit.warning').length, i < 4 ? 0 : 1);
+      await actor.runAsUser({ userId: `places-warn-${i}`, exempt: i % 2 === 0 }, () =>
+        spend.chargePaidCall('places.details'),
+      );
+    }
+    const [warning, ...rest] = events('limit.warning');
+    assert.equal(rest.length, 0);
+    assert.equal(warning!.limit, 'places_spend_usd_day');
+    assert.equal(warning!.cap, 0.025);
+    // The refusal past it is a warn once, for everyone.
+    for (const userId of ['places-over-1', 'places-over-2']) {
+      await assert.rejects(actor.runAsUser({ userId }, () => spend.chargePaidCall('places.details')));
+    }
+    assert.deepEqual(
+      events('spend.rejected').map((e) => [e.limit, e.scope]),
+      [['places', 'app'], ['places', 'app']],
+    );
   });
 
   it('logs the worst case when it is kept, and nothing when nothing was billed', async () => {

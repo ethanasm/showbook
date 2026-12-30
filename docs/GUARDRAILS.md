@@ -41,10 +41,10 @@ lives in two tiers:
 The rule: **one user may cost the operator at most
 `SHOWBOOK_USER_DAILY_BUDGET_USD` (default $0.50) per UTC day, summed across
 every paid API.** One user at their cap changes nothing for anyone else.
-Groq alone also has a daily limit for the whole app ([below](#groq-limit-for-the-whole-app)),
-which users do share. The worst day costs
-`SHOWBOOK_MAX_USERS` x the per-user cap plus the system allowance: 100 x $0.50
-+ $2 = $52 at the defaults. Implementation: `packages/api/src/spend.ts`.
+Groq and Google Places each also have a daily limit for the whole app
+([Groq](#groq-limit-for-the-whole-app), [Places](#google-places-limit-for-the-whole-app)),
+which users do share. Those two are the only paid APIs, so the worst day costs
+$1 + $3 = $4 at the defaults, however many accounts there are. Implementation: `packages/api/src/spend.ts`.
 
 ### How the cap holds
 
@@ -72,9 +72,9 @@ which users do share. The worst day costs
   error level. The library default is the opposite (admit the call and count
   it in process memory), which for a money limit means unlimited spend
   during an outage, so every spend limit sets `failMode: CLOSED` and the
-  governor is built without its in-memory fallback. Exempt accounts are not
-  stopped, except for Groq calls: the app-wide Groq limit cannot be checked
-  either, and it applies to them. The count-based limits (the AI call quota, the bulk-scan quota,
+  governor is built without its in-memory fallback. Exempt accounts are stopped
+  too: the app-wide Groq and Places limits cannot be checked either, and they
+  apply to everyone. The count-based limits (the AI call quota, the bulk-scan quota,
   the iTunes limit, the Ticketmaster and setlist.fm shares) count in process
   memory while the store is down (`admitCount` in `budget.ts`): weaker than
   Postgres, since a restart clears it, but still a limit. The per-minute
@@ -121,12 +121,15 @@ counts of its own:
 |---------|---------|--------------|-----------------------------|
 | Autocomplete requests | 100 | `SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY` | $0.283 |
 | Details / geocode lookups | 20 | `SHOWBOOK_PLACES_DETAILS_PER_DAY` | $0.100 |
-| Uncached photo fetches | 20 | `SHOWBOOK_PLACES_PHOTOS_PER_DAY` | $0.140 |
+| Venue photo loads | 20 | `SHOWBOOK_PLACES_PHOTOS_PER_DAY` | $0.140 |
 
 A user who exhausted all three would have spent $0.523 on Places, so at the
 default $0.50 the dollar cap stops them just before the last sub-cap does.
 What else keeps Places cheap:
 
+- A photo that has loaded is kept by the browser or the app and isn't paid for
+  again while it is there (a day at most on the web). The server keeps no copy,
+  so each person's first load is paid.
 - **Session tokens end to end.** Web and mobile make one token per search-box
   session and send it with every keystroke request and with the details call
   that ends the session, so Google bills the session as a unit (the first 12
@@ -213,13 +216,43 @@ The $1 is a first guess (2026-12-28), to be reset from a week of real
 `spend.paid_call` data. Changing it needs the variable and a restart, no release.
 It must be above 0 (0 falls back to the default); 0.000001 pauses AI.
 
+### Google Places limit for the whole app
+
+`GOOGLE_PLACES_DAILY_USD_LIMIT` (default $3, about $90 a month) is the most the
+whole app may spend on Google Places in a UTC day: autocomplete, details and
+photos together, at list price. It works like the Groq limit: users, exempt
+accounts and system work all draw on it, and it resets at midnight UTC.
+
+- Past it, Places calls are refused for everyone with the `places` kind, so web
+  and mobile say venue search is paused and when it returns. Venues already in
+  Showbook still come up in search, a venue typed by hand still saves (its
+  coordinates come from Nominatim, which is free), and venue photos that
+  aren't already on the device show initials or a plain tint. Adding a region
+  needs Google's city search: the web form takes coordinates by hand instead,
+  the app has no other way.
+- It is shared, so six users at the $0.50 cap use it up. The nightly
+  venue job runs at 05:45 ET, inside the same UTC day as the US evening before
+  it, and stops early when the limit is gone. Google coordinates are refreshed
+  from day 25 of 30, so a venue can miss four nights before they are
+  removed, and its map pin with them, until it is looked up again.
+- `limit.warning` with `limit: places_spend_usd_day` fires at 80%, and the
+  first refusal of the day logs `spend.rejected` with `limit: places` and
+  `scope: app` at warn.
+- If the counter cannot be read, Places calls are refused for everyone, exempt
+  accounts included.
+- The counter is in each stack's own database, so a dev or e2e stack given the
+  same Google key has a $3 of its own.
+
+Changing it needs the variable and a restart, no release. It must be above 0
+(0 falls back to the default); 0.000001 pauses Places.
+
 ### System allowance
 
 Work with no user behind it (the nightly venue job's Places calls, the venue
 scraper, the digest and health-check preambles, Places lookups for venues
 created by the nightly Ticketmaster ingest) draws on a fixed daily allowance,
 `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD` (default $2), never on a user's meter. Its
-Groq calls also count toward the app-wide Groq limit above.
+Groq and Places calls also count toward the app-wide limits above.
 When it is used up those jobs stop for the day: the scraper and the venue job
 stop with one warn, and the preambles fall back to their static text. The
 nightly venue job is limited to 40 place-ID lookups and 60 coordinate
@@ -230,7 +263,7 @@ refreshes per run, $0.61 at list price.
 `SHOWBOOK_COST_EXEMPT_EMAILS` (comma-separated, case-insensitive, closed by
 default) lists addresses that skip the daily limits: the dollar cap, the
 Places sub-caps, the LLM call quota and the Ticketmaster share. They do not
-skip the app-wide Groq limit, and their Groq calls count toward it. Their spend
+skip the app-wide Groq and Places limits, and their calls count toward them. Their spend
 is still metered so the operator can see it, and it is not counted toward the
 backstop below. The exemption is re-derived from the stored email on every
 request. The list lives in the deployment's env; do not commit addresses.
@@ -318,7 +351,7 @@ than 14 days ago.
 
 Every per-user meter is keyed by user id, and deleting an account and signing
 up again makes a new id with fresh limits. The deployment-wide limits still
-hold, but one person repeating it could use up the shared Ticketmaster pool.
+hold, but one person repeating it could use up the shared Ticketmaster pool or a day's Groq or Places limit.
 Close this before opening sign-up to anyone.
 
 ### Deployment backstop
@@ -327,7 +360,8 @@ Close this before opening sign-up to anyone.
 derived from config: `SHOWBOOK_MAX_USERS` x `SHOWBOOK_USER_DAILY_BUDGET_USD`
 + `SHOWBOOK_SYSTEM_DAILY_BUDGET_USD`. It cannot trip unless a gate above it
 is broken (a bug, or more accounts than the admission gate should have let
-in). If it does trip, every capped actor is refused until midnight UTC and
+in), and at the defaults the Groq and Places limits stop spending long before
+it. If it does trip, every capped actor is refused until midnight UTC and
 `spend.backstop.tripped` is logged once. The older all-users LLM
 ceiling, `SHOWBOOK_LLM_DAILY_BUDGET_USD`, is no longer read; `GROQ_DAILY_USD_LIMIT`
 is the app-wide Groq limit now.
@@ -352,7 +386,15 @@ users, default sub-caps):
 | `GetPlaceRequest per day` | 4,000 | 100 users x 20 paid, 100 paid from the nightly job, and the nightly photo-name refresh, which is one free IDs-only call per venue that has a place ID | $20.00 if every call were billed Essentials |
 | `GetPhotoMediaRequest per day` | 2,100 | 100 users x 20, plus headroom for exempt accounts | $14.70 |
 
-That bounds Places at about $64 a day even if every in-app limit failed. With
+With the app's own $3 limit in place, a much lower set is enough: 1,100
+autocomplete, 800 details and 450 photos a day. Each is a little more than $3
+buys of that method alone, so Google never refuses before the app does, and
+together they bound a day at about $10. The details number leaves room for the
+nightly job's free photo-name calls (about 170 in December 2026) and has to
+grow with the venue table. Going lower has a cost: a search Google refuses
+comes back empty, so people see "no results" instead of "paused".
+
+The table's values bound Places at about $64 a day even if every in-app limit failed. With
 fewer accounts than `SHOWBOOK_MAX_USERS` in use, start lower and raise the
 values as accounts are added: a quota below users x sub-cap only means Google
 refuses before the app's own counters do. The details number also has to
@@ -382,7 +424,7 @@ Also restrict the API key itself to Places API (New) under **APIs & Services
 | tRPC `adminProcedure` | `packages/api/src/trpc.ts`, `packages/api/src/admin.ts` | Operator-only mutations. Requires `ctx.session.user.id` to resolve to a `users.email` listed in `ADMIN_EMAILS` (comma-separated). Closed by default — empty/unset → no admins. Email check is case-insensitive and re-derived from the DB on every call. |
 | `/api/test/*` triple gate | `apps/web/app/api/test/_guard.ts` | Refuses to run unless **all three** are true: `NODE_ENV !== 'production'`, `ENABLE_TEST_ROUTES === '1'`, and the active DB name matches `TEST_DATABASE_NAME` (default `showbook_e2e`). |
 | iCal feed authorization | `apps/web/app/api/shows/[id]/ical/route.ts`, `apps/web/app/api/announcements/[id]/ical/route.ts` | Show feeds require the requesting user to own the show. Announcement feeds require an active follow on the linked venue or performer. |
-| Venue-photo proxy | `apps/web/app/api/venue-photo/[venueId]/route.ts` | Requires a session. Each fetch of a Google Places photo is charged to the session user ($7 / 1,000) and counted against their photo sub-cap (20 a day); over the cap it answers 429 with the daily-limit body. Responses are cached by the browser, so a photo a user has already loaded is not fetched again. |
+| Venue-photo proxy | `apps/web/app/api/venue-photo/[venueId]/route.ts` | Requires a session. Each fetch of a Google Places photo is charged to the session user ($7 / 1,000) and counted against their photo sub-cap (20 a day) and the app's daily Places limit; over either it answers 429 with the daily-limit body. Responses are cached by the browser, so a photo a user has already loaded is not fetched again. |
 | Gmail scan REST | `apps/web/app/api/gmail/scan/route.ts` | Requires a session. Counts against the daily LLM call quota and runs as the session user, so every message's Groq call is charged to their meter. A scan that hits the cap stops and returns what it found. |
 | Performer / show image proxies | `apps/web/app/api/performer-photo/[performerId]/route.ts`, `apps/web/app/api/show-cover/[showId]/route.ts` | Require a session. Their lazy Ticketmaster lookups run as the session user and draw on that user's daily Ticketmaster share; a lookup that finds nothing is not repeated for 24 hours. |
 | Inbound email | `apps/web/lib/inbound-email.ts` (route `/api/inbound-email`), `packages/api/src/inbound-email/signature.ts` | No session: called by the Cloudflare Email Worker. 404 unless `INBOUND_EMAIL_DOMAIN` and `INBOUND_EMAIL_SECRET` are set. Every request must carry an HMAC-SHA256 over timestamp, envelope recipient and body hash, within five minutes; anything else is a 401. The headers are checked before any of the body is read (present, timestamp in the window, signature shaped like one), and reading stops at the size cap. The user is resolved from the unguessable token in the recipient address; an unknown or rotated address gets the same 200 as a real one, so addresses cannot be probed. |
@@ -672,6 +714,7 @@ done in `spend.ts`.
 |-------|--------------------|----------------------------|
 | Groq requests per day, per model | what Groq reports | `x-ratelimit-*` headers on every Groq response. Covers every app on the Groq organization. |
 | Groq spend per day | $1 (`GROQ_DAILY_USD_LIMIT`) | This app's metered Groq cost, against [its own limit](#groq-limit-for-the-whole-app). |
+| Google Places spend per day | $3 (`GOOGLE_PLACES_DAILY_USD_LIMIT`) | This app's Places calls at list price, against [its own limit](#google-places-limit-for-the-whole-app). |
 | Groq spend per month | $50 (`GROQ_MONTHLY_USD_LIMIT`) | This app's metered Groq cost. A call with no known cost counts at its worst case. |
 | Resend emails per day and month | 100 (`RESEND_DAILY_EMAIL_LIMIT`), 3,000 (`RESEND_MONTHLY_EMAIL_LIMIT`) | One per recipient on digests and health emails Resend accepted. Release emails sent from GitHub Actions are not counted. |
 | setlist.fm requests per day | 1,440 (`SHOWBOOK_SETLISTFM_DAILY_QUOTA`) | Every request sent, retries included. |
@@ -735,9 +778,9 @@ place.
 Coverage for the cost-bearing guardrails lives in:
 
 - `packages/api/src/__tests__/cost-cap-procedures.test.ts` — the proof that a user cannot cost more than $0.50 a day. Drives the real tRPC procedures with only Google and Groq stubbed, in random mixes, and adds up the bill from what reached the stubs. Also the exempt list.
-- `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the app-wide Groq limit, the backstop, the Ticketmaster share.
+- `packages/api/src/__tests__/spend.test.ts` — the meter itself: price table, sub-caps, 2,000 concurrent charges stopping at the cap, in-flight LLM reservations, the system allowance, the app-wide Groq and Places limits, the backstop, the Ticketmaster share.
 - `packages/api/src/__tests__/spend.integration.test.ts` — the same cap against real Postgres, under concurrency.
-- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is stopped for Groq only, and a store that recovers is used again.
+- `packages/api/src/__tests__/spend.test.ts` ("the meter fails closed") — a counter store that throws on every operation: 100 reservations and every Places SKU are refused for a capped user and for the system, an exempt account is stopped too, and a store that recovers is used again.
 - `packages/api/src/__tests__/budget.test.ts` ("with the counter store down") — the call quotas and the Ticketmaster and setlist.fm shares still refuse at their caps when Postgres is unreachable.
 - `apps/web/lib/__tests__/trpc-request-limits.test.ts` — the tRPC body caps, including that reading stops at the cap.
 - `packages/api/src/__tests__/media.integration.test.ts` — variants larger than the charged size, and parallel intents against one quota.

@@ -14,6 +14,7 @@ import {
   isUserActive,
 } from '@showbook/api';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
+import { fetchVenuePhoto } from '@/lib/venue-photo-fetch';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
@@ -182,62 +183,43 @@ async function handleGet(
     });
   }
 
-  // A Google Places photo fetch is a billable call ($7/1k), and nothing but
-  // the browser/CDN caches the bytes. Charge it to the requesting user's
-  // daily meter and photo sub-cap before fetching; past either, answer 429
-  // and let the client fall back to its placeholder. Ticketmaster-hosted
-  // images are free and skip this. Charged once per request: the stale-name
-  // retry below re-fetches only after the first fetch failed.
-  if (!isAbsoluteUrl) {
-    try {
-      await runAsUserId(session.user.id, () => chargePaidCall('places.photo'));
-    } catch (err) {
-      // The account was deleted after the session check above.
-      if (err instanceof UnknownCostActorError) {
-        return new NextResponse('Unauthorized', { status: 401 });
-      }
-      if (!isDailyLimitError(err)) throw err;
-      return NextResponse.json(
-        { error: err.message, dailyLimit: err.toInfo() },
-        { status: 429, headers: { 'Cache-Control': 'no-store' } },
-      );
-    }
-  }
-
-  let { upstream, contentType, ok, refusedRedirectHost } =
-    await fetchUpstream(mediaUrl);
-
-  // Stale-name recovery: Google rotates per-photo resource names ~weekly.
-  // If upstream errors and we have a Place ID, refresh the resource name
-  // and retry once before falling back.
-  if (!ok && venue.googlePlaceId && !photoName.startsWith('http')) {
-    log.info(
+  // A Google Places photo is a billable call ($7/1k), and nothing but the
+  // browser or phone keeps the bytes. `fetchVenuePhoto` charges the requesting
+  // user first; past a limit, answer 429 and let the client show its
+  // placeholder.
+  let fetched: Awaited<ReturnType<typeof fetchVenuePhoto>>;
+  try {
+    fetched = await fetchVenuePhoto(
+      { url: mediaUrl, photoName, googlePlaceId: venue.googlePlaceId },
       {
-        event: 'venue.photo.refresh_attempt',
-        venueId,
-        upstreamStatus: upstream.status,
+        charge: () => runAsUserId(session.user.id, () => chargePaidCall('places.photo')),
+        fetchUpstream: (url) => fetchUpstream(url),
+        lookupPhotoName,
+        mediaUrl: (name) => getPlacePhotoMediaUrl(name),
+        onRefresh: (upstreamStatus) =>
+          log.info(
+            { event: 'venue.photo.refresh_attempt', venueId, upstreamStatus },
+            'Refreshing stale Google Places photo resource name',
+          ),
+        onRefreshFailed: (err) =>
+          log.warn({ err, event: 'venue.photo.refresh_failed', venueId }, 'Photo refresh failed'),
       },
-      'Refreshing stale Google Places photo resource name',
     );
-    try {
-      const refreshed = await lookupPhotoName(venue.googlePlaceId);
-      if (refreshed && refreshed !== photoName) {
-        const refreshedMediaUrl = getPlacePhotoMediaUrl(refreshed);
-        if (refreshedMediaUrl) {
-          ({ upstream, contentType, ok, refusedRedirectHost } =
-            await fetchUpstream(refreshedMediaUrl));
-          if (ok) {
-            photoName = refreshed;
-            photoNameWasFresh = true;
-          }
-        }
-      }
-    } catch (err) {
-      log.warn(
-        { err, event: 'venue.photo.refresh_failed', venueId },
-        'Photo refresh failed',
-      );
+  } catch (err) {
+    // The account was deleted after the session check above.
+    if (err instanceof UnknownCostActorError) {
+      return new NextResponse('Unauthorized', { status: 401 });
     }
+    if (!isDailyLimitError(err)) throw err;
+    return NextResponse.json(
+      { error: err.message, dailyLimit: err.toInfo() },
+      { status: 429, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  const { upstream, contentType, ok, refusedRedirectHost } = fetched;
+  if (ok && fetched.photoName !== photoName) {
+    photoName = fetched.photoName;
+    photoNameWasFresh = true;
   }
 
   if (!ok || !upstream.body) {
