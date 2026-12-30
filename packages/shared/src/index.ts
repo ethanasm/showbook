@@ -18,4 +18,5 @@ export * from './spotify-notice';
 export * from './demo';
 export * from './subscription';
 export * from './gmail-warning';
+export * from './ai-consent';
 export * from './signin-copy';

@@ -258,6 +258,7 @@ export {
 } from './url-guard';
 export {
   storeLocalObject,
+  readLocalObject,
   getMediaUploadUrl,
   getMediaReadUrl,
   headMediaObject,
@@ -463,6 +464,7 @@ export {
 } from './spend-report';
 export type { DailySpendReport, UserSpend } from './spend-report';
 export { countersUsable } from './budget';
+export { pruneCarriedLimits, restoreLimitsOfNewUser } from './limit-carryover';
 export { createGroqClient } from './groq-client';
 export { logDailyLimitUsage, recordEmailsSent } from './limit-usage';
 export type { WithdrawalJob } from './job-queue';
@@ -475,6 +477,7 @@ export {
   isUserActive,
   userHasFeature,
 } from './user-access';
+export { hasAiConsent } from './ai-consent';
 export type { AccessFeature, FeatureCount, UserAccess } from './user-access';
 export {
   AppleCodeRejectedError,

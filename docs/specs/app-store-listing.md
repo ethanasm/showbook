@@ -1,198 +1,278 @@
 # App Store listing copy
 
-Store listing copy for the first Showbook submission (App Store Connect +
-Google Play Console). Companion to
-[`mobile-deployment.md`](mobile-deployment.md) — that doc covers the build /
-submit mechanics and the first-submission checklist; this one is the copy you
-paste into the store consoles. Field character limits are noted inline; the
-"Verify limits" section at the bottom has a one-liner to re-check counts after
-edits.
+What to paste into App Store Connect for Showbook's first release, version
+1.0.0, sold in the United States only. The build and submit steps are in
+[`mobile-deployment.md`](mobile-deployment.md). Field limits are beside each
+field, and the last section re-checks them after an edit.
 
-Scope notes (keep the copy honest):
+Apple's rules behind this text were read on December 30, 2026:
+[App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/),
+[auto-renewable subscriptions](https://developer.apple.com/app-store/subscriptions/),
+[information for a complete review](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review)
+and [age ratings](https://developer.apple.com/help/app-store-connect/reference/age-ratings).
 
-- **No push-notification claims.** Server-side delivery isn't
-  wired yet and no screen offers it (tracked in the knowledge vault
-  backlog, `brain/projects/showbook/plans/planned-improvements.md`).
-  Announcements are surfaced in the Discover feed and the daily email digest
-  only — the copy says exactly that.
-- **No social claims.** Showbook is deliberately personal — no friend graph,
-  no sharing feed (decision history in `decisions.md`).
-- **Never mention or show Spotify** in the listing, screenshots or demo. It
-  stays on for five accounts only (Spotify's limit). App Review still has to
-  be told, because Apple bans undocumented features (guidelines 2.3.1 and
-  2.5.19), so the review note names it. The store privacy answers count its
-  data too.
-- **Don't submit to Apple before the iPhone app has the "Sign in with Apple"
-  button.** The description and the review note both mention it, and the button
-  ships in a build of its own, after 0.9.0.
-- **Apple Music: connecting it and making playlists only.** Both work with a
-  real account from the iPhone app (2026-12-29). Say that it needs a
-  subscription. Don't claim that it opens the playlist (new ones are public
-  and should open directly, but that is untried with a real account), or anything about importing artists. Leave it out of
-  Google Play until someone has connected on Android.
-- Say only what a new account can do in the phone app. Website only, so not
-  listed: adding to a calendar, data export.
+Rules for editing it:
+
+- **Say that a subscription is needed.** The description has to make that clear
+  (2.3.2) and link to the terms and the privacy policy. Prices go in the
+  description only, never in the name, subtitle or screenshots (2.3.7).
+- **The prices are typed here and set in App Store Connect.** Change both together.
+- **Never name or show a music service** in the listing or the screenshots.
+  The review note does name them, because Apple bans undocumented features
+  (2.3.1 and 2.5.19).
+- **No other phone system** in the listing (2.3.10).
+- **No push alerts.** The server can't send them. New shows appear in Discover
+  and in the daily email.
+- **Only what a new subscriber can do in the iPhone and iPad app.** On the website
+  only, so not listed: PDF tickets, setlist.fm history import.
 
 ---
 
-## Apple App Store
+## Listing
 
-### Name — limit 30 chars
+### Name (30 characters)
 
 ```
 Showbook
 ```
 
-### Subtitle — limit 30 chars
+### Subtitle (30 characters)
 
 ```
 Your live show logbook
 ```
 
-Alternates (all ≤30):
+### Promotional text (170 characters)
 
-- `Concerts, theatre & setlists`
-- `Log shows. Predict setlists.`
-
-### Promotional text — limit 170 chars
-
-(Editable without a new binary — use it for seasonal angles later.)
+Can be changed without a new build.
 
 ```
-Log every concert, play, and comedy night. See the likely setlist before the show, keep your photos after it, and catch new dates from artists you follow.
+Log every concert, play and comedy night. See the likely setlist before the show and keep your photos after it. Free for 14 days, then a subscription.
 ```
 
-### Description — limit 4,000 chars
+### Description (4,000 characters)
 
 ```
-Every show you've ever seen, in one place — and every show you're about to see, never missed.
+Showbook is a personal logbook for live shows: concerts, theatre, comedy and festivals. Keep every show you've seen, plan the ones coming up, and find out when the artists and venues you follow announce something new.
 
-Showbook is a personal logbook for live entertainment: concerts, theatre, comedy, and festivals. Log the nights you'll never forget, relive them through setlists and photos, and discover what's coming next from the artists and venues you love.
+Showbook needs a subscription, and new subscribers get 14 days free. To look around first, tap "Try the demo". It needs no account.
 
-ADD SHOWS WITHOUT THE BUSYWORK
-• Just type it — "Phoebe Bridgers at the Greek on 8/15" becomes a complete entry, enriched with the venue, lineup, and tour
-• Snap a festival poster and Showbook reads the lineup for you
-• Import tickets from Apple Wallet passes, PDF playbills, and email confirmations
+ADD SHOWS QUICKLY
+• Type it: "Phoebe Bridgers at the Greek on October 20, 2022" fills in the show for you to check
+• Choose a photo of a festival poster to read the lineup, or of a playbill to read the cast
+• Import tickets from Apple Wallet passes and email confirmations
 
-RELIVE EVERY NIGHT
-• Setlists: import what was actually played, or compose your own — song order, encores and all
-• Photos and videos attached to each show, with performers tagged in them
-• Seats, ticket prices, who you went with, and the notes you'll want in ten years
-• Theatre casts with roles, comedy bills, full festival lineups
+REMEMBER EVERY NIGHT
+• Setlists in order, encore included. Edit them, or write your own
+• See which songs were rare, and which you heard live for the first time
+• Photos and videos kept with each show, with the performers tagged
+• Your seat, what you paid, and your notes
+• Theatre casts with roles, and full festival lineups
 
 KNOW THE SETLIST BEFORE DOORS
-• Predicted setlists for upcoming concerts, built from each artist's recent tour history, with a confidence score
-• Spot rare catches, songs you're hearing for the first time, and how many times you've heard a song live
-• Turn a setlist into an Apple Music playlist, before the show or after it (needs an Apple Music subscription)
+• Likely setlists for many upcoming concerts, based on the artist's recent shows, with a confidence score
+• Play short song previews
 
-NEVER MISS AN ANNOUNCEMENT
-• Follow artists, venues, and your home region
-• A Discover feed of newly announced shows that match, with direct ticket links
-• An optional daily email digest of what's coming up and what just went on sale
+HEAR ABOUT NEW SHOWS
+• Follow artists, venues and your region
+• Discover lists newly announced shows, with ticket links
+• An optional daily email with what's coming up and what's new
 
-YOUR HISTORY, MAPPED AND MEASURED
-• A map of every venue you've set foot in, clustered as you zoom
-• Timeline and calendar views of your entire show history
-• Stats: shows by month, top artists, top venues, spend, and your mix of concerts, theatre and comedy
-• Artist and venue pages that tell the story of your history with them
+SEE YOUR HISTORY
+• A map of every venue you've been to
+• Timeline and calendar views
+• Stats on your shows, spending, top artists and top venues
 
-BUILT FOR REAL LIFE
-• Works offline — your whole logbook is on your device, and anything you add syncs when you're back online
-• Light and dark themes, phone and tablet layouts
+ON IPHONE AND IPAD
+• Your logbook opens without a connection, and changes sync when you're back online
+• Light and dark themes
 • Sign in with Apple or Google
-• Look around first: the demo needs no account
 
-Showbook is personal. No followers, no feeds, no algorithm — just every show you've seen and every show you're chasing.
+SUBSCRIPTION
+• $2.99 a month or $24.99 a year, in US dollars
+• New subscribers get 14 days free. The first payment is taken when the trial ends, unless you cancel at least 24 hours before that
+• One subscription works in the iPhone and iPad app and on the Showbook website, with the same Showbook account
+• Payment is charged to your Apple Account. The subscription renews automatically at the same price and length unless you cancel at least 24 hours before the current period ends
+• Manage or cancel it in your device's Settings, under your name and Subscriptions
+• If your subscription ends, your shows are kept and come back when you subscribe again
 
-Screenshot photo credits: github.com/ethanasm/showbook/blob/main/docs/screenshots/CREDITS.md
+Terms of use: https://showbook.ethanasm.me/terms
+Privacy policy: https://showbook.ethanasm.me/privacy
+
+Screenshot photo credits: https://github.com/ethanasm/showbook/blob/main/docs/screenshots/CREDITS.md
 ```
 
-### Keywords — limit 100 chars
+### Keywords (100 bytes)
 
-(Comma-separated, no spaces after commas; don't include "showbook" — the app
-name is already indexed — and no third-party brand names.)
+Commas without spaces. Leave out "showbook", which is indexed already, and other
+companies' names.
 
 ```
 concert,setlist,gig,live music,theatre,comedy,festival,tracker,tickets,venue,diary,logbook
 ```
 
-### Support / marketing URLs
+### Other fields
 
-- Support URL: `https://showbook.ethanasm.me/support`
-- Support email, wherever a store form asks for one: `showbook@ethanasm.me`
-  (also production's `LEGAL_CONTACT_EMAIL`).
-- Privacy Policy URL: prod `/privacy` (required; must be live before review —
-  see the checklist in `mobile-deployment.md`).
+| Field | Answer |
+|:--|:--|
+| Version | 1.0.0 |
+| Primary category | Entertainment |
+| Secondary category | Music |
+| Support URL | `https://showbook.ethanasm.me/support` |
+| Marketing URL | `https://showbook.ethanasm.me` |
+| Privacy policy URL | `https://showbook.ethanasm.me/privacy` |
+| Copyright | 2026 Ethan Smith |
+| License agreement | Apple's standard one. Showbook's own terms are linked in the description |
+| App price | Free, because the subscription is sold inside the app |
+| Availability | United States only, for the app and both subscriptions |
+| iPhone and iPad apps on Mac, and on Apple Vision Pro | Off until someone has tested the app there |
 
----
+### Subscriptions
 
-### Notes for App Review
+One group, both at the same level, each with two weeks free as an introductory
+offer for new subscribers. No Family Sharing and no billing grace period.
 
-```
-No account is needed. On the first screen, tap "Try the demo" to open a sample account with past and upcoming shows, setlists, followed artists and venues, and the map. The demo is shared and read-only, so saving changes shows a message instead. To test adding a show, sign in with Apple or Google; accounts are free and open immediately.
+| Product | Display name | Description | Price |
+|:--|:--|:--|--:|
+| `showbook_monthly` | Showbook Monthly | Track the live shows you see | $2.99 a month |
+| `showbook_yearly` | Showbook Yearly | Track the live shows you see | $24.99 a year |
 
-To delete an account: tap the person icon on Home, then Delete account.
-
-One optional feature is on for only a few accounts: connecting Spotify, to follow artists from it and make playlists. Spotify limits our app to five users, so it is off for every other account, including the demo, and its screens don't appear there. We can switch it on for an account you use to review it.
-```
-
----
-
-## Google Play
-
-### App name — limit 30 chars
-
-```
-Showbook
-```
-
-### Short description — limit 80 chars
-
-```
-Track concerts, theatre & comedy. Predict setlists. Never miss a show.
-```
-
-### Full description — limit 4,000 chars
-
-Reuse the App Store description verbatim, with one substitution: in the
-"ADD SHOWS WITHOUT THE BUSYWORK" section, drop "Apple Wallet passes, " from
-the import bullet (the `.pkpass` share-sheet flow is iOS-only), leaving:
-
-```
-• Import tickets from PDF playbills and email confirmations
-```
-
-Also change "Sign in with Apple or Google" to "Sign in with Google": the Apple
-button is on iPhone, iPad and the website only. And drop the Apple Music
-playlist bullet, which hasn't been tried on Android with a real account.
-
-### App access
-
-Paste the review note above, without its mention of signing in with Apple.
+Attach both to version 1.0.0. An app's first subscriptions are
+[reviewed with a new version](https://developer.apple.com/help/app-store-connect/manage-subscriptions/offer-auto-renewable-subscriptions/).
+Each also needs a screenshot of the subscribe screen for the reviewer.
 
 ---
 
-## Screenshots and artwork
+## App Review information
 
-`pnpm screenshots:store` writes all of them to `/tmp/showbook-store`: six each
-for iPhone (1206 × 2622), iPad (2752 × 2064) and Android (1080 × 1920, also
-usable as Play's 7 and 10 inch tablet shots), plus Play's 1024 × 500 feature
-graphic and 512 × 512 icon. The artist photos in them are Creative Commons
-files, so both descriptions end with a credits link.
+Leave "Sign-in required" off: there is no Showbook password to give. Fill in the
+contact name, phone and email in App Store Connect, not here.
+
+Apple asks for a demo account with an ended subscription, so that a reviewer can
+see the whole purchase. Showbook has no passwords to hand over, so the note offers
+a new sign-in instead, which opens on the same screen. Have a test account whose
+subscription has ended ready in case they still ask.
+
+### Notes (4,000 bytes)
+
+```
+WHAT IT IS
+Showbook is a personal logbook for people who go to concerts, theatre, comedy and festivals. It is private: people can't see each other's shows, photos or notes, or message each other. Using it needs an auto-renewable subscription. It is offered in the United States only.
+
+LOOK AROUND WITHOUT AN ACCOUNT
+On the first screen, tap "Try the demo, no sign-in". It opens a sample account with past and upcoming shows, setlists, followed artists and venues, and the map, without a subscription. The demo is shared and read-only, so saving a change shows a message instead.
+
+TEST THE SUBSCRIPTION AND EVERYTHING ELSE
+1. Leave the demo with "Sign in" in its banner, or the person icon and then "Sign out". Sign in with Apple. Any Apple Account works, and a new Showbook account is created. Showbook has no passwords, so we offer this in place of a demo account with an expired subscription: a new account opens on the same purchase screen.
+2. The screen is "Subscribe to Showbook". Choose $2.99 a month (showbook_monthly) or $24.99 a year (showbook_yearly). Both start with 14 days free for new subscribers. "Restore purchases" and links to the terms and privacy policy are on the same screen.
+3. After the sandbox purchase, a short setup asks for your location, region and past tickets. Every step can be skipped. Then the full app opens, and you can add, edit and delete shows.
+To see the subscription later: person icon on Home, then Manage subscription.
+
+The subscription belongs to the Showbook account, so it also opens our website, where the same subscription is sold. The app has no link to buy there.
+
+DELETE AN ACCOUNT
+Person icon on Home, "Delete shows or account", then Delete account. It is also on the subscribe screen, so it works without subscribing.
+
+OPTIONAL CONNECTIONS (person icon on Home)
+- Ticket emails: scan Gmail (read-only) or forward tickets to a private address. The user picks which shows to add.
+- AI assistants: connect Claude or another assistant, which can then read the user's shows, add shows and follow artists and venues. It can't edit or delete shows.
+- Apple Music: a user can connect it to follow artists from their library, save songs, and make playlists from setlists. New playlists are public in Apple Music where Apple allows it. It needs their own Apple Music subscription. Showbook doesn't stream Apple Music. Song previews are iTunes clips and need no connection.
+- Spotify: on for a few existing accounts only, because Spotify limits our app to five users. Its screens don't appear for anyone else, including the demo and new subscribers.
+
+OUTSIDE SERVICES
+Sign-in: Apple, Google. Payments: Apple, with RevenueCat keeping track of subscriptions. Event data: Ticketmaster. Setlists: setlist.fm. Venue search and photos: Google Places. Artist photos: Wikimedia Commons, Ticketmaster. AI: Groq reads typed shows, posters, playbills, PDF tickets and ticket emails, and writes the confirmation after a save and the start of the daily email (from the user's name, seats and shows). Langfuse records the requests so we can fix mistakes. The app asks before any of it is sent; the user can say no and add shows by hand, or change the answer with "AI help" (person icon on Home). Photo storage and incoming ticket emails: Cloudflare. Daily email: Resend.
+```
+
+---
+
+## Age rating
+
+The subscription changes nothing: Apple's form doesn't ask about purchases.
+
+| Question | Answer | Why |
+|:--|:--|:--|
+| Parental controls, age assurance | No | Neither exists |
+| Unrestricted web access | No | Links open one page each. There is no address bar |
+| User-generated content | No | Shows, photos and notes are seen only by the person who added them |
+| Social media, messaging and chat, shared location | No | People can't reach each other. The add-a-show chat is with the app |
+| Advertising | No | There is none |
+| Profanity or crude humor | **Infrequent** | Song titles, song previews and show names come from outside and aren't filtered |
+| Mature or suggestive themes | **Infrequent** | The same |
+| Alcohol, tobacco or drug use or references | **Infrequent** | The same |
+| Every other content question | None | |
+
+That makes it 13+, because of the alcohol and drug references. Answering "none" to
+all three would give 4+, but Apple asks for honest answers (2.3.6).
+
+## App Privacy
+
+For every row: linked to the person, never used for tracking.
+
+| Data type | What it is | Purposes |
+|:--|:--|:--|
+| Name, Email Address | From Google or Apple sign-in | App Functionality |
+| User ID | The Showbook account ID, which RevenueCat also gets | App Functionality, Analytics |
+| Purchase History | The subscription, plus ticket prices from imports | App Functionality, Analytics |
+| Coarse Location | Home region. RevenueCat works out the country from the internet address | App Functionality, Analytics |
+| Product Interaction | The days someone used Showbook, and plays from a connected music service | App Functionality, Analytics |
+| Photos or Videos | What people attach to shows | App Functionality |
+| Other User Content | Shows, notes, chat text | App Functionality |
+| Emails or Text Messages | Ticket emails read during an import | App Functionality |
+| Crash Data, Other Diagnostic Data | Crash and error reports | App Functionality |
+
+- **Home region is coarse.** When someone shares their location during setup, the
+  app and the server both round it to two decimals (about 0.7 miles) before it is
+  saved. Apple calls three or more decimals precise.
+- **Payment Info: not collected.** Apple takes the payment and Showbook never sees
+  a card.
+- **Device ID: not collected.** The app switches off RevenueCat's device
+  identifiers (`apps/mobile/lib/apple-purchases.ts`).
+- **Why Analytics:** RevenueCat says every app using it has to
+  [declare purchases for Analytics and App Functionality](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy).
+
+---
+
+## Before submitting
+
+The text above is written for launch day. These have to be true first:
+
+- [ ] Subscriptions are on, and a sandbox purchase opens the app on the live
+  server. App Review buys in the sandbox, and today the live server sells nothing.
+- [ ] The subscribe screen no longer says "Test mode: nothing is charged".
+- [ ] Anyone can sign up. A reviewer's new account must not be refused by an
+  invitation list or the account limit.
+- [ ] Everything under "Before anyone can buy" in
+  [`GUARDRAILS.md`](../GUARDRAILS.md#subscription) is done.
+- [ ] Sign in with Apple works in production; the reviewer signs in with it.
+- [ ] Regions saved before the rounding are rounded too.
+- [ ] Photos and videos from the phone app are uploaded as the original file, which
+  can hold the GPS position where they were taken. Remove it, or declare Precise
+  Location.
+- [ ] The terms describe the subscription, and the privacy policy no longer says
+  "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
+  account ID when the iPhone's subscribe screen opens, and works out a country.
+- [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
+- [x] The app asks before it sends anything to Groq (5.1.2(i)): one question
+  covers typed shows, uploads, saved shows and the daily email. Gmail import and
+  email forwarding ask their own.
+- [ ] The iPhone and iPad models and iOS versions it was tested on are added to
+  the review note. Apple asks for them.
+
+---
+
+## Screenshots
+
+`pnpm screenshots:store` writes them to `/tmp/showbook-store`: six each for
+iPhone (1206 × 2622) and iPad (2752 × 2064). The artist photos in them are
+Creative Commons files, which is why the description ends with a credits link.
+It also makes a set for Google Play, which isn't part of this launch.
 
 ---
 
 ## Verify limits
 
-After editing any field, re-check the counts (Apple counts characters, not
-bytes; these fields are ASCII apart from the bullets/em-dashes, which still
-count as one character each):
-
 ```bash
-node -e 's=require("fs").readFileSync(0,"utf8").trim();console.log([...s].length)' <<'EOF'
+node -e 's=require("fs").readFileSync(0,"utf8").trim();console.log([...s].length, "characters", Buffer.byteLength(s), "bytes")' <<'EOF'
 <paste field text here>
 EOF
 ```
-
-Limits: name/subtitle 30 · promotional text 170 · description 4,000 ·
-keywords 100 · Play short description 80.

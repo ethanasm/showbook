@@ -261,7 +261,7 @@ The morning health check at 07:00 ET reports the main ones if they didn't fire (
 
 | Job (queue) | Time (ET) | Cadence | What it does |
 |-------------|-----------|---------|--------------|
-| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes), then AI request records older than 21 days at Langfuse. |
+| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes), then AI request records older than 21 days at Langfuse, then the daily limits kept for deleted accounts (`docs/GUARDRAILS.md`). |
 | `enrichment/album-metadata-fill` | 02:30 | Daily | Fills Spotify album/track metadata per performer (stalest-first), budget-bounded. |
 | `shows/nightly` | 03:00 | Daily | Show state transitions (watching → ticketed → past) and follow-on queueing. |
 | `eval/run-daily-backtest` | 03:15 | Daily | Prediction-eval back-test against stored `tour_setlists` (shadow mode). |
@@ -332,7 +332,7 @@ pnpm prod:query "SELECT name, state, MAX(completed_on) AS last_completed FROM pg
 In Axiom, the equivalent log-side check (last 24h, sorted by most recent):
 
 ```
-['showbook-prod'] | where _time > ago(24h) and event in ('eval.run.complete', 'setlist.style.refresh.summary', 'health.check.summary', 'notifications.digest.summary') | project _time, event, msg | order by _time desc
+['apps-prod'] | where app == "showbook" and _time > ago(24h) and event in ('eval.run.complete', 'setlist.style.refresh.summary', 'health.check.summary', 'notifications.digest.summary') | project _time, event, msg | order by _time desc
 ```
 
 Missing rows / events in either query means a job was skipped or

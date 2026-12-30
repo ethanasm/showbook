@@ -31,6 +31,7 @@ import {
   type NormalizedEvent,
 } from './run-grouping';
 import { child } from '@showbook/observability';
+import { roundRegionCoordinate } from '@showbook/shared';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
   filterValidAttractions,
@@ -918,6 +919,11 @@ export async function ingestVenue(venueId: string): Promise<TargetedIngestResult
   return { events: created };
 }
 
+/** Rounded, because regions saved before 2026-12-30 can hold an exact position. */
+function regionLatLong(region: { latitude: number; longitude: number }): string {
+  return `${roundRegionCoordinate(region.latitude)},${roundRegionCoordinate(region.longitude)}`;
+}
+
 /**
  * Run Phase 2 for a single region (when a user adds or re-activates one).
  * Uses TM's native latlong+radius query and skips events at venues the user
@@ -940,7 +946,7 @@ export async function ingestRegion(regionId: string): Promise<TargetedIngestResu
 
   const events = await fetchTargetedEvents(
     {
-      latlong: `${region.latitude},${region.longitude}`,
+      latlong: regionLatLong(region),
       radius: region.radiusMiles,
       unit: 'miles',
     },
@@ -1123,7 +1129,7 @@ export async function runDiscoverIngest(): Promise<{
   for (const region of regionRows) {
     try {
       const events = await fetchAllEvents({
-        latlong: `${region.latitude},${region.longitude}`,
+        latlong: regionLatLong(region),
         radius: region.radiusMiles,
         unit: 'miles',
         startDateTime: start,
@@ -1146,8 +1152,7 @@ export async function runDiscoverIngest(): Promise<{
         {
           err,
           event: 'discover.ingest.phase2.region_failed',
-          latitude: region.latitude,
-          longitude: region.longitude,
+          latlong: regionLatLong(region),
         },
         'Phase 2 region error',
       );

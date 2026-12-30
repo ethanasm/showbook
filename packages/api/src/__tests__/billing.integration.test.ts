@@ -5,13 +5,14 @@
 
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { accounts, db, usedTrials, users, userSubscriptions } from '@showbook/db';
 import { accountPlan } from '../account-plan';
 import { __resetStripeCacheForTests, type StripeSubscription } from '../billing/stripe';
 import { __speedUpTellingForTests, tellRevenueCat } from '../billing/tell';
 import { child } from '@showbook/observability';
 import { chargeRefunded, checkSubscriptions, closeBilling, completeCheckout, refreshAccount, subscriptionChanged, syncAccount } from '../billing/sync';
+import { takesPlace } from '../places';
 import { __resetRateLimitsForTests } from '../rate-limit';
 import { subscriptionState } from '../subscription';
 import { appRouter } from '../root';
@@ -76,6 +77,7 @@ let slowMs: number;
 let monthlyCents: number;
 let euroTax: string;
 let country: string;
+let managed: boolean;
 let customers = 0;
 
 const PRICES: Record<string, string> = { showbook_monthly: 'price_m', showbook_yearly: 'price_y' };
@@ -197,7 +199,7 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
       },
     };
     sessions.push(session);
-    return { ...session, url: `https://pay.test/${session.id}` };
+    return { ...session, url: `https://pay.test/${session.id}`, managed_payments: { enabled: managed } };
   }
   if (path.startsWith('/checkout/sessions/')) {
     const session = sessions.find((s) => s.id === path.split('/')[3])!;
@@ -301,6 +303,7 @@ beforeEach(async () => {
   monthlyCents = 299;
   euroTax = 'inclusive';
   country = 'DE';
+  managed = true;
   __resetStripeCacheForTests();
   __resetRateLimitsForTests();
   globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
@@ -672,6 +675,170 @@ describe('buying on the iPhone', () => {
     process.env.REVENUECAT_IOS_PUBLIC_KEY = KEY;
     assert.equal(await subscription.status(), null);
     await assert.rejects(subscription.refresh(), /nothing to subscribe/);
+  });
+});
+
+describe('for real', () => {
+  const KEY = 'appl_x';
+  const apple = (over: Record<string, unknown> = {}) => purchase({ store: 'app_store', ...over });
+  beforeEach(() => {
+    Object.assign(process.env, {
+      BILLING_MODE: 'live',
+      // Only its name counts: the connection is already open.
+      DATABASE_URL: 'postgresql://u:p@db:5432/showbook_prod',
+      STRIPE_SECRET_KEY: 'rk_live_x',
+      STRIPE_WEBHOOK_SECRET: 'whsec_x',
+      REVENUECAT_WEBHOOK_AUTH: 'a',
+      REVENUECAT_WEBHOOK_SIGNING_SECRET: 'b',
+      REVENUECAT_IOS_PUBLIC_KEY: KEY,
+      BILLING_TEST_COUNTRY: 'DE',
+    });
+    country = 'US';
+  });
+  const callerIn = (id: string, from: string) =>
+    appRouter.createCaller(createContext({ session: { user: { id } }, country: from }));
+
+  it('sells on the website in the US only, and saves it as a real purchase', async () => {
+    const id = user('live');
+    await createTestUser(id);
+    await assert.rejects(callerIn(id, 'DE').subscription.checkout({ period: 'monthly' }), /doesn't sell in this country/);
+    managed = false;
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /Managed Payments/);
+    managed = true;
+    const session = await pay(id, { is_sandbox: false, period_type: 'trial', expires_date: day(14) });
+    assert.equal(await completeCheckout(db, session, id), 'done');
+    assert.equal(await reportedByStripe(session), 'done');
+    const [row] = await rowsOf(id);
+    assert.deepEqual([row!.sandbox, row!.untoldSince, row!.billedIn], [false, null, 'US']);
+    const status = await callerFor(id).subscription.status();
+    assert.deepEqual([status?.state, status?.sandbox, status?.testMode], ['trial', false, false]);
+    assert.equal(await accountPlan(id), 'trial');
+    // A full refund, made by someone in Stripe, ends it like in test mode.
+    subs[0]!.refund = 'full';
+    assert.equal(await chargeRefunded(db, (await customerOf(id))!, 'ch_sub_0'), 'done');
+    assert.equal(await stateOf(id), 'ended');
+    assert.equal(called('POST', '/refunds').length, 0);
+  });
+
+  it('never gives money back by itself, whatever country the card is from', async () => {
+    const id = user('live-foreign');
+    await createTestUser(id);
+    country = 'DE';
+    const session = await pay(id, { is_sandbox: false });
+    assert.ok((await logged(() => reportedByStripe(session))).includes('error billing.sold_elsewhere DE nobody'));
+    assert.equal(await stateOf(id), 'active');
+    assert.equal(await callerFor(id).subscription.withdrawal(), null);
+    await assert.rejects(callerFor(id).subscription.withdraw(), /nothing to withdraw/);
+    assert.equal(called('POST', '/refunds').length, 0);
+  });
+
+  it('has no test buttons, which would open an account for nothing', async () => {
+    const id = user('live-buttons');
+    await createTestUser(id);
+    delete process.env.REVENUECAT_IOS_PUBLIC_KEY;
+    for (const store of ['stripe', 'app_store'] as const) {
+      await assert.rejects(callerFor(id).subscription.testSubscribe({ period: 'monthly', store }), /nothing to test/);
+    }
+    await assert.rejects(callerFor(id).subscription.testEvent({ event: 'resume' }), /nothing to test/);
+    assert.equal(await stateOf(id), 'none');
+  });
+
+  it('never sells to an address on the free list', async () => {
+    const id = user('live-free');
+    await createTestUser(id);
+    const [account] = await db.select({ email: users.email }).from(users).where(eq(users.id, id));
+    process.env.BILLING_FREE_EMAILS = `someone@example.com, ${account!.email!.toUpperCase()}`;
+    assert.equal(await stateOf(id), 'included');
+    assert.equal(await accountPlan(id), 'free');
+    await assert.rejects(callerFor(id).subscription.checkout({ period: 'monthly' }), /already has/);
+    assert.equal(called('POST', '/checkout/sessions').length, 0);
+  });
+
+  it("opens for App Review's test purchase, which uses up no trial and counts as nobody paying", async () => {
+    const id = user('review');
+    await createTestUser(id);
+    await db.delete(usedTrials);
+    purchases[id] = { showbook_monthly: apple({ period_type: 'trial', expires_date: day(1) }) };
+    assert.deepEqual(await callerFor(id).subscription.refresh(), { open: true });
+    const status = await callerFor(id).subscription.status();
+    assert.deepEqual(
+      [status?.state, status?.sandbox, status?.pretend, status?.offer.trialDays],
+      ['trial', true, false, 14],
+    );
+    assert.equal(await accountPlan(id), 'free');
+    assert.equal((await db.select().from(usedTrials)).length, 0);
+    // Not when the iPhone app isn't selling here.
+    delete process.env.REVENUECAT_IOS_PUBLIC_KEY;
+    assert.equal(await stateOf(id), 'none');
+  });
+
+  it('never lets a test purchase end, replace or outrank a real one', async () => {
+    const id = user('both-kinds');
+    await createTestUser(id);
+    purchases[id] = { showbook_monthly: apple({ is_sandbox: false, expires_date: day(20), unsubscribe_detected_at: day(-1) }) };
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'cancelled');
+    // RevenueCat lists one of each product, so this hides the real one.
+    purchases[id] = { showbook_monthly: apple({ expires_date: day(29) }) };
+    await syncAccount(db, id);
+    assert.equal((await rowsOf(id)).length, 2);
+    const status = await callerFor(id).subscription.status();
+    assert.deepEqual([status?.state, status?.sandbox, status?.stores], ['cancelled', false, ['app_store']]);
+    // Nor does moving one of them end the other, which may well have stayed.
+    await syncAccount(db, id, { movedAway: true });
+    assert.equal(await stateOf(id), 'cancelled');
+    // The test one ending changes nothing either.
+    purchases[id] = { showbook_monthly: apple({ expires_date: day(-2), unsubscribe_detected_at: day(-3) }) };
+    await syncAccount(db, id);
+    assert.equal(await stateOf(id), 'cancelled');
+  });
+
+  it('keeps ten accounts open through test purchases, the latest ones', async () => {
+    // Later than any other test's, whose rows are in the same table.
+    const ids = Array.from({ length: 11 }, (_, i) => user(`tester-${i}`));
+    for (const [i, id] of ids.entries()) {
+      await createTestUser(id);
+      await db.insert(userSubscriptions).values({
+        userId: id,
+        store: 'app_store',
+        sandbox: true,
+        productId: 'showbook_monthly',
+        periodStartedAt: day(1 + i / 100),
+        expiresAt: day(2),
+      });
+    }
+    assert.deepEqual(await Promise.all(ids.map(stateOf)), ['none', ...Array<string>(10).fill('active')]);
+    // Someone who also pays for real takes no place among them.
+    purchases[ids[10]!] = { showbook_monthly: apple({ is_sandbox: false }) };
+    await syncAccount(db, ids[10]!);
+    assert.deepEqual(await Promise.all(ids.map(stateOf)), Array<string>(11).fill('active'));
+    // Nor does one that ended.
+    const tenth = and(eq(userSubscriptions.userId, ids[10]!), eq(userSubscriptions.sandbox, true));
+    await db.update(userSubscriptions).set({ expiresAt: day(-0.5), willRenew: false }).where(tenth);
+    await db.delete(userSubscriptions).where(and(eq(userSubscriptions.userId, ids[10]!), eq(userSubscriptions.sandbox, false)));
+    assert.deepEqual(await Promise.all([ids[0]!, ids[10]!].map(stateOf)), ['active', 'none']);
+  });
+
+  it("ignores what was bought in Stripe's sandbox", async () => {
+    const id = user('stripe-test');
+    await createTestUser(id);
+    await db.insert(userSubscriptions).values({
+      userId: id, store: 'stripe', sandbox: true, productId: 'showbook_monthly', periodStartedAt: day(-1), expiresAt: day(20),
+    });
+    assert.equal(await stateOf(id), 'none');
+  });
+
+  it('counts only accounts with a subscription as places taken', async () => {
+    const [looked, paying] = [user('looked'), user('paying')];
+    for (const id of [looked, paying]) await createTestUser(id);
+    purchases[paying] = { showbook_monthly: apple({ is_sandbox: false }) };
+    await syncAccount(db, paying);
+    const takers = async () =>
+      (await db.select({ id: users.id }).from(users).where(and(inArray(users.id, [looked, paying]), takesPlace())))
+        .map(({ id }) => id).sort();
+    assert.deepEqual(await takers(), [paying]);
+    process.env.BILLING_MODE = 'off';
+    assert.deepEqual(await takers(), [looked, paying]);
   });
 });
 

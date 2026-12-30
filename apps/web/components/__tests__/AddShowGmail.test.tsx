@@ -88,7 +88,7 @@ describe('AddShowGmail', () => {
 });
 
 describe('useAddShowGmail', () => {
-  function setup(headliner: string, mutateAsync: (input: unknown) => Promise<GmailResult[]>, otherEntries = false) {
+  function setup(headliner: string, mutateAsync: (input: unknown) => Promise<GmailResult[]>, otherEntries = false, agreed = true) {
     const popup = { closed: false };
     const opened: string[] = [];
     window.open = ((url: string) => {
@@ -99,6 +99,7 @@ describe('useAddShowGmail', () => {
     const inbox = { opened: 0 };
     const hook = renderHook(() =>
       Mod.useAddShowGmail({
+        askConsent: async () => agreed,
         scanGmailForShow: {
           mutateAsync: async (input: unknown) => {
             inputs.push(input);
@@ -182,6 +183,19 @@ describe('useAddShowGmail', () => {
     assert.deepEqual(hook.result.current.results, [RESULT]);
     act(() => hook.result.current.hide());
     assert.equal(hook.result.current.showResults, false);
+    popup.closed = true;
+  });
+
+  it('scans nothing when the user says no to the question', async () => {
+    const { hook, inputs, popup } = setup('Radiohead', async () => [RESULT], false, false);
+    act(() => hook.result.current.start());
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { origin: window.location.origin, data: { type: 'gmail-auth', accessToken: 'tok' } }));
+    });
+    await waitFor(() => assert.equal(hook.result.current.scanning, false));
+    assert.deepEqual(inputs, []);
+    assert.equal(hook.result.current.showResults, false);
+    assert.equal(hook.result.current.problem, null);
     popup.closed = true;
   });
 

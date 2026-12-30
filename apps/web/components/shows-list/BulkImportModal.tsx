@@ -252,12 +252,13 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
 
 interface GmailConsentModalProps {
   submitting: boolean;
+  error?: string | null;
   onAccept: () => void;
   onCancel: () => void;
 }
 
 /** One-time consent for the Gmail → Groq scan. */
-export function GmailConsentModal({ submitting, onAccept, onCancel }: GmailConsentModalProps) {
+export function GmailConsentModal({ submitting, error, onAccept, onCancel }: GmailConsentModalProps) {
   return (
     <Modal
       title="Before we scan your email"
@@ -275,6 +276,11 @@ export function GmailConsentModal({ submitting, onAccept, onCancel }: GmailConse
         </a>
         . You can change your mind anytime by disconnecting Gmail and not running another scan.
       </p>
+      {error && (
+        <p className="sl-imp__text" role="alert">
+          {error}
+        </p>
+      )}
       <div className="sl-imp__actions sl-imp__actions--end">
         <Button variant="soft" onClick={onCancel} disabled={submitting}>
           Cancel

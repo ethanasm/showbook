@@ -6,7 +6,7 @@
 import { NextResponse } from 'next/server';
 import { child } from '@showbook/observability';
 import { db } from '@showbook/db';
-import { isRateLimited } from '@showbook/api';
+import { isRateLimited, restoreLimitsOfNewUser } from '@showbook/api';
 import { readAllowlistFromEnv, shouldAllowSignIn } from './auth-allowlist';
 import { admitSignIn } from './admission';
 import { clientIpKey } from './client-ip';
@@ -88,6 +88,7 @@ export async function completeMobileSignIn(
 
   // CLAUDE.md prohibits raw PII in logs. Operators correlate via userId.
   if (user.isNewUser) {
+    await restoreLimitsOfNewUser(db, user.id);
     log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
   }
   log.info(

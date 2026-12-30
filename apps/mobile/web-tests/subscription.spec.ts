@@ -7,6 +7,7 @@ const FRESH = {
   state: 'none',
   stores: [] as string[],
   sandbox: false,
+  testMode: true,
   pretend: false,
   webCheckout: false,
   soldOnWeb: true,
@@ -167,6 +168,16 @@ test('one bought on the website shows no way to change it here', async ({ page }
   await expect(page.getByText('You subscribed on the website.')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('subscription-test-end')).toHaveCount(0);
   await expect(page.getByRole('link')).toHaveCount(0);
+});
+
+test('the iPhone sells nothing for real until Apple is connected', async ({ page }) => {
+  await start(page, { ...FRESH, testMode: false, webCheckout: true });
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('subscription-not-sold')).toHaveText("You can't subscribe in the iPhone app yet.", {
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
+  await expect(page.getByText(/Test mode/)).toHaveCount(0);
 });
 
 test('subscribing through Apple shows its price and opens the app', async ({ page }) => {

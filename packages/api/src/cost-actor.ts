@@ -35,6 +35,29 @@ export function currentCostActor(): CostActor {
   return storage.getStore() ?? SYSTEM_ACTOR;
 }
 
+// On globalThis like the job queue: the website and the jobs can load this
+// module separately in one process.
+const globalForClosed = globalThis as unknown as { __showbookClosedActors?: Set<string> };
+const closed = (globalForClosed.__showbookClosedActors ??= new Set<string>());
+
+/**
+ * Stop a user's spending for good, because their account is being deleted.
+ * Work already running (a Gmail scan takes minutes) would otherwise go on
+ * charging counters that no account has any more.
+ */
+export function closeCostActor(userId: string): void {
+  closed.add(userId);
+}
+
+/** Undo `closeCostActor` when the deletion failed. */
+export function reopenCostActor(userId: string): void {
+  closed.delete(userId);
+}
+
+export function isClosedActor(actor: CostActor): boolean {
+  return actor.kind === 'user' && closed.has(actor.userId);
+}
+
 /** Run `fn` with every paid call inside it charged to `userId`. */
 export function runAsUser<T>(
   user: { userId: string; exempt?: boolean },

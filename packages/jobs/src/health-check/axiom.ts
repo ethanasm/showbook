@@ -5,14 +5,15 @@ const log = child({ component: 'health-check.axiom' });
 // The datasets' own region. Axiom ends api.axiom.co/v1/datasets/_apl on 2026-12-31.
 const APL_ENDPOINT = 'https://us-east-1.aws.edge.axiom.co/v1/query/_apl?format=tabular';
 const DEFAULT_ORG = 'showbook-egap';
-const DEFAULT_DATASET = 'showbook-prod';
+const DEFAULT_DATASET = 'apps-prod';
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * The Axiom dataset the health-check queries read from. Callers embed
  * this in the APL `[...]` source selector (the dataset is part of the
  * query text, not a request parameter), so this is the single source of
- * truth for "which dataset do we read". Reads the same `AXIOM_DATASET`
+ * truth for "which dataset do we read". Other apps log there too, so every
+ * query filters on `app == "showbook"`. Reads the same `AXIOM_DATASET`
  * the prod app ships logs to, so there's one place to set the name. See
  * `docs/specs/operations/axiom-map-fields.md`.
  */
@@ -25,7 +26,7 @@ export interface AxiomQueryConfig {
   token?: string;
   /** Defaults to `AXIOM_ORG_ID` env or `showbook-egap`. */
   orgId?: string;
-  /** Defaults to `AXIOM_DATASET` env, then `showbook-prod`. */
+  /** Defaults to `AXIOM_DATASET` env, then `apps-prod`. */
   dataset?: string;
 }
 

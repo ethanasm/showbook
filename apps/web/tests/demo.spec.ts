@@ -18,6 +18,8 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   const parsed = page.waitForResponse('**/api/trpc/enrichment.parseChat*');
   await page.getByPlaceholder(/describe your show/i).fill('Phoebe Bridgers at The Fillmore');
   await page.getByRole('button', { name: 'Send' }).click();
+  // Each visitor is asked, and the answer isn't saved on the shared account.
+  await page.getByRole('dialog').getByRole('button', { name: 'Yes, use AI' }).click();
   expect(await (await parsed).text()).not.toContain('demoReadOnly":true');
 
   await page.goto('/venues');

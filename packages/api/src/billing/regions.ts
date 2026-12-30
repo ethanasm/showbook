@@ -48,15 +48,18 @@ export function saleCurrency(
 }
 
 /** Whether UK law covers a sale, told apart as in `canWithdraw`. */
-export function isUkPurchase(billedIn: string | null, currency: string): boolean {
+export function isUkPurchase(billedIn: string | null, currency: string, { test }: { test: boolean }): boolean {
+  if (!test && !SOLD_FOR_REAL.includes('GB')) return false;
   return billedIn === 'GB' || currency === 'gbp';
 }
 
 /**
  * The EU and UK give a buyer 14 days to withdraw. Paying in their money counts
- * too: that buyer was told so, whatever address the card has.
+ * too: that buyer was told so, whatever address the card has. Not offered for real
+ * while the website sells in neither, so live mode never refunds anything by itself.
  */
-export function canWithdraw(billedIn: string | null, currency: string): boolean {
+export function canWithdraw(billedIn: string | null, currency: string, { test }: { test: boolean }): boolean {
+  if (!test && SOLD_FOR_REAL.every((country) => CURRENCY.get(country) === 'usd')) return false;
   const local = billedIn ? CURRENCY.get(billedIn) : undefined;
   return [local, currency].some((each) => each !== undefined && each !== 'usd');
 }

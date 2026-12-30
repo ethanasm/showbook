@@ -96,6 +96,7 @@ export interface CheckoutSession {
   status: 'open' | 'complete' | 'expired';
   subscription: string | StripeSubscription | null;
   metadata: Record<string, string> | null;
+  managed_payments?: { enabled: boolean } | null;
 }
 export interface StripeSubscription {
   id: string;
@@ -367,6 +368,8 @@ export async function createCheckout(
     cancel_url: `${siteUrl()}/subscribe`,
   });
   if (!session.url) throw new Error('Stripe made a checkout with no address');
+  // Without it we would be the seller, and owe the sales tax.
+  if (!session.managed_payments?.enabled) throw new Error('Stripe made a checkout without Managed Payments');
   return session.url;
 }
 

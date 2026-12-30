@@ -6,7 +6,7 @@ import { OUT_DIR, RUN, capture, open, prepare } from './helpers/readme-capture';
 // App Store and Google Play listing screenshots, at the exact pixel sizes the
 // consoles accept: the app under a one-line caption. Run through
 // `pnpm screenshots:store`, which switches Spotify off for the account, as it
-// is for a new one. No map screen: the web bundle has no map.
+// is for a new one, and leaves Apple Music off. No map screen: the web bundle has no map.
 
 const FIGTREE = readFileSync(
   join(__dirname, '../node_modules/@expo-google-fonts/figtree/600SemiBold/Figtree_600SemiBold.ttf'),
@@ -126,7 +126,7 @@ test.describe('Store screenshots', () => {
         test(screen.name, async ({ page }) => {
           await page.emulateMedia({ colorScheme: screen.theme });
           await screen.go(page);
-          await expect(page.getByText(/spotify/i)).toHaveCount(0);
+          await expect(page.getByText(/spotify|apple music/i)).toHaveCount(0);
           const file = `store-${device.name}-${screen.name}`;
           await capture(page, file);
           await frame(page, file, screen.caption, screen.theme);

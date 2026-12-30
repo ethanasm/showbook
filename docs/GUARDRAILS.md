@@ -82,9 +82,9 @@ $1 + $3 = $4 at the defaults, however many accounts there are. Implementation: `
 - **A retry is charged again.** The Places client retries a dropped
   connection, and the first request may already have been billed, so each
   retry takes a new charge first and is not sent if the charge is refused.
-- **A request path never spends for an account that does not exist.**
-  `runAsUserId` throws for a user id with no row. Only a queued job whose
-  user was deleted before it ran falls back to the system allowance.
+- **Nothing spends for an account that does not exist.** `runAsUserId` throws
+  for a user id with no row, and a queued job whose user was deleted before it
+  ran ends without calling anything.
 - **A refusal is one error shape.** `DailyLimitError` (tRPC
   `TOO_MANY_REQUESTS`, HTTP 429) with `error.data.dailyLimit = { limit,
   resetsAt }`, where `limit` is `spend`, `places`, `ai`, `ticketmaster` or
@@ -275,7 +275,10 @@ create (`apps/web/lib/admission.ts`, applied in the web sign-in callback and
 in `/api/auth/mobile-token`). An address that already has an account is
 always admitted unless the operator un-approved it, an exempt address is
 always admitted and is not counted, and anyone else is admitted only while
-the count of approved accounts is under the limit. A refused
+the count of approved accounts is under the limit. Once subscriptions are sold for
+real only those with one are counted (`packages/api/src/places.ts`), because an
+account that is locked can't cost anything. The few that are free for good aren't counted. Someone who signed up earlier can still subscribe past the limit; the
+deployment-wide backstop bounds what that costs. A refused
 sign-in sees "not taking new accounts" on web and mobile.
 `AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS` run first and mean what they
 always meant; leave them unset to open sign-in to anyone, up to the limit.
@@ -350,12 +353,33 @@ The first call the dollar cap refuses for a user in a UTC day logs
 knows who hit the cap. The health job deletes counter rows that expired more
 than 14 days ago.
 
-### Known gap: deleting an account resets its limits
+### Deleting an account doesn't reset its limits
 
-Every per-user meter is keyed by user id, and deleting an account and signing
-up again makes a new id with fresh limits. The deployment-wide limits still
-hold, but one person repeating it could use up the shared Ticketmaster pool or a day's Groq or Places limit.
-Close this before opening sign-up to anyone.
+Every per-user meter is keyed by user id, and signing up again makes a new id.
+So deleting an account copies its open counters under a keyed hash of the email
+and of each sign-in, and a new account with the same email or sign-in starts
+from them (`packages/api/src/limit-carryover.ts`). It copies whatever counter
+is keyed by the user, so a new limit needs nothing extra.
+
+- **What is kept:** the hashes and the numbers, as `deleted:...` rows in
+  `mcpbg_counters`. They stop counting at midnight UTC at the latest, and
+  `prune/nightly` deletes them at 02:00 ET. The health check does so again at
+  07:00 ET, so none lasts two days even if one of the two fails.
+  `/privacy` and `/account-deletion` say so; keep them in step.
+- **Not the trial's record.** `used_trials` is for people who had a trial and
+  is kept as long as trials exist. The hashes are made the same way
+  (`identity-hashes.ts`), with a different key, so the two can't be matched.
+- **Work still running** for the deleted account can't spend: the account's
+  cost actor is closed when the deletion starts (`closeCostActor`). An AI call
+  in progress at that moment is carried over at its worst-case price, so the
+  new account can start up to $0.17 too high until midnight UTC.
+- **It never blocks anyone.** If the counters or `TOKEN_KEY` can't be used,
+  the account is still deleted, or made, and `limits.carry_failed` is logged.
+- **Not covered:** someone who signs up with another email and sign-in, which
+  an Apple relay address can be; and limits outside this meter: the per-minute
+  and per-hour ones in memory, and the forwarded emails per day.
+- The spend report counts the carried dollars for the old account and for the
+  new one, so that day's total reads too high.
 
 ### Deployment backstop
 
@@ -503,19 +527,28 @@ person's music account to another person's Showbook.
 
 ## Subscription
 
-Everything in the app needs a trial or a paid subscription. Built, but not for
-sale. The rules are in `packages/api/src/subscription.ts`; the shapes and
+Everything in the app needs a trial or a paid subscription. Built, but switched
+off. The rules are in `packages/api/src/subscription.ts`; the shapes and
 wording the website and the phone app share are in
 `packages/shared/src/subscription.ts`.
 
-`BILLING_MODE` is `off` unless set to `test`. While it is off nothing is locked,
-no screen mentions it, and only the data download reads the subscription table. `test` mode
-charges nothing: with the keys below the website sells through Stripe's sandbox,
-and without them the subscribe page changes a pretend subscription. The iPhone
-app buys from Apple's sandbox once `REVENUECAT_IOS_PUBLIC_KEY` is set as well.
-Any other value counts as off, and so does `test` on a `showbook_prod` database,
-with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
-`subscription.mode_refused`. The demo account is never locked.
+`BILLING_MODE` (`billing/mode.ts`) is `off`, `test` or `live`. While it is off nothing is
+locked, no screen mentions it, and only the data download reads the subscription table.
+
+- **`test`** charges nothing: with the keys below the website sells through Stripe's
+  sandbox, and without them the subscribe page changes a pretend subscription. The iPhone
+  app buys from Apple's sandbox once `REVENUECAT_IOS_PUBLIC_KEY` is set as well. It is
+  refused on a `showbook_prod` database and with a Stripe key that isn't a test key.
+- **`live`** charges real money on the website, in the US only. It is refused anywhere but on a
+  `showbook_prod` database, and unless `STRIPE_SECRET_KEY` is a live key and the RevenueCat
+  keys and all three webhook secrets are set. There are no pretend subscriptions. The
+  iPhone app sells nothing until `REVENUECAT_IOS_PUBLIC_KEY` is set. Nothing here
+  refunds by itself while the website sells only in the US.
+- **A mode that is refused counts as off,** and logs `subscription.mode_refused` with the
+  reason. So does any other value, and either mode with a `BILLING_FREE_BEFORE` or
+  `BILLING_FREE_EMAILS` that can't be read. Nobody can then be locked out with no way to pay.
+
+The demo account is never locked.
 
 - **Open without paying:** signing in, the demo, the public pages (terms and
   privacy included), subscribing, downloading your data, and deleting your shows
@@ -553,8 +586,18 @@ with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that is
   open a day past its date.
 - **Android sells nothing.** There is no Google Play payment, so the Android app
   says so and shows no price.
-- **Free for good:** accounts created before `BILLING_FREE_BEFORE`. Unset means
-  no account is.
+- **Free for good:** accounts created before `BILLING_FREE_BEFORE`, and those whose email is
+  in `BILLING_FREE_EMAILS` (separated by commas, capitals ignored). They never see the subscribe page or a
+  checkout, count as neither subscribers nor trials, and keep the daily limits. The
+  addresses are a server setting because this repository is public: never write one in
+  code, tests or docs. An account only ever has an address that Google or Apple
+  verified, and an Apple Hide My Email address matches nothing. List only Gmail or
+  Google-hosted addresses: another one can change hands (`apps/web/lib/email-linking.ts`).
+- **Live mode doesn't open sign-in.** `AUTH_ALLOWED_EMAILS` still decides who may sign in. The terms, privacy
+  and account deletion pages say "not open yet" until live mode is on and that list is
+  empty (`apps/web/lib/subscriptions-open.ts`). Change their "Last updated" date that day.
+  Until then everyone on the sign-in list has to be on the free list too: anyone else would be
+  charged while the pages say that nobody is.
 
 ### Paying on the website
 
@@ -607,7 +650,8 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   again, and it is refused unless the amount and the tax setting are exactly the
   ones shown: tax on top in dollars, VAT inside in the others. The button
   says that it leads to paying and names the price.
-- **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
+- **Withdrawing** (`billing/withdraw.ts`; test mode only while real sales are US only) is a
+  right in the EU and UK, apart from cancelling:
   for 14 days after subscribing, after the first payment and after each yearly
   renewal. Anyone billed in the EU or UK, or paying in anything but dollars, has it. After
   a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
@@ -621,7 +665,10 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
 - **Before the EU and UK can pay for real,** which is planned for after the launch, add their
   countries to `SOLD_FOR_REAL` in `billing/regions.ts`, and add the countries, currencies and
   right to withdraw to `/terms`, which says US only. That goes by where the visitor is:
-  someone from there who is abroad or on a VPN can already buy, in dollars, and can withdraw.
+  someone from there who is abroad or on a VPN can already buy, in dollars. The website doesn't
+  offer them to withdraw in live mode, and no UK reminder goes out, until their country is in that list. So when
+  `billing.sold_elsewhere` names one of these countries, someone tells the buyer about
+  their 14 days, and cancels and refunds in Stripe if they ask.
   The UK also needs someone to email the notice of the new 14
   days after the first payment and each yearly renewal, and a confirmation within
   24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
@@ -645,10 +692,10 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   10 seconds, so an endpoint of another app that is down slows ours too.
 - **The thank-you** shows once, on the first page after subscribing
   (`ThanksForSubscribing.tsx`; on the phone `SubscriptionGate.tsx`).
-- **Before anyone can pay for real,** add the `billing.*` events in `CRITICAL_EVENTS`
-  to the "Critical event" Axiom monitor. Also take "not open yet"
-  wording out of `/terms`, `/account-deletion` and `/privacy` (search them for "yet",
-  "today" and "once").
+- **Before anyone can pay for real,** add `subscription.mode_refused` and the `billing.*`
+  events in `CRITICAL_EVENTS` to the "Critical event" Axiom monitor.
+- **Checkout is refused unless Stripe's answer says Managed Payments is on.** Without it we
+  would be the seller and owe the sales tax.
 - **Closing a paying account for abuse** (un-approving it) doesn't stop its payments, and the
   person can no longer sign in to cancel. Cancel a website subscription in Stripe as well,
   and tell someone who pays through Apple to cancel there.
@@ -703,9 +750,11 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   screen and the thank-you say that. Stripe has no such limit.
 - **App Review buys in Apple's sandbox**
   ([Apple](https://developer.apple.com/library/archive/technotes/tn2413/_index.html))
-  **against the live server.** Live mode isn't built. The rules for it:
+  **against the live server.** The rules for that, in live mode:
   - A running Apple sandbox purchase opens the account that made it, always, not only
     during a review: every update is reviewed, and a forgotten switch is a rejection.
+  - At most 10 accounts are open through test purchases at once, those that bought or renewed
+    last. A new reviewer always gets in, and TestFlight can't become a free version.
   - Apart from reviewers, only development builds and TestFlight
     [use the sandbox](https://developer.apple.com/documentation/storekit/testing-in-app-purchases-with-sandbox),
     never the App Store app. A TestFlight subscription
@@ -721,13 +770,12 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   - Stripe's test mode opens nothing.
   - A real purchase is never ended, replaced or outranked by a sandbox one.
     RevenueCat's v1 answer has one entry per product, so a real and a sandbox purchase
-    of the same one can hide each other.
+    of the same one can hide each other. They are kept in separate rows, and one
+    that is hidden runs to its own end date.
   - A sandbox trial doesn't use up the account's free trial, and a sandbox row never
     counts as paying (`usage.ts` leaves it out already).
-  - To change: `sync.ts` (`isRow`, `syncApple`'s filter and its single row, `save` and
-    its `recordTrial`), the order of rows and `trialUsed` in `subscription.ts`, and
-    `sandbox: true` written into `sync.ts`, `tell.ts` and `withdraw.ts` for Stripe.
-    The live webhook in RevenueCat has to send sandbox events too.
+  - None of it counts while `REVENUECAT_IOS_PUBLIC_KEY` is unset. The live webhook in
+    RevenueCat has to send sandbox events too.
   - Before submitting, buy once from TestFlight on the live server with a new account:
     it has to open, have a row with `sandbox` set, and close by itself.
 - **Before anyone can buy:** both subscriptions have to be set to the United States only in App

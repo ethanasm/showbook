@@ -155,6 +155,9 @@ describe('operator-controlled access on Postgres', () => {
 
     await callerFor(ADMIN).admin.setUserFeature({ userId: ALICE, feature: 'gmail', enabled: true });
     assert.equal(await userHasFeature(ALICE, 'gmail'), true);
+    assert.equal(await codeOf(collect), 'PRECONDITION_FAILED', 'not agreed to a scan yet');
+    assert.equal(gmailCalls, 0);
+    await callerFor(ALICE).preferences.acceptGmailScan();
     assert.equal(await codeOf(collect), 'OK');
     assert.ok(gmailCalls > 0, 'the procedure ran');
   });

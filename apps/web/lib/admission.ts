@@ -14,7 +14,8 @@
  *   not count toward the limit (its spend is not capped, so it is outside
  *   the max_users x cap arithmetic anyway).
  * - Anyone else is admitted while fewer than `SHOWBOOK_MAX_USERS` accounts
- *   exist.
+ *   take a place: every approved one, or only those with a subscription once
+ *   it is sold for real (`takesPlace` in `packages/api/src/places.ts`).
  *
  * `AUTH_ALLOWED_EMAILS` / `AUTH_ALLOWED_DOMAINS` still run first and still
  * mean what they meant; this gate only adds a ceiling behind them.
@@ -28,6 +29,7 @@
 
 import { sql } from 'drizzle-orm';
 import { db as defaultDb, users, type Database } from '@showbook/db';
+import { takesPlace } from '@showbook/api/src/places';
 import { child } from '@showbook/observability';
 
 const log = child({ component: 'web.auth.admission' });
@@ -88,14 +90,13 @@ export async function admitSignIn(args: {
   const max = maxUsersFromEnv();
   // Exempt accounts are left out of the count. `coalesce` keeps rows with a
   // null email in it: `NULL NOT IN (...)` is not true in SQL.
-  // Un-approved accounts are left out too: they cannot spend.
   const counted =
     exempt.length > 0
-      ? sql`${users.approved} AND coalesce(lower(${users.email}), '') NOT IN (${sql.join(
+      ? sql`${takesPlace()} AND coalesce(lower(${users.email}), '') NOT IN (${sql.join(
           exempt.map((e) => sql`${e}`),
           sql`, `,
         )})`
-      : sql`${users.approved}`;
+      : takesPlace();
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(users)

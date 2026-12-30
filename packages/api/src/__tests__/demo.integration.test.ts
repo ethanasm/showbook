@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { db, pgClient, performers, showPerformers, shows, userRegions, users } from '@showbook/db';
-import { DEMO_USER_ID } from '@showbook/shared';
+import { AI_CONSENT_REQUIRED_MESSAGE, DEMO_USER_ID } from '@showbook/shared';
 import { DemoReadOnlyError, ensureDemoUser } from '../demo';
 import { DEMO_SHOWS } from '../demo-data';
 import { appRouter } from '../root';
@@ -114,6 +114,17 @@ describe('demo account', () => {
       'enrichment.parseChat',
       'telemetry.logEvent',
     ]);
+  });
+
+  it('sends nothing to AI for an app that does not say the visitor agreed', async () => {
+    // Its yes can't be saved on the shared account, so it comes with the call.
+    await assert.rejects(
+      callerFor(DEMO_USER_ID).enrichment.parseChat({ freeText: 'Radiohead at MSG' }),
+      (err: unknown) =>
+        err instanceof TRPCError &&
+        err.code === 'PRECONDITION_FAILED' &&
+        err.message === AI_CONSENT_REQUIRED_MESSAGE,
+    );
   });
 
   it('never has Gmail, Spotify or Apple Music, whatever the switches say', async (t) => {

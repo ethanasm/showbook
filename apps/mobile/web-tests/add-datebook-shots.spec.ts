@@ -61,6 +61,10 @@ async function setup(page: Page, path = '/add'): Promise<string[]> {
     const isBatch = url.searchParams.get('batch') === '1';
     const procs = isBatch ? base.split(',') : [base];
     const results = procs.map((proc) => {
+      // Already agreed to AI; ai-consent.spec.ts covers the question.
+      if (proc === 'preferences.get') {
+        return { result: { data: { json: { preferences: { acceptedAiAt: '2026-12-30T00:00:00.000Z' }, regions: [] } } } };
+      }
       if (proc === 'enrichment.parseChat') return { result: { data: { json: PARSED } } };
       if (proc === 'enrichment.searchTM') return { result: { data: { json: [TM_MATCH] } } };
       if (proc === 'shows.create') return { result: { data: { json: { id: 'show-new' } } } };

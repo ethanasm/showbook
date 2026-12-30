@@ -342,8 +342,8 @@ Defines geographic areas for the Discover region feed and its Region filter. A u
 | `id` | uuid | no | PK |
 | `user_id` | FK → User | no | |
 | `city_name` | string | no | Display label, e.g. "San Francisco" |
-| `latitude` | float | no | Center point — from Google Places autocomplete |
-| `longitude` | float | no | Center point |
+| `latitude` | float | no | Center point, from Google Places autocomplete or the phone's position. Rounded to two decimals (about 0.7 miles) by `preferences.addRegion`, so an exact position isn't stored. Rows from before 2026-12-30 may still hold one |
+| `longitude` | float | no | Center point, rounded the same way |
 | `radius_miles` | integer | no | |
 | `active` | boolean | no | User can toggle off without deleting |
 

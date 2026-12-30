@@ -5,7 +5,9 @@ import { child } from '@showbook/observability';
 import { accounts, users } from '@showbook/db';
 import { revokeAppleAccount } from '../apple-auth';
 import { closeBilling } from '../billing/sync';
+import { closeCostActor, reopenCostActor } from '../cost-actor';
 import { enqueueCloseBilling } from '../job-queue';
+import { keepLimitsOfDeletedUser } from '../limit-carryover';
 import { webBilling } from '../subscription';
 import { router, protectedProcedure } from '../trpc';
 
@@ -140,10 +142,19 @@ export const accountRouter = router({
         .where(and(eq(accounts.userId, userId), eq(accounts.provider, 'apple')));
 
       // Cascade is owned by the FK chain — see migration 0022.
+      closeCostActor(userId);
       const result = await ctx.db
-        .delete(users)
-        .where(eq(users.id, userId))
-        .returning({ id: users.id, stripeCustomer: users.stripeCustomerId });
+        .transaction(async (tx) => {
+          await keepLimitsOfDeletedUser(tx, userId);
+          return tx
+            .delete(users)
+            .where(eq(users.id, userId))
+            .returning({ id: users.id, stripeCustomer: users.stripeCustomerId });
+        })
+        .catch((err: unknown) => {
+          reopenCostActor(userId);
+          throw err;
+        });
 
       if (result.length === 0) {
         // Treat a missed delete as the same shape as "already gone"

@@ -50,6 +50,7 @@ function stubs(opts: StubOptions): Record<string, unknown> {
       preferences: {
         compactMode: false,
         acceptedGmailScanAt: null,
+        acceptedAiAt: null,
         emailNotifications: true,
         setlistSpoilers: 'style_default',
       },
@@ -252,6 +253,7 @@ for (const vp of VIEWPORTS) {
         'me-ticket-emails-row',
         'me-assistants-row',
         'me-daily-email',
+        'me-ai-help',
         'me-theme',
         'me-compact',
         'me-spoilers',

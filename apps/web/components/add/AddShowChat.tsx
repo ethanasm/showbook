@@ -38,6 +38,8 @@ const GREETING =
 type ParseChatMutation = ReturnType<typeof trpc.enrichment.parseChat.useMutation>;
 
 interface AddShowChatProps {
+  /** Asks before anything goes to the AI service; false means send nothing. */
+  askAi: () => Promise<boolean>;
   parseChat: ParseChatMutation;
   festivalFlowPhase: string;
   onFestivalFile: (file: File) => Promise<void> | void;
@@ -93,6 +95,7 @@ export function describeFill(
  * collapsing applies at the current width.
  */
 export function AddShowChat({
+  askAi,
   parseChat,
   festivalFlowPhase,
   onFestivalFile,
@@ -180,17 +183,20 @@ export function AddShowChat({
 
   const handleChatSend = useCallback(async () => {
     if (busy || !chatInput.trim()) return;
+    // On a no, the message stays in the box, unsent.
+    if (!(await askAi())) return;
     const seq = ++sendSeqRef.current;
 
     const userMessage = chatInput.trim();
     setChatMessages((prev) => [...prev, { role: "user", content: userMessage }]);
-    setChatInput("");
+    // Keep anything typed while the saved answer was loading.
+    setChatInput((now) => (now === chatInput ? "" : now));
     setTmMatches(null);
     setExpanded(true);
 
     let result: ChatParsedResult;
     try {
-      result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate() });
+      result = await parseChat.mutateAsync({ freeText: userMessage, clientToday: localIsoDate(), aiConsent: true });
     } catch (err) {
       if (seq !== sendSeqRef.current) return;
       const limit = getDailyLimit(err);
@@ -250,7 +256,7 @@ export function AddShowChat({
         setTmSearching(false);
       }
     }
-  }, [busy, chatInput, parseChat, searchTMEvents]);
+  }, [askAi, busy, chatInput, parseChat, searchTMEvents]);
 
   const handleSelectMatch = useCallback(
     (match: TMResult) => {
@@ -279,7 +285,7 @@ export function AddShowChat({
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       e.target.value = "";
-      if (!file) return;
+      if (!file || !(await askAi())) return;
       setExpanded(true);
       setChatMessages((prev) => [
         ...prev,
@@ -288,7 +294,7 @@ export function AddShowChat({
       ]);
       await onFestivalFile(file);
     },
-    [onFestivalFile],
+    [askAi, onFestivalFile],
   );
 
   const showSuggestions = chatMessages.length === 1 && !parseChat.isPending;

@@ -3,6 +3,7 @@ import { eq, and, not, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { router, protectedProcedure } from '../trpc';
 import { userPreferences, userRegions } from '@showbook/db';
+import { child } from '@showbook/observability';
 import { enqueueIngestRegion } from '../job-queue';
 import {
   isPointInRegion as sharedIsPointInRegion,
@@ -11,7 +12,10 @@ import {
   entityLimitExceededError,
   InputMaxLength,
   RegionRadiusMiles,
+  roundRegionCoordinate,
 } from '@showbook/shared';
+
+const log = child({ component: 'api.preferences' });
 
 // ---------------------------------------------------------------------------
 // Pure cleanup helper — unit-testable without DB
@@ -103,8 +107,10 @@ const updatePreferencesSchema = z.object({
 
 const addRegionSchema = z.object({
   cityName: z.string().min(1).max(InputMaxLength.regionCity),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
+  // Rounded here as well as on the phone, so that app versions that send the
+  // exact position don't get it stored.
+  latitude: z.number().min(-90).max(90).transform(roundRegionCoordinate),
+  longitude: z.number().min(-180).max(180).transform(roundRegionCoordinate),
   radiusMiles: z.number().int().min(RegionRadiusMiles.min).max(RegionRadiusMiles.max),
 });
 
@@ -176,6 +182,27 @@ export const preferencesRouter = router({
       .returning();
     return preferences;
   }),
+
+  /**
+   * The answer to "OK to use AI for this?", and the AI help switch in
+   * Settings. No clears it, so the next use of an AI feature asks again.
+   */
+  setAiConsent: protectedProcedure
+    .input(z.object({ accepted: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.session.user.id;
+      const acceptedAiAt = input.accepted ? new Date() : null;
+      const [preferences] = await ctx.db
+        .insert(userPreferences)
+        .values({ userId, acceptedAiAt })
+        .onConflictDoUpdate({ target: userPreferences.userId, set: { acceptedAiAt } })
+        .returning();
+      log.info(
+        { event: 'ai.consent', userId, accepted: input.accepted },
+        'User answered whether their data may go to the AI service',
+      );
+      return preferences;
+    }),
 
   /**
    * Record that the user finished the mobile first-run wizard. The app
