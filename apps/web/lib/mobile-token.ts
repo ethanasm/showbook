@@ -22,7 +22,7 @@ import { encode, decode } from 'next-auth/jwt';
 import { OAuth2Client } from 'google-auth-library';
 import { db as defaultDb, users, accounts, eq, and } from '@showbook/db';
 import type { Database } from '@showbook/db';
-import { EmailTakenError, googleHostsEmail } from './email-linking';
+import { EmailTakenError, googleHostsEmail, isEmailTaken } from './email-linking';
 import { findUserByEmail } from './user-by-email';
 
 // Salt used for all mobile Bearer JWTs. Must be the same in encode and decode.
@@ -52,7 +52,7 @@ export interface GoogleIdTokenPayload {
   sub?: string;
   email?: string;
   email_verified?: boolean;
-  /** The Workspace domain; absent for every other Google account. */
+  /** The organization's domain; absent for a personal Google account. */
   hd?: string;
   name?: string;
   picture?: string;
@@ -159,7 +159,7 @@ export async function upsertProviderUser(args: {
     // 1. Check for existing account (inside tx for isolation)
     let existingAccount = await findAccount();
     const sameEmail = existingAccount ? undefined : await findUserByEmail(tx, args.email);
-    if (sameEmail && !args.linkByEmail) {
+    if (sameEmail && !args.linkByEmail && (await isEmailTaken(tx, args.email))) {
       // Two first sign-ins at once: the other one may have made this account
       // since the lookup above.
       existingAccount = await findAccount();

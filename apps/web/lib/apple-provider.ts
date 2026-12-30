@@ -26,7 +26,7 @@ export function appleAuthOptions(
         get clientSecret() {
           return appleClientSecret(config, config.webClientId);
         },
-        // See the Google provider in auth.config.ts.
+        // See lib/email-linking.ts.
         allowDangerousEmailAccountLinking: true,
         // The default falls back to the address, which for "Hide My Email"
         // is a random string nobody would recognise as their name.

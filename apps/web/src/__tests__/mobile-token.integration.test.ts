@@ -15,7 +15,9 @@ import assert from 'node:assert/strict';
 import { db, accounts, users, eq, and } from '@showbook/db';
 import { sql } from 'drizzle-orm';
 import { upsertProviderUser } from '../../lib/mobile-token';
-import { EMAIL_TAKEN_REDIRECT, EmailTakenError, gateEmailLink } from '../../lib/email-linking';
+import { EMAIL_TAKEN_REDIRECT, EmailTakenError } from '../../lib/email-linking';
+import { completeMobileSignIn } from '../../lib/mobile-signin';
+import { webSignIn } from '../../lib/web-sign-in';
 import { findUserByEmail, linkedEmail } from '../../lib/user-by-email';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -221,42 +223,70 @@ describe('upsertProviderUser — integration', { skip: !HAS_DB }, () => {
     assert.equal(await linkedEmail(db, account), email);
   });
 
-  it('does not open an existing account for a Google address Google does not host', async () => {
-    const email = makeEmail('taken');
-    const owner = await upsertProviderUser({
+  // The website's real callback, as Auth.js calls it on a first sign-in.
+  const web = (provider: string, sub: string, profile: { email: string; hd?: string; email_verified?: boolean }) =>
+    webSignIn({
+      user: { email: profile.email },
+      account: { provider, providerAccountId: sub, type: 'oidc' },
+      profile: { email_verified: true, ...profile },
+    } as Parameters<typeof webSignIn>[0]);
+
+  const appleOwner = (suffix: string, email: string) =>
+    upsertProviderUser({
       provider: 'apple',
-      providerAccountId: makeGoogleSub('taken-apple'),
+      providerAccountId: makeGoogleSub(suffix),
       email,
       name: null,
       image: null,
       emailVerified: true,
       linkByEmail: true,
     });
-    const google = { provider: 'google' as const, providerAccountId: makeGoogleSub('taken-google') };
+
+  it('does not open an existing account for a Google address Google does not host', async () => {
+    const email = makeEmail('taken');
+    const owner = await appleOwner('taken-apple', email);
+    const sub = makeGoogleSub('taken-google');
+    const google = { provider: 'google' as const, providerAccountId: sub };
     const signIn = { ...google, email: email.toUpperCase(), name: null, image: null, emailVerified: true };
-    const web = (claims: { hd?: string }) =>
-      gateEmailLink(true, { account: google, profile: { email, email_verified: true, ...claims } }, db);
 
     await assert.rejects(upsertProviderUser({ ...signIn, linkByEmail: false }), EmailTakenError);
-    assert.equal(await web({}), EMAIL_TAKEN_REDIRECT);
+    const response = await completeMobileSignIn({ ...signIn, linkByEmail: false }, 'x'.repeat(32));
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'email_taken' });
+    assert.equal(await web('google', sub, { email }), EMAIL_TAKEN_REDIRECT);
     assert.equal(await linkedEmail(db, google), null);
     assert.equal((await db.select().from(users).where(eq(users.email, email))).length, 1);
 
     // The same address on Google Workspace links, and stays linked without the claim.
-    assert.equal(await web({ hd: 'test.local' }), true);
+    assert.equal(await web('google', sub, { email, hd: 'test.local' }), true);
     assert.equal((await upsertProviderUser({ ...signIn, linkByEmail: true })).id, owner.id);
-    assert.equal(await web({}), true);
+    assert.equal(await web('google', sub, { email }), true);
     assert.equal((await upsertProviderUser({ ...signIn, linkByEmail: false })).id, owner.id);
   });
 
-  it('lets a new address through, and leaves other refusals and Apple alone', async () => {
-    const params = (provider: string, email: string) => ({
-      account: { provider, providerAccountId: makeGoogleSub('gate-none') },
-      profile: { email, email_verified: true },
+  it('lets a new address and Apple through, and keeps an earlier refusal', async () => {
+    const email = makeEmail('gate');
+    await appleOwner('gate-apple', email);
+    const sub = makeGoogleSub('gate-other');
+    assert.equal(await web('google', sub, { email: makeEmail('nobody') }), true);
+    assert.equal(await web('apple', sub, { email }), true);
+    assert.equal(await web('google', sub, { email, email_verified: false }), false);
+  });
+
+  it('finishes a first sign-in that broke off before its account row', async () => {
+    const email = makeEmail('half');
+    const [half] = await db.insert(users).values({ email }).returning();
+    const sub = makeGoogleSub('half');
+    assert.equal(await web('google', sub, { email }), true);
+    const user = await upsertProviderUser({
+      provider: 'google',
+      providerAccountId: sub,
+      email,
+      name: null,
+      image: null,
+      emailVerified: true,
+      linkByEmail: false,
     });
-    const taken = makeEmail('taken');
-    assert.equal(await gateEmailLink(true, params('google', makeEmail('nobody')), db), true);
-    assert.equal(await gateEmailLink(true, params('apple', taken), db), true);
-    assert.equal(await gateEmailLink(false, params('google', taken), db), false);
+    assert.equal(user.id, half!.id);
   });
 });

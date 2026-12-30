@@ -170,6 +170,16 @@ describe('verifyGoogleIdToken', () => {
     });
   });
 
+  it('allows linking by address for a Workspace account', async () => {
+    const client = makeClient({
+      sub: 's',
+      email: 'dave@example.com',
+      email_verified: true,
+      hd: 'example.com',
+    });
+    assert.equal((await verifyGoogleIdToken('fake-id-token', ['aud1'], client)).linkByEmail, true);
+  });
+
   it('propagates errors thrown by verifyIdToken', async () => {
     const client = makeThrowingClient('Token has been expired or revoked');
 
@@ -494,7 +504,7 @@ describe('upsertProviderUser', () => {
           name: null,
           image: null,
           emailVerified: true,
-      linkByEmail: false,
+          linkByEmail: false,
         }),
       /user.*missing/i,
     );

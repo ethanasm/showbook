@@ -6,10 +6,9 @@ import { demoSessionOpen, isDemoUserId } from '@showbook/shared';
 import { db, users, accounts, sessions, verificationTokens } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { authConfig } from './auth.config';
-import { gateSignIn } from './lib/admission';
-import { gateEmailLink } from './lib/email-linking';
 import { appleAuthOptions } from './lib/apple-provider';
 import { findUserByEmail } from './lib/user-by-email';
+import { webSignIn } from './lib/web-sign-in';
 import { appleConfig } from '@showbook/api/src/apple-auth';
 import { saveAppleToken } from '@showbook/api/src/apple-tokens';
 
@@ -34,14 +33,7 @@ export const { handlers, signIn, signOut, auth: authUncached } = NextAuth({
   },
   callbacks: {
     ...authConfig.callbacks,
-    // The allowlist check in auth.config.ts is Edge-safe and stays there.
-    // The admission gate and the check on linking by address need the
-    // database, so they are layered on here, in the Node handler that
-    // actually runs the OAuth callback.
-    async signIn(params) {
-      const allowed = await authConfig.callbacks!.signIn!(params);
-      return gateEmailLink(await gateSignIn(allowed, params.user.email), params);
-    },
+    signIn: webSignIn,
     async jwt(params) {
       const token = await authConfig.callbacks!.jwt!(params);
       if (!token) return token;
