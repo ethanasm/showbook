@@ -309,7 +309,7 @@ async function handlePost(req: Request) {
       );
     }
     // Deliberately not logging `err`: a Postgres error message can quote the
-    // offending bind value, and AGENTS.md's "never log raw user PII" rule
+    // offending bind value, and CLAUDE.md's "never log raw user PII" rule
     // applies to operator tooling too — the same reason this route logs query
     // *length* and never the SQL. SQLSTATE is the triage field that matters;
     // the full message still reaches the authenticated caller in the response,
@@ -338,7 +338,7 @@ async function handlePost(req: Request) {
 
   // Log query *length*, not the SQL itself — diagnostic queries are not
   // PII, but they may reference user identifiers in WHERE clauses, and
-  // AGENTS.md's "never log raw user PII" rule applies even for operator
+  // CLAUDE.md's "never log raw user PII" rule applies even for operator
   // tooling. Length + elapsedMs is enough to spot-check abuse in Axiom.
   log.info(
     {

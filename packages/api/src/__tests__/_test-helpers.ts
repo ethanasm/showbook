@@ -1,6 +1,6 @@
 /**
  * Shared scaffolding for integration tests. All helpers operate on the DB
- * pointed at by DATABASE_URL (see AGENTS.md — integration tests run
+ * pointed at by DATABASE_URL (see CLAUDE.md — integration tests run
  * against the showbook_e2e database via the `test:integration` script).
  *
  * Conventions:

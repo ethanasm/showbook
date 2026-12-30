@@ -21,7 +21,7 @@ Phone width (390x844) at least; desktop too if the layout differs.
 Say which data the shots use (live, a fixture, seed data).
 Use the table, or stacked full-width images labelled Before and After if that reads better.
 Add rows for light and dark, or for each surface, as needed.
-Host images on the repo's screenshot branch (named in its AGENTS.md or PR skill),
+Host images on the repo's screenshot branch (named in its CLAUDE.md or PR skill),
 never on main or this branch. From a fork, drag the images into the PR instead.
 No visible change: replace the table with "No visible change."
 -->

@@ -14,7 +14,7 @@
 # the trailing assertions here fail while the form steps pass,
 # suspect the backend triad first: stack down on the prod box
 # (`pnpm e2e:logs`), expired / wrong-secret MAESTRO_E2E_TOKEN
-# (re-mint — see apps/mobile/AGENTS.md), or allowlist drift in
+# (re-mint — see apps/mobile/CLAUDE.md), or allowlist drift in
 # .env.e2e. All three surface as a "Could not save show" toast on
 # the form instead of the saved-confirmation card.
 appId: me.ethanasm.showbook

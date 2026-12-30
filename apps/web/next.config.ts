@@ -79,6 +79,9 @@ const nextConfig: NextConfig = {
   // drizzle-orm's expo-sqlite peer). Tracing starts at the repo root so the
   // workspace packages under packages/* are followed.
   output: "standalone",
+  // `next dev` would otherwise write its own AGENTS.md here. CLAUDE.md is the
+  // repo's only agent instruction file and already carries that advice.
+  agentRules: false,
   // Set only by CI's e2e shards, which each build the app; the Build + Lint +
   // Typecheck job type-checks the same commit.
   typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === "1" },

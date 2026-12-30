@@ -55,8 +55,8 @@ The native app for iPhone, iPad and Android has the same features and works offl
 
 ## Tech Stack
 
-- **Web:** Next.js 15 (App Router) — see [`apps/web/AGENTS.md`](apps/web/AGENTS.md)
-- **Mobile:** Expo SDK 58 + Expo Router (React Native) — see [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md)
+- **Web:** Next.js 15 (App Router) — see [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md)
+- **Mobile:** Expo SDK 58 + Expo Router (React Native) — see [`apps/mobile/CLAUDE.md`](apps/mobile/CLAUDE.md)
 - **Language:** TypeScript
 - **Database:** PostgreSQL + Drizzle ORM
 - **API:** tRPC
@@ -160,8 +160,8 @@ defaults and inline notes. The groups are:
 ```
 showbook/
 ├── apps/
-│   ├── web/                  # Next.js 15 (App Router) — see apps/web/AGENTS.md
-│   └── mobile/               # Expo + Expo Router — see apps/mobile/AGENTS.md
+│   ├── web/                  # Next.js 15 (App Router) — see apps/web/CLAUDE.md
+│   └── mobile/               # Expo + Expo Router — see apps/mobile/CLAUDE.md
 ├── packages/
 │   ├── db/                   # Drizzle schema + migrations
 │   ├── api/                  # tRPC routers
@@ -188,7 +188,7 @@ showbook/
 ```
 
 All logging and LLM tracing routes through `@showbook/observability` —
-`console.*` is disallowed, see [`AGENTS.md`](./AGENTS.md) for the conventions.
+`console.*` is disallowed, see [`CLAUDE.md`](./CLAUDE.md) for the conventions.
 
 ## Commands
 

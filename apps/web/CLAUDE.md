@@ -1,7 +1,7 @@
 # Showbook Web (`apps/web`)
 
 Next.js 15 App Router app — the primary Showbook backend and web client.
-Read the [repo-root `AGENTS.md`](../../AGENTS.md) first for project-wide
+Read the [repo-root `CLAUDE.md`](../../CLAUDE.md) first for project-wide
 conventions; this file covers what's specific to the web app.
 
 ## Layout
@@ -130,7 +130,7 @@ JWT. The server-side helper lives at `lib/mobile-token.ts`. Set
 `GOOGLE_OAUTH_MOBILE_AUDIENCES` in the web env to the
 comma-separated list of iOS + Android Google OAuth client IDs that
 may mint mobile tokens. The mobile-side companion lives at
-[`apps/mobile/AGENTS.md`](../mobile/AGENTS.md).
+[`apps/mobile/CLAUDE.md`](../mobile/CLAUDE.md).
 
 ## UI changes
 
@@ -140,12 +140,6 @@ complete. Test the golden path and edge cases for the feature, and
 watch for regressions on neighbouring pages — typecheck and unit
 tests verify code correctness, not feature correctness.
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 ## This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+The installed version has breaking changes: APIs, conventions and file structure may differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory) before writing any code. Heed deprecation notices.

@@ -72,7 +72,7 @@ Use `mcp__github__create_pull_request`. Constraints:
   inflates the version); `fix:` / `docs:` / `chore:` / `ci:` /
   `refactor:` / `perf:` / `test:` → patch; a breaking `!` (`feat!:`)
   → major, mapped to minor pre-1.0. Full case table in repo-root
-  `AGENTS.md` → "Commit and PR hygiene"; scheme rationale in
+  `CLAUDE.md` → "Commit and PR hygiene"; scheme rationale in
   `docs/specs/decisions.md` D25.
 - Body fills in every section of `.github/pull_request_template.md` (Summary,
   Why, Before and after, Decisions split into what the user decided and what
@@ -80,7 +80,7 @@ Use `mcp__github__create_pull_request`. Constraints:
   than dropping a section. The template is shared with tiny-transit, showbook
   and vacation-price-tracker; change it in all three together. No
   `https://claude.ai/code/session_…` footer, no `Co-authored-by: Claude`
-  trailer, no "Generated with Claude Code" line — see repo-root `AGENTS.md` →
+  trailer, no "Generated with Claude Code" line — see repo-root `CLAUDE.md` →
   "Commit and PR hygiene".
 
 Tell the user the PR URL as soon as it's created.
@@ -138,7 +138,7 @@ it covers and lists every finding as **Addressed** (with the commit) or
 Ethan agrees. **The PR may not merge until that response is posted, covers
 every finding, and the PR's head is that commit (or that commit plus a clean
 merge of `main`).** Anything else pushed after the response, CI fixes from
-step 7 included, needs another review round. Full rule: repo-root `AGENTS.md`
+step 7 included, needs another review round. Full rule: repo-root `CLAUDE.md`
 → Review gate before merging.
 
 ### 6. Subscribe to CI activity

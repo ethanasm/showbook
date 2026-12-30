@@ -5,7 +5,7 @@ and (2) ship it to the App Store and Google Play. This is opinionated to the
 state of `apps/mobile` today (Expo SDK 58, Expo Router, native Google OAuth
 via `expo-auth-session`, `expo-secure-store`).
 
-> Status: written 2026-05-01, updated 2026-06-11. The app is now
+> Status: written 2026-05-01, updated 2026-12-30. The app is now
 > feature-complete (M1–M6) and an EAS project + `eas.json` exist
 > (`extra.eas.projectId` is wired). Real brand artwork (icon / adaptive
 > icon / splash) is committed under `apps/mobile/assets/`. **`preview`
@@ -15,7 +15,8 @@ via `expo-auth-session`, `expo-secure-store`).
 > IDs, and the backend `/api/auth/mobile-token` audience are all proven
 > end-to-end. Test builds go to TestFlight and Play internal testing.
 > What remains before the first public submission is in the checklist
-> at the bottom. The steps below are the path forward; the per-step notes call out what's already done.
+> at the bottom. The steps below are the path forward; the per-step
+> notes call out what's already done.
 
 ---
 
@@ -658,16 +659,21 @@ auto-bumps `ios.buildNumber` and `android.versionCode` if you set
       keystore SHA-1 alone wouldn't).
 - [x] Legal pages reachable at public URLs: `/privacy`, `/terms` and
       `/account-deletion` on `https://showbook.ethanasm.me`. They live
-      under `apps/web/app/(public)/`; the contact address is env-driven — set `LEGAL_CONTACT_EMAIL` (and
+      under `apps/web/app/(public)/`; the contact address is env-driven —
+      set `LEGAL_CONTACT_EMAIL` (and
       `LEGAL_GOVERNING_LAW`) in `.env.prod` so the pages show a real inbox
       instead of generic wording. *(Checked 2026-12-30: all three load
       signed out and the privacy page shows a contact address.)*
 - [ ] Legal URLs pasted into both consoles (Google Play *requires* the
       data-deletion URL). Apple also wants a support URL.
 - [x] App Store Connect + Play Console app records created with bundle
-      ID `me.ethanasm.showbook`. *(0.9.0 was uploaded to both: TestFlight
-      build 18, Android version code 39.)*
+      ID `me.ethanasm.showbook`. *(Test builds go to both.)*
 - [x] A way in for Apple's reviewer: "Try the demo" on the sign-in screen
       opens a shared read-only account, on in production, so no demo Google
       account is needed. The review note is in
       [`app-store-listing.md`](app-store-listing.md).
+- [ ] Store forms filled in: App Privacy and age rating (§ 2.2), Play's
+      *App content* forms (§ 3.1).
+- [ ] Listing copy and screenshots in both consoles.
+- [ ] Version `1.0.0` merged, its preview release approved, then the
+      production build run (runbook step 4).

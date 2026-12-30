@@ -275,7 +275,7 @@ next Spotify action. From then on, persisted.
 
 ## Observability events
 
-Add to the curated list in repo-root `AGENTS.md`:
+Add to the curated list in repo-root `CLAUDE.md`:
 
 - `spotify.connect.{started,success,failed,revoked}`
 - `spotify.token.{refreshed,refresh_failed}`

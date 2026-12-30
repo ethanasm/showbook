@@ -1,7 +1,7 @@
 /**
  * Integration suite for the corpus-fill → song-index-rebuild →
  * prediction round-trip. Requires DATABASE_URL pointing at the e2e
- * postgres (see AGENTS.md). Skipped automatically when DATABASE_URL
+ * postgres (see CLAUDE.md). Skipped automatically when DATABASE_URL
  * is unset.
  */
 

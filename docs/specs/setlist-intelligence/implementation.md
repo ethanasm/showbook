@@ -773,7 +773,7 @@ scripts/
 ## 7. Observability events
 
 New `<component>.<action>.<outcome>` events the implementation must
-emit (extend the curated list in repo-root `AGENTS.md`):
+emit (extend the curated list in repo-root `CLAUDE.md`):
 
 - `setlistfm.artist_setlists.fetched`
 - `setlist.corpus_fill.{started,complete,failed}`
