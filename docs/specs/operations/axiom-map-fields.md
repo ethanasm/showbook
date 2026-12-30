@@ -131,8 +131,8 @@ sub-keys count against the cap) and the design silently fails.
 
 5. **Repoint the read side.** Health-check cron default is now `apps-prod`
    (`axiomDataset()`), so no action unless overriding. Repoint any Axiom
-   monitors / alerts / dashboards / saved queries from `["prod-server"]` /
-   `["prod-mobile"]` to `["apps-prod"]`, and rewrite projections of any
+   monitors / alerts / dashboards / saved queries from `["showbook-prod"]` /
+   `["vacation-price-tracker-prod"]` to `["apps-prod"]`, and rewrite projections of any
    now-folded field to `['fields']['x']`.
 
 6. **Verify.** Query `['apps-prod']`: confirm core fields are real columns, an

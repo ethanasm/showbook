@@ -305,4 +305,4 @@ export async function flushLogger(): Promise<void> {
   });
 }
 
-export const _testing = { reshapeForAxiom, CORE_FIELDS };
+export const _testing = { reshapeForAxiom, CORE_FIELDS, baseOptions };

@@ -6,6 +6,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import pino from 'pino';
 import { logger, child, getLogger, flushLogger, serializeErr, _testing } from '../logger';
 
 describe('logger', () => {
@@ -162,7 +163,7 @@ describe('serializeErr', () => {
 // keeping the dataset under its column cap no matter what call-sites log.
 // stdout is left untouched. See docs/specs/operations/axiom-map-fields.md.
 describe('reshapeForAxiom', () => {
-  const { reshapeForAxiom, CORE_FIELDS } = _testing;
+  const { reshapeForAxiom, CORE_FIELDS, baseOptions } = _testing;
   const parse = (line: string) => JSON.parse(line) as Record<string, unknown>;
 
   it('keeps core fields top-level', () => {
@@ -185,6 +186,15 @@ describe('reshapeForAxiom', () => {
       assert.ok(key in out, `${key} should stay top-level`);
     }
     assert.equal('fields' in out, false);
+  });
+
+  it('puts app on every line the logger writes, as a top-level column', () => {
+    let written = '';
+    const log = pino({ ...baseOptions, level: 'info' }, { write: (line: string) => { written += line; } });
+    log.child({ component: 'test' }).info({ event: 'x.y' }, 'hello');
+    const out = parse(reshapeForAxiom(written));
+    assert.equal(out.app, 'showbook');
+    assert.equal(out.service, 'showbook');
   });
 
   it('folds non-core keys into the fields map', () => {
