@@ -7,6 +7,8 @@
 
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { _resetBudgetCountersForTests } from '../budget';
 import {
   parseShowInput,
@@ -560,6 +562,64 @@ describe('extractCast', () => {
       'data:image/png;base64,iVBORw0KGgo',
     );
     assert.deepEqual(cast, []);
+  });
+});
+
+describe('pictures sent to Groq', () => {
+  const photo = readFileSync(join(import.meta.dirname, 'fixtures', 'location', 'photo.jpg'));
+
+  async function sentImage(send: (image: string) => Promise<unknown>, image: string) {
+    let url = '';
+    __test.setClient({
+      chat: {
+        completions: {
+          create: async (request: {
+            messages: { content: { type: string; image_url?: { url: string } }[] }[];
+          }) => {
+            url = request.messages.flatMap((m) => m.content).find((c) => c.image_url)!.image_url!.url;
+            return { choices: [{ message: { content: '{"cast":[],"artists":[]}' } }] };
+          },
+        },
+      },
+    });
+    await send(image);
+    return url;
+  }
+
+  for (const [name, send] of [
+    ['playbill', extractCast],
+    ['festival poster', extractFestivalLineupFromImage],
+  ] as const) {
+    it(`a ${name} goes without the place it was taken`, async () => {
+      for (const image of [
+        photo.toString('base64'),
+        `data:image/jpeg;base64,${photo.toString('base64')}`,
+        `data:image/jpeg;BASE64,${photo.toString('base64')}`,
+      ]) {
+        const url = await sentImage(send, image);
+        assert.match(url, /^data:image\/jpeg;base64,/i);
+        const sent = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+        assert.equal(sent.length, photo.length);
+        assert.ok(photo.includes('37,46') && !sent.includes('37,46'));
+      }
+    });
+  }
+
+  it('a picture built to be too much work is refused, not sent', async () => {
+    const image = Buffer.from('<exif:GPSa'.repeat(100_000)).toString('base64');
+    let called = false;
+    __test.setClient({
+      chat: { completions: { create: async () => ((called = true), { choices: [] }) } },
+    });
+    for (const send of [extractCast, extractFestivalLineupFromImage]) {
+      await assert.rejects(send(image), { name: 'TRPCError', code: 'BAD_REQUEST' });
+    }
+    assert.equal(called, false);
+  });
+
+  it('a picture without a position goes as it came', async () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo';
+    assert.equal(await sentImage(extractCast, image), image);
   });
 });
 

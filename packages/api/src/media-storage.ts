@@ -90,6 +90,8 @@ function publicBaseUrl(): string {
  * the reserved size from the pending `media_assets` row and caps the write
  * there). It is threaded through so that a return to direct-to-R2 uploads
  * signs it: `getPresignedUploadUrl(key, contentType, contentLength, ttl)`.
+ * Such a return would also skip `stripLocation`, which runs in that route, so
+ * GPS positions would be stored again.
  */
 export async function getMediaUploadUrl(
   key: string,
