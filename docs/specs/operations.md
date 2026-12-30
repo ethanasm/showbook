@@ -2,7 +2,7 @@
 
 Operator runbook for the self-hosted prod stack: deploy, query the
 database from another machine, and test isolation details. The
-[root README](../../README.md) covers what gets you to a running prod web
+[self-hosting guide](../self-hosting.md) covers what gets you to a running prod web
 container; everything beyond that lives here.
 
 ## Stack layout (dev vs prod)
@@ -138,7 +138,7 @@ pnpm / git, and installs it as a launchd (macOS) or systemd (Linux)
 service. The script is idempotent — rerun it safely after upgrades.
 
 After the script finishes, edit `/opt/showbook/.env.prod` with real
-secrets (see the Environment Variables section of the root README), then
+secrets (see [Environment variables](../self-hosting.md#environment-variables)), then
 lock down fork PRs: under *Settings → Actions → General* set *Fork pull
 request workflows from outside collaborators* to *Require approval for
 all outside collaborators*.
@@ -247,34 +247,74 @@ loud crash-loop instead of confusing lazy runtime failures. (`POSTGRES_PASSWORD`
 isn't checked here — `docker-compose.prod.yml` already enforces it via
 `${POSTGRES_PASSWORD:?...}`.) Outside production the check only warns.
 
-## Scheduled jobs (pg-boss crons)
+## Scheduled jobs (cron)
 
-All cron jobs run from `packages/jobs/src/registry.ts` inside the
-Next.js process. Schedules are in `America/New_York`. Outcome
-events land in Axiom — query by `event` to confirm a run completed.
+All background work runs as pg-boss cron jobs inside the Next.js process,
+registered in [`packages/jobs/src/registry.ts`](../../packages/jobs/src/registry.ts).
+**All times are America/New_York (ET)** — the `SCHEDULE_TZ` the scheduler uses.
+The morning health check at 07:00 ET reports the main ones if they didn't fire (see
+`SCHEDULED_EXPECTATIONS` in `packages/jobs/src/health-check/checks.ts`).
 
-| Time (ET) | Job | Source | Axiom completion event |
-|-----------|-----|--------|------------------------|
-| 02:30 | `system/prune-orphan-catalog` | `packages/jobs/src/prune-orphan-catalog.ts` | `job.complete` (job=`system/prune-orphan-catalog`) |
-| 03:00 | `eval/run-daily-backtest` | `packages/jobs/src/prediction-eval.ts` (Phase 4) | `eval.run.complete` + `eval.run.summary` |
-| 03:00 | `shows/nightly` | `packages/jobs/src/shows-nightly.ts` | `shows.nightly.summary` |
-| 03:30 | `enrichment/setlist-style-refresh` | `packages/jobs/src/setlist-style-refresh.ts` (Phase 5) | `setlist.style.refresh.summary` |
-| 04:00 | `setlist/retry` | `packages/jobs/src/setlist-retry.ts` | `setlist.retry.summary` |
-| 04:45 | `enrichment/setlist-corpus-fill-refresh` | `packages/jobs/src/setlist-corpus-fill.ts` (Phase 0) | `setlistfm.artist_setlists.fetched` per performer; `job.complete` for the batch |
-| 05:30 | `backfill/performer-images` | `packages/jobs/src/backfill-performer-images.ts` | `backfill.performer_images.summary` |
-| 05:45 | `backfill/venue-photos` | `packages/jobs/src/backfill-venue-photos.ts` | `backfill.venue_photos.summary` |
-| 06:15 | `backfill/show-cover-images` | `packages/jobs/src/backfill-show-cover-images.ts` | `job.complete` |
-| 07:00 | `health/morning-check` | `packages/jobs/src/health-check.ts` | `health.check.summary` |
-| 08:00 | `notifications/daily-digest` | `packages/jobs/src/notifications.ts` | `notifications.digest.summary` |
-| Mon 06:00 | `discover/ingest` | `packages/jobs/src/discover-ingest.ts` | `discover.ingest.*.complete` |
+| Job (queue) | Time (ET) | Cadence | What it does |
+|-------------|-----------|---------|--------------|
+| `prune/nightly` | 02:00 | Daily | Combined prune sweep, in order: past-dated announcements → orphaned catalog rows (venues/performers/announcements) → orphaned `media_assets`, then drains `media_blob_deletions` (R2 keys queued by a trigger whenever a `media_assets` row is deleted, including account and show deletes), then AI request records older than 21 days at Langfuse. |
+| `enrichment/album-metadata-fill` | 02:30 | Daily | Fills Spotify album/track metadata per performer (stalest-first), budget-bounded. |
+| `shows/nightly` | 03:00 | Daily | Show state transitions (watching → ticketed → past) and follow-on queueing. |
+| `eval/run-daily-backtest` | 03:15 | Daily | Prediction-eval back-test against stored `tour_setlists` (shadow mode). |
+| `enrichment/setlist-style-refresh` | 03:30 | Daily | Reclassifies each performer's setlist style from their corpus. |
+| `enrichment/setlist-retry` | 04:00 | Daily | Retries failed/incomplete setlist enrichments. |
+| `backfill/performer-mbids` | 04:30 | Daily | Resolves missing MusicBrainz IDs (before corpus-fill, which consumes them). |
+| `enrichment/setlist-corpus-fill-refresh` | 04:45 | Daily | Refreshes setlist corpus for top-followed + upcoming-show performers; rebuilds song index. |
+| `discover/ingest` | 05:00 | Daily | Ticketmaster ingest (phases 1–4), then the calendar page of each venue an admin set one for, at the frequency chosen there (plain page fetch plus one Groq call per 10,000 characters of page text, charged to the system allowance). Feeds the Discover tab and the digest's "new announcements". (Was weekly; now daily.) |
+| `backfill/performer-images` | 05:30 | Daily | Backfills performer photos. |
+| `backfill/venue-photos` | 05:45 | Daily | Refreshes venue photos (Google Places, photo-only field mask → free IDs-Only SKU). Also re-fetches Google coordinates older than 25 days (Google allows 30) and looks up place IDs for venues not asked about in the last 30 days; those two passes are paid calls, capped at 60 and 40 per run and charged to the system allowance. |
+| `backfill/performer-ids` | 06:00 | Daily | Combined performer external-ID sweep, in order: Ticketmaster → Spotify → Wikidata catalog IDs. |
+| `backfill/show-cover-images` | 06:15 | Daily | Backfills show cover images. |
+| `backfill/show-ticket-urls` | 06:45 | Daily | Fills `ticket_url` for future shows imported without a TM link. |
+| `health/morning-check` | 07:00 | Daily | Runs all health checks and emails the operator (one hour before the digest). |
+| `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
+| `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
+| `billing/check-subscriptions` | every 15 min | Sub-daily | Re-reads subscriptions around a renewal, after someone opened the payment page, and once a day, in case a webhook never came. Scheduled only where paying on the website is set up. |
+| `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |
+| `spotify/purge-revoked-tokens` | 02:00 | Daily | Deletes the Spotify data of users who removed Showbook on Spotify's side more than 2 days ago (Spotify's terms allow 5) or whose Spotify switch is off. |
+| `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |
 
-User-triggered jobs (no schedule):
+**Media orphaned before migration 0065.** Account and show deletes used to
+leave their photos and videos in R2. To find and queue those for the nightly
+sweep, run once on the prod host (dry run first, then `--apply`):
 
-| Job | When it fires | Source |
-|-----|---------------|--------|
-| `enrichment/setlist-corpus-fill` | Phase 1 `setlistIntel.predictedSetlist` on a cold-corpus performer | `packages/jobs/src/setlist-corpus-fill.ts` |
-| `enrichment/song-index-rebuild` | Chained from corpus-fill when new setlists land; not separately scheduled | `packages/jobs/src/song-index-rebuild.ts` |
-| `discover/ingest-{venue,performer,region}` | tRPC `venues.follow` / `performers.follow` / `discover.ingestRegion` | `packages/jobs/src/discover-ingest.ts` |
+```bash
+pnpm prod:tools pnpm --filter @showbook/jobs reconcile-orphan-media
+```
+
+The prod web image is Next's standalone output (no pnpm or package scripts),
+so `prod:tools` runs one-off scripts like this in a full-workspace container
+built locally from the Dockerfile's `dev` stage, against the prod DB.
+
+It skips objects modified in the last 24 hours and anything not shaped like a
+media key, and is safe to re-run.
+
+The individual `prune/orphan-catalog`, `prune/past-announcements`,
+`prune/orphan-media`, and `backfill/performer-{ticketmaster,spotify,wikidata}-ids`
+queues stay registered but **unscheduled** — they're fanned out by the combined
+`prune/nightly` / `backfill/performer-ids` sweeps above, and remain individually
+triggerable from the `/admin` page. User-triggered ingests
+(`discover/ingest-{venue,performer,region}`, `discover/scrape-venue`,
+`enrichment/setlist-corpus-fill`, `enrichment/song-index-rebuild`) have no
+schedule. Neither does `billing/close-account`, queued when a deleted account's
+payments couldn't be stopped right away.
+
+Every run logs `job.start` and `job.complete` (or `job.failed`) to Axiom with
+the job's name, and most also log a summary event, such as
+`shows.nightly.summary` or `eval.run.complete`. The event catalog is in
+[`CLAUDE.md`](../../CLAUDE.md) under "Observability and logging".
+
+| On-demand job | When it fires | Source |
+|---------------|---------------|--------|
+| `enrichment/setlist-corpus-fill` | Someone opens a predicted setlist for an artist with no stored setlists yet (`setlistIntel.predictedSetlist`) or a festival's setlists; also queued by the tour watch and from `/admin` | `packages/jobs/src/setlist-corpus-fill.ts` |
+| `enrichment/song-index-rebuild` | After a corpus fill brings in new setlists | `packages/jobs/src/song-index-rebuild.ts` |
+| `discover/ingest-{venue,performer,region}` | Following a venue or artist, or adding a region | `packages/jobs/src/discover-ingest.ts` |
+| `discover/scrape-venue` | An admin saves a venue's calendar page | `packages/jobs/src/registry.ts` |
 
 ### Quick health checks
 

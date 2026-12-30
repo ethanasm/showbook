@@ -90,18 +90,22 @@ unattended run, leave the PR open and say so. For a PR with no agent author
 merge it starts the review and writes the response. This holds for merges done
 outside the `creating-prs` skill too.
 
-## Keep README.md current
+## Keep the README and guides current
 
-`README.md` is the operator-facing front door — env vars, the cron
-schedule table, port/stack layout, deployment checklist, external-API
-cost/quota notes. When a change touches anything essential that the
-README documents (new/renamed env var, cron queue added / rescheduled /
-repurposed, ports, a data source's billing or quota behaviour, deploy
-steps), update the README **in the same PR** — don't let it drift and
-rely on specs alone. Detail lives in `docs/specs/`; the README just has
-to stay truthful at a glance. A change that silently invalidates a
-README line (e.g. altering what an external API call costs) is
-incomplete until the README says so too.
+`README.md` is for a visitor who has never seen Showbook: what it is,
+pictures, and how to get it running. Keep it short and plain, and keep
+technical detail out of it. That detail lives here, and a change that makes
+any of it wrong updates it **in the same PR**:
+
+- `docs/self-hosting.md`: production deployment, every env var, external-API
+  cost and quota notes, daily email, legal pages.
+- `docs/development.md`: setup, commands, stack, project layout, mobile
+  commands, CI workflows.
+- `docs/specs/operations.md`: the cron schedule table, ports, deploys.
+- `docs/ask-claude.md`: the MCP server.
+
+If a change makes a sentence or picture in the README untrue, fix that too
+(`pnpm screenshots:readme` retakes the pictures).
 
 ## Working environment (Claude on the web)
 
@@ -246,8 +250,8 @@ has no tunnel ingress at all.
   doesn't collide with any stack.
 - `scripts/guard-not-prod-db.mjs` refuses any dev/test workspace
   command whose `DATABASE_URL` points at a `showbook_prod*` database —
-  prod migrations must go through `pnpm prod:db:migrate`. See README.md
-  "Production deployment" for the env checklist.
+  prod migrations must go through `pnpm prod:db:migrate`. See
+  `docs/self-hosting.md` for the env checklist.
 
 ## Verification
 
