@@ -521,6 +521,8 @@ describe("the whole app's daily Google Places limit", () => {
   });
 
   it('counts autocomplete, details and photos together up to $3, across users', async () => {
+    // Otherwise the personal cap refuses first.
+    process.env.SHOWBOOK_USER_DAILY_BUDGET_USD = '1';
     let spent = 0;
     outer: for (;;) {
       const user = freshUser('places-many');
