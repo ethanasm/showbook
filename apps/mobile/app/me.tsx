@@ -119,7 +119,11 @@ export default function MeScreen(): React.JSX.Element {
       const result = await warmCacheForOfflineUse({ client: utils.client, queryClient });
       if (result.stopped === 'signed-out') return;
       if (result.stopped === 'session-expired') {
-        showToast({ kind: 'error', text: refreshFailureMessage('session-expired') });
+        showToast({
+          kind: 'error',
+          text: refreshFailureMessage('session-expired'),
+          action: { label: 'Sign in', onPress: () => void signOutAndRedirect(signOut, router) },
+        });
         return;
       }
       setLastWarmupAt(result.finishedAt);
@@ -137,7 +141,16 @@ export default function MeScreen(): React.JSX.Element {
       // The "syncing" toast is sticky; dismiss it so only the result stays.
       dismissToast(startedToast);
     }
-  }, [warming, network.online, showToast, dismissToast, utils.client, queryClient]);
+  }, [
+    warming,
+    network.online,
+    showToast,
+    dismissToast,
+    utils.client,
+    queryClient,
+    signOut,
+    router,
+  ]);
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);

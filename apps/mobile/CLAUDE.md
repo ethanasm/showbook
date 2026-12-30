@@ -283,7 +283,9 @@ meaningfully on a cold offline open. The map screen uses cached
   `warmCacheForOfflineUse` in `lib/cache/warmup.ts` and write the
   result into the same React Query cache key the screen reads from
   (tRPC-native shape if the screen uses `trpc.X.useQuery`, mobile-
-  prefixed if it uses `useCachedQuery`).
+  prefixed if it uses `useCachedQuery`). Write through the function's
+  own `qc`: sign-out ends a run (`stopWarmups`), and that `qc` is what
+  drops a reply that arrives too late.
 - Touching a screen under `app/`? Layout-heavy RN code is excluded
   from coverage, but you should still walk it in the simulator. If
   the screen calls a new tRPC procedure or mutation, the helper in

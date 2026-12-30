@@ -282,7 +282,12 @@ function withoutCursors(data: unknown): unknown {
   };
 }
 
-type WarmupCache = Pick<QueryClient, 'getQueryData' | 'getQueryState' | 'setQueryData'>;
+/** What a run may do with the cache. */
+interface WarmupCache {
+  getQueryData: (key: QueryKey) => unknown;
+  getQueryState: (key: QueryKey) => { dataUpdatedAt: number } | undefined;
+  setQueryData: (key: QueryKey, data: unknown) => void;
+}
 
 function seedDiscoverFeed(
   qc: WarmupCache,
@@ -407,11 +412,12 @@ export async function warmCacheForOfflineUse(
   const c = opts.client;
   // Every write below goes through this, so none can land after sign-out.
   const qc: WarmupCache = {
-    getQueryData: (key: QueryKey) => opts.queryClient.getQueryData(key),
-    getQueryState: (key: QueryKey) => opts.queryClient.getQueryState(key),
-    setQueryData: (key: QueryKey, data: unknown) =>
-      stopReason() === 'signed-out' ? undefined : opts.queryClient.setQueryData(key, data),
-  } as WarmupCache;
+    getQueryData: (key) => opts.queryClient.getQueryData(key),
+    getQueryState: (key) => opts.queryClient.getQueryState(key),
+    setQueryData: (key, data) => {
+      if (stopReason() !== 'signed-out') opts.queryClient.setQueryData(key, data);
+    },
+  };
 
   // ──────────────── Phase 1: roots (serial) ────────────────
 
