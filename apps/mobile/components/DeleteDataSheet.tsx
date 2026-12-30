@@ -8,6 +8,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { APPLE_DELETE_NOTE } from '@showbook/shared';
 import { Sheet } from './Sheet';
 import { SettingsRow, SettingsSection } from './settings/SettingsList';
 import { invalidateAllShowsLists } from '@/lib/cache';
@@ -63,6 +64,7 @@ export function DeleteDataSheet({
   }, [open]);
   const status = trpc.subscription.status.useQuery(undefined, { enabled: open });
   const pays = status.data?.stores.includes('stripe') === true;
+  const paysApple = status.data?.stores.includes('app_store') === true && !status.data.pretend;
   const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: open && pays });
   const pending = deleteAccount.isPending || deleteShows.isPending;
   const ready = target !== null && typed.trim().toUpperCase() === 'DELETE' && !pending;
@@ -135,6 +137,7 @@ export function DeleteDataSheet({
           ? `This erases every show, setlist, photo, note and follow${email ? ` for ${email}` : ''}.`
           : 'This erases every show with its setlist, photos and notes. Your account and everything you follow stay.'}{' '}
         It can&apos;t be undone.
+        {target === 'account' && paysApple ? ` ${APPLE_DELETE_NOTE}` : ''}
         {target === 'account' && withdrawal.data?.refund
           ? ' You can still get your last payment back: withdraw from the contract on the website first.'
           : ''}

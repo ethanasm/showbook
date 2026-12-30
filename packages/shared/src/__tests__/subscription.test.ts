@@ -30,6 +30,7 @@ function status(state: SubscriptionState): SubscriptionStatus {
     pretend: false,
     webCheckout: false,
     soldOnWeb: true,
+    appStoreKey: null,
     sandbox: running,
     period: running ? 'monthly' : null,
     endsAt: running ? '2027-01-30T23:30:00.000Z' : null,

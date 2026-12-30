@@ -1,5 +1,6 @@
 apps/mobile/package.json
 apps/mobile/app.config.ts
+apps/mobile/react-native.config.js
 apps/mobile/eas.json
 apps/mobile/modules/
 apps/mobile/assets/

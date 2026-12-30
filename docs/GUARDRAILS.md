@@ -511,8 +511,8 @@ wording the website and the phone app share are in
 `BILLING_MODE` is `off` unless set to `test`. While it is off nothing is locked,
 no screen mentions it, and only the data download reads the subscription table. `test` mode
 charges nothing: with the keys below the website sells through Stripe's sandbox,
-and without them the subscribe page changes a pretend subscription. The phone
-app only has the pretend one so far.
+and without them the subscribe page changes a pretend subscription. The iPhone
+app buys from Apple's sandbox once `REVENUECAT_IOS_PUBLIC_KEY` is set as well.
 Any other value counts as off, and so does `test` on a `showbook_prod` database,
 with a Stripe key that isn't a test key, or with a `BILLING_FREE_BEFORE` that isn't a date; each logs
 `subscription.mode_refused`. The demo account is never locked.
@@ -612,8 +612,45 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   Stripe may still offer to convert euros to a currency we have no price in, for a
   fee. And add the `billing.*` events in `CRITICAL_EVENTS` to the "Critical event"
   Axiom monitor.
-- **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
+- **Limits:** 20 checkouts, billing-page openings and iPhone refreshes per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
+
+### Paying on the iPhone
+
+Code: `apps/mobile/lib/apple-purchases.ts` and
+`apps/mobile/components/useApplePurchase.ts`, over RevenueCat's
+`react-native-purchases`. It needs the website's three keys, which read back what
+was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
+
+- **The server hands the app its key** in `subscription.status`. The key is public.
+  So the server decides whether its phones can buy, the same build works against a
+  test copy, and with the subscription off the library is never loaded.
+- **The app decides nothing.** Before Apple's sheet opens it calls
+  `subscription.refresh`, so nobody who paid on the website pays again. Afterwards
+  it calls it again, a few times. If RevenueCat still doesn't list the purchase, the
+  button goes away and the screen says not to subscribe again; the webhook or
+  "Check again" opens the account.
+- **Purchases belong to the Showbook account.** The app starts RevenueCat with the
+  account's id and never signs out of it, because that would make an anonymous
+  customer who is then given the renewals. The next account signs in over the last.
+- **The price and the trial are Apple's.** The screen shows the App Store's own
+  price in its own money, and a trial only when Apple says this Apple account gets
+  one. Someone who used the trial on the website can still get Apple's.
+- **A failed renewal** gets the 16 days whether or not Apple's own grace period is
+  on. A failed first charge gets nothing, even if Apple is set to give it days. In
+  App Store Connect choose "Only Paid to Paid Renewals", so that Apple agrees.
+- **Cancelling, refunds and withdrawing are Apple's.** "Manage subscription" opens
+  Apple's page. Deleting the account can't cancel it, and the delete screens on both
+  the phone and the website say so.
+- **An app older than the library** gets the code over the air without the native
+  half, and asks for an update instead of offering a button.
+- **The library stays on version 11.** Version 12 needs Swift Package Manager, and
+  this app installs its iOS code with CocoaPods.
+- **Android leaves the library out** (`apps/mobile/react-native.config.js`), so the
+  Play build has no billing permission.
+- **Before anyone can buy:** the Paid Apps agreement has to be active, Apple's
+  In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
+  and both subscriptions made in App Store Connect.
 
 ## Per-user rate limits
 

@@ -1,14 +1,16 @@
 /**
  * The subscription: the screen an account that has to subscribe is held on
- * (`SubscriptionGate`), and the one behind the row on Me. Apple's
- * payments aren't connected yet, so the buttons change a pretend subscription. Web twin:
+ * (`SubscriptionGate`), and the one behind the row on Me. Apple takes the
+ * payment (`useApplePurchase`). Where it isn't set up, the buttons change a
+ * pretend subscription. Web twin:
  * `apps/web/components/SubscriptionView.tsx`.
  */
 
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import {
+  APPLE_SUBSCRIPTIONS_URL,
   needsSubscription,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
@@ -25,12 +27,14 @@ import { Button } from '../components/design-system';
 import { LegalLink } from '../components/LegalLink';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SettingsRow, SettingsScreen, SettingsSection } from '../components/settings/SettingsList';
+import { useApplePurchase } from '../components/useApplePurchase';
 import { useAccountActions } from '../components/settings/useAccountActions';
 import { useFeedback } from '@/lib/feedback';
 import { Download, LogOut, Trash2 } from '@/lib/icons';
 import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
 import { TYPE_RAMP } from '@/lib/theme-utils';
+import { appleOffer } from '@/lib/apple-purchases';
 import { toUserMessage } from '@/lib/errors';
 import { trpc } from '@/lib/trpc';
 
@@ -56,7 +60,10 @@ export default function SubscribeScreen(): React.JSX.Element {
   };
   const subscribe = trpc.subscription.testSubscribe.useMutation(handlers);
   const testEvent = trpc.subscription.testEvent.useMutation(handlers);
-  const busy = subscribe.isPending || testEvent.isPending || !network.online;
+  const apple = useApplePurchase(
+    needsSubscription(status) && network.online ? (status?.appStoreKey ?? null) : null,
+  );
+  const busy = subscribe.isPending || testEvent.isPending || apple.busy || !network.online;
   const onBack = () => (router.canGoBack() ? router.back() : router.replace('/me'));
 
   if (!status) {
@@ -79,13 +86,16 @@ export default function SubscribeScreen(): React.JSX.Element {
   const notice = subscriptionNotice(status);
   // There is no Google Play payment, so Android must not offer one.
   const canBuy = locked && Platform.OS !== 'android';
+  const viaApple = status.appStoreKey != null;
+  const paysApple = status.stores.includes('app_store') && !status.pretend;
   const note = [styles.note, { color: colors.muted }];
-  const prices = [
-    { value: 'monthly' as const, label: subscriptionPrice(offer, 'monthly') },
-    ...(offer.yearly === null
-      ? []
-      : [{ value: 'yearly' as const, label: subscriptionPrice(offer, 'yearly') }]),
-  ];
+  const offers = (['monthly', 'yearly'] as const).flatMap((value) => {
+    if (!viaApple) return value === 'yearly' && offer.yearly === null ? [] : [{ value, offer }];
+    const plan = apple.plans?.[value];
+    return plan ? [{ value, offer: appleOffer(offer, plan) }] : [];
+  });
+  // Apple may sell only one of them.
+  const chosen = offers.find(({ value }) => value === period) ?? offers[0];
 
   return (
     <SettingsScreen
@@ -107,30 +117,88 @@ export default function SubscribeScreen(): React.JSX.Element {
       ) : null}
 
       {storeNote ? <Text style={note}>{storeNote}</Text> : null}
+      {paysApple ? (
+        <View style={styles.actions}>
+          <Button
+            label="Manage subscription"
+            variant="secondary"
+            onPress={() =>
+              void Linking.openURL(APPLE_SUBSCRIPTIONS_URL).catch(() =>
+                showToast({ kind: 'error', text: "Couldn't open Apple's page" }),
+              )
+            }
+            fullWidth
+            testID="subscription-manage"
+          />
+          {offer.currency !== 'usd' ? (
+            <Text style={note}>
+              To withdraw from a purchase, open Purchase History in your Apple Account.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {locked && !canBuy ? (
         <Text style={note} testID="subscription-not-sold">
           You can&apos;t subscribe in the Android app.
         </Text>
       ) : null}
-      {canBuy ? (
+      {canBuy && viaApple && apple.waiting ? (
+        <View style={styles.actions}>
+          <Text style={note} testID="subscription-waiting">
+            {apple.waiting === 'approval'
+              ? 'Waiting for the purchase to be approved. Showbook opens once it is.'
+              : "Apple has your subscription. It can take a few minutes to open Showbook. Don't subscribe again."}
+          </Text>
+          <Button
+            label="Check again"
+            onPress={apple.checkAgain}
+            loading={apple.busy}
+            disabled={busy}
+            fullWidth
+            testID="subscription-check"
+          />
+        </View>
+      ) : null}
+      {canBuy && !apple.waiting && !chosen ? (
+        <View style={styles.actions}>
+          <Text style={note} testID="subscription-no-prices">
+            {apple.problem === 'old_app'
+              ? 'Update Showbook in the App Store to subscribe.'
+              : apple.problem
+                ? "Couldn't load the prices from the App Store."
+                : 'Loading prices…'}
+          </Text>
+          {apple.problem === 'failed' ? (
+            <Button label="Try again" onPress={apple.reload} disabled={busy} fullWidth testID="subscription-reload" />
+          ) : null}
+        </View>
+      ) : null}
+      {canBuy && !apple.waiting && chosen ? (
         <View style={styles.actions}>
           <SegmentedControl
-            options={prices}
-            value={period}
+            options={offers.map((each) => ({
+              value: each.value,
+              label: subscriptionPrice(each.offer, each.value),
+            }))}
+            value={chosen.value}
             onChange={setPeriod}
             testID="subscription-period"
           />
           <View testID="subscription-terms">
-            {subscriptionTerms(offer, period, 'iphone', new Date()).map((line) => (
+            {subscriptionTerms(chosen.offer, chosen.value, 'iphone', new Date()).map((line) => (
               <Text key={line} style={[styles.note, { color: colors.ink }]}>
                 {line}
               </Text>
             ))}
           </View>
           <Button
-            label={subscribeLabel(offer, period)}
-            onPress={() => subscribe.mutate({ period, store: 'app_store' })}
+            label={subscribeLabel(chosen.offer, chosen.value)}
+            onPress={() => {
+              if (viaApple) apple.subscribe(chosen.value);
+              else subscribe.mutate({ period: chosen.value, store: 'app_store' });
+            }}
+            loading={apple.busy}
             disabled={busy}
             fullWidth
             testID="subscribe-button"
@@ -142,6 +210,18 @@ export default function SubscribeScreen(): React.JSX.Element {
             <LegalLink path="/privacy" label="privacy policy" />.
           </Text>
           <Text style={note}>Test mode: nothing is charged.</Text>
+        </View>
+      ) : null}
+      {canBuy && viaApple && apple.problem !== 'old_app' ? (
+        <View style={styles.restore}>
+          <Button
+            label="Restore purchases"
+            variant="ghost"
+            onPress={apple.restore}
+            disabled={busy}
+            fullWidth
+            testID="subscription-restore"
+          />
         </View>
       ) : null}
 
@@ -208,4 +288,5 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   actions: { gap: 10, paddingTop: 20 },
+  restore: { paddingTop: 10 },
 });

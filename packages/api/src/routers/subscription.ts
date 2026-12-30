@@ -31,6 +31,7 @@ import {
   isPretend,
   productFor,
   productPeriod,
+  sellsFor,
   subscriptionOffer,
   webBilling,
   type WebBilling,
@@ -202,6 +203,19 @@ export const subscriptionRouter = router({
     return { url };
   }),
 
+  /**
+   * Read again what this account bought. The iPhone app calls it before Apple's
+   * payment sheet, so nobody pays twice, and after it, so the app opens without
+   * waiting for a webhook.
+   */
+  refresh: protectedProcedure.mutation(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    await requireStripe(ctx.db, userId);
+    await refreshAccount(ctx.db, userId);
+    const access = await getSubscriptionAccess(ctx.db, userId);
+    return { open: !needsSubscription(access) };
+  }),
+
   /** The address of Stripe's page for cancelling, the card and invoices. */
   manage: protectedProcedure.mutation(async ({ ctx }) => {
     const userId = ctx.session.user.id;
@@ -263,7 +277,7 @@ export const subscriptionRouter = router({
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
       const { state, subscription } = await requireTestMode(ctx.db, userId);
-      if (input.store === 'stripe' && webBilling()) {
+      if (sellsFor(input.store)) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Use the payment page.' });
       }
       if (!needsSubscription({ state })) {

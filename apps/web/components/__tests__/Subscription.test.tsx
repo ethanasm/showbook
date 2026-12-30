@@ -10,6 +10,7 @@ const fresh: SubscriptionStatus = {
   pretend: false,
   webCheckout: false,
   soldOnWeb: true,
+  appStoreKey: null,
   period: null,
   endsAt: null,
   email: 'fan@test.local',
@@ -208,6 +209,16 @@ describe('paying with Stripe', () => {
     state.status = { ...state.status, state: 'payment_problem' };
     rerender(<SubscriptionView />);
     assert.ok(getByText('Update payment method'));
+  });
+
+  it("links to Apple's page for one bought on the iPhone, and not for a pretend one", () => {
+    state.status = { ...active, pretend: false, webCheckout: true };
+    const { getByText, queryByText, rerender } = render(<SubscriptionView />);
+    const link = getByText('Manage subscription with Apple');
+    assert.equal(link.getAttribute('href'), 'https://apps.apple.com/account/subscriptions');
+    state.status = active;
+    rerender(<SubscriptionView />);
+    assert.equal(queryByText('Manage subscription with Apple'), null);
   });
 });
 
