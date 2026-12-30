@@ -324,7 +324,8 @@ const config: ExpoConfig = {
     // load every route up front, so the web test bundle does too.
     ['expo-router', { asyncRoutes: { web: false } }],
     'expo-font',
-    'expo-secure-store',
+    // Nothing is stored behind Face ID, so no Face ID text.
+    ['expo-secure-store', { faceIDPermission: false }],
     // Adds the Sign in with Apple entitlement (iOS only). The App ID must have
     // the capability and the EAS profile must have been made after it did, or
     // the signed build fails: docs/specs/mobile-deployment.md.
@@ -399,6 +400,25 @@ const config: ExpoConfig = {
           'Showbook needs access to your photos so you can add memories from shows you\'ve attended.',
         cameraPermission:
           'Showbook needs access to your camera so you can capture moments from shows you\'ve attended.',
+        // Asked when someone records a video with the camera.
+        microphonePermission:
+          'Showbook uses the microphone to record sound when you take a video for one of your shows.',
+      },
+    ],
+    // First-run setup reads the position once, in the foreground, and saves the
+    // city as the user's region. Left out, the plugin writes vague default
+    // texts for background, precise and motion access too, none of which the
+    // app asks for. `motionUsagePermission: false` also leaves Core Motion out
+    // of the iOS build.
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'Showbook uses your location once, during setup, to find your city and show you concerts and other live shows nearby.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        locationFullAccuracyPermission: false,
+        motionUsagePermission: false,
       },
     ],
     // Local Expo Module wrapping the Spotify App Remote SDK. The plugin
