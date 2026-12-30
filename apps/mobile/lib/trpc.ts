@@ -20,6 +20,7 @@ import { API_URL } from './env';
 import { noteDemoRefusal } from './demo';
 import { hapticSuccess, hapticWarning } from './haptics';
 import { reportClientEvent, describeError } from './telemetry';
+import { isSubscriptionRequired } from '@showbook/shared';
 import { isUnauthorizedError } from './refresh-failure';
 import { isTransientTrpcError, shouldRetryQuery, trpcRetryDelay } from './trpc-retry';
 import {
@@ -143,7 +144,10 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
  *   2. Swallow any reporting error so the original procedure error still
  *      surfaces to the UI exactly as it did before.
  */
-function errorReporterLink(onDemoReadOnly?: () => void): TRPCLink<AppRouter> {
+function errorReporterLink(
+  onDemoReadOnly?: () => void,
+  onSubscriptionRequired?: () => void,
+): TRPCLink<AppRouter> {
   return () =>
     ({ op, next }) =>
       observable((observer) => {
@@ -153,6 +157,9 @@ function errorReporterLink(onDemoReadOnly?: () => void): TRPCLink<AppRouter> {
             if (noteDemoRefusal(err)) {
               // The demo working as designed, not a failure to report.
               onDemoReadOnly?.();
+            } else if (isSubscriptionRequired(err)) {
+              // The paywall working as designed.
+              onSubscriptionRequired?.();
             } else if (op.path !== 'telemetry.logEvent') {
               try {
                 const data = (err as { data?: { httpStatus?: number; code?: string } })?.data;
@@ -188,10 +195,12 @@ export function createTrpcClient(
   getToken: () => string | null,
   /** Fired when the shared demo account refuses a write. */
   onDemoReadOnly?: () => void,
+  /** Fired when the account has to subscribe first. */
+  onSubscriptionRequired?: () => void,
 ) {
   return trpc.createClient({
     links: [
-      errorReporterLink(onDemoReadOnly),
+      errorReporterLink(onDemoReadOnly, onSubscriptionRequired),
       buildTrpcHttpLink(`${API_URL}/api/trpc`, () => {
         const token = getToken();
         return token ? { authorization: `Bearer ${token}` } : {};

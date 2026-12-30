@@ -65,6 +65,7 @@ import {
 import { ToastHost } from '../components/Toast';
 import { BannerLayout } from '../components/BannerLayout';
 import { DemoBanner } from '../components/DemoBanner';
+import { SubscriptionGate } from '../components/SubscriptionGate';
 import { ForwardedTicketsBanner } from '../components/ForwardedTicketsBanner';
 import { sideSafeAreaScreenLayout } from '../components/SideSafeAreaLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -139,6 +140,7 @@ export default function RootLayout(): React.JSX.Element {
                           <SpotifySdkMount />
                           <ForwardedTicketsBanner />
                           <DemoBanner />
+                          <SubscriptionGate />
                           <WalletShareBridge />
                           {/*
                            * Root <Stack>: see RootStack below. The banners
@@ -464,6 +466,8 @@ function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.E
     createTrpcClient(
       () => tokenRef.current,
       () => showToastRef.current({ kind: 'info', text: DEMO_READ_ONLY_MESSAGE }),
+      // `SubscriptionGate` asks again and takes them to the subscribe screen.
+      () => void queryClient.invalidateQueries({ queryKey: [['subscription', 'status']] }),
     ),
   );
   useSessionExpiredBanner(onUnauthorizedRef);

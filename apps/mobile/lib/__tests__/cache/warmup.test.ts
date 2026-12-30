@@ -537,5 +537,19 @@ describe('warmCacheForOfflineUse', () => {
       assert.deepEqual(qc.getQueryData(['mobile', 'shows.list']), shows);
       assert.equal(readLastWarmup(qc), null);
     });
+
+    it('stops at the first refusal when the account has to subscribe', async () => {
+      const { client, calls } = buildClient({ showsList: shows });
+      client.venues.list.query = async () => {
+        throw Object.assign(new Error('needs a subscription'), {
+          data: { httpStatus: 403, code: 'FORBIDDEN', subscriptionRequired: true },
+        });
+      };
+      const queryClient = new QueryClient();
+      const result = await warmCacheForOfflineUse({ client, queryClient, skipReplay: true });
+      assert.equal(result.stopped, 'subscription-required');
+      assert.equal(calls.filter((c) => c.procedure === 'shows.detail').length, 0);
+      assert.equal(readLastWarmup(queryClient), null);
+    });
   });
 });

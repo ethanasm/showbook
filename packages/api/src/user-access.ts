@@ -31,6 +31,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db as defaultDb, users, type Database } from '@showbook/db';
 import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
 import { isAppleMusicConfigured } from './apple-music';
+import { canUseApp } from './subscription';
 
 /** The features an operator switches per account. */
 export type AccessFeature = 'gmail' | 'spotify';
@@ -146,7 +147,7 @@ export async function userHasFeature(
   db: Database = defaultDb,
 ): Promise<boolean> {
   const access = await getUserAccess(userId, db);
-  return access?.approved === true && access[feature] === true;
+  return access?.approved === true && access[feature] === true && (await canUseApp(db, userId));
 }
 
 /** The refusal a caller without the switch gets from a gated procedure. */

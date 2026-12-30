@@ -21,7 +21,6 @@ import React from 'react';
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -42,6 +41,7 @@ import { useLayout } from '@/lib/responsive';
 import { dangerAlertColors } from '@/lib/system-states';
 import { BrandMark } from '../../components/BrandMark';
 import { ContentColumn } from '../../components/design-system';
+import { LegalLink } from '../../components/LegalLink';
 
 // Not under `assets/`: that folder is a native path, and a change there needs
 // a new app build. This ships with the JS bundle.
@@ -241,21 +241,6 @@ export default function SignInScreen(): React.JSX.Element {
   );
 }
 
-function LegalLink({ path, label }: { path: string; label: string }): React.JSX.Element {
-  const { colors } = useTheme().tokens;
-  return (
-    <Text
-      accessibilityRole="link"
-      onPress={() => {
-        if (API_URL) void Linking.openURL(`${API_URL}${path}`);
-      }}
-      style={[styles.legalLink, { color: colors.ink }]}
-    >
-      {label}
-    </Text>
-  );
-}
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -321,9 +306,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 600',
     fontSize: TYPE_RAMP.body.fontSize,
     lineHeight: TYPE_RAMP.body.lineHeight,
-  },
-  legalLink: {
-    textDecorationLine: 'underline',
   },
   brandRow: {
     flexDirection: 'row',

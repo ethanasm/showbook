@@ -298,6 +298,11 @@ Migration 0073 added `user_activity_days` (`user_id`, `day`), one row per user
 per UTC day they used Showbook, for the active-user counts.
 Migration 0074 added `apple_music_playlists_public` and
 `show_apple_music_playlists.public_url`, the link of a playlist that is public.
+Migration 0076 added `user_subscriptions`, one row per user, store
+(`app_store` or `stripe`) and `sandbox` flag: `product_id`, `is_trial`,
+`period_started_at`, `expires_at`, `grace_until` (set by a failed renewal),
+`will_renew` and `last_event_at`. It is empty while `BILLING_MODE` is off
+(`docs/GUARDRAILS.md` § "Subscription").
 
 ---
 

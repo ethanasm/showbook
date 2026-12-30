@@ -23,6 +23,7 @@ import {
   loadVenueNameOverrides,
   loadPerformerNameOverrides,
   recordEmailsSent,
+  canUseApp,
 } from '@showbook/api';
 import { child } from '@showbook/observability';
 import {
@@ -609,6 +610,10 @@ export async function runDailyDigest(
         etDateString(user.lastDigestSentAt) === todayStr;
       // Narrows `user.email` to string for the send below.
       if (user.emailNotifications !== true || user.email == null) {
+        skipped++;
+        continue;
+      }
+      if (!(await canUseApp(db, user.userId))) {
         skipped++;
         continue;
       }

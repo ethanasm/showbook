@@ -1185,6 +1185,9 @@ export const showsRouter = router({
         endDate,
         hasTickets: existing.state !== 'watching',
       });
+      // The edit forms don't send this back, and it says where the show came
+      // from, which the Wallet import reads to avoid adding it twice.
+      const sourceRefs = input.sourceRefs ?? existing.sourceRefs;
 
       // Resolve venue + performer rows BEFORE the transaction. These touch
       // external APIs (TM, geocoding) and we don't want to hold a tx open
@@ -1310,7 +1313,7 @@ export const showsRouter = router({
             setlists:
               Object.keys(mergedSetlists).length > 0 ? mergedSetlists : null,
             notes: input.notes ?? null,
-            sourceRefs: input.sourceRefs ?? null,
+            sourceRefs,
             updatedAt: new Date(),
           })
           .where(and(eq(shows.id, input.showId), eq(shows.userId, userId)));

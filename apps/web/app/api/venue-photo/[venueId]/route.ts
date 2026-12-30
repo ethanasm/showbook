@@ -18,6 +18,7 @@ import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
 import { withRequestLog } from '@/lib/request-log';
+import { subscriptionRefusal } from '@/lib/subscription-gate';
 
 const log = child({ component: 'web.api.venue-photo' });
 
@@ -68,6 +69,8 @@ async function handleGet(
   if (!session?.user?.id) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
+  const refused = await subscriptionRefusal(session.user.id);
+  if (refused) return refused;
   const { venueId } = await params;
   const [venue] = await db
     .select({

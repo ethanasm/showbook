@@ -456,6 +456,49 @@ person's music account to another person's Showbook.
 
 ---
 
+## Subscription
+
+Everything in the app needs a trial or a paid subscription. Built, but not for
+sale. The rules are in `packages/api/src/subscription.ts`; the shapes and
+wording the website and the phone app share are in
+`packages/shared/src/subscription.ts`.
+
+`BILLING_MODE` is `off` unless set to `test`. While it is off nothing reads the
+subscription table, nothing is locked and no screen mentions it. In `test` mode
+the subscribe page starts and changes a test subscription and charges nothing.
+Any other value counts as off, and so does `test` on a `showbook_prod` database;
+both log `subscription.mode_refused`. The demo account is never locked.
+
+- **Open without paying:** signing in, the demo, the public pages (terms and
+  privacy included), subscribing, downloading your data, and deleting your shows
+  or account. Apple requires in-app account deletion whatever an account paid.
+- **Locked by default.** `enforceAuth` in `trpc.ts` refuses every signed-in
+  procedure that isn't in `OPEN_PROCEDURES`. The plain API routes call
+  `subscriptionRefusal`, which answers 403; `subscription-routes.test.ts` fails
+  when a route that reads the session neither calls it nor is listed as open.
+  Connected assistants go through the same procedures. Forwarded tickets bounce
+  with the reason, the daily email isn't sent, and Gmail and Spotify count as
+  switched off.
+- **A refusal** is a `FORBIDDEN` with `data.subscriptionRequired`
+  (`isSubscriptionRequired`), not a `TOO_MANY_REQUESTS`, which the clients retry.
+  Both apps answer it by showing the subscribe page.
+- **The subscription belongs to the Showbook account**, not a device or an Apple
+  ID. The website and the phone app read the same `subscription.status`, so
+  paying on one opens the other.
+- **One row per account, store and sandbox flag** in `user_subscriptions`, so
+  paying in one store never overwrites the other. The app is open while any row
+  is running, and only this app's own product ids count.
+- **Nothing is deleted when it ends.** The shows stay, and are back as soon as
+  the account subscribes again.
+- **The trial** is `BILLING_TRIAL_DAYS` (14), once an account. The subscribe page
+  names the day of the first charge, the price and how to cancel above the button.
+- **After a failed renewal** the app stays open for 16 days while the store
+  retries. When the first charge after a trial fails it closes at once.
+- **Android sells nothing.** There is no Google Play payment, so the Android app
+  says so and shows no price.
+- **Free for good:** accounts created before `BILLING_FREE_BEFORE`. Unset means
+  no account is.
+
 ## Per-user rate limits
 
 Implemented via `enforceRateLimit(key, { max, windowMs })` from

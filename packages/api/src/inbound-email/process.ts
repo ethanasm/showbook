@@ -30,6 +30,7 @@ import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic'
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
 import { extractPdfTextBounded } from '../pdf-extract';
+import { canUseApp } from '../subscription';
 import { chargeExtraCall, chargeToUser } from './charge';
 import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './config';
 import { InboundRetryError, classifyLlmFailure, extractTicketFromEmail } from './extract';
@@ -46,6 +47,8 @@ export type InboundOutcome =
   | 'duplicate'
   /** The address has processed its daily cap of messages. */
   | 'daily_limit'
+  /** The account has to subscribe first (subscription.ts). */
+  | 'subscription_required'
   /** The user is out of LLM budget for today. */
   | 'llm_limit'
   | 'confirmation'
@@ -292,6 +295,14 @@ async function processForUser(
     .where(and(eq(emailImports.userId, userId), eq(emailImports.messageKey, messageKey)))
     .limit(1);
   if (seen) return finish('duplicate');
+
+  // No row, so forwarding it again after subscribing works.
+  if (!(await canUseApp(db, userId))) {
+    return {
+      ...finish('subscription_required'),
+      reject: 'This Showbook account needs a subscription before it can take tickets by email.',
+    };
+  }
 
   // Take a slot before counting, so messages arriving together see each
   // other. This can turn one away a moment early, never let one through late.

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createTRPCReact } from '@trpc/react-query';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { DEMO_READ_ONLY_MESSAGE, isDemoReadOnly } from '@showbook/shared';
+import { DEMO_READ_ONLY_MESSAGE, isDemoReadOnly, isSubscriptionRequired } from '@showbook/shared';
 import type { AppRouter } from '@showbook/api';
 import { buildTrpcHttpLink } from './trpc-links';
 import {
@@ -51,9 +52,17 @@ function defaultErrorMessage(err: unknown): string {
 }
 
 export function TRPCProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        // The app's layout checks this on a page load; this covers a
+        // subscription that ends while the app is open.
+        queryCache: new QueryCache({
+          onError: (err) => {
+            if (isSubscriptionRequired(err)) router.replace('/subscribe');
+          },
+        }),
         mutationCache: new MutationCache({
           onSuccess: (_data, _vars, _ctx, mutation) => {
             const msg = mutation.meta?.successToast;
@@ -66,6 +75,10 @@ export function TRPCProvider({ children }: { children: React.ReactNode }) {
             // so say that instead of each screen's own failure message.
             if (isDemoReadOnly(err)) {
               toast.info(DEMO_READ_ONLY_MESSAGE, { id: 'demo-read-only' });
+              return;
+            }
+            if (isSubscriptionRequired(err)) {
+              router.replace('/subscribe');
               return;
             }
             const override = mutation.meta?.errorToast;

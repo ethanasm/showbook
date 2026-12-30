@@ -84,7 +84,8 @@ export function BackButton({
 export interface SettingsScreenProps {
   title: string;
   subtitle?: string;
-  onBack: () => void;
+  /** Left out on a screen with nowhere to go back to. */
+  onBack?: () => void;
   children: React.ReactNode;
   /**
    * `scroll` (default) wraps the body in a ScrollView. `fill` gives the body
@@ -112,7 +113,7 @@ export function SettingsScreen({
 
   const header = (
     <View style={styles.header}>
-      <BackButton onPress={onBack} />
+      {onBack ? <BackButton onPress={onBack} /> : null}
       <View style={styles.headerText}>
         <Text
           accessibilityRole="header"

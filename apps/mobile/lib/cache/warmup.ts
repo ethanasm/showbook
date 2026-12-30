@@ -43,6 +43,7 @@
 
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
+import { isSubscriptionRequired } from '@showbook/shared';
 import { getCacheOutbox } from './db';
 import { replayOutboxOnce, type OutboxDispatch } from '../network';
 import { isUnauthorizedError } from '../refresh-failure';
@@ -158,7 +159,7 @@ export interface WarmupResult {
   failed: number;
   failures: WarmupFailure[];
   /** Why the run ended early, or null when it went through everything. */
-  stopped: 'signed-out' | 'session-expired' | null;
+  stopped: 'signed-out' | 'session-expired' | 'subscription-required' | null;
 }
 
 export interface WarmupOptions {
@@ -339,10 +340,10 @@ export async function warmCacheForOfflineUse(
   let failed = 0;
   const concurrency = opts.concurrency ?? 4;
   const session = sessionOf(opts.queryClient);
-  let refused = false;
+  let refused: 'session-expired' | 'subscription-required' | null = null;
   const stopReason = (): WarmupResult['stopped'] => {
     if (sessionOf(opts.queryClient) !== session) return 'signed-out';
-    return refused ? 'session-expired' : null;
+    return refused;
   };
 
   // ──────────────── Pre-flight: drain pending writes first ────────────────
@@ -395,7 +396,8 @@ export async function warmCacheForOfflineUse(
       return value;
     } catch (err) {
       if (stopReason() === 'signed-out') return null;
-      if (isUnauthorizedError(err)) refused = true;
+      if (isUnauthorizedError(err)) refused = 'session-expired';
+      else if (isSubscriptionRequired(err)) refused = 'subscription-required';
       failed += 1;
       const message = err instanceof Error ? err.message : String(err);
       failures.push({ label, message });
