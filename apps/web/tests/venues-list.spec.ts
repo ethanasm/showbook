@@ -99,7 +99,7 @@ test.describe('Venues list page', () => {
     // URL (i.e. the `<RemoteImage src>` conditional in View.client.tsx
     // didn't short-circuit to null) — which is the failure mode of
     // prior venue-image regressions. The proxy itself is covered by
-    // `lib/__tests__/venue-photo-proxy.test.ts`.
+    // `lib/__tests__/image-proxy.test.ts` and `venue-photo-fetch.test.ts`.
     const PIXEL_PNG = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
       'base64',
