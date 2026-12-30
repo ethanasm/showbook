@@ -1,5 +1,5 @@
 import { PgBoss, type Job, type WorkHandler } from 'pg-boss';
-import { child, withTrace, flushObservability } from '@showbook/observability';
+import { child, deleteOldTraces, withTrace, flushObservability } from '@showbook/observability';
 import {
   runDiscoverIngest,
   ingestVenue,
@@ -300,13 +300,14 @@ const JOBS_TABLE: JobEntry[] = [
       run: (job) => closeBilling(job.data.userId, job.data.customer),
     }),
   },
-  // Combined nightly prune at 02:00 ET. Runs the three prune phases in a
+  // Combined nightly prune at 02:00 ET. Runs the prune phases in a
   // guaranteed order — past-dated announcements first (so the orphan
   // sweep sees a freshly-pruned set; a past announcement whose performer
   // is followed would otherwise be "preserved" forever), then orphaned
   // catalog rows (backstop for the 0002 / 0014 / 0023 / 0025 cleanup
   // triggers), then the media blobs freed when a catalog show-delete
-  // cascades into pending media_assets. This used to be three separate
+  // cascades into pending media_assets, then old AI request records at
+  // Langfuse. This used to be three separate
   // crons at 02:00 / 02:30 / 02:45 whose ordering relied on wall-clock
   // spacing; folding them into one job makes the ordering a code
   // guarantee. Each phase is isolated so one failure doesn't abort the
@@ -324,6 +325,7 @@ const JOBS_TABLE: JobEntry[] = [
         let catalog: Awaited<ReturnType<typeof runPruneOrphanCatalog>> | null =
           null;
         let media: Awaited<ReturnType<typeof runPruneOrphanMedia>> | null = null;
+        let langfuseTraces: number | null = null;
         // Isolated phases, but failures are re-thrown at the end so the
         // job still lands in pg-boss `failed` state (preserving the
         // `failed_jobs` health signal + retry). All prune phases are
@@ -382,13 +384,26 @@ const JOBS_TABLE: JobEntry[] = [
           );
           phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
         }
+        try {
+          langfuseTraces = await deleteOldTraces();
+          log.info(
+            { event: 'prune.langfuse.summary', traces: langfuseTraces },
+            'Old AI request records deleted',
+          );
+        } catch (err) {
+          log.error(
+            { err, event: 'prune.langfuse.failed' },
+            'Deleting old AI request records failed',
+          );
+          phaseErrors.push(err instanceof Error ? err : new Error(String(err)));
+        }
         if (phaseErrors.length > 0) {
           throw new Error(
             `prune/nightly: ${phaseErrors.length} phase(s) failed`,
             { cause: phaseErrors[0] },
           );
         }
-        return { past, catalog, media };
+        return { past, catalog, media, langfuseTraces };
       },
       summary: (r) => ({
         event: 'prune.nightly.summary',
@@ -398,6 +413,7 @@ const JOBS_TABLE: JobEntry[] = [
         orphanVenues: r.catalog?.venues ?? null,
         orphanPerformers: r.catalog?.performers ?? null,
         mediaRowsDeleted: r.media?.rowsDeleted ?? null,
+        langfuseTraces: r.langfuseTraces,
       }),
     }),
   },
