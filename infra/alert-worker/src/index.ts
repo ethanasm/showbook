@@ -174,7 +174,11 @@ function dropHidden(html: string): string {
     const close = closes[match[1]!.toLowerCase() as keyof typeof closes];
     close.lastIndex = match.index;
     const end = close.exec(html);
-    if (!end) return kept;
+    if (!end) {
+      // A head may go unclosed in valid HTML. Its tag alone is dropped later.
+      if (/head/i.test(match[1]!)) return kept + html.slice(match.index);
+      return kept;
+    }
     at = open.lastIndex = end.index;
   }
   return kept + html.slice(at);
@@ -255,11 +259,11 @@ function readUptimeRobot({ text }: Content, ours: Ours, subject: string): Alert 
   if (!checked || !URL.canParse(checked)) return refuse('org');
   const { host } = new URL(checked);
   if (!(ours.SITE_HOSTS ?? '').split(/\s+/).includes(host)) return refuse('org');
-  // The test button's mail has "TEST:" in front. Keep it from using up the
-  // cooldown of the real alert. The path is left out of the key, because
-  // whoever sets up a monitor picks it.
-  const test = /^test:/i.test(subject) ? 'test:' : '';
-  return { ok: true, key: `${UPTIME_KEY}${test}${host}`, text: withSubject(subject, text) };
+  // The test button's mail has "TEST:" in front. All tests share one key, so
+  // they neither use up a real alert's cooldown nor many of the day's runs.
+  // The path is left out of the key, because whoever sets up a monitor picks it.
+  const site = /^test:/i.test(subject) ? 'test' : host;
+  return { ok: true, key: `${UPTIME_KEY}${site}`, text: withSubject(subject, text) };
 }
 
 // Cloudflare and Google put the state in the subject around the alert's own
@@ -281,7 +285,7 @@ function readCloudflare({ text, links }: Content, ours: Ours, subject: string): 
 function readGoogle({ text, links }: Content, ours: Ours, subject: string): Alert {
   const consoleLinks = links.filter((link) => /^https:\/\/console\.cloud\.google\.com\//i.test(link));
   if (!allOurs(consoleLinks, /[?&]project=([\w-]+)/gi, ours.GOOGLE_PROJECT)) return refuse('org');
-  if (!/^\[?alert\b/i.test(subject)) return refuse('not_triggered');
+  if (!/^\[alert\b(?! resolved)/i.test(subject)) return refuse('not_triggered');
   const policy = firstMatch(consoleLinks, /\/policies\/(\d+)/i);
   return { ok: true, key: keyOf('google', policy, subject), text: withSubject(subject, text) };
 }

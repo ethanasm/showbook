@@ -215,7 +215,15 @@ describe('readAlert, other sources', () => {
 
     const test = readAlert(robot('TEST: Monitor is DOWN: App Health', url), OURS);
     assert.ok(test.ok);
-    assert.notEqual(test.key, down.key);
+    assert.equal(test.key, 'uptimerobot:test');
+  });
+
+  it('keeps the body of HTML whose head is never closed', () => {
+    const url = 'https://app.example.test/ready';
+    const raw = robot('Monitor is DOWN: App Health', url).replace(/<HEAD>.*<\/Script>/, '<head><title>x</title>');
+    const down = readAlert(raw, OURS);
+    assert.ok(down.ok);
+    assert.match(down.text, /HTTP 502/);
   });
 
   it('refuses UptimeRobot mail that is a recovery or about another site', () => {
@@ -269,10 +277,12 @@ describe('readAlert, other sources', () => {
       ok: false,
       reason: 'org',
     });
-    assert.deepEqual(readAlert(google('[RESOLVED] Memory', 'our-project-1'), OURS), {
-      ok: false,
-      reason: 'not_triggered',
-    });
+    for (const subject of ['[RESOLVED] Memory', '[ALERT RESOLVED] Memory', 'Alert resolved: Memory']) {
+      assert.deepEqual(readAlert(google(subject, 'our-project-1'), OURS), {
+        ok: false,
+        reason: 'not_triggered',
+      });
+    }
   });
 
   it('is not fooled by a monitor name that quotes one of our URLs', () => {

@@ -601,7 +601,7 @@ calls.
 | PDF attachments per forwarded email | 3 kept, 2 MiB each, only the first is read | hard-coded | `packages/api/src/inbound-email/mime.ts` |
 | Groq calls per forwarded email | 2 (body, then one PDF) | hard-coded | `packages/api/src/inbound-email/process.ts` |
 | MIME nesting / parts / header size | 20 / 100 / 256 KiB | hard-coded | `packages/api/src/inbound-email/mime.ts` |
-| Claude runs started by alert emails | 1 per alert per hour, 10 per UTC day | `COOLDOWN_MINUTES`, `MAX_RUNS_PER_DAY` (Worker) | `infra/alert-worker/wrangler.jsonc` |
+| Claude runs started by alert emails | 1 per alert per hour, 10 per UTC day, at most 4 of them for UptimeRobot | `COOLDOWN_MINUTES`, `MAX_RUNS_PER_DAY` (Worker) | `infra/alert-worker/wrangler.jsonc` |
 
 ---
 

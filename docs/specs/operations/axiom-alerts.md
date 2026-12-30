@@ -99,8 +99,9 @@ The subdomain already has Email Routing on (see `email-forwarding.md`).
 3. Create a filter that forwards only
    `from:(alert@uptimerobot.com OR noreply@notify.cloudflare.com OR alerting-noreply@google.com)`
    to that address.
-4. Press Test on the UptimeRobot monitor's alert contact. Test mail has its own
-   cooldown, so it can't hide a real outage.
+4. Press Test on one UptimeRobot monitor's alert contact. All tests share one
+   cooldown, so a second test within an hour starts nothing. Each run a test
+   starts counts as one of the day's 4 for UptimeRobot.
 
 ## When no run starts
 
