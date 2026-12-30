@@ -238,7 +238,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W22 | `(app)/error`, `not-found`, `global-error`, empty and centred messages | `app/(app)/error.tsx`, `app/not-found.tsx`, `app/global-error.tsx`, `design-system/EmptyState.tsx`, `CenteredMessage.tsx` | `C-Shows-Empty` |
 | W23 | `/signin` | `app/(auth)/signin/*` | `C-Signin` |
 | W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | `C-Consent` |
-| W25 | `/privacy`, `/terms`, `/account-deletion` | `app/(public)/*` | prose page, 68ch |
+| W25 | `/privacy`, `/terms`, `/account-deletion`, `/support` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
 | W27 | `/` | `app/page.tsx` | redirect only, no work |
 | W28 | Daily digest and health summary emails | `packages/emails/src/*.tsx` | none; light tokens only, no dark theme (`color-scheme: light only`) |
