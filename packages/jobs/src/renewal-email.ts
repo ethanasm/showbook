@@ -18,7 +18,7 @@ export async function sendRenewalEmail(
 ): Promise<void> {
   const { userId, isTrial, currency, amount, before } = reminder;
   if (!resend) {
-    // Thrown so it is tried again tomorrow.
+    // Thrown so it is tried again at the next run.
     if (process.env.NODE_ENV === 'production') throw new Error('No RESEND_API_KEY');
     log.warn({ event: 'billing.renewal_email.dry_run', userId }, 'No RESEND_API_KEY; not sent');
     return;
