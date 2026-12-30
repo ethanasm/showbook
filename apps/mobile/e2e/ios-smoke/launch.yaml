@@ -13,7 +13,8 @@ name: ios-launch
       text: "Sign in with Google"
     direction: DOWN
     visibilityPercentage: 60
-    # A busy hosted Mac has taken 76 seconds to draw the first screen.
+    # Took 5 to 76 seconds while loading expo-sqlite froze the start (fixed by
+    # babel-plugin-lazy-sqlite-extensions.js). run.sh warns above 30 seconds.
     timeout: 180000
 - takeScreenshot: 1-signin
 - tapOn:
@@ -87,8 +88,8 @@ name: ios-launch
       visible: "Open"
     commands:
       - tapOn: "Open"
-# On a slow runner iOS can also take a minute after that to start the app.
+# On a slow runner iOS has taken over 3 minutes after that to start the app.
 - extendedWaitUntil:
     visible: "Connections"
-    timeout: 180000
+    timeout: 420000
 - takeScreenshot: 7-cold-link
