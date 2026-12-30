@@ -1,7 +1,14 @@
-import { test, expect, type Page } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loginAndSeedAsWorker, workerShowId } from './helpers/auth';
+
+/** The browser decoded the picture, rather than showing a broken-image box. */
+async function expectDrawn(photo: Locator) {
+  await expect
+    .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 60000 })
+    .toBeGreaterThan(0);
+}
 
 async function loginAndSeed(page: Page) {
   await loginAndSeedAsWorker(page);
@@ -49,6 +56,7 @@ test.describe('media upload UX', () => {
     await expect(page.getByTestId('media-gallery').locator('img')).toHaveCount(1, {
       timeout: 20000,
     });
+    await expectDrawn(page.getByTestId('media-gallery').locator('img'));
     await expect(page.getByTestId('media-quota')).toContainText('/ 300 MB show');
 
     await page.setViewportSize({ width: 760, height: 860 });
@@ -88,5 +96,63 @@ test.describe('media upload UX', () => {
       path: mobilePath,
       contentType: 'image/png',
     });
+  });
+});
+
+/**
+ * Upload the way the phone app does (`buildIntentInput` in
+ * apps/mobile/lib/media/upload.ts): the original file as the only variant.
+ */
+async function uploadFromPhone(page: Page, showId: string, file: string, mimeType: string) {
+  const body = await readFile(file);
+  const call = async <T>(procedure: string, input: unknown): Promise<T> => {
+    const res = await page.request.post(`/api/trpc/${procedure}`, { data: { json: input } });
+    expect(res.ok(), await res.text()).toBe(true);
+    return ((await res.json()) as { result: { data: { json: T } } }).result.data.json;
+  };
+  const intent = await call<{ assetId: string; targets: { uploadUrl: string }[] }>(
+    'media.createUploadIntent',
+    {
+      showId,
+      mediaType: 'photo',
+      mimeType,
+      sourceBytes: body.length,
+      storedBytes: body.length,
+      variants: [{ name: 'source', mimeType, bytes: body.length }],
+    },
+  );
+  const put = await page.request.put(intent.targets[0]!.uploadUrl, {
+    data: body,
+    headers: { 'Content-Type': mimeType },
+  });
+  expect(put.ok()).toBe(true);
+  await call('media.completeUpload', { assetId: intent.assetId });
+}
+
+test.describe('photos added from the phone app', () => {
+  test.setTimeout(180000);
+
+  test('show in the gallery, HEIC included', async ({ page }, testInfo) => {
+    await loginAndSeed(page);
+    const showId = await gotoRadioheadMSG(page);
+
+    const png = testInfo.outputPath('phone.png');
+    await page.screenshot({ path: png });
+    await uploadFromPhone(page, showId, png, 'image/png');
+    // Chromium can't decode HEIC, so this one only shows once it is converted.
+    const heic = path.join(__dirname, 'fixtures', 'photos', 'phone-photo.heic');
+    await uploadFromPhone(page, showId, heic, 'image/heic');
+
+    await page.reload();
+    const photos = page.getByTestId('media-gallery').locator('.media-card__frame img');
+    await expect(photos).toHaveCount(2, { timeout: 60000 });
+    for (const photo of await photos.all()) {
+      await photo.scrollIntoViewIfNeeded();
+      await expectDrawn(photo);
+    }
+    // The PNG came straight from storage; only the HEIC was converted.
+    const srcs = await photos.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src')!));
+    expect(srcs.filter((src) => src.startsWith('blob:'))).toHaveLength(1);
+    await page.screenshot({ path: testInfo.outputPath('phone-photos.png'), fullPage: true });
   });
 });
