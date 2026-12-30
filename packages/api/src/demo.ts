@@ -4,8 +4,8 @@
  *
  * - Off unless `SHOWBOOK_DEMO_ENABLED=1`. Turning it off ends every demo
  *   session on its next request.
- * - Read-only. `enforceAuth` in `trpc.ts` refuses every mutation, so nothing
- *   one visitor does is seen by the next. The Gmail and Spotify switches are
+ * - Read-only. `enforceAuth` in `trpc.ts` refuses every mutation that is not
+ *   in `DEMO_LOOKUPS`, so nothing one visitor does is seen by the next. The Gmail and Spotify switches are
  *   off for it, which covers the OAuth routes.
  * - It is one user to the spend meter: all visitors together cost at most
  *   one user's daily cap.
@@ -46,6 +46,20 @@ import {
 } from './demo-data';
 
 const log = child({ component: 'api.demo' });
+
+/**
+ * Mutations that only look something up and write nothing, so the Add screen
+ * works in the demo up to the save. Reading an uploaded poster, playbill or
+ * PDF is left out: it costs the most and the demo has no use for it.
+ */
+const DEMO_LOOKUPS: ReadonlySet<string> = new Set([
+  'enrichment.parseChat',
+  'enrichment.fetchTMEventByUrl',
+]);
+
+export function isDemoLookup(path: string): boolean {
+  return DEMO_LOOKUPS.has(path);
+}
 
 /** What a mutation answers in the demo. The formatter adds `data.demoReadOnly`. */
 export class DemoReadOnlyError extends TRPCError {

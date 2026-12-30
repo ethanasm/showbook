@@ -253,7 +253,7 @@ export function MediaSection({
   lineup?: MediaPerformer[];
   // Only meaningful for scope === "show". When false, the upload UI is
   // hidden — the server also rejects uploads for shows that haven't
-  // started yet (doors-anchored; see hasShowStarted).
+  // started yet (see hasShowDayArrived).
   canUpload?: boolean;
 }) {
   const utils = trpc.useUtils();
@@ -602,7 +602,7 @@ export function MediaSection({
                 {scope === "show"
                   ? canUpload
                     ? "Add a few photos or a short video from the night."
-                    : "You can add photos and videos once the show starts."
+                    : "You can add photos and videos from the day of the show."
                   : "Media uploaded to matching shows will collect here automatically."}
               </div>
             </div>

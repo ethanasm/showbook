@@ -10,7 +10,6 @@ import {
 } from '@showbook/db';
 import {
   buildIcs,
-  defaultShowTime,
   slugifyForFilename,
   type IcsEvent,
 } from '@showbook/shared';
@@ -78,14 +77,11 @@ async function handleGet(
     descLines.push(`On sale: ${announcement.onSaleDate.toISOString()}`);
   }
 
-  const { start, end } = defaultShowTime(announcement.showDate);
-
   const events: IcsEvent[] = [
     {
       uid: `announcement-${announcement.id}@showbook`,
       summary: `${announcement.headliner} @ ${announcement.venue.name}`,
-      dtstart: start,
-      dtend: end,
+      when: { startDate: announcement.showDate },
       location: venueLine,
       description: descLines.join('\n'),
     },
@@ -97,8 +93,7 @@ async function handleGet(
     events.push({
       uid: `announcement-onsale-${announcement.id}@showbook`,
       summary: `On sale: ${announcement.headliner} @ ${announcement.venue.name}`,
-      dtstart: saleStart,
-      dtend: saleEnd,
+      when: { start: saleStart, end: saleEnd },
       description: `Tickets go on sale for ${announcement.headliner} at ${announcement.venue.name} on ${announcement.showDate}.`,
     });
   }

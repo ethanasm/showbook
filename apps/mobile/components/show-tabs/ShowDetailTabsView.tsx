@@ -51,6 +51,8 @@ import { getCacheOutbox } from '@/lib/cache/db';
 import { useThemedRefreshControl } from '../PullToRefresh';
 import { ShowTabBar } from './ShowTabBar';
 import { MarkTicketedSheet } from '../MarkTicketedSheet';
+import { showsWentAction } from '@/lib/show-action-sheet';
+import { useMarkWent } from '@/lib/useMarkWent';
 import { OverviewTab, type OverviewLineupEntry } from './OverviewTab';
 import { SetlistTab, type ActualSong, type AnyPrediction } from './SetlistTab';
 import {
@@ -77,7 +79,8 @@ import {
   effectiveShowState,
   formatVenueLocation,
   getHeadliner,
-  hasShowStarted,
+  hasShowDayArrived,
+  SHOW_STATE_ACTIONS,
 } from '@showbook/shared';
 
 interface ShowPerformer {
@@ -160,13 +163,12 @@ export function ShowDetailTabsView({
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { showToast } = useFeedback();
-  // Effective state: a ticketed show flips to "past" 3 h after its doors
-  // anchor (last night of a run), without waiting for the nightly DB
-  // transition. Uploads open even earlier — from doors on night one — so
-  // photos can land while the show is still going.
+  // Effective state: a ticketed show reads as past once its last day is
+  // over, without waiting for the nightly DB transition. Uploads open
+  // earlier, all day from the first day, since no start time is stored.
   const isPast =
     effectiveShowState(show.state, show.endDate ?? show.date) === 'past';
-  const canUploadMedia = isPast || hasShowStarted(show.date ?? show.endDate);
+  const canUploadMedia = isPast || hasShowDayArrived(show.date ?? show.endDate);
   const isFestival = show.kind === 'festival';
   const showTicketAction =
     Boolean(show.ticketUrl) &&
@@ -193,6 +195,7 @@ export function ShowDetailTabsView({
   React.useEffect(() => {
     if (hiddenTabs.includes(active)) setActive('overview');
   }, [active, hiddenTabs]);
+  const markWent = useMarkWent();
   const [markTicketedOpen, setMarkTicketedOpen] = React.useState(false);
 
   const headliner = show.showPerformers.find((sp) => sp.role === 'headliner');
@@ -358,11 +361,6 @@ export function ShowDetailTabsView({
     },
     [queryClient, show.id, utils],
   );
-  const updateState = trpc.shows.updateState.useMutation({
-    onSuccess: () => {
-      void utils.shows.detail.invalidate({ showId: show.id });
-    },
-  });
   const deleteShow = trpc.shows.delete.useMutation({
     onSuccess: () => {
       // The Home + Shows tabs read shows.list under mobile-prefixed
@@ -442,22 +440,21 @@ export function ShowDetailTabsView({
     [mediaQuery.data],
   );
 
-  // State action for the action bar: a watched show can be marked
-  // ticketed, a ticketed one attended. Past shows have neither.
+  // State action for the action bar: "I have tickets" on a saved show, "I
+  // went" on one with tickets once its day has come. Until then Tickets is
+  // the main button.
   const primaryAction =
     show.state === 'watching'
       ? {
-          label: 'I have tickets',
+          label: SHOW_STATE_ACTIONS.ticketed,
           testID: 'show-detail-mark-ticketed',
           onPress: () => setMarkTicketedOpen(true),
         }
-      : show.state === 'ticketed'
+      : showsWentAction(show.state, show.date)
         ? {
-            label: 'Mark attended',
-            testID: 'action-mark-attended',
-            onPress: () => {
-              void updateState.mutateAsync({ showId: show.id, newState: 'past' });
-            },
+            label: SHOW_STATE_ACTIONS.past,
+            testID: 'action-mark-went',
+            onPress: () => void markWent(show.id),
           }
         : null;
 

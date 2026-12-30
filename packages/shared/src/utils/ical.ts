@@ -1,10 +1,12 @@
 export interface IcsEvent {
   uid: string;
   summary: string;
-  /** Floating local start — interpreted in the importing calendar's timezone */
-  dtstart: Date;
-  /** Floating local end */
-  dtend: Date;
+  /**
+   * Either whole days (YYYY-MM-DD; `endDate` is the last day and defaults to
+   * `startDate`) or two instants. Shows have no stored start time, so they
+   * are always whole days; a ticket sale does have one.
+   */
+  when: { startDate: string; endDate?: string | null } | { start: Date; end: Date };
   location?: string;
   description?: string;
   url?: string;
@@ -14,16 +16,11 @@ function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function formatLocalDateTime(d: Date): string {
-  return (
-    String(d.getFullYear()) +
-    pad(d.getMonth() + 1) +
-    pad(d.getDate()) +
-    'T' +
-    pad(d.getHours()) +
-    pad(d.getMinutes()) +
-    pad(d.getSeconds())
-  );
+/** YYYYMMDD, `plusDays` after a YYYY-MM-DD date. */
+function formatDay(ymd: string, plusDays = 0): string {
+  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+  const day = new Date(Date.UTC(y!, (m ?? 1) - 1, (d ?? 1) + plusDays));
+  return day.toISOString().slice(0, 10).replace(/-/g, '');
 }
 
 function formatUtc(d: Date): string {
@@ -76,8 +73,16 @@ export function buildIcs(events: IcsEvent[]): string {
     out.push('BEGIN:VEVENT');
     out.push(prop('UID', ev.uid));
     out.push(prop('DTSTAMP', formatUtc(now)));
-    out.push(prop('DTSTART', formatLocalDateTime(ev.dtstart)));
-    out.push(prop('DTEND', formatLocalDateTime(ev.dtend)));
+    if ('start' in ev.when) {
+      out.push(prop('DTSTART', formatUtc(ev.when.start)));
+      out.push(prop('DTEND', formatUtc(ev.when.end)));
+    } else {
+      const { startDate, endDate } = ev.when;
+      const lastDay = endDate && endDate > startDate ? endDate : startDate;
+      out.push(prop('DTSTART;VALUE=DATE', formatDay(startDate)));
+      // An all-day DTEND is the day after the last one.
+      out.push(prop('DTEND;VALUE=DATE', formatDay(lastDay, 1)));
+    }
     out.push(prop('SUMMARY', escapeText(ev.summary)));
     if (ev.location) out.push(prop('LOCATION', escapeText(ev.location)));
     if (ev.description) out.push(prop('DESCRIPTION', escapeText(ev.description)));
@@ -86,14 +91,6 @@ export function buildIcs(events: IcsEvent[]): string {
   }
   out.push('END:VCALENDAR');
   return out.join('\r\n') + '\r\n';
-}
-
-/** 7pm local on the given YYYY-MM-DD, 3-hour duration. */
-export function defaultShowTime(dateStr: string): { start: Date; end: Date } {
-  const [y, m, d] = dateStr.split('-').map((s) => parseInt(s, 10));
-  const start = new Date(y, (m ?? 1) - 1, d ?? 1, 19, 0, 0, 0);
-  const end = new Date(start.getTime() + 3 * 60 * 60 * 1000);
-  return { start, end };
 }
 
 export function slugifyForFilename(value: string): string {

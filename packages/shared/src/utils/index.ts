@@ -2,22 +2,26 @@ export {
   applyEffectiveShowState,
   countdown,
   daysUntil,
-  DEFAULT_DOORS_HOUR,
   effectiveShowState,
   formatDateLong,
   formatDateMedium,
   formatDateParts,
   formatDateRangeLong,
   formatDateRangeShort,
+  formatNextShow,
   formatOnSaleDate,
   formatShowDate,
   formatYear,
-  hasShowStarted,
+  hasShowDayArrived,
+  hasShowDayArrivedAnywhere,
   isDatePast,
   isShowEffectivelyPast,
   parseLocalDate,
-  SHOW_PAST_GRACE_HOURS,
-  showStartTimeMs,
+  isOnToday,
+  pickShowOnToday,
+  SHOW_DAY_ROLLOVER_HOUR,
+  showDaysAway,
+  showDayWord,
   toSetlistFmDate,
   type DateParts,
 } from './dates';
@@ -28,7 +32,7 @@ export {
   formatVenueLocation,
   isVenuePlaceholder,
 } from './format';
-export { buildIcs, defaultShowTime, slugifyForFilename, type IcsEvent } from './ical';
+export { buildIcs, slugifyForFilename, type IcsEvent } from './ical';
 export { isUpcomingDateHint, tmDateWindow } from './chat-tm-match';
 export {
   deriveFollowSuggestions,

@@ -35,6 +35,15 @@ describe('GetStartedHub', () => {
     assert.ok(getByTestId('get-started-door-add'));
   });
 
+  it('expanded variant asks for a city above the doors, when given one to ask', () => {
+    const { getByTestId } = render(
+      <GetStartedHub variant="expanded" cityPrompt={<p data-testid="city">Where?</p>} />,
+    );
+    const order = getByTestId('city').compareDocumentPosition(getByTestId('get-started-door-gmail'));
+    assert.ok(order & Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(getByTestId('get-started-hub').textContent?.includes('Then find your past shows'));
+  });
+
   it('expanded variant leaves out the Spotify door without the Spotify switch', () => {
     // No `access` prop is the loading state: the door must not flash.
     for (const access of [undefined, { gmail: true, spotify: false, appleMusic: false }]) {

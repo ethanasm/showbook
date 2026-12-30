@@ -48,6 +48,7 @@ export function useShowSheets(
           }}
           showId={sheetFor.id}
           state={sheetFor.state}
+          date={sheetFor.date}
           ticketUrl={sheetFor.ticketUrl}
           header={showSheetHeader({
             title: sheetFor.headliner,

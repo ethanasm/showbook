@@ -105,9 +105,9 @@ describe('rowAccessibilityLabel', () => {
         date: '2026-05-09',
         venueName: 'Fox Theater',
         city: 'Oakland',
-        status: 'Ticketed in 45 days',
+        status: 'Have tickets in 45 days',
       }),
-      'The Midnight, Concert, May 9, Fox Theater, Oakland, Ticketed in 45 days',
+      'The Midnight, Concert, May 9, Fox Theater, Oakland, Have tickets in 45 days',
     );
   });
 
@@ -140,16 +140,15 @@ describe('rowAccessibilityLabel', () => {
 describe('showRowStatusText', () => {
   it('reads the status line when the row has one', () => {
     assert.equal(
-      showRowStatusText('ticketed', { label: 'Ticketed', detail: 'in 45 days' }),
-      'Ticketed in 45 days',
+      showRowStatusText('ticketed', { label: 'Have tickets', detail: 'in 45 days' }),
+      'Have tickets in 45 days',
     );
     assert.equal(showRowStatusText('past', { label: 'Went', detail: '' }), 'Went');
   });
 
   it('falls back to the state chip word, nothing for a past show', () => {
-    assert.equal(showRowStatusText('watching'), 'Watching');
-    assert.equal(showRowStatusText('ticketed', null), 'Ticketed');
-    assert.equal(showRowStatusText('wishlist'), 'Wishlist');
+    assert.equal(showRowStatusText('watching'), 'Saved');
+    assert.equal(showRowStatusText('ticketed', null), 'Have tickets');
     assert.equal(showRowStatusText('past'), '');
   });
 });

@@ -141,6 +141,8 @@ interface RegionFieldsProps {
   /** Show a standing line when city search has failed. */
   showSearchFailed?: boolean;
   autoFocus?: boolean;
+  /** "on-failure": offer coordinates only once city search has failed. */
+  manualEntry?: "always" | "on-failure";
 }
 
 /** City (with place suggestions), radius, and the manual coordinates. */
@@ -149,8 +151,14 @@ export function RegionFields({
   radiusLabel,
   showSearchFailed,
   autoFocus,
+  manualEntry = "always",
 }: RegionFieldsProps) {
   const { citySearch } = draft;
+  const offerManual =
+    manualEntry === "always" ||
+    draft.manualMode ||
+    citySearch.isSearchError ||
+    Boolean(citySearch.dailyLimit || draft.detailsLimit || draft.detailsError);
   const showSuggestions =
     !draft.manualMode &&
     draft.cityName === "" &&
@@ -263,9 +271,11 @@ export function RegionFields({
         </div>
       )}
 
-      <button type="button" className="set-link" onClick={draft.toggleManual}>
-        {draft.manualMode ? "Use city search instead" : "Enter coordinates manually"}
-      </button>
+      {offerManual && (
+        <button type="button" className="set-link" onClick={draft.toggleManual}>
+          {draft.manualMode ? "Use city search instead" : "Enter coordinates manually"}
+        </button>
+      )}
     </>
   );
 }

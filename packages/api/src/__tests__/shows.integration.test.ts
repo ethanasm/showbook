@@ -1027,6 +1027,15 @@ describe('shows router', () => {
       newState: 'past',
     });
     assert.equal(past.state, 'past');
+
+    // past -> ticketed (Undo) keeps the seat and price.
+    const undone = await callerFor(USER).shows.updateState({
+      showId: withSeat,
+      newState: 'ticketed',
+    });
+    assert.equal(undone.state, 'ticketed');
+    assert.equal(undone.seat, 'A1');
+    assert.equal(undone.ticketCount, 2);
   });
 
   it('addPerformer + removePerformer + setSetlist round-trip', async () => {

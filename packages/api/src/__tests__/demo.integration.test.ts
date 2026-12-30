@@ -107,8 +107,13 @@ describe('demo account', () => {
         (isAdminPath(path) && err instanceof TRPCError && err.code === 'FORBIDDEN');
       if (!refused) ran.push(path);
     }
-    // Public client telemetry writes a log line, not a row.
-    assert.deepEqual(ran, ['telemetry.logEvent']);
+    // The two lookups behind Add write nothing (DEMO_LOOKUPS), and public
+    // client telemetry writes a log line, not a row.
+    assert.deepEqual(ran.sort(), [
+      'enrichment.fetchTMEventByUrl',
+      'enrichment.parseChat',
+      'telemetry.logEvent',
+    ]);
   });
 
   it('never has Gmail, Spotify or Apple Music, whatever the switches say', async (t) => {

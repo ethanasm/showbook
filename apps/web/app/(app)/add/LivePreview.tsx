@@ -86,14 +86,18 @@ export function LivePreview({
   const status = isEditMode
     ? null
     : timing === "past"
-      ? "attended"
+      ? "went"
       : timing === "upcoming"
-        ? hasTickets === false ? "watching" : "ticketed"
+        ? hasTickets === false
+          ? "saved"
+          : count > 1
+            ? `have ${count} tickets`
+            : "have tickets"
         : null;
   const metaParts = [
     kind ? KIND_LABELS[kind] : "Show",
     status,
-    count > 1 ? `${count} tickets` : null,
+    count > 1 && status !== `have ${count} tickets` ? `${count} tickets` : null,
     kind === "festival" && performers.length > 0 ? `${performers.length} artists` : null,
   ].filter(Boolean);
 
@@ -134,7 +138,7 @@ export function LivePreview({
       >
         <div className="add-ticket__eyebrow">{isEditMode ? "Preview" : "Live preview"}</div>
         <div className={`add-ticket__title${title ? "" : " add-ticket__title--empty"}`}>
-          {title || (titled ? "Title" : "Headliner")}
+          {title || (titled ? "Title" : "Artist")}
         </div>
         {titled && headliner.name && (
           <div className="add-ticket__line">{headliner.name}</div>

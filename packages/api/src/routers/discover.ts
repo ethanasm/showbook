@@ -18,7 +18,7 @@ import {
   performers,
   userDigestEntries,
 } from '@showbook/db';
-import { isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
+import { DISCOVER_FEED_LIMIT, isNonWatchableKind, KIND_LABELS, regionBbox } from '@showbook/shared';
 import { matchOrCreatePerformer } from '../performer-matcher';
 import { applyNestedVenueNameOverrides } from '../venue-names';
 import {
@@ -37,7 +37,7 @@ import { searchAttractions, selectBestImage } from '../ticketmaster';
 const REGION_FEED_RATE_LIMIT = { max: 30, windowMs: 60_000 };
 
 /**
- * What a nearbyFeed row carries. Whole rows made this the slowest response in
+ * What a feed row carries. Whole rows made this the slowest response in
  * the app: server-only columns, and three Dates per row that superjson then
  * has to annotate one by one, across up to 2,500 rows a region.
  *
@@ -45,7 +45,7 @@ const REGION_FEED_RATE_LIMIT = { max: 30, windowMs: 60_000 };
  * this feed to a type where they are optional, so typecheck won't notice if
  * they go.
  */
-function nearbyFeedColumns() {
+function feedColumns() {
   const {
     sourceEventId: _sourceEventId,
     extraSourceEventIds: _extraSourceEventIds,
@@ -74,7 +74,7 @@ function nearbyFeedColumns() {
 
 const paginationInput = z.object({
   cursor: z.string().optional(),
-  limit: z.number().int().min(1).max(100).optional().default(20),
+  limit: z.number().int().min(1).max(DISCOVER_FEED_LIMIT).optional().default(20),
 });
 
 export function decodeCursor(cursor?: string): { showDate: string; id: string } | null {
@@ -106,7 +106,7 @@ export function encodeCursor(showDate: string, id: string): string {
  * never recomputed in JS — the database is the single clock, so a
  * non-UTC session timezone can't put cursor emission and cursor
  * comparison a day apart. Known, accepted limits (feeds are consumed as
- * a single `limit: 100` page by both clients today, so cursors are
+ * a single `limit: DISCOVER_FEED_LIMIT` page by both clients today, so cursors are
  * emitted but effectively never followed):
  *  - a pagination session that straddles midnight can re-serve rows
  *    from the clamped block (duplicates, never skips), because
@@ -231,8 +231,7 @@ export const discoverRouter = router({
 
       const rows = await db
         .select({
-          announcement: announcements,
-          venue: venues,
+          ...feedColumns(),
           headlinerImageUrl: performers.imageUrl,
           effectiveShowDate: effectiveShowDateSql(),
         })
@@ -379,8 +378,7 @@ export const discoverRouter = router({
 
       const rows = await db
         .select({
-          announcement: announcements,
-          venue: venues,
+          ...feedColumns(),
           headlinerImageUrl: performers.imageUrl,
           effectiveShowDate: effectiveShowDateSql(),
         })
@@ -492,7 +490,7 @@ export const discoverRouter = router({
 
       const rows = await db
         .select({
-          ...nearbyFeedColumns(),
+          ...feedColumns(),
           headlinerImageUrl: performers.imageUrl,
           effectiveShowDate: effectiveShowDateSql(),
         })

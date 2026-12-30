@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { MoreHorizontal } from "lucide-react";
+import { ExternalLink, MoreHorizontal } from "lucide-react";
+import { SHOW_STATE_ACTIONS } from "@showbook/shared";
 import { Button, Modal } from "@/components/design-system";
 import { useWidthClass } from "@/lib/useWidthClass";
 import { SectionFrame } from "./SectionFrame";
@@ -27,7 +28,10 @@ interface OverviewTabProps {
   kind?: ToneKind;
   cells: StatCell[];
   lineup: OverviewLineupEntry[];
-  onMarkAttended?: () => void;
+  /** "I went"; pass it only from the day of the show. */
+  onMarkWent?: () => void;
+  /** The ticket listing; the main action until the day of the show. */
+  ticketUrl?: string | null;
   onEdit: () => void;
   onAddToCalendarHref: string;
   onDelete: () => void;
@@ -73,7 +77,8 @@ export function OverviewTab({
   kind = "unknown",
   cells,
   lineup,
-  onMarkAttended,
+  onMarkWent,
+  ticketUrl,
   onEdit,
   onAddToCalendarHref,
   onDelete,
@@ -84,7 +89,19 @@ export function OverviewTab({
 }: OverviewTabProps) {
   const compact = useWidthClass() === "compact";
   const [sheetOpen, setSheetOpen] = useState(false);
-  const canMarkAttended = state === "ticketed" && Boolean(onMarkAttended);
+  const canMarkWent = state === "ticketed" && Boolean(onMarkWent);
+  const tickets = !isPast && ticketUrl && (
+    <Button
+      href={ticketUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      variant={canMarkWent ? "soft" : "ink"}
+      icon={<ExternalLink aria-hidden="true" />}
+      data-testid="action-open-tickets"
+    >
+      Tickets
+    </Button>
+  );
   const soldOut = ticketStatus === "sold_out";
   const cancelled = ticketStatus === "cancelled";
 
@@ -176,11 +193,12 @@ export function OverviewTab({
         {!compact && (
           <SectionFrame title="Actions">
             <div className="sd-actions">
-              {canMarkAttended && (
-                <Button variant="ink" onClick={onMarkAttended}>
-                  Mark as attended
+              {canMarkWent && (
+                <Button variant="ink" onClick={onMarkWent} data-testid="action-mark-went">
+                  {SHOW_STATE_ACTIONS.past}
                 </Button>
               )}
+              {tickets}
               <Button
                 variant="soft"
                 onClick={onEdit}
@@ -209,11 +227,12 @@ export function OverviewTab({
           aria-label="Show actions"
           data-testid="show-action-bar"
         >
-          {canMarkAttended && (
-            <Button variant="ink" onClick={onMarkAttended}>
-              Mark attended
+          {canMarkWent && (
+            <Button variant="ink" onClick={onMarkWent} data-testid="action-mark-went">
+              {SHOW_STATE_ACTIONS.past}
             </Button>
           )}
+          {tickets}
           <Button
             variant="soft"
             onClick={onEdit}

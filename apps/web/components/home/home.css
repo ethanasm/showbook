@@ -575,6 +575,12 @@ a.hm-step:hover .hm-step__label {
 .hm-hub__title {
   margin-top: 4px;
 }
+.hm-hub__next {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
 .hm-doors {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

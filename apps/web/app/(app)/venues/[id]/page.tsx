@@ -7,7 +7,8 @@ import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { FollowButton } from "@/components/FollowButton";
 import { ScrapeConfigSection } from "@/components/ScrapeConfigSection";
-import { STATE_TRANSITIONS } from "@/lib/show-state";
+import { stateTransition } from "@/lib/show-state";
+import { useMarkWent } from "@/lib/useMarkWent";
 import { getHeadliner, getHeadlinerId, type ShowLike } from "@/lib/show-accessors";
 import { lineupLinks } from "@/lib/catalog-format";
 import {
@@ -148,6 +149,7 @@ export default function VenueDetailPage() {
 
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
 
+  const { markWent } = useMarkWent();
   const updateState = trpc.shows.updateState.useMutation({
     onSuccess: () => {
       utils.venues.userShows.invalidate();
@@ -196,11 +198,14 @@ export default function VenueDetailPage() {
     const items: RowMenuItem[] = [
       { label: "Edit show", onSelect: () => router.push(`/add?editId=${show.id}`) },
     ];
-    const transition = STATE_TRANSITIONS[show.state];
+    const transition = stateTransition(show);
     if (transition) {
       items.push({
         label: transition.label,
-        onSelect: () => updateState.mutate({ showId: show.id, newState: transition.target }),
+        onSelect: () =>
+          transition.target === "past"
+            ? markWent(show.id)
+            : updateState.mutate({ showId: show.id, newState: transition.target }),
       });
     }
     const headlinerId = getHeadlinerId(show);

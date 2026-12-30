@@ -202,6 +202,8 @@ function cleanSetlist(input: PerformerSetlist): PerformerSetlist | null {
 const VALID_TRANSITIONS: Record<string, string[]> = {
   watching: ['ticketed'],
   ticketed: ['past'],
+  // Undo of "I went".
+  past: ['ticketed'],
 };
 
 /**

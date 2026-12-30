@@ -143,6 +143,21 @@
   color: var(--muted);
 }
 
+.global-search__section-count {
+  font-weight: 500;
+}
+
+.global-search__see-all {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .global-search__row {
   display: flex;
   align-items: center;

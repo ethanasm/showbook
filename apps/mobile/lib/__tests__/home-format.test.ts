@@ -17,6 +17,7 @@ import {
 } from '../home-format';
 
 const TODAY = '2026-12-11';
+const NOW = new Date(2026, 11, 11, 18).getTime();
 
 function row(
   id: string,
@@ -47,7 +48,7 @@ describe('buildHomeSections', () => {
   ];
 
   it('promotes the first dated upcoming show to Next up, then the next three', () => {
-    const s = buildHomeSections(rows, 'all', TODAY);
+    const s = buildHomeSections(rows, 'all', NOW);
     assert.equal(s.hero?.id, 'u1');
     assert.equal(s.heroIsToday, false);
     assert.deepEqual(ids(s.upcoming), ['u2', 'u3', 'u4']);
@@ -55,13 +56,13 @@ describe('buildHomeSections', () => {
   });
 
   it('lists the last three past shows, newest first, skipping undated ones', () => {
-    const s = buildHomeSections(rows, 'all', TODAY);
+    const s = buildHomeSections(rows, 'all', NOW);
     assert.deepEqual(ids(s.recent), ['p1', 'p2', 'p3']);
     assert.equal(s.pastTotal, 4);
   });
 
   it('keeps the wishlist to undated watching shows, newest first', () => {
-    const s = buildHomeSections(rows, 'all', TODAY);
+    const s = buildHomeSections(rows, 'all', NOW);
     assert.deepEqual(ids(s.wishlist), ['w2', 'w1']);
     assert.equal(s.total, rows.length);
     assert.equal(s.isFiltered, false);
@@ -70,15 +71,26 @@ describe('buildHomeSections', () => {
   it("makes today's ticketed show Next up (Tonight) and keeps it out of Upcoming", () => {
     const tonight = row('t', 'ticketed', TODAY);
     const watchingToday = row('wt', 'watching', TODAY);
-    const s = buildHomeSections([...rows, tonight, watchingToday], 'all', TODAY);
+    const s = buildHomeSections([...rows, tonight, watchingToday], 'all', NOW);
     assert.equal(s.hero?.id, 't');
     assert.equal(s.heroIsToday, true);
-    assert.deepEqual(ids(s.upcoming), ['u1', 'u2', 'u3']);
-    assert.equal(s.upcomingTotal, 6);
+    // A show saved for the same night stays visible too.
+    assert.deepEqual(ids(s.upcoming), ['wt', 'u1', 'u2']);
+    assert.equal(s.upcomingTotal, 7);
+  });
+
+  it("keeps tonight's show on top until 4 AM, even once it is marked Went", () => {
+    const tonight = row('t', 'past', TODAY);
+    const late = buildHomeSections([...rows, tonight], 'all', new Date(2026, 11, 12, 1).getTime());
+    assert.equal(late.hero?.id, 't');
+    assert.deepEqual(ids(late.recent), ['p1', 'p2', 'p3']);
+    const morning = buildHomeSections([...rows, tonight], 'all', new Date(2026, 11, 12, 4).getTime());
+    assert.equal(morning.hero?.id, 'u1');
+    assert.deepEqual(ids(morning.recent), ['t', 'p1', 'p2']);
   });
 
   it('scopes every section to a kind but counts the whole logbook in total', () => {
-    const s = buildHomeSections(rows, 'comedy', TODAY);
+    const s = buildHomeSections(rows, 'comedy', NOW);
     assert.equal(s.hero?.id, 'u1');
     assert.deepEqual(ids(s.upcoming), []);
     assert.deepEqual(ids(s.recent), ['p2']);
@@ -88,7 +100,7 @@ describe('buildHomeSections', () => {
   });
 
   it('has no Next up when nothing is upcoming', () => {
-    const s = buildHomeSections([row('p', 'past', '2026-01-01')], 'all', TODAY);
+    const s = buildHomeSections([row('p', 'past', '2026-01-01')], 'all', NOW);
     assert.equal(s.hero, null);
     assert.equal(s.heroIsToday, false);
     assert.equal(s.upcomingTotal, 0);
@@ -101,7 +113,7 @@ describe('buildHomeSections', () => {
     const d = row('d', 'ticketed', '2027-01-01');
     const e = row('e', 'past', '2026-01-01');
     const f = row('f', 'past', '2026-01-01');
-    const s = buildHomeSections([a, b, c, d, e, f], 'all', TODAY);
+    const s = buildHomeSections([a, b, c, d, e, f], 'all', NOW);
     assert.deepEqual(ids(s.wishlist), ['b', 'a']);
     assert.equal(s.hero?.id, 'c');
     assert.deepEqual(ids(s.upcoming), ['d']);
@@ -166,16 +178,15 @@ describe('stubCountdown', () => {
     assert.deepEqual(stubCountdown('tomorrow'), { figure: '1', caption: 'day to go' });
   });
 
-  it('names tonight, started and TBD', () => {
-    assert.deepEqual(stubCountdown('tonight'), { figure: 'Tonight', caption: 'doors 7:00 pm' });
-    assert.deepEqual(stubCountdown('started'), { figure: 'Now', caption: 'doors are open' });
+  it('names today, tonight and TBD, with no time', () => {
+    assert.deepEqual(stubCountdown('tonight'), { figure: 'Tonight', caption: '' });
+    assert.deepEqual(stubCountdown('today'), { figure: 'Today', caption: '' });
     assert.deepEqual(stubCountdown('date TBD'), { figure: 'TBD', caption: 'date to be set' });
     assert.deepEqual(stubCountdown(''), { figure: 'TBD', caption: 'date to be set' });
   });
 
-  it('passes hour and minute timers through', () => {
-    assert.deepEqual(stubCountdown('23h 04m'), { figure: '23h 04m', caption: 'until doors' });
-    assert.deepEqual(stubCountdown('00:14:09'), { figure: '00:14:09', caption: 'until doors' });
+  it('shows any other label as it is', () => {
+    assert.deepEqual(stubCountdown('3 days ago'), { figure: '3 days ago', caption: '' });
   });
 });
 

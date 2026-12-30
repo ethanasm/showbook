@@ -65,6 +65,8 @@ import {
   type Facet,
   type FacetKey,
   type FeedCutoffs,
+  DISCOVER_FEED_LIMIT,
+  upcomingCount,
 } from '@showbook/shared';
 import { ScreenWrapper } from '../../components/ScreenWrapper';
 import { SearchBar } from '../../components/SearchBar';
@@ -210,8 +212,8 @@ export default function DiscoverScreen(): React.JSX.Element {
   });
 
   // Limits match the web Discover queries (apps/web/app/(app)/discover):
-  // followedFeed / followedArtistsFeed page at 100, nearbyFeed takes the
-  // server default.
+  // the two followed feeds ask for DISCOVER_FEED_LIMIT, nearbyFeed takes
+  // the server default.
   //
   // `refetchOnMount: 'always'` is load-bearing: the offline warm-up
   // (`lib/cache/warmup.ts`) pre-seeds these exact query keys with a
@@ -220,12 +222,12 @@ export default function DiscoverScreen(): React.JSX.Element {
   // `setQueryData` write is marked fresh, so without forcing a mount
   // refetch the default 30s `staleTime` would leave the screen pinned to
   // the warm-up placeholder — "8 venues" until the user pulled to refresh.
-  // Forcing the refetch loads the full `limit: 100` / `perRegionLimit:
-  // 2500` set automatically (the warm-up rows render instantly as a
+  // Forcing the refetch loads the full set (`perRegionLimit:
+  // 2500`) automatically (the warm-up rows render instantly as a
   // placeholder while the background fetch runs).
   const followedVenuesQuery = useCachedQuery<FollowedFeed>({
     queryKey: ['mobile', 'discover', 'followedFeed'],
-    queryFn: () => utils.client.discover.followedFeed.query({ limit: 100 }),
+    queryFn: () => utils.client.discover.followedFeed.query({ limit: DISCOVER_FEED_LIMIT }),
     enabled: Boolean(token),
     refetchOnMount: 'always',
     refetchInterval: ingestPolling.intervals.venues,
@@ -233,7 +235,7 @@ export default function DiscoverScreen(): React.JSX.Element {
 
   const followedArtistsQuery = useCachedQuery<FollowedFeed>({
     queryKey: ['mobile', 'discover', 'followedArtistsFeed'],
-    queryFn: () => utils.client.discover.followedArtistsFeed.query({ limit: 100 }),
+    queryFn: () => utils.client.discover.followedArtistsFeed.query({ limit: DISCOVER_FEED_LIMIT }),
     enabled: Boolean(token),
     refetchOnMount: 'always',
     refetchInterval: ingestPolling.intervals.artists,
@@ -593,7 +595,9 @@ export default function DiscoverScreen(): React.JSX.Element {
   );
   const remainingCount = Math.max(0, filterCount - visibleItems.length);
   const hasMore = remainingCount > 0;
-  const note = cutoffNote(selectionCutoff(selection, cutoffs), formatShortDay);
+  const cutoff = selectionCutoff(selection, cutoffs);
+  const cutoffDate = cutoff.date;
+  const note = cutoffNote(cutoff, formatShortDay);
 
   // Day strip → scroll to the first section on or after the picked day.
   // Section offsets come from each sticky header's onLayout; a jump past the
@@ -934,7 +938,7 @@ export default function DiscoverScreen(): React.JSX.Element {
       {showContent && (
         <View style={styles.summaryRow}>
           <Text style={[styles.summaryText, { color: colors.muted }]} testID="discover-summary">
-            {filtered ? selectionSummary(filterCount, selection, nameOf) : `${filterCount} upcoming`}
+            {filtered ? selectionSummary(filterCount, selection, nameOf) : upcomingCount(filterCount, cutoffDate)}
             {' · '}
             {failedQuery && !isBackgroundRefetching
               ? "some shows didn't load, pull to retry"

@@ -2,8 +2,8 @@
  * NextUpTicket — Home's next show as the Datebook `Ticket` (replaces the
  * full-bleed HeroShowCard).
  *
- * Body: "Next up" (or "Tonight") with kind and state tags, the headliner at
- * the hero size, the date with the doors time, the venue, and the show's
+ * Body: "Next up" (or "Today" / "Tonight") with kind and state tags, the headliner at
+ * the hero size, the date, the venue, and the show's
  * picture (headliner photo, venue photo or the kind monogram). Stub, under
  * the perforation: the live countdown and the More button.
  *
@@ -14,6 +14,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SHOW_STATE_LABELS, showDayWord } from '@showbook/shared';
 import { useLiveCountdown } from '@showbook/shared/hooks';
 import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
@@ -50,12 +51,6 @@ const KIND_LABEL: Record<string, string> = {
   film: 'Film',
 };
 
-const STATE_LABEL: Record<string, string> = {
-  ticketed: 'Ticketed',
-  watching: 'Watching',
-  past: 'Attended',
-};
-
 const ROW_A11Y_ACTIONS = [{ name: 'longpress', label: 'More actions' }];
 const PHOTO = 84;
 
@@ -70,6 +65,8 @@ export function NextUpTicket({
   const { tokens } = useTheme();
   const ink = tokens.colors.accentText;
   const countdown = stubCountdown(useLiveCountdown(show.date, { fallback: '' }));
+  // Re-read each minute with the countdown, so it turns into "Tonight" at 5 PM.
+  const lead = isTonight ? showDayWord() : 'Next up';
   const dateLabel = longDateLabel(show.date);
   const where = show.city ? `${show.venue}, ${show.city}` : show.venue;
 
@@ -85,7 +82,7 @@ export function NextUpTicket({
       onLongPress={fireLongPress}
       delayLongPress={300}
       accessibilityRole="button"
-      accessibilityLabel={`${isTonight ? 'Tonight' : 'Next up'}: ${show.headliner} at ${show.venue}`}
+      accessibilityLabel={`${lead}: ${show.headliner} at ${show.venue}`}
       accessibilityActions={ROW_A11Y_ACTIONS}
       onAccessibilityAction={(e) => {
         if (e.nativeEvent.actionName === 'longpress') onLongPress();
@@ -95,11 +92,11 @@ export function NextUpTicket({
       <View style={styles.tags}>
         <View style={[styles.tag, { backgroundColor: ink }]}>
           <Text style={[styles.tagText, { color: tokens.colors.accent }]}>
-            {isTonight ? 'Tonight' : 'Next up'}
+            {lead}
           </Text>
         </View>
         <SoftTag ink={ink} label={KIND_LABEL[show.kind] ?? show.kind} />
-        {STATE_LABEL[show.state] ? <SoftTag ink={ink} label={STATE_LABEL[show.state]!} /> : null}
+        <SoftTag ink={ink} label={SHOW_STATE_LABELS[show.state]} />
       </View>
       <View style={styles.main}>
         <View style={styles.text}>
@@ -107,8 +104,7 @@ export function NextUpTicket({
             {show.headliner}
           </Text>
           <Text style={[styles.line, styles.dateLine, { color: ink }]} numberOfLines={1}>
-            {dateLabel ? <Text style={styles.strong}>{dateLabel}</Text> : null}
-            {dateLabel ? ', doors 7:00 pm' : 'Date to be announced'}
+            {dateLabel ? <Text style={styles.strong}>{dateLabel}</Text> : 'Date to be announced'}
           </Text>
           <Text style={[styles.line, { color: ink }]} numberOfLines={1}>
             {where}

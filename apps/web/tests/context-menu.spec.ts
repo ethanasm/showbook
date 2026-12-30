@@ -142,9 +142,9 @@ test.describe('Context menus on list pages', () => {
     // Past shows on the shows list show Edit + Delete; recent rows must match.
     await expect(menu.getByText('Edit')).toBeVisible();
     await expect(menu.getByText('Delete')).toBeVisible();
-    // Past shows never expose state-transition items (Got tickets / Mark as attended).
+    // Past shows never expose state-transition items (Got tickets / I went).
     await expect(menu.getByText('Got tickets')).toHaveCount(0);
-    await expect(menu.getByText('Mark as attended')).toHaveCount(0);
+    await expect(menu.getByText('I went')).toHaveCount(0);
   });
 
   test('home recent row context menu Edit navigates to /add?editId', async ({ page }) => {

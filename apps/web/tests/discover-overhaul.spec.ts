@@ -136,11 +136,11 @@ test.describe('Date TBD UX on show detail page', () => {
     // Find the Hamilton run row and click Watch.
     const hamiltonRow = page.locator('[class*="discover-row"]', { hasText: 'Hamilton' }).first();
     await expect(hamiltonRow).toBeVisible();
-    const watchBtn = hamiltonRow.getByRole('button', { name: /Watch/i });
+    const watchBtn = hamiltonRow.getByRole('button', { name: /Save/i });
     await watchBtn.click();
 
     // After the mutation lands the row should switch to a Watching state.
-    await expect(hamiltonRow.getByRole('button', { name: /Watching/i })).toBeVisible({
+    await expect(hamiltonRow.getByRole('button', { name: /Saved/i })).toBeVisible({
       timeout: 5000,
     });
 

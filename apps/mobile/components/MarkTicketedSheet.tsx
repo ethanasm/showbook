@@ -115,7 +115,7 @@ export function MarkTicketedSheet({
           void utils.shows.detail.invalidate({ showId });
         },
       });
-      showToast({ kind: 'success', text: 'Marked as ticketed' });
+      showToast({ kind: 'success', text: 'Marked as Have tickets' });
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed';
@@ -136,7 +136,7 @@ export function MarkTicketedSheet({
     >
       <Text style={[styles.title, { color: colors.ink }]}>I have tickets</Text>
       <Text style={[styles.hint, { color: colors.muted }]}>
-        We&apos;ll move this show to &quot;ticketed&quot;. All fields are optional.
+        This marks the show as Have tickets. All fields are optional.
       </Text>
 
       <Field

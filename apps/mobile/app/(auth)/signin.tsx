@@ -2,27 +2,39 @@
  * Sign-in screen (Datebook, `C-Mobile-Signin`).
  *
  * Layout (top → bottom):
- *   - A yellow hero with two crooked "Admit one" sample tickets. On phone it
+ *   - A yellow hero with a screenshot of a predicted setlist. On phone it
  *     bleeds under the status bar with rounded bottom corners; on medium and
  *     tablet it is a rounded card at the top of the centred 480pt column.
- *   - BrandMark + `showbook` wordmark, the hero title, the subtitle.
+ *   - BrandMark + `showbook` wordmark, the hero title, the subtitle, three
+ *     benefits (`SIGNIN_BENEFITS`).
  *   - The sign-in error, when there is one, as a danger alert.
  *   - The ink "Sign in with Google" pill (spinner while signing in).
  *   - "Sign in with Apple", when the device and the server both support it.
  *   - "Try the demo", when the server has the demo account switched on.
- *   - Fine print.
+ *   - Links to the terms and the privacy policy.
  *
  * The Google logo: the design uses a CSS conic-gradient which RN doesn't
  * support, so the button carries a white disc with a "G" instead.
  */
 
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
+import { SIGNIN_BENEFITS } from '@showbook/shared';
+import { Check } from '@/lib/icons';
 import { useTheme } from '@/lib/theme';
-import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
+import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { canUseAppleSignIn, useAuth } from '@/lib/auth';
 import { fetchSignInOptions } from '@/lib/signin-options';
 import { API_URL } from '@/lib/env';
@@ -31,24 +43,19 @@ import { dangerAlertColors } from '@/lib/system-states';
 import { BrandMark } from '../../components/BrandMark';
 import { ContentColumn } from '../../components/design-system';
 
-interface SampleTicket {
-  label: string;
-  title: string;
-  venue: string;
-  month: string;
-  day: string;
-}
-
-const SAMPLE_TICKETS: [SampleTicket, SampleTicket] = [
-  { label: 'Admit one', title: 'Wolf Parade', venue: 'The Castro Theatre', month: 'Feb', day: '7' },
-  { label: 'Admit one', title: 'Jeff Arcuri', venue: 'The Masonic', month: 'Jan', day: '24' },
-];
+// Not under `assets/`: that folder is a native path, and a change there needs
+// a new app build. This ships with the JS bundle.
+const SETLIST_SHOT = require('../../images/signin-setlist.webp') as number;
 
 const APPLE_LOGO =
   'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701';
 
 const HERO_HEIGHT = 244;
-const TICKET_WIDTH = 250;
+const SHOT_WIDTH = 250;
+// The picture's height over its width, and how much of its top (the show's
+// header) is hidden so the setlist is what shows.
+const SHOT_RATIO = 2;
+const SHOT_SKIP = 0.68;
 
 export default function SignInScreen(): React.JSX.Element {
   const { tokens, mode } = useTheme();
@@ -106,11 +113,13 @@ export default function SignInScreen(): React.JSX.Element {
                 : styles.heroCard,
             ]}
           >
-            <View style={[styles.ticketWrap, styles.ticketBack, { top: (isPhone ? insets.top : 0) + 36 }]}>
-              <HeroTicket ticket={SAMPLE_TICKETS[0]} />
-            </View>
-            <View style={[styles.ticketWrap, styles.ticketFront, { top: (isPhone ? insets.top : 0) + 116 }]}>
-              <HeroTicket ticket={SAMPLE_TICKETS[1]} />
+            <View
+              style={[
+                styles.shot,
+                { top: (isPhone ? insets.top : 0) + 28, borderColor: colors.accentText },
+              ]}
+            >
+              <Image source={SETLIST_SHOT} style={styles.shotImage} />
             </View>
           </View>
 
@@ -126,6 +135,15 @@ export default function SignInScreen(): React.JSX.Element {
           <Text style={[styles.subtitle, { color: colors.muted }]}>
             A private logbook for the concerts, plays, sets, and festivals you&apos;ve seen, and the ones still ahead.
           </Text>
+
+          <View style={styles.benefits}>
+            {SIGNIN_BENEFITS.map((benefit) => (
+              <View key={benefit} style={styles.benefit}>
+                <Check size={18} color={colors.accentStrong} strokeWidth={2.4} />
+                <Text style={[styles.benefitText, { color: colors.ink }]}>{benefit}</Text>
+              </View>
+            ))}
+          </View>
 
           {error ? (
             <View
@@ -213,7 +231,9 @@ export default function SignInScreen(): React.JSX.Element {
           ) : null}
 
           <Text style={[styles.footer, { color: colors.muted }]}>
-            By continuing you agree to keep things tasteful. We only read your name and email.
+            By continuing you agree to the{' '}
+            <LegalLink path="/terms" label="terms" /> and the{' '}
+            <LegalLink path="/privacy" label="privacy policy" />.
           </Text>
         </ContentColumn>
       </ScrollView>
@@ -221,30 +241,18 @@ export default function SignInScreen(): React.JSX.Element {
   );
 }
 
-function HeroTicket({ ticket }: { ticket: SampleTicket }): React.JSX.Element {
-  const { tokens } = useTheme();
-  const { colors } = tokens;
+function LegalLink({ path, label }: { path: string; label: string }): React.JSX.Element {
+  const { colors } = useTheme().tokens;
   return (
-    <View style={[styles.ticket, { backgroundColor: colors.float }]}>
-      <View style={styles.ticketBody}>
-        <Text style={[styles.ticketLabel, { color: colors.muted }]}>{ticket.label}</Text>
-        <Text style={[styles.ticketTitle, { color: colors.ink }]} numberOfLines={1}>
-          {ticket.title}
-        </Text>
-        <Text style={[styles.ticketVenue, { color: colors.muted }]} numberOfLines={1}>
-          {ticket.venue}
-        </Text>
-      </View>
-      <View style={styles.ticketStub}>
-        {/* Perforation. A one-sided dashed border doesn't render on iOS, so
-            clip the left edge of a fully dashed box instead. */}
-        <View style={styles.perforation} pointerEvents="none">
-          <View style={[styles.perforationLine, { borderColor: colors.ruleStrong }]} />
-        </View>
-        <Text style={[styles.ticketDate, { color: colors.ink }]}>{ticket.month}</Text>
-        <Text style={[styles.ticketDate, { color: colors.ink }]}>{ticket.day}</Text>
-      </View>
-    </View>
+    <Text
+      accessibilityRole="link"
+      onPress={() => {
+        if (API_URL) void Linking.openURL(`${API_URL}${path}`);
+      }}
+      style={[styles.legalLink, { color: colors.ink }]}
+    >
+      {label}
+    </Text>
   );
 }
 
@@ -280,68 +288,42 @@ const styles = StyleSheet.create({
     height: HERO_HEIGHT,
     borderRadius: RADII.xl,
   },
-  ticketWrap: {
+  shot: {
     position: 'absolute',
-    width: TICKET_WIDTH,
+    left: '50%',
+    marginLeft: -SHOT_WIDTH / 2,
+    width: SHOT_WIDTH,
+    height: HERO_HEIGHT - 28,
+    overflow: 'hidden',
+    borderWidth: 5,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: '#FFFFFF',
   },
-  // Anchored to opposite edges so both tickets stay inside a 320pt hero
-  // (the size-class audit counts clipped children as overflow).
-  ticketBack: {
-    left: 16,
-    zIndex: 1,
-    transform: [{ rotate: '-6deg' }],
-  },
-  ticketFront: {
-    right: 16,
-    zIndex: 2,
-    transform: [{ rotate: '4deg' }],
-  },
-  ticket: {
-    flexDirection: 'row',
-    borderRadius: RADII.md,
-    ...FLOAT_SHADOW,
-  },
-  ticketBody: {
-    flex: 1,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  ticketLabel: {
-    fontFamily: 'Figtree 700',
-    fontSize: 11,
-  },
-  ticketTitle: {
-    fontFamily: TYPE_RAMP.heroTitle.fontFamily,
-    fontSize: 19,
-    letterSpacing: -0.4,
-  },
-  ticketVenue: {
-    fontFamily: 'Figtree 400',
-    fontSize: 12,
-  },
-  ticketStub: {
-    width: 62,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  perforation: {
+  shotImage: {
     position: 'absolute',
     left: 0,
-    top: 0,
-    bottom: 0,
-    width: 2,
-    overflow: 'hidden',
+    top: -(SHOT_WIDTH - 10) * SHOT_SKIP,
+    width: SHOT_WIDTH - 10,
+    height: (SHOT_WIDTH - 10) * SHOT_RATIO,
   },
-  perforationLine: {
-    width: 8,
-    height: '100%',
-    borderWidth: 2,
-    borderStyle: 'dashed',
+  benefits: {
+    gap: 6,
   },
-  ticketDate: {
-    fontFamily: 'Figtree 700',
-    fontSize: 12,
-    lineHeight: 16,
+  benefit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  benefitText: {
+    flex: 1,
+    fontFamily: 'Figtree 600',
+    fontSize: TYPE_RAMP.body.fontSize,
+    lineHeight: TYPE_RAMP.body.lineHeight,
+  },
+  legalLink: {
+    textDecorationLine: 'underline',
   },
   brandRow: {
     flexDirection: 'row',

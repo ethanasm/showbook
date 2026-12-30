@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { Loader2 } from "lucide-react";
+import { GMAIL_WARNING } from "@showbook/shared";
 import { Button, Field, FieldInput, Modal } from "@/components/design-system";
 import { DailyLimitNotice } from "@/components/DailyLimitNotice";
 import { ExternalSourceDisclaimer } from "@/components/external-connection/ExternalSourceDisclaimer";
@@ -164,6 +166,10 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
               Showbook will scan your inbox for ticket emails and surface them here so you can pick
               which shows to import.
             </p>
+            <div className="sl-imp__warning" data-testid="gmail-warning">
+              <strong>{GMAIL_WARNING.title}</strong>
+              <p>{GMAIL_WARNING.body}</p>
+            </div>
             <ExternalSourceDisclaimer source={importSource} />
             <div className="sl-imp__actions sl-imp__actions--end">
               <Button variant="soft" onClick={closeModal}>
@@ -177,6 +183,10 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 Continue with Gmail →
               </Button>
             </div>
+            <p className="sl-imp__text sl-imp__alt">
+              Rather not connect Gmail?{" "}
+              <Link href="/add">Upload a PDF ticket or add a show by hand</Link>.
+            </p>
           </div>
         )}
 

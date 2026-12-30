@@ -28,9 +28,10 @@ import {
   showActionBodyHeight,
   showActionRowCount,
   showsTicketsAction,
+  showsWentAction,
 } from '@/lib/show-action-sheet';
 import { useQueryClient } from '@tanstack/react-query';
-import { isTicketmasterUrl } from '@showbook/shared';
+import { isTicketmasterUrl, SHOW_STATE_ACTIONS } from '@showbook/shared';
 import {
   Ban,
   CheckCircle,
@@ -49,6 +50,7 @@ import { useTheme, type Kind, type ShowState } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
 import { useFeedback } from '@/lib/feedback';
 import { runOptimisticMutation } from '@/lib/mutations';
+import { useMarkWent } from '@/lib/useMarkWent';
 import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
 
 export interface ShowActionSheetProps {
@@ -56,6 +58,8 @@ export interface ShowActionSheetProps {
   onClose: () => void;
   showId: string;
   state: ShowState;
+  /** The show's (first) date: "I went" is offered from that day on. */
+  date: string | null;
   /**
    * Current manual ticket-status override. Pass it (including `null`) to
    * surface the Mark sold out / Mark cancelled toggle rows — done on the
@@ -104,6 +108,7 @@ export function ShowActionSheet({
   onClose,
   showId,
   state,
+  date,
   ticketStatus,
   popAfterDelete = false,
   onDeleted,
@@ -132,7 +137,7 @@ export function ShowActionSheet({
   // the measured body (larger text sizes make rows taller). Past 90% / 80%
   // of the window the body scrolls, so "Delete show" is always reachable.
   const estimatedBodyHeight = showActionBodyHeight(
-    showActionRowCount({ state, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
+    showActionRowCount({ state, date, ticketUrl, hasTicketStatus: ticketStatus !== undefined }),
     { header: header !== undefined },
   );
   const onTicketmaster = isTicketmasterUrl(ticketUrl);
@@ -148,41 +153,10 @@ export function ShowActionSheet({
     onMarkTicketed?.();
   };
 
-  const markWatched = async (): Promise<void> => {
-    if (state === 'past') {
-      showToast({ kind: 'info', text: 'Already marked as watched' });
-      onClose();
-      return;
-    }
-    const detailKey = [['shows', 'detail'], { input: { showId }, type: 'query' }];
-    try {
-      await runOptimisticMutation({
-        mutation: 'shows.updateState',
-        input: { showId, newState: 'past' as const },
-        outbox: getCacheOutbox(),
-        call: (input) => utils.client.shows.updateState.mutate(input),
-        optimistic: {
-          snapshot: () => queryClient.getQueryData(detailKey),
-          apply: () => {
-            queryClient.setQueryData(detailKey, (prev: unknown) => {
-              if (!prev || typeof prev !== 'object') return prev;
-              return { ...prev, state: 'past' };
-            });
-          },
-          rollback: (snap) => queryClient.setQueryData(detailKey, snap),
-        },
-        reconcile: () => {
-          invalidateAllShowsLists(queryClient, utils);
-          void utils.shows.detail.invalidate({ showId });
-        },
-      });
-      showToast({ kind: 'success', text: 'Marked as watched' });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed';
-      showToast({ kind: 'error', text: message });
-    } finally {
-      onClose();
-    }
+  const markWent = useMarkWent();
+  const onMarkWent = () => {
+    onClose();
+    void markWent(showId);
   };
 
   const toggleTicketStatus = async (
@@ -322,17 +296,17 @@ export function ShowActionSheet({
       {state === 'watching' ? (
         <ActionRow
           icon={<Ticket size={18} color={colors.ink} strokeWidth={2} />}
-          label="I have tickets"
+          label={SHOW_STATE_ACTIONS.ticketed}
           onPress={openMarkTicketed}
           testID="action-mark-ticketed"
         />
       ) : null}
-      {state === 'ticketed' ? (
+      {showsWentAction(state, date) ? (
         <ActionRow
           icon={<CheckCircle size={18} color={colors.ink} strokeWidth={2} />}
-          label="Mark as watched"
-          onPress={() => void markWatched()}
-          testID="action-mark-watched"
+          label={SHOW_STATE_ACTIONS.past}
+          onPress={onMarkWent}
+          testID="action-mark-went"
         />
       ) : null}
       {ticketStatus !== undefined ? (

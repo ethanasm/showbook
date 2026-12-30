@@ -1,6 +1,7 @@
 "use client";
 
 import "./design-system.css";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 export type ShowState = "ticketed" | "watching" | "past";
 
@@ -16,8 +17,8 @@ interface StateChipProps {
  * so call sites and tests don't have to care.
  */
 const LABELS: Record<"ticketed" | "watching", string> = {
-  ticketed: "Ticketed",
-  watching: "Watching",
+  ticketed: SHOW_STATE_LABELS.ticketed,
+  watching: SHOW_STATE_LABELS.watching,
 };
 
 export function StateChip({ state }: StateChipProps) {

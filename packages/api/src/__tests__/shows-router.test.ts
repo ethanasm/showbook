@@ -328,9 +328,19 @@ describe('showsRouter (unit)', () => {
       const db = makeFakeDb({ selectResults: [[existing]] });
       await assert.rejects(
         () =>
-          caller(db).updateState({ showId: SHOW_ID, newState: 'ticketed' }),
+          caller(db).updateState({ showId: SHOW_ID, newState: 'watching' }),
         (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
       );
+    });
+
+    it('allows past→ticketed, the Undo of "I went"', async () => {
+      const existing = { id: SHOW_ID, state: 'past', seat: 'A1' };
+      const db = makeFakeDb({
+        selectResults: [[existing]],
+        updateResults: [[{ ...existing, state: 'ticketed' }]],
+      });
+      const result = await caller(db).updateState({ showId: SHOW_ID, newState: 'ticketed' });
+      assert.equal((result as { state: string }).state, 'ticketed');
     });
 
     it('allows watching→ticketed without a seat', async () => {

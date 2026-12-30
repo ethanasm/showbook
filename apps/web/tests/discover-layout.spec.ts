@@ -57,10 +57,14 @@ test.describe('Discover layout', () => {
       await page.setViewportSize({ width, height: 900 });
       await openDiscover(page);
 
-      // Header actions
-      await expect(page.getByRole('button', { name: /^Following/ })).toBeVisible();
-      await expect(page.getByRole('button', { name: /Import from Spotify/ }).first()).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Refresh$/ })).toBeVisible();
+      // Header actions: buttons, or one menu on a small screen.
+      const compact = width < 600;
+      if (compact) await page.getByTestId('discover-menu-trigger').click();
+      const role = compact ? 'menuitem' : 'button';
+      await expect(page.getByRole(role, { name: /^Following/ })).toBeVisible();
+      await expect(page.getByRole(role, { name: /Import from Spotify/ }).first()).toBeVisible();
+      await expect(page.getByRole(role, { name: /^Refresh$/ })).toBeVisible();
+      if (compact) await page.keyboard.press('Escape');
 
       // Day strip
       await expect(page.getByRole('group', { name: 'Jump to a day' })).toBeVisible();
@@ -77,7 +81,7 @@ test.describe('Discover layout', () => {
       // Rows: Watch inline, the rest in the row menu (below 900 the whole
       // card links to the artist page; the venue link moves into the menu)
       const row = page.locator('.dbk-rm', { hasText: 'Bon Iver' }).first();
-      await expect(row.getByRole('button', { name: /^Watch/ })).toBeVisible();
+      await expect(row.getByRole('button', { name: /^Save/ })).toBeVisible();
       // A visible label at every width: no bare icon buttons on rows.
       await expect(row.locator('.discover-watch-btn__label')).toBeVisible();
       await row.hover();
@@ -125,7 +129,7 @@ test.describe('Discover layout', () => {
     await expect(row.locator('.discover-row__meta-sale')).toHaveText(/sale date not announced/);
   });
 
-  test('Watch buttons share one right edge across rows', async ({ page }) => {
+  test('Save buttons share one right edge across rows', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openDiscover(page);
     const rights = await page.$$eval('.discover-watch-btn', (btns) =>

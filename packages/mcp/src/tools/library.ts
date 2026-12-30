@@ -41,8 +41,9 @@ export const searchTool = defineTool({
   name: 'search',
   title: 'Search my Showbook',
   description:
-    "Search the user's own shows, artists and venues by name (substring match on " +
-    'headliner, production, tour, venue and performer names). Returns ids to pass ' +
+    "Search the user's own shows, artists and venues. Every word must match; a show " +
+    'matches across its performers, title, tour, venue, city and year. Lists the first ' +
+    'eight of each kind and the real totals. Returns ids to pass ' +
     'to get_show, get_artist or get_venue. Only searches what the user has logged; ' +
     'use find_events for shows they have not added.',
   input: z.object({ query: z.string().min(1).max(100) }),
@@ -159,6 +160,7 @@ export const getArtistTool = defineTool({
         showCount: artist.showCount,
         firstSeen: artist.firstSeen,
         lastSeen: artist.lastSeen,
+        nextShow: artist.nextShow,
       },
       shows: (shows as ShowLikeRow[]).map((row) => compactShow(row)),
     };
@@ -219,6 +221,7 @@ export const listArtistsTool = defineTool({
         futureShows: r.futureShowsCount,
         firstSeen: r.firstSeen,
         lastSeen: r.lastSeen,
+        nextShow: r.nextShow,
       })),
     };
   },

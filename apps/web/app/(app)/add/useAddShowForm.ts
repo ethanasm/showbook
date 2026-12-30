@@ -7,7 +7,7 @@ import {
   classifyShowDate,
   localIsoDate,
   deriveFollowSuggestions,
-  hasShowStarted,
+  hasShowDayArrived,
   setlistTotalSongs,
   type PerformerSetlist,
 } from "@showbook/shared";
@@ -204,13 +204,13 @@ export function useAddShowForm() {
   // Auto-fetch headliner setlist for past concerts
   const isPastConcert = kind === "concert" && classifyShowDate(date) === "past";
 
-  // Media staging opens once the show has started (doors-anchored — see
-  // hasShowStarted), so photos taken at the venue can be attached the same
+  // Media staging opens on the day of the show (see
+  // hasShowDayArrived), so photos taken at the venue can be attached the same
   // night. Uses the run's first day so a multi-night run opens with night
   // one. Mirrors the server gate in media.createUploadIntent.
   const canStageMedia = useMemo(() => {
     const startDay = date || endDate;
-    return Boolean(startDay && hasShowStarted(startDay));
+    return Boolean(startDay && hasShowDayArrived(startDay));
   }, [date, endDate]);
 
   const setlistQuery = trpc.enrichment.fetchSetlist.useQuery(

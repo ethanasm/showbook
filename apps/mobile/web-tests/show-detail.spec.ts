@@ -50,7 +50,8 @@ for (const vp of VIEWPORTS) {
       for (const key of ['overview', 'setlist', 'media', 'notes']) {
         await reachable(tab(page, key));
       }
-      await reachable(page.getByTestId('action-mark-attended'), { minTarget: true });
+      // "I went" waits for the day of the show.
+      await expect(page.getByTestId('action-mark-went')).toHaveCount(0);
       await reachable(page.getByTestId('show-detail-open-tickets'), { minTarget: true });
       await reachable(page.getByTestId('action-edit-show'), { minTarget: true });
       await reachable(page.getByText('Wolf Parade').first());

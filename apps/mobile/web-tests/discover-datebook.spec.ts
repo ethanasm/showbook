@@ -290,9 +290,9 @@ for (const vp of VIEWPORTS) {
 
       // Row: Watch inline, More opens the action sheet.
       const row = page.getByTestId('discover-row-d-june').first();
-      await expect(row.getByLabel('Watch June McDoom')).toBeVisible();
+      await expect(row.getByLabel('Save June McDoom')).toBeVisible();
       await expect(
-        page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
+        page.getByTestId('discover-row-d-frights').first().getByLabel('Remove The Frights from Saved'),
       ).toBeVisible();
       await page.getByLabel('More actions for June McDoom').first().click();
       await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
@@ -331,12 +331,12 @@ test('long-press on a row opens the same sheet as More', async ({ page }) => {
   await expect(page.getByTestId('announcement-action-ticketed').first()).toBeVisible();
 });
 
-test('Watch toggles from the row', async ({ page }) => {
+test('Save toggles from the row', async ({ page }) => {
   const calls = await setup(page, { watched: [] });
   await openDiscover(page);
   const row = page.getByTestId('discover-row-d-june').first();
-  await row.getByLabel('Watch June McDoom').click();
-  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+  await row.getByLabel('Save June McDoom').click();
+  await expect(row.getByLabel('Remove June McDoom from Saved')).toBeVisible();
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   // The tap on Watch must not also open the row's sheet.
   await expect(page.getByTestId('announcement-action-ticketed')).toHaveCount(0);
@@ -347,24 +347,24 @@ test('a Watch tap survives a watched-list answer already in flight', async ({ pa
   await openDiscover(page);
   const row = page.getByTestId('discover-row-d-june').first();
   const stale = page.waitForResponse((r) => r.url().includes('watchedAnnouncementIds'));
-  await row.getByLabel('Watch June McDoom').click();
-  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+  await row.getByLabel('Save June McDoom').click();
+  await expect(row.getByLabel('Remove June McDoom from Saved')).toBeVisible();
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   await stale;
   await page.waitForTimeout(300);
-  await expect(row.getByLabel('Stop watching June McDoom')).toBeVisible();
+  await expect(row.getByLabel('Remove June McDoom from Saved')).toBeVisible();
 });
 
 test('a failed Watch tap before the list has loaded leaves the real list', async ({ page }) => {
   const calls = await setup(page, { watched: ['d-frights'], watchedDelayMs: 2_000, failWatch: true });
   await openDiscover(page);
-  await page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom').click();
+  await page.getByTestId('discover-row-d-june').first().getByLabel('Save June McDoom').click();
   await expect.poll(() => calls.mutations).toContain('discover.watchlist');
   await expect(
-    page.getByTestId('discover-row-d-frights').first().getByLabel('Stop watching The Frights'),
+    page.getByTestId('discover-row-d-frights').first().getByLabel('Remove The Frights from Saved'),
   ).toBeVisible({ timeout: 10_000 });
   await expect(
-    page.getByTestId('discover-row-d-june').first().getByLabel('Watch June McDoom'),
+    page.getByTestId('discover-row-d-june').first().getByLabel('Save June McDoom'),
   ).toBeVisible();
 });
 

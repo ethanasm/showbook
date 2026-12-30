@@ -1,13 +1,14 @@
 "use client";
 
 import type React from "react";
-import { Check, Eye } from "lucide-react";
+import { Bookmark, Check } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Button } from "@/components/design-system/Button";
+import { SHOW_STATE_LABELS, SHOW_STATE_ACTIONS } from "@showbook/shared";
 
 /**
- * Watch / Unwatch toggle for a single announcement row: the one inline
+ * Save / Saved toggle for a single announcement row: the one inline
  * button a Discover row keeps. Owns its mutations + nav-count
  * invalidation; the parent controls the "is this row currently watched"
  * boolean and is notified on each optimistic toggle so the list stays in
@@ -68,10 +69,10 @@ export function WatchButton({
       className={`discover-watch-btn${isWatching ? " discover-watch-btn--watching" : ""}`}
       onClick={handleClick}
       disabled={isPending}
-      icon={isWatching ? <Check aria-hidden="true" /> : <Eye aria-hidden="true" />}
+      icon={isWatching ? <Check aria-hidden="true" /> : <Bookmark aria-hidden="true" />}
     >
       <span className="discover-watch-btn__label">
-        {isWatching ? "Watching" : "Watch"}
+        {isWatching ? SHOW_STATE_LABELS.watching : SHOW_STATE_ACTIONS.watching}
       </span>
     </Button>
   );

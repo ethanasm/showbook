@@ -33,6 +33,9 @@ const FUTURE_SHOWS = [
   },
 ];
 
+/** The user's own matches; the server lists eight until the group is expanded. */
+let ownShows: { id: string; date: string; kind: string; state: string; title: string; venueName: string; venueCity: string }[] = [];
+
 const pushed: string[] = [];
 const opened: unknown[][] = [];
 
@@ -49,8 +52,15 @@ mock.module('@/lib/trpc', {
     trpc: {
       search: {
         global: {
-          useQuery: () => ({
-            data: { shows: [], performers: [], venues: [] },
+          useQuery: (input: { expand?: string[] }, opts: { enabled: boolean }) => ({
+            data: opts.enabled
+              ? {
+                  shows: ownShows.slice(0, input.expand?.includes('shows') ? undefined : 8),
+                  performers: [],
+                  venues: [],
+                  totals: { shows: ownShows.length, performers: 0, venues: 0 },
+                }
+              : undefined,
             isFetching: false,
           }),
         },
@@ -76,6 +86,7 @@ before(async () => {
 
 beforeEach(() => {
   cleanup();
+  ownShows = [];
   pushed.length = 0;
   opened.length = 0;
 });
@@ -148,5 +159,48 @@ describe('GlobalSearch future shows on Ticketmaster', () => {
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
     assert.deepEqual(opened, []);
     assert.deepEqual(pushed, ['/add?tmEventId=tm-unlinked']);
+  });
+});
+
+describe('GlobalSearch "See all"', () => {
+  function seed(n: number) {
+    ownShows = Array.from({ length: n }, (_, i) => ({
+      id: `own-${i}`,
+      date: `20${10 + i}-05-01`,
+      kind: 'concert',
+      state: 'past',
+      title: 'Phoenix',
+      venueName: 'The Fillmore',
+      venueCity: 'San Francisco',
+    }));
+  }
+
+  it('shows the real total and lists the rest in place', () => {
+    seed(11);
+    const { getAllByTestId, getByTestId, queryByTestId } = openAndSearch();
+    assert.equal(getAllByTestId('global-search-result-show').length, 8);
+    const seeAll = getByTestId('global-search-see-all-shows');
+    assert.equal(seeAll.textContent, 'See all 11');
+    fireEvent.click(seeAll);
+    assert.equal(getAllByTestId('global-search-result-show').length, 11);
+    assert.equal(queryByTestId('global-search-see-all-shows'), null);
+    assert.deepEqual(pushed, []);
+  });
+
+  it('is reachable with the arrow keys and Enter', () => {
+    seed(9);
+    const { input, getAllByTestId } = openAndSearch();
+    for (let i = 0; i < 8; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const rows = getAllByTestId('global-search-result-show');
+    assert.equal(rows.length, 9);
+    // The highlight stays put, now on the first row that appeared.
+    assert.equal(rows[8]!.getAttribute('aria-selected'), 'true');
+  });
+
+  it('has no "See all" when everything is listed', () => {
+    seed(3);
+    const { queryByTestId } = openAndSearch();
+    assert.equal(queryByTestId('global-search-see-all-shows'), null);
   });
 });

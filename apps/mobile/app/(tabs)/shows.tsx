@@ -267,6 +267,7 @@ interface CalendarState {
 interface ActionSheetTarget {
   id: string;
   state: ShowState;
+  date: string | null;
   ticketUrl: string | null;
   header: ShowActionSheetHeader;
 }
@@ -418,8 +419,8 @@ function ShowsListPane({
     return data.map((s) => ({
       id: s.id,
       kind: s.kind as Kind,
-      // Effective state: a ticketed show reads as past 3 h after its doors
-      // anchor, so tonight's show lands in the Past bucket the same evening.
+      // Effective state: a ticketed show reads as past from 4 AM
+      // the morning after.
       state: effectiveShowState(s.state, s.endDate ?? s.date) as ShowState,
       date: s.date,
       endDate: s.endDate ?? null,
@@ -469,6 +470,7 @@ function ShowsListPane({
         r.venue.name,
         r.venue.city,
         ...r.performers.map((p) => p.name),
+        r.date?.slice(0, 4),
       ]),
     );
   }, [kindRows, searchQuery, mode]);
@@ -486,6 +488,7 @@ function ShowsListPane({
     setActionSheetFor({
       id: row.id,
       state: row.state,
+      date: row.date,
       ticketUrl: row.ticketUrl,
       header: showSheetHeader({
         title: headlinerOf(row),
@@ -671,6 +674,7 @@ function ShowsListPane({
           onClose={() => setActionSheetFor(null)}
           showId={actionSheetFor.id}
           state={actionSheetFor.state}
+          date={actionSheetFor.date}
           ticketUrl={actionSheetFor.ticketUrl}
           header={actionSheetFor.header}
           onMarkTicketed={() => setMarkTicketedForId(actionSheetFor.id)}
@@ -699,7 +703,7 @@ function ShowsListPane({
 // Timeline
 // ---------------------------------------------------------------------------
 
-/** "Ticketed in 45 days"; a multi-day run adds its length ("· 3 days"). */
+/** "Have tickets in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
   const status = rowStatus(row.state, row.date);
   const days = runDays(row.date, row.endDate);
@@ -1159,7 +1163,7 @@ function CalendarView({
             {calendarMode === 'year' ? String(cursor.year) : `${MONTH_LONG[cursor.month]} ${cursor.year}`}
           </Text>
           <Text style={[styles.monthCount, { color: colors.muted }]}>
-            {counts.past} past · {counts.ticketed} ticketed · {counts.watching} watching
+            {counts.past} went · {counts.ticketed} have tickets · {counts.watching} saved
           </Text>
         </View>
         {navButton(

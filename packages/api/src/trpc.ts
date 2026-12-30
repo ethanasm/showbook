@@ -8,7 +8,7 @@ import { isAdminEmail } from './admin';
 import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
-import { DemoReadOnlyError } from './demo';
+import { DemoReadOnlyError, isDemoLookup } from './demo';
 import { noteUserActive } from './user-activity';
 import { isDemoEnabled, isDemoUserId } from '@showbook/shared';
 import {
@@ -214,7 +214,7 @@ export function requestsPerTenMinutes(): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 15_000;
 }
 
-const enforceAuth = t.middleware(async ({ ctx, type, next }) => {
+const enforceAuth = t.middleware(async ({ ctx, type, path, next }) => {
   if (!ctx.session?.user) {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
@@ -237,8 +237,9 @@ const enforceAuth = t.middleware(async ({ ctx, type, next }) => {
       throw new TRPCError({ code: 'UNAUTHORIZED', message: 'The demo is off' });
     }
     // The account is shared by every visitor (demo.ts), so nothing may write
-    // to it. Queries stay open and draw on its one per-user daily cap.
-    if (type !== 'query') throw new DemoReadOnlyError();
+    // to it. Queries, and the mutations that only look something up, stay open
+    // and draw on its one per-user daily cap.
+    if (type !== 'query' && !isDemoLookup(path)) throw new DemoReadOnlyError();
   }
   noteUserActive(ctx.db, user.id);
   const session = ctx.session;

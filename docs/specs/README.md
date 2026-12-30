@@ -62,4 +62,4 @@ music layer, phase docs (00–11), UI spec, eval harness.
 - **Announcements** are global (one row per event), user state is separate
 - **Chat-mode Add** is powered by LLM parsing into the same structured payload as the form
 - **Auth** is Google OAuth only
-- **Watching shows auto-delete** when the date passes without tickets
+- **Saved (`watching`) shows auto-delete** when the date passes without tickets

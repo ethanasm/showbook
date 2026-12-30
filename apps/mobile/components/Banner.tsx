@@ -1,8 +1,8 @@
 /**
  * Banner — top-anchored persistent notification (no auto-dismiss).
  *
- * Use for ongoing state: offline, syncing, stale data, etc. Renders below
- * the safe area but above scroll content.
+ * Use for ongoing state: offline, syncing, stale data, etc. Takes its own
+ * space above the screens, clear of the status bar: see `BannerLayout`.
  *
  * Datebook: a full-width strip in the variant colours (info is the filled
  * `surfaceRaised`, not the Toast's `float`, which equals `bg` in light theme:
@@ -19,7 +19,12 @@ import { useFeedback } from '@/lib/feedback';
 import { bannerVariantColors } from '@/lib/toast-colors';
 import { TYPE_RAMP } from '@/lib/theme-utils';
 
-export function BannerHost(): React.JSX.Element | null {
+export function BannerHost({
+  onHeight,
+}: {
+  /** The strip's height, status bar area included, whenever it changes. */
+  onHeight?: (height: number) => void;
+}): React.JSX.Element | null {
   const { banners, dismissBanner } = useFeedback();
   const { tokens } = useTheme();
   const { colors } = tokens;
@@ -27,15 +32,15 @@ export function BannerHost(): React.JSX.Element | null {
 
   if (banners.length === 0) return null;
 
-  // Render absolute over the screen content so the banner doesn't push
-  // a screen's TopBar below the fold (which would happen if we relied
-  // on document flow + a paddingTop on the host). insets.top keeps the
-  // banner clear of the notch / status bar; screens that need to know
-  // the banner is present can read `useFeedback().banners`.
   return (
     <View
-      pointerEvents="box-none"
-      style={[styles.host, { top: insets.top }]}
+      onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
+      style={{
+        backgroundColor: colors.bg,
+        paddingTop: insets.top,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      }}
     >
       {banners.map((b) => {
         const variant = bannerVariantColors(b.kind, colors);
@@ -105,12 +110,6 @@ export function BannerHost(): React.JSX.Element | null {
 const ACTION_HIT_SLOP = { top: 13, bottom: 13, left: 12, right: 12 } as const;
 
 const styles = StyleSheet.create({
-  host: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 999,
-  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

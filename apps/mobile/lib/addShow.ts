@@ -93,13 +93,13 @@ export interface ShowFormValidation {
   endDate: string;
 }
 
-const DATE_ERROR = 'Use YYYY-MM-DD (or “Aug 5, 2018”)';
+const DATE_ERROR = 'Pick a date, or type it like “Aug 5, 2018”';
 
 const TITLE_NOUN: Record<ShowFormKind, string> = {
-  concert: 'headliner',
-  comedy: 'headliner',
-  theatre: 'production name',
-  festival: 'festival name',
+  concert: 'an artist',
+  comedy: 'a comedian',
+  theatre: 'a production name',
+  festival: 'a festival name',
 };
 
 /** Submit-time checks shared by the Add screens. */
@@ -110,7 +110,7 @@ export function validateShowForm(
   const date = normalizeDateInput(values.date, { now });
   const endDate = normalizeDateInput(values.endDate, { now });
   const errors: ShowFormValidation['errors'] = {};
-  if (!values.title.trim()) errors.title = `Add a ${TITLE_NOUN[values.kind]}`;
+  if (!values.title.trim()) errors.title = `Add ${TITLE_NOUN[values.kind]}`;
   if (!values.venue && !values.venueQuery.trim()) errors.venue = 'Pick or enter a venue';
   if (!isYmd(date)) errors.date = DATE_ERROR;
   if (values.kind === 'festival' && values.endDate.trim() && !isYmd(endDate)) {
@@ -344,7 +344,7 @@ export interface AddPreview {
   dateLine: string;
   /** "The Castro Theatre, San Francisco", or "" when no venue yet. */
   venueLine: string;
-  /** "Concert, ticketed, 2 tickets" (the count only when more than one). */
+  /** "Concert, have 2 tickets" (the count only when more than one). */
   detailLine: string;
   /** "Upcoming" / "Logbook", or null until the date parses. */
   destination: string | null;
@@ -388,16 +388,17 @@ export function addPreview(
   const venueLine = venueName ? [venueName, city].filter(Boolean).join(', ') : '';
 
   const detail: string[] = [KIND_LABEL[values.kind]];
+  const count = Number.parseInt(values.ticketCount, 10) || 1;
   if (timing === 'past') {
-    detail.push('attended');
+    detail.push('went');
   } else if (timing === 'upcoming') {
     const ticketed =
       hasTickets || values.seat.trim().length > 0 || values.pricePaid.trim().length > 0;
-    detail.push(ticketed ? 'ticketed' : 'watching');
+    if (!ticketed) detail.push('saved');
+    // One ticket is the default, so only a group buy is worth a number.
+    else detail.push(count > 1 ? `have ${count} tickets` : 'have tickets');
   }
-  // One ticket is the default, so only a group buy is worth a word.
-  const count = Number.parseInt(values.ticketCount, 10);
-  if (Number.isFinite(count) && count > 1) detail.push(`${count} tickets`);
+  if (count > 1 && timing !== 'upcoming') detail.push(`${count} tickets`);
 
   return {
     title: title || `New ${KIND_LABEL[values.kind].toLowerCase()}`,

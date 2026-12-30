@@ -5,18 +5,19 @@
  *
  * The section rules are the ones the screen had before the Datebook
  * rebuild, moved here so they are unit tested:
- *   - Next up: today's ticketed show, else the first dated upcoming show.
+ *   - Next up: today's show, else the first dated upcoming show.
  *   - Upcoming: the next three dated upcoming shows after Next up.
- *   - Recently attended: the last three past shows.
- *   - Wishlist: the three newest watching shows with no date.
+ *   - Recently: the last three past shows.
+ *   - Saved, no date yet: the three newest saved shows with no date.
  * A kind filter scopes every section; `total` stays on the whole logbook
  * so the Get started hub only shows for a genuinely empty one.
  *
  * Rows passed in should already have their effective state applied
- * (`applyEffectiveShowState`), so tonight's show moves to Recently
- * attended three hours after doors.
+ * (`applyEffectiveShowState`). Tonight's show stays Next up until 4 AM,
+ * even once it is marked Went, then moves to Recently.
  */
 
+import { pickShowOnToday, showDaysAway } from '@showbook/shared';
 import type { Breakpoint } from './responsive';
 
 export interface HomeRow {
@@ -25,6 +26,8 @@ export interface HomeRow {
   state: string;
   /** YYYY-MM-DD, or null for a watching show with no date yet. */
   date: string | null;
+  /** Last day of a multi-day festival. */
+  endDate?: string | null;
   createdAt: string | Date;
 }
 
@@ -32,7 +35,7 @@ export type HomeKindFilter = 'all' | string;
 
 export interface HomeSections<T extends HomeRow> {
   hero: T | null;
-  /** True when Next up is today's ticketed show ("Tonight"). */
+  /** True when Next up is today's show ("Today" / "Tonight"). */
   heroIsToday: boolean;
   upcoming: T[];
   recent: T[];
@@ -54,21 +57,19 @@ const time = (v: string | Date) => (v instanceof Date ? v.getTime() : Date.parse
 export function buildHomeSections<T extends HomeRow>(
   rows: readonly T[],
   kindFilter: HomeKindFilter,
-  todayYmd: string,
+  nowMs: number = Date.now(),
 ): HomeSections<T> {
   const isFiltered = kindFilter !== 'all';
   const scoped = isFiltered ? rows.filter((r) => r.kind === kindFilter) : [...rows];
 
-  const nowPlaying =
-    scoped.find((r) => r.state === 'ticketed' && r.date === todayYmd) ?? null;
+  const nowPlaying = pickShowOnToday(scoped, nowMs);
 
-  // Strictly future-dated: today's ticketed show is Next up in every view.
   const upcomingAll = scoped
     .filter(
       (r) =>
         isUpcomingState(r.state) &&
         r.date !== null &&
-        r.date > todayYmd &&
+        (showDaysAway(r.date, nowMs) ?? -1) >= 0 &&
         r.id !== nowPlaying?.id,
     )
     .sort((a, b) => (a.date! < b.date! ? -1 : a.date! > b.date! ? 1 : 0));
@@ -79,7 +80,7 @@ export function buildHomeSections<T extends HomeRow>(
     : upcomingAll.slice(1, 1 + SECTION_SIZE);
 
   const pastAll = scoped
-    .filter((r) => r.state === 'past' && r.date !== null)
+    .filter((r) => r.state === 'past' && r.date !== null && r.id !== nowPlaying?.id)
     .sort((a, b) => (a.date! < b.date! ? 1 : a.date! > b.date! ? -1 : 0));
 
   const wishlist = scoped
@@ -89,7 +90,7 @@ export function buildHomeSections<T extends HomeRow>(
 
   return {
     hero,
-    heroIsToday: hero !== null && hero === nowPlaying,
+    heroIsToday: hero !== null && (hero === nowPlaying || showDaysAway(hero.date, nowMs) === 0),
     upcoming,
     recent: pastAll.slice(0, SECTION_SIZE),
     wishlist,
@@ -162,9 +163,8 @@ export function daysAwayLabel(ymd: string | null | undefined, todayYmd: string):
  *
  *   "in 45 days" → 45 / days to go
  *   "tomorrow"   → 1 / day to go
- *   "tonight"    → Tonight / doors 7:00 pm
- *   "23h 04m"    → 23h 04m / until doors
- *   "started"    → Now / doors are open
+ *   "tonight"    → Tonight (or Today), with nothing under it: no start
+ *                  time is stored, so there is none to show
  *   "date TBD"   → TBD / date to be set
  */
 export function stubCountdown(label: string): { figure: string; caption: string } {
@@ -174,10 +174,10 @@ export function stubCountdown(label: string): { figure: string; caption: string 
     return { figure: String(n), caption: n === 1 ? 'day to go' : 'days to go' };
   }
   if (label === 'tomorrow') return { figure: '1', caption: 'day to go' };
-  if (label === 'tonight') return { figure: 'Tonight', caption: 'doors 7:00 pm' };
-  if (label === 'started') return { figure: 'Now', caption: 'doors are open' };
+  if (label === 'tonight') return { figure: 'Tonight', caption: '' };
+  if (label === 'today') return { figure: 'Today', caption: '' };
   if (label === 'date TBD' || label === '') return { figure: 'TBD', caption: 'date to be set' };
-  return { figure: label, caption: 'until doors' };
+  return { figure: label, caption: '' };
 }
 
 /**

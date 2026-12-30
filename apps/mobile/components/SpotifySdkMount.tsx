@@ -24,13 +24,19 @@
 import React from 'react';
 
 import { trpc } from '@/lib/trpc';
+import { useAuth } from '@/lib/auth';
 import { usePreviewPlayer } from '@/lib/preview-player-provider';
 import { createSpotifySdkDriver } from '@/lib/spotify-sdk-driver';
 
 export function SpotifySdkMount(): null {
   const player = usePreviewPlayer();
+  // This mounts with the app, before the saved token has been read. Asking
+  // then is a 401, which raised a false "Session expired" banner on every
+  // cold start once the token had loaded.
+  const { token } = useAuth();
   const status = trpc.spotify.connectionStatus.useQuery(undefined, {
     staleTime: 5 * 60_000,
+    enabled: Boolean(token),
   });
   const utils = trpc.useUtils();
 

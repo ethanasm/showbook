@@ -62,7 +62,7 @@ import {
   type PendingMutation,
 } from '@/lib/network';
 import { ToastHost } from '../components/Toast';
-import { BannerHost } from '../components/Banner';
+import { BannerLayout } from '../components/BannerLayout';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { DemoBanner } from '../components/DemoBanner';
 import { ForwardedTicketsBanner } from '../components/ForwardedTicketsBanner';
@@ -137,15 +137,17 @@ export default function RootLayout(): React.JSX.Element {
                            * this entirely and tap → deep-link instead.
                            */}
                           <SpotifySdkMount />
-                          <BannerHost />
                           <OfflineBanner />
                           <ForwardedTicketsBanner />
                           <DemoBanner />
                           <WalletShareBridge />
                           {/*
-                           * Root <Stack>: see RootStack below.
+                           * Root <Stack>: see RootStack below. The banners
+                           * sit above it and push it down.
                            */}
-                          <RootStack />
+                          <BannerLayout>
+                            <RootStack />
+                          </BannerLayout>
                           <ToastHost />
                           <ThemedStatusBar />
                           <PendingWritesDrawerHost />
@@ -440,10 +442,10 @@ function PendingWritesDrawerHost(): React.JSX.Element {
 
 function TrpcProviders({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { token, user } = useAuth();
+  // Set while rendering, not in an effect: a child query enabled by the new
+  // token starts from its own effect, which runs before this component's.
   const tokenRef = React.useRef<string | null>(token);
-  React.useEffect(() => {
-    tokenRef.current = token;
-  }, [token]);
+  tokenRef.current = token;
 
   // Both the QueryClient and the tRPC client are created exactly once.
   // The headers function on the http link reads tokenRef.current on every

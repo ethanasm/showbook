@@ -38,6 +38,7 @@ import { useNetwork } from '@/lib/network';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
+import { GMAIL_WARNING } from '@showbook/shared';
 
 export default function GmailIntegrationScreen(): React.JSX.Element {
   const { tokens } = useTheme();
@@ -222,6 +223,13 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
             Showbook scans your inbox for ticket confirmations and pre-fills your logbook. You
             pick which ones to import. Nothing is saved until you tap.
           </Text>
+          <View
+            style={[styles.warning, { backgroundColor: colors.surfaceRaised }]}
+            testID="gmail-warning"
+          >
+            <Text style={[styles.warningTitle, { color: colors.ink }]}>{GMAIL_WARNING.title}</Text>
+            <Text style={[styles.warningText, { color: colors.ink }]}>{GMAIL_WARNING.body}</Text>
+          </View>
           <ExternalSourceDisclaimer source="gmail" />
           {importFlow.dailyLimit ? (
             <DailyLimitNotice limit={importFlow.dailyLimit} style={styles.limitNotice} />
@@ -243,8 +251,16 @@ export default function GmailIntegrationScreen(): React.JSX.Element {
             testID="gmail-connect-primary"
             style={styles.cta}
           />
+          <Button
+            label="Add a show by hand instead"
+            variant="secondary"
+            size="lg"
+            fullWidth
+            onPress={() => router.push('/add')}
+            testID="gmail-add-by-hand"
+          />
           <Text style={[styles.note, { color: colors.muted }]}>
-            A scan can take a minute on a big inbox. Showbook reads ticket receipts only.
+            Have a PDF ticket? Upload it on the website, under Add a show.
           </Text>
         </View>
       </SettingsSection>
@@ -314,6 +330,20 @@ const styles = StyleSheet.create({
     fontSize: TYPE_RAMP.bodySmall.fontSize,
     lineHeight: TYPE_RAMP.bodySmall.lineHeight,
     textAlign: 'center',
+  },
+  warning: {
+    padding: 14,
+    gap: 4,
+    borderRadius: RADII.md,
+  },
+  warningTitle: {
+    fontFamily: 'Figtree 700',
+    fontSize: TYPE_RAMP.body.fontSize,
+  },
+  warningText: {
+    fontFamily: 'Figtree 400',
+    fontSize: TYPE_RAMP.bodySmall.fontSize,
+    lineHeight: 20,
   },
   limitNotice: {
     alignSelf: 'stretch',

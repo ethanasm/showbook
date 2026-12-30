@@ -1,3 +1,4 @@
+import { SHOW_STATE_LABELS } from '@showbook/shared';
 /**
  * Pure helpers for the Datebook Shows tab (`app/(tabs)/shows.tsx`):
  * month-grouped timeline sections, the relative "in 45 days" / "6 weeks
@@ -77,24 +78,24 @@ export function runDays(
 }
 
 export interface RowStatus {
-  /** "Ticketed", "Watching" or "Went". */
+  /** "Have tickets", "Saved" or "Went". */
   label: string;
-  /** `positive` for Ticketed; everything else reads `muted`. */
+  /** `positive` for Have tickets; everything else reads `muted`. */
   tone: 'positive' | 'muted';
   /** "in 45 days", "6 weeks ago"; empty for a show with no date. */
   detail: string;
 }
 
-/** The status line under a Shows row: "Ticketed · in 45 days". */
+/** The status line under a Shows row: "Have tickets · in 45 days". */
 export function rowStatus(
   state: TimelineState,
   date: string | null | undefined,
   today: Date = new Date(),
 ): RowStatus {
   const detail = relativeWhen(date, today) ?? '';
-  if (state === 'ticketed') return { label: 'Ticketed', tone: 'positive', detail };
-  if (state === 'watching') return { label: 'Watching', tone: 'muted', detail };
-  return { label: 'Went', tone: 'muted', detail };
+  if (state === 'ticketed') return { label: SHOW_STATE_LABELS.ticketed, tone: 'positive', detail };
+  if (state === 'watching') return { label: SHOW_STATE_LABELS.watching, tone: 'muted', detail };
+  return { label: SHOW_STATE_LABELS.past, tone: 'muted', detail };
 }
 
 export interface TimelineSection<T> {
@@ -152,7 +153,7 @@ export function showsSummary(
     const watching = rows.filter((r) => r.state === 'watching').length;
     const total = ticketed + watching;
     if (total === 0) return 'Nothing upcoming';
-    return `${total} upcoming: ${ticketed} ticketed, ${watching} watching`;
+    return `${total} upcoming: ${ticketed} with tickets, ${watching} saved`;
   }
   const past = rows.filter((r) => r.state === 'past');
   if (past.length === 0) return 'No past shows yet';

@@ -1,9 +1,9 @@
 /**
  * Hook-side smoke test for `useLiveCountdown`. Pure formatter
- * behaviour (cadence transitions across the doors anchor) lives in
+ * behaviour lives in
  * `packages/shared/src/__tests__/useLiveCountdown.test.ts` — that's
  * the place to add branch coverage; this file just confirms the
- * hook produces a string and tears down its timeout on unmount.
+ * hook produces a string and tears down its timer on unmount.
  */
 
 import { describe, it, mock } from 'node:test';
@@ -27,14 +27,14 @@ describe('useLiveCountdown', () => {
   });
 
   it('produces a string for a valid date and unmounts cleanly', () => {
-    mock.timers.enable({ apis: ['setTimeout'] });
+    mock.timers.enable({ apis: ['setInterval'] });
     try {
       const { result, unmount } = renderHook(() =>
-        useLiveCountdown('2030-01-01', { doorsHour: 19 }),
+        useLiveCountdown('2030-01-01'),
       );
       assert.equal(typeof result.current, 'string');
       assert.ok(result.current.length > 0);
-      // The hook installs a self-rescheduling setTimeout — unmount
+      // The hook ticks on an interval — unmount
       // should cancel it without throwing.
       assert.doesNotThrow(() => unmount());
     } finally {

@@ -16,6 +16,7 @@ import {
   type OnSaleStatus,
   type RowTextInput,
 } from './discover/day-sections';
+import { SHOW_STATE_LABELS } from '@showbook/shared';
 
 export interface ShowSheetHeaderInput<K extends string> {
   title: string;
@@ -120,7 +121,7 @@ export function rowAccessibilityLabel(input: {
   date: string | null | undefined;
   venueName?: string | null;
   city?: string | null;
-  /** The row's state or status line, as shown ("Ticketed in 45 days"). */
+  /** The row's state or status line, as shown ("Have tickets in 45 days"). */
   status?: string | null;
 }): string {
   const place = [input.venueName, input.city]
@@ -138,14 +139,13 @@ export function rowAccessibilityLabel(input: {
 }
 
 const SHOW_STATE_WORD: Record<string, string> = {
-  ticketed: 'Ticketed',
-  watching: 'Watching',
-  wishlist: 'Wishlist',
+  ...SHOW_STATE_LABELS,
+  wishlist: SHOW_STATE_LABELS.watching,
 };
 
 /**
  * What a show row says about its state: the Datebook status line when the
- * row has one ("Ticketed in 45 days", "Went 6 weeks ago"), else the state
+ * row has one ("Have tickets in 45 days", "Went 6 weeks ago"), else the state
  * chip's word for a show still to come ("Watching"). Past shows without a
  * status line show no state, so they say nothing.
  */
@@ -154,7 +154,7 @@ export function showRowStatusText(
   status?: { label: string; detail?: string | null } | null,
 ): string {
   if (status) return [status.label, status.detail].filter(Boolean).join(' ');
-  return SHOW_STATE_WORD[state] ?? '';
+  return state === 'past' ? '' : (SHOW_STATE_WORD[state] ?? '');
 }
 
 /**

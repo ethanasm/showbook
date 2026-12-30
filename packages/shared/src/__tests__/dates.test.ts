@@ -1,6 +1,7 @@
-import { test } from "node:test";
+import { describe, it, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  formatNextShow,
   applyEffectiveShowState,
   countdown,
   daysUntil,
@@ -13,11 +14,15 @@ import {
   formatOnSaleDate,
   formatShowDate,
   formatYear,
-  hasShowStarted,
+  hasShowDayArrived,
+  hasShowDayArrivedAnywhere,
   isDatePast,
+  isOnToday,
   isShowEffectivelyPast,
   parseLocalDate,
-  showStartTimeMs,
+  pickShowOnToday,
+  showDayWord,
+  showDaysAway,
   toSetlistFmDate,
 } from "../utils/dates";
 
@@ -274,39 +279,91 @@ test("toSetlistFmDate: dd-MM-yyyy", () => {
 const SHOW_DATE = "2026-06-11";
 const localMs = (h: number, m = 0) => new Date(2026, 5, 11, h, m).getTime();
 
-test("showStartTimeMs: anchors a calendar date at the 19:00 local doors hour", () => {
-  assert.equal(showStartTimeMs(SHOW_DATE), localMs(19));
-  assert.equal(showStartTimeMs(SHOW_DATE, 20), localMs(20));
+const nextMorning = (h: number, m = 0) => new Date(2026, 5, 12, h, m).getTime();
+
+test("showDaysAway: whole calendar days, with the day running until 4 AM", () => {
+  assert.equal(showDaysAway(SHOW_DATE, localMs(0)), 0);
+  assert.equal(showDaysAway(SHOW_DATE, localMs(23, 59)), 0);
+  assert.equal(showDaysAway(SHOW_DATE, nextMorning(3, 59)), 0);
+  assert.equal(showDaysAway(SHOW_DATE, nextMorning(4)), -1);
+  assert.equal(showDaysAway(SHOW_DATE, new Date(2026, 5, 1, 23).getTime()), 10);
+  // Only yesterday is carried over, and tomorrow is still tomorrow.
+  assert.equal(showDaysAway(SHOW_DATE, new Date(2026, 5, 13, 1).getTime()), -2);
+  assert.equal(showDaysAway(SHOW_DATE, new Date(2026, 5, 10, 1).getTime()), 1);
 });
 
-test("showStartTimeMs: null/invalid input returns null", () => {
-  assert.equal(showStartTimeMs(null), null);
-  assert.equal(showStartTimeMs(undefined), null);
-  assert.equal(showStartTimeMs("not-a-date"), null);
+test("showDaysAway: null/invalid input returns null", () => {
+  assert.equal(showDaysAway(null), null);
+  assert.equal(showDaysAway(undefined), null);
+  assert.equal(showDaysAway("not-a-date"), null);
 });
 
-test("hasShowStarted: false before doors, true from doors onward", () => {
-  assert.equal(hasShowStarted(SHOW_DATE, localMs(18, 59)), false);
-  assert.equal(hasShowStarted(SHOW_DATE, localMs(19)), true);
-  assert.equal(hasShowStarted(SHOW_DATE, localMs(23, 30)), true);
-  // Any past date counts as started.
-  assert.equal(hasShowStarted("2020-01-01", localMs(12)), true);
-  assert.equal(hasShowStarted(null, localMs(12)), false);
+test("showDayWord: Tonight from 5 PM through the small hours", () => {
+  assert.equal(showDayWord(localMs(16, 59)), "Today");
+  assert.equal(showDayWord(localMs(17)), "Tonight");
+  assert.equal(showDayWord(localMs(3, 59)), "Tonight");
+  assert.equal(showDayWord(localMs(4)), "Today");
 });
 
-test("isShowEffectivelyPast: flips 3 h after doors (22:00 local)", () => {
-  assert.equal(isShowEffectivelyPast(SHOW_DATE, localMs(21, 59)), false);
-  assert.equal(isShowEffectivelyPast(SHOW_DATE, localMs(22)), true);
-  // Next morning is past too — no waiting for the nightly transition.
-  assert.equal(
-    isShowEffectivelyPast(SHOW_DATE, new Date(2026, 5, 12, 9).getTime()),
-    true,
-  );
+test("hasShowDayArrived: false the day before, true all day", () => {
+  assert.equal(hasShowDayArrived(SHOW_DATE, new Date(2026, 5, 10, 23, 59).getTime()), false);
+  assert.equal(hasShowDayArrived(SHOW_DATE, localMs(0)), true);
+  assert.equal(hasShowDayArrived("2020-01-01", localMs(12)), true);
+  assert.equal(hasShowDayArrived(null, localMs(12)), false);
 });
 
-test("effectiveShowState: ticketed flips to past 3 h after doors", () => {
-  assert.equal(effectiveShowState("ticketed", SHOW_DATE, localMs(20)), "ticketed");
-  assert.equal(effectiveShowState("ticketed", SHOW_DATE, localMs(22, 5)), "past");
+test("hasShowDayArrivedAnywhere: opens at midnight in the earliest zone", () => {
+  assert.equal(hasShowDayArrivedAnywhere(SHOW_DATE, Date.UTC(2026, 5, 10, 9, 59)), false);
+  assert.equal(hasShowDayArrivedAnywhere(SHOW_DATE, Date.UTC(2026, 5, 10, 10)), true);
+  assert.equal(hasShowDayArrivedAnywhere(null), false);
+});
+
+test("isShowEffectivelyPast: flips at 4 AM the next morning", () => {
+  assert.equal(isShowEffectivelyPast(SHOW_DATE, localMs(23, 59)), false);
+  assert.equal(isShowEffectivelyPast(SHOW_DATE, nextMorning(3, 59)), false);
+  assert.equal(isShowEffectivelyPast(SHOW_DATE, nextMorning(4)), true);
+});
+
+const onDay = (over: Partial<{ state: string; kind: string; date: string | null; endDate: string | null }> = {}) => ({
+  state: "ticketed",
+  kind: "concert",
+  date: SHOW_DATE as string | null,
+  endDate: null as string | null,
+  ...over,
+});
+
+test("isOnToday: with tickets or marked Went, until 4 AM", () => {
+  assert.equal(isOnToday(onDay(), localMs(9)), true);
+  assert.equal(isOnToday(onDay({ state: "past" }), nextMorning(3)), true);
+  assert.equal(isOnToday(onDay(), nextMorning(4)), false);
+  assert.equal(isOnToday(onDay(), new Date(2026, 5, 10, 20).getTime()), false);
+  assert.equal(isOnToday(onDay({ state: "watching" }), localMs(20)), false);
+  assert.equal(isOnToday(onDay({ date: null }), localMs(20)), false);
+});
+
+test("isOnToday: a festival counts on each of its days, a theatre run only on its first", () => {
+  const second = nextMorning(15);
+  assert.equal(isOnToday(onDay({ kind: "festival", endDate: "2026-06-13" }), second), true);
+  assert.equal(isOnToday(onDay({ kind: "theatre", endDate: "2026-06-13" }), second), false);
+});
+
+test("pickShowOnToday: last night's show stays up after midnight, over tonight's", () => {
+  const last = onDay({ state: "past" });
+  const next = onDay({ date: "2026-06-12" });
+  assert.equal(pickShowOnToday([next, last], nextMorning(1)), last);
+  assert.equal(pickShowOnToday([next, last], nextMorning(12)), next);
+  assert.equal(pickShowOnToday([], localMs(12)), null);
+});
+
+test("pickShowOnToday: a matinee marked Went makes way for the evening show", () => {
+  const matinee = onDay({ state: "past" });
+  const evening = onDay();
+  assert.equal(pickShowOnToday([matinee, evening], localMs(18)), evening);
+});
+
+test("effectiveShowState: ticketed flips to past once the day is over", () => {
+  assert.equal(effectiveShowState("ticketed", SHOW_DATE, localMs(23)), "ticketed");
+  assert.equal(effectiveShowState("ticketed", SHOW_DATE, nextMorning(4)), "past");
 });
 
 test("effectiveShowState: watching and past are left alone", () => {
@@ -323,14 +380,29 @@ test("applyEffectiveShowState: maps endDate-aware rows, preserves identity when 
   // Pre-flip: the exact same object comes back (memo-friendly).
   assert.equal(applyEffectiveShowState(live, localMs(20)), live);
   // Post-flip: a new row with state past.
-  const flipped = applyEffectiveShowState(live, localMs(22, 30));
+  const flipped = applyEffectiveShowState(live, nextMorning(5));
   assert.notEqual(flipped, live);
   assert.equal(flipped.state, "past");
   // Multi-night run: anchored on the last night, so night one stays live.
   const run = { state: "ticketed", date: SHOW_DATE, endDate: "2026-06-13" };
   assert.equal(applyEffectiveShowState(run, localMs(23)).state, "ticketed");
   assert.equal(
-    applyEffectiveShowState(run, new Date(2026, 5, 13, 22, 1).getTime()).state,
+    applyEffectiveShowState(run, new Date(2026, 5, 14, 4).getTime()).state,
     "past",
   );
+});
+
+describe('formatNextShow', () => {
+  const now = new Date(2026, 11, 29, 12).getTime();
+  it('leaves the year out while there is only one such day coming', () => {
+    assert.equal(formatNextShow('2027-06-23', now), 'Jun 23');
+    assert.equal(formatNextShow('2026-12-29', now), 'Dec 29');
+  });
+  it('adds the year eleven months out', () => {
+    assert.equal(formatNextShow('2027-12-20', now), 'Dec 20, 2027');
+  });
+  it('is null for a missing or unreadable date', () => {
+    assert.equal(formatNextShow(null, now), null);
+    assert.equal(formatNextShow('soon', now), null);
+  });
 });

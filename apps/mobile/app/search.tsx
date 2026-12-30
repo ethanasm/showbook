@@ -66,6 +66,7 @@ import {
   extractHighlight,
   futureShowToFormParams,
   groupResults,
+  searchShowSubtitle,
   isEmptyQuery,
   type DiscoverArtist,
   type DiscoverVenue,
@@ -111,9 +112,26 @@ export default function SearchScreen(): React.JSX.Element {
     },
   );
 
+  // Groups opened with "See all", for this query only.
+  const [expanded, setExpanded] = React.useState<{ query: string; groups: RawGroup[] }>({
+    query: '',
+    groups: [],
+  });
+  const expandedGroups = expanded.query === trimmed ? expanded.groups : [];
+  const fullQuery = trpc.search.global.useQuery(
+    { query: trimmed, expand: expandedGroups },
+    {
+      enabled: Boolean(token) && !empty && network.online && expandedGroups.length > 0,
+      staleTime: 30_000,
+    },
+  );
+  const expand = (group: RawGroup) => () =>
+    setExpanded({ query: trimmed, groups: [...expandedGroups, group] });
+
+  const results = (expandedGroups.length > 0 ? fullQuery.data : undefined) ?? searchQuery.data;
   const grouped: GroupedSearchResults = React.useMemo(
-    () => groupResults((searchQuery.data as RawGlobalResults | undefined) ?? null),
-    [searchQuery.data],
+    () => groupResults((results as RawGlobalResults | undefined) ?? null),
+    [results],
   );
 
   // Upcoming Ticketmaster shows — its own query (and section) so the
@@ -309,28 +327,28 @@ export default function SearchScreen(): React.JSX.Element {
             ) : (
               <>
                 {grouped.shows.count > 0 ? (
-                  <Group title="Shows" count={grouped.shows.count}>
+                  <Group title="Shows" count={grouped.shows.count} listed={grouped.shows.items.length} onSeeAll={expand('shows')}>
                     {grouped.shows.items.map((s) => (
                       <ShowResultRow key={s.id} show={s} query={trimmed} />
                     ))}
                   </Group>
                 ) : null}
                 {grouped.artists.count > 0 ? (
-                  <Group title="Artists" count={grouped.artists.count}>
+                  <Group title="Artists" count={grouped.artists.count} listed={grouped.artists.items.length} onSeeAll={expand('performers')}>
                     {grouped.artists.items.map((p) => (
                       <ArtistResultRow key={p.id} performer={p} query={trimmed} />
                     ))}
                   </Group>
                 ) : null}
                 {grouped.venues.count > 0 ? (
-                  <Group title="Venues" count={grouped.venues.count}>
+                  <Group title="Venues" count={grouped.venues.count} listed={grouped.venues.items.length} onSeeAll={expand('venues')}>
                     {grouped.venues.items.map((v) => (
                       <VenueResultRow key={v.id} venue={v} query={trimmed} />
                     ))}
                   </Group>
                 ) : null}
                 {futureShows.length > 0 ? (
-                  <Group title="Future shows" count={futureShows.length}>
+                  <Group title="Future shows">
                     {futureShows.map((s) => (
                       <FutureShowResultRow
                         key={s.tmEventId}
@@ -343,7 +361,7 @@ export default function SearchScreen(): React.JSX.Element {
                   </Group>
                 ) : null}
                 {discoverArtists.length > 0 ? (
-                  <Group title="Artists to follow" count={discoverArtists.length}>
+                  <Group title="Artists to follow">
                     {discoverArtists.map((a) => (
                       <DiscoverArtistResultRow
                         key={a.id}
@@ -357,7 +375,7 @@ export default function SearchScreen(): React.JSX.Element {
                   </Group>
                 ) : null}
                 {discoverVenues.length > 0 ? (
-                  <Group title="Venues to follow" count={discoverVenues.length}>
+                  <Group title="Venues to follow">
                     {discoverVenues.map((v) => (
                       <DiscoverVenueResultRow key={v.id} venue={v} query={trimmed} />
                     ))}
@@ -372,19 +390,42 @@ export default function SearchScreen(): React.JSX.Element {
   );
 }
 
-/** A result group: the Datebook section heading with its count. */
+type RawGroup = 'shows' | 'performers' | 'venues';
+
+/** A result group: the section heading with its real total, and "See all". */
 function Group({
   title,
   count,
+  listed = 0,
+  onSeeAll,
   children,
 }: {
   title: string;
-  count: number;
+  /** Every match in the user's own shows; omitted for catalog results. */
+  count?: number;
+  /** How many of them are listed. */
+  listed?: number;
+  onSeeAll?: () => void;
   children: React.ReactNode;
 }): React.JSX.Element {
+  const { colors } = useTheme().tokens;
   return (
     <CatalogSection title={title} count={count}>
       <View style={styles.groupList}>{children}</View>
+      {onSeeAll && count !== undefined && count > listed ? (
+        <Pressable
+          onPress={onSeeAll}
+          accessibilityRole="button"
+          accessibilityLabel={`See all ${count} ${title.toLowerCase()}`}
+          testID={`search-see-all-${title.toLowerCase()}`}
+          style={({ pressed }) => [
+            styles.seeAll,
+            { backgroundColor: pressed ? colors.surfaceHover : colors.surfaceRaised },
+          ]}
+        >
+          <Text style={[styles.seeAllText, { color: colors.ink }]}>See all {count}</Text>
+        </Pressable>
+      ) : null}
     </CatalogSection>
   );
 }
@@ -463,13 +504,12 @@ function VenueIcon(): React.JSX.Element {
 }
 
 function ShowResultRow({ show, query }: { show: SearchShow; query: string }): React.JSX.Element {
-  const venueLabel = [show.venueName, show.venueCity].filter(Boolean).join(', ');
   return (
     <Link href={`/show/${show.id}`} asChild>
       <ResultRow
         leading={<DateTile date={show.date} kind={show.kind as Kind} size="sm" />}
         title={show.title}
-        subtitle={venueLabel}
+        subtitle={searchShowSubtitle(show)}
         query={query}
       />
     </Link>
@@ -573,7 +613,6 @@ function FutureShowResultRow({
   const ticketsOpenRef = React.useRef(false);
   // A row unmounted by a new query must not stay the screen's open row.
   React.useEffect(() => () => onClosed(swipeRef), [onClosed]);
-  const venueLabel = [show.venueName, show.venueCity].filter(Boolean).join(', ');
   const addHref = { pathname: '/add/form', params: futureShowToFormParams(show) } as const;
   const ticketUrl = show.ticketUrl;
 
@@ -676,7 +715,7 @@ function FutureShowResultRow({
         }}
         leading={<DateTile date={show.date} kind={show.kind as Kind} size="sm" />}
         title={show.title}
-        subtitle={venueLabel}
+        subtitle={searchShowSubtitle(show)}
         query={query}
         trailing={
           <View style={styles.futureTrailing}>
@@ -874,6 +913,17 @@ const styles = StyleSheet.create({
   header: {
     gap: 12,
     paddingBottom: 12,
+  },
+  seeAll: {
+    minHeight: 44,
+    marginTop: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: RADII.pill,
+  },
+  seeAllText: {
+    ...TYPE_RAMP.body,
+    fontFamily: 'Figtree 700',
   },
   screenTitle: {
     ...TYPE_RAMP.screenTitle,

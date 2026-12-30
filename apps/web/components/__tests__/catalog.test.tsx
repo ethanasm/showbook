@@ -337,7 +337,7 @@ describe('HistoryRow', () => {
     assert.ok(getByText('Festival, Aug 7 to Aug 9, 2024'));
     assert.ok(getByText('GA'));
     assert.ok(getByText('$150 ($75/ea)'));
-    assert.ok(getByText('Ticketed'));
+    assert.ok(getByText('Have tickets'));
   });
 
   it('leaves out what it does not know and wraps in a menu when given items', () => {
@@ -350,7 +350,7 @@ describe('HistoryRow', () => {
       venue: null,
     };
     const { queryByText, getByTestId, rerender, container } = render(<HistoryRow show={bare} />);
-    assert.equal(queryByText('Ticketed'), null);
+    assert.equal(queryByText('Have tickets'), null);
     assert.equal(container.querySelectorAll('a').length, 1);
     assert.ok(getByTestId('history-row'));
     rerender(<HistoryRow show={bare} menu={[{ label: 'Edit show', onSelect: () => {} }]} />);
@@ -388,7 +388,7 @@ describe('HistoryRow', () => {
 
   it('tags watching shows', () => {
     const { getByText } = render(<HistoryRow show={{ ...show, state: 'watching' }} />);
-    assert.ok(getByText('Watching'));
+    assert.ok(getByText('Saved'));
   });
 });
 

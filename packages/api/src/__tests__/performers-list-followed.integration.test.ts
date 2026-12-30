@@ -73,6 +73,8 @@ describe('performers.list — follow-only artists', () => {
     assert.equal(showOnly!.isFollowed, false);
     assert.equal(showOnly!.showCount, 1);
     assert.equal(showOnly!.pastShowsCount, 1);
+    assert.match(showOnly!.lastSeen ?? '', /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(showOnly!.nextShow, null);
 
     const followOnly = byId.get(FOLLOW_ONLY);
     assert.ok(followOnly, 'follow-only performer must appear (Spotify-import case)');
@@ -88,6 +90,10 @@ describe('performers.list — follow-only artists', () => {
     assert.equal(both!.isFollowed, true);
     assert.equal(both!.showCount, 1);
     assert.equal(both!.futureShowsCount, 1);
+    // A show still to come is the next one, not the last time they were seen.
+    assert.equal(both!.lastSeen, null);
+    assert.equal(both!.firstSeen, null);
+    assert.match(both!.nextShow ?? '', /^\d{4}-\d{2}-\d{2}$/);
 
     const ourIds = new Set([SHOW_PERF, FOLLOW_ONLY, BOTH]);
     const ours = result.filter((r) => ourIds.has(r.id));

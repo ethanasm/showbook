@@ -165,14 +165,14 @@ export default function EditShowScreen(): React.JSX.Element {
       fieldErrors.title = 'Title can’t be empty';
     }
     if (!isYmd(normalizedDate)) {
-      fieldErrors.date = 'Use YYYY-MM-DD (or “Aug 5, 2018”)';
+      fieldErrors.date = 'Pick a date, or type it like “Aug 5, 2018”';
     }
     if (
       values.kind === 'festival' &&
       values.endDate.trim() &&
       !isYmd(normalizedEndDate)
     ) {
-      fieldErrors.endDate = 'Use YYYY-MM-DD (or “Aug 5, 2018”)';
+      fieldErrors.endDate = 'Pick a date, or type it like “Aug 5, 2018”';
     }
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);

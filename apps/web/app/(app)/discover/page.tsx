@@ -5,16 +5,16 @@ import {
   prefetch,
 } from "@/lib/trpc-server";
 import DiscoverView from "./View.client";
-import { localToday } from "@showbook/shared";
+import { DISCOVER_FEED_LIMIT, localToday } from "@showbook/shared";
 
 export default async function DiscoverPage() {
   const caller = await getServerCaller();
   await Promise.all([
-    prefetch("discover.followedFeed", { limit: 100 }, () =>
-      caller.discover.followedFeed({ limit: 100 }),
+    prefetch("discover.followedFeed", { limit: DISCOVER_FEED_LIMIT }, () =>
+      caller.discover.followedFeed({ limit: DISCOVER_FEED_LIMIT }),
     ),
-    prefetch("discover.followedArtistsFeed", { limit: 100 }, () =>
-      caller.discover.followedArtistsFeed({ limit: 100 }),
+    prefetch("discover.followedArtistsFeed", { limit: DISCOVER_FEED_LIMIT }, () =>
+      caller.discover.followedArtistsFeed({ limit: DISCOVER_FEED_LIMIT }),
     ),
     prefetch("discover.nearbyFeed", {}, () => caller.discover.nearbyFeed({})),
     prefetch("discover.digestFeed", undefined, () =>

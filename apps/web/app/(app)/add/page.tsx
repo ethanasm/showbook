@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   CalendarDays,
   Check,
@@ -12,7 +12,7 @@ import {
   Search,
   Upload,
 } from "lucide-react";
-import { Button, Tag } from "@/components/design-system";
+import { Button } from "@/components/design-system";
 import { KIND_ICONS } from "@/lib/kind-icons";
 import { LivePreview } from "./LivePreview";
 import { PerformerSetlistBlock } from "@/components/PerformerSetlistBlock";
@@ -26,8 +26,11 @@ import "@/components/add/add.css";
 import { useAddShowForm } from "./useAddShowForm";
 import {
   classifyShowDate,
+  DEMO_READ_ONLY_MESSAGE,
   destinationName,
+  GMAIL_WARNING,
   InputMaxLength,
+  isDemoReadOnly,
   relativeDayLabel,
   saveLabel,
   setlistTotalSongs,
@@ -129,6 +132,16 @@ export default function AddPage() {
   const saving = createShow.isPending || updateShow.isPending;
   const uploading = Boolean(media.mediaUploadStatus);
 
+  // Start in the artist box where that costs nothing. On a phone the focus
+  // opened the keyboard and jumped the page past its own heading.
+  const artistInputRef = useRef<HTMLInputElement>(null);
+  const formReady = !(isEditMode && editQuery.isLoading);
+  useEffect(() => {
+    if (formReady && window.matchMedia("(min-width: 900px) and (pointer: fine)").matches) {
+      artistInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [formReady]);
+
   const sourceActive = (tag: string) =>
     (tag === "mail" && gmail.scanning) ||
     (tag === "url" && importUrlOpen) ||
@@ -183,6 +196,7 @@ export default function AddPage() {
         onChange={handlePdfImport}
         hidden
       />
+      <p className="add-fld__hint">{GMAIL_WARNING.short}</p>
       {pdfError && <p className="add-error" role="alert">{pdfError}</p>}
       {pdfLimit && (
         <DailyLimitNotice
@@ -379,16 +393,16 @@ export default function AddPage() {
           <Search aria-hidden="true" />
           <input
             type="text"
-            aria-label={kind === "theatre" ? "Lead performer" : "Headliner"}
+            aria-label={kind === "theatre" ? "Lead performer" : "Artist"}
             className="add-in__control"
             placeholder="Search for an artist or show..."
             value={headlinerName}
             onChange={(e) => handleHeadlinerInput(e.target.value)}
             maxLength={InputMaxLength.performerName}
-            autoFocus
+            ref={artistInputRef}
             style={{ fontWeight: headliner.name ? 700 : undefined }}
           />
-          <span className="add-in__suffix">headliner</span>
+          <span className="add-in__suffix">{kind === "theatre" ? "lead" : "artist"}</span>
         </div>
 
         {/* For festivals we surface artists (TM attractions), not
@@ -656,7 +670,7 @@ export default function AddPage() {
             <div className="add-choices" role="radiogroup" aria-labelledby="add-tickets-label">
               {([
                 { value: true, label: "Yes", sub: "have tickets", testId: "add-tickets-yes" },
-                { value: false, label: "Not yet", sub: "just watching", testId: "add-tickets-no" },
+                { value: false, label: "Not yet", sub: "just saving it", testId: "add-tickets-no" },
               ] as const).map((opt) => {
                 const active = hasTickets === opt.value;
                 return (
@@ -830,8 +844,8 @@ export default function AddPage() {
         </div>
       </div>
 
-      {/* Photos and videos, staged for upload after save. Opens once the
-          show has started (doors-anchored), matching the server gate. */}
+      {/* Photos and videos, staged for upload after save. Opens on the
+          day of the show, matching the server gate. */}
       {canStageMedia && (
         <div className="add-fld">
           <span className="add-fld__label">
@@ -974,7 +988,7 @@ export default function AddPage() {
 
   const missing = [
     !kind && "kind",
-    !hasIdentity && (titled ? "title" : "headliner"),
+    !hasIdentity && (titled ? "title" : "artist"),
     !venue.name && "venue",
     venue.name && !venue.city && "venue city",
     !date && "date",
@@ -987,7 +1001,7 @@ export default function AddPage() {
           {isEditMode
             ? (updateShow.isError ? "1 error" : "0 errors")
             : !canSave
-              ? <>missing: {missing}</>
+              ? <>Still needed: {missing}</>
               : <>{autoFilledCount} fields auto-filled · {createShow.isError ? "1 error" : "0 errors"}</>}
         </span>
         <Button variant="soft" onClick={() => router.back()}>
@@ -1008,7 +1022,11 @@ export default function AddPage() {
         </Button>
       </div>
       {(createShow.isError || updateShow.isError) && (
-        <p className="add-error" role="alert">Failed to save show. Please try again.</p>
+        <p className="add-error" role="alert">
+          {isDemoReadOnly(createShow.error ?? updateShow.error)
+            ? DEMO_READ_ONLY_MESSAGE
+            : "Failed to save show. Please try again."}
+        </p>
       )}
     </>
   );
@@ -1046,12 +1064,8 @@ export default function AddPage() {
       <div className={`add-page add-page--${isEditMode ? "edit" : "add"}`}>
         <header className="add-head">
           <div>
-            <p className="add-head__meta">
-              {isEditMode ? "Editing record" : "New record · draft"}
-            </p>
             <h1 className="add-head__title">{isEditMode ? "Edit show" : "Add a show"}</h1>
           </div>
-          {!isEditMode && <Tag tone="positive">5 sources connected</Tag>}
         </header>
 
         <div className="add-body">
@@ -1067,8 +1081,7 @@ export default function AddPage() {
 
               <div className={`add-fld ${filledClass("kind") ?? ""}`}>
                 <div className="add-fld__head">
-                  <span className="add-fld__label" id="add-kind-label">Kind</span>
-                  <span className="add-fld__hint">drives which data source is used</span>
+                  <span className="add-fld__label" id="add-kind-label">What kind of show?</span>
                 </div>
                 <div className="add-kinds" role="group" aria-labelledby="add-kind-label">
                   {KIND_CONFIG.map((k) => {
@@ -1079,7 +1092,6 @@ export default function AddPage() {
                         type="button"
                         className={`add-kind dbk-tone--${k.kind}`}
                         aria-pressed={kind === k.kind}
-                        aria-describedby={`add-kind-hint-${k.kind}`}
                         onClick={() => setKind(k.kind)}
                       >
                         <span className="add-kind__tile" aria-hidden="true">
@@ -1087,9 +1099,6 @@ export default function AddPage() {
                         </span>
                         <span>
                           <span className="add-kind__label">{k.label}</span>
-                          <span className="add-kind__hint" id={`add-kind-hint-${k.kind}`} aria-hidden="true">
-                            {k.enrichmentHint}
-                          </span>
                         </span>
                       </button>
                     );

@@ -851,7 +851,7 @@ export default function MapView() {
       return (discoverableShows ?? []) as MapShowRow[];
     }
     // Effective state keeps the Past/Upcoming layers in step with Home and
-    // the shows lists: a ticketed show counts as past 3 h after doors.
+    // the shows lists: a ticketed show counts as past from 4 AM the morning after.
     const logged = ((loggedShows ?? []) as MapShowRow[]).map((s) => ({
       ...s,
       state: effectiveShowState(s.state, s.date),
@@ -1065,7 +1065,7 @@ export default function MapView() {
     } else if (mode === "upcoming") {
       emptyHint = {
         title: "No upcoming shows to map",
-        body: "Ticketed and watchlisted shows land here.",
+        body: "Shows you saved or have tickets for land here.",
       };
     } else {
       emptyHint = {

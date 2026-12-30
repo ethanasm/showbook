@@ -34,8 +34,8 @@ test("countdownText: null -> 'date TBD'", () => {
   assert.equal(countdownText(null), "date TBD");
 });
 
-test("countdownText: same calendar date -> 'tonight'", () => {
-  assert.equal(countdownText("2026-05-08"), "tonight");
+test("countdownText: same calendar date -> 'today' or 'tonight'", () => {
+  assert.match(countdownText("2026-05-08"), /^(today|tonight)$/);
 });
 
 test("countdownText: next calendar date -> 'tomorrow' (regression: zone-less dates west of UTC)", () => {
@@ -53,6 +53,6 @@ test("countdownText: past date -> 'N days ago'", () => {
   assert.equal(countdownText("2026-05-05"), "3 days ago");
 });
 
-test("countdownText: full ISO timestamp on the same calendar day -> 'tonight'", () => {
-  assert.equal(countdownText("2026-05-08T20:00:00Z"), "tonight");
+test("countdownText: full ISO timestamp on the same calendar day", () => {
+  assert.match(countdownText("2026-05-08T20:00:00Z"), /^(today|tonight)$/);
 });

@@ -1,5 +1,5 @@
 /**
- * HomeShowRow — a Datebook "stub" row on Home (Upcoming, Recently attended,
+ * HomeShowRow — a Datebook "stub" row on Home (Upcoming, Recently,
  * Wishlist).
  *
  * Comfortable: a filled `surface` row with the date on a kind-tinted tile,
@@ -23,6 +23,7 @@ import { dateTileParts } from '@/lib/date-tile';
 import { rowAccessibilityLabel, showRowStatusText } from '@/lib/sheet-headers';
 import { hapticImpactMedium } from '@/lib/haptics';
 import { MoreButton } from '../design-system';
+import { SHOW_STATE_LABELS } from '@showbook/shared';
 
 export interface HomeShowRowShow {
   id: string;
@@ -58,7 +59,7 @@ export function HomeShowRow({
   const parts = dateTileParts(show.date);
   const where = show.city ? `${show.venue}, ${show.city}` : show.venue;
   const upcoming = show.state === 'ticketed' || show.state === 'watching';
-  const stateLabel = show.state === 'ticketed' ? 'Ticketed' : 'Watching';
+  const stateLabel = SHOW_STATE_LABELS[show.state];
 
   return (
     <Pressable

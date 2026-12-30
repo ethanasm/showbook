@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { eq, and, or, ne, sql, asc, gte, desc, count, max, min, inArray, arrayOverlaps } from 'drizzle-orm';
+import { eq, and, or, ne, sql, asc, gte, desc, count, max, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { router, protectedProcedure } from '../trpc';
 import { performers, userPerformerFollows, shows, showPerformers, showAnnouncementLinks, announcements, venues, userVenueFollows, userRegions } from '@showbook/db';
@@ -36,6 +36,20 @@ function tmISO(date: Date): string {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+/**
+ * First and last time the user saw an artist, and the next time they will.
+ * An upcoming show is not one they have seen, so it only counts as `nextShow`.
+ */
+function seenDates(today: string) {
+  const past = sql`case when ${shows.date} < ${today} then ${shows.date} end`;
+  const upcoming = sql`case when ${shows.date} >= ${today} then ${shows.date} end`;
+  return {
+    firstSeen: sql<string | null>`min(${past})::text`,
+    lastSeen: sql<string | null>`max(${past})::text`,
+    nextShow: sql<string | null>`min(${upcoming})::text`,
+  };
+}
+
 export const performersRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
@@ -52,8 +66,7 @@ export const performersRouter = router({
         showCount: count(shows.id),
         pastShowsCount: sql<number>`count(case when ${shows.date} < ${today} then 1 end)::int`,
         futureShowsCount: sql<number>`count(case when ${shows.date} >= ${today} then 1 end)::int`,
-        lastSeen: max(shows.date),
-        firstSeen: min(shows.date),
+        ...seenDates(today),
       })
       .from(showPerformers)
       .innerJoin(performers, eq(showPerformers.performerId, performers.id))
@@ -92,6 +105,7 @@ export const performersRouter = router({
         futureShowsCount: 0,
         lastSeen: null,
         firstSeen: null,
+        nextShow: null,
         isFollowed: true,
       });
     }
@@ -394,8 +408,7 @@ export const performersRouter = router({
       const [stats] = await ctx.db
         .select({
           showCount: count(shows.id),
-          firstSeen: min(shows.date),
-          lastSeen: max(shows.date),
+          ...seenDates(new Date().toISOString().slice(0, 10)),
         })
         .from(showPerformers)
         .innerJoin(shows, eq(showPerformers.showId, shows.id))
@@ -412,6 +425,7 @@ export const performersRouter = router({
         showCount: stats?.showCount ?? 0,
         firstSeen: stats?.firstSeen ?? null,
         lastSeen: stats?.lastSeen ?? null,
+        nextShow: stats?.nextShow ?? null,
       };
     }),
 

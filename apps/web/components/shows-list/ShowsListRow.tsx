@@ -14,6 +14,7 @@ import {
 } from "@/lib/show-accessors";
 import { getNeighborhood, relativeWhen, shortDate, spanLabel, type ShowData } from "./helpers";
 import "./shows-list.css";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 export interface ShowsListRowProps {
   show: ShowData;
@@ -24,7 +25,7 @@ export interface ShowsListRowProps {
   today: Date | null;
 }
 
-const STATE_LABEL = { ticketed: "Ticketed", watching: "Watching", past: null } as const;
+const STATE_LABEL = { ...SHOW_STATE_LABELS, past: null };
 
 /**
  * One show on /shows. Date tile, the show (linked artists), the venue

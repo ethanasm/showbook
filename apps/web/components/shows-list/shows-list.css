@@ -1563,6 +1563,20 @@ a.sl-rank:hover .sl-rank__name {
   font-size: var(--fs-body);
   line-height: 1.5;
 }
+.sl-imp__alt {
+  text-align: right;
+}
+.sl-imp__text a {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.sl-imp__warning {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
 .sl-imp__hint {
   font-size: var(--fs-meta);
   line-height: 1.6;

@@ -116,13 +116,12 @@ describe('mediaRouter (unit)', () => {
       );
     });
 
-    // The gate is doors-anchored (19:00 local), not calendar-day: tonight's
-    // show rejects before doors and accepts during the show. Pin the clock
-    // with mocked Date so the boundary is deterministic in any TZ.
-    it('rejects tonight’s show before doors', async (t) => {
+    // The gate opens when the show's day begins in the earliest time zone
+    // (UTC+14), because the server doesn't know the user's.
+    it('rejects a show whose day has not begun anywhere', async (t) => {
       t.mock.timers.enable({
         apis: ['Date'],
-        now: new Date(2026, 5, 11, 10, 0).getTime(),
+        now: Date.UTC(2026, 5, 10, 9, 0),
       });
       const db = makeFakeDb({
         selectResults: [[{ id: SHOW_ID, date: '2026-06-11', endDate: null }]],
@@ -140,11 +139,11 @@ describe('mediaRouter (unit)', () => {
         (err: unknown) =>
           err instanceof TRPCError &&
           err.code === 'BAD_REQUEST' &&
-          /once the show starts/.test(err.message),
+          /from the day of the show/.test(err.message),
       );
     });
 
-    it('passes the date gate once tonight’s show has started', async (t) => {
+    it('passes the date gate on the day of the show', async (t) => {
       t.mock.timers.enable({
         apis: ['Date'],
         now: new Date(2026, 5, 11, 20, 0).getTime(),
@@ -153,7 +152,7 @@ describe('mediaRouter (unit)', () => {
         selectResults: [[{ id: SHOW_ID, date: '2026-06-11', endDate: null }]],
       });
       // The unsupported mime rejection proves we got PAST the date gate —
-      // the gate's own message would say "once the show starts".
+      // the gate's own message would say "from the day of the show".
       await assert.rejects(
         () =>
           caller(db).createUploadIntent({
