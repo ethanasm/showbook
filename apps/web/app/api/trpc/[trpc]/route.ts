@@ -3,6 +3,7 @@ import { appRouter, createContext } from '@showbook/api';
 import { child } from '@showbook/observability';
 import { TIME_ZONE_HEADER } from '@showbook/shared';
 import { auth } from '@/auth';
+import { visitorCountry } from '@/lib/client-ip';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { bodyRejectedResponse, readCappedRequest, TRPC_MAX_BATCH_SIZE } from '@/lib/trpc-request-limits';
@@ -94,6 +95,7 @@ const handler = async (req: Request) => {
         ip: clientIp(req),
         httpMethod: req.method,
         timeZone: req.headers.get(TIME_ZONE_HEADER),
+        country: visitorCountry(req.headers),
       }),
     onError: ({ path, error }) => {
       // 4xx-equivalent codes are expected client conditions (stale

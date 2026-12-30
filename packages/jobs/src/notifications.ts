@@ -45,7 +45,7 @@ const DEFAULT_FROM_ADDRESS = 'Showbook <digest@example.com>';
 // "example.com" as a substring (CodeQL js/incomplete-url-substring-sanitization).
 const PLACEHOLDER_SENDER_RE = /@example\.com\b/i;
 
-function getFromAddress(): string {
+export function getFromAddress(): string {
   const candidate = process.env.EMAIL_FROM ?? DEFAULT_FROM_ADDRESS;
   // Fail loudly if a prod deploy was misconfigured with the placeholder.
   // Dev / test (NODE_ENV !== 'production') keeps the placeholder so
@@ -55,7 +55,7 @@ function getFromAddress(): string {
     PLACEHOLDER_SENDER_RE.test(candidate)
   ) {
     throw new Error(
-      'EMAIL_FROM is unset (or still points at example.com) — refusing to send daily digest with a non-routable sender. Set EMAIL_FROM in .env.prod (e.g. "Showbook <digest@showbook.app>").',
+      'EMAIL_FROM is unset (or still points at example.com) — refusing to send with a non-routable sender. Set EMAIL_FROM in .env.prod (e.g. "Showbook <digest@showbook.app>").',
     );
   }
   return candidate;

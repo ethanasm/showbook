@@ -9,6 +9,8 @@ import {
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
   subscriptionNotice,
+  subscriptionDay,
+  subscriptionMoney,
   subscriptionPrice,
   subscriptionStoreNote,
   subscriptionSummary,
@@ -64,6 +66,13 @@ export function SubscriptionView({
     onError: () => utils.subscription.status.invalidate(),
   });
   const manage = trpc.subscription.manage.useMutation(leave);
+  const paysStripe = status?.stores.includes("stripe") === true && !status.pretend;
+  // Its own request: it has to ask the payment provider.
+  const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: paysStripe });
+  const [withdrawing, setWithdrawing] = useState(false);
+  const withdraw = trpc.subscription.withdraw.useMutation({
+    onSuccess: () => utils.subscription.status.invalidate(),
+  });
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!confirming) return;
@@ -83,9 +92,8 @@ export function SubscriptionView({
   if (!status || open) return null;
 
   const { offer } = status;
-  const busy = [subscribe, testEvent, checkout, manage].some((m) => m.isPending);
+  const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);
   const failed = checkout.error ?? manage.error;
-  const paysStripe = status.stores.includes("stripe") && !status.pretend;
   const notice = confirming ? null : subscriptionNotice(status);
   const [title, intro] = confirming
     ? [
@@ -101,11 +109,10 @@ export function SubscriptionView({
         ]
       : ["Subscription", subscriptionSummary(status)];
   const storeNote = subscriptionStoreNote(status);
-  const canBuy = needsSubscription(status) && !confirming;
-  const prices: { period: SubscriptionPeriod; usd: number }[] = [
-    { period: "monthly", usd: offer.monthlyUsd },
-    ...(offer.yearlyUsd === null ? [] : [{ period: "yearly" as const, usd: offer.yearlyUsd }]),
-  ];
+  // Not straight after withdrawing, where it would read as part of it.
+  const canBuy = needsSubscription(status) && !confirming && !withdraw.data;
+  const periods: SubscriptionPeriod[] =
+    offer.yearly === null ? ["monthly"] : ["monthly", "yearly"];
 
   return (
     <div className="set-page set-page--capped" data-testid="subscription-page">
@@ -146,23 +153,71 @@ export function SubscriptionView({
           <Button variant="accent" disabled={busy} onClick={() => manage.mutate()}>
             {status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
           </Button>
+          {withdrawal.data && !withdrawing && (
+            <Button variant="soft" disabled={busy} onClick={() => setWithdrawing(true)}>
+              Withdraw from contract here
+            </Button>
+          )}
           <p className="set-note">{STATEMENT_NOTE}</p>
         </div>
+      )}
+
+      {paysStripe && withdrawal.data && withdrawing && (
+        <section className="dbk-card set-card" aria-label="Withdraw from contract">
+          <h2 className="set-card__title">Withdraw from contract?</h2>
+          <p className="set-note">
+            Your subscription ends now.{" "}
+            {withdrawal.data.refund
+              ? `You get your last payment back in full: ${subscriptionMoney(withdrawal.data.refund.amount, withdrawal.data.refund.currency)}.`
+              : "You haven't paid anything, so there is nothing to refund."}{" "}
+            Your shows are kept. You can do this until {subscriptionDay(withdrawal.data.until)}.
+          </p>
+          <p className="set-note">
+            To keep using Showbook until the end of the period you have, cancel under Manage
+            subscription instead.
+          </p>
+          {withdraw.error && (
+            <p className="set-note" role="alert">
+              That didn&apos;t finish. Try again in a minute. You won&apos;t be refunded twice.
+            </p>
+          )}
+          <div className="set-actions">
+            <Button variant="danger" disabled={busy} onClick={() => withdraw.mutate()}>
+              Confirm withdrawal
+            </Button>
+            <Button variant="soft" disabled={busy} onClick={() => setWithdrawing(false)}>
+              Keep my subscription
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {withdraw.data && (
+        <section className="dbk-card set-card" role="status">
+          <h2 className="set-card__title">You withdrew from the contract</h2>
+          <p className="set-note">
+            Your subscription has ended.{" "}
+            {withdraw.data.refund
+              ? `${subscriptionMoney(withdraw.data.refund.amount, withdraw.data.refund.currency)} is on its way back to you, which can take 5 to 10 business days.`
+              : "Nothing was charged."}
+            {withdraw.data.emailed && ` We're emailing a confirmation to ${status.email}.`}
+          </p>
+        </section>
       )}
 
       {canBuy && (
         <section className="dbk-card set-card" aria-label="Subscribe">
           <fieldset className="set-prices">
             <legend className="sr-only">Price</legend>
-            {prices.map((price) => (
-              <label key={price.period} className="set-prices__option">
+            {periods.map((each) => (
+              <label key={each} className="set-prices__option">
                 <input
                   type="radio"
                   name="period"
-                  checked={period === price.period}
-                  onChange={() => setPeriod(price.period)}
+                  checked={period === each}
+                  onChange={() => setPeriod(each)}
                 />
-                {subscriptionPrice(price.usd, price.period)}
+                {subscriptionPrice(offer, each)}
               </label>
             ))}
           </fieldset>
@@ -182,7 +237,7 @@ export function SubscriptionView({
                 : subscribe.mutate({ period, store: "stripe" })
             }
           >
-            {subscribeLabel(offer)}
+            {subscribeLabel(offer, period)}
           </Button>
           <p className="set-note">
             {status.email && (

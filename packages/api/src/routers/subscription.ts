@@ -13,6 +13,7 @@ import { needsSubscription, trialEnd, type SubscriptionPeriod } from '@showbook/
 import { BillingProviderError } from '../billing/http';
 import {
   cancelSubscription,
+  chargedIn,
   createCheckout,
   createCustomer,
   createPortal,
@@ -21,6 +22,7 @@ import {
   showbookPrices,
 } from '../billing/stripe';
 import { isRunning, refreshAccount } from '../billing/sync';
+import { findWithdrawal, withdraw } from '../billing/withdraw';
 import { enforceRateLimit } from '../rate-limit';
 import {
   getSubscriptionAccess,
@@ -90,11 +92,11 @@ async function ensureCustomer(
 /** Longer than the calls to Stripe can take. It only matters if the server stops half-way. */
 const CLAIM_MS = 3 * 60_000;
 
-async function claimCheckout(
+async function claimBilling<T>(
   db: Database,
   userId: string,
-  open: () => Promise<string>,
-): Promise<string> {
+  open: () => Promise<T>,
+): Promise<T> {
   const now = new Date();
   const until = new Date(now.getTime() + CLAIM_MS);
   const [claimed] = await db
@@ -110,7 +112,7 @@ async function claimCheckout(
   if (!claimed) {
     throw new TRPCError({
       code: 'CONFLICT',
-      message: 'The payment page is already opening. Try again in a moment.',
+      message: 'This is already happening in another tab. Try again in a moment.',
     });
   }
   try {
@@ -126,7 +128,9 @@ async function claimCheckout(
 const period = z.enum(['monthly', 'yearly']);
 
 export const subscriptionRouter = router({
-  status: protectedProcedure.query(({ ctx }) => getSubscriptionStatus(ctx.db, ctx.session.user.id)),
+  status: protectedProcedure.query(({ ctx }) =>
+    getSubscriptionStatus(ctx.db, ctx.session.user.id, ctx.country),
+  ),
 
   /** The address of Stripe's payment page. */
   checkout: protectedProcedure.input(z.object({ period })).mutation(async ({ ctx, input }) => {
@@ -134,16 +138,18 @@ export const subscriptionRouter = router({
     const billing = await requireStripe(ctx.db, userId);
     // It may have been bought on the phone or in another tab.
     await refreshAccount(ctx.db, userId);
-    const status = await getSubscriptionStatus(ctx.db, userId);
+    const status = await getSubscriptionStatus(ctx.db, userId, ctx.country);
     if (!status || !needsSubscription(status)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
-    const usd = input.period === 'yearly' ? status.offer.yearlyUsd : status.offer.monthlyUsd;
+    const { currency, monthly, yearly } = status.offer;
+    const shown = input.period === 'yearly' ? yearly : monthly;
     const price = (await showbookPrices(billing.stripeKey)).get(input.period);
-    if (usd === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no yearly price.' });
-    if (price?.unit_amount !== Math.round(usd * 100)) {
+    if (shown === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no yearly price.' });
+    const charged = chargedIn(price, currency);
+    if (!price || charged !== Math.round(shown * 100)) {
       log.error(
-        { event: 'billing.price_mismatch', period: input.period, shown: usd, charged: price?.unit_amount },
+        { event: 'billing.price_mismatch', period: input.period, currency, shown, charged },
         "Stripe's price is missing or isn't the one we show",
       );
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Couldn't open the payment page." });
@@ -167,13 +173,14 @@ export const subscriptionRouter = router({
         userId,
         customer,
         price: price.id,
+        currency,
         trialDays: status.offer.trialDays,
       });
     };
     // One at a time for each account, or two tabs could each get a page to pay on.
     // A claim rather than a lock, which would hold a database connection for as
     // long as Stripe takes.
-    const url = await claimCheckout(ctx.db, userId, () =>
+    const url = await claimBilling(ctx.db, userId, () =>
       start().catch(async (err: unknown) => {
         // The customer was deleted in Stripe, which people can ask Link for.
         const gone =
@@ -201,6 +208,43 @@ export const subscriptionRouter = router({
     return { url: await createPortal(billing.stripeKey, customer) };
   }),
 
+  /**
+   * Whether this account can withdraw from a purchase on the website, until when
+   * and what it gets back. Null when it can't: outside the EU and UK, or too late.
+   */
+  withdrawal: protectedProcedure.query(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    const billing = webBilling();
+    const customer = billing && (await customerOf(ctx.db, userId));
+    if (!billing || !customer) return null;
+    enforceRateLimit(`subscription.withdrawal:${userId}`, { max: 60, windowMs: 10 * 60_000 });
+    const found = await findWithdrawal(billing, customer);
+    if (!found) return null;
+    const { until, refund } = found;
+    return {
+      until: until.toISOString(),
+      refund: refund && { amount: refund.amount, currency: refund.currency },
+    };
+  }),
+
+  /** Ends the subscription now and refunds the last payment. */
+  withdraw: protectedProcedure.mutation(async ({ ctx }) => {
+    const userId = ctx.session.user.id;
+    const billing = await requireStripe(ctx.db, userId);
+    const customer = await customerOf(ctx.db, userId);
+    return claimBilling(ctx.db, userId, async () => {
+      const found = customer ? await findWithdrawal(billing, customer) : null;
+      if (!found) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is nothing to withdraw from.' });
+      }
+      const [account] = await ctx.db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, userId));
+      return withdraw(ctx.db, billing, { userId, email: account?.email ?? null }, found);
+    });
+  }),
+
   /** What a finished checkout does: a trial the first time, then a paid period. Charges nothing. */
   testSubscribe: protectedProcedure
     .input(z.object({ period, store: z.enum(['stripe', 'app_store']) }))
@@ -214,8 +258,8 @@ export const subscriptionRouter = router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
       }
       const now = new Date();
-      const { trialDays, yearlyUsd } = subscriptionOffer();
-      if (input.period === 'yearly' && yearlyUsd === null) {
+      const { trialDays, yearly } = subscriptionOffer(ctx.country);
+      if (input.period === 'yearly' && yearly === null) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no yearly price.' });
       }
       const isTrial = !subscription && trialDays > 0;

@@ -22,10 +22,12 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { currencyFor } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
   isDemoUserId,
   needsSubscription,
+  type SubscriptionCurrency,
   type SubscriptionOffer,
   type SubscriptionPeriod,
   type SubscriptionState,
@@ -105,12 +107,24 @@ function readNumber(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-export function subscriptionOffer(): SubscriptionOffer {
-  const yearly = readNumber('BILLING_YEARLY_USD', 19.99);
+/** With VAT inside the euro and pound ones. Each has to match Stripe's. */
+const PRICES: Record<SubscriptionCurrency, { monthly: number; yearly: number }> = {
+  usd: { monthly: 2.99, yearly: 24.99 },
+  eur: { monthly: 3.49, yearly: 29.99 },
+  gbp: { monthly: 2.99, yearly: 24.99 },
+};
+
+/** For a visitor from this country, as Cloudflare names it. */
+export function subscriptionOffer(country?: string | null): SubscriptionOffer {
+  // The test country shows another country's version of the page.
+  const currency = currencyFor(process.env.BILLING_TEST_COUNTRY || country);
+  const suffix = currency.toUpperCase();
+  const yearly = readNumber(`BILLING_YEARLY_${suffix}`, PRICES[currency].yearly);
   return {
-    monthlyUsd: readNumber('BILLING_MONTHLY_USD', 2.99),
+    currency,
+    monthly: readNumber(`BILLING_MONTHLY_${suffix}`, PRICES[currency].monthly),
     // 0 means there is no yearly price.
-    yearlyUsd: yearly > 0 ? yearly : null,
+    yearly: yearly > 0 ? yearly : null,
     trialDays: Math.floor(readNumber('BILLING_TRIAL_DAYS', 14)),
   };
 }
@@ -236,6 +250,8 @@ const OPEN_PROCEDURES: ReadonlySet<string> = new Set([
   'subscription.status',
   'subscription.checkout',
   'subscription.manage',
+  'subscription.withdrawal',
+  'subscription.withdraw',
   'subscription.testSubscribe',
   'subscription.testEvent',
   'account.access',
@@ -277,13 +293,14 @@ export function isPretend(sub: Subscription | null): boolean {
 export async function getSubscriptionStatus(
   db: Db,
   userId: string,
+  country?: string | null,
   now: Date = new Date(),
 ): Promise<SubscriptionStatus | null> {
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
   const { state, subscription, running, email } = access;
   const live = running[0] ?? null;
-  const offer = subscriptionOffer();
+  const offer = subscriptionOffer(country);
   const billing = webBilling();
   const trialUsed = subscription !== null || (billing !== null && (await hasUsedTrial(db, userId)));
   return {

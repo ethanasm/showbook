@@ -12,7 +12,7 @@ const FRESH = {
   period: null as string | null,
   endsAt: null as string | null,
   email: USER.email,
-  offer: { monthlyUsd: 2.99, yearlyUsd: 19.99, trialDays: 14 },
+  offer: { currency: 'usd', monthly: 2.99, yearly: 24.99, trialDays: 14 },
 };
 const TRIAL = {
   ...FRESH,
@@ -65,8 +65,8 @@ test('an account that has to subscribe is held on the subscribe screen until it 
   await expect(page).toHaveURL(/\/subscribe$/);
   const terms = page.getByTestId('subscription-terms');
   await expect(terms).toContainText('Then $2.99 a month, starting');
-  await page.getByText('$19.99 a year').click();
-  await expect(terms).toContainText('Then $19.99 a year, starting');
+  await page.getByText('$24.99 a year').click();
+  await expect(terms).toContainText('Then $24.99 a year, starting');
   await expect(page.getByTestId('subscribe-sign-out')).toBeVisible();
   await expect(page.getByTestId('subscribe-export')).toBeVisible();
   await page.getByTestId('subscribe-delete').click();
@@ -76,6 +76,18 @@ test('an account that has to subscribe is held on the subscribe screen until it 
 
   await page.getByTestId('subscribe-button').click();
   await expect(page).not.toHaveURL(/\/subscribe$/);
+});
+
+test('prices in euros come with VAT and the right to withdraw', async ({ page }) => {
+  await start(page, {
+    ...FRESH,
+    offer: { currency: 'eur', monthly: 3.49, yearly: 29.99, trialDays: 14 },
+  });
+  await page.goto('/subscribe');
+  const terms = page.getByTestId('subscription-terms');
+  await expect(terms).toContainText('€3.49 a month, VAT included', { timeout: 20_000 });
+  await expect(terms).toContainText('full refund from Apple');
+  await expect(page.getByTestId('subscribe-button')).toContainText('then €3.49 a month');
 });
 
 test('a subscription that ends sends the phone back to the subscribe screen', async ({ page }) => {

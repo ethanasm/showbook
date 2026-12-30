@@ -10,7 +10,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { SubscriptionPeriod } from '@showbook/shared';
+import type { SubscriptionCurrency, SubscriptionPeriod } from '@showbook/shared';
 import { BillingProviderError, requestJson } from './http';
 
 const API = 'https://api.stripe.com/v1';
@@ -83,6 +83,11 @@ export interface StripePrice {
   product: string;
   unit_amount: number | null;
   lookup_key: string | null;
+  /** The euro and pound amounts set by hand. */
+  currency_options?: Record<
+    string,
+    { unit_amount: number | null; tax_behavior: string | null } | undefined
+  >;
 }
 export interface CheckoutSession {
   id: string;
@@ -96,7 +101,19 @@ export interface StripeSubscription {
   status: string;
   /** Seconds. */
   created: number;
-  items: { data: { price: { id: string; product: string } }[] };
+  trial_end: number | null;
+  items: {
+    data: {
+      price: { id: string; product: string; recurring: { interval: string } | null };
+      current_period_start: number;
+    }[];
+  };
+}
+export interface StripeInvoice {
+  status: string | null;
+  amount_paid: number;
+  currency: string;
+  payments?: { data: { status: string; payment: { payment_intent?: string | null } }[] };
 }
 
 const PRICES_FOR_MS = 60 * 60 * 1000;
@@ -114,6 +131,7 @@ export async function showbookPrices(key: string): Promise<Map<SubscriptionPerio
     const { data } = await call<{ data: StripePrice[] }>(key, 'GET', '/prices', {
       active: true,
       lookup_keys: { 0: 'showbook_monthly', 1: 'showbook_yearly' },
+      expand: { 0: 'data.currency_options' },
     });
     prices = { key, at: Date.now(), found: data };
   }
@@ -123,6 +141,19 @@ export async function showbookPrices(key: string): Promise<Map<SubscriptionPerio
       price,
     ]),
   );
+}
+
+/**
+ * What Stripe charges in this currency, in cents. Null when it isn't set, or
+ * when tax would come on top of a price we show with VAT in it.
+ */
+export function chargedIn(
+  price: StripePrice | undefined,
+  currency: SubscriptionCurrency,
+): number | null {
+  if (currency === 'usd') return price?.unit_amount ?? null;
+  const option = price?.currency_options?.[currency];
+  return option?.tax_behavior === 'inclusive' ? option.unit_amount : null;
 }
 
 export async function createCustomer(
@@ -145,6 +176,45 @@ export async function listSubscriptions(key: string, customer: string): Promise<
   );
   // Stripe leaves out cancelled ones, but not those whose first payment never came.
   return data.filter((sub) => sub.status !== 'incomplete_expired');
+}
+
+/** The country of the billing address, which Checkout saves on the customer. */
+export async function billingCountry(key: string, customer: string): Promise<string | null> {
+  const found = await unlessMissing(
+    call<{ address?: { country: string | null } | null }>(
+      key,
+      'GET',
+      `/customers/${encodeURIComponent(customer)}`,
+    ),
+    null,
+  );
+  return found?.address?.country ?? null;
+}
+
+/** The newest invoice of a subscription, with how it was paid. */
+export async function latestInvoice(key: string, id: string): Promise<StripeInvoice | null> {
+  const sub = await call<{ latest_invoice: StripeInvoice | null }>(
+    key,
+    'GET',
+    `/subscriptions/${encodeURIComponent(id)}`,
+    { expand: { 0: 'latest_invoice.payments' } },
+  );
+  return sub.latest_invoice;
+}
+
+/** Everything that is left of a payment. Asking twice refunds once. */
+export async function refundPayment(key: string, paymentIntent: string): Promise<void> {
+  try {
+    const refund = await call<{ status: string | null }>(key, 'POST', '/refunds', {
+      payment_intent: paymentIntent,
+    });
+    if (refund.status === 'failed' || refund.status === 'canceled') {
+      throw new Error(`Stripe's refund is ${refund.status}`);
+    }
+  } catch (err) {
+    if (err instanceof BillingProviderError && err.code === 'charge_already_refunded') return;
+    throw err;
+  }
 }
 
 /** Stops it now. Nothing more is charged. */
@@ -171,6 +241,7 @@ export async function createCheckout(
     userId: string;
     customer: string;
     price: string;
+    currency: SubscriptionCurrency;
     trialDays: number;
   },
 ): Promise<string> {
@@ -179,6 +250,8 @@ export async function createCheckout(
     mode: 'subscription',
     managed_payments: { enabled: true },
     line_items: [{ price: input.price, quantity: 1 }],
+    // Left out in dollars, so Stripe can still show other countries their own money.
+    currency: input.currency === 'usd' ? undefined : input.currency,
     customer: input.customer,
     client_reference_id: input.userId,
     // The card is taken before the trial starts.

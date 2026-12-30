@@ -30,6 +30,7 @@ import {
 import {
   checkSubscriptions,
   closeBilling,
+  type WithdrawalEmailJob,
   runAsSystem,
   runAsUserId,
   runSongIndexRebuild,
@@ -43,6 +44,7 @@ import { runYearEndSoundtrack } from './year-end-soundtrack';
 import { runAlbumMetadataFill } from './album-metadata-fill';
 import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
+import { sendWithdrawalEmail } from './withdrawal-email';
 import { runScrapers } from '@showbook/scrapers';
 
 export const JOBS = {
@@ -84,6 +86,7 @@ export const JOBS = {
   BACKFILL_PERFORMER_IDS: 'backfill/performer-ids',
   BILLING_CHECK_SUBSCRIPTIONS: 'billing/check-subscriptions',
   BILLING_CLOSE_ACCOUNT: 'billing/close-account',
+  BILLING_WITHDRAWAL_EMAIL: 'billing/withdrawal-email',
 } as const;
 
 // pg-boss v10 ignores constructor-level retry/expiration options when
@@ -298,6 +301,17 @@ const JOBS_TABLE: JobEntry[] = [
       skipWhen: (job) => !job.data?.userId,
       logData: ({ userId }) => ({ userId }),
       run: (job) => closeBilling(job.data.userId, job.data.customer),
+    }),
+  },
+  // Someone withdrew from the subscription, and the law asks for an email.
+  {
+    name: JOBS.BILLING_WITHDRAWAL_EMAIL,
+    queueOptions: { expireInSeconds: 300, retryLimit: 12, retryDelay: 60, retryBackoff: true },
+    handler: defineJobHandler<WithdrawalEmailJob>({
+      name: JOBS.BILLING_WITHDRAWAL_EMAIL,
+      skipWhen: (job) => !job.data?.email,
+      logData: ({ userId }) => ({ userId }),
+      run: (job) => sendWithdrawalEmail(job.data),
     }),
   },
   // Combined nightly prune at 02:00 ET. Runs the three prune phases in a

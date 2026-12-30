@@ -81,10 +81,10 @@ export default function SubscribeScreen(): React.JSX.Element {
   const canBuy = locked && Platform.OS !== 'android';
   const note = [styles.note, { color: colors.muted }];
   const prices = [
-    { value: 'monthly' as const, label: subscriptionPrice(offer.monthlyUsd, 'monthly') },
-    ...(offer.yearlyUsd === null
+    { value: 'monthly' as const, label: subscriptionPrice(offer, 'monthly') },
+    ...(offer.yearly === null
       ? []
-      : [{ value: 'yearly' as const, label: subscriptionPrice(offer.yearlyUsd, 'yearly') }]),
+      : [{ value: 'yearly' as const, label: subscriptionPrice(offer, 'yearly') }]),
   ];
 
   return (
@@ -129,7 +129,7 @@ export default function SubscribeScreen(): React.JSX.Element {
             ))}
           </View>
           <Button
-            label={subscribeLabel(offer)}
+            label={subscribeLabel(offer, period)}
             onPress={() => subscribe.mutate({ period, store: 'app_store' })}
             disabled={busy}
             fullWidth

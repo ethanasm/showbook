@@ -44,6 +44,8 @@ export interface CreateContextOptions {
   httpMethod?: string;
   /** The visitor's IANA time zone, from TIME_ZONE_HEADER or TIME_ZONE_COOKIE. */
   timeZone?: string | null;
+  /** The visitor's two-letter country, from Cloudflare. */
+  country?: string | null;
 }
 
 export function createContext(opts: CreateContextOptions) {
@@ -52,6 +54,7 @@ export function createContext(opts: CreateContextOptions) {
     session: opts.session,
     ip: opts.ip ?? null,
     ...(opts.timeZone ? { timeZone: opts.timeZone } : {}),
+    ...(opts.country ? { country: opts.country } : {}),
     ...(opts.httpMethod ? { httpMethod: opts.httpMethod } : {}),
   };
 }

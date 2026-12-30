@@ -580,6 +580,16 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   RevenueCat is down, `billing/close-account` keeps trying; if billing is off or
   the job can't be queued, the account isn't deleted. A checkout paid afterwards
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
+- **The EU and UK** (`billing/regions.ts`). Cloudflare's country header picks the
+  currency: euros in all 27 EU countries, pounds in the UK, dollars elsewhere. The
+  same currency goes to Checkout. Euro and pound prices are Stripe's
+  `currency_options` and must have the VAT inside, or the checkout is refused.
+  Everywhere, the button says that it leads to paying and names the price.
+- **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
+  for 14 days after subscribing, after the first payment and after each yearly
+  renewal. The billing address decides who has it. After a second step it refunds the
+  last payment, cancels in Stripe at once, ends access and queues
+  `billing/withdrawal-email`. The trial stays used. Apple handles its own.
 - **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 

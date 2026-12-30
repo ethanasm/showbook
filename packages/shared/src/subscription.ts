@@ -18,10 +18,14 @@ export type SubscriptionState =
   | 'payment_problem'
   | 'ended';
 
+/** Euros in the EU, pounds in the UK, dollars everywhere else. */
+export type SubscriptionCurrency = 'usd' | 'eur' | 'gbp';
+
 export interface SubscriptionOffer {
-  monthlyUsd: number;
+  currency: SubscriptionCurrency;
+  monthly: number;
   /** Null when there is no yearly price. */
-  yearlyUsd: number | null;
+  yearly: number | null;
   /** Length of the free trial. 0 when there is none, or this account had it. */
   trialDays: number;
 }
@@ -65,9 +69,20 @@ export function subscriptionDay(iso: string): string {
   });
 }
 
-export function subscriptionPrice(usd: number, period: SubscriptionPeriod): string {
-  return `$${usd.toFixed(2)} a ${period === 'monthly' ? 'month' : 'year'}`;
+const SYMBOLS: Record<SubscriptionCurrency, string> = { usd: '$', eur: '€', gbp: '£' };
+
+export function subscriptionMoney(amount: number, currency: SubscriptionCurrency): string {
+  return `${SYMBOLS[currency]}${amount.toFixed(2)}`;
 }
+
+/** "€3.49 a month" */
+export function subscriptionPrice(offer: SubscriptionOffer, period: SubscriptionPeriod): string {
+  const amount = period === 'yearly' ? offer.yearly ?? 0 : offer.monthly;
+  return `${subscriptionMoney(amount, offer.currency)} a ${period === 'monthly' ? 'month' : 'year'}`;
+}
+
+/** How long someone in the EU or UK has to withdraw and get their money back. */
+export const WITHDRAWAL_DAYS = 14;
 
 /** One line on where the account stands: the detail of the Settings row. */
 export function subscriptionSummary(status: SubscriptionStatus): string {
@@ -124,28 +139,60 @@ export function subscriptionTerms(
   boughtOn: 'web' | 'iphone',
   now: Date,
 ): string[] {
-  const price = subscriptionPrice(period === 'yearly' ? offer.yearlyUsd ?? 0 : offer.monthlyUsd, period);
+  const price = subscriptionPrice(offer, period);
   const where =
     boughtOn === 'web'
       ? 'Cancel any time in Showbook under Settings, Manage subscription.'
       : "Cancel any time in your iPhone's Settings, under your name and Subscriptions.";
-  // The website's seller adds tax on top. Apple's price includes it.
-  const tax = boughtOn === 'web' ? ' plus tax where it applies' : '';
+  // The law in the EU and UK: a price with the tax in it, the right to withdraw,
+  // and when the reminders come. In the US the website's seller adds tax on top,
+  // and Apple's price includes it.
+  const local = offer.currency !== 'usd';
+  const tax = local ? ', VAT included' : boughtOn === 'web' ? ' plus tax where it applies' : '';
+  const rights = local ? buyerRights(offer, period, boughtOn) : [];
   if (offer.trialDays === 0) {
     return [
       `${price}${tax}, charged today and every ${period === 'monthly' ? 'month' : 'year'} until you cancel.`,
       where,
+      ...rights,
     ];
   }
   const day = subscriptionDay(trialEnd(offer.trialDays, now).toISOString());
   return [
     `Free for ${offer.trialDays} days. Then ${price}${tax}, starting ${day}, until you cancel.`,
     `Cancel before ${day} and you pay nothing. ${where}`,
+    ...rights,
   ];
 }
 
-export function subscribeLabel(offer: SubscriptionOffer): string {
-  return offer.trialDays > 0 ? `Start ${offer.trialDays}-day free trial` : 'Subscribe';
+function buyerRights(
+  offer: SubscriptionOffer,
+  period: SubscriptionPeriod,
+  boughtOn: 'web' | 'iphone',
+): string[] {
+  const starts = [
+    'subscribing',
+    ...(offer.trialDays > 0 ? ['the first payment'] : []),
+    ...(period === 'yearly' ? ['each yearly renewal'] : []),
+  ];
+  const reminders = [
+    ...(offer.trialDays > 0 ? ['before the trial ends'] : []),
+    period === 'yearly' ? 'before each yearly renewal' : 'about every six months',
+  ];
+  return [
+    `You can withdraw within ${WITHDRAWAL_DAYS} days of ${listed(starts)} for a full refund${boughtOn === 'iphone' ? ' from Apple' : ''}.`,
+    `You get an email reminder ${listed(reminders)}.`,
+  ];
+}
+
+function listed(parts: string[]): string {
+  return parts.length < 2 ? parts.join() : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+}
+
+/** It has to say that it leads to paying: without that, an EU or UK buyer isn't bound. */
+export function subscribeLabel(offer: SubscriptionOffer, period: SubscriptionPeriod): string {
+  const price = subscriptionPrice(offer, period);
+  return offer.trialDays > 0 ? `Start free trial, then ${price}` : `Subscribe and pay ${price}`;
 }
 
 /** Where the payments go, or null when nobody is paying. */
