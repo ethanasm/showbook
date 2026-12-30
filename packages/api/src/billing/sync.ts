@@ -237,7 +237,7 @@ export async function completeCheckout(
     log.warn({ event: 'billing.checkout.no_account', userId: owner }, 'Cancelled a subscription with no account');
     return 'not_ours';
   }
-  // An ended purchase of the same plan is an earlier one. A checkout whose
+  // An ended or unpaid purchase of the same plan is an earlier one. A checkout whose
   // subscription has ended since has nothing to wait for.
   const listed = purchases.some(
     (p) =>
@@ -245,10 +245,13 @@ export async function completeCheckout(
       p.is_sandbox &&
       listedAs(subscription).includes(p.productId) &&
       !p.refunded_at &&
+      !p.billing_issues_detected_at &&
       p.expires_date > new Date(),
   );
   if (isRunning(subscription) && !listed) {
-    log.error(
+    // Usual for a moment, and asked again until it is there.
+    const late = subscription.created * 1000 < Date.now() - NOT_LISTED_MS;
+    log[late ? 'error' : 'warn'](
       { event: 'billing.checkout.not_listed', userId: owner },
       "RevenueCat took a purchase but doesn't list it yet",
     );
@@ -279,7 +282,7 @@ export async function refreshAccount(db: Database, userId: string): Promise<void
     }
     for (const sub of subs) {
       // One whose first payment never went through isn't a purchase.
-      if (!sub.status.startsWith('incomplete')) {
+      if (sub.status !== 'incomplete') {
         await reportStripePurchase(billing.revenueCatStripeKey, userId, sub.id);
       }
     }
@@ -302,6 +305,9 @@ export async function closeBilling(userId: string, customer: string | null): Pro
   await deleteCustomer(billing.revenueCatKey, userId);
   log.info({ event: 'billing.closed', userId }, 'Billing closed for a deleted account');
 }
+
+/** How long RevenueCat may take to list a purchase before it is a fault. */
+const NOT_LISTED_MS = 10 * 60_000;
 
 /** Per run. Runs every 15 minutes, so this covers thousands of accounts a day. */
 const CHECK_AT_MOST = 40;

@@ -68,13 +68,13 @@ export function SubscriptionView({
   useEffect(() => {
     if (!confirming) return;
     // The server asks the payment provider again each time.
-    const again = setInterval(() => router.refresh(), 15_000);
+    const again = setInterval(() => router.refresh(), slow ? 60_000 : 15_000);
     const late = setTimeout(() => setSlow(true), 120_000);
     return () => {
       clearInterval(again);
       clearTimeout(late);
     };
-  }, [confirming, router]);
+  }, [confirming, slow, router]);
   // However it was opened: here, on the phone, or by switching the mode off.
   const open = paywall && status !== undefined && !needsSubscription(status);
   useEffect(() => {

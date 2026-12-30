@@ -137,13 +137,14 @@ export async function createCustomer(
   return customer.id;
 }
 
-/** Every subscription of this customer that hasn't been cancelled. */
+/** Every subscription of this customer that isn't over. */
 export async function listSubscriptions(key: string, customer: string): Promise<StripeSubscription[]> {
   const { data } = await unlessMissing(
     call<{ data: StripeSubscription[] }>(key, 'GET', '/subscriptions', { customer, limit: 100 }),
     { data: [] },
   );
-  return data;
+  // Stripe leaves out cancelled ones, but not those whose first payment never came.
+  return data.filter((sub) => sub.status !== 'incomplete_expired');
 }
 
 /** Stops it now. Nothing more is charged. */

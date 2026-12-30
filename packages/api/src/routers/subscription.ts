@@ -5,7 +5,7 @@
  */
 
 import { TRPCError } from '@trpc/server';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
@@ -62,9 +62,7 @@ async function requireStripe(db: Database, userId: string): Promise<WebBilling> 
   return billing;
 }
 
-type Tx = Pick<Database, 'select' | 'update'>;
-
-async function customerOf(db: Tx, userId: string): Promise<string | null> {
+async function customerOf(db: Database, userId: string): Promise<string | null> {
   const [row] = await db
     .select({ customer: users.stripeCustomerId })
     .from(users)
@@ -73,7 +71,7 @@ async function customerOf(db: Tx, userId: string): Promise<string | null> {
 }
 
 async function ensureCustomer(
-  db: Tx,
+  db: Database,
   billing: WebBilling,
   userId: string,
   email: string | null,
@@ -87,6 +85,42 @@ async function ensureCustomer(
     .where(and(eq(users.id, userId), isNull(users.stripeCustomerId)));
   // Another tab may have been first.
   return (await customerOf(db, userId)) ?? made;
+}
+
+/** Longer than the calls to Stripe can take. It only matters if the server stops half-way. */
+const CLAIM_MS = 3 * 60_000;
+
+async function claimCheckout(
+  db: Database,
+  userId: string,
+  open: () => Promise<string>,
+): Promise<string> {
+  const now = new Date();
+  const until = new Date(now.getTime() + CLAIM_MS);
+  const [claimed] = await db
+    .update(users)
+    .set({ checkoutBusyUntil: until, checkoutStartedAt: now })
+    .where(
+      and(
+        eq(users.id, userId),
+        or(isNull(users.checkoutBusyUntil), lt(users.checkoutBusyUntil, now)),
+      ),
+    )
+    .returning({ id: users.id });
+  if (!claimed) {
+    throw new TRPCError({
+      code: 'CONFLICT',
+      message: 'The payment page is already opening. Try again in a moment.',
+    });
+  }
+  try {
+    return await open();
+  } finally {
+    await db
+      .update(users)
+      .set({ checkoutBusyUntil: null })
+      .where(and(eq(users.id, userId), eq(users.checkoutBusyUntil, until)));
+  }
 }
 
 const period = z.enum(['monthly', 'yearly']);
@@ -115,8 +149,8 @@ export const subscriptionRouter = router({
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: "Couldn't open the payment page." });
     }
 
-    const start = async (tx: Tx) => {
-      const customer = await ensureCustomer(tx, billing, userId, status.email);
+    const start = async () => {
+      const customer = await ensureCustomer(ctx.db, billing, userId, status.email);
       await expireOpenSessions(billing.stripeKey, customer);
       for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
         if (isRunning(sub)) {
@@ -137,19 +171,18 @@ export const subscriptionRouter = router({
       });
     };
     // One at a time for each account, or two tabs could each get a page to pay on.
-    const url = await ctx.db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`checkout:${userId}`}))`);
-      const opened = await start(tx).catch(async (err: unknown) => {
+    // A claim rather than a lock, which would hold a database connection for as
+    // long as Stripe takes.
+    const url = await claimCheckout(ctx.db, userId, () =>
+      start().catch(async (err: unknown) => {
         // The customer was deleted in Stripe, which people can ask Link for.
         const gone =
           err instanceof BillingProviderError && err.code === 'resource_missing' && err.param === 'customer';
         if (!gone) throw err;
-        await tx.update(users).set({ stripeCustomerId: null }).where(eq(users.id, userId));
-        return start(tx);
-      });
-      await tx.update(users).set({ checkoutStartedAt: new Date() }).where(eq(users.id, userId));
-      return opened;
-    });
+        await ctx.db.update(users).set({ stripeCustomerId: null }).where(eq(users.id, userId));
+        return start();
+      }),
+    );
     log.info(
       { event: 'billing.checkout.started', userId, period: input.period, trialDays: status.offer.trialDays },
       'Checkout started',

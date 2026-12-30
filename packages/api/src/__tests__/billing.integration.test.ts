@@ -35,6 +35,7 @@ let sessions: { id: string; customer: string; status: string; subscription: stri
 let purchases: Record<string, Record<string, unknown>>;
 let reported: string[];
 let down: string | null;
+let failing: string | null;
 let missingCustomer: string | null;
 let slowMs: number;
 let monthlyCents: number;
@@ -173,6 +174,7 @@ beforeEach(async () => {
   purchases = {};
   reported = [];
   down = null;
+  failing = null;
   missingCustomer = null;
   slowMs = 0;
   monthlyCents = 299;
@@ -182,6 +184,9 @@ beforeEach(async () => {
     const url = new URL(String(input));
     if (url.host === down) return Response.json({ error: { code: 'down' } }, { status: 500 });
     if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
+    if (failing && url.pathname.endsWith(failing) && init.method === 'POST') {
+      return Response.json({ error: { code: 'api_error' } }, { status: 400 });
+    }
     const about = `${url.search}&${typeof init.body === 'string' ? init.body : ''}`;
     if (missingCustomer && about.includes(`customer=${missingCustomer}`)) {
       return Response.json(
@@ -323,8 +328,27 @@ describe('subscribing on the website', () => {
     await createTestUser(id);
     slowMs = 20;
     const { checkout } = callerFor(id).subscription;
-    await Promise.all([checkout({ period: 'monthly' }), checkout({ period: 'yearly' })]);
+    const both = await Promise.allSettled([
+      checkout({ period: 'monthly' }),
+      checkout({ period: 'yearly' }),
+    ]);
+    assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    assert.deepEqual(sessions.map((s) => s.status), ['open']);
+    // Changing the plan afterwards is fine, and the first page stops working.
+    await checkout({ period: 'yearly' });
     assert.deepEqual(sessions.map((s) => s.status), ['expired', 'open']);
+    assert.equal(called('POST', '/customers').length, 1);
+  });
+
+  it('can be tried again after Stripe fails, with the same customer', async () => {
+    const id = user('retry');
+    await createTestUser(id);
+    const { checkout } = callerFor(id).subscription;
+    failing = '/checkout/sessions';
+    await assert.rejects(checkout({ period: 'monthly' }));
+    await assert.rejects(checkout({ period: 'monthly' }));
+    failing = null;
+    await checkout({ period: 'monthly' });
     assert.equal(called('POST', '/customers').length, 1);
   });
 
@@ -485,6 +509,7 @@ describe('what the stores report later', () => {
     for (const old of [
       { refunded_at: day(-0.5) },
       { expires_date: day(-3), unsubscribe_detected_at: day(-9) },
+      { billing_issues_detected_at: day(-17), expires_date: day(5) },
     ]) {
       const id = user(`again-${Object.keys(old)[0]}`);
       await createTestUser(id);

@@ -32,9 +32,11 @@ export const users = pgTable('users', {
   appleMusicPlaylistsPublic: boolean('apple_music_playlists_public').notNull().default(false),
   // Made by the first checkout on the website.
   stripeCustomerId: text('stripe_customer_id').unique(),
-  // The last time the payment page was opened, and the last time the scheduled
-  // check looked at this account (packages/api/src/billing/sync.ts).
+  // The last time the payment page was opened, a claim held while it opens so
+  // two tabs can't each get one, and the last time the scheduled check looked at
+  // this account (packages/api/src/billing/sync.ts).
   checkoutStartedAt: timestamp('checkout_started_at', { withTimezone: true }),
+  checkoutBusyUntil: timestamp('checkout_busy_until', { withTimezone: true }),
   billingCheckedAt: timestamp('billing_checked_at', { withTimezone: true }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
