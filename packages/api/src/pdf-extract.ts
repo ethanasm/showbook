@@ -9,6 +9,12 @@
  *    malformed object graph) that makes `unpdf` spin can't hold the single
  *    Node process open until the platform kills the whole request.
  *
+ * The timeout bounds how long the *caller* waits, not the CPU `unpdf` burns:
+ * `Promise.race` resolves the request, but a synchronous hot loop inside the
+ * parser keeps running until it yields (unpdf is async/chunked, so in practice
+ * it does). It stops one slow parse from blocking a request indefinitely; it is
+ * not a hard CPU cap. The size cap is the first line of defence against that.
+ *
  * The enrichment uploads previously had neither — only the inbound path had a
  * timeout — so a crafted PDF could stall the process for every user.
  */

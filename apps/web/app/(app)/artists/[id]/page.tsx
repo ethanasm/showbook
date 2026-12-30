@@ -132,6 +132,14 @@ export default function ArtistDetailPage() {
     },
   });
 
+  const resetNameMutation = trpc.performers.resetName.useMutation({
+    onSuccess: () => {
+      utils.performers.detail.invalidate();
+      utils.performers.invalidate();
+      utils.shows.invalidate();
+    },
+  });
+
   const userShows = useMemo(
     () => (userShowsQuery.data ?? []) as ShowData[],
     [userShowsQuery.data],
@@ -231,7 +239,21 @@ export default function ArtistDetailPage() {
                   )}
                 </>
               }
-            />
+            >
+              {performer.hasCustomName && (
+                <p className="cat-hero__note">
+                  Renamed by you.{" "}
+                  <button
+                    type="button"
+                    className="cat-linkbtn"
+                    onClick={() => resetNameMutation.mutate({ performerId: performer.id })}
+                    disabled={resetNameMutation.isPending}
+                  >
+                    Reset to “{performer.canonicalName}”
+                  </button>
+                </p>
+              )}
+            </DetailHero>
 
             <StatCards
               stats={[

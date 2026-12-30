@@ -94,6 +94,21 @@ async function applyUpdates(
   const updates = buildUpdate(existing, input);
   if (!updates) return existing;
 
+  if (updates.name && updates.name !== existing.name) {
+    // The shared canonical name changed from an external-ID match. Every other
+    // shared-rename path logs; mirror that so a performer whose name churns
+    // between two catalog sources (e.g. TM vs MusicBrainz) is visible in Axiom.
+    log.info(
+      {
+        event: 'performer.name.healed',
+        performerId: existing.id,
+        oldName: existing.name,
+        newName: updates.name,
+      },
+      'Performer canonical name updated from external-ID match',
+    );
+  }
+
   const [updated] = await tx
     .update(performers)
     .set(updates)

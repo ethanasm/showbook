@@ -457,7 +457,12 @@ export const performersRouter = router({
 
       return {
         ...performer,
+        // `name` is the resolved name the UI renders; `canonicalName` is the
+        // shared baseline so the UI can offer "reset to original" (mirrors
+        // venues.detail).
         name: alias ?? performer.name,
+        canonicalName: performer.name,
+        hasCustomName: alias != null,
         customName: alias ?? null,
         isFollowed: Boolean(followRow),
         showCount: stats?.showCount ?? 0,

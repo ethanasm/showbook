@@ -60,29 +60,3 @@ export async function applyPerformerNameOverrides<
     return custom ? { ...r, name: custom } : r;
   });
 }
-
-/**
- * Rewrite rows where the performer is referenced by a separate id field and a
- * separate name field (e.g. `{ performerId, headlinerName }`). `getId` and
- * `setName` adapt the helper to whatever shape the caller has. Returns the
- * same array reference when there are no overrides.
- */
-export async function applyPerformerNameOverridesBy<T>(
-  db: Database,
-  userId: string,
-  rows: T[],
-  getId: (row: T) => string | null | undefined,
-  setName: (row: T, name: string) => T,
-): Promise<T[]> {
-  if (rows.length === 0) return rows;
-  const ids = rows
-    .map((r) => getId(r))
-    .filter((x): x is string => Boolean(x));
-  const overrides = await loadPerformerNameOverrides(db, userId, ids);
-  if (overrides.size === 0) return rows;
-  return rows.map((row) => {
-    const id = getId(row);
-    const custom = id ? overrides.get(id) : undefined;
-    return custom ? setName(row, custom) : row;
-  });
-}

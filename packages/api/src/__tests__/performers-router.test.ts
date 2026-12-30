@@ -59,6 +59,34 @@ describe('performersRouter (unit)', () => {
       assert.equal(result.showCount, 3);
       assert.equal(result.firstSeen, '2020-01-01');
       assert.equal(result.lastSeen, '2024-01-01');
+      // No alias: resolved name is canonical, nothing to reset.
+      assert.equal(result.name, 'Test Artist');
+      assert.equal(result.canonicalName, 'Test Artist');
+      assert.equal(result.hasCustomName, false);
+      assert.equal(result.customName, null);
+    });
+
+    it('resolves the per-user alias and exposes the canonical name for reset', async () => {
+      const performer = {
+        id: '33333333-3333-4333-8333-333333333333',
+        name: 'Canonical Name',
+        imageUrl: null,
+        musicbrainzId: null,
+        ticketmasterAttractionId: null,
+      };
+      const db = makeFakeDb({
+        selectResults: [
+          [performer],
+          [], // not followed
+          [{ showCount: 1 }],
+          [{ performerId: performer.id, customName: 'My Alias' }],
+        ],
+      });
+      const result = await caller(db).detail({ performerId: performer.id });
+      assert.equal(result.name, 'My Alias');
+      assert.equal(result.canonicalName, 'Canonical Name');
+      assert.equal(result.hasCustomName, true);
+      assert.equal(result.customName, 'My Alias');
     });
 
     it('returns isFollowed=false when no follow row exists', async () => {

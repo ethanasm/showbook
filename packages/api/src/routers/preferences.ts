@@ -207,12 +207,13 @@ export const preferencesRouter = router({
       const userId = ctx.session.user.id;
 
       // Enforce the cap under a per-user advisory lock so concurrent adds
-      // can't each pass a stale count and land the user well over the limit
-      // (parallel calls raced the plain SELECT-then-INSERT to 11 regions in
-      // testing). Unlike a follow (soft cap, deduped, no side effect), each
-      // region add enqueues a Ticketmaster ingest job, so the burst is worth
-      // serializing. The xact lock releases on commit or rollback; the key is
-      // namespaced so it can't collide with other per-user locks.
+      // can't each pass a stale count and land the user over the limit (a
+      // plain SELECT-then-INSERT lets parallel calls race past it). Unlike a
+      // follow (soft cap, deduped, no side effect), each region add enqueues a
+      // Ticketmaster ingest job, so the burst is worth serializing. The xact
+      // lock releases on commit or rollback. The key is a `user_regions:`-
+      // prefixed hashtext, so at worst it shares a 32-bit slot with an
+      // unrelated lock and serializes briefly — never a correctness issue.
       const region = await ctx.db.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${'user_regions:' + userId}))`,

@@ -60,7 +60,6 @@ export {
 export {
   loadPerformerNameOverrides,
   applyPerformerNameOverrides,
-  applyPerformerNameOverridesBy,
 } from './performer-names';
 export { geocodeVenue } from './geocode';
 export type { GeocodeResult } from './geocode';
