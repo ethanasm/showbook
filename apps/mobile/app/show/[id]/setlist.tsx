@@ -186,15 +186,15 @@ export default function SetlistComposerScreen(): React.JSX.Element {
       ...prev,
       { key: newTrackKey(), title: '', isEncore },
     ]);
-  }, []);
+  }, [setTracks]);
 
   const updateTrack = React.useCallback((key: string, patch: Partial<DraftTrack>) => {
     setTracks((prev) => prev.map((t) => (t.key === key ? { ...t, ...patch } : t)));
-  }, []);
+  }, [setTracks]);
 
   const removeTrack = React.useCallback((key: string) => {
     setTracks((prev) => prev.filter((t) => t.key !== key));
-  }, []);
+  }, [setTracks]);
 
   const borrow = React.useCallback(() => {
     if (!borrowSuggestion) return;

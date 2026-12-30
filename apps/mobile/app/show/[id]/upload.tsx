@@ -178,6 +178,7 @@ export default function UploadScreen(): React.JSX.Element {
       setPicking(false);
     }
   }, [
+    setRows,
     showToast,
     photosRemainingForNextPick,
     videosRemainingForNextPick,
@@ -211,6 +212,7 @@ export default function UploadScreen(): React.JSX.Element {
       setPicking(false);
     }
   }, [
+    setRows,
     showToast,
     photosRemainingForNextPick,
     videosRemainingForNextPick,
@@ -224,11 +226,11 @@ export default function UploadScreen(): React.JSX.Element {
         r.id === rowId ? { ...r, file: { ...r.file, caption } } : r,
       ),
     );
-  }, []);
+  }, [setRows]);
 
   const onRemove = useCallback((rowId: string) => {
     setRows((prev) => prev.filter((r) => r.id !== rowId));
-  }, []);
+  }, [setRows]);
 
   const startUpload = useCallback(async () => {
     // A running batch picks up rows queued while it runs.
@@ -476,8 +478,8 @@ export default function UploadScreen(): React.JSX.Element {
           ]}
         >
           <Pressable
-            disabled={uploading || queuedCount === 0}
-            onPress={() => void startUpload()}
+            disabled={uploading}
+            onPress={() => (queuedCount === 0 ? cancel() : void startUpload())}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.primaryBtn,
@@ -491,7 +493,12 @@ export default function UploadScreen(): React.JSX.Element {
             {uploading ? (
               <ActivityIndicator color={colors.accentText} />
             ) : (
-              <Text style={[styles.primaryLabel, { color: colors.accentText }]}>
+              <Text
+                style={[
+                  styles.primaryLabel,
+                  { color: queuedCount === 0 ? colors.ink : colors.accentText },
+                ]}
+              >
                 {queuedCount === 0
                   ? 'Done'
                   : blockedSummary.totalBlocked > 0

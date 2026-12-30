@@ -131,6 +131,11 @@ export default function LightboxScreen(): React.JSX.Element {
   // Deleting the last photo leaves the index one past the end.
   const activeAt = Math.min(activeIndex, items.length - 1);
   const active = items[activeAt];
+  useEffect(() => {
+    if (activeAt < 0 || activeAt === activeIndex) return;
+    setActiveIndex(activeAt);
+    listRef.current?.scrollToIndex({ index: activeAt, animated: false });
+  }, [activeAt, activeIndex]);
 
   const utils = trpc.useUtils();
   const { showToast } = useFeedback();
