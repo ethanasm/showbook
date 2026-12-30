@@ -35,7 +35,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { priceError } from '@/lib/price';
-import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
 import {
   buildShowFormFromDetail,
   serializeShowFormForKind,
@@ -231,8 +231,7 @@ export default function EditShowScreen(): React.JSX.Element {
         },
         reconcile: () => {
           void utils.shows.detail.invalidate({ showId });
-          void utils.shows.list.invalidate();
-          invalidateShowsList(queryClient);
+          invalidateAllShowsLists(queryClient, utils);
         },
       });
       showToast({

@@ -2,8 +2,9 @@
  * "Your shows" on the venue and artist pages: ShowCard rows that open the
  * show on tap and the show's action sheet on long-press or the More
  * button (so the Ticketmaster jump moves into the sheet's "Get tickets"
- * row, as on the Shows tab). The page's own show query is refetched when
- * a sheet closes, since its cache key is not one the sheet invalidates.
+ * row, as on the Shows tab). Every change made in a sheet refetches the page
+ * itself, once it is saved (`invalidateAllShowsLists`). Refetching when the
+ * sheet closes would bring back the old row while the save is on its way.
  *
  * The sheets' state lives in `useShowSheets`, which the detail view calls
  * at its root and renders outside its column branches, so an open sheet
@@ -42,10 +43,7 @@ export function useShowSheets(
       {sheetFor ? (
         <ShowActionSheet
           open
-          onClose={() => {
-            setSheetFor(null);
-            refetch();
-          }}
+          onClose={() => setSheetFor(null)}
           showId={sheetFor.id}
           state={sheetFor.state}
           date={sheetFor.date}

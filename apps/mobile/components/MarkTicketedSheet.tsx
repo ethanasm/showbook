@@ -22,7 +22,7 @@ import { useFeedback } from '@/lib/feedback';
 import { toUserMessage } from '@/lib/errors';
 import { queuedMessage, saveOrQueue } from '@/lib/mutations';
 import { cleanPriceInput, parsePrice, priceError } from '@/lib/price';
-import { getCacheOutbox, invalidateShowsList } from '@/lib/cache';
+import { getCacheOutbox, invalidateAllShowsLists } from '@/lib/cache';
 
 export interface MarkTicketedSheetProps {
   open: boolean;
@@ -119,8 +119,7 @@ export function MarkTicketedSheet({
           rollback: (snap) => queryClient.setQueryData(detailKey, snap),
         },
         reconcile: () => {
-          void utils.shows.list.invalidate();
-          invalidateShowsList(queryClient);
+          invalidateAllShowsLists(queryClient, utils);
           void utils.shows.detail.invalidate({ showId });
         },
       });

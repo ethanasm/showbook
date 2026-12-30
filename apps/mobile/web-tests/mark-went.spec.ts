@@ -82,3 +82,36 @@ test('from an artist page the rows follow, and each show keeps its own Undo', as
   await expect(page.getByText('Back to Have tickets')).toBeVisible();
   await expect.poll(() => rows.map((r) => r.state)).toEqual(['ticketed', 'past']);
 });
+
+test('the row stays Went while the save is on its way', async ({ page }) => {
+  await seedSession(page);
+  const row = userShow('00000000-0000-4000-8000-000000000401', daysFromToday(0), 'ticketed', 'Tonight') as {
+    id: string;
+    state: string;
+  };
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await mockCatalogTrpc(page, { shows: [row], beforeUpdate: () => held });
+  let reads = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('performers.userShows')) reads += 1;
+  });
+  await page.goto(`/artists/${ARTIST_ID}`);
+  await page.getByRole('button', { name: 'More actions for Tonight' }).click();
+  await expect(page.getByTestId('action-mark-went')).toBeVisible();
+  // The app reads every page into its cache after launch; let that finish.
+  await page.waitForTimeout(2_500);
+  const before = reads;
+  await page.getByTestId('action-mark-went').click();
+  await expect(page.getByText(/^Have tickets/)).toHaveCount(0);
+  // Long enough for a refetch with the old row to land.
+  await page.waitForTimeout(1_000);
+  expect(reads).toBe(before);
+  await expect(page.getByText(/^Have tickets/)).toHaveCount(0);
+  release();
+  await expect(page.getByText('Marked as Went')).toBeVisible();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(page.getByText(/^Have tickets/)).toHaveCount(0);
+});
