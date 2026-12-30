@@ -16,7 +16,7 @@ import { TRPCError } from '@trpc/server';
 export type DailyLimitKind =
   /** The per-user daily spend cap across every paid API. */
   | 'spend'
-  /** A Google Places sub-cap (autocomplete, details or photos). */
+  /** A Google Places sub-cap (autocomplete, details or photos), or the whole app's daily Places limit. */
   | 'places'
   /** The per-user daily count of AI-assist calls, or the whole app's daily Groq limit. */
   | 'ai'
@@ -39,6 +39,9 @@ const MESSAGES: Record<DailyLimitKind, string> = {
 
 /** The `ai` kind's message when the whole app's Groq limit is what refused. */
 export const AI_PAUSED_MESSAGE = 'AI features are paused for everyone until tomorrow.';
+
+/** The `places` kind's message when the whole app's Places limit is what refused. */
+export const PLACES_PAUSED_MESSAGE = 'Google venue search is paused for everyone until tomorrow.';
 
 /** The instant every daily counter rolls over: the next UTC midnight. */
 export function nextUtcMidnight(now: Date = new Date()): Date {

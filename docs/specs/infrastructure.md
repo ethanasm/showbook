@@ -336,7 +336,7 @@ showbook/
 | Cloudflare R2 | $0 (free: 10GB, 10M reads/mo) |
 | Expo EAS | $0 (free: 30 builds/mo) |
 | Ticketmaster / setlist.fm | $0 (free tier) |
-| Google Places / Groq | Paid per call. Capped at $0.50 per user per day, $52 a day for the deployment at the defaults (`docs/GUARDRAILS.md`) |
+| Google Places / Groq | Paid per call. Capped at $0.50 per user per day, and $4 a day for the whole app ($1 Groq, $3 Google Places) at the defaults (`docs/GUARDRAILS.md`) |
 | Domain (example.com) | already owned |
 | Electricity | ~$5–15/mo |
 | **Total** | **~$5–15/mo** |

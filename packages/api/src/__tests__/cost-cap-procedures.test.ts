@@ -95,6 +95,7 @@ const ENV_KEYS = [
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
   'SHOWBOOK_USER_DAILY_BUDGET_USD',
   'GROQ_DAILY_USD_LIMIT',
+  'GOOGLE_PLACES_DAILY_USD_LIMIT',
 ] as const;
 const savedEnv = new Map<string, string | undefined>();
 
@@ -115,7 +116,8 @@ beforeEach(() => {
   // The call-count quota is a separate limit with its own tests; lift it so
   // the dollar cap is the only thing in play.
   process.env.SHOWBOOK_LLM_CALLS_PER_DAY = '1000000';
-  // So is the whole app's Groq limit (`spend.test.ts`).
+  // So are the whole app's Groq and Places limits (`spend.test.ts`).
+  process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = '1000000';
   process.env.GROQ_DAILY_USD_LIMIT = '1000000';
   resetSeen();
   api.resetGeocodeRouter();

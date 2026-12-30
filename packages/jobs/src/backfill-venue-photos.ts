@@ -125,11 +125,11 @@ async function resolveMissingPlaceIds(now: Date): Promise<{
       }
 
       if (outcome.placesRefused) {
-        // The system allowance for paid calls is used up for today. Every
-        // further lookup would be refused the same way.
+        // The system allowance or the app's Google Places limit is used up for
+        // today. Every further lookup would be refused the same way.
         log.warn(
           { event: 'venue.placeid.daily_limit', attempted: index + 1, total: rows.length },
-          'Place ID pass stopped at the daily system allowance',
+          'Place ID pass stopped at a daily limit',
         );
         break;
       }
@@ -171,8 +171,9 @@ async function resolveMissingPlaceIds(now: Date): Promise<{
  * from Places may be kept for 30 consecutive calendar days, a place ID
  * indefinitely. Coordinates written more than 25 days ago are re-fetched by
  * place ID, stalest first, up to `COORD_REFRESHES_PER_RUN`. A venue Google
- * no longer answers for by the time its coordinates pass 30 days has them
- * removed; the lookup pass above then resolves it again by name.
+ * no longer answers for by the time its coordinates pass 30 days, or that a
+ * daily limit has kept from being refreshed until then, has them removed; the
+ * lookup pass above then resolves it again by name.
  */
 async function refreshGoogleCoordinates(now: Date): Promise<{
   refreshed: number;
@@ -200,6 +201,24 @@ async function refreshGoogleCoordinates(now: Date): Promise<{
     .orderBy(asc(venues.googleCoordsAt))
     .limit(COORD_REFRESHES_PER_RUN);
 
+  // Past the 30-day limit after several nightly attempts: remove the
+  // coordinates and clear the lookup stamp so the venue is resolved again by
+  // name on the next run.
+  const dropIfTooOld = async (venue: (typeof rows)[number]): Promise<boolean> => {
+    if (!venue.googleCoordsAt) return false;
+    if (now.getTime() - venue.googleCoordsAt.getTime() < GOOGLE_COORDS_HARD_LIMIT_MS) return false;
+    await db
+      .update(venues)
+      .set({ latitude: null, longitude: null, googleCoordsAt: null, placesLookupAt: null })
+      .where(eq(venues.id, venue.id));
+    dropped++;
+    log.warn(
+      { event: 'venue.coords.dropped', venueId: venue.id, venueName: venue.name },
+      'Removed Google coordinates that could not be refreshed within 30 days',
+    );
+    return true;
+  };
+
   for (const [index, venue] of rows.entries()) {
     if (!venue.googlePlaceId || !venue.googleCoordsAt) continue;
     if (index > 0) await sleep(WAIT_MS);
@@ -220,32 +239,20 @@ async function refreshGoogleCoordinates(now: Date): Promise<{
       }
 
       failed++;
-      const ageMs = now.getTime() - venue.googleCoordsAt.getTime();
-      if (ageMs < GOOGLE_COORDS_HARD_LIMIT_MS) {
+      if (!(await dropIfTooOld(venue))) {
         log.warn(
           { event: 'venue.coords.refresh_failed', venueId: venue.id, venueName: venue.name },
           'Google returned no location for a stored place ID; will retry',
         );
-        continue;
       }
-      // Past the 30-day limit after several nightly attempts. Remove the
-      // coordinates and clear the lookup stamp so the venue is resolved
-      // again by name on the next run.
-      await db
-        .update(venues)
-        .set({ latitude: null, longitude: null, googleCoordsAt: null, placesLookupAt: null })
-        .where(eq(venues.id, venue.id));
-      dropped++;
-      log.warn(
-        { event: 'venue.coords.dropped', venueId: venue.id, venueName: venue.name },
-        'Removed Google coordinates that could not be refreshed within 30 days',
-      );
     } catch (err) {
       if (isDailyLimitError(err)) {
         log.warn(
           { event: 'venue.coords.daily_limit', attempted: index, total: rows.length },
-          'Coordinate refresh stopped at the daily system allowance',
+          'Coordinate refresh stopped at a daily limit',
         );
+        // The 30 days don't wait for tomorrow's money.
+        for (const rest of rows.slice(index)) await dropIfTooOld(rest);
         break;
       }
       failed++;

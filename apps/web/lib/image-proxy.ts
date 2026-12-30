@@ -89,10 +89,22 @@ export function isProxyableUrl(rawUrl: string): boolean {
   return ALLOWED_PROXY_HOSTS.has(parsed.hostname.toLowerCase());
 }
 
+/**
+ * A venue picture for a list row or the map panel: the stored photo when it
+ * can be loaded for free, else null (the monogram). A Google Places photo
+ * costs $7 per 1,000 loads and is only shown on the venue's own page, through
+ * `/api/venue-photo/[venueId]`. next/image serves https only.
+ */
+export function freeVenuePhotoSrc(photoUrl: string | null | undefined): string | null {
+  return photoUrl?.startsWith('https://') && isProxyableUrl(photoUrl) ? photoUrl : null;
+}
+
 export type FetchUpstreamResult = {
   upstream: Response;
   contentType: string;
   ok: boolean;
+  // The first response was a redirect, so the upstream accepted the URL.
+  redirected: boolean;
   // When the failure is specifically a refused redirect target, the
   // caller logs `venue.photo.proxy.redirect_not_allowed` with this
   // hostname (empty string if the Location header was missing or
@@ -121,22 +133,24 @@ export async function fetchUpstream(
     redirect: 'manual',
   });
 
-  if (upstream.status >= 300 && upstream.status < 400) {
+  const redirected = upstream.status >= 300 && upstream.status < 400;
+  if (redirected) {
     const location = upstream.headers.get('location');
     if (!location) {
-      return { upstream, contentType: '', ok: false, refusedRedirectHost: '' };
+      return { upstream, contentType: '', ok: false, redirected, refusedRedirectHost: '' };
     }
     let redirectHost: string;
     try {
       redirectHost = new URL(location).hostname.toLowerCase();
     } catch {
-      return { upstream, contentType: '', ok: false, refusedRedirectHost: '' };
+      return { upstream, contentType: '', ok: false, redirected, refusedRedirectHost: '' };
     }
     if (!ALLOWED_REDIRECT_HOSTS.has(redirectHost)) {
       return {
         upstream,
         contentType: '',
         ok: false,
+        redirected,
         refusedRedirectHost: redirectHost,
       };
     }
@@ -156,5 +170,5 @@ export async function fetchUpstream(
     upstream.ok &&
     upstream.body !== null &&
     ALLOWED_CONTENT_TYPE.test(contentType);
-  return { upstream, contentType, ok };
+  return { upstream, contentType, ok, redirected };
 }

@@ -21,7 +21,7 @@ import { like } from 'drizzle-orm';
 import { counterKey, Limit, Scope, Unit, Window } from 'mcp-budget-governor';
 
 import { budgetBackend } from '../budget';
-import { runAsUser } from '../cost-actor';
+import { runAsSystem, runAsUser } from '../cost-actor';
 import { isDailyLimitError } from '../daily-limit';
 import {
   _setGroqWaitsForTests,
@@ -41,6 +41,7 @@ const ENV = [
   'SHOWBOOK_USER_DAILY_BUDGET_USD',
   'SHOWBOOK_MAX_USERS',
   'GROQ_DAILY_USD_LIMIT',
+  'GOOGLE_PLACES_DAILY_USD_LIMIT',
   'SHOWBOOK_PLACES_AUTOCOMPLETE_PER_DAY',
   'SHOWBOOK_PLACES_DETAILS_PER_DAY',
   'SHOWBOOK_PLACES_PHOTOS_PER_DAY',
@@ -76,11 +77,12 @@ describe('per-user daily cap on Postgres', () => {
 
   beforeEach(() => {
     for (const k of ENV) delete process.env[k];
-    // The backstop and the app's Groq limit are global counters that persist in
+    // The backstop and the app's Groq and Places limits are global counters that persist in
     // this database across test runs in the same UTC day. Size them out of the
     // way: the per-user gates are what this file tests.
     process.env.SHOWBOOK_MAX_USERS = '1000000';
     process.env.GROQ_DAILY_USD_LIMIT = '1000000';
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = '1000000';
   });
 
   after(async () =>
@@ -178,6 +180,33 @@ describe('per-user daily cap on Postgres', () => {
     );
     assert.deepEqual({ ok, refused }, { ok: 10, refused: 50 });
     assert.equal(await budgetBackend().peek(key), before + cost * 10);
+  });
+
+  it("users, exempt accounts and system work stop together at the app's daily Places limit", async () => {
+    const price = skuPriceMicros('places.photo');
+    const key = counterKey(
+      new Limit({
+        name: SPEND_LIMITS.places,
+        cap: 1,
+        window: Window.DAY,
+        scope: Scope.GLOBAL,
+        unit: Unit.USD_MICROS,
+      }),
+      {},
+      new Date(),
+    );
+    const before = await budgetBackend().peek(key);
+    process.env.GOOGLE_PLACES_DAILY_USD_LIMIT = String((before + price * 10) / 1e6);
+    const photo = () => chargePaidCall('places.photo');
+    const { ok, refused } = await tally(
+      Array.from({ length: 60 }, (_, i) =>
+        i % 6 === 0
+          ? runAsSystem(photo)
+          : runAsUser({ userId: `${PREFIX}-places-${i}`, exempt: i % 2 === 0 }, photo),
+      ),
+    );
+    assert.deepEqual({ ok, refused }, { ok: 10, refused: 50 });
+    assert.equal(await budgetBackend().peek(key), before + price * 10);
   });
 
   it('the meter is a durable row, not process memory', async () => {

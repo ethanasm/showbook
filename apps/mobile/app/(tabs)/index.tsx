@@ -55,7 +55,7 @@ import { trpc } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
 import { showSheetHeader } from '@/lib/sheet-headers';
 import { useLayout } from '@/lib/responsive';
-import { showCoverImageSource, venueImageSource } from '@/lib/images';
+import { freeVenueImageSource, showCoverImageSource } from '@/lib/images';
 import { tabBarScrollInset } from '../../components/TabBarSafeArea';
 import {
   buildHomeSections,
@@ -84,9 +84,10 @@ function displayKind(row: ShowsListItem): Kind {
 
 /**
  * The ticket picture. Production shows (theatre, named festivals) use the
- * show's cover; festivals otherwise use the venue photo (a lineup member's
- * face would misrepresent the event); everything else the headliner's
- * photo, then the venue photo. Null falls through to the kind monogram.
+ * show's cover; festivals otherwise use the venue's free photo (a lineup
+ * member's face would misrepresent the event); everything else the
+ * headliner's photo, then the venue's free photo. Null, which is any venue
+ * with only a Google photo, falls through to the kind monogram.
  */
 function ticketImageSource(
   row: ShowsListItem,
@@ -96,10 +97,10 @@ function ticketImageSource(
     const cover = showCoverImageSource({ id: row.id, coverImageUrl: row.coverImageUrl }, token);
     if (cover) return cover;
   }
-  if (row.kind === 'festival') return venueImageSource(row.venue, token);
+  if (row.kind === 'festival') return freeVenueImageSource(row.venue);
   const performerImage = headlinerImageUrl(row);
   if (performerImage) return { uri: performerImage };
-  return venueImageSource(row.venue, token);
+  return freeVenueImageSource(row.venue);
 }
 
 export default function HomeScreen(): React.JSX.Element {

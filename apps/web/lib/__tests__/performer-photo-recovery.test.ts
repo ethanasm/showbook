@@ -24,6 +24,7 @@ function result(ok: boolean): FetchUpstreamResult {
     }),
     contentType: ok ? 'image/jpeg' : '',
     ok,
+    redirected: false,
   };
 }
 
