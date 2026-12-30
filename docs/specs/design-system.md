@@ -157,7 +157,8 @@ Per screen:
 | Admin, Admin eval | One column; tables become rows | Same | Tables | Tables |
 | Modals | Full-height sheet from the bottom | Centred, 560 wide | Centred, 620 wide | Centred, 620 wide |
 | Global search | Full screen | Centred palette 560 | Centred palette 640 | Centred palette 640 |
-| Sign-in, consent, public pages | One column, 16 padding | Centred card 480 | Centred card 480 | Centred card 480 |
+| Consent, public pages | One column, 16 padding | Centred card 480 | Centred card 480 | Centred card 480 |
+| Sign-in | Tickets on yellow, dark sheet under them | As compact, content 480 wide | Black type on yellow at the left, tickets at the right | As expanded |
 
 ### Mobile width classes
 
@@ -196,7 +197,21 @@ Rules:
 | Venues, Artists | List | Cards two up | List and detail split |
 | Search | Full screen | Capped at 640 | Capped at 640 |
 | Media viewer | Full bleed | Full bleed | Full bleed |
-| Sign-in, first run, offline, over quota | As drawn | Centred, 480 wide | Centred, 480 wide |
+| Sign-in | Tickets on yellow, dark sheet under them | As phone, content 480 wide | As phone, content 480 wide |
+| First run, offline, over quota | As drawn | Centred, 480 wide | Centred, 480 wide |
+
+### Sign-in picture
+
+`/signin` and the phone app's sign-in screen replaced `C-Signin` and
+`C-Mobile-Signin` in December 2026. Their colours are the same in light and
+dark mode. The picture (four tickets, a setlist, a countdown, an announcement)
+is drawn in `apps/web/app/(auth)/signin/SigninStage.tsx`; the phone app shows
+pictures of it (`apps/mobile/components/SigninArt.tsx`). After a change, run
+`node scripts/export-signin-art.mjs` against a running web server.
+
+The shows are made up. The crowd photo (`apps/web/public/signin-crowd.webp`) is
+"Smoke and light beams" by Daniel Robert, CC0, from
+[Wikimedia Commons](https://commons.wikimedia.org/?curid=58822758), cropped.
 
 ## Screen inventory
 
@@ -236,7 +251,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W20 | Context menu, tooltip, pagination footer, sort header, editable name | `components/ContextMenu.tsx`, `design-system/Tooltip.tsx`, `PaginationFooter.tsx`, `SortHeader.tsx`, `EditableName.tsx` | popover in `C-Shows`; pager in `C-Shows-Past` |
 | W21 | Loading skeletons (nine `loading.tsx`), navigation progress | `components/PageSkeleton.tsx`, `NavigationProgress.tsx` | derive from each screen |
 | W22 | `(app)/error`, `not-found`, `global-error`, empty and centred messages | `app/(app)/error.tsx`, `app/not-found.tsx`, `app/global-error.tsx`, `design-system/EmptyState.tsx`, `CenteredMessage.tsx` | `C-Shows-Empty` |
-| W23 | `/signin` | `app/(auth)/signin/*` | `C-Signin` |
+| W23 | `/signin` | `app/(auth)/signin/*` | see [Sign-in picture](#sign-in-picture) |
 | W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | `C-Consent` |
 | W25 | `/privacy`, `/terms`, `/account-deletion`, `/support` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
@@ -264,6 +279,6 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | M15 | Gmail, ticket emails, Spotify, Apple Music, AI assistants, their sheets | `app/integrations/*`, `GmailConsentSheet.tsx`, `SpotifyConnectSheet.tsx`, `spotify-import/*` | `C-Mobile-Gmail`, `C-Mobile-Spotify`; detail from them |
 | M16 | Venues list and detail, Artists list and detail, Song detail | `app/venues/*`, `app/artists/*`, `app/songs/[id].tsx`, `VenueCard.tsx`, `ArtistCard.tsx` | `C-Mobile-Venues`, `-Venue`, `-Artists`, `-Artist`; Song detail from `C-Mobile-Artist` |
 | M17 | Search | `app/search.tsx`, `components/SearchBar.tsx` | sibling: `C-Mobile-Shows` |
-| M18 | Sign-in, first run (welcome, location, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | `C-Mobile-Signin`, `-Welcome`, `-Region` (template for every first-run step) |
+| M18 | Sign-in, first run (welcome, location, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | sign-in: see [Sign-in picture](#sign-in-picture); `C-Mobile-Welcome`, `-Region` (template for every first-run step) |
 | M19 | Offline screen and banner, over quota, error boundary, banners, toast, skeletons, pull to refresh | `app/_offline.tsx`, `app/over-quota.tsx`, `components/OfflineBanner.tsx`, `ErrorBoundary.tsx`, `Banner.tsx`, `Toast.tsx`, `skeletons.tsx` | `C-Mobile-Shows-Empty` |
 | M20 | `index`, `oauthredirect` | `app/index.tsx`, `app/oauthredirect.tsx` | redirect only, no work |

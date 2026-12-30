@@ -25,6 +25,23 @@ async function expectColumn(page: Page, testId: string, viewportWidth: number): 
   expect(await horizontalOverflow(page)).toBeNull();
 }
 
+test('sign-in on a short phone with Reduce Motion: every picture loaded, buttons on screen', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await stubTrpc(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeInViewport({ timeout: 15_000 });
+  await expect(page.getByText(/What you saw, what they played/)).toHaveCount(0);
+  const pictures = page.getByTestId('signin-art').locator('img');
+  await expect(pictures).toHaveCount(7);
+  await expect
+    .poll(() => pictures.evaluateAll((els) => els.filter((el) => (el as HTMLImageElement).naturalWidth > 0).length))
+    .toBe(7);
+  const boxes = await pictures.evaluateAll((els) => els.map((el) => JSON.stringify(el.getBoundingClientRect())));
+  await page.waitForTimeout(400);
+  expect(await pictures.evaluateAll((els) => els.map((el) => JSON.stringify(el.getBoundingClientRect())))).toEqual(boxes);
+});
+
 for (const w of WIDTHS) {
   test.describe(`sign-in and first run at ${w.name} (${w.width}x${w.height})`, () => {
     test.beforeEach(async ({ page }) => {
@@ -36,7 +53,10 @@ for (const w of WIDTHS) {
       await page.goto('/');
       const button = page.getByRole('button', { name: 'Sign in with Google' });
       await expect(button).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('Every show, worth remembering.')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Your life in shows.' })).toBeVisible();
+      await expect(page.getByText(/What you saw, what they played/)).toBeVisible();
+      await expect(page.getByTestId('signin-art').locator('img')).toHaveCount(7);
+      await expect(page.getByRole('link', { name: 'Need help?' })).toBeInViewport();
       await expectColumn(page, 'content-column', w.width);
       // The web bundle runs the E2E bypass with no baked session, so a tap
       // surfaces the sign-in error.
