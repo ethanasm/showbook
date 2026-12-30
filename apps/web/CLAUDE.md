@@ -140,6 +140,6 @@ complete. Test the golden path and edge cases for the feature, and
 watch for regressions on neighbouring pages — typecheck and unit
 tests verify code correctness, not feature correctness.
 
-## This is NOT the Next.js you know
+# This is NOT the Next.js you know
 
-The installed version has breaking changes: APIs, conventions and file structure may differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory) before writing any code. Heed deprecation notices.
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

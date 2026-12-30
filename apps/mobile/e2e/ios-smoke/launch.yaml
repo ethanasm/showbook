@@ -13,7 +13,8 @@ name: ios-launch
       text: "Sign in with Google"
     direction: DOWN
     visibilityPercentage: 60
-    timeout: 60000
+    # A busy hosted Mac has taken 76 seconds to draw the first screen.
+    timeout: 180000
 - takeScreenshot: 1-signin
 - tapOn:
     text: "Sign in with Google"

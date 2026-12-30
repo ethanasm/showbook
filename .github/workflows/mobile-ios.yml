@@ -5,11 +5,17 @@ name: Mobile iOS (build + launch)
 # simulator. The app supports both, and they take different paths: the glass
 # tab bar and the scene life cycle.
 #
-# GitHub's standard macOS runners are free for public repositories. The build
-# is slow, so PRs run it only when something native can change; JS-only
-# changes are covered by the Expo web tests in ci.yml.
+# GitHub's standard macOS runners are free for public repositories, but few run
+# at once and a pass takes about an hour. So a PR runs it only once it is ready
+# (not a draft) and only if the native code or this check changed, which the
+# `native` job decides. JavaScript is covered by the Expo web tests in ci.yml;
+# a JavaScript bug that shows only on an iPhone surfaces in the nightly run.
 on:
   pull_request:
+    # closed: starts a run that does nothing but cancel the PR's unfinished one
+    # (see concurrency), so merged PRs don't hold a Mac.
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+    # What can change the answer of the `native` job.
     paths:
       - '.github/workflows/mobile-ios.yml'
       - 'apps/mobile/app.config.ts'
@@ -18,19 +24,18 @@ on:
       - 'apps/mobile/assets/**'
       - 'apps/mobile/modules/**'
       - 'apps/mobile/e2e/ios-smoke/**'
-      # The stub API's data.
-      - 'apps/mobile/web-tests/helpers/fixtures.ts'
-      - 'apps/mobile/web-tests/fixture-dates.ts'
+      - 'scripts/ci-ios-native-changed.sh'
+      - 'scripts/ci-ios-fingerprint.cjs'
       - 'patches/**'
       # Overrides and transitive native modules can change without the above.
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.npmrc'
   schedule:
-    # Weekly, Mondays 08:00 UTC: picks up new Xcode and iOS images. A
-    # failure stays in the morning health email until a newer run passes, so
-    # after a fix run this by hand from the Actions tab.
-    - cron: '0 8 * * 1'
+    # Nightly, 08:00 UTC: covers JavaScript merged that day and new Xcode and
+    # iOS images. A failure stays in the morning health email until a newer
+    # run passes.
+    - cron: '0 8 * * *'
   workflow_dispatch: {}
 
 permissions:
@@ -41,11 +46,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native:
+    name: Check for native changes
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The merge commit's first parent is the base branch.
+      - name: Compare with the base branch
+        id: check
+        run: |
+          changed=$(scripts/ci-ios-native-changed.sh "$(git rev-parse HEAD^1)")
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+
   # One Mac builds the app and checks iOS 27, because `xcode-27` Macs are
   # scarce and GitHub drops a job that has waited 15 minutes for one. This job
   # can still be dropped ("not acquired by Runner"): run the workflow again.
   build:
     name: Build and launch on iOS 27
+    needs: native
+    # `native` is skipped outside PRs. If it failed, build anyway.
+    if: >-
+      ${{ !cancelled() && github.event.action != 'closed' && !github.event.pull_request.draft
+      && needs.native.outputs.changed != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 100
     outputs:

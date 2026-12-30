@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # ready_for_review: a draft PR skips the browser tests, so marking it ready
+    # has to start a run that includes them.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # Default to read-only for the GITHUB_TOKEN; jobs that need more (e.g. to
 # upload artifacts) inherit only what's necessary.
@@ -20,6 +23,11 @@ jobs:
   # jobs at once across all its repositories, and every job that waits for
   # another one queues a second time. So jobs here don't share build output
   # through `needs`; each builds what it uses, and small ones are combined.
+  #
+  # Draft PRs skip the browser tests (e2e and mobile-web-tests), about 70% of
+  # the runner time: a PR gets several pushes before it is ready, and most of
+  # those runs are replaced by the next push. GitHub can't merge a draft, so
+  # every PR still runs them on its final commit.
 
   # Pushes to main only (skipped on PRs, which takes no runner). A PR that
   # merges without main having moved leaves main with the exact files its own
@@ -136,6 +144,9 @@ jobs:
       SKIP_UNIT: "1"
       SKIP_INTEGRATION: "1"
       SKIP_COVERAGE: "1"
+      # The typecheck step right after the build covers the web app, the route
+      # types the build generates included.
+      NEXT_SKIP_TYPECHECK: "1"
     steps:
       - uses: actions/checkout@v7
 
@@ -178,6 +189,9 @@ jobs:
       - name: Test when main reuses a PR's result
         run: node --test scripts/ci-reuse-pr-result.test.mjs
 
+      - name: Test when a PR runs the iPhone check
+        run: node --test scripts/ci-ios-native-changed.test.mjs
+
       - name: Test the pre-migration backup cleanup
         run: node --test scripts/prune-pre-migrate-backups.test.mjs
 
@@ -191,16 +205,17 @@ jobs:
 
       # Names the files this run tested, for scripts/ci-reuse-pr-result.sh.
       # Uploading it claims nothing by itself: main also checks that this
-      # whole run passed.
+      # whole run passed. Not on a draft, whose run passes without the browser
+      # tests.
       - name: Record the tested tree
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
           echo "TESTED_TREE=$tree" >> "$GITHUB_ENV"
           echo "$tree" > "$RUNNER_TEMP/tested-tree"
 
       - name: Upload the tested tree
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
         # Without it main just runs the tests again.
         continue-on-error: true
         uses: actions/upload-artifact@v7
@@ -517,7 +532,7 @@ jobs:
   mobile-web-tests:
     name: Mobile web tests (shard ${{ matrix.shard }}/2)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.mobile != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.mobile != 'false' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -677,7 +692,7 @@ jobs:
   e2e:
     name: Playwright E2E (shard ${{ matrix.shard }}/4)
     needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' }}
+    if: ${{ !cancelled() && needs.reuse.outputs.tests != 'false' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     # 30, not 20: the responsive audit's touch pass made one shard run past
     # 20 minutes while every test still passed. The audit specs now run in
@@ -686,9 +701,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    # E2E runs unless main reuses a PR's result, but its failure does not fail the
-    # workflow. The deploy workflow gates on the CI workflow_run conclusion,
-    # so this keeps E2E from blocking prod deploys.
+    # E2E runs unless the PR is a draft or main reuses a PR's result, but its
+    # failure does not fail the workflow. The deploy workflow gates on the CI
+    # workflow_run conclusion, so this keeps E2E from blocking prod deploys.
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -721,8 +736,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Each shard builds the app itself (about 20s) instead of waiting for a
-      # shared build and then for a runner again. verify-static runs the full
-      # build, type check included.
+      # shared build and then for a runner again. verify-static type-checks the
+      # same commit.
       - name: Build web
         run: pnpm build
         env:

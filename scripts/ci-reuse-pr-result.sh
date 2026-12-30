@@ -2,7 +2,7 @@
 # Runs first on a push to main. Decides which test jobs that push needs and
 # prints `tests=` and `mobile=` lines for $GITHUB_OUTPUT.
 #
-# Every PR run uploads an artifact named after the git tree it checked out
+# Every PR run, except a draft's, uploads an artifact named after the git tree it checked out
 # (the PR merged into main). If main now has exactly that tree and the PR's
 # whole run passed, main would only repeat it, so `tests=false`. If main moved
 # in between, the trees differ and everything runs. Runs from forks don't

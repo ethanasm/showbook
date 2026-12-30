@@ -13,7 +13,8 @@ loop is:
 
 1. Reproduce + fix locally.
 2. Verify with the **non-E2E** gates (`pnpm verify`, targeted unit/integration tests).
-3. Push the branch, open a PR, and let GitHub Actions run the full E2E suite.
+3. Push the branch, open a draft PR, and mark it ready after the review round; GitHub
+   Actions then runs the full E2E suite.
 4. Subscribe to PR activity and react to CI failures as they come in.
 
 Do **not** run `pnpm verify:e2e` or `RUN_E2E=1` in the sandbox unless the user explicitly
