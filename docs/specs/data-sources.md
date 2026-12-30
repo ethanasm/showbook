@@ -534,7 +534,7 @@ Any address can be entered. Not every site can be read: some block automated rea
 
 ### Google Places API (New)
 
-**Role:** Venue search-as-you-type on Add a show and Preferences, the venue's place ID / coordinates / photo, and region setup (type a city, take its center point). Also the geocoder for venues that arrive without coordinates: `geocodeVenue` asks Places first and falls back to Nominatim (free) when Places has no answer or the caller is out of Places budget. The Geocoding API itself is not used.
+**Role:** Venue search-as-you-type on Add a show and Discover, the venue's place ID / coordinates / photo, and region setup (type a city, take its center point). Also the geocoder for venues that arrive without coordinates: `geocodeVenue` asks Places first and falls back to Nominatim (free) when Places has no answer or the caller is out of Places budget. The Geocoding API itself is not used.
 
 **Auth:** API key (`GOOGLE_PLACES_API_KEY`). Paid, list prices as of 2026-12-12:
 

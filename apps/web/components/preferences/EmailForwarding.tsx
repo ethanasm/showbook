@@ -2,23 +2,24 @@
 
 import { Fragment, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Copy } from "lucide-react";
+import { Copy, Ticket } from "lucide-react";
 import { EMAIL_IMPORT_BATCH_SIZE, chunk, localIsoDate } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { Button } from "@/components/design-system";
-import { SettingRow, SettingsCard } from "@/components/PreferencesPrimitives";
+import { SettingRow } from "@/components/PreferencesPrimitives";
 import { ImportTicketRow } from "@/components/shows-list/ImportTicketRow";
+import { SettingsExpandLine } from "./SettingsList";
 import "./settings.css";
 
-/** While the card is open, pick up a forwarded ticket or Gmail's code soon after it lands. */
+/** While the page is open, pick up a forwarded ticket or Gmail's code soon after it lands. */
 const POLL_MS = 20_000;
 
 const GMAIL_FILTER_EXAMPLE =
   "from:(ticketmaster.com OR axs.com OR dice.fm OR seatgeek.com OR eventbrite.com)";
 
 /**
- * Ticket import by email forwarding: the user's private address, how to use
+ * The "Ticket emails" row, ticket import by email forwarding: the user's private address, how to use
  * it, and the forwarded tickets waiting for review.
  *
  * Nothing exists until "Turn on" is pressed, which is the consent step: the
@@ -29,7 +30,7 @@ const GMAIL_FILTER_EXAMPLE =
  * Renders nothing on a server with no inbound mail domain configured, unless
  * tickets are still waiting from when it had one: those stay reviewable.
  */
-export function EmailForwardingCard() {
+export function TicketEmailsRow() {
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const status = trpc.emailForwarding.status.useQuery();
@@ -41,7 +42,7 @@ export function EmailForwardingCard() {
   });
 
   // Ticked state, as differences from the default (everything not already
-  // added), so a ticket that arrives while the card is open starts ticked.
+  // added), so a ticket that arrives while the page is open starts ticked.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const [confirmingRotate, setConfirmingRotate] = useState(false);
 
@@ -166,11 +167,20 @@ export function EmailForwardingCard() {
   }
 
   return (
-    <SettingsCard
+    <SettingsExpandLine
       id="email-forwarding"
       testId="email-forwarding"
-      title="Forward tickets by email"
-      sub="send ticket emails to a private address and they show up here to add"
+      icon={Ticket}
+      label="Ticket emails"
+      detail={
+        confirmation
+          ? "Gmail is asking to confirm"
+          : tickets.length > 0
+            ? `${tickets.length} ticket${tickets.length === 1 ? "" : "s"} to review`
+            : address
+              ? "Forwarding is on"
+              : "Forwarding is off"
+      }
     >
       {address ? (
         <>
@@ -205,7 +215,8 @@ export function EmailForwardingCard() {
       ) : (
         <>
           <p className="set-note">
-            Turning this on gives you a private address. Mail you forward to it is sent to{" "}
+            Forward your ticket emails and they show up here to add. Turning this on gives you a
+            private address. Mail you forward to it is sent to{" "}
             <strong>Groq</strong>, a third-party AI provider, to pull out the ticket details.
             Showbook keeps the details it finds, not the email. See the{" "}
             <a href="/privacy" target="_blank" rel="noreferrer">
@@ -298,7 +309,7 @@ export function EmailForwardingCard() {
             <summary>Forward one email</summary>
             <p>
               Forward a ticket confirmation to the address above from any mail app. It appears
-              on this card within a minute or so, ready to add.
+              here within a minute or so, ready to add.
             </p>
           </details>
           <details className="set-howto">
@@ -309,8 +320,8 @@ export function EmailForwardingCard() {
                 POP/IMAP. Choose Add a forwarding address and paste the address above.
               </li>
               <li>
-                Gmail emails a confirmation code to that address. It appears on this card: type
-                the code into Gmail, or open the confirmation link.
+                Gmail emails a confirmation code to that address. It appears here: type the
+                code into Gmail, or open the confirmation link.
               </li>
               <li>
                 Leave &quot;Disable forwarding&quot; selected so the rest of your mail stays put.
@@ -364,6 +375,6 @@ export function EmailForwardingCard() {
           </SettingRow>
         </div>
       )}
-    </SettingsCard>
+    </SettingsExpandLine>
   );
 }

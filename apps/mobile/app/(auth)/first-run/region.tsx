@@ -315,7 +315,7 @@ export default function FirstRunRegion(): React.JSX.Element {
       total={pos.total}
       eyebrow={firstRunStepLabel(pos.step, pos.total)}
       title="Your home base."
-      body="We'll focus your daily email and Discover feed on shows here. You can add more regions later in Preferences."
+      body="We'll focus your daily email and Discover feed on shows here. You can add more regions later under Me."
       illustration={illustration}
       primaryLabel={primaryLabel}
       onPrimary={onPrimary}

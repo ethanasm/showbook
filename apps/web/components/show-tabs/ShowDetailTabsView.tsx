@@ -146,6 +146,11 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       },
     );
 
+  // Whether to hide the predicted songs. The tab waits for it, so a set the
+  // account wants hidden never shows first.
+  const preferencesQuery = trpc.preferences.get.useQuery(undefined, { enabled: !isPast });
+  const spoilerPreference = preferencesQuery.data?.preferences.setlistSpoilers ?? undefined;
+
   // Phase 2 — inline song badges. Only fetch for past shows where
   // there's a setlist on record.
   const badgeQuery = trpc.shows.songBadges.useQuery(
@@ -450,7 +455,8 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       showId={show.id}
       isPast={isPast}
       entries={festivalLineupSetlists}
-      predictionsLoading={festivalPredictionsQuery.isLoading}
+      predictionsLoading={festivalPredictionsQuery.isLoading || preferencesQuery.isLoading}
+      spoilerPreference={spoilerPreference}
       hypePlaylistEnabled={hypePlaylistEnabled}
       musicEnabled={musicEnabled}
       musicPending={!access.loaded}
@@ -468,7 +474,8 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       isPast={isPast}
       artistName={headlinerName}
       prediction={predictionQuery.data ?? null}
-      predictionLoading={predictionQuery.isLoading}
+      predictionLoading={predictionQuery.isLoading || preferencesQuery.isLoading}
+      spoilerPreference={spoilerPreference}
       actualSongs={actualSongs}
       hypePlaylistEnabled={hypePlaylistEnabled}
       musicEnabled={musicEnabled}

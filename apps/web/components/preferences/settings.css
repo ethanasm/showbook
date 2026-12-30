@@ -27,7 +27,12 @@
   .set-page {
     padding: 28px 24px 48px;
   }
-  /* Preferences: one column, capped at 640 */
+}
+/* Settings: one column, 640 inside the page padding */
+.set-page--capped {
+  max-width: 704px;
+}
+@media (max-width: 899px) {
   .set-page--capped {
     max-width: 688px;
   }
@@ -78,12 +83,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
   }
-}
-.set-col {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  min-width: 0;
 }
 
 /* A section heading that sits above a grid of cards (Admin) */
@@ -154,12 +153,6 @@
   /* Admin descriptions carry long unbreakable job and event names. */
   overflow-wrap: anywhere;
 }
-.set-card--danger {
-  background: var(--kind-theatre-tint);
-}
-.set-card--danger .set-card__title {
-  color: var(--danger);
-}
 
 /* Controls on a card sit on the page colour, as drawn */
 .set-card .dbk-btn--soft,
@@ -184,6 +177,150 @@
   }
   .set-page .segmented-control__option {
     min-height: 44px;
+  }
+}
+
+/* ── Settings page: profile card, then groups of one-line rows ── */
+.set-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.set-profile__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  color: var(--accent);
+  font-size: var(--fs-row);
+  font-weight: 800;
+}
+.set-profile__text {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.set-profile__name {
+  font-size: var(--fs-section);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.set-profile__email {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.set-group__title {
+  margin: 0 0 8px 4px;
+  font-size: var(--fs-row);
+  font-weight: 700;
+}
+.set-card.set-group__card {
+  gap: 0;
+  padding: 0 18px;
+}
+@media (max-width: 599px) {
+  .set-card.set-group__card {
+    padding: 0 16px;
+  }
+}
+.set-group__card > * + * {
+  border-top: 1px solid var(--rule);
+}
+.set-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 64px;
+  min-width: 0;
+  padding: 8px 0;
+  box-sizing: border-box;
+  color: var(--ink);
+  text-decoration: none;
+}
+.set-line--press,
+.set-more > .set-line {
+  flex-wrap: nowrap;
+}
+.set-line__main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.set-line__toggle {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.set-line__icon,
+.set-line__chev {
+  flex: none;
+  color: var(--muted);
+}
+.set-line__chev {
+  transition: transform 120ms ease;
+}
+.set-line__chev--open {
+  transform: rotate(180deg);
+}
+.set-line__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.set-line__label {
+  display: block;
+  font-size: var(--fs-row);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.set-line__detail {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--fs-body);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.set-line__danger {
+  color: var(--danger);
+}
+.set-line__control {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+/* The opened part lines up with the labels, past the icon. */
+.set-more__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 0 18px 34px;
+}
+.set-more__body[hidden] {
+  display: none;
+}
+@media (max-width: 599px) {
+  .set-more__body {
+    padding-left: 0;
   }
 }
 
@@ -258,13 +395,6 @@
   padding: 0;
   list-style: none;
 }
-.set-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  min-width: 0;
-}
 .set-item__text {
   flex: 1 1 auto;
   min-width: 0;
@@ -280,9 +410,6 @@
   font-size: var(--fs-body);
   color: var(--muted);
   overflow-wrap: anywhere;
-}
-.set-item > .dbk-btn {
-  flex: none;
 }
 
 /* ── Admin users list: one account per row, three switches each ── */
@@ -333,26 +460,9 @@
   flex: 1 1 100%;
 }
 
-.set-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
 .set-foot__over {
   color: var(--danger);
   font-weight: 600;
-}
-.set-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--fs-body);
-  color: var(--muted);
 }
 
 /* ── Status text ── */
@@ -403,83 +513,6 @@
 @media (max-width: 899px) {
   .set-link {
     min-height: 44px;
-  }
-}
-
-/* ── Regions ── */
-.set-regions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.set-region {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  min-height: 44px;
-  border-radius: var(--r-pill);
-  background: var(--bg);
-  color: var(--ink);
-}
-.set-region--on {
-  background: var(--ink);
-  color: var(--bg);
-}
-.set-region__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 2px 0 18px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--fs-row);
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.set-region__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.set-region__radius {
-  font-weight: 500;
-  white-space: nowrap;
-  opacity: 0.8;
-}
-.set-region__remove {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.set-region__remove:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 14%, transparent);
-}
-.set-region :disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-@media (min-width: 900px) {
-  .set-region,
-  .set-region__toggle {
-    min-height: 40px;
-  }
-  .set-region__remove {
-    width: 36px;
-    height: 36px;
-    margin-right: 2px;
   }
 }
 

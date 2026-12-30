@@ -13,6 +13,9 @@ export type FollowListItem = {
   label?: string;
   /** Upcoming announcements in the feed for this item. */
   count: number;
+  /** A region the user paused before pausing was removed: out of the feed
+   *  and the daily email until resumed. */
+  paused?: boolean;
 };
 
 /**
@@ -32,6 +35,7 @@ export function FollowList({
   pendingIds,
   unfollowLabel,
   onUnfollow,
+  onResume,
 }: {
   title: string;
   testId: string;
@@ -46,6 +50,8 @@ export function FollowList({
   pendingIds?: Set<string>;
   unfollowLabel: string;
   onUnfollow: (id: string) => void;
+  /** Turns a paused item back on. */
+  onResume?: (id: string) => void;
 }) {
   return (
     <section
@@ -62,7 +68,7 @@ export function FollowList({
         <ul className="discover-rail__list">
           {items.map((item) => {
             const pending = pendingIds?.has(item.id) ?? false;
-            const sub = [item.label, `${item.count} upcoming`].filter(Boolean).join(" · ");
+            const sub = [item.label, item.paused ? "Paused" : `${item.count} upcoming`].filter(Boolean).join(" · ");
             return (
               <li
                 key={item.id}
@@ -88,6 +94,17 @@ export function FollowList({
                   </div>
                   <div className="discover-rail__item-sub">{sub}</div>
                 </div>
+                {item.paused && onResume && (
+                  <Button
+                    variant="soft"
+                    size="sm"
+                    className="discover-rail__unfollow"
+                    onClick={() => onResume(item.id)}
+                    aria-label={`Resume ${item.name}`}
+                  >
+                    Resume
+                  </Button>
+                )}
                 <Button
                   variant="soft"
                   size="sm"

@@ -27,7 +27,7 @@ describe('describePlaylistExportFailure', () => {
     const cases: Array<[Error, string]> = [
       [
         trpcError('spotify_scopes_missing:playlist-modify-private'),
-        'Spotify needs an updated permission. Reconnect from Preferences.',
+        'Spotify needs an updated permission. Reconnect it under Me.',
       ],
       [trpcError('spotify_not_connected'), 'Connect Spotify to create this playlist.'],
       [

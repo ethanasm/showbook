@@ -1,6 +1,6 @@
 /**
- * Inline region-add form used by the regions editor (`app/regions.tsx`)
- * AND by the Discover tab's add sheet (`AddToDiscoverSheet.tsx`). Same
+ * Inline region-add form used by the add sheet
+ * (`AddToDiscoverSheet.tsx`) that Discover and Following open. Same
  * city typeahead → `enrichment.placeDetails` resolve → radius picker →
  * `preferences.addRegion` flow as the original inline form on the
  * regions screen; lifted into a shared component so both surfaces post
@@ -56,9 +56,7 @@ export function AddRegionSheetBody({
    * When true the user has already hit the region cap. The submit control
    * is disabled and a persistent cap hint replaces the transient validation
    * error, so the sheet explains why "Add region" is unavailable instead of
-   * letting the user fill out a form that would 400 on submit. The regions
-   * editor (`app/regions.tsx`) never renders this body at cap, so it leaves
-   * the default `false`.
+   * letting the user fill out a form that would 400 on submit.
    */
   atCap?: boolean;
 }): React.JSX.Element {

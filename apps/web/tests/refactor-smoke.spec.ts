@@ -15,7 +15,7 @@
  *   - /artists/<id>      — uses the migrated QueryBoundary
  *   - /venues/<id>       — uses the migrated QueryBoundary
  *   - /discover          — decomposed View
- *   - /preferences       — uses usePlaceSearch (AddRegionForm)
+ *   - /preferences       — the settings page
  *
  * Files are written under tests/screenshots/refactor/.
  */
@@ -96,7 +96,7 @@ test.describe('refactor smoke', () => {
     await snap(page, '/discover', 'discover');
   });
 
-  test('preferences (usePlaceSearch migration)', async ({ page }) => {
+  test('preferences', async ({ page }) => {
     await loginAndSeedAsWorker(page);
     await snap(page, '/preferences', 'preferences');
   });

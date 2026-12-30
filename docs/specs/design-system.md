@@ -134,7 +134,7 @@ Shell:
 
 | Class | Navigation |
 |:--|:--|
-| compact | Bottom bar: Home, Shows, Add (yellow), Map, Discover. Header row holds the page title, search and the avatar menu (Venues, Artists, Preferences, Admin, Sign out). |
+| compact | Bottom bar: Home, Shows, Add (yellow), Map, Discover. Header row holds the page title, search and the avatar menu (Venues, Artists, Settings, Admin, Sign out). |
 | medium | Same bottom bar, capped at 560 wide and centred. Header row gains a search field. |
 | expanded | Top bar: mark, six links without counts, search as an icon button, Add as an icon button with a visible label on hover and for screen readers, avatar menu. |
 | wide | Top bar as drawn: wordmark, six links with counts, search field with the shortcut hint, "Add a show" button, avatar menu. |
@@ -153,7 +153,7 @@ Per screen:
 | Map | Map fills; layers scroll sideways; venue inspector is a bottom sheet with three detents | Same, sheet capped at 480 and anchored left | Inspector is a floating 360 panel | As drawn |
 | Venues, Artists lists | Cards one up | Cards two up | Three up or table | Table with columns |
 | Venue, Artist, Song detail | One column | One column capped at 720 | Two columns | Two columns |
-| Preferences | One column of cards | One column capped at 640 | Two columns | As drawn |
+| Settings (`/preferences`) | One column of row groups; a row with more to it opens in place | One column capped at 640 | Same as medium | Same as medium |
 | Admin, Admin eval | One column; tables become rows | Same | Tables | Tables |
 | Modals | Full-height sheet from the bottom | Centred, 560 wide | Centred, 620 wide | Centred, 620 wide |
 | Global search | Full screen | Centred palette 560 | Centred palette 640 | Centred palette 640 |
@@ -192,7 +192,7 @@ Rules:
 | Discover | As drawn | List capped at 720 | List with the Following panel beside it |
 | Map | Inspector as a bottom sheet | Sheet capped at 480, anchored left | Inspector as a 360pt side panel |
 | Add | Form with the chat dock | Column and dock capped at 640 | Form and a side column with chat and the preview ticket |
-| Me, Regions, Integrations | As drawn | Column capped at 640 | Column capped at 640 |
+| Me, Following, connection screens | As drawn | Column capped at 640 | Column capped at 640 |
 | Venues, Artists | List | Cards two up | List and detail split |
 | Search | Full screen | Capped at 640 | Capped at 640 |
 | Media viewer | Full bleed | Full bleed | Full bleed |
@@ -230,7 +230,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W14 | `/map`, inspector, export menu | `app/(app)/map/*` | `C-Map` |
 | W15 | `/venues`, `/venues/[id]`, venue search modal | `app/(app)/venues/*`, `components/VenueSearchModal.tsx` | `C-Venues`, `C-Venue`; venue search modal from `C-Shows-Import` |
 | W16 | `/artists`, `/artists/[id]`, follow button | `app/(app)/artists/*`, `components/FollowButton.tsx` | `C-Artists`, `C-Artist` |
-| W17 | `/preferences`, region modal, venue follow modal, Spotify import, connected apps, scrape config | `app/(app)/preferences/View.client.tsx`, `components/preferences/*`, `RegionSearchModal.tsx`, `components/spotify/*` | `C-Preferences`; modals from `C-Shows-Import` |
+| W17 | Settings (`/preferences`): connections, preferences, your stuff; artist import, scrape config | `app/(app)/preferences/View.client.tsx`, `components/preferences/*`, `RegionSearchModal.tsx`, `components/spotify/*` | `C-Preferences`; modals from `C-Shows-Import` |
 | W18 | `/admin`, `/admin/eval` | `app/(app)/admin/*` | sibling: `C-Preferences` |
 | W19 | Global search palette, list search bar | `components/GlobalSearch.tsx`, `ListSearchBar.tsx` | sibling: `.float` panel in `C-Shows-Import` |
 | W20 | Context menu, tooltip, pagination footer, sort header, editable name | `components/ContextMenu.tsx`, `design-system/Tooltip.tsx`, `PaginationFooter.tsx`, `SortHeader.tsx`, `EditableName.tsx` | popover in `C-Shows`; pager in `C-Shows-Past` |
@@ -259,9 +259,9 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | M10 | Map, aggregate sheet, edit venue location, rename venue | `app/(tabs)/map.tsx`, map style JSON, `EditVenueLocationSheet.tsx`, `RenameVenueSheet.tsx` | `C-Mobile-Map` |
 | M11 | Add: one screen, form, chat dock, timing, saved card, lineup editor, typeaheads | `app/(tabs)/add.tsx`, `app/add/form.tsx`, `components/add/*`, `LineupEditor.tsx` | `C-Mobile-Add` |
 | M12 | Festival poster, playbill extract, pick performance date, wallet and poster how-to sheets, festival and Gmail pickers | `app/add/festival-poster.tsx`, `PlaybillExtractSheet.tsx`, `PickPerformanceDateSheet.tsx`, `*HowToSheet.tsx`, `festival-lineup/*`, `gmail-import/*` | sibling: `C-Add-Festival`, `C-Mobile-Gmail` |
-| M13 | Me, admin section, connected apps, pending writes drawer | `app/me.tsx`, `components/AdminSection.tsx`, `ConnectedAppsSection.tsx`, `PendingWritesDrawer.tsx` | `C-Mobile-Me` |
-| M14 | Regions | `app/regions.tsx` | `C-Mobile-Regions` |
-| M15 | Gmail, Spotify, built-in integration detail, their sheets | `app/integrations/*`, `GmailConsentSheet.tsx`, `SpotifyConnectSheet.tsx`, `spotify-import/*` | `C-Mobile-Gmail`, `C-Mobile-Spotify`; detail from them |
+| M13 | Me, delete sheet, admin section, pending writes drawer | `app/me.tsx`, `components/AdminSection.tsx`, `ConnectedAppsSection.tsx`, `PendingWritesDrawer.tsx` | `C-Mobile-Me` |
+| M14 | Following: artists, venues and regions | `app/following.tsx` | none; rows from `C-Mobile-Me` |
+| M15 | Gmail, ticket emails, Spotify, Apple Music, AI assistants, their sheets | `app/integrations/*`, `GmailConsentSheet.tsx`, `SpotifyConnectSheet.tsx`, `spotify-import/*` | `C-Mobile-Gmail`, `C-Mobile-Spotify`; detail from them |
 | M16 | Venues list and detail, Artists list and detail, Song detail | `app/venues/*`, `app/artists/*`, `app/songs/[id].tsx`, `VenueCard.tsx`, `ArtistCard.tsx` | `C-Mobile-Venues`, `-Venue`, `-Artists`, `-Artist`; Song detail from `C-Mobile-Artist` |
 | M17 | Search | `app/search.tsx`, `components/SearchBar.tsx` | sibling: `C-Mobile-Shows` |
 | M18 | Sign-in, first run (welcome, location, region, Gmail), splash | `app/(auth)/*`, `components/BrandSplash.tsx` | `C-Mobile-Signin`, `-Welcome`, `-Region` (template for every first-run step) |

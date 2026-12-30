@@ -179,6 +179,17 @@ export default function DiscoverView({ today }: { today: string }) {
   const [sort, setSort] = useState<DiscoverSortConfig>(DISCOVER_DEFAULT_SORT);
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelSection, setPanelSection] = useState<FollowingSection>("venues");
+  // `?following=artists` (Settings, the digest email) opens the Following
+  // panel on that list. The param is dropped so closing the panel sticks.
+  useEffect(() => {
+    const wanted = searchParams.get("following");
+    if (wanted === null) return;
+    setPanelSection(wanted === "artists" || wanted === "regions" ? wanted : "venues");
+    setPanelOpen(true);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("following");
+    window.history.replaceState(window.history.state, "", url);
+  }, [searchParams]);
   const [importFrom, setImportFrom] = useState<MusicService | null>(null);
   // The import entry points stay out until the access query answers.
   const access = useAccountAccess();
@@ -267,6 +278,10 @@ export default function DiscoverView({ today }: { today: string }) {
 
   const activeRegions = useMemo(
     () => preferences.data?.regions?.filter((r) => r.active) ?? [],
+    [preferences.data],
+  );
+  const pausedRegions = useMemo(
+    () => preferences.data?.regions?.filter((r) => !r.active) ?? [],
     [preferences.data],
   );
   const followedVenues = followedVenuesList.data;
@@ -1073,7 +1088,7 @@ export default function DiscoverView({ today }: { today: string }) {
           followedVenues={followedVenuesList.data ?? []}
           followedArtists={followedArtistsList.data ?? []}
           activeRegions={activeRegions}
-          totalRegionCount={preferences.data?.regions?.length ?? 0}
+          pausedRegions={pausedRegions}
           venueItems={venueItems}
           artistItems={artistItems}
           regionItems={regionItems}

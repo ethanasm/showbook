@@ -8,7 +8,6 @@ import {
   bannerText,
   buildPickerFlow,
   confirmationLine,
-  forwardingRowStatus,
   importToast,
   isSelected,
   localDay,
@@ -18,6 +17,7 @@ import {
   setAllSelected,
   shouldAnnounce,
   toPickerTicket,
+  ticketEmailsRow,
   toggleSelection,
   usageLine,
   type ForwardedTicket,
@@ -56,15 +56,26 @@ describe('email forwarding copy', () => {
   });
 
   it('describes the Me row', () => {
-    assert.equal(forwardingRowStatus(undefined, 0), 'Checking…');
-    assert.equal(forwardingRowStatus({ configured: false, address: null }, 0), null);
+    const email = '/integrations/email';
+    assert.deepEqual(ticketEmailsRow(false, undefined, 0), {
+      detail: 'Available when online',
+      route: email,
+    });
+    assert.deepEqual(ticketEmailsRow(true, undefined, 0), { detail: 'Checking…', route: email });
+    const noMail = { configured: false, address: null };
+    assert.deepEqual(ticketEmailsRow(true, noMail, 0), {
+      detail: 'Scan Gmail for tickets',
+      route: '/integrations/gmail',
+    });
     // Tickets from before the server lost its inbound domain stay reachable.
-    assert.equal(forwardingRowStatus({ configured: false, address: null }, 3), '3 to review');
-    assert.equal(forwardingRowStatus({ configured: true, address: null }, 0), 'Off');
-    assert.equal(forwardingRowStatus({ configured: true, address: 'a@b.test' }, 0), 'On');
-    assert.equal(forwardingRowStatus({ configured: true, address: 'a@b.test' }, 2), '2 to review');
+    assert.deepEqual(ticketEmailsRow(true, noMail, 3), { detail: '3 to review', route: email });
+    const off = { configured: true, address: null };
+    const on = { configured: true, address: 'a@b.test' };
+    assert.equal(ticketEmailsRow(true, off, 0).detail, 'Forwarding is off');
+    assert.equal(ticketEmailsRow(true, on, 0).detail, 'Forwarding is on');
+    assert.equal(ticketEmailsRow(true, on, 2).detail, '2 to review');
     // Tickets can still be waiting after forwarding is turned off.
-    assert.equal(forwardingRowStatus({ configured: true, address: null }, 1), '1 to review');
+    assert.equal(ticketEmailsRow(true, off, 1).detail, '1 to review');
   });
 
   it('pluralises counts', () => {

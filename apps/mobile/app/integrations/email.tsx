@@ -35,6 +35,7 @@ import {
 import {
   FORWARD_ONE_STEPS,
   GMAIL_AUTO_FORWARD_STEPS,
+  GMAIL_SCAN_ROUTE,
   GROQ_DISCLOSURE,
   buildPickerFlow,
   confirmationLine,
@@ -254,7 +255,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
                 label="Back"
                 onPress={() => setReviewing(false)}
                 disabled={busy}
-                accessibilityLabel="Back to email forwarding"
+                accessibilityLabel="Back to ticket emails"
               />
             )}
           </View>
@@ -403,6 +404,16 @@ export default function EmailForwardingScreen(): React.JSX.Element {
             </View>
           </SettingsSection>
         )}
+        <SettingsSection title="Tickets already in your inbox">
+          <SettingsRow
+            icon={Mail}
+            label="Scan Gmail"
+            detail="A one-time look for tickets you already have"
+            accessory="chevron"
+            onPress={() => router.push(GMAIL_SCAN_ROUTE)}
+            testID="forwarding-scan-gmail"
+          />
+        </SettingsSection>
       </>
     );
   };
@@ -431,7 +442,7 @@ export default function EmailForwardingScreen(): React.JSX.Element {
 
   return (
     <SettingsScreen
-      title="Email forwarding"
+      title="Ticket emails"
       subtitle="Import tickets by forwarding the email"
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/me'))}
       body={picking ? 'fill' : 'scroll'}

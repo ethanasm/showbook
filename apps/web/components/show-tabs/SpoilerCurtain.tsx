@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import "../design-system/datebook.css";
 import "./show-tabs.css";
 
@@ -8,7 +9,6 @@ const GHOST_WIDTHS = [62, 38, 54, 46, 70, 34, 58, 44];
 interface SpoilerCurtainProps {
   artistName: string;
   onReveal: () => void;
-  onOpenSettings: () => void;
 }
 
 /**
@@ -22,7 +22,6 @@ interface SpoilerCurtainProps {
 export function SpoilerCurtain({
   artistName,
   onReveal,
-  onOpenSettings,
 }: SpoilerCurtainProps) {
   return (
     <div className="spoiler-curtain" data-testid="spoiler-curtain">
@@ -52,13 +51,9 @@ export function SpoilerCurtain({
         >
           Show me the show
         </button>
-        <button
-          type="button"
-          className="spoiler-curtain__settings"
-          onClick={onOpenSettings}
-        >
+        <Link href="/preferences" className="spoiler-curtain__settings">
           Spoiler settings
-        </button>
+        </Link>
       </div>
     </div>
   );

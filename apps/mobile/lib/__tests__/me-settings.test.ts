@@ -2,72 +2,48 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ADMIN_GROUPS,
+  SPOILER_OPTIONS,
+  assistantsDetail,
   formatRelative,
   groupAdminActions,
-  integrationStatus,
-  isBuiltInIntegration,
-  pendingDetail,
-  pendingLabel,
+  musicServiceDetail,
+  offlineCopyDetail,
   profileInitials,
   profileSubtitle,
-  regionCounter,
   regionDetail,
-  regionSummary,
-  syncDetail,
   settingsRowAccessibilityLabel,
+  syncDetail,
 } from '../me-settings';
 
-const connected = { status: 'connected' as const, displayName: 'ethan' };
-
-describe('integrationStatus', () => {
-  it('returns null for built-in rows, which show a tag', () => {
-    for (const id of ['ticketmaster', 'google-places', 'wikidata'] as const) {
-      assert.equal(integrationStatus(id, connected), null);
-      assert.equal(isBuiltInIntegration(id), true);
-    }
-    assert.equal(isBuiltInIntegration('gmail'), false);
+describe('connection rows', () => {
+  it('describes a music service', () => {
+    assert.equal(musicServiceDetail(true, 'loading'), 'Checking…');
+    assert.equal(musicServiceDetail(true, 'connected'), 'Connected');
+    assert.equal(musicServiceDetail(true, 'disconnected'), 'Not connected');
+    // Switched off wins: the connection is kept but nothing uses it.
+    assert.equal(musicServiceDetail(false, 'connected'), 'Off, hidden everywhere');
   });
 
-  it('labels Gmail as a one-time import', () => {
-    assert.equal(integrationStatus('gmail', { status: 'disconnected' }), 'One-time import');
-  });
-
-  it('follows the Apple Music connection, which has no account name', () => {
+  it('describes the AI assistants', () => {
+    assert.equal(assistantsDetail(false, undefined), 'Available when online');
+    assert.equal(assistantsDetail(true, undefined), 'Checking…');
+    assert.equal(assistantsDetail(true, []), 'None connected');
+    assert.equal(assistantsDetail(false, [{ clientName: 'Claude' }]), 'Claude is connected');
     assert.equal(
-      integrationStatus('apple-music', { status: 'connected', displayName: null }),
-      'Connected',
+      assistantsDetail(true, [{ clientName: 'Claude' }, { clientName: 'Claude Code' }]),
+      '2 connected',
     );
   });
 
-  it('follows the Spotify connection', () => {
-    assert.equal(integrationStatus('spotify', { status: 'loading' }), 'Checking…');
-    assert.equal(integrationStatus('spotify', { status: 'disconnected' }), 'Not connected');
-    assert.equal(integrationStatus('spotify', connected), 'Connected as ethan');
-    assert.equal(
-      integrationStatus('spotify', { status: 'connected', displayName: null }),
-      'Connected',
+  it('offers the three spoiler choices', () => {
+    assert.deepEqual(
+      SPOILER_OPTIONS.map((o) => o.label),
+      ['Auto', 'Hide', 'Show'],
     );
   });
 });
 
 describe('region copy', () => {
-  it('summarises none, one and several regions', () => {
-    assert.equal(regionSummary([]), 'Tap to add your first region');
-    assert.equal(regionSummary([{ cityName: 'Oakland', radiusMiles: 25 }]), 'Oakland · 25mi');
-    assert.equal(
-      regionSummary([
-        { cityName: 'Oakland', radiusMiles: 25 },
-        { cityName: 'Austin', radiusMiles: 40 },
-        { cityName: 'Boston', radiusMiles: 10 },
-      ]),
-      'Oakland · 25mi · +2 more',
-    );
-  });
-
-  it('counts against the cap', () => {
-    assert.equal(regionCounter(3, 5), '3 of 5 regions');
-  });
-
   it('describes active and paused regions', () => {
     assert.equal(regionDetail({ radiusMiles: 40, active: true }), 'Within 40 miles');
     assert.equal(regionDetail({ radiusMiles: 25, active: false }), 'Paused · within 25 miles');
@@ -75,13 +51,16 @@ describe('region copy', () => {
 });
 
 describe('sync copy', () => {
-  it('labels the pending count', () => {
-    assert.equal(pendingLabel(0), 'No changes pending');
-    assert.equal(pendingLabel(1), '1 change pending');
-    assert.equal(pendingLabel(4), '4 changes pending');
-    assert.equal(pendingDetail(0, false), 'All caught up');
-    assert.equal(pendingDetail(2, false), 'Tap to review or retry');
-    assert.equal(pendingDetail(2, true), 'Syncing now…');
+  it('describes the offline copy', () => {
+    const now = 1_000_000_000;
+    const base = { online: true, pending: 0, syncing: false, lastWarmupAt: now - 120_000, now };
+    assert.equal(offlineCopyDetail(base), 'Updated 2m ago');
+    assert.equal(offlineCopyDetail({ ...base, pending: 1 }), '1 change waiting to send');
+    assert.equal(
+      offlineCopyDetail({ ...base, online: false, pending: 3 }),
+      '3 changes waiting to send',
+    );
+    assert.equal(offlineCopyDetail({ ...base, pending: 3, syncing: true }), 'Syncing now…');
   });
 
   it('formats relative time', () => {
@@ -97,9 +76,9 @@ describe('sync copy', () => {
   it('describes the last cache sync', () => {
     const now = 1_000_000_000;
     assert.equal(syncDetail(false, now, now), 'Connect to a network to sync');
-    assert.equal(syncDetail(true, null, now), 'Never synced');
-    assert.equal(syncDetail(true, now - 120_000, now), 'Last synced 2m ago');
-    assert.match(syncDetail(true, Date.now() - 1), /^Last synced /);
+    assert.equal(syncDetail(true, null, now), 'Not saved on this phone yet');
+    assert.equal(syncDetail(true, now - 120_000, now), 'Updated 2m ago');
+    assert.match(syncDetail(true, Date.now() - 1), /^Updated /);
   });
 });
 

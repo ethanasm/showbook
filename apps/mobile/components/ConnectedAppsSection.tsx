@@ -1,7 +1,7 @@
 /**
  * Connected apps — MCP clients (Claude, Claude Code, ...) the user approved
- * through the web consent page at /oauth/authorize. Mirrors the "Connected
- * apps" card on web Preferences. Connecting happens from the client app,
+ * through the web consent page at /oauth/authorize. Mirrors the "AI
+ * assistants" row of web Settings. Connecting happens from the client app,
  * so this section only lists and disconnects.
  *
  * Disconnect deliberately bypasses the offline outbox (same reasoning as
@@ -44,8 +44,7 @@ export function ConnectedAppsSection(): React.JSX.Element {
 
   return (
     <SettingsSection
-      title="Connected apps"
-      caption="AI assistants you've let read and add to your Showbook. Connect one by adding Showbook as a connector in Claude."
+      caption="Connect one by adding Showbook as a connector in Claude."
       testID="me-connected-apps"
     >
       {rows.length === 0 ? (
@@ -56,7 +55,7 @@ export function ConnectedAppsSection(): React.JSX.Element {
               ? 'Available when online'
               : list.isLoading
                 ? 'Loading…'
-                : 'No apps connected'
+                : 'None connected'
           }
         />
       ) : (
