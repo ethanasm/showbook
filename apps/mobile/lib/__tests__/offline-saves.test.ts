@@ -14,16 +14,17 @@ import {
   clearCacheOnSignOut,
   discardQueuedWrites,
   getCacheOutbox,
+  lazyCacheSqliteLike,
   openCacheDatabase,
   setCacheUser,
 } from '../cache/db';
-import { applyMigrations } from '../cache/schema';
+import { applyMigrations, MIGRATIONS } from '../cache/schema';
 import { onOutboxSyncRequested, replaces, withTargetLock, writeTarget } from '../cache/outbox-order';
-import { __setOutboxClockForTest, type PendingWrite } from '../cache/outbox';
+import { __setOutboxClockForTest, createOutbox, type PendingWrite } from '../cache/outbox';
 import { patchShowsLists } from '../cache/invalidate';
 import { queuedMessage, runOptimisticMutation, saveOrQueue } from '../mutations/index';
 import { replayOutbox } from '../network';
-import { isTerminal, shouldQueue } from '../write-errors';
+import { isTerminal, shouldQueue, swallowAlreadyInState } from '../write-errors';
 
 const files = new Map<string, DatabaseSync>();
 
@@ -73,7 +74,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await getCacheOutbox().clear();
   await clearCacheOnSignOut('ana');
-  setCacheUser(null);
   __setSQLiteModuleForTest(null);
   __setOutboxClockForTest(Date.now);
 });
@@ -147,6 +147,66 @@ describe('saveOrQueue', () => {
     const outcome = await note('newer', async () => 'ok');
     assert.equal(outcome.status, 'saved');
     assert.deepEqual(await pending(), []);
+  });
+
+  for (const status of [400, 500]) {
+    it(`keeps the older queued note when the newer one gets a ${status}`, async () => {
+      await note('older', async () => {
+        throw offline();
+      });
+      let asked = 0;
+      const stop = onOutboxSyncRequested(() => (asked += 1));
+      await assert.rejects(note('newer', async () => Promise.reject(http(status))));
+      stop();
+      const notes = (await pending()).map((w) => (w.payload as { notes: string }).notes);
+      assert.deepEqual([notes, asked], [['older'], 1]);
+    });
+  }
+
+  it('keeps the queued edits of a show whose delete is refused', async () => {
+    await note('mine', async () => {
+      throw offline();
+    });
+    await assert.rejects(
+      saveOrQueue({
+        mutation: 'shows.delete',
+        input: { showId: SHOW },
+        outbox: getCacheOutbox(),
+        call: async () => Promise.reject(http(500)),
+      }),
+    );
+    assert.deepEqual((await pending()).map((w) => w.mutation), ['shows.setNotes']);
+  });
+
+  it('does not send a waiting save after another user signs in, or after a discard', async () => {
+    for (const leave of [
+      async () => setCacheUser('ben'),
+      async () => getCacheOutbox().drop((await pending()).at(-1)!.id),
+    ]) {
+      setCacheUser('ana');
+      await getCacheOutbox().clear();
+      let answer!: () => void;
+      let started = false;
+      const first = note('a', () => {
+        started = true;
+        return new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+      });
+      while (!started) await new Promise((r) => setTimeout(r, 1));
+      const second = saveOrQueue({
+        mutation: 'shows.update',
+        input: { showId: SHOW },
+        outbox: getCacheOutbox(),
+        call: async () => assert.fail('sent as the wrong user'),
+      });
+      while ((await pending()).length < 2) await new Promise((r) => setTimeout(r, 1));
+      await leave();
+      answer();
+      await first;
+      assert.equal((await second).status, 'queued');
+    }
+    setCacheUser('ana');
   });
 
   it('waits behind an older change to the same show, and asks for a sync', async () => {
@@ -303,10 +363,47 @@ describe('replayOutbox', () => {
     const outbox = getCacheOutbox();
     const run = () =>
       replayOutbox({ outbox, sleep: noWait, dispatch: async () => Promise.reject(http(500)) });
-    assert.equal((await run()).refused.length, 0);
+    for (let pass = 1; pass < 8; pass += 1) assert.equal((await run()).refused.length, 0);
     assert.equal((await run()).refused.length, 1);
-    const [row] = await pending();
-    assert.deepEqual([row?.attempts, row?.refused], [8, true]);
+    assert.equal((await pending())[0]?.refused, true);
+  });
+
+  it('does not count failed tries without a connection towards giving up', async () => {
+    await queue('shows.update', { showId: SHOW }, 'x');
+    const outbox = getCacheOutbox();
+    for (let i = 0; i < 20; i += 1) await outbox.recordFailure('x', 'offline');
+    const { refused } = await replayOutbox({
+      outbox,
+      sleep: noWait,
+      dispatch: async () => Promise.reject(http(500)),
+    });
+    assert.deepEqual(refused, []);
+  });
+
+  it('sends the older note when the server refuses the newer one', async () => {
+    await queue('shows.setNotes', { showId: SHOW, notes: 'a' }, 'a');
+    await queue('shows.setNotes', { showId: SHOW, notes: 'too long' }, 'b');
+    const sent: string[] = [];
+    const { applied, refused } = await replayOutbox({
+      outbox: getCacheOutbox(),
+      dispatch: async (w) => {
+        sent.push(w.id);
+        if (w.id === 'b') throw http(400);
+      },
+    });
+    assert.deepEqual(sent, ['b', 'a']);
+    assert.deepEqual([applied.map((w) => w.id), refused.map((w) => w.id)], [['a'], ['b']]);
+    assert.deepEqual((await pending()).map((w) => w.id), ['b']);
+  });
+
+  it('keeps the order things were saved in when the clock goes back', async () => {
+    __setOutboxClockForTest(() => 9_000);
+    await queue('shows.setNotes', { showId: SHOW, notes: 'older' }, 'older');
+    __setOutboxClockForTest(() => 1);
+    await queue('shows.setNotes', { showId: SHOW, notes: 'newer' }, 'newer');
+    const sent: string[] = [];
+    await replayOutbox({ outbox: getCacheOutbox(), dispatch: async (w) => sent.push(w.id) });
+    assert.deepEqual(sent, ['newer']);
   });
 });
 
@@ -325,13 +422,44 @@ describe('sign-out', () => {
     await clearCacheOnSignOut('ana');
     assert.equal(await db.getFirstAsync('SELECT * FROM query_cache'), null);
 
-    setCacheUser(null);
-    assert.deepEqual(await pending(), []);
     setCacheUser('ben');
     assert.deepEqual(await pending(), []);
     assert.equal(await getCacheOutbox().get('legacy'), null);
     setCacheUser('ana');
     assert.equal((await pending()).length, 2);
+  });
+
+  it('gives a note saved on the way out to the user who wrote it', async () => {
+    await note('one', async () => {
+      throw http(401);
+    });
+    await clearCacheOnSignOut('ana');
+    await note('two', async () => {
+      throw http(401);
+    });
+    setCacheUser('ben');
+    assert.deepEqual(await pending(), []);
+    setCacheUser('ana');
+    assert.equal((await pending()).length, 2);
+  });
+
+  it('keeps the changes when the cached queries cannot be wiped, and wipes them later', async () => {
+    await note('mine', async () => {
+      throw offline();
+    });
+    const raw = files.get('showbook-cache.db')!;
+    const db = handle(raw);
+    await db.runAsync("INSERT INTO query_cache VALUES ('k', 'v', 1)");
+    await db.execAsync(
+      "CREATE TRIGGER busy BEFORE DELETE ON query_cache BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+    );
+    await clearCacheOnSignOut('ana');
+    assert.equal((await pending()).length, 1);
+    const read = () => lazyCacheSqliteLike().getFirstAsync('SELECT * FROM query_cache');
+    await assert.rejects(read(), /locked/);
+    await db.execAsync('DROP TRIGGER busy');
+    assert.equal(await read(), null);
+    assert.equal((await pending()).length, 1);
   });
 
   it('deletes the file when nothing is waiting', async () => {
@@ -389,6 +517,16 @@ describe('outbox order', () => {
 });
 
 describe('write errors', () => {
+  it('counts a record that is already gone, or already there, as done', async () => {
+    for (const status of [404, 409]) {
+      assert.deepEqual(await swallowAlreadyInState(async () => Promise.reject(http(status))), {
+        success: true,
+      });
+    }
+    await assert.rejects(swallowAlreadyInState(async () => Promise.reject(http(400))));
+    assert.equal(await swallowAlreadyInState(async () => 'ok'), 'ok');
+  });
+
   it('sorts failures into wait, tell the user, and give up', () => {
     const limit = Object.assign(new Error('limit'), {
       data: { httpStatus: 429, dailyLimit: { limit: 'spend', resetsAt: 'x' } },
@@ -410,6 +548,33 @@ describe('write errors', () => {
 });
 
 describe('migrations', () => {
+  it('keeps and sends what an older version of the app had queued', async () => {
+    const raw = new DatabaseSync(':memory:');
+    const db = handle(raw);
+    for (const m of MIGRATIONS.filter((x) => x.version <= 2)) {
+      for (const sql of m.statements) raw.exec(sql);
+    }
+    raw.exec('PRAGMA user_version = 2');
+    raw.exec(`INSERT INTO pending_writes (id, mutation, payload, created_at, attempts, last_error)
+      VALUES ('old-1', 'shows.setNotes', '{"showId":"s","notes":"a"}', 5, 3, 'offline'),
+             ('old-2', 'shows.setNotes', '{"showId":"s","notes":"b"}', 6, 0, NULL),
+             ('old-3', 'shows.create', '{"kind":"concert"}', 7, 1, 'offline')`);
+    await applyMigrations(db);
+    const outbox = createOutbox(db, { userId: () => 'ana' });
+    assert.deepEqual(
+      (await outbox.list()).map((w) => [w.id, w.attempts, w.refused]),
+      [
+        ['old-1', 3, false],
+        ['old-2', 0, false],
+        ['old-3', 1, false],
+      ],
+    );
+    const sent: string[] = [];
+    await replayOutbox({ outbox, dispatch: async (w) => sent.push(w.id) });
+    assert.deepEqual(sent, ['old-2', 'old-3']);
+    assert.deepEqual(await outbox.list(), []);
+  });
+
   it('survives being cut off between adding a column and recording it', async () => {
     const raw = new DatabaseSync(':memory:');
     const db = handle(raw);

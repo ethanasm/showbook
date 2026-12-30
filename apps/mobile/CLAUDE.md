@@ -257,7 +257,7 @@ The app is offline-first for the personal logbook. Three pieces:
   state on the server doesn't stick forever.
   - Writes to the same record go out in order, one at a time, and an older
     whole-value write (notes, setlist, ticket status) is dropped once a newer
-    one exists (`lib/cache/outbox-order.ts`). A new mutation needs a target
+    one has landed (`lib/cache/outbox-order.ts`). A new mutation needs a target
     there.
   - Rows belong to a user (`setCacheUser`). Sign-out keeps unsent rows for
     that account's next sign-in and wipes the rest of the cache

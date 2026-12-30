@@ -85,7 +85,7 @@ type Attempt<TResult> =
   | { kind: 'saved'; result: TResult }
   /** Not sent: an older write to the same record has to go first. */
   | { kind: 'waiting' }
-  | { kind: 'failed'; err: unknown };
+  | { kind: 'failed'; err: unknown; uncovers: boolean };
 
 function start<TInput, TSnapshot, TResult>(
   ctx: MutationContext<TInput, TSnapshot, TResult>,
@@ -99,38 +99,39 @@ function start<TInput, TSnapshot, TResult>(
   const rollback = (): void => optimistic?.rollback(snapshot as TSnapshot);
 
   const write = { mutation: ctx.mutation, payload: ctx.input as unknown };
-  const enqueued = outbox.enqueue({ id: ctx.pendingId, ...write });
+  const enqueued = outbox.enqueue({ id: ctx.pendingId, ...write }).then(async ({ id }) => ({
+    id,
+    readable: Boolean(await outbox.get(id).catch(() => null)),
+  }));
   // Handled below; this only stops a warning while standing in line.
   enqueued.catch(() => undefined);
   // Taking the place in line before the row exists keeps a replay that finds
   // the row from sending it first.
   const attempt = withTargetLock(writeTarget(write), async () => {
-    const { id: pendingId } = await enqueued;
+    const { id: pendingId, readable } = await enqueued;
     const rows = await outbox.list();
     const mine = rows.findIndex((r) => r.id === pendingId);
-    if (mine >= 0) {
-      // A newer save came in while this one stood in line.
-      if (rows.slice(mine + 1).some((r) => replaces(r, write))) {
-        await outbox.drop(pendingId);
-        return { kind: 'waiting' as const, pendingId };
-      }
-      const target = writeTarget(write);
-      let blocked = false;
-      for (const older of rows.slice(0, mine)) {
-        if (replaces(write, older)) await outbox.drop(older.id);
-        else if (!older.refused && writeTarget(older) === target) blocked = true;
-      }
-      if (blocked) {
-        requestOutboxSync();
-        return { kind: 'waiting' as const, pendingId };
-      }
+    // Gone while standing in line: discarded, or another user signed in, whose
+    // token the call would carry.
+    if (readable && mine < 0) return { kind: 'waiting' as const, pendingId };
+    // A newer save is behind this one. This row stays until that one lands.
+    if (rows.slice(mine + 1).some((r) => replaces(r, write))) {
+      return { kind: 'waiting' as const, pendingId };
+    }
+    const older = rows.slice(0, Math.max(mine, 0));
+    const replaced = older.filter((r) => replaces(write, r));
+    const target = writeTarget(write);
+    if (older.some((r) => !r.refused && !replaced.includes(r) && writeTarget(r) === target)) {
+      requestOutboxSync();
+      return { kind: 'waiting' as const, pendingId };
     }
     try {
       const result = await ctx.call(ctx.input);
-      await outbox.drop(pendingId);
+      for (const row of [...replaced, { id: pendingId }]) await outbox.drop(row.id);
       return { kind: 'saved' as const, result, pendingId };
     } catch (err) {
-      return { kind: 'failed' as const, err, pendingId };
+      // If this one is given up, the older save is the latest again.
+      return { kind: 'failed' as const, err, pendingId, uncovers: replaced.length > 0 };
     }
   });
   return { attempt, rollback };
@@ -157,6 +158,7 @@ export async function saveOrQueue<TInput, TSnapshot, TResult>(
     return { status: 'queued', pendingId, signedOut: status === 401 };
   }
   await ctx.outbox.drop(pendingId);
+  if (done.uncovers) requestOutboxSync();
   rollback();
   throw done.err;
 }
@@ -192,7 +194,11 @@ export async function runOptimisticMutation<TInput, TSnapshot, TResult>(
       drop = false;
     }
   }
-  if (drop) await ctx.outbox.drop(pendingId);
-  else await ctx.outbox.recordFailure(pendingId, classifyError(err).message);
+  if (drop) {
+    await ctx.outbox.drop(pendingId);
+    if (done.uncovers) requestOutboxSync();
+  } else {
+    await ctx.outbox.recordFailure(pendingId, classifyError(err).message);
+  }
   throw err;
 }

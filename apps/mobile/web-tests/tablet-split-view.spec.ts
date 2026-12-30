@@ -167,6 +167,54 @@ test.describe('tablet shell (1180×820)', () => {
     await expect(mapCard).toBeAttached();
   });
 
+  test('an unsaved note stays with its show when another one is picked', async ({ page }) => {
+    const other = {
+      ...SHOW_LIST_ROW,
+      id: 'sb-show-other',
+      date: '2026-05-08',
+      notes: 'About the other show',
+      showPerformers: [
+        {
+          ...SHOW_LIST_ROW.showPerformers[0]!,
+          showId: 'sb-show-other',
+          performer: { id: 'sb-performer-other', name: 'Other Band', imageUrl: null },
+        },
+      ],
+    };
+    await seedSession(page, TEST_SESSION);
+    await stubTrpc(page, {
+      ...TRPC_STUBS,
+      'shows.list': [SHOW_LIST_ROW, other],
+      'shows.detail': (input: { showId: string }) =>
+        input.showId === other.id ? other : SHOW_LIST_ROW,
+      'shows.setNotes': { success: true },
+    });
+    const saves: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('shows.setNotes')) saves.push(r.postData() ?? '');
+    });
+    await page.goto('/shows');
+
+    const detail = page.getByTestId('show-detail-tabs-root');
+    const pick = async (row: number, name: string) => {
+      await page.getByTestId(`show-card-row-${row}`).click();
+      await expect(detail.getByText(name).first()).toBeVisible({ timeout: 15_000 });
+    };
+    // Both are cached now, so the pane swaps them without a loading state.
+    await pick(1, 'Other Band');
+    await pick(0, 'The Midnight');
+    await page.getByTestId('show-tab-notes').first().click();
+    const notes = page.getByTestId('show-notes-textarea');
+    await notes.fill('About The Midnight');
+    await pick(1, 'Other Band');
+
+    await expect(notes).toHaveValue('About the other show');
+    await page.waitForTimeout(1_000);
+    expect(saves).toHaveLength(1);
+    expect(saves[0]).toContain('sb-show-midnight');
+    expect(saves[0]).toContain('About The Midnight');
+  });
+
   test('map tab gets (nearly) the full content width', async ({ page }) => {
     await seedAndStub(page);
     await page.goto('/map');

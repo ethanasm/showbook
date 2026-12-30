@@ -34,7 +34,7 @@ export function parsePrice(text: string): string | null {
     }
   }
   if (/[.,]/.test(whole)) {
-    if (!/^\d{1,3}([.,])\d{3}(\1\d{3})*$/.test(whole)) return null;
+    if (!/^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/.test(whole)) return null;
     whole = whole.replace(/[.,]/g, '');
   }
   if (!whole && !cents) return null;

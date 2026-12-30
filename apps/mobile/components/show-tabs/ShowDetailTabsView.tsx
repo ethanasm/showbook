@@ -346,6 +346,8 @@ export function ShowDetailTabsView({
         optimistic: {
           snapshot: () => queryClient.getQueryData<DetailCache>(detailKey),
           apply: (input) => {
+            // A refetch that is already running would bring back the older note.
+            void queryClient.cancelQueries({ queryKey: detailKey });
             queryClient.setQueryData<DetailCache>(detailKey, (prev) =>
               prev ? { ...prev, notes: input.notes } : prev,
             );
@@ -567,7 +569,9 @@ export function ShowDetailTabsView({
   );
 
   const notesPanel = (
+    // A draft belongs to one show. The iPad pane swaps shows in place.
     <NotesTab
+      key={show.id}
       isPast={isPast}
       notes={notes ?? ''}
       onSave={saveNotes}

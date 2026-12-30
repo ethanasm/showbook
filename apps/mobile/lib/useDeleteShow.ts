@@ -10,6 +10,7 @@ import { trpc } from './trpc';
 import { useFeedback } from './feedback';
 import { toUserMessage } from './errors';
 import { saveOrQueue } from './mutations';
+import { swallowAlreadyInState } from './write-errors';
 import { getCacheOutbox, invalidateAllShowsLists, patchShowsLists } from './cache';
 
 export function useDeleteShow(): (showId: string) => Promise<boolean> {
@@ -25,13 +26,17 @@ export function useDeleteShow(): (showId: string) => Promise<boolean> {
           mutation: 'shows.delete',
           input: { showId },
           outbox: getCacheOutbox(),
-          call: (input) => utils.client.shows.delete.mutate(input),
+          call: (input) =>
+            swallowAlreadyInState(() => utils.client.shows.delete.mutate(input)),
           optimistic: {
             snapshot: () => undefined,
             apply: () => {
               restoreLists = patchShowsLists(queryClient, showId, null);
             },
-            rollback: () => restoreLists(),
+            rollback: () => {
+              restoreLists();
+              invalidateAllShowsLists(queryClient, utils);
+            },
           },
           reconcile: () => invalidateAllShowsLists(queryClient, utils),
         });

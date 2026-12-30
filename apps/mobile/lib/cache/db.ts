@@ -97,6 +97,7 @@ export async function closeCacheDatabase(): Promise<void> {
 export async function deleteCacheDatabase(): Promise<void> {
   await closeCacheDatabase();
   _outbox = null;
+  _wipeOwed = false;
   try {
     const SQLite = loadSQLite();
     await SQLite.deleteDatabaseAsync(DB_NAME);
@@ -106,9 +107,15 @@ export async function deleteCacheDatabase(): Promise<void> {
 }
 
 let _userId: string | null = null;
+/** The last user's cached queries still have to go. */
+let _wipeOwed = false;
 
-/** Whose queued writes the shared outbox holds. Null while signed out. */
-export function setCacheUser(userId: string | null): void {
+/**
+ * Whose queued writes the shared outbox holds: the last user who signed in.
+ * It is not cleared on sign-out, because a screen that saves on its way out
+ * can still be writing. Nothing is sent while signed out.
+ */
+export function setCacheUser(userId: string): void {
   _userId = userId;
 }
 
@@ -120,17 +127,40 @@ export function setCacheUser(userId: string | null): void {
  */
 export async function clearCacheOnSignOut(userId: string): Promise<void> {
   const db = lazyCacheSqliteLike();
+  let waiting: unknown;
   try {
-    await db.runAsync('UPDATE pending_writes SET user_id = ? WHERE user_id IS NULL', [userId]);
-    const waiting = await db.getFirstAsync('SELECT id FROM pending_writes LIMIT 1');
-    if (waiting) {
-      await db.runAsync('DELETE FROM query_cache');
-      return;
-    }
+    waiting = await retryBusy(async () => {
+      await db.runAsync('UPDATE pending_writes SET user_id = ? WHERE user_id IS NULL', [userId]);
+      return db.getFirstAsync('SELECT id FROM pending_writes LIMIT 1');
+    });
   } catch {
     // An unreadable file holds nothing worth keeping.
   }
-  await deleteCacheDatabase();
+  if (!waiting) {
+    await deleteCacheDatabase();
+    return;
+  }
+  // The file has to stay, so if this fails the next read does it first.
+  _wipeOwed = true;
+  await retryBusy(() => settleWipe()).catch(() => undefined);
+}
+
+async function settleWipe(): Promise<void> {
+  if (!_wipeOwed) return;
+  await (await openCacheDatabase()).runAsync('DELETE FROM query_cache');
+  _wipeOwed = false;
+}
+
+/** "database is locked" passes once the other statement is done. */
+async function retryBusy<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (attempt === 2) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
 }
 
 /** Drop the signed-in user's queued writes, for an account that is gone. */
@@ -151,21 +181,25 @@ export async function discardQueuedWrites(): Promise<void> {
  * but every call site only passes JSON-serialisable scalars.
  */
 export function lazyCacheSqliteLike(): SQLiteLike {
+  const openFor = async (sql: string): Promise<SQLiteLikeNative> => {
+    if (sql.includes('query_cache')) await settleWipe();
+    return openCacheDatabase();
+  };
   return {
     async execAsync(sql) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).execAsync(sql);
     },
     async runAsync(sql, params) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).runAsync(sql, params);
     },
     async getFirstAsync(sql, params) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).getFirstAsync(sql, params);
     },
     async getAllAsync(sql, params) {
-      const db = await openCacheDatabase();
+      const db = await openFor(sql);
       return (db as unknown as SQLiteLike).getAllAsync(sql, params);
     },
   };

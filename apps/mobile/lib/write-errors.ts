@@ -67,3 +67,20 @@ export function shouldQueue(err: unknown): boolean {
   const { status, transient } = classifyError(err);
   return status === 401 || (transient && status !== 500);
 }
+
+/**
+ * On post-replay paths and offline mutations that move the server to a state
+ * the user already wants, the server typically returns 404 (target row gone)
+ * or 409 (already there). For follow/unfollow, region remove and show delete these
+ * are end-state matches, not failures — swallow them so the queued row drops
+ * cleanly. Other 4xx (e.g. addRegion 400 "max 5 regions") still surface.
+ */
+export async function swallowAlreadyInState<T>(call: () => Promise<T>): Promise<T | { success: true }> {
+  try {
+    return await call();
+  } catch (err) {
+    const { status } = classifyError(err);
+    if (status === 404 || status === 409) return { success: true };
+    throw err;
+  }
+}

@@ -57,8 +57,12 @@ export function NotesTab({
     setDraft(value);
   }, []);
 
-  // Take a newer copy, unless there is typing it would wipe out.
+  const savesInFlight = React.useRef(0);
+
+  // Take a newer copy, unless there is typing it would wipe out. While a save
+  // is on its way, whatever arrives may be from before it.
   React.useEffect(() => {
+    if (savesInFlight.current > 0) return;
     if (draftRef.current === savedRef.current) edit(notes);
     savedRef.current = notes;
   }, [notes, edit]);
@@ -71,6 +75,7 @@ export function NotesTab({
     setStatus('saving…');
     const before = savedRef.current;
     savedRef.current = value;
+    savesInFlight.current += 1;
     try {
       const outcome = await onSaveRef.current(value);
       setStatus(
@@ -81,6 +86,8 @@ export function NotesTab({
     } catch {
       if (savedRef.current === value) savedRef.current = before;
       setStatus("couldn't save this note · change it to try again");
+    } finally {
+      savesInFlight.current -= 1;
     }
   }, []);
 
@@ -123,6 +130,7 @@ export function NotesTab({
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
         <TextInput
           multiline
+          maxLength={5000}
           value={draft}
           onChangeText={handleChange}
           placeholder={

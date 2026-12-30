@@ -37,6 +37,7 @@ export function useMarkWent(): (showId: string) => Promise<void> {
             rollback: (snap) => {
               queryClient.setQueryData(detailKey, snap);
               restoreLists();
+              invalidateAllShowsLists(queryClient, utils);
             },
           },
           reconcile: () => {

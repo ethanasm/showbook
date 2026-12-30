@@ -386,10 +386,11 @@ function defaultSleep(ms: number): Promise<void> {
 }
 
 /**
- * After this many attempts a write the server keeps failing on (a 500) counts
- * as refused, so it stops holding up later changes to the same record.
+ * After this many passes that end in a 500, a write counts as refused, so it
+ * stops holding up later changes to the same record. At the pace below that
+ * is about half an hour, so a short outage doesn't use them up.
  */
-const MAX_SERVER_ERROR_ATTEMPTS = 8;
+const MAX_SERVER_ERROR_PASSES = 8;
 
 export { classifyError };
 
@@ -406,7 +407,8 @@ export interface ReplayResult {
  * errors back off and retry inside the same call up to
  * `backoffMs.length + 1` total attempts.
  *
- * A row replaced by a later one is dropped unsent. A row that has to wait
+ * A row replaced by a later one is not sent, and is dropped when that one
+ * lands. A row that has to wait
  * holds back later rows for the same record, so an old change can't land on
  * top of a newer one. A row the server turned down is marked refused and
  * holds nothing back.
@@ -423,12 +425,12 @@ export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
   const result: ReplayResult = { applied: [], refused: [] };
   const all = await outbox.list();
   const waiting = new Set<string>();
+  let uncovered = false;
   for (const [i, write] of all.entries()) {
     const target = writeTarget(write);
-    if (all.slice(i + 1).some((later) => !later.refused && replaces(later, write))) {
-      await outbox.drop(write.id);
-      continue;
-    }
+    // Dropped once the later one lands.
+    if (all.slice(i + 1).some((later) => !later.refused && replaces(later, write))) continue;
+    const replaced = all.slice(0, i).filter((older) => replaces(write, older));
     if (write.refused && !opts.includeRefused) continue;
     if (waiting.has(target)) continue;
 
@@ -441,11 +443,11 @@ export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
         if (!pending) return { done: true as const };
         try {
           await opts.dispatch(write);
-          await outbox.drop(write.id);
+          for (const row of [...replaced, write]) await outbox.drop(row.id);
           result.applied.push(write);
           return { done: true as const };
         } catch (err) {
-          return { done: false as const, err, attempts: pending.attempts + 1 };
+          return { done: false as const, err, serverErrors: pending.serverErrors ?? 0 };
         }
       });
       if (sent.done) break;
@@ -456,13 +458,16 @@ export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
         await outbox.drop(write.id);
         break;
       }
-      if (isTerminal(err) || (status === 500 && sent.attempts >= MAX_SERVER_ERROR_ATTEMPTS)) {
+      const retryNow = transient && attempt < backoff.length;
+      const serverError = status === 500 && !retryNow;
+      if (isTerminal(err) || (serverError && sent.serverErrors + 1 >= MAX_SERVER_ERROR_PASSES)) {
         await outbox.markRefused(write.id, message);
         result.refused.push(write);
+        if (replaced.some((r) => !r.refused)) uncovered = true;
         break;
       }
-      await outbox.recordFailure(write.id, message);
-      if (transient && attempt < backoff.length) {
+      await outbox.recordFailure(write.id, message, { serverError });
+      if (retryNow) {
         await sleep(backoff[attempt]!);
         continue;
       }
@@ -471,6 +476,12 @@ export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
       if (status === 0 || status === 401) return result;
       break;
     }
+  }
+  // The refused one stood in for an older save, which is the latest again.
+  if (uncovered) {
+    const again = await replayOutbox({ ...opts, includeRefused: false });
+    result.applied.push(...again.applied);
+    result.refused.push(...again.refused);
   }
   return result;
 }
@@ -560,7 +571,7 @@ export function OfflineSyncProvider({
 }: OfflineSyncProviderProps): React.JSX.Element {
   // First, so every read below sees the right user's rows.
   React.useEffect(() => {
-    if (userId !== undefined) setCacheUser(userId);
+    if (userId) setCacheUser(userId);
   }, [userId]);
 
   const network = useNetwork();

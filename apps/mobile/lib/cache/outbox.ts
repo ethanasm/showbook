@@ -52,6 +52,8 @@ export interface PendingWrite {
   lastError: string | null;
   /** The server turned it down. Only a manual retry sends it again. */
   refused?: boolean;
+  /** Passes that ended in a server error (a 500). */
+  serverErrors?: number;
 }
 
 interface PendingWriteRow {
@@ -62,6 +64,7 @@ interface PendingWriteRow {
   attempts: number;
   last_error: string | null;
   refused?: number;
+  server_errors?: number;
 }
 
 export interface Outbox {
@@ -69,8 +72,11 @@ export interface Outbox {
   list(): Promise<PendingWrite[]>;
   get(id: string): Promise<PendingWrite | null>;
   drop(id: string): Promise<void>;
-  /** Mark a row as failed. Increments attempts and records the error. */
-  recordFailure(id: string, error: string): Promise<void>;
+  /**
+   * Mark a row as failed. Increments attempts and records the error.
+   * `serverError` also counts towards giving up on it.
+   */
+  recordFailure(id: string, error: string, opts?: { serverError?: boolean }): Promise<void>;
   /** `recordFailure` for a write the server turned down. */
   markRefused(id: string, error: string): Promise<void>;
   /** Useful for tests + a future "Clear pending writes" action. */
@@ -81,8 +87,8 @@ let _idCounter = 0;
 function genId(): string {
   // Encoded `${ts}-${random}-${counter}` so two writes in the same ms
   // across process restarts can't collide (the counter alone resets to
-  // zero on cold start). FIFO ordering is enforced by `created_at` on
-  // SELECT, so the random suffix doesn't affect dequeue order.
+  // zero on cold start). Rows are read back in insertion order (`rowid`),
+  // so neither the suffix nor a clock change affects dequeue order.
   _idCounter += 1;
   const random = Math.floor(Math.random() * 0xffffff)
     .toString(36)
@@ -116,6 +122,7 @@ function rowToWrite(row: PendingWriteRow): PendingWrite {
     attempts: row.attempts,
     lastError: row.last_error,
     refused: Boolean(row.refused),
+    serverErrors: row.server_errors ?? 0,
   };
 }
 
@@ -169,10 +176,10 @@ export function createOutbox(
     async list() {
       await ready();
       const rows = await db.getAllAsync<PendingWriteRow>(
-        `SELECT id, mutation, payload, created_at, attempts, last_error, refused
+        `SELECT id, mutation, payload, created_at, attempts, last_error, refused, server_errors
          FROM pending_writes
          WHERE user_id IS NULL OR user_id = ?
-         ORDER BY created_at ASC, id ASC`,
+         ORDER BY rowid ASC`,
         [owner()],
       );
       return rows.map(rowToWrite);
@@ -180,7 +187,7 @@ export function createOutbox(
     async get(id) {
       await ready();
       const row = await db.getFirstAsync<PendingWriteRow>(
-        `SELECT id, mutation, payload, created_at, attempts, last_error, refused
+        `SELECT id, mutation, payload, created_at, attempts, last_error, refused, server_errors
          FROM pending_writes WHERE id = ? AND (user_id IS NULL OR user_id = ?)`,
         [id, owner()],
       );
@@ -190,13 +197,13 @@ export function createOutbox(
       await ready();
       await db.runAsync('DELETE FROM pending_writes WHERE id = ?', [id]);
     },
-    async recordFailure(id, error) {
+    async recordFailure(id, error, { serverError = false } = {}) {
       await ready();
       await db.runAsync(
         `UPDATE pending_writes
-         SET attempts = attempts + 1, last_error = ?
+         SET attempts = attempts + 1, last_error = ?, server_errors = server_errors + ?
          WHERE id = ?`,
-        [error.slice(0, 1000), id],
+        [error.slice(0, 1000), serverError ? 1 : 0, id],
       );
     },
     async markRefused(id, error) {

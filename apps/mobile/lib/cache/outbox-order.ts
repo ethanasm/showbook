@@ -8,7 +8,9 @@
  *   1. Writes with the same `writeTarget` go out one at a time
  *      (`withTargetLock`), so a replay never re-sends a write that is still
  *      in flight.
- *   2. A write that replaces an older one outright drops it (`replaces`).
+ *   2. A write that replaces an older one outright (`replaces`) is sent in its
+ *      place. The older one is dropped once the newer one has landed, so a
+ *      refusal of the newer one doesn't take both.
  *   3. A write waits in the outbox while an older one for its target does.
  */
 

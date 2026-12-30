@@ -10,7 +10,7 @@
  * v1 is the original `query_cache` table that previously lived as a
  * single CREATE TABLE IF NOT EXISTS in `sqlite-adapter.ts`. v2 adds the
  * `pending_writes` table that backs the offline mutation outbox (M3), and
- * v3 and v4 add its `refused` and `user_id` columns.
+ * v3 and v4 add its `refused`, `server_errors` and `user_id` columns.
  *
  * The schema module is pure SQL strings — it doesn't import expo-sqlite,
  * so the migration logic can run against any `SQLiteLike` (the in-memory
@@ -65,7 +65,10 @@ export const MIGRATIONS: readonly Migration[] = [
     // only sent again when they ask.
     version: 3,
     name: 'pending_writes_refused',
-    statements: ['ALTER TABLE pending_writes ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;'],
+    statements: [
+      'ALTER TABLE pending_writes ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;',
+      'ALTER TABLE pending_writes ADD COLUMN server_errors INTEGER NOT NULL DEFAULT 0;',
+    ],
   },
   {
     // Whose write it is. Queued writes outlive a sign-out, and only the same

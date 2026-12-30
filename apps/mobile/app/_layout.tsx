@@ -46,6 +46,7 @@ import { trpc, createQueryClient, createTrpcClient } from '@/lib/trpc';
 import { setMobileTelemetryLogger } from '@/lib/telemetry';
 import { CacheBridge } from '@/lib/cache/CacheBridge';
 import { clearCacheOnSignOut } from '@/lib/cache';
+import { swallowAlreadyInState } from '@/lib/write-errors';
 import { warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { useForegroundWarmup } from '@/lib/cache/useForegroundWarmup';
 import { loadAppFonts } from '@/lib/fonts';
@@ -181,9 +182,9 @@ export default function RootLayout(): React.JSX.Element {
  * session, which closes a race where a sign-out + sign-in (different
  * user) happens mid-replay and queued writes from the previous user
  * would be applied with the new user's bearer token. Outbox rows also
- * belong to a user (`setCacheUser`), so the next read inside
- * `replayOutbox` returns null and the loop short-circuits — but enforcing
- * the check here is defence-in-depth.
+ * belong to a user (`setCacheUser`), so once someone else signs in,
+ * `replayOutbox` can't read them any more — enforcing the check here is
+ * defence-in-depth.
  */
 function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.Element {
   const utils = trpc.useUtils();
@@ -301,24 +302,6 @@ function OfflineBridge({ children }: { children: React.ReactNode }): React.JSX.E
       {children}
     </OfflineSyncProvider>
   );
-}
-
-/**
- * On post-replay paths and offline mutations that move the server to a state
- * the user already wants, the server typically returns 404 (target row gone)
- * or 409 (already there). For follow/unfollow + region remove these are
- * end-state matches, not failures — swallow them so the queued row drops
- * cleanly. Other 4xx (e.g. addRegion 400 "max 5 regions") still surface.
- */
-async function swallowAlreadyInState<T>(call: () => Promise<T>): Promise<T | { success: true }> {
-  try {
-    return await call();
-  } catch (err) {
-    const status =
-      (err as { data?: { httpStatus?: number } } | null | undefined)?.data?.httpStatus ?? 0;
-    if (status === 404 || status === 409) return { success: true };
-    throw err;
-  }
 }
 
 /**
