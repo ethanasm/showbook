@@ -27,6 +27,8 @@ export const userSubscriptions = pgTable(
     willRenew: boolean('will_renew').notNull().default(true),
     // The payment (`expiresAt`) whose reminder went out, or needs none.
     remindedFor: timestamp('reminded_for', { withTimezone: true }),
+    // The billing address's country, for a purchase on the website. Two letters.
+    billedIn: text('billed_in'),
     // Stripe subscriptions paid back in full. Nothing opens the app for them again.
     refundedIds: text('refunded_ids').array().notNull().default([]),
     // A change to a Stripe purchase that RevenueCat still has to be told of.
