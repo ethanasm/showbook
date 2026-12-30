@@ -97,6 +97,7 @@ const baseOptions: LoggerOptions = {
   level,
   base: {
     env: process.env.NODE_ENV ?? 'development',
+    app: 'showbook',
     service: 'showbook',
   },
   redact: {
@@ -143,7 +144,7 @@ const baseOptions: LoggerOptions = {
  *   - `userId`              high-value triage dimension.
  *   - `err`                 already bounded by serializeErr; kept flat so
  *                           `err.code` / `err.detail` stay directly queryable.
- *   - `env` / `service` / `pid` / `hostname`  pino base bindings.
+ *   - `env` / `app` / `service` / `pid` / `hostname`  pino base bindings.
  *   - `reason` / `status`   common triage disambiguators.
  *   - `durationMs` / `elapsedMs`  numeric dims aggregated with summarize avg().
  *
@@ -162,6 +163,7 @@ const CORE_FIELDS = new Set<string>([
   'userId',
   'err',
   'env',
+  'app',
   'service',
   'pid',
   'hostname',

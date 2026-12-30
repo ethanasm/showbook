@@ -1,4 +1,9 @@
-# Axiom: bound the schema with a `fields` map field (`showbook-prod`)
+# Axiom: bound the schema with a `fields` map field (`apps-prod`)
+
+> Since 2026-12-30 Showbook, Vacation Price Tracker, Tiny Transit and Pinpoints
+> share one dataset, `apps-prod`. The `app` column says whose line it is
+> (`showbook`, `vpt`, `tiny-transit`, `pinpoints`), so filter every query on it.
+> It replaced `showbook-prod`, which the history below is about.
 
 ## Why
 
@@ -40,7 +45,7 @@ unbounded field growth) is gone once every non-core key folds into the map.
 
 - **`CORE_FIELDS`** — the allowlist of keys that stay top-level columns:
   `_time`, `time`, `level`, `msg`, `event`, `component`, `job`, `jobId`,
-  `userId`, `err`, `env`, `service`, `pid`, `hostname`, `reason`, `status`,
+  `userId`, `err`, `env`, `app`, `service`, `pid`, `hostname`, `reason`, `status`,
   `durationMs`, `elapsedMs`. These are the fields filtered / grouped /
   aggregated in APL (the health-check queries in
   `packages/jobs/src/health-check/checks.ts`, dashboards) or numeric dims you
@@ -67,7 +72,7 @@ new — its context keys fold into `fields`, and it never logs `Error` objects.
 ### Read side
 
 `packages/jobs/src/health-check/axiom.ts` `axiomDataset()` resolves
-`AXIOM_DATASET ?? 'showbook-prod'` — it reads the same dataset prod ships to,
+`AXIOM_DATASET ?? 'apps-prod'` — it reads the same dataset prod ships to,
 so the name lives in exactly one env var.
 
 ### Querying folded fields
@@ -76,8 +81,8 @@ Fields in the map are addressed with map syntax:
 `['fields']['spotifyTrackId']` or `fields.venueId`, e.g.
 
 ```
-['showbook-prod']
-| where event == "venue.follow"
+['apps-prod']
+| where app == "showbook" and event == "venue.follow"
 | extend vid = ['fields']['venueId']
 | project _time, event, userId, vid
 ```
@@ -96,22 +101,13 @@ ingest-only `AXIOM_TOKEN` cannot create datasets or map fields.
 even one event lands first, `fields` becomes an ordinary nested column (its
 sub-keys count against the cap) and the design silently fails.
 
-0. **If a `showbook-prod` dataset already exists, delete it first.** The name
-   was used by the original capped dataset (pre-2026-05 split). Its data is
-   long past the 30-day retention, but the dataset *object* may still exist
-   with the old flat schema — and you can't designate a map field on a dataset
-   that already has `fields`-shaped columns. Confirm it's the stale one (empty
-   / no recent `_time`), then delete it in the Axiom UI (Settings → Datasets →
-   showbook-prod → Delete) or `DELETE /v1/datasets/showbook-prod`. If no
-   `showbook-prod` exists, skip this step.
-
-1. **Create the dataset** `showbook-prod` fresh (Axiom UI → Settings →
+1. **Create the dataset** `apps-prod` (Axiom UI → Settings →
    Datasets → New dataset, or `POST /v1/datasets` with a management-capable
    token + `X-AXIOM-ORG-ID: showbook-egap`).
 
 2. **Designate the `fields` map field — before any ingest:**
    ```bash
-   curl -sS -X POST "https://api.axiom.co/v2/datasets/showbook-prod/mapfields" \
+   curl -sS -X POST "https://api.axiom.co/v2/datasets/apps-prod/mapfields" \
      -H "Authorization: Bearer $ADMIN_OR_PAT_TOKEN" \
      -H "X-AXIOM-ORG-ID: showbook-egap" \
      -H "Content-Type: application/json" \
@@ -120,28 +116,28 @@ sub-keys count against the cap) and the design silently fails.
    (`$ADMIN_OR_PAT_TOKEN` = a PAT or advanced token with dataset-management
    capability. The ingest-only `AXIOM_TOKEN` will be rejected.)
 
-3. **Grant the ingest `AXIOM_TOKEN` ingest on `showbook-prod`** (silent-failure
+3. **Grant the ingest `AXIOM_TOKEN` ingest on `apps-prod`** (silent-failure
    trap: an uncovered dataset drops events with no error in Axiom — only in
    `docker logs`).
 
 4. **Set env and restart prod.** In `.env.prod`:
    ```
-   AXIOM_DATASET=showbook-prod
+   AXIOM_DATASET=apps-prod
    ```
    Remove `AXIOM_MOBILE_DATASET` and `AXIOM_QUERY_DATASET` (neither is read
    any more — the health-check cron reads `AXIOM_DATASET`). These live **only
    in `.env.prod`** (dev never ships to Axiom; CI doesn't ship logs). Then
    `pnpm prod:up` to reload and confirm the values inside the container.
 
-5. **Repoint the read side.** Health-check cron default is now `showbook-prod`
+5. **Repoint the read side.** Health-check cron default is now `apps-prod`
    (`axiomDataset()`), so no action unless overriding. Repoint any Axiom
    monitors / alerts / dashboards / saved queries from `["prod-server"]` /
-   `["prod-mobile"]` to `["showbook-prod"]`, and rewrite projections of any
+   `["prod-mobile"]` to `["apps-prod"]`, and rewrite projections of any
    now-folded field to `['fields']['x']`.
 
-6. **Verify.** Query `['showbook-prod']`: confirm core fields are real columns, an
+6. **Verify.** Query `['apps-prod']`: confirm core fields are real columns, an
    ad-hoc context key shows under `fields` (`['fields']['<key>']` resolves),
-   and both server logs and `component == "mobile.telemetry"` rows land in
+   and both server logs (`app == "showbook"`) and `component == "mobile.telemetry"` rows land in
    the one dataset. A `getschema` should show ~40 columns that does **not**
    grow as new events arrive.
 

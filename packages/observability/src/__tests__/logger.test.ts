@@ -177,10 +177,11 @@ describe('reshapeForAxiom', () => {
           job: 'nightly',
           jobId: 'j1',
           userId: 'u1',
+          app: 'showbook',
         }),
       ),
     );
-    for (const key of ['level', 'time', 'event', 'component', 'msg', 'job', 'jobId', 'userId']) {
+    for (const key of ['app', 'level', 'time', 'event', 'component', 'msg', 'job', 'jobId', 'userId']) {
       assert.ok(key in out, `${key} should stay top-level`);
     }
     assert.equal('fields' in out, false);

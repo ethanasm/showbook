@@ -332,7 +332,7 @@ pnpm prod:query "SELECT name, state, MAX(completed_on) AS last_completed FROM pg
 In Axiom, the equivalent log-side check (last 24h, sorted by most recent):
 
 ```
-['showbook-prod'] | where _time > ago(24h) and event in ('eval.run.complete', 'setlist.style.refresh.summary', 'health.check.summary', 'notifications.digest.summary') | project _time, event, msg | order by _time desc
+['apps-prod'] | where app == "showbook" and _time > ago(24h) and event in ('eval.run.complete', 'setlist.style.refresh.summary', 'health.check.summary', 'notifications.digest.summary') | project _time, event, msg | order by _time desc
 ```
 
 Missing rows / events in either query means a job was skipped or
