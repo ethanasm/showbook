@@ -12,7 +12,7 @@ Open it and your next show is waiting at the top.
 
 ## Before the show
 
-Showbook looks at what the artist has been playing on this tour and guesses your setlist. It stays hidden until you ask, in case you'd rather be surprised. If you wouldn't, one button turns it into an Apple Music playlist so you can learn the words on the way there.
+Showbook looks at what the artist has been playing on this tour and guesses your setlist. On the website, a confident guess stays covered until you ask to see it, in case you'd rather be surprised. One button turns it into an Apple Music playlist, so you can learn the words on the way there.
 
 ![The predicted setlist for Mitski: each song with how many of the last 12 shows it was played at, next to a card that makes an Apple Music playlist](docs/screenshots/web-predicted-setlist-light.webp)
 
@@ -24,7 +24,7 @@ Your ticket turns into a page for that night. The real setlist arrives once some
 
 Keep it up for a while and you get to find out how many shows you really go to, which room you can't stay away from, and what it has all cost you.
 
-![A year of shows in numbers: 33 shows, $3,601 spent, 17 venues, 24 artists, and a chart by month](docs/screenshots/web-stats-light.webp)
+![All-time stats: 33 shows, $3,601 spent, 17 venues and 24 artists, above a chart of this year's shows by month](docs/screenshots/web-stats-light.webp)
 
 There's a map of everywhere you've been, too.
 
@@ -63,13 +63,13 @@ pnpm dev:up
 pnpm dev:db:migrate
 ```
 
-Signing in needs a Google OAuth client, and a few features need API keys. The [development guide](docs/development.md) walks through both, and has the commands, the tests and a tour of the code (TypeScript throughout: Next.js, Expo, tRPC and Postgres).
+Then open https://localhost:3001. That address needs a local certificate, signing in needs a Google OAuth client, and a few features need API keys. The [development guide](docs/development.md) walks through all three, and has the commands, the tests and a tour of the code (TypeScript throughout: Next.js, Expo, tRPC and Postgres).
 
 More to read:
 
 - [Putting it on a server](docs/self-hosting.md), with every setting
 - [Asking Claude about your shows](docs/ask-claude.md)
-- [How the data and setlist predictions work](docs/specs/README.md)
+- [Where the show data comes from](docs/specs/data-sources.md) and [how setlists are predicted](docs/specs/setlist-intelligence/README.md)
 
 Questions are welcome at [showbook@ethanasm.me](mailto:showbook@ethanasm.me). If you've found a security problem, please [report it privately](docs/SECURITY.md).
 

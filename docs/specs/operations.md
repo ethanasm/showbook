@@ -298,8 +298,9 @@ The individual `prune/orphan-catalog`, `prune/past-announcements`,
 queues stay registered but **unscheduled** — they're fanned out by the combined
 `prune/nightly` / `backfill/performer-ids` sweeps above, and remain individually
 triggerable from the `/admin` page. User-triggered ingests
-(`discover/ingest-{venue,performer,region}`, `enrichment/setlist-corpus-fill`,
-`enrichment/song-index-rebuild`) have no schedule.
+(`discover/ingest-{venue,performer,region}`, `discover/scrape-venue`,
+`enrichment/setlist-corpus-fill`, `enrichment/song-index-rebuild`) have no
+schedule.
 
 Every run logs `job.start` and `job.complete` (or `job.failed`) to Axiom with
 the job's name, and most also log a summary event, such as
@@ -308,7 +309,7 @@ the job's name, and most also log a summary event, such as
 
 | On-demand job | When it fires | Source |
 |---------------|---------------|--------|
-| `enrichment/setlist-corpus-fill` | Someone opens a predicted setlist for an artist with no stored setlists yet (`setlistIntel.predictedSetlist`) | `packages/jobs/src/setlist-corpus-fill.ts` |
+| `enrichment/setlist-corpus-fill` | Someone opens a predicted setlist for an artist with no stored setlists yet (`setlistIntel.predictedSetlist`) or a festival's setlists; also queued by the tour watch and from `/admin` | `packages/jobs/src/setlist-corpus-fill.ts` |
 | `enrichment/song-index-rebuild` | After a corpus fill brings in new setlists | `packages/jobs/src/song-index-rebuild.ts` |
 | `discover/ingest-{venue,performer,region}` | Following a venue or artist, or adding a region | `packages/jobs/src/discover-ingest.ts` |
 | `discover/scrape-venue` | An admin saves a venue's calendar page | `packages/jobs/src/registry.ts` |

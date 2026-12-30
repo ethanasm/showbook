@@ -53,6 +53,12 @@ export E2E_DATABASE_URL="${E2E_DATABASE_URL:-postgresql://showbook:showbook_dev@
 export TEST_DATABASE_NAME=showbook_e2e
 export README_SCREENSHOTS=1
 export README_SCREENSHOTS_DIR="$RAW_DIR"
+# Absolute, because the two specs run in different folders.
+if [ -n "${README_PHOTOS_DIR:-}" ]; then
+  mkdir -p "$README_PHOTOS_DIR"
+  README_PHOTOS_DIR="$(cd "$README_PHOTOS_DIR" && pwd)"
+  export README_PHOTOS_DIR
+fi
 
 # Playwright also starts its Apple Music stand-in, on the web port plus 1000.
 for port in "$PORT" "$((PORT + 1000))"; do

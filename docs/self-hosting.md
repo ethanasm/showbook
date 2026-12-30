@@ -1,7 +1,7 @@
 # Running your own Showbook
 
-How to put Showbook on a server, every setting it reads, and what runs on
-its own once it's up. To try it on your own machine first, see
+How to put Showbook on a server, and every setting it reads. What runs on its
+own once it's up is in [Scheduled jobs](specs/operations.md#scheduled-jobs-cron). To try it on your own machine first, see
 [development.md](development.md). Backups, deploys and querying the live
 database are in the [operator runbook](specs/operations.md).
 

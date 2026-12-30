@@ -452,8 +452,8 @@ export const ANNOUNCEMENTS: {
 }[] = [
   { kind: 'concert', headliner: 'Waxahatchee', support: ['MJ Lenderman'], venue: 'Webster Hall', days: 4, status: 'sold_out' },
   { kind: 'comedy', headliner: 'Sam Morril', venue: 'Comedy Cellar', days: 6, status: 'on_sale' },
-  { kind: 'concert', headliner: 'Caroline Polachek', venue: 'Brooklyn Paramount', days: 19, status: 'on_sale' },
-  { kind: 'concert', headliner: 'Clairo', venue: 'Radio City Music Hall', days: 33, status: 'presale', onSaleInDays: 3 },
+  { kind: 'concert', headliner: 'Caroline Polachek', venue: 'Brooklyn Paramount', days: 19, status: 'presale', onSaleInDays: 3 },
+  { kind: 'concert', headliner: 'Clairo', venue: 'Radio City Music Hall', days: 33, status: 'on_sale' },
   { kind: 'comedy', headliner: 'Ali Wong', venue: 'Beacon Theatre', days: 47, runEndDays: 49, status: 'on_sale' },
   { kind: 'concert', headliner: 'Lucy Dacus', support: ['Jay Som'], venue: 'Beacon Theatre', days: 64, status: 'announced', onSaleInDays: 5 },
   { kind: 'concert', headliner: 'Fontaines D.C.', support: ['Been Stellar'], venue: 'Forest Hills Stadium', days: 190, status: 'announced', onSaleInDays: 9 },

@@ -84,7 +84,7 @@ async function login(page: Page) {
 // from disk from then on: Wikimedia rate-limits clients that keep asking for
 // the same files, and a capture shouldn't depend on Commons being quick.
 // README_PHOTOS_DIR keeps them between runs.
-const PHOTO_DIR = process.env.README_PHOTOS_DIR ?? path.join(OUT_DIR, 'photos');
+const PHOTO_DIR = path.resolve(process.env.README_PHOTOS_DIR ?? path.join(OUT_DIR, 'photos'));
 const photoDownloads = new Map<string, Promise<string>>();
 
 function cachedPhoto(file: string): Promise<string> {
@@ -515,7 +515,7 @@ test.describe('README screenshots (web)', () => {
       await openTab(page, /^Media/);
       await expect(page.locator('img[src*="media-uploads"]').first()).toBeVisible({ timeout: 20_000 });
       // Keep the tabs in frame but give the photo grid the rest of the screen.
-    }, 300);
+    }, 312);
   });
 
   test('predicted setlist', async ({ page }) => {
@@ -528,7 +528,7 @@ test.describe('README screenshots (web)', () => {
       await page.getByRole('button', { name: 'Show me the show' }).click({ timeout: 20_000 });
       await expect(page.getByText('My Love Mine All Mine').first()).toBeVisible({ timeout: 20_000 });
       // Keep the tabs in frame but give the songs the rest of the screen.
-    }, 300);
+    }, 312);
   });
 
   test('discover', async ({ page }) => {
