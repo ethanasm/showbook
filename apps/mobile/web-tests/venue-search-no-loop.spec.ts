@@ -42,6 +42,7 @@ async function installMocks(
         return { regions: [], notifications: { email: false, push: false }, emailDigest: { enabled: false } };
       }
       if (proc === 'discover.watchedAnnouncementIds') return [];
+      if (proc === 'discover.savedShows') return [];
       if (proc === 'shows.list') return [];
       // The two halves of the typeahead. Both return nothing for the
       // queried venue so the sheet lands on the "No venues found" state.

@@ -42,9 +42,9 @@ export async function seedSession(
  * `{ result: { data: { json } } }`, and a `batch=1` request carries
  * comma-separated procedure names and gets an array back.
  *
- * `discover.watchedAnnouncementIds` must be in `stubs` when a screen reads
- * it: the map screen builds `new Set()` from it, and the feed-shaped
- * `discover.*` fallback crashes the route into the error boundary.
+ * `discover.watchedAnnouncementIds` and `discover.savedShows` must be in
+ * `stubs` when a screen reads them: Discover and the map expect lists, and the
+ * feed-shaped `discover.*` fallback crashes the route into the error boundary.
  */
 export async function stubTrpc(page: Page, stubs: Record<string, unknown>): Promise<void> {
   await page.route('**/api/trpc/**', async (route) => {
