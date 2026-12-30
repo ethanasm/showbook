@@ -15,6 +15,8 @@
  * keep its cached list without the new tiles.
  */
 
+import { OverQuotaError, UploadCancelledError } from './errors';
+
 export interface UploadBatchEnd {
   /** The screen is still mounted. */
   mounted: boolean;
@@ -51,4 +53,47 @@ export function whileMounted<A extends unknown[]>(
   return (...args: A) => {
     if (mounted.current) fn(...args);
   };
+}
+
+interface QueuedRow {
+  id: string;
+  status: string;
+}
+
+type RowResult = {
+  status: 'uploading' | 'success' | 'failed' | 'cancelled';
+  progress?: number;
+  errorMessage?: string;
+};
+
+/**
+ * Upload every queued row, one at a time, in list order. `rows` is read again
+ * before each one, so a failed row that is queued again while others upload
+ * goes out in the same batch. Stops at the first cancel or quota refusal.
+ */
+export async function uploadQueued<R extends QueuedRow>(opts: {
+  rows: () => readonly R[];
+  patch: (id: string, change: RowResult) => void;
+  upload: (row: R) => Promise<unknown>;
+  signal: AbortSignal;
+}): Promise<{ overQuotaHit: boolean }> {
+  for (;;) {
+    const row = opts.rows().find((r) => r.status === 'queued');
+    if (!row || opts.signal.aborted) return { overQuotaHit: false };
+    opts.patch(row.id, { status: 'uploading', progress: 0 });
+    try {
+      await opts.upload(row);
+      opts.patch(row.id, { status: 'success', progress: 1 });
+    } catch (err) {
+      if (err instanceof UploadCancelledError) {
+        opts.patch(row.id, { status: 'cancelled' });
+        return { overQuotaHit: false };
+      }
+      opts.patch(row.id, {
+        status: 'failed',
+        errorMessage: err instanceof Error ? err.message : 'Upload failed',
+      });
+      if (err instanceof OverQuotaError) return { overQuotaHit: true };
+    }
+  }
 }

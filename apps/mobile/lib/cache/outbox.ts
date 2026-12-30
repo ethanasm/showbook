@@ -5,9 +5,10 @@
  * persists a `pending_writes` row before the network call so the change
  * survives a crash, kill, or offline restart. On success the row is
  * dropped; on failure it sticks around with an incremented attempt
- * counter for the next retry sweep.
+ * counter for the next retry sweep. `outbox-order.ts` keeps writes to the
+ * same record in order.
  *
- * The schema is owned by `cache/schema.ts` (v2 migration). This module
+ * The schema is owned by `cache/schema.ts` (v2 to v4 migrations). This module
  * is a thin SQL adapter over the table — pure logic, expo-sqlite is
  * imported only via the lazy default opener so tests can pass their
  * own `SQLiteLike` in.
@@ -49,6 +50,8 @@ export interface PendingWrite {
   createdAt: number;
   attempts: number;
   lastError: string | null;
+  /** The server turned it down. Only a manual retry sends it again. */
+  refused?: boolean;
 }
 
 interface PendingWriteRow {
@@ -58,6 +61,7 @@ interface PendingWriteRow {
   created_at: number;
   attempts: number;
   last_error: string | null;
+  refused?: number;
 }
 
 export interface Outbox {
@@ -67,6 +71,8 @@ export interface Outbox {
   drop(id: string): Promise<void>;
   /** Mark a row as failed. Increments attempts and records the error. */
   recordFailure(id: string, error: string): Promise<void>;
+  /** `recordFailure` for a write the server turned down. */
+  markRefused(id: string, error: string): Promise<void>;
   /** Useful for tests + a future "Clear pending writes" action. */
   clear(): Promise<void>;
 }
@@ -109,6 +115,7 @@ function rowToWrite(row: PendingWriteRow): PendingWrite {
     createdAt: row.created_at,
     attempts: row.attempts,
     lastError: row.last_error,
+    refused: Boolean(row.refused),
   };
 }
 
@@ -117,7 +124,18 @@ function rowToWrite(row: PendingWriteRow): PendingWrite {
  * for ensuring `applyMigrations` has been run; pass `ensureMigrations`
  * to have it done lazily on first call.
  */
-export function createOutbox(db: SQLiteLike, opts: { ensureMigrations?: boolean } = {}): Outbox {
+export function createOutbox(
+  db: SQLiteLike,
+  opts: {
+    ensureMigrations?: boolean;
+    /**
+     * The signed-in user. New rows are theirs, and only their rows (and rows
+     * from before rows had an owner) can be read back.
+     */
+    userId?: () => string | null;
+  } = {},
+): Outbox {
+  const owner = opts.userId ?? (() => null);
   let migrationsReady: Promise<unknown> | null = opts.ensureMigrations
     ? null
     : Promise.resolve();
@@ -142,27 +160,29 @@ export function createOutbox(db: SQLiteLike, opts: { ensureMigrations?: boolean 
         lastError: null,
       };
       await db.runAsync(
-        `INSERT INTO pending_writes (id, mutation, payload, created_at, attempts, last_error)
-         VALUES (?, ?, ?, ?, 0, NULL)`,
-        [row.id, row.mutation, JSON.stringify(row.payload), row.createdAt],
+        `INSERT INTO pending_writes (id, mutation, payload, created_at, attempts, last_error, user_id)
+         VALUES (?, ?, ?, ?, 0, NULL, ?)`,
+        [row.id, row.mutation, JSON.stringify(row.payload), row.createdAt, owner()],
       );
       return row;
     },
     async list() {
       await ready();
       const rows = await db.getAllAsync<PendingWriteRow>(
-        `SELECT id, mutation, payload, created_at, attempts, last_error
+        `SELECT id, mutation, payload, created_at, attempts, last_error, refused
          FROM pending_writes
+         WHERE user_id IS NULL OR user_id = ?
          ORDER BY created_at ASC, id ASC`,
+        [owner()],
       );
       return rows.map(rowToWrite);
     },
     async get(id) {
       await ready();
       const row = await db.getFirstAsync<PendingWriteRow>(
-        `SELECT id, mutation, payload, created_at, attempts, last_error
-         FROM pending_writes WHERE id = ?`,
-        [id],
+        `SELECT id, mutation, payload, created_at, attempts, last_error, refused
+         FROM pending_writes WHERE id = ? AND (user_id IS NULL OR user_id = ?)`,
+        [id, owner()],
       );
       return row ? rowToWrite(row) : null;
     },
@@ -175,6 +195,15 @@ export function createOutbox(db: SQLiteLike, opts: { ensureMigrations?: boolean 
       await db.runAsync(
         `UPDATE pending_writes
          SET attempts = attempts + 1, last_error = ?
+         WHERE id = ?`,
+        [error.slice(0, 1000), id],
+      );
+    },
+    async markRefused(id, error) {
+      await ready();
+      await db.runAsync(
+        `UPDATE pending_writes
+         SET attempts = attempts + 1, last_error = ?, refused = 1
          WHERE id = ?`,
         [error.slice(0, 1000), id],
       );

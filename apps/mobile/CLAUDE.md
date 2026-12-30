@@ -255,6 +255,16 @@ The app is offline-first for the personal logbook. Three pieces:
   in `OfflineBridge` swallows 404 / 409 on idempotent paths (follow /
   unfollow / removeRegion) so a queued change that's already in target
   state on the server doesn't stick forever.
+  - Writes to the same record go out in order, one at a time, and an older
+    whole-value write (notes, setlist, ticket status) is dropped once a newer
+    one exists (`lib/cache/outbox-order.ts`). A new mutation needs a target
+    there.
+  - Rows belong to a user (`setCacheUser`). Sign-out keeps unsent rows for
+    that account's next sign-in and wipes the rest of the cache
+    (`clearCacheOnSignOut`).
+  - A write the server turns down is marked `refused` and is only sent again
+    by "Retry all" on the Pending changes sheet. A replay that got something
+    through invalidates every query, so the screens catch up.
 - **Offline placeholders** — Search / Spotify integrations render
   `components/OfflineEmptyState.tsx` when `useNetwork().online` is
   false (no cached payload to fall back on for those routes).
@@ -277,7 +287,11 @@ meaningfully on a cold offline open. The map screen uses cached
   `lib/cache/outbox.ts`, extend the `switch` in `OfflineBridge`
   (`app/_layout.tsx`), add a label to `MUTATION_LABEL` in
   `components/PendingWritesDrawer.tsx`, and wrap the call site in
-  `runOptimisticMutation`. The exhaustive `_exhaustive: never` in the
+  `saveOrQueue`. It returns `{ status: 'queued' }` when the server can't be
+  reached: show `queuedMessage(outcome)` and carry on, never "try again",
+  or the user saves the same thing twice. It throws only when the server
+  turned the write down. `runOptimisticMutation` is the older variant that
+  rolls back and throws in both cases. The exhaustive `_exhaustive: never` in the
   dispatcher catches missing cases at compile time.
 - Adding a new read query the user should see offline? Extend
   `warmCacheForOfflineUse` in `lib/cache/warmup.ts` and write the

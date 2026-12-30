@@ -62,6 +62,7 @@ describe('refused demo writes', () => {
     const dropped: string[] = [];
     const outbox = {
       enqueue: async () => ({ id: 'w1' }),
+      list: async () => [],
       drop: async (id: string) => void dropped.push(id),
       recordFailure: async () => assert.fail('kept a write that can never succeed'),
     } as unknown as Outbox;

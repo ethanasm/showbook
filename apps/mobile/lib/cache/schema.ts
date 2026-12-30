@@ -9,7 +9,8 @@
  *
  * v1 is the original `query_cache` table that previously lived as a
  * single CREATE TABLE IF NOT EXISTS in `sqlite-adapter.ts`. v2 adds the
- * `pending_writes` table that backs the offline mutation outbox (M3).
+ * `pending_writes` table that backs the offline mutation outbox (M3), and
+ * v3 and v4 add its `refused` and `user_id` columns.
  *
  * The schema module is pure SQL strings — it doesn't import expo-sqlite,
  * so the migration logic can run against any `SQLiteLike` (the in-memory
@@ -59,6 +60,20 @@ export const MIGRATIONS: readonly Migration[] = [
          ON pending_writes (created_at);`,
     ],
   },
+  {
+    // The server turned the write down: kept so the user can see it, but
+    // only sent again when they ask.
+    version: 3,
+    name: 'pending_writes_refused',
+    statements: ['ALTER TABLE pending_writes ADD COLUMN refused INTEGER NOT NULL DEFAULT 0;'],
+  },
+  {
+    // Whose write it is. Queued writes outlive a sign-out, and only the same
+    // account may send them.
+    version: 4,
+    name: 'pending_writes_user_id',
+    statements: ['ALTER TABLE pending_writes ADD COLUMN user_id TEXT;'],
+  },
 ] as const;
 
 /** Latest version after `applyMigrations` runs. */
@@ -90,7 +105,12 @@ export async function applyMigrations(db: SQLiteLike): Promise<number> {
   for (const migration of ordered) {
     if (migration.version <= current) continue;
     for (const stmt of migration.statements) {
-      await db.execAsync(stmt);
+      try {
+        await db.execAsync(stmt);
+      } catch (err) {
+        // The app was killed after the ALTER and before the version bump.
+        if (!/duplicate column/i.test(String(err))) throw err;
+      }
     }
     await setUserVersion(db, migration.version);
   }

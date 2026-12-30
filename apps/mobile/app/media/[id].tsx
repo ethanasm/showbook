@@ -16,6 +16,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -34,11 +35,13 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { ChevronLeft, Tag, AlertCircle } from '@/lib/icons';
+import { ChevronLeft, Tag, AlertCircle, Trash2 } from '@/lib/icons';
 
 import { useTheme } from '@/lib/theme';
 import { trpc } from '@/lib/trpc';
 import { CACHE_DEFAULTS } from '@/lib/cache';
+import { toUserMessage } from '@/lib/errors';
+import { useFeedback } from '@/lib/feedback';
 import { RADII } from '@/lib/theme-utils';
 
 interface MediaListItem {
@@ -46,6 +49,7 @@ interface MediaListItem {
   showId: string;
   caption: string | null;
   performerIds: string[];
+  mediaType: 'photo' | 'video';
   urls: Record<string, string>;
 }
 
@@ -82,6 +86,7 @@ export default function LightboxScreen(): React.JSX.Element {
       showId: dto.showId,
       caption: dto.caption,
       performerIds: dto.performerIds,
+      mediaType: dto.mediaType,
       urls: dto.urls,
     }));
   }, [byIdQuery.data]);
@@ -105,9 +110,10 @@ export default function LightboxScreen(): React.JSX.Element {
     setActiveIndex(initialIndex);
   }, [items.length, initialIndex]);
 
+  const leave = (): void => (router.canGoBack() ? router.back() : router.replace('/'));
   const close = (
     <Pressable
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+      onPress={leave}
       hitSlop={12}
       accessibilityRole="button"
       accessibilityLabel="Close"
@@ -122,7 +128,35 @@ export default function LightboxScreen(): React.JSX.Element {
     if (idx !== activeIndex) setActiveIndex(idx);
   };
 
-  const active = items[activeIndex];
+  // Deleting the last photo leaves the index one past the end.
+  const activeAt = Math.min(activeIndex, items.length - 1);
+  const active = items[activeAt];
+
+  const utils = trpc.useUtils();
+  const { showToast } = useFeedback();
+  const deleteMedia = trpc.media.delete.useMutation();
+  const askDelete = (item: MediaListItem): void => {
+    const noun = item.mediaType === 'video' ? 'video' : 'photo';
+    const remove = async (): Promise<void> => {
+      try {
+        await deleteMedia.mutateAsync({ assetId: item.id });
+      } catch (err) {
+        showToast({ kind: 'error', text: toUserMessage(err, `Couldn't delete the ${noun}`) });
+        return;
+      }
+      const wasLast = items.length === 1;
+      utils.media.listForShow.setData({ showId: item.showId }, (prev) =>
+        prev?.filter((m) => m.id !== item.id),
+      );
+      void utils.media.invalidate();
+      showToast({ kind: 'success', text: `${noun === 'video' ? 'Video' : 'Photo'} deleted` });
+      if (wasLast) leave();
+    };
+    Alert.alert(`Delete this ${noun}?`, 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void remove() },
+    ]);
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: '#000' }]}>
@@ -163,6 +197,23 @@ export default function LightboxScreen(): React.JSX.Element {
         ]}
       >
         {close}
+        {active ? (
+          <Pressable
+            onPress={() => askDelete(active)}
+            disabled={deleteMedia.isPending}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={active.mediaType === 'video' ? 'Delete video' : 'Delete photo'}
+            testID="media-delete"
+            style={[styles.iconBtn, { backgroundColor: 'rgba(0,0,0,0.4)' }]}
+          >
+            {deleteMedia.isPending ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Trash2 size={20} color="#fff" strokeWidth={2} />
+            )}
+          </Pressable>
+        ) : null}
       </View>
 
       {active ? (
@@ -200,7 +251,7 @@ export default function LightboxScreen(): React.JSX.Element {
               </Text>
             </Pressable>
             <Text style={styles.counter}>
-              {activeIndex + 1} / {items.length}
+              {activeAt + 1} / {items.length}
             </Text>
           </View>
         </View>

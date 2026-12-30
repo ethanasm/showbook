@@ -12,7 +12,7 @@
  * so a single call after a mutation keeps every screen in sync.
  */
 
-import type { QueryClient } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 const MOBILE_SHOWS_LIST_KEYS = [
   ['mobile', 'shows.list'],
@@ -48,6 +48,34 @@ export function invalidateAllShowsLists(
 ): void {
   void utils.shows.list.invalidate();
   invalidateShowsList(queryClient);
+}
+
+/**
+ * Apply a change to one show in every cached `shows.list`, so Home and Shows
+ * agree with a change that is still waiting to sync. `null` removes the show.
+ * Returns the undo.
+ */
+export function patchShowsLists(
+  queryClient: QueryClient,
+  showId: string,
+  patch: Record<string, unknown> | null,
+): () => void {
+  const undo: (() => void)[] = [];
+  const keys: QueryKey[] = [...MOBILE_SHOWS_LIST_KEYS, [['shows', 'list']]];
+  for (const queryKey of keys) {
+    for (const [key, data] of queryClient.getQueriesData<unknown>({ queryKey })) {
+      if (!Array.isArray(data)) continue;
+      const list = data as { id: string }[];
+      queryClient.setQueryData(
+        key,
+        patch
+          ? list.map((s) => (s.id === showId ? { ...s, ...patch } : s))
+          : list.filter((s) => s.id !== showId),
+      );
+      undo.push(() => queryClient.setQueryData(key, data));
+    }
+  }
+  return () => undo.forEach((fn) => fn());
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   offlineCopyDetail,
   profileInitials,
   profileSubtitle,
+  signOutMessage,
   regionDetail,
   settingsRowAccessibilityLabel,
   syncDetail,
@@ -135,5 +136,13 @@ describe('settingsRowAccessibilityLabel', () => {
       'Regions, Oakland, 25 mi, Powers Discover',
     );
     assert.equal(settingsRowAccessibilityLabel('Venues'), 'Venues');
+  });
+});
+
+describe('signOutMessage', () => {
+  it('says what happens to changes that have not synced', () => {
+    assert.match(signOutMessage(0), /Are you sure/);
+    assert.match(signOutMessage(1), /^1 change hasn't synced yet\. It stays on this phone/);
+    assert.match(signOutMessage(3), /^3 changes haven't synced yet\. They stay on this phone/);
   });
 });
