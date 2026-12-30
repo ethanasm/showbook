@@ -526,6 +526,13 @@
       "when": 1798581600000,
       "tag": "0074_apple_music_public_playlists",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798668000000,
+      "tag": "0075_user_performer_names",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,8 @@
  * sheet).
  */
 
+import { hasShowDayArrived } from '@showbook/shared';
+
 export type ShowActionState = 'past' | 'ticketed' | 'watching';
 
 /** Each action row is 48pt (12 + 23pt body line + 12 + hairline, min 48) at the default text size. */
@@ -25,19 +27,29 @@ export function showsTicketsAction(
   return Boolean(ticketUrl) && (state === 'watching' || state === 'ticketed');
 }
 
+/** "I went" appears on a show with tickets, from the day of the show on. */
+export function showsWentAction(
+  state: ShowActionState,
+  date: string | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  return state === 'ticketed' && hasShowDayArrived(date, nowMs);
+}
+
 /**
  * Rows in the sheet: Edit show, Edit setlist and Delete always; Get tickets
- * (see above); I have tickets (watching) or Mark as watched (ticketed); and
+ * (see above); I have tickets (saved) or I went (see above); and
  * the sold-out / cancelled pair when the caller passes a ticket status.
  */
 export function showActionRowCount(input: {
   state: ShowActionState;
+  date?: string | null;
   ticketUrl?: string | null;
   hasTicketStatus: boolean;
 }): number {
   let rows = 3;
   if (showsTicketsAction(input.ticketUrl, input.state)) rows += 1;
-  if (input.state === 'watching' || input.state === 'ticketed') rows += 1;
+  if (input.state === 'watching' || showsWentAction(input.state, input.date)) rows += 1;
   if (input.hasTicketStatus) rows += 2;
   return rows;
 }

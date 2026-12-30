@@ -5,6 +5,7 @@ export * from './shows';
 export * from './announcements';
 export * from './follows';
 export * from './user-venue-names';
+export * from './user-performer-names';
 export * from './regions';
 export * from './enrichment';
 export * from './preferences';

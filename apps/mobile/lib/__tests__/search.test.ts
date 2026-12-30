@@ -16,6 +16,7 @@ import {
   extractHighlight,
   futureShowToFormParams,
   groupResults,
+  searchShowSubtitle,
   isEmptyQuery,
   type DiscoverArtist,
   type DiscoverVenue,
@@ -58,6 +59,17 @@ describe('groupResults', () => {
     assert.equal(grouped.shows.count, 0);
     assert.equal(grouped.artists.count, 0);
     assert.equal(grouped.venues.count, 0);
+  });
+
+  it('counts every match, not only the ones listed', () => {
+    const grouped = groupResults({
+      shows: [],
+      performers: [],
+      venues: [{ id: 'v', name: 'V', city: null, showCount: 1 }],
+      totals: { shows: 0, performers: 0, venues: 12 },
+    });
+    assert.equal(grouped.venues.count, 12);
+    assert.equal(grouped.venues.items.length, 1);
   });
 
   it('preserves order and per-group counts across all three entity types', () => {
@@ -219,6 +231,11 @@ describe('extractHighlight', () => {
     assert.equal(result.match, 'Music');
   });
 
+  it('marks the longest matching word when the whole query is not there', () => {
+    assert.equal(extractHighlight('Phoebe Bridgers', 'bridgers greek 2023')?.match, 'Bridgers');
+    assert.equal(extractHighlight('Phoebe Bridgers', 'greek 2023'), null);
+  });
+
   it('includes context around the match', () => {
     const result = extractHighlight(
       'The Brooklyn Music Hall is a great venue downtown',
@@ -247,6 +264,16 @@ describe('extractHighlight', () => {
     assert.ok(result);
     assert.equal(result.match, 'Sphere');
     assert.equal(result.after.endsWith('…'), true);
+  });
+});
+
+describe('searchShowSubtitle', () => {
+  it('leads with the year', () => {
+    assert.equal(
+      searchShowSubtitle({ date: '2018-10-31', venueName: 'Bill Graham', venueCity: 'San Francisco' }),
+      '2018 · Bill Graham, San Francisco',
+    );
+    assert.equal(searchShowSubtitle({ date: null, venueName: 'The Fox', venueCity: null }), 'The Fox');
   });
 });
 

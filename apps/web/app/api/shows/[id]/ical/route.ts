@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { db, shows, eq, and } from '@showbook/db';
-import { buildIcs, defaultShowTime, slugifyForFilename } from '@showbook/shared';
+import { buildIcs, slugifyForFilename } from '@showbook/shared';
 import { withRequestLog } from '@/lib/request-log';
 
 async function handleGet(
@@ -61,14 +61,15 @@ async function handleGet(
   if (supportNames.length) descLines.push(`With: ${supportNames.join(', ')}`);
   if (show.seat) descLines.push(`Seat: ${show.seat}`);
 
-  const { start, end } = defaultShowTime(show.date);
-
   const ics = buildIcs([
     {
       uid: `show-${show.id}@showbook`,
       summary: `${title} @ ${show.venue.name}`,
-      dtstart: start,
-      dtend: end,
+      when: {
+        startDate: show.date,
+        // Only a festival's end date is days you attend; a theatre run's isn't.
+        endDate: show.kind === 'festival' ? show.endDate : null,
+      },
       location: venueLine,
       description: descLines.join('\n'),
     },

@@ -47,6 +47,17 @@ import {
 } from '../gmail';
 import { geocodeVenue } from '../geocode';
 import { loadVenueNameOverrides } from '../venue-names';
+import { extractPdfTextBounded } from '../pdf-extract';
+
+/**
+ * Upper bounds on base64 uploads to the enrichment procedures. The tRPC body
+ * limit already caps the whole request, but an explicit per-field cap rejects
+ * an oversized PDF/image up front (before it's decoded and parsed) with a clear
+ * input error. A base64 string is ~4/3 the decoded size; these allow ~15 MB of
+ * PDF and ~12 MB of image, far above any real ticket or poster.
+ */
+const PDF_BASE64_MAX_LEN = 20 * 1024 * 1024;
+const IMAGE_BASE64_MAX_LEN = 16 * 1024 * 1024;
 
 /**
  * Deterministic confirmation copy assembled from show fields, used
@@ -548,17 +559,17 @@ export const enrichmentRouter = router({
   // extractFromPdf — PDF ticket image(s) → structured show data
   // ---------------------------------------------------------------------------
   extractFromPdf: protectedProcedure
-    .input(z.object({ fileBase64: z.string().min(1) }))
+    .input(z.object({ fileBase64: z.string().min(1).max(PDF_BASE64_MAX_LEN) }))
     .mutation(async ({ input, ctx }) => {
       await enforceLLMQuota(ctx.session.user.id);
       return withTrace(
         'trpc.enrichment.extractFromPdf',
         async () => {
-          const { extractText, getDocumentProxy } = await import('unpdf');
           const buffer = Buffer.from(input.fileBase64, 'base64');
-          const pdf = await getDocumentProxy(new Uint8Array(buffer));
-          const { text } = await extractText(pdf, { mergePages: true });
-          if (!text.trim()) {
+          // Bounded by size + a wall-clock timeout: an untrusted PDF must not
+          // be able to stall the single Node process (see pdf-extract.ts).
+          const text = await extractPdfTextBounded(new Uint8Array(buffer));
+          if (!text) {
             throw new TRPCError({ code: 'BAD_REQUEST', message: 'Could not extract text from PDF' });
           }
           return extractShowFromPdfText(text);
@@ -575,8 +586,8 @@ export const enrichmentRouter = router({
     .input(
       z
         .object({
-          imageBase64: z.string().min(1).optional(),
-          pdfBase64: z.string().min(1).optional(),
+          imageBase64: z.string().min(1).max(IMAGE_BASE64_MAX_LEN).optional(),
+          pdfBase64: z.string().min(1).max(PDF_BASE64_MAX_LEN).optional(),
         })
         .refine((v) => Boolean(v.imageBase64) || Boolean(v.pdfBase64), {
           message: 'imageBase64 or pdfBase64 required',
@@ -599,11 +610,9 @@ export const enrichmentRouter = router({
             if (input.imageBase64) {
               lineup = await extractFestivalLineupFromImage(input.imageBase64);
             } else {
-              const { extractText, getDocumentProxy } = await import('unpdf');
               const buffer = Buffer.from(input.pdfBase64!, 'base64');
-              const pdf = await getDocumentProxy(new Uint8Array(buffer));
-              const { text } = await extractText(pdf, { mergePages: true });
-              if (!text.trim()) {
+              const text = await extractPdfTextBounded(new Uint8Array(buffer));
+              if (!text) {
                 throw new TRPCError({
                   code: 'BAD_REQUEST',
                   message: 'Could not extract text from PDF',

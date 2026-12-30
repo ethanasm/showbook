@@ -1,18 +1,15 @@
 /**
- * First-run step 5 of 5 — Gmail import (informational).
+ * First-run last step: import past tickets from Gmail.
  *
- * Mobile Gmail OAuth scope-elevation isn't built yet (tracked in the
- * knowledge-vault backlog). To avoid teasing a feature
- * the user can't actually use, both CTAs simply mark first-run
- * complete and route into the main app — the illustration + body
- * still teach what the Gmail scan does on the web.
+ * "Import from Gmail" finishes the wizard and opens the Gmail import
+ * (`/integrations/gmail`), which explains what is read, connects the
+ * account and scans. "Not now" finishes with an empty logbook.
  */
 
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { FirstRunStep, StepCard } from './_components';
 import { firstRunStepLabel } from '@/lib/system-states';
-import { ExternalSourceDisclaimer } from '../../../components/ExternalSourceDisclaimer';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { useFirstRunFlow } from '@/lib/useFirstRunFlow';
@@ -38,11 +35,11 @@ export default function FirstRunGmail(): React.JSX.Element {
   const pos = position('gmail');
   const [pending, setPending] = React.useState(false);
 
-  const finish = React.useCallback(async () => {
+  const finish = React.useCallback(async (next?: '/integrations/gmail') => {
     if (pending) return;
     setPending(true);
     try {
-      await finishFlow();
+      await finishFlow(next);
     } finally {
       setPending(false);
     }
@@ -87,16 +84,11 @@ export default function FirstRunGmail(): React.JSX.Element {
       total={pos.total}
       eyebrow={firstRunStepLabel(pos.step, pos.total, true)}
       title="Pull in past tickets."
-      body="On the web, Showbook can scan your inbox for ticket confirmations from Ticketmaster, AXS, See Tickets, and Eventbrite — and pre-build your archive in seconds. Mobile Gmail import is coming."
+      body="Showbook can find ticket emails from Ticketmaster, AXS, See Tickets and Eventbrite. You choose which shows to add. Access is read-only."
       illustration={illustration}
-      footer={
-        <View style={styles.disclaimerFooter}>
-          <ExternalSourceDisclaimer source="gmail" />
-        </View>
-      }
-      primaryLabel="Got it"
-      onPrimary={() => void finish()}
-      secondaryLabel="Start with an empty showbook"
+      primaryLabel="Import from Gmail"
+      onPrimary={() => void finish('/integrations/gmail')}
+      secondaryLabel="Not now"
       onSecondary={() => void finish()}
       onSkip={() => void finish()}
       pending={pending}
@@ -133,8 +125,5 @@ const styles = StyleSheet.create({
   matchTag: {
     fontFamily: 'Figtree 700',
     fontSize: 12,
-  },
-  disclaimerFooter: {
-    width: '100%',
   },
 });

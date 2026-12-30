@@ -21,7 +21,7 @@ import {
 import { applyMigrations, MIGRATIONS } from '../cache/schema';
 import { onOutboxSyncRequested, replaces, withTargetLock, writeTarget } from '../cache/outbox-order';
 import { __setOutboxClockForTest, createOutbox, type PendingWrite } from '../cache/outbox';
-import { patchShowsLists } from '../cache/invalidate';
+import { invalidateAllShowsLists, patchShowsLists } from '../cache/invalidate';
 import { queuedMessage, runOptimisticMutation, saveOrQueue } from '../mutations/index';
 import { replayOutbox } from '../network';
 import { isTerminal, shouldQueue, swallowAlreadyInState } from '../write-errors';
@@ -559,6 +559,27 @@ describe('sign-out', () => {
 });
 
 describe('outbox order', () => {
+  it('sends "I went" and its Undo in order, and ends with tickets', async () => {
+    for (const newState of ['past', 'ticketed']) {
+      const outcome = await saveOrQueue({
+        mutation: 'shows.updateState',
+        input: { showId: SHOW, newState },
+        outbox: getCacheOutbox(),
+        call: async () => {
+          throw offline();
+        },
+      });
+      assert.equal(outcome.status, 'queued');
+    }
+    const sent: string[] = [];
+    await replayOutbox({
+      outbox: getCacheOutbox(),
+      dispatch: async (w) => sent.push((w.payload as { newState: string }).newState),
+    });
+    assert.deepEqual(sent, ['past', 'ticketed']);
+    assert.deepEqual(await pending(), []);
+  });
+
   it('groups writes by what they change', () => {
     const t = (mutation: PendingWrite['mutation'], payload: unknown) =>
       writeTarget({ mutation, payload });
@@ -674,13 +695,39 @@ describe('patchShowsLists', () => {
       ['mobile', 'shows.list'],
       ['mobile', 'home', 'shows.list'],
       [['shows', 'list'], { input: {}, type: 'query' }],
+      ['mobile', 'artist', 'p1', 'shows'],
+      ['mobile', 'venue', 'v1', 'shows'],
     ];
+    const media = ['mobile', 'artist', 'p1', 'media'];
+    qc.setQueryData(media, rows);
     for (const key of keys) qc.setQueryData(key, rows);
     const undo = patchShowsLists(qc, 'a', null);
     for (const key of keys) assert.deepEqual(qc.getQueryData(key), [rows[1]]);
     undo();
     for (const key of keys) assert.deepEqual(qc.getQueryData(key), rows);
     patchShowsLists(qc, 'a', { state: 'past' });
-    assert.deepEqual(qc.getQueryData<typeof rows>(keys[0]!)?.[0], { id: 'a', state: 'past' });
+    for (const key of keys) {
+      assert.deepEqual(qc.getQueryData<typeof rows>(key)?.[0], { id: 'a', state: 'past' });
+    }
+    assert.deepEqual(qc.getQueryData(media), rows);
+  });
+
+  it('refetches the artist and venue pages after a show changed', () => {
+    const qc = new QueryClient();
+    const stale = [
+      ['mobile', 'artist', 'p1', 'shows'],
+      ['mobile', 'artist', 'p1', 'detail'],
+      ['mobile', 'venue', 'v1', 'shows'],
+      ['mobile', 'artists', 'list'],
+      ['mobile', 'venues', 'list'],
+    ];
+    const fresh = [
+      ['mobile', 'artist', 'p1', 'media'],
+      ['mobile', 'artists', 'followed'],
+    ];
+    for (const key of [...stale, ...fresh]) qc.setQueryData(key, []);
+    invalidateAllShowsLists(qc, { shows: { list: { invalidate: async () => undefined } } });
+    for (const key of stale) assert.equal(qc.getQueryState(key)?.isInvalidated, true, key.join('/'));
+    for (const key of fresh) assert.equal(qc.getQueryState(key)?.isInvalidated, false, key.join('/'));
   });
 });

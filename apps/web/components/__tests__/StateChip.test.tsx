@@ -13,16 +13,16 @@ describe('StateChip', () => {
     assert.match(rule, /border-radius:\s*var\(--r-pill\)/);
   });
 
-  it('renders Ticketed for ticketed', () => {
+  it('renders Have tickets for ticketed', () => {
     const { getByText } = render(<StateChip state="ticketed" />);
-    const el = getByText('Ticketed');
+    const el = getByText('Have tickets');
     assert.match(el.className, /state-chip--ticketed/);
     cleanup();
   });
 
-  it('renders Watching for watching', () => {
+  it('renders Saved for watching', () => {
     const { getByText } = render(<StateChip state="watching" />);
-    const el = getByText('Watching');
+    const el = getByText('Saved');
     assert.match(el.className, /state-chip--watching/);
     cleanup();
   });

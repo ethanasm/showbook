@@ -107,7 +107,7 @@ test.describe('mobile web — edit show route', () => {
     await expect(page.locator('input[value="Test Artist"]').first()).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.locator('input[value="2025-01-15"]').first()).toBeVisible();
+    await expect(page.locator('input[value="Jan 15, 2025"]').first()).toBeVisible();
 
     // Observe DOM mutations for 3 seconds after the form has settled.
     // A re-mount loop would show as a constant stream of mutations.

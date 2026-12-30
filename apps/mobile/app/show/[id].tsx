@@ -147,6 +147,7 @@ export default function ShowDetailScreen(
           onClose={() => setActionSheetOpen(false)}
           showId={show.id}
           state={show.state as ShowState}
+          date={show.date}
           ticketStatus={
             (show as { ticketStatus?: 'sold_out' | 'cancelled' | null })
               .ticketStatus ?? null

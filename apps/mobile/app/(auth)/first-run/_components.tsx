@@ -36,6 +36,8 @@ export interface FirstRunStepProps {
   footer?: React.ReactNode;
   primaryLabel: string;
   onPrimary: () => void;
+  /** Grey the primary until there is something to confirm. */
+  primaryDisabled?: boolean;
   /** Omit for no secondary button (the top Skip still advances). */
   secondaryLabel?: string;
   onSecondary?: () => void;
@@ -57,6 +59,7 @@ export function FirstRunStep({
   footer,
   primaryLabel,
   onPrimary,
+  primaryDisabled = false,
   secondaryLabel,
   onSecondary,
   onSkip,
@@ -123,6 +126,7 @@ export function FirstRunStep({
             size="lg"
             fullWidth
             loading={pending}
+            disabled={primaryDisabled}
           />
           {secondaryLabel && onSecondary ? (
             <Pressable

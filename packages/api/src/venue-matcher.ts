@@ -82,7 +82,7 @@ export async function matchOrCreateVenue(
       .limit(1);
 
     if (existing) {
-      const updated = await maybeUpdate(existing, input);
+      const updated = await maybeUpdate(existing, input, true);
       return { venue: updated, created: false };
     }
   }
@@ -96,7 +96,7 @@ export async function matchOrCreateVenue(
       .limit(1);
 
     if (existing) {
-      const updated = await maybeUpdate(existing, input);
+      const updated = await maybeUpdate(existing, input, true);
       return { venue: updated, created: false };
     }
   }
@@ -498,8 +498,47 @@ export async function findTmVenueId(
 async function maybeUpdate(
   existing: typeof venues.$inferSelect,
   input: VenueInput,
+  /**
+   * True only when `existing` was found by its external ID (the TM venue id
+   * or Google Place id branches in `matchOrCreateVenue`). The name/fuzzy
+   * branches (exact name+city, the city-suffix strip, the reverse strip, the
+   * canonical-name recheck) pass false — they match on name, not ID, so the
+   * incoming name is not authoritative for `existing` and must never overwrite
+   * its canonical name. Must be an explicit argument rather than inferred from
+   * `input.tmVenueId`, because the fuzzy branches are reached with a TM id set.
+   */
+  matchedByExternalId = false,
 ): Promise<typeof venues.$inferSelect> {
   const updates: Partial<Record<string, unknown>> = {};
+
+  // Heal a squatted canonical name. When this venue was matched by its
+  // external ID (so `matchedByExternalId`), a differing incoming name comes
+  // from the external source (the Add place picker / TM ingest) and is more
+  // trustworthy than a name an earlier caller may have squatted by pairing a
+  // real ID with bogus free-text. Strip any trailing city qualifier first so
+  // a TM event-side name ("Orpheum Theatre-San Francisco") doesn't replace the
+  // clean master name ("Orpheum Theatre"). Per-user preferences live in
+  // `user_venue_names` (venues.rename), so this only moves the shared default.
+  const trimmedName = input.name?.trim();
+  const healedName = trimmedName
+    ? stripCitySuffix(trimmedName, input.city).trim()
+    : undefined;
+  if (
+    matchedByExternalId &&
+    healedName &&
+    existing.name.trim().toLowerCase() !== healedName.toLowerCase()
+  ) {
+    updates.name = healedName;
+    log.info(
+      {
+        event: 'venue.name.healed',
+        venueId: existing.id,
+        oldName: existing.name,
+        newName: healedName,
+      },
+      'Venue canonical name updated from external-ID match',
+    );
+  }
 
   if (input.tmVenueId && !existing.ticketmasterVenueId) {
     updates.ticketmasterVenueId = input.tmVenueId;

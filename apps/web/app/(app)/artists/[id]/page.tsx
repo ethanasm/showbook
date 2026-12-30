@@ -30,7 +30,7 @@ import { MediaSection } from "@/components/media";
 import { appleMusicSearchUrl } from "@/lib/account-access";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import { AppleMusicMark, SpotifyMark } from "@/components/BrandIcons";
-import { formatDateMedium, InputMaxLength } from "@showbook/shared";
+import { formatDateMedium, formatNextShow, InputMaxLength } from "@showbook/shared";
 import { getHeadliner, type ShowLike } from "@/lib/show-accessors";
 import { lineupLinks } from "@/lib/catalog-format";
 
@@ -127,6 +127,16 @@ export default function ArtistDetailPage() {
     onSuccess: () => {
       utils.performers.detail.invalidate();
       utils.performers.invalidate();
+      // Headliner names on show cards reflect the alias too.
+      utils.shows.invalidate();
+    },
+  });
+
+  const resetNameMutation = trpc.performers.resetName.useMutation({
+    onSuccess: () => {
+      utils.performers.detail.invalidate();
+      utils.performers.invalidate();
+      utils.shows.invalidate();
     },
   });
 
@@ -136,13 +146,6 @@ export default function ArtistDetailPage() {
   );
   const upcoming = upcomingQuery.data ?? [];
   const songs = songsQuery.data ?? [];
-
-  const stats = useMemo(() => {
-    const sorted = [...userShows]
-      .filter((show) => show.date)
-      .sort((a, b) => a.date!.localeCompare(b.date!));
-    return { first: sorted[0]?.date ?? null, last: sorted[sorted.length - 1]?.date ?? null };
-  }, [userShows]);
 
   const followBusy = followMutation.isPending || unfollowMutation.isPending;
 
@@ -229,13 +232,30 @@ export default function ArtistDetailPage() {
                   )}
                 </>
               }
-            />
+            >
+              {performer.hasCustomName && (
+                <p className="cat-hero__note">
+                  Renamed by you.{" "}
+                  <button
+                    type="button"
+                    className="cat-linkbtn"
+                    onClick={() => resetNameMutation.mutate({ performerId: performer.id })}
+                    disabled={resetNameMutation.isPending}
+                  >
+                    Reset to “{performer.canonicalName}”
+                  </button>
+                </p>
+              )}
+            </DetailHero>
 
             <StatCards
               stats={[
                 { label: "Your shows", value: String(performer.showCount) },
-                { label: "First seen", value: stats.first ? formatDateMedium(stats.first) : "Not yet" },
-                { label: "Last seen", value: stats.last ? formatDateMedium(stats.last) : "Not yet" },
+                { label: "First seen", value: performer.firstSeen ? formatDateMedium(performer.firstSeen) : "Not yet" },
+                { label: "Last seen", value: performer.lastSeen ? formatDateMedium(performer.lastSeen) : "Not yet" },
+                ...(performer.nextShow
+                  ? [{ label: "Your next show", value: formatNextShow(performer.nextShow), upcoming: true }]
+                  : []),
                 {
                   label: "Upcoming",
                   value: String(upcoming.length),

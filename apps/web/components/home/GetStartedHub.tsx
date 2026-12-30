@@ -48,7 +48,8 @@ interface Door {
 /**
  * The Get started surfaces on Home (mockup C-Welcome).
  *
- * - `expanded`: the whole page for a user with no shows. Up to four
+ * - `expanded`: the whole page for a user with no shows. The city
+ *   question first (until they have a region), then up to four
  *   primary doors (imports and music services), then two secondary ones. A
  *   music-service door needs the service to be on for the account;
  *   without it, or before the caller knows, it is left out.
@@ -60,6 +61,7 @@ export function GetStartedHub({
   onDismiss,
   steps,
   access = { gmail: false, spotify: false, appleMusic: false },
+  cityPrompt,
 }: {
   variant: Variant;
   onDismiss?: () => void;
@@ -70,6 +72,8 @@ export function GetStartedHub({
    * music-service doors are gated on it.
    */
   access?: Record<AccessFeature, boolean>;
+  /** Asks for a city, above the doors; `expanded` only. Left out once set. */
+  cityPrompt?: ReactNode;
 }) {
   const [importFrom, setImportFrom] = useState<MusicService | null>(null);
 
@@ -149,7 +153,7 @@ export function GetStartedHub({
       id: "gmail",
       icon: <Image src="/google-g.svg" alt="" width={22} height={22} />,
       title: "Import from Gmail",
-      subtitle: "Backfill past shows from your ticket receipts.",
+      subtitle: "Finds your past shows in your ticket emails.",
       primary: true,
       href: "/shows?view=past&import=gmail",
     },
@@ -242,9 +246,13 @@ export function GetStartedHub({
         <p className="hm-hub__eyebrow">Get started</p>
         <h1 className="hm-title hm-hub__title">Build your showbook</h1>
         <p className="hm-hub__lede">
-          Pick a door. You can always come back to add more later.
+          {cityPrompt
+            ? "Start with your city. Then bring in the shows you have already been to."
+            : "Bring in the shows you have already been to. You can always add more later."}
         </p>
       </header>
+      {cityPrompt}
+      {cityPrompt && <h2 className="hm-hub__next">Then find your past shows</h2>}
       <div className="hm-doors hm-doors--primary" data-count={primaryDoors.length}>
         {primaryDoors.map(renderDoor)}
       </div>

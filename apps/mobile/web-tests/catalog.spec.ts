@@ -91,7 +91,7 @@ for (const size of WIDTHS) {
       const upcomingMore = page.getByTestId(`venue-upcoming-more-${UPCOMING_ID}`);
       await expectTarget(upcomingMore);
       await upcomingMore.click();
-      await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      await expect(page.getByText('I have tickets')).toBeVisible();
       // Same header as the announcement's sheet on Discover.
       await expect(page.getByTestId('announcement-action-title')).toHaveText('Pllush');
       await expect(
@@ -104,12 +104,12 @@ for (const size of WIDTHS) {
       await open(page, `/venues/${VENUE_ID}`);
       const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
       await expectTarget(watch);
-      await expect(watch).toHaveAccessibleName('Watch Pllush');
+      await expect(watch).toHaveAccessibleName('Save Pllush');
       const watched = page.waitForRequest((r) => r.url().includes('discover.watchlist'));
       await watch.click();
       await watched;
       // The tap is the watch toggle only: the row's sheet stays shut.
-      await expect(page.getByText('Mark as ticketed')).toHaveCount(0);
+      await expect(page.getByText('I have tickets')).toHaveCount(0);
     });
 
     test('venue detail: a second inline tap unwatches instead of watching again', async ({
@@ -126,7 +126,7 @@ for (const size of WIDTHS) {
       });
       await open(page, `/venues/${VENUE_ID}`);
       const watch = page.getByTestId(`venue-upcoming-watch-${UPCOMING_ID}`);
-      await expect(watch).toHaveAccessibleName('Watch Pllush', { timeout: 20_000 });
+      await expect(watch).toHaveAccessibleName('Save Pllush', { timeout: 20_000 });
       // The cold-start warm-up (lib/cache/warmup.ts) fetches the watched ids
       // itself and writes them over the cache, so a tap while that fetch is in
       // flight is undone on screen. That is an app bug; this case is about the
@@ -134,9 +134,9 @@ for (const size of WIDTHS) {
       await expect.poll(() => watchedReads, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
       await watch.click();
       // The optimistic watched set flips the button before the server answers.
-      await expect(watch).toHaveAccessibleName('Stop watching Pllush');
+      await expect(watch).toHaveAccessibleName('Remove Pllush from Saved');
       await watch.click();
-      await expect(watch).toHaveAccessibleName('Watch Pllush');
+      await expect(watch).toHaveAccessibleName('Save Pllush');
       await expect.poll(() => calls).toEqual(['discover.watchlist', 'discover.unwatchlist']);
     });
 
@@ -161,7 +161,7 @@ for (const size of WIDTHS) {
       const upcomingMore = page.getByTestId(`artist-upcoming-more-${UPCOMING_ID}`);
       await expectTarget(upcomingMore);
       await upcomingMore.click();
-      await expect(page.getByText('Mark as ticketed')).toBeVisible();
+      await expect(page.getByText('I have tickets')).toBeVisible();
       await expect(page.getByTestId('announcement-action-title')).toHaveText('Pllush');
     });
 
@@ -199,10 +199,10 @@ test.describe('catalog rotation', () => {
   test('venue detail: an open upcoming sheet survives 820x1180 -> 1180x820', async ({ page }) => {
     await open(page, `/venues/${VENUE_ID}`);
     await page.getByTestId(`venue-upcoming-more-${UPCOMING_ID}`).click();
-    await expect(page.getByText('Mark as ticketed')).toBeVisible();
+    await expect(page.getByText('I have tickets')).toBeVisible();
     await page.setViewportSize({ width: 1180, height: 820 });
     await page.waitForTimeout(500);
-    await expect(page.getByText('Mark as ticketed')).toBeVisible();
+    await expect(page.getByText('I have tickets')).toBeVisible();
   });
 
   test('artist detail: an open show sheet survives 820x1180 -> 1180x820', async ({ page }) => {

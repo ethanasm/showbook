@@ -1,3 +1,4 @@
+import { formatDateMedium } from '@showbook/shared';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,7 +89,7 @@ async function setup(page: Page): Promise<{ calls: string[]; errors: string[] }>
   return { calls, errors };
 }
 
-const dateInput = (page: Page) => page.locator('input[placeholder="YYYY-MM-DD"]').first();
+const dateInput = (page: Page) => page.locator('[data-testid="date-input"]').first();
 const saveButton = (page: Page) => page.getByTestId('save-show');
 
 test.describe('mobile web — Add one screen', () => {
@@ -111,7 +112,7 @@ test.describe('mobile web — Add one screen', () => {
     await page.screenshot({ path: join(OUT_DIR, 'add-upcoming.png') });
 
     const notYet = page.getByRole('radio', { name: 'Not yet' });
-    await expect(page.getByText('Saves as watching')).toBeVisible();
+    await expect(page.getByText('Just saving it')).toBeVisible();
     await notYet.click();
     await expect(notYet).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Yes', exact: true })).not.toBeChecked();
@@ -135,7 +136,7 @@ test.describe('mobile web — Add one screen', () => {
     await expect(page.getByText(`Filled in the form: Wolf Parade · Castro Theatre · ${FUTURE}.`, { exact: false })).toBeVisible();
     await expect(page.getByTestId('chat-tm-match')).toBeVisible();
     await expect(page.locator('input[value="Wolf Parade"]').first()).toHaveCount(1);
-    await expect(dateInput(page)).toHaveValue(FUTURE);
+    await expect(dateInput(page)).toHaveValue(formatDateMedium(FUTURE));
     await expect(saveButton(page)).toHaveText('Add to Upcoming');
     await page.screenshot({ path: join(OUT_DIR, 'add-chat-expanded.png') });
 

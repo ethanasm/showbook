@@ -137,9 +137,11 @@ mock.module('@showbook/api', {
     // Deterministic HMAC-shaped token for assertions; the real
     // signer is unit-tested in `packages/api/src/__tests__/unsubscribe-token.test.ts`.
     signUnsubscribeToken: (userId: string) => `${userId}.test-hmac`,
-    // No per-user venue aliases in these fixtures — the override resolver
-    // is unit-tested directly in `packages/api/src/__tests__/venue-names.test.ts`.
+    // No per-user venue/performer aliases in these fixtures — the override
+    // resolvers are unit-tested directly in the api package
+    // (`venue-names.test.ts` / `performer-names.test.ts`).
     loadVenueNameOverrides: async () => new Map(),
+    loadPerformerNameOverrides: async () => new Map(),
     recordEmailsSent: async (n: number) => void EMAILS_COUNTED.push(n),
   },
 });

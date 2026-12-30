@@ -1,5 +1,6 @@
 "use client";
 
+import { useMarkWent } from "@/lib/useMarkWent";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,7 +29,7 @@ import {
   SortBar,
   SortButton,
 } from "@/components/catalog/CatalogParts";
-import { formatDateMedium, InputMaxLength } from "@showbook/shared";
+import { formatDateMedium, formatNextShow, InputMaxLength, SHOW_STATE_ACTIONS } from "@showbook/shared";
 
 type SortField = "name" | "shows" | "firstSeen" | "lastSeen";
 type Scope = "all" | "inShows" | "seenLive" | "following";
@@ -68,11 +69,11 @@ const EMPTY_COPY: Record<Scope, { title: string; body: string }> = {
   },
   inShows: {
     title: "No artists from your shows yet",
-    body: "Add a show to start tracking the artists you've booked or attended.",
+    body: "Add a show to start tracking the artists you have tickets for or have seen.",
   },
   seenLive: {
     title: "You haven't seen any artists live yet",
-    body: "Once you mark a show as attended, the artists you saw will appear here.",
+    body: "Artists you've seen appear here once one of your shows has happened.",
   },
   following: {
     title: "Not following any artists yet",
@@ -112,7 +113,11 @@ export default function ArtistsView() {
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const renameMutation = trpc.performers.rename.useMutation({
-    onSuccess: () => utils.performers.invalidate(),
+    onSuccess: () => {
+      utils.performers.invalidate();
+      // Headliner names on show cards reflect the alias too.
+      utils.shows.invalidate();
+    },
   });
   const deleteMutation = trpc.performers.delete.useMutation({
     onSuccess: () => {
@@ -161,6 +166,7 @@ export default function ArtistsView() {
     if (isFollowed) unfollowMutation.mutate({ performerId });
     else followMutation.mutate({ performerId });
   }
+  const { markWent } = useMarkWent();
   const updateStateMutation = trpc.shows.updateState.useMutation({
     onSuccess: () => {
       utils.shows.invalidate();
@@ -201,23 +207,24 @@ export default function ArtistsView() {
     }
 
     const flip = sort.dir === "asc" ? 1 : -1;
+    // Artists not seen yet go last in both directions.
     const cmpStr = (a: string | null, b: string | null) => {
       if (a === b) return 0;
       if (a == null) return 1;
       if (b == null) return -1;
-      return a.localeCompare(b);
+      return a.localeCompare(b) * flip;
     };
 
     result = [...result].sort((a, b) => {
       switch (sort.field) {
         case "name":
-          return cmpStr(a.name, b.name) * flip;
+          return cmpStr(a.name, b.name);
         case "shows":
           return (a.showCount - b.showCount) * flip;
         case "firstSeen":
-          return cmpStr(a.firstSeen, b.firstSeen) * flip;
+          return cmpStr(a.firstSeen, b.firstSeen);
         case "lastSeen":
-          return cmpStr(a.lastSeen, b.lastSeen) * flip;
+          return cmpStr(a.lastSeen, b.lastSeen);
       }
     });
 
@@ -249,7 +256,7 @@ export default function ArtistsView() {
     ];
     if (watchingShow) {
       items.push({
-        label: "Got tickets",
+        label: SHOW_STATE_ACTIONS.ticketed,
         hint: watchingShow.date ? formatDateMedium(watchingShow.date) : undefined,
         onSelect: () =>
           updateStateMutation.mutate({ showId: watchingShow.id, newState: "ticketed" }),
@@ -257,10 +264,9 @@ export default function ArtistsView() {
     }
     if (ticketedShow) {
       items.push({
-        label: "Mark as attended",
+        label: SHOW_STATE_ACTIONS.past,
         hint: ticketedShow.date ? formatDateMedium(ticketedShow.date) : undefined,
-        onSelect: () =>
-          updateStateMutation.mutate({ showId: ticketedShow.id, newState: "past" }),
+        onSelect: () => markWent(ticketedShow.id),
       });
     }
     items.push({
@@ -416,6 +422,9 @@ export default function ArtistsView() {
                       <span className="cat-row__cell cat-row__last">
                         <span className="cat-hide-wide">Last seen </span>
                         {artist.lastSeen ? formatDateMedium(artist.lastSeen) : "Not yet"}
+                        {artist.nextShow && (
+                          <span className="cat-row__next">Next {formatNextShow(artist.nextShow)}</span>
+                        )}
                       </span>
                       <FollowPill
                         name={artist.name}

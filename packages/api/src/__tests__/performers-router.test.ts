@@ -50,6 +50,7 @@ describe('performersRouter (unit)', () => {
           [performer],
           [{ performerId: performer.id }],
           [{ showCount: 3, firstSeen: '2020-01-01', lastSeen: '2024-01-01' }],
+          [], // no per-user name alias
         ],
       });
       const result = await caller(db).detail({ performerId: performer.id });
@@ -58,6 +59,34 @@ describe('performersRouter (unit)', () => {
       assert.equal(result.showCount, 3);
       assert.equal(result.firstSeen, '2020-01-01');
       assert.equal(result.lastSeen, '2024-01-01');
+      // No alias: resolved name is canonical, nothing to reset.
+      assert.equal(result.name, 'Test Artist');
+      assert.equal(result.canonicalName, 'Test Artist');
+      assert.equal(result.hasCustomName, false);
+      assert.equal(result.customName, null);
+    });
+
+    it('resolves the per-user alias and exposes the canonical name for reset', async () => {
+      const performer = {
+        id: '33333333-3333-4333-8333-333333333333',
+        name: 'Canonical Name',
+        imageUrl: null,
+        musicbrainzId: null,
+        ticketmasterAttractionId: null,
+      };
+      const db = makeFakeDb({
+        selectResults: [
+          [performer],
+          [], // not followed
+          [{ showCount: 1 }],
+          [{ performerId: performer.id, customName: 'My Alias' }],
+        ],
+      });
+      const result = await caller(db).detail({ performerId: performer.id });
+      assert.equal(result.name, 'My Alias');
+      assert.equal(result.canonicalName, 'Canonical Name');
+      assert.equal(result.hasCustomName, true);
+      assert.equal(result.customName, 'My Alias');
     });
 
     it('returns isFollowed=false when no follow row exists', async () => {
@@ -69,7 +98,7 @@ describe('performersRouter (unit)', () => {
         ticketmasterAttractionId: null,
       };
       const db = makeFakeDb({
-        selectResults: [[performer], [], [{ showCount: 0 }]],
+        selectResults: [[performer], [], [{ showCount: 0 }], []],
       });
       const result = await caller(db).detail({ performerId: performer.id });
       assert.equal(result.isFollowed, false);
@@ -97,30 +126,56 @@ describe('performersRouter (unit)', () => {
       );
     });
 
-    it('trims whitespace and returns the updated row when caller follows', async () => {
+    it('trims whitespace and writes a per-user alias when caller follows', async () => {
       const performerId = '44444444-4444-4444-8444-444444444444';
-      const updated = { id: performerId, name: 'Trimmed' };
+      // rename now upserts into user_performer_names (an alias) rather than
+      // mutating the shared performers.name, and returns the alias.
       const db = makeFakeDb({
-        selectResults: [[{ performerId }]],
-        updateResults: [[updated]],
+        selectResults: [[{ performerId }]], // follow stake found
+        insertResults: [[{ customName: 'Trimmed' }]],
       });
       const result = await caller(db).rename({
         performerId,
         name: '   Trimmed   ',
       });
+      assert.equal(result.id, performerId);
       assert.equal(result.name, 'Trimmed');
+      assert.equal(result.customName, 'Trimmed');
+    });
+  });
+
+  describe('resetName', () => {
+    it('throws FORBIDDEN when caller has no stake', async () => {
+      const db = makeFakeDb({ selectResults: [[], []] });
+      await assert.rejects(
+        () =>
+          caller(db).resetName({
+            performerId: '66666666-6666-4666-8666-666666666666',
+          }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'FORBIDDEN',
+      );
     });
 
-    it('throws NOT_FOUND when update returns nothing', async () => {
-      const performerId = '55555555-5555-4555-8555-555555555555';
+    it('clears the alias and returns the canonical name', async () => {
+      const performerId = '77777777-7777-4777-8777-777777777777';
       const db = makeFakeDb({
-        selectResults: [[{ performerId }]],
-        updateResults: [[]],
+        // follow stake found, then the canonical performer row
+        selectResults: [[{ performerId }], [{ name: 'Canonical' }]],
+      });
+      const result = await caller(db).resetName({ performerId });
+      assert.equal(result.id, performerId);
+      assert.equal(result.name, 'Canonical');
+      assert.equal(result.customName, null);
+    });
+
+    it('throws NOT_FOUND when the performer no longer exists', async () => {
+      const performerId = '88888888-8888-4888-8888-888888888888';
+      const db = makeFakeDb({
+        selectResults: [[{ performerId }], []], // stake ok, performer gone
       });
       await assert.rejects(
-        () => caller(db).rename({ performerId, name: 'x' }),
-        (err: unknown) =>
-          err instanceof TRPCError && err.code === 'NOT_FOUND',
+        () => caller(db).resetName({ performerId }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'NOT_FOUND',
       );
     });
   });
@@ -190,7 +245,7 @@ describe('performersRouter (unit)', () => {
       const followedRows = [
         { id: 'p2', name: 'B', imageUrl: null, musicbrainzId: null, ticketmasterAttractionId: null },
       ];
-      const db = makeFakeDb({ selectResults: [showRows, followedRows] });
+      const db = makeFakeDb({ selectResults: [showRows, followedRows, []] });
       const result = await caller(db).list();
       assert.equal(result.find((r) => r.id === 'p1')!.isFollowed, false);
       assert.equal(result.find((r) => r.id === 'p2')!.isFollowed, true);
@@ -205,7 +260,7 @@ describe('performersRouter (unit)', () => {
       const followedRows = [
         { id: 'p2', name: 'B', imageUrl: null, musicbrainzId: null, ticketmasterAttractionId: 'tm-b' },
       ];
-      const db = makeFakeDb({ selectResults: [showRows, followedRows] });
+      const db = makeFakeDb({ selectResults: [showRows, followedRows, []] });
       const result = await caller(db).list();
 
       assert.equal(result.length, 2, 'follow-only artist should render its own row');
@@ -228,7 +283,7 @@ describe('performersRouter (unit)', () => {
       const followedRows = [
         { id: 'p1', name: 'A', imageUrl: null, musicbrainzId: null, ticketmasterAttractionId: null },
       ];
-      const db = makeFakeDb({ selectResults: [showRows, followedRows] });
+      const db = makeFakeDb({ selectResults: [showRows, followedRows, []] });
       const result = await caller(db).list();
       assert.equal(result.length, 1);
       assert.equal(result[0]!.isFollowed, true);

@@ -29,6 +29,7 @@ import { child, withTrace } from '@showbook/observability';
 import { HEURISTIC_THRESHOLD, scoreEmailLikelyTicket } from '../email-heuristic';
 import { extractShowFromPdfText, type ExtractedTicketInfo } from '../groq';
 import { correctExtractedYear } from '../routers/enrichment';
+import { extractPdfTextBounded } from '../pdf-extract';
 import { chargeExtraCall, chargeToUser } from './charge';
 import { inboundEmailConfig, inboundEmailsPerDay, parseRecipientToken } from './config';
 import { InboundRetryError, classifyLlmFailure, extractTicketFromEmail } from './extract';
@@ -77,26 +78,10 @@ export interface InboundDeps {
   now?: () => Date;
 }
 
-const PDF_PARSE_TIMEOUT_MS = 15_000;
-
+// Attachments are untrusted: bound both size and time so a pathological PDF
+// can't hold the request open. Shared with the enrichment upload paths.
 async function defaultPdfToText(bytes: Uint8Array): Promise<string> {
-  const parse = async () => {
-    const { extractText, getDocumentProxy } = await import('unpdf');
-    const pdf = await getDocumentProxy(bytes);
-    const result = await extractText(pdf, { mergePages: true });
-    return result.text.trim();
-  };
-  // The attachment is untrusted. A parse that never settles must not hold
-  // the request open until the platform kills it.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('PDF parse timed out')), PDF_PARSE_TIMEOUT_MS);
-  });
-  try {
-    return await Promise.race([parse(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return extractPdfTextBounded(bytes);
 }
 
 /**

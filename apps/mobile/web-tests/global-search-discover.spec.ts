@@ -143,13 +143,13 @@ test.describe('mobile web — global search surfaces entities to follow', () => 
     await expect(page.getByTestId(`search-discover-venue-${CATALOG_VENUE.id}`)).toBeVisible({
       timeout: 5_000,
     });
-    await expect(page.getByRole('heading', { name: 'Venues to follow 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Venues to follow' })).toBeVisible();
 
     // Ticketmaster artist that is NOT already in the log renders; the
     // colliding "Phoenix" is deduped against the owned result.
     await expect(page.getByTestId('search-discover-artist-tm-muna')).toBeVisible();
     await expect(page.getByTestId('search-discover-artist-tm-phoenix')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Artists to follow 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Artists to follow' })).toBeVisible();
   });
 
   test('following a discoverable artist flips the row to Following', async ({ page }) => {

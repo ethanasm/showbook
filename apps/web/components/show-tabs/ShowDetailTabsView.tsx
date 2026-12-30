@@ -9,13 +9,17 @@ import {
   usePreviewPlayer,
 } from "@/lib/preview-player";
 import { initFullTrackDriver } from "@/lib/spotify-playback";
+import { stateTransition } from "@/lib/show-state";
+import { useMarkWent } from "@/lib/useMarkWent";
 import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   formatDateRangeLong,
   formatDateMedium,
-  daysUntil,
   effectiveShowState,
-  hasShowStarted,
+  hasShowDayArrived,
+  showDaysAway,
+  showDayWord,
+  SHOW_STATE_LABELS,
   resolveShowSetlistsMap,
   type PerformerSetlistsMap,
 } from "@showbook/shared";
@@ -66,6 +70,7 @@ interface ShowDetailTabsViewProps {
     ticketStatus?: "sold_out" | "cancelled" | null;
     date: string | null;
     endDate: string | null;
+    ticketUrl: string | null;
     seat: string | null;
     pricePaid: string | null;
     ticketCount: number;
@@ -106,12 +111,12 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
-  // Effective state: a ticketed show flips to "past" 3 h after its doors
-  // anchor (last night of a run) without waiting for the nightly DB
-  // transition. Uploads open even earlier — from doors on night one.
+  // Effective state: a ticketed show reads as past once its last day is
+  // over, without waiting for the nightly DB transition. Uploads open
+  // earlier: all day from the first day, since no start time is stored.
   const isPast =
     effectiveShowState(show.state, show.endDate ?? show.date) === "past";
-  const canUploadMedia = isPast || hasShowStarted(show.date ?? show.endDate);
+  const canUploadMedia = isPast || hasShowDayArrived(show.date ?? show.endDate);
   const isFestival = show.kind === "festival";
 
   // Drives the delete-confirmation popup. Replaces the old
@@ -181,11 +186,6 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     onSuccess: (_result, { notes }) => {
       utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes } : prev));
       setUnsavedNotes((prev) => (prev === notes ? null : prev));
-      utils.shows.detail.invalidate({ showId: show.id });
-    },
-  });
-  const updateState = trpc.shows.updateState.useMutation({
-    onSuccess: () => {
       utils.shows.detail.invalidate({ showId: show.id });
     },
   });
@@ -285,11 +285,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       show.pricePaid && show.ticketCount > 1
         ? `$${(parseFloat(show.pricePaid) / show.ticketCount).toFixed(0)}/ea`
         : "";
-    const stateLabel = isPast
-      ? "Attended"
-      : show.state === "ticketed"
-        ? "Have tickets"
-        : "Watching";
+    const stateLabel = SHOW_STATE_LABELS[isPast ? "past" : show.state];
     return [
       { label: "Venue", value: venueLabel, sub: venueSub, href: `/venues/${show.venue.id}` },
       { label: "Seat", value: seatLabel, sub: seatSub },
@@ -369,9 +365,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   const headlinerName = getHeadliner(show);
   const trackTabView = useTrackTabView({ showId: show.id, isPast });
 
-  const handleMarkAttended = useCallback(() => {
-    void updateState.mutateAsync({ showId: show.id, newState: "past" });
-  }, [show.id, updateState]);
+  const { markWent } = useMarkWent();
   const handleEdit = useCallback(() => {
     router.push(`/add?editId=${show.id}`);
   }, [router, show.id]);
@@ -505,9 +499,10 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       cells={cells}
       lineup={lineupEntries}
       lineupLabel={show.kind === "theatre" ? "Cast" : "Lineup"}
-      onMarkAttended={
-        show.state === "ticketed" ? handleMarkAttended : undefined
+      onMarkWent={
+        stateTransition(show)?.target === "past" ? () => markWent(show.id) : undefined
       }
+      ticketUrl={show.ticketUrl}
       onEdit={handleEdit}
       onAddToCalendarHref={`/api/shows/${show.id}/ical`}
       onDelete={handleDelete}
@@ -652,7 +647,7 @@ function ShowTicketHeader({
   const dateLabel = show.date
     ? formatDateRangeLong(show.date, show.endDate)
     : "Date TBD";
-  const days = show.date ? daysUntil(show.date) : null;
+  const days = showDaysAway(show.date);
   const kindLabel =
     (KIND_LABELS as Record<string, string>)[show.kind] ?? show.kind;
   const stateTag = isPast ? (
@@ -661,7 +656,7 @@ function ShowTicketHeader({
     </span>
   ) : (
     <span className="sd-ticket__tag">
-      {show.state === "ticketed" ? "Ticketed" : "Watching"}
+      {SHOW_STATE_LABELS[show.state]}
     </span>
   );
   const place = [
@@ -689,7 +684,7 @@ function ShowTicketHeader({
   } else if (days === 0) {
     stub = (
       <div className="sd-ticket__stub">
-        <span className="sd-ticket__big">Tonight</span>
+        <span className="sd-ticket__big">{showDayWord()}</span>
       </div>
     );
   } else if (days < 0) {

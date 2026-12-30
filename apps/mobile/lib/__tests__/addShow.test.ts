@@ -110,12 +110,12 @@ describe('validateShowForm', () => {
     const { errors } = validateShowForm(emptyShowFormValues({ kind: 'theatre' }), NOW);
     assert.equal(errors.title, 'Add a production name');
     assert.equal(errors.venue, 'Pick or enter a venue');
-    assert.match(errors.date ?? '', /YYYY-MM-DD/);
+    assert.match(errors.date ?? '', /Aug 5, 2018/);
     assert.equal(
       validateShowForm(emptyShowFormValues({ kind: 'festival' }), NOW).errors.title,
       'Add a festival name',
     );
-    assert.equal(validateShowForm(emptyShowFormValues(), NOW).errors.title, 'Add a headliner');
+    assert.equal(validateShowForm(emptyShowFormValues(), NOW).errors.title, 'Add an artist');
   });
 
   it('flags a price it cannot read', () => {
@@ -139,7 +139,7 @@ describe('validateShowForm', () => {
     assert.equal(validateShowForm(emptyShowFormValues(base), NOW).errors.endDate, undefined);
     assert.match(
       validateShowForm(emptyShowFormValues({ ...base, endDate: 'later' }), NOW).errors.endDate ?? '',
-      /YYYY-MM-DD/,
+      /Aug 5, 2018/,
     );
     assert.equal(
       validateShowForm(emptyShowFormValues({ ...base, endDate: '2027-08-10' }), NOW).errors.endDate,

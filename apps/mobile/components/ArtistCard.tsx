@@ -20,6 +20,7 @@ export interface ArtistCardArtist {
   imageUrl?: string | null;
   showCount?: number | null;
   lastSeen?: string | null;
+  nextShow?: string | null;
   isFollowed?: boolean | null;
 }
 

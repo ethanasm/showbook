@@ -169,7 +169,7 @@ const upcoming = [
   },
 ];
 
-function userShow(id: string, date: string, state: string, headliner: string): unknown {
+export function userShow(id: string, date: string, state: string, headliner: string): unknown {
   return {
     id,
     kind: 'concert',
@@ -291,6 +291,10 @@ function announcementIdOf(request: Request, index: number, isBatch: boolean): st
 }
 
 export interface CatalogMockOptions {
+  /** The artist's and venue's shows; `shows.updateState` changes them. */
+  shows?: { id: string; state: string }[];
+  /** Holds back the reply to `shows.updateState`. */
+  beforeUpdate?: () => Promise<void>;
   /** Return empty lists for venues / artists (empty-state capture). */
   empty?: boolean;
 }
@@ -317,6 +321,7 @@ export async function mockCatalogTrpc(page: Page, opts: CatalogMockOptions = {})
     const path = (url.pathname.split('/api/trpc/')[1] ?? '').split('?')[0] ?? '';
     const isBatch = url.searchParams.get('batch') === '1';
     const procedures = isBatch ? path.split(',') : [path];
+    if (procedures.includes('shows.updateState')) await opts.beforeUpdate?.();
     const results = procedures.map((proc, i) => {
       const input = inputFor(url, i, isBatch);
       const json = ((): unknown => {
@@ -332,7 +337,13 @@ export async function mockCatalogTrpc(page: Page, opts: CatalogMockOptions = {})
             return upcoming;
           case 'venues.userShows':
           case 'performers.userShows':
-            return userShows;
+            return opts.shows ?? userShows;
+          case 'shows.updateState': {
+            const body = route.request().postData() ?? '';
+            const row = opts.shows?.find((r) => body.includes(r.id));
+            if (row) row.state = /"newState":"(\w+)"/.exec(body)![1]!;
+            return {};
+          }
           case 'performers.list':
             return opts.empty ? [] : performersList;
           case 'performers.followed':

@@ -8,7 +8,7 @@
  *   - Get started checklist, until every step is done or it is dismissed.
  *   - Next up: the next dated upcoming show (today's ticketed show wins,
  *     as "Tonight") as the accent `Ticket`.
- *   - Upcoming, Recently attended, Wishlist: stub rows, each with a More
+ *   - Upcoming, Recently, Saved: stub rows, each with a More
  *     button that opens the same action sheet long-press opens.
  * The section rules live in `lib/home-format.ts` (`buildHomeSections`).
  *
@@ -50,6 +50,7 @@ import { LIST_ROW_GAP, TYPE_RAMP } from '@/lib/theme-utils';
 import { applyEffectiveShowState, hasProductionLabel, isNonWatchableKind } from '@showbook/shared';
 import { useAuth } from '@/lib/auth';
 import { useAccountAccess } from '@/lib/useAccountAccess';
+import { useMinuteClock } from '@/lib/useMinuteClock';
 import { trpc } from '@/lib/trpc';
 import { useCachedQuery } from '@/lib/cache';
 import { showSheetHeader } from '@/lib/sheet-headers';
@@ -117,6 +118,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [actionSheetFor, setActionSheetFor] = React.useState<{
     id: string;
     state: ShowState;
+    date: string | null;
     ticketUrl: string | null;
     header: ShowActionSheetHeader;
   } | null>(null);
@@ -156,16 +158,18 @@ export default function HomeScreen(): React.JSX.Element {
     () => showsQuery.refetch(),
   );
 
-  // Effective state first: a ticketed show flips to past 3 h after doors,
-  // so tonight's ticket hands off to Recently attended the same evening.
+  // Effective state first: a show you have tickets for turns into one you
+  // went to when its day is over, at 4 AM.
   const rows = React.useMemo(
     () => (showsQuery.data ?? []).map((r) => applyEffectiveShowState(r)),
     [showsQuery.data],
   );
   const today = localYmd();
+  // Tonight's show leaves the top at 4 AM, so the sections depend on the clock.
+  const now = useMinuteClock();
   const sections = React.useMemo(
-    () => buildHomeSections(rows, kindFilter, today),
-    [rows, kindFilter, today],
+    () => buildHomeSections(rows, kindFilter, now),
+    [rows, kindFilter, now],
   );
   const headerCounts = React.useMemo(
     () => ({
@@ -200,6 +204,7 @@ export default function HomeScreen(): React.JSX.Element {
     setActionSheetFor({
       id: row.id,
       state: row.state as ShowState,
+      date: row.date,
       ticketUrl: row.ticketUrl ?? null,
       header: showSheetHeader({
         title: homeHeadliner(row),
@@ -267,7 +272,7 @@ export default function HomeScreen(): React.JSX.Element {
     />
   ) : null;
 
-  // Filtered: Upcoming and Recently attended always render, with a per-
+  // Filtered: Upcoming and Recently always render, with a per-
   // section "no shows for this kind" line, except an empty Upcoming under a
   // ticket of that kind (the ticket is the upcoming bucket then).
   const upcomingSection =
@@ -295,7 +300,7 @@ export default function HomeScreen(): React.JSX.Element {
       <Section
         testID="home-section-recent"
         compact={compact}
-        title="Recently attended"
+        title="Recently"
         seeAll={{
           count: sections.pastTotal,
           href: { pathname: '/(tabs)/shows', params: { bucket: 'past' } },
@@ -305,14 +310,14 @@ export default function HomeScreen(): React.JSX.Element {
         {sections.recent.length > 0 ? (
           sections.recent.map(renderRow)
         ) : (
-          <SectionEmpty text={`No ${noun} shows attended yet.`} />
+          <SectionEmpty text={`No past ${noun} shows yet.`} />
         )}
       </Section>
     ) : null;
 
   const wishlistSection =
     sections.wishlist.length > 0 ? (
-      <Section testID="home-section-wishlist" title="Wishlist" compact={compact}>
+      <Section testID="home-section-wishlist" title="Saved, no date yet" compact={compact}>
         {sections.wishlist.map(renderRow)}
       </Section>
     ) : null;
@@ -326,7 +331,7 @@ export default function HomeScreen(): React.JSX.Element {
       <EmptyState
         icon={<Calendar size={40} color={colors.faint} strokeWidth={1.5} />}
         title="Nothing on deck"
-        subtitle="Add a ticket or wishlist a show to see it here."
+        subtitle="Add a show, or save one in Discover, to see it here."
       />
     ) : null;
 
@@ -453,6 +458,7 @@ export default function HomeScreen(): React.JSX.Element {
           onClose={() => setActionSheetFor(null)}
           showId={actionSheetFor.id}
           state={actionSheetFor.state}
+          date={actionSheetFor.date}
           ticketUrl={actionSheetFor.ticketUrl}
           header={actionSheetFor.header}
           onMarkTicketed={() => setMarkTicketedForId(actionSheetFor.id)}

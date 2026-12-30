@@ -84,12 +84,12 @@ describe('runDays', () => {
 describe('rowStatus', () => {
   it('ticketed is positive, watching and past are muted', () => {
     assert.deepEqual(rowStatus('ticketed', '2027-01-24', TODAY), {
-      label: 'Ticketed',
+      label: 'Have tickets',
       tone: 'positive',
       detail: 'in 44 days',
     });
     assert.deepEqual(rowStatus('watching', null, TODAY), {
-      label: 'Watching',
+      label: 'Saved',
       tone: 'muted',
       detail: '',
     });
@@ -154,7 +154,7 @@ describe('showsSummary', () => {
         ],
         'upcoming',
       ),
-      '3 upcoming: 1 ticketed, 2 watching',
+      '3 upcoming: 1 with tickets, 2 saved',
     );
     assert.equal(showsSummary([{ state: 'past', date: '2020-01-01' }], 'upcoming'), 'Nothing upcoming');
   });

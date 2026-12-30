@@ -1,4 +1,5 @@
 import { mutate } from './helpers/fake-apple';
+import { discoverAction } from './helpers/discover';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { loginAndSeedAsWorker } from './helpers/auth';
 import { gotoSettled } from './helpers/streaming';
@@ -19,7 +20,7 @@ async function openDiscover(page: Page, path = '/discover') {
 }
 
 async function openFollowingPanel(page: Page) {
-  await page.getByRole('button', { name: /^Following/ }).click();
+  await (await discoverAction(page, /^Following/)).click();
   const panel = page.getByTestId('discover-following-panel');
   await expect(panel).toBeVisible();
   return panel;

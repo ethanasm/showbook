@@ -117,7 +117,7 @@ export const showTab = (key: keyof typeof SHOW_TAB_PANEL) => async (page: Page) 
 // `stack` routes are pushed over the tabs on the root Stack and render no
 // tab bar at any class; if one ever shows, it must be the right one.
 export const SIZE_CLASS_ROUTES: SizeClassRoute[] = [
-  { name: 'home', path: '/', screen: 'M2', shell: 'tabs', ready: text(/recently attended/i) },
+  { name: 'home', path: '/', screen: 'M2', shell: 'tabs', ready: text(/^Recently/) },
   {
     name: 'home-get-started',
     path: '/',

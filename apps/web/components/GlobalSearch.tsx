@@ -13,7 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Search as SearchIcon, X, MapPin, User, ArrowUpRight } from "lucide-react";
-import { Kind } from "@showbook/shared";
+import { Kind, keepSameSearch } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { DateTile } from "@/components/design-system/DateTile";
@@ -22,7 +22,13 @@ import "./design-system/datebook.css";
 import "./GlobalSearch.css";
 
 /** `ticketUrl`: a future show's Ticketmaster page, opened by ⌘↵. */
-type FlatItem = { href: string; ticketUrl?: string | null };
+type FlatItem =
+  | { href: string; ticketUrl?: string | null }
+  /** "See all 65": lists that group in full, in place. */
+  | { expand: SearchGroup };
+
+const SEARCH_GROUPS = ["shows", "performers", "venues"] as const;
+type SearchGroup = (typeof SEARCH_GROUPS)[number];
 
 const KINDS = new Set<string>(Object.values(Kind));
 function asKind(kind: string | null | undefined): Kind {
@@ -79,10 +85,36 @@ export function GlobalSearch() {
 
   const debouncedQuery = useDebouncedValue(query.trim(), 200);
 
-  const { data, isFetching } = trpc.search.global.useQuery(
+  const { data: firstPage, isFetching } = trpc.search.global.useQuery(
     { query: debouncedQuery },
     { enabled: open && debouncedQuery.length >= 2 },
   );
+  // Groups opened with "See all", for this query only.
+  const [expanded, setExpanded] = useState<{ query: string; groups: SearchGroup[] }>({
+    query: "",
+    groups: [],
+  });
+  const expandedGroups = expanded.query === debouncedQuery ? expanded.groups : [];
+  const {
+    data: fullPage,
+    isFetching: expanding,
+    refetch: refetchFullPage,
+  } = trpc.search.global.useQuery(
+    { query: debouncedQuery, expand: expandedGroups },
+    {
+      enabled: open && expandedGroups.length > 0,
+      placeholderData: keepSameSearch(debouncedQuery),
+    },
+  );
+  const data = (expandedGroups.length > 0 ? fullPage : undefined) ?? firstPage;
+  const expandGroup = (group: SearchGroup) => {
+    // Asked for already: loading, or it failed and this is another try.
+    if (expandedGroups.includes(group)) {
+      if (!expanding) void refetchFullPage();
+      return;
+    }
+    setExpanded({ query: debouncedQuery, groups: [...expandedGroups, group] });
+  };
 
   // Upcoming Ticketmaster events — its own query so the user's own
   // shows/artists/venues render instantly while the TM round-trip loads.
@@ -94,11 +126,15 @@ export function GlobalSearch() {
   const flatItems = useMemo<FlatItem[]>(() => {
     const items: FlatItem[] = [];
     if (data) {
-      items.push(
-        ...data.shows.map((s) => ({ href: `/shows/${s.id}` })),
-        ...data.performers.map((p) => ({ href: `/artists/${p.id}` })),
-        ...data.venues.map((v) => ({ href: `/venues/${v.id}` })),
-      );
+      const rows: Record<SearchGroup, FlatItem[]> = {
+        shows: data.shows.map((s) => ({ href: `/shows/${s.id}` })),
+        performers: data.performers.map((p) => ({ href: `/artists/${p.id}` })),
+        venues: data.venues.map((v) => ({ href: `/venues/${v.id}` })),
+      };
+      for (const group of SEARCH_GROUPS) {
+        items.push(...rows[group]);
+        if (data.totals[group] > rows[group].length) items.push({ expand: group });
+      }
     }
     items.push(
       ...(futureShowsQuery.data ?? []).map((f) => ({
@@ -163,10 +199,12 @@ export function GlobalSearch() {
     };
   }, [open]);
 
-  // Reset highlight when results change
+  // Reset the highlight for a new query's results. Not when a group opens in
+  // full: the highlight is then on the first row it added.
+  const hasData = Boolean(data);
   useEffect(() => {
     setActiveIndex(0);
-  }, [flatItems.length]);
+  }, [debouncedQuery, hasData]);
 
   function onPanelKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
     if (e.key === "Escape") {
@@ -207,6 +245,10 @@ export function GlobalSearch() {
       const item = flatItems[activeIndex];
       if (!item) return;
       e.preventDefault();
+      if ("expand" in item) {
+        expandGroup(item.expand);
+        return;
+      }
       // ⌘↵ / Ctrl+↵ opens tickets where a row has them; anywhere else the
       // modifier is ignored and the row opens as usual.
       if ((e.metaKey || e.ctrlKey) && item.ticketUrl) {
@@ -225,20 +267,37 @@ export function GlobalSearch() {
   const venuesList = data?.venues ?? [];
   const futureShowsList = futureShowsQuery.data ?? [];
 
-  let runningIndex = 0;
-  const showsStart = runningIndex;
-  runningIndex += showsList.length;
-  const performersStart = runningIndex;
-  runningIndex += performersList.length;
-  const venuesStart = runningIndex;
-  runningIndex += venuesList.length;
-  const futureShowsStart = runningIndex;
+  // Each group is followed by its "See all" option when there are more.
+  const hasMore = (group: SearchGroup) =>
+    Boolean(data && data.totals[group] > data[group].length);
+  const showsStart = 0;
+  const performersStart = showsList.length + Number(hasMore("shows"));
+  const venuesStart = performersStart + performersList.length + Number(hasMore("performers"));
+  const futureShowsStart = venuesStart + venuesList.length + Number(hasMore("venues"));
+  const seeAll = (group: SearchGroup, idx: number) =>
+    hasMore(group) && (
+      <div
+        id={optionId(idx)}
+        role="option"
+        aria-selected={idx === activeIndex}
+        tabIndex={-1}
+        className={`global-search__see-all${idx === activeIndex ? " global-search__row--active" : ""}`}
+        onMouseEnter={() => setActiveIndex(idx)}
+        onClick={() => expandGroup(group)}
+        data-testid={`global-search-see-all-${group}`}
+      >
+        {expanding && expandedGroups.includes(group)
+          ? "Loading…"
+          : `See all ${data!.totals[group]}`}
+      </div>
+    );
 
   // Show "Searching…" until both queries have something (or finished).
   const isSearching =
     (isFetching || futureShowsQuery.isFetching) && flatItems.length === 0;
   const hasResults = debouncedQuery.length >= 2 && !isSearching && flatItems.length > 0;
-  const activeTicketUrl = hasResults ? flatItems[activeIndex]?.ticketUrl : null;
+  const activeItem = hasResults ? flatItems[activeIndex] : undefined;
+  const activeTicketUrl = activeItem && "ticketUrl" in activeItem ? activeItem.ticketUrl : null;
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
   let status: string | null = null;
@@ -320,7 +379,7 @@ export function GlobalSearch() {
             {hasResults && (
               <>
                 {showsList.length > 0 && (
-                  <Section title="Shows">
+                  <Section title="Shows" count={data?.totals.shows}>
                     {showsList.map((s, i) => {
                       const idx = showsStart + i;
                       return (
@@ -338,10 +397,11 @@ export function GlobalSearch() {
                         />
                       );
                     })}
+                    {seeAll("shows", showsStart + showsList.length)}
                   </Section>
                 )}
                 {performersList.length > 0 && (
-                  <Section title="Artists">
+                  <Section title="Artists" count={data?.totals.performers}>
                     {performersList.map((p, i) => {
                       const idx = performersStart + i;
                       return (
@@ -358,10 +418,11 @@ export function GlobalSearch() {
                         />
                       );
                     })}
+                    {seeAll("performers", performersStart + performersList.length)}
                   </Section>
                 )}
                 {venuesList.length > 0 && (
-                  <Section title="Venues">
+                  <Section title="Venues" count={data?.totals.venues}>
                     {venuesList.map((v, i) => {
                       const idx = venuesStart + i;
                       return (
@@ -387,6 +448,7 @@ export function GlobalSearch() {
                         />
                       );
                     })}
+                    {seeAll("venues", venuesStart + venuesList.length)}
                   </Section>
                 )}
                 {futureShowsList.length > 0 && (
@@ -463,12 +525,22 @@ export function GlobalSearch() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  /** Every match, not just the ones listed. */
+  count?: number;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
     <div role="group" aria-labelledby={id} className="global-search__section">
       <div id={id} className="global-search__section-title">
         {title}
+        {count ? <span className="global-search__section-count"> {count}</span> : null}
       </div>
       {children}
     </div>

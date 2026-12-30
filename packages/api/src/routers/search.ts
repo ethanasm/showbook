@@ -1,15 +1,9 @@
 import { z } from 'zod';
-import { eq, and, or, sql, desc, count, inArray } from 'drizzle-orm';
-import { isNonWatchableKind } from '@showbook/shared';
+import { eq } from 'drizzle-orm';
+import { isNonWatchableKind, matchesSearchQuery } from '@showbook/shared';
 import { child } from '@showbook/observability';
 import { router, protectedProcedure } from '../trpc';
-import {
-  shows,
-  performers,
-  venues,
-  showPerformers,
-  userVenueFollows,
-} from '@showbook/db';
+import { shows, venues, userVenueFollows } from '@showbook/db';
 import { enforceRateLimit } from '../rate-limit';
 import { loadVenueNameOverrides } from '../venue-names';
 import {
@@ -51,10 +45,14 @@ export type GlobalVenueResult = {
   showCount: number;
 };
 
+export type GlobalSearchGroup = 'shows' | 'performers' | 'venues';
+
 export type GlobalSearchResults = {
   shows: GlobalShowResult[];
   performers: GlobalPerformerResult[];
   venues: GlobalVenueResult[];
+  /** Every match in each group, however many are listed above. */
+  totals: Record<GlobalSearchGroup, number>;
 };
 
 /**
@@ -125,191 +123,142 @@ function mapTmEventToFutureShow(event: TMEvent): FutureShowResult | null {
 }
 
 export const searchRouter = router({
+  /**
+   * The user's own shows, artists and venues. Every word must match, with
+   * the rule the Shows screen's search uses (`matchesSearchQuery`), and a
+   * show matches across its artists, venue, city, title, tour and year, so
+   * "phoebe greek 2023" finds one night. Each group returns its first
+   * eight with the real total; `expand` names the groups to return in full.
+   *
+   * Matched in memory, not SQL: it is one person's shows, `shows.list`
+   * already loads them whole, and Postgres here has no accent folding.
+   */
   global: protectedProcedure
-    .input(z.object({ query: z.string().min(1).max(100) }))
+    .input(
+      z.object({
+        query: z.string().min(1).max(100),
+        expand: z.array(z.enum(['shows', 'performers', 'venues'])).max(3).optional(),
+      }),
+    )
     .query(async ({ ctx, input }): Promise<GlobalSearchResults> => {
       const userId = ctx.session.user.id;
-      const q = `%${input.query.trim()}%`;
+      const { query, expand } = input;
+      const page = <T>(group: GlobalSearchGroup, rows: T[]) =>
+        expand?.includes(group) ? rows : rows.slice(0, RESULT_LIMIT);
+
+      const [showRows, followedVenues] = await Promise.all([
+        ctx.db.query.shows.findMany({
+          where: eq(shows.userId, userId),
+          columns: {
+            id: true,
+            date: true,
+            kind: true,
+            state: true,
+            productionName: true,
+            tourName: true,
+          },
+          with: {
+            venue: { columns: { id: true, name: true, city: true } },
+            showPerformers: {
+              columns: { role: true, sortOrder: true },
+              with: { performer: { columns: { id: true, name: true, imageUrl: true } } },
+            },
+          },
+        }),
+        ctx.db
+          .select({ id: venues.id, name: venues.name, city: venues.city })
+          .from(userVenueFollows)
+          .innerJoin(venues, eq(venues.id, userVenueFollows.venueId))
+          .where(eq(userVenueFollows.userId, userId)),
+      ]);
+
+      // The user's own name for a venue is what they see, so search it too.
+      const venueNames = await loadVenueNameOverrides(ctx.db, userId, [
+        ...showRows.map((s) => s.venue.id),
+        ...followedVenues.map((v) => v.id),
+      ]);
 
       // ── Shows ───────────────────────────────────────────────────────
-      // Match on production_name, tour_name, venue.name, or any performer name
-      const matchingShowIdsRows = await ctx.db
-        .selectDistinct({ id: shows.id, date: shows.date })
-        .from(shows)
-        .leftJoin(venues, eq(venues.id, shows.venueId))
-        .leftJoin(showPerformers, eq(showPerformers.showId, shows.id))
-        .leftJoin(performers, eq(performers.id, showPerformers.performerId))
-        .where(
-          and(
-            eq(shows.userId, userId),
-            or(
-              sql`${shows.productionName} ILIKE ${q}`,
-              sql`${shows.tourName} ILIKE ${q}`,
-              sql`${venues.name} ILIKE ${q}`,
-              sql`${performers.name} ILIKE ${q}`,
-            ),
-          ),
+      const matchedShows = showRows
+        .filter((s) =>
+          matchesSearchQuery(query, [
+            s.productionName,
+            s.tourName,
+            s.venue.name,
+            venueNames.get(s.venue.id),
+            s.venue.city,
+            ...s.showPerformers.map((sp) => sp.performer.name),
+            s.date?.slice(0, 4),
+          ]),
         )
-        .orderBy(desc(shows.date))
-        .limit(RESULT_LIMIT);
+        // Newest first. Dateless rows (saved, no performance picked yet)
+        // lead so they're surfaced for date-picking.
+        .sort((a, b) =>
+          a.date === b.date ? 0 : a.date === null ? -1 : b.date === null ? 1 : a.date < b.date ? 1 : -1,
+        );
 
-      const showIds = matchingShowIdsRows.map((r) => r.id);
-      const showRows =
-        showIds.length === 0
-          ? []
-          : await ctx.db.query.shows.findMany({
-              where: inArray(shows.id, showIds),
-              with: {
-                venue: true,
-                showPerformers: { with: { performer: true } },
-              },
-            });
+      // ── Performers and venues, with how many shows each has ─────────
+      const performerById = new Map<string, GlobalPerformerResult>();
+      const venueById = new Map<string, GlobalVenueResult & { canonicalName: string }>();
+      const venueEntry = (v: { id: string; name: string; city: string | null }) => {
+        let entry = venueById.get(v.id);
+        if (!entry) {
+          entry = {
+            id: v.id,
+            name: venueNames.get(v.id) ?? v.name,
+            canonicalName: v.name,
+            city: v.city ?? null,
+            showCount: 0,
+          };
+          venueById.set(v.id, entry);
+        }
+        return entry;
+      };
+      for (const s of showRows) {
+        venueEntry(s.venue).showCount += 1;
+        for (const p of new Map(s.showPerformers.map((sp) => [sp.performer.id, sp.performer])).values()) {
+          const entry = performerById.get(p.id);
+          if (entry) entry.showCount += 1;
+          else performerById.set(p.id, { ...p, showCount: 1 });
+        }
+      }
+      for (const v of followedVenues) venueEntry(v);
 
-      // Resolve per-user venue-name overrides for the matched shows so the
-      // displayed `venueName` reflects the user's alias, not the canonical.
-      const showVenueOverrides = await loadVenueNameOverrides(
-        ctx.db,
-        userId,
-        showRows.map((s) => s.venue.id),
-      );
+      const byCount = (
+        a: { name: string; showCount: number },
+        b: { name: string; showCount: number },
+      ) => b.showCount - a.showCount || a.name.localeCompare(b.name);
+      const matchedPerformers = [...performerById.values()]
+        .filter((p) => matchesSearchQuery(query, [p.name]))
+        .sort(byCount);
+      const matchedVenues = [...venueById.values()]
+        .filter((v) => matchesSearchQuery(query, [v.name, v.canonicalName, v.city]))
+        .sort(byCount);
 
-      const showResults: GlobalShowResult[] = showRows
-        .sort((a, b) => {
-          // Dateless rows (state='watching' with no committed performance
-          // date) sort to the top so they're surfaced for date-picking.
-          if (a.date === null && b.date === null) return 0;
-          if (a.date === null) return -1;
-          if (b.date === null) return 1;
-          return new Date(b.date).getTime() - new Date(a.date).getTime();
-        })
-        .map((s) => {
-          const headlinerSP =
-            s.showPerformers.find(
-              (sp) => sp.role === 'headliner' && sp.sortOrder === 0,
-            ) ?? s.showPerformers.find((sp) => sp.role === 'headliner');
+      return {
+        shows: page('shows', matchedShows).map((s) => {
+          const headliner =
+            s.showPerformers.find((sp) => sp.role === 'headliner' && sp.sortOrder === 0) ??
+            s.showPerformers.find((sp) => sp.role === 'headliner');
           const isTheatreLike = s.kind === 'theatre' || s.kind === 'festival';
-          const title =
-            (isTheatreLike && s.productionName) ||
-            headlinerSP?.performer.name ||
-            'Untitled';
           return {
             id: s.id,
             date: s.date,
             kind: s.kind,
             state: s.state,
-            title,
-            venueName: showVenueOverrides.get(s.venue.id) ?? s.venue.name,
+            title:
+              (isTheatreLike && s.productionName) || headliner?.performer.name || 'Untitled',
+            venueName: venueNames.get(s.venue.id) ?? s.venue.name,
             venueCity: s.venue.city ?? null,
           };
-        });
-
-      // ── Performers ──────────────────────────────────────────────────
-      // Performers the user has shows with, name matches q
-      const performerRows = await ctx.db
-        .select({
-          id: performers.id,
-          name: performers.name,
-          imageUrl: performers.imageUrl,
-          showCount: count(shows.id),
-        })
-        .from(performers)
-        .innerJoin(showPerformers, eq(showPerformers.performerId, performers.id))
-        .innerJoin(shows, eq(showPerformers.showId, shows.id))
-        .where(
-          and(
-            eq(shows.userId, userId),
-            sql`${performers.name} ILIKE ${q}`,
-          ),
-        )
-        .groupBy(performers.id, performers.name, performers.imageUrl)
-        .orderBy(desc(count(shows.id)))
-        .limit(RESULT_LIMIT);
-
-      // ── Venues ──────────────────────────────────────────────────────
-      // Venues the user has shows at OR follows, where name or city matches q
-      const userVenueIdsRows = await ctx.db
-        .selectDistinct({ id: shows.venueId })
-        .from(shows)
-        .where(eq(shows.userId, userId));
-      const followedVenueIdsRows = await ctx.db
-        .select({ id: userVenueFollows.venueId })
-        .from(userVenueFollows)
-        .where(eq(userVenueFollows.userId, userId));
-      const relevantVenueIds = Array.from(
-        new Set([
-          ...userVenueIdsRows.map((r) => r.id),
-          ...followedVenueIdsRows.map((r) => r.id),
-        ]),
-      );
-
-      let venueRows: GlobalVenueResult[] = [];
-      if (relevantVenueIds.length > 0) {
-        const matchedVenues = await ctx.db
-          .select({
-            id: venues.id,
-            name: venues.name,
-            city: venues.city,
-          })
-          .from(venues)
-          .where(
-            and(
-              inArray(venues.id, relevantVenueIds),
-              or(
-                sql`${venues.name} ILIKE ${q}`,
-                sql`${venues.city} ILIKE ${q}`,
-              ),
-            ),
-          )
-          .limit(RESULT_LIMIT * 2);
-
-        if (matchedVenues.length > 0) {
-          const matchedIds = matchedVenues.map((v) => v.id);
-          const counts = await ctx.db
-            .select({
-              venueId: shows.venueId,
-              showCount: count(shows.id),
-            })
-            .from(shows)
-            .where(
-              and(
-                eq(shows.userId, userId),
-                inArray(shows.venueId, matchedIds),
-              ),
-            )
-            .groupBy(shows.venueId);
-          const countById = new Map<string, number>(
-            counts.map((c) => [c.venueId, Number(c.showCount)]),
-          );
-
-          // Match is on the canonical name/city (above); display the user's
-          // alias when they have one.
-          const venueNameOverrides = await loadVenueNameOverrides(
-            ctx.db,
-            userId,
-            matchedIds,
-          );
-
-          venueRows = matchedVenues
-            .map((v) => ({
-              id: v.id,
-              name: venueNameOverrides.get(v.id) ?? v.name,
-              city: v.city ?? null,
-              showCount: countById.get(v.id) ?? 0,
-            }))
-            .sort((a, b) => b.showCount - a.showCount)
-            .slice(0, RESULT_LIMIT);
-        }
-      }
-
-      return {
-        shows: showResults,
-        performers: performerRows.map((p) => ({
-          id: p.id,
-          name: p.name,
-          imageUrl: p.imageUrl,
-          showCount: Number(p.showCount),
-        })),
-        venues: venueRows,
+        }),
+        performers: page('performers', matchedPerformers),
+        venues: page('venues', matchedVenues).map(({ canonicalName: _, ...v }) => v),
+        totals: {
+          shows: matchedShows.length,
+          performers: matchedPerformers.length,
+          venues: matchedVenues.length,
+        },
       };
     }),
 

@@ -2,8 +2,8 @@
  * StateChip — compact status label for a show's lifecycle state.
  *
  * Renders null for 'past' (no chip needed per design).
- * Datebook `.tag`: filled, never outlined. Ticketed is `positive` text on
- * `surfaceRaised` (web `.dbk-tag--positive`); watching and wishlist are
+ * Datebook `.tag`: filled, never outlined. Have tickets is `positive` text on
+ * `surfaceRaised` (web `.dbk-tag--positive`); Saved is
  * `muted` on `surfaceRaised` (`.dbk-tag--neutral`).
  * Note: ShowState from @showbook/shared has: past | ticketed | watching.
  * 'wishlist' is a display-only state used in the UI (not yet in the DB enum);
@@ -15,6 +15,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Check, Eye, Bookmark } from '@/lib/icons';
 import { useTheme, type ColorTokens, type ShowState } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
+import { SHOW_STATE_LABELS } from '@showbook/shared';
 
 // Extended state includes wishlist for UI display
 type ChipState = ShowState | 'wishlist';
@@ -50,13 +51,13 @@ function getChipConfig(
     case 'ticketed':
       return onPhoto
         ? {
-            label: 'TICKETED',
+            label: SHOW_STATE_LABELS.ticketed,
             bg: '#fff',
             textColor: '#1a1a1a',
             icon: <Check size={9} color="#1a1a1a" strokeWidth={2.5} />,
           }
         : {
-            label: 'TICKETED',
+            label: SHOW_STATE_LABELS.ticketed,
             bg: colors.surfaceRaised,
             textColor: colors.positive,
             icon: <Check size={9} color={colors.positive} strokeWidth={2.5} />,
@@ -64,14 +65,14 @@ function getChipConfig(
     case 'watching':
       return onPhoto
         ? {
-            label: 'WATCHING',
+            label: SHOW_STATE_LABELS.watching,
             bg: 'rgba(0,0,0,0.42)',
             textColor: '#fff',
             borderColor: 'rgba(255,255,255,0.32)',
             icon: <Eye size={9} color="#fff" strokeWidth={2.5} />,
           }
         : {
-            label: 'WATCHING',
+            label: SHOW_STATE_LABELS.watching,
             bg: colors.surfaceRaised,
             textColor: colors.muted,
             icon: <Eye size={9} color={colors.muted} strokeWidth={2.5} />,
@@ -79,14 +80,14 @@ function getChipConfig(
     case 'wishlist':
       return onPhoto
         ? {
-            label: 'WISHLIST',
+            label: SHOW_STATE_LABELS.watching,
             bg: 'rgba(0,0,0,0.42)',
             textColor: '#fff',
             borderColor: 'rgba(255,255,255,0.32)',
             icon: <Bookmark size={9} color="#fff" strokeWidth={2.5} />,
           }
         : {
-            label: 'WISHLIST',
+            label: SHOW_STATE_LABELS.watching,
             bg: colors.surfaceRaised,
             textColor: colors.muted,
             icon: <Bookmark size={9} color={colors.muted} strokeWidth={2.5} />,

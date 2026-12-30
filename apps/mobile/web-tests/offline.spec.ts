@@ -51,7 +51,10 @@ const TEST_SESSION = {
   },
 };
 
-async function signInViaShim(page: import('@playwright/test').Page): Promise<void> {
+async function signInViaShim(
+  page: import('@playwright/test').Page,
+  id = TEST_SESSION.user.id,
+): Promise<void> {
   await page.addInitScript(
     ({ token, userJson }) => {
       window.localStorage.setItem('secureStore::showbook.auth.token', token);
@@ -61,7 +64,7 @@ async function signInViaShim(page: import('@playwright/test').Page): Promise<voi
         'true',
       );
     },
-    { token: TEST_SESSION.token, userJson: JSON.stringify(TEST_SESSION.user) },
+    { token: TEST_SESSION.token, userJson: JSON.stringify({ ...TEST_SESSION.user, id }) },
   );
 }
 
@@ -77,6 +80,38 @@ test.describe('offline mode', () => {
     await expect(page.getByText(/You're offline/i).first()).toBeVisible({
       timeout: 10_000,
     });
+  });
+
+  test('the offline strip sits above the Home header, also with another banner up', async ({
+    page,
+  }) => {
+    await signInViaShim(page, 'showbook-demo');
+    await page.goto('/');
+    const demo = page.getByText("You're in the demo. Changes aren't saved.");
+    await expect(demo).toBeVisible({ timeout: 15_000 });
+    await flipNetworkOffline(page);
+    const offline = page.getByText("You're offline", { exact: true });
+    await expect(offline).toBeVisible();
+    const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!;
+    const search = page.getByRole('button', { name: 'Search' }).first();
+    const [strip, banner, header] = [await box(offline), await box(demo), await box(search)];
+    expect(banner.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+    expect(header.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+  });
+
+  test('the offline strip alone pushes the Home header down', async ({ page }) => {
+    await signInViaShim(page);
+    await page.goto('/');
+    const search = page.getByRole('button', { name: 'Search' }).first();
+    await expect(search).toBeVisible({ timeout: 15_000 });
+    const before = (await search.boundingBox())!;
+    await flipNetworkOffline(page);
+    const offline = page.getByText("You're offline", { exact: true });
+    await expect(offline).toBeVisible();
+    const strip = (await offline.boundingBox())!;
+    const after = (await search.boundingBox())!;
+    expect(after.y).toBeGreaterThan(before.y);
+    expect(after.y).toBeGreaterThanOrEqual(strip.y + strip.height);
   });
 
   test('Search renders OfflineEmptyState when offline', async ({ page }) => {

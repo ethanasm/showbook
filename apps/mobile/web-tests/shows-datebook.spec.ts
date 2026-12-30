@@ -230,7 +230,7 @@ for (const vp of VIEWPORTS) {
       await seed(page);
       await openShows(page, 'upcoming');
       await expect(page.getByText('Shows', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('5 upcoming: 2 ticketed, 3 watching')).toBeVisible();
+      await expect(page.getByText('5 upcoming: 2 with tickets, 3 saved')).toBeVisible();
       await expect(page.getByTestId('shows-filter-button')).toBeVisible();
       await expect(page.getByTestId('search-button')).toBeVisible();
       await expect(page.getByTestId('me-button')).toBeVisible();
@@ -245,7 +245,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('show-card-row-0')).toBeVisible();
       await expect(page.getByText('No date yet', { exact: true })).toBeVisible();
       await expect(page.getByText(LONG_HEADLINER).first()).toBeVisible();
-      await expect(page.getByText('Ticketed', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Have tickets', { exact: true }).first()).toBeVisible();
       await expect(page.getByText('in 9 days').first()).toBeVisible();
       // The first row is the soonest show.
       await expect(page.getByTestId('show-card-row-0')).toContainText('Jeff Arcuri');
@@ -291,7 +291,8 @@ for (const vp of VIEWPORTS) {
       await page.waitForTimeout(700);
       await page.mouse.up();
       await expect(page.getByTestId('show-action-sheet-title')).toHaveText('Jeff Arcuri');
-      await expect(sheet.getByRole('button', { name: 'Mark as watched', exact: true })).toBeVisible();
+      // Not before the day of the show.
+      await expect(sheet.getByRole('button', { name: 'I went', exact: true })).toHaveCount(0);
     });
 
     test('mark ticketed sheet opens from "I have tickets"', async ({ page }) => {

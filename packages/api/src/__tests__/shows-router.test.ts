@@ -138,7 +138,7 @@ describe('showsRouter (unit)', () => {
         // another headliner sortOrder=1 — tier 1
         { showId: 'show-1', performerId: 'h1', name: 'Co', imageUrl: null, role: 'headliner', sortOrder: 1 },
       ];
-      const db = makeFakeDb({ selectResults: [shows, performerRows, []] });
+      const db = makeFakeDb({ selectResults: [shows, performerRows, [], []] });
       const result = await caller(db).listForMap();
       assert.equal(result[0]!.headlinerName, 'Main');
       assert.equal(result[0]!.headlinerId, 'h0');
@@ -162,7 +162,7 @@ describe('showsRouter (unit)', () => {
       const performerRows = [
         { showId: 'show-1', performerId: 's2', name: 'Only', imageUrl: null, role: 'support', sortOrder: 5 },
       ];
-      const db = makeFakeDb({ selectResults: [shows, performerRows, []] });
+      const db = makeFakeDb({ selectResults: [shows, performerRows, [], []] });
       const result = await caller(db).listForMap();
       assert.equal(result[0]!.headlinerName, 'Only');
     });
@@ -328,9 +328,19 @@ describe('showsRouter (unit)', () => {
       const db = makeFakeDb({ selectResults: [[existing]] });
       await assert.rejects(
         () =>
-          caller(db).updateState({ showId: SHOW_ID, newState: 'ticketed' }),
+          caller(db).updateState({ showId: SHOW_ID, newState: 'watching' }),
         (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
       );
+    });
+
+    it('allows past→ticketed, the Undo of "I went"', async () => {
+      const existing = { id: SHOW_ID, state: 'past', seat: 'A1' };
+      const db = makeFakeDb({
+        selectResults: [[existing]],
+        updateResults: [[{ ...existing, state: 'ticketed' }]],
+      });
+      const result = await caller(db).updateState({ showId: SHOW_ID, newState: 'ticketed' });
+      assert.equal((result as { state: string }).state, 'ticketed');
     });
 
     it('allows watching→ticketed without a seat', async () => {
@@ -362,7 +372,7 @@ describe('showsRouter (unit)', () => {
     });
 
     it('allows ticketed→past', async () => {
-      const existing = { id: SHOW_ID, state: 'ticketed', seat: 'A1' };
+      const existing = { id: SHOW_ID, state: 'ticketed', seat: 'A1', date: '2024-05-01' };
       const updated = { ...existing, state: 'past' };
       const db = makeFakeDb({
         selectResults: [[existing]],
@@ -373,6 +383,18 @@ describe('showsRouter (unit)', () => {
         newState: 'past',
       });
       assert.equal((result as { state: string }).state, 'past');
+    });
+
+    it('refuses past before the show has begun anywhere, but not a resend', async () => {
+      const future = { id: SHOW_ID, state: 'ticketed', seat: null, date: '2099-05-01' };
+      await assert.rejects(
+        () =>
+          caller(makeFakeDb({ selectResults: [[future]] })).updateState({ showId: SHOW_ID, newState: 'past' }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+      const went = { ...future, state: 'past' };
+      const db = makeFakeDb({ selectResults: [[went]], updateResults: [[went]] });
+      assert.equal((await caller(db).updateState({ showId: SHOW_ID, newState: 'past' })).state, 'past');
     });
 
     it('passes optional seat/pricePaid/ticketCount through', async () => {

@@ -153,9 +153,9 @@ export interface MenuShow {
 /**
  * Which of an artist's shows the row menu's state actions act on, given
  * today as YYYY-MM-DD:
- * - "Got tickets": the soonest watched show from today on, or the most
+ * - "I have tickets": the soonest watched show from today on, or the most
  *   recent watched one if they are all behind us.
- * - "Mark as attended": the most recent ticketed show dated today or
+ * - "I went": the most recent ticketed show dated today or
  *   earlier. A show still ahead can't have been attended, so none is
  *   offered for those.
  */

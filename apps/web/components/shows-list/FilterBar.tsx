@@ -5,6 +5,7 @@ import { KIND_LABELS } from "@/lib/kind-icons";
 import { ALL_KINDS } from "./helpers";
 import "@/components/design-system/datebook.css";
 import "./shows-list.css";
+import { SHOW_STATE_LABELS } from "@showbook/shared";
 
 /**
  * The chip row under the Shows header. Two modes:
@@ -30,8 +31,8 @@ export interface FilterBarProps {
 
 const UPCOMING_CHIPS: { k: UpcomingFilter; l: string }[] = [
   { k: "all", l: "All" },
-  { k: "ticketed", l: "Tickets" },
-  { k: "watching", l: "Watching" },
+  { k: "ticketed", l: SHOW_STATE_LABELS.ticketed },
+  { k: "watching", l: SHOW_STATE_LABELS.watching },
 ];
 
 function chipClass(on: boolean): string {

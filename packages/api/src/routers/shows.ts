@@ -21,6 +21,7 @@ import {
   showsWithRelationsShape,
 } from '../queries/show-queries';
 import { applyNestedVenueNameOverrides } from '../venue-names';
+import { loadPerformerNameOverrides } from '../performer-names';
 import { matchOrCreateVenue, type VenueInput } from '../venue-matcher';
 import { matchOrCreatePerformer } from '../performer-matcher';
 import {
@@ -37,6 +38,7 @@ import { child } from '@showbook/observability';
 import {
   type PerformerSetlist,
   type PerformerSetlistsMap,
+  hasShowDayArrivedAnywhere,
   isSetlistEmpty,
   InputMaxCount,
   InputMaxLength,
@@ -212,6 +214,8 @@ function cleanSetlist(input: PerformerSetlist): PerformerSetlist | null {
 const VALID_TRANSITIONS: Record<string, string[]> = {
   watching: ['ticketed'],
   ticketed: ['past'],
+  // Undo of "I went".
+  past: ['ticketed'],
 };
 
 /**
@@ -459,8 +463,15 @@ export const showsRouter = router({
         .innerJoin(performers, eq(showPerformers.performerId, performers.id))
         .where(inArray(showPerformers.showId, nonProductionIds));
 
-      for (const [showId, h] of resolveListForMapHeadliners(performerRows)) {
-        headlinerName.set(showId, h.name);
+      const resolvedHeadliners = resolveListForMapHeadliners(performerRows);
+      // Apply this user's per-artist aliases over the shared headliner name.
+      const performerAliases = await loadPerformerNameOverrides(
+        ctx.db,
+        userId,
+        [...resolvedHeadliners.values()].map((h) => h.performerId),
+      );
+      for (const [showId, h] of resolvedHeadliners) {
+        headlinerName.set(showId, performerAliases.get(h.performerId) ?? h.name);
         headlinerId.set(showId, h.performerId);
         headlinerImageUrl.set(showId, h.imageUrl);
       }
@@ -558,6 +569,19 @@ export const showsRouter = router({
         [show],
         (s) => s.venue,
       );
+
+      // Apply this user's per-artist aliases over each lineup performer name.
+      const lineup = resolved.showPerformers ?? [];
+      const lineupIds = lineup.map((sp) => sp.performer.id);
+      const aliases = await loadPerformerNameOverrides(ctx.db, userId, lineupIds);
+      if (aliases.size > 0) {
+        resolved.showPerformers = lineup.map((sp) => {
+          const custom = aliases.get(sp.performer.id);
+          return custom
+            ? { ...sp, performer: { ...sp.performer, name: custom } }
+            : sp;
+        });
+      }
       return resolved;
     }),
 
@@ -1048,6 +1072,18 @@ export const showsRouter = router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: `Cannot transition from "${existing.state}" to "${input.newState}"`,
+        });
+      }
+
+      // "I went" is offered from the show's day; this holds for every client.
+      if (
+        input.newState === 'past' &&
+        existing.state !== 'past' &&
+        !hasShowDayArrivedAnywhere(existing.date)
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: "This show hasn't happened yet.",
         });
       }
 

@@ -44,6 +44,7 @@ import { ContentColumn } from '../../../components/design-system/ContentColumn';
 import { useContentColumnStyle } from '@/lib/responsive';
 import { SetlistRow } from '../../../components/SetlistRow';
 import { EmptyState } from '../../../components/EmptyState';
+import { useBannerOffset } from '@/components/BannerLayout';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
@@ -111,6 +112,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
   const { tokens } = useTheme();
   const { colors } = tokens;
   const insets = useSafeAreaInsets();
+  const bannerOffset = useBannerOffset();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string; performerId?: string }>();
   const showId = typeof params.id === 'string' ? params.id : '';
@@ -292,6 +294,7 @@ export default function SetlistComposerScreen(): React.JSX.Element {
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={bannerOffset}
         style={{ flex: 1 }}
       >
       <EditorHeader

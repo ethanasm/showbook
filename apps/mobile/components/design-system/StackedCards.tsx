@@ -21,6 +21,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme, type Kind } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
+import { SHOW_STATE_LABELS } from '@showbook/shared';
 
 export type StackedCardState = 'ticketed' | 'watching' | 'seen';
 
@@ -69,8 +70,8 @@ const DEFAULT_ITEMS: StackedCardItem[] = [
 ];
 
 const STATE_LABELS: Record<StackedCardState, string> = {
-  ticketed: 'Ticketed',
-  watching: 'Watching',
+  ticketed: SHOW_STATE_LABELS.ticketed,
+  watching: SHOW_STATE_LABELS.watching,
   seen: 'Seen',
 };
 

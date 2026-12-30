@@ -34,6 +34,8 @@ export interface RawGlobalResults {
   shows: SearchShow[];
   performers: SearchPerformer[];
   venues: SearchVenue[];
+  /** Every match per group; `items` may hold only the first eight. */
+  totals?: { shows: number; performers: number; venues: number };
 }
 
 /**
@@ -193,7 +195,9 @@ export type SearchEntityType = 'shows' | 'artists' | 'venues';
 
 export interface SearchGroup<T> {
   type: SearchEntityType;
+  /** The rows to list. */
   items: T[];
+  /** Every match, so "See all 65" can say how many are missing. */
   count: number;
 }
 
@@ -223,9 +227,9 @@ export function groupResults(raw: RawGlobalResults | null | undefined): GroupedS
   const performers = raw?.performers ?? [];
   const venues = raw?.venues ?? [];
   return {
-    shows: { type: 'shows', items: shows, count: shows.length },
-    artists: { type: 'artists', items: performers, count: performers.length },
-    venues: { type: 'venues', items: venues, count: venues.length },
+    shows: { type: 'shows', items: shows, count: raw?.totals?.shows ?? shows.length },
+    artists: { type: 'artists', items: performers, count: raw?.totals?.performers ?? performers.length },
+    venues: { type: 'venues', items: venues, count: raw?.totals?.venues ?? venues.length },
     total: shows.length + performers.length + venues.length,
   };
 }
@@ -255,12 +259,16 @@ export function extractHighlight(
   if (trimmed.length === 0) return null;
 
   const lowerText = text.toLowerCase();
-  const lowerQuery = trimmed.toLowerCase();
-  const idx = lowerText.indexOf(lowerQuery);
-  if (idx === -1) return null;
+  // Search matches word by word, so when the whole query isn't here, mark
+  // its longest word that is.
+  const needle = [trimmed, ...trimmed.split(/\s+/).sort((a, b) => b.length - a.length)].find((w) =>
+    lowerText.includes(w.toLowerCase()),
+  );
+  if (needle === undefined) return null;
+  const idx = lowerText.indexOf(needle.toLowerCase());
 
   const start = Math.max(0, idx - contextChars);
-  const end = Math.min(text.length, idx + trimmed.length + contextChars);
+  const end = Math.min(text.length, idx + needle.length + contextChars);
 
   let before = text.slice(start, idx);
   if (start > 0) {
@@ -272,9 +280,9 @@ export function extractHighlight(
     }
   }
 
-  const match = text.slice(idx, idx + trimmed.length);
+  const match = text.slice(idx, idx + needle.length);
 
-  let after = text.slice(idx + trimmed.length, end);
+  let after = text.slice(idx + needle.length, end);
   if (end < text.length) {
     const lastSpace = after.lastIndexOf(' ');
     if (lastSpace > 0) {
@@ -285,4 +293,17 @@ export function extractHighlight(
   }
 
   return { before, match, after };
+}
+
+/**
+ * A result's second line: the year first, because the date tile only has
+ * the month and day and one artist can fill the list, then the place.
+ */
+export function searchShowSubtitle(show: {
+  date: string | null;
+  venueName: string;
+  venueCity: string | null;
+}): string {
+  const place = [show.venueName, show.venueCity].filter(Boolean).join(', ');
+  return show.date ? `${show.date.slice(0, 4)} · ${place}` : place;
 }

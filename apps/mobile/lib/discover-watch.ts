@@ -136,8 +136,8 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
         showToast({
           kind: 'info',
           text: currentlyWatching
-            ? "We'll stop watching when you're back online."
-            : "We'll watch when you're back online.",
+            ? "We'll remove it when you're back online."
+            : "We'll save it when you're back online.",
         });
       }
     },
