@@ -14,6 +14,7 @@
 import React from 'react';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
+import { roundRegionCoordinate } from '@showbook/shared';
 import { FirstRunStep, MapIllustration, StepCard } from './_components';
 import { firstRunStepLabel } from '@/lib/system-states';
 import { useFirstRunFlow } from '@/lib/useFirstRunFlow';
@@ -51,8 +52,9 @@ export default function FirstRunLocation(): React.JSX.Element {
           const pos = await Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.Low,
           });
-          lat = String(pos.coords.latitude);
-          lng = String(pos.coords.longitude);
+          // Rounded at once: the exact position goes nowhere else in the app.
+          lat = String(roundRegionCoordinate(pos.coords.latitude));
+          lng = String(roundRegionCoordinate(pos.coords.longitude));
         } catch {
           // getCurrentPositionAsync can time out on a cold GPS — the region
           // screen handles "no coords" by going straight into the city

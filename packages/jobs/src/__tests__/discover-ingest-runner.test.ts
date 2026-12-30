@@ -23,10 +23,12 @@ const SCRIPT: Script = {
   deleteResults: [],
   executeCount: 0,
 };
+const SEARCHED_LATLONGS: string[] = [];
 function reset(opts: Partial<Script> = {}) {
   SCRIPT.selectResults = opts.selectResults ?? [];
   SCRIPT.deleteResults = opts.deleteResults ?? [];
   SCRIPT.insertCount = 0;
+  SEARCHED_LATLONGS.length = 0;
   SCRIPT.updateCount = 0;
   SCRIPT.executeCount = 0;
 }
@@ -76,7 +78,10 @@ mock.module('@showbook/db', {
 mock.module('@showbook/api', {
   namedExports: {
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
-    searchEvents: async () => ({ events: [], totalElements: 0, page: 0, size: 200 }),
+    searchEvents: async (params: { latlong?: string }) => {
+      if (params.latlong) SEARCHED_LATLONGS.push(params.latlong);
+      return { events: [], totalElements: 0, page: 0, size: 200 };
+    },
     inferKind: () => 'concert',
     selectBestImage: () => null,
     extractMusicbrainzId: () => null,
@@ -151,6 +156,22 @@ describe('ingestRegion', () => {
     });
     const result = await mod.ingestRegion('r1');
     assert.equal(result.events, 0);
+  });
+});
+
+describe('regions that still hold an exact position', () => {
+  const exact = { id: 'r1', latitude: 37.774929, longitude: -122.419416, radiusMiles: 25, active: true };
+
+  it('ingestRegion sends Ticketmaster the rounded one', async () => {
+    reset({ selectResults: [[exact], [], []] });
+    await mod.ingestRegion('r1');
+    assert.deepEqual([...new Set(SEARCHED_LATLONGS)], ['37.77,-122.42']);
+  });
+
+  it('the nightly run does too', async () => {
+    reset({ selectResults: [[], [], [exact], []], deleteResults: [[]] });
+    await mod.runDiscoverIngest();
+    assert.deepEqual([...new Set(SEARCHED_LATLONGS)], ['37.77,-122.42']);
   });
 });
 

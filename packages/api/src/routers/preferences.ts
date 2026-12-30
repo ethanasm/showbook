@@ -12,6 +12,7 @@ import {
   entityLimitExceededError,
   InputMaxLength,
   RegionRadiusMiles,
+  roundRegionCoordinate,
 } from '@showbook/shared';
 
 const log = child({ component: 'api.preferences' });
@@ -106,8 +107,10 @@ const updatePreferencesSchema = z.object({
 
 const addRegionSchema = z.object({
   cityName: z.string().min(1).max(InputMaxLength.regionCity),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
+  // Rounded here as well as on the phone, so that app versions that send the
+  // exact position don't get it stored.
+  latitude: z.number().min(-90).max(90).transform(roundRegionCoordinate),
+  longitude: z.number().min(-180).max(180).transform(roundRegionCoordinate),
   radiusMiles: z.number().int().min(RegionRadiusMiles.min).max(RegionRadiusMiles.max),
 });
 

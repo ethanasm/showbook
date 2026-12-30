@@ -91,6 +91,15 @@ for (const w of WIDTHS) {
       await expectColumn(page, 'content-column', w.width);
     });
 
+    test('location step: only the rounded position leaves the screen', async ({ page }) => {
+      await seedSession(page, { firstRunComplete: false });
+      await stubTrpc(page);
+      await page.goto('/first-run/location');
+      // The web location shim reports 40.7128, -74.006.
+      await page.getByRole('button', { name: 'Share my region' }).click({ timeout: 15_000 });
+      await expect(page).toHaveURL(/\/first-run\/region\?lat=40\.71&lng=-74\.01$/);
+    });
+
     test('region step: city search, results, radius, lookup error', async ({ page }) => {
       await seedSession(page, { firstRunComplete: false });
       await stubTrpc(page, {
