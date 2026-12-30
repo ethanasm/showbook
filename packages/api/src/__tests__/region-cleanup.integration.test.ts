@@ -10,7 +10,7 @@
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import {
   announcements,
   performers,
@@ -117,5 +117,59 @@ describe('preferences.removeRegion announcement cleanup', () => {
     await db.insert(userRegions).values(region(BOB_REGION, BOB, false));
     await callerFor(ALICE).preferences.removeRegion({ regionId: ALICE_REGION });
     assert.deepEqual(await remaining(), []);
+  });
+
+  // A venue with no coordinates can't be placed in any region's box, so the
+  // trigger keeps its announcements while any active region exists (it might
+  // be inside one) and drops them once the last active region is gone. This
+  // is the one case the old app-level code handled differently, so it's
+  // worth pinning against the trigger directly.
+  it('drops a null-coordinate announcement only once no active region remains', async () => {
+    const noCoordVenue = fakeUuid(PREFIX, 'nocoordvenue');
+    const noCoordAnn = fakeUuid(PREFIX, 'nocoordann');
+    await createTestVenue({
+      id: noCoordVenue,
+      name: 'No coords',
+      city: 'Testville',
+      latitude: null,
+      longitude: null,
+    });
+    await db.insert(announcements).values({
+      id: noCoordAnn,
+      venueId: noCoordVenue,
+      kind: 'concert',
+      headliner: 'Test Headliner',
+      showDate: '2030-06-01',
+      onSaleStatus: 'on_sale',
+      source: 'ticketmaster',
+    });
+    const present = async () =>
+      (
+        await db
+          .select({ id: announcements.id })
+          .from(announcements)
+          .where(eq(announcements.id, noCoordAnn))
+      ).length === 1;
+
+    // Bob still has an active region, so the ambiguous null-coord row stays.
+    await db.insert(userRegions).values(region(BOB_REGION, BOB));
+    await callerFor(ALICE).preferences.removeRegion({ regionId: ALICE_REGION });
+    assert.equal(await present(), true);
+
+    // Remove Bob's too: no active region remains, so it is genuinely orphaned.
+    await callerFor(BOB).preferences.removeRegion({ regionId: BOB_REGION });
+    assert.equal(await present(), false);
+  });
+
+  // A region exactly at a pole gives cos(lat) = 0 and a degenerate bbox; the
+  // trigger must not divide by zero, and other regions still preserve.
+  it('handles a pole region (degenerate bbox) without error', async () => {
+    const poleRegion = fakeUuid(PREFIX, 'poleregion');
+    await db
+      .insert(userRegions)
+      .values({ ...region(poleRegion, ALICE), latitude: 90, longitude: 0 });
+    await callerFor(ALICE).preferences.removeRegion({ regionId: poleRegion });
+    // ALICE_REGION (normal, covers the venue) still preserves everything.
+    assert.deepEqual(await remaining(), Object.values(ANN).sort());
   });
 });

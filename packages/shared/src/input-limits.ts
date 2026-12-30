@@ -61,3 +61,19 @@ export const InputMaxCount = {
   /** Lineup entries on one show. */
   showPerformers: 300,
 } as const satisfies Record<string, number>;
+
+/**
+ * Numeric bounds for user-supplied values that aren't free text. Same
+ * define-once intent as the maps above, so the server cap and every client
+ * stay in lock-step.
+ */
+export const RegionRadiusMiles = {
+  /** Smallest saved Discover-region radius. */
+  min: 1,
+  /**
+   * Largest saved Discover-region radius. Matches the web radius field's
+   * `max`; the mobile picker only offers 15 / 25 / 50 / 100. Enforced in
+   * `preferences.addRegion` and in the mobile `parseRegionInput`.
+   */
+  max: 200,
+} as const;

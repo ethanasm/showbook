@@ -10,6 +10,7 @@ import {
   entityLimit,
   entityLimitExceededError,
   InputMaxLength,
+  RegionRadiusMiles,
 } from '@showbook/shared';
 
 // ---------------------------------------------------------------------------
@@ -100,14 +101,11 @@ const updatePreferencesSchema = z.object({
     .optional(),
 });
 
-// Matches the web form's limit; the phone app offers up to 100.
-const MAX_REGION_RADIUS_MILES = 200;
-
 const addRegionSchema = z.object({
   cityName: z.string().min(1).max(InputMaxLength.regionCity),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  radiusMiles: z.number().int().positive().max(MAX_REGION_RADIUS_MILES),
+  radiusMiles: z.number().int().min(RegionRadiusMiles.min).max(RegionRadiusMiles.max),
 });
 
 // ---------------------------------------------------------------------------
