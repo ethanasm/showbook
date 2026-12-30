@@ -1,16 +1,16 @@
 import { z } from 'zod';
-import { eq, and, not, inArray, sql } from 'drizzle-orm';
+import { eq, and, not, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { router, protectedProcedure } from '../trpc';
-import { userPreferences, userRegions, userVenueFollows, userPerformerFollows, announcements, venues } from '@showbook/db';
+import { userPreferences, userRegions } from '@showbook/db';
 import { enqueueIngestRegion } from '../job-queue';
 import {
-  regionBbox as sharedRegionBbox,
   isPointInRegion as sharedIsPointInRegion,
   type RegionBbox as SharedRegionBbox,
   entityLimit,
   entityLimitExceededError,
   InputMaxLength,
+  RegionRadiusMiles,
 } from '@showbook/shared';
 
 // ---------------------------------------------------------------------------
@@ -30,37 +30,6 @@ export type RegionBbox = SharedRegionBbox;
 
 export function isVenueInBbox(lat: number, lng: number, region: RegionBbox): boolean {
   return sharedIsPointInRegion(lat, lng, region);
-}
-
-export function computeAnnouncementsToDelete(
-  candidates: AnnouncementCandidate[],
-  removedRegion: RegionBbox,
-  otherActiveRegions: RegionBbox[],
-  followedVenueIds: string[],
-  followedPerformerIds: string[],
-): string[] {
-  const followedVenueSet = new Set(followedVenueIds);
-  const followedPerformerSet = new Set(followedPerformerIds);
-
-  return candidates
-    .filter((a) => {
-      // Only consider announcements whose venue was in the removed region
-      if (a.venueLat == null || a.venueLng == null) return false;
-      if (!isVenueInBbox(a.venueLat, a.venueLng, removedRegion)) return false;
-
-      // Keep if venue is in another active region
-      if (otherActiveRegions.some((r) => isVenueInBbox(a.venueLat!, a.venueLng!, r))) return false;
-
-      // Keep if user directly follows this venue
-      if (followedVenueSet.has(a.venueId)) return false;
-
-      // Keep if user follows the headliner performer or any support performer
-      if (a.headlinerPerformerId && followedPerformerSet.has(a.headlinerPerformerId)) return false;
-      if (a.supportPerformerIds?.some((id) => followedPerformerSet.has(id))) return false;
-
-      return true;
-    })
-    .map((a) => a.id);
 }
 
 export function computePerformerAnnouncementsToDelete(
@@ -134,9 +103,9 @@ const updatePreferencesSchema = z.object({
 
 const addRegionSchema = z.object({
   cityName: z.string().min(1).max(InputMaxLength.regionCity),
-  latitude: z.number(),
-  longitude: z.number(),
-  radiusMiles: z.number().int().positive(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  radiusMiles: z.number().int().min(RegionRadiusMiles.min).max(RegionRadiusMiles.max),
 });
 
 // ---------------------------------------------------------------------------
@@ -289,81 +258,10 @@ export const preferencesRouter = router({
         });
       }
 
-      // Gather data for smart cleanup before deletion
-      const otherRegions = await ctx.db
-        .select()
-        .from(userRegions)
-        .where(
-          and(
-            eq(userRegions.userId, userId),
-            eq(userRegions.active, true),
-          )
-        );
-      const otherActiveRegions = otherRegions.filter((r) => r.id !== input.regionId);
-
-      const followedVenueRows = await ctx.db
-        .select({ venueId: userVenueFollows.venueId })
-        .from(userVenueFollows)
-        .where(eq(userVenueFollows.userId, userId));
-      const followedVenueIds = followedVenueRows.map((r) => r.venueId);
-
-      const followedPerformerRows = await ctx.db
-        .select({ performerId: userPerformerFollows.performerId })
-        .from(userPerformerFollows)
-        .where(eq(userPerformerFollows.userId, userId));
-      const followedPerformerIds = followedPerformerRows.map((r) => r.performerId);
-
-      // Find announcements whose venue is in the removed region's bbox
-      const removedRegion: RegionBbox = {
-        latitude: existing.latitude,
-        longitude: existing.longitude,
-        radiusMiles: existing.radiusMiles,
-      };
-      const removedBounds = sharedRegionBbox(removedRegion);
-
-      const candidateRows = await ctx.db
-        .select({
-          id: announcements.id,
-          venueId: announcements.venueId,
-          headlinerPerformerId: announcements.headlinerPerformerId,
-          supportPerformerIds: announcements.supportPerformerIds,
-          venueLat: venues.latitude,
-          venueLng: venues.longitude,
-        })
-        .from(announcements)
-        .innerJoin(venues, eq(announcements.venueId, venues.id))
-        .where(
-          sql`(
-            ${venues.latitude} BETWEEN ${removedBounds.minLat} AND ${removedBounds.maxLat}
-            AND ${venues.longitude} BETWEEN ${removedBounds.minLng} AND ${removedBounds.maxLng}
-          )`
-        );
-
-      const toDelete = computeAnnouncementsToDelete(
-        candidateRows.map((r) => ({
-          id: r.id,
-          venueId: r.venueId,
-          headlinerPerformerId: r.headlinerPerformerId,
-          supportPerformerIds: r.supportPerformerIds,
-          venueLat: r.venueLat,
-          venueLng: r.venueLng,
-        })),
-        removedRegion,
-        otherActiveRegions.map((r) => ({
-          latitude: r.latitude,
-          longitude: r.longitude,
-          radiusMiles: r.radiusMiles,
-        })),
-        followedVenueIds,
-        followedPerformerIds,
-      );
-
-      if (toDelete.length > 0) {
-        await ctx.db
-          .delete(announcements)
-          .where(inArray(announcements.id, toDelete));
-      }
-
+      // Announcements are shared between users, so the database decides which
+      // ones nobody needs any more: the user_regions delete trigger keeps any
+      // that a show, a follow or an active region still uses
+      // (announcement_has_preserver, migration 0026).
       await ctx.db
         .delete(userRegions)
         .where(eq(userRegions.id, input.regionId));

@@ -125,7 +125,7 @@ describe('parseRegionInput', () => {
     if (!parsed.ok) assert.equal(parsed.reason, 'invalid_latitude');
   });
 
-  it('rejects radius <= 0 or > 500', () => {
+  it('rejects radius <= 0 or over the 200-mile cap', () => {
     const zero = parseRegionInput({
       cityName: 'X', latitude: 0, longitude: 0, radiusMiles: 0,
     });
@@ -133,10 +133,16 @@ describe('parseRegionInput', () => {
     if (!zero.ok) assert.equal(zero.reason, 'invalid_radius');
 
     const huge = parseRegionInput({
-      cityName: 'X', latitude: 0, longitude: 0, radiusMiles: 501,
+      cityName: 'X', latitude: 0, longitude: 0, radiusMiles: 201,
     });
     assert.equal(huge.ok, false);
     if (!huge.ok) assert.equal(huge.reason, 'invalid_radius');
+
+    // The cap itself is accepted.
+    const atCap = parseRegionInput({
+      cityName: 'X', latitude: 0, longitude: 0, radiusMiles: 200,
+    });
+    assert.equal(atCap.ok, true);
   });
 
   it('coerces radius strings via parseInt (radix 10)', () => {

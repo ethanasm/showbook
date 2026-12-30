@@ -1,9 +1,10 @@
 /**
  * Unit tests for the preferences tRPC router. The pure cleanup helpers
- * (computeAnnouncementsToDelete et al) live in preferences.ts and are
- * already covered by performer-unfollow-cleanup.test.ts /
- * region-cleanup.test.ts. What's tested here:
- *   - addRegion 5-region cap
+ * (computePerformerAnnouncementsToDelete et al) live in preferences.ts
+ * and are already covered by performer-unfollow-cleanup.test.ts. Which
+ * announcements removeRegion leaves behind is a database trigger's job:
+ * see region-cleanup.integration.test.ts. What's tested here:
+ *   - addRegion 5-region cap and input bounds
  *   - removeRegion / toggleRegion ownership checks (NOT_FOUND)
  */
 
@@ -36,6 +37,25 @@ describe('preferencesRouter (unit)', () => {
         (err: unknown) =>
           err instanceof TRPCError && err.code === 'BAD_REQUEST',
       );
+    });
+
+    it('rejects a radius or coordinates outside the allowed range', async () => {
+      const ok = { cityName: 'NYC', latitude: 40.7, longitude: -74, radiusMiles: 200 };
+      for (const bad of [
+        { radiusMiles: 201 },
+        { radiusMiles: 0 },
+        { latitude: 90.1 },
+        { latitude: -90.1 },
+        { longitude: 180.1 },
+        { longitude: -180.1 },
+      ]) {
+        // Input is checked before any query, so the empty fake db is never read.
+        await assert.rejects(
+          () => caller(makeFakeDb({ selectResults: [] })).addRegion({ ...ok, ...bad }),
+          (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+          JSON.stringify(bad),
+        );
+      }
     });
 
     // Note: the success path triggers `enqueueIngestRegion` which opens a
@@ -141,8 +161,8 @@ describe('preferencesRouter (unit)', () => {
     });
   });
 
-  describe('removeRegion (cleanup paths)', () => {
-    it('returns success when no candidate announcements', async () => {
+  describe('removeRegion (success)', () => {
+    it('deletes a region the caller owns', async () => {
       const existing = {
         id: REGION_ID,
         userId: 'test-user',
@@ -153,13 +173,7 @@ describe('preferencesRouter (unit)', () => {
         active: true,
       };
       const db = makeFakeDb({
-        selectResults: [
-          [existing], // ownership
-          [], // other regions
-          [], // followed venues
-          [], // followed performers
-          [], // candidate announcements
-        ],
+        selectResults: [[existing]], // ownership
       });
       const result = await caller(db).removeRegion({ regionId: REGION_ID });
       assert.deepEqual(result, { success: true });
