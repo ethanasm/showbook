@@ -139,9 +139,9 @@ const log = child({ component: 'jobs.registry' });
 const SCHEDULE_TZ = { tz: 'America/New_York' } as const;
 
 /**
- * Wrap a single pg-boss job execution with structured logging,
- * a Langfuse trace, timing, and observability flush. Errors are logged
- * and re-thrown so pg-boss applies its retry policy.
+ * Wrap a single pg-boss job execution with structured logging, a Langfuse
+ * trace (sent only if the job calls an LLM), timing, and observability flush.
+ * Errors are logged and re-thrown so pg-boss applies its retry policy.
  */
 async function runJob<T = unknown>(
   jobName: string,

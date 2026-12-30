@@ -1,44 +1,85 @@
-import { Langfuse } from 'langfuse';
+import { LangfuseSpanProcessor } from '@langfuse/otel';
+import { setLangfuseTracerProvider, startObservation } from '@langfuse/tracing';
+import { BasicTracerProvider, type SpanExporter } from '@opentelemetry/sdk-trace-base';
 
-let _client: Langfuse | null = null;
-let _disabled = false;
+/** What the rest of this package uses of Langfuse. */
+export interface LangfuseClient {
+  startObservation: typeof startObservation;
+  flush(): Promise<void>;
+}
 
-export function getLangfuse(): Langfuse | null {
-  if (_disabled) return null;
-  if (_client) return _client;
+interface State {
+  client: LangfuseClient | null;
+  disabled: boolean;
+}
+
+/**
+ * On `globalThis` because Next.js can load this module once per server bundle,
+ * while Langfuse's SDK holds one tracer provider for the whole process. A
+ * client per copy would replace each other's provider and flush the wrong one.
+ */
+const KEY = Symbol.for('showbook.langfuse');
+const store = globalThis as typeof globalThis & { [KEY]?: State };
+const state: State = (store[KEY] ??= { client: null, disabled: false });
+
+function createClient(processor: LangfuseSpanProcessor): LangfuseClient {
+  // Langfuse's own provider, not OpenTelemetry's global one, so nothing else
+  // in the process (Next.js has spans of its own) is ever sent there.
+  const provider = new BasicTracerProvider({ spanProcessors: [processor] });
+  setLangfuseTracerProvider(provider);
+  return { startObservation, flush: () => provider.forceFlush() };
+}
+
+export function getLangfuse(): LangfuseClient | null {
+  if (state.disabled) return null;
+  if (state.client) return state.client;
 
   const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
   const secretKey = process.env.LANGFUSE_SECRET_KEY;
   if (!publicKey || !secretKey) {
-    _disabled = true;
+    state.disabled = true;
     return null;
   }
 
-  _client = new Langfuse({
-    publicKey,
-    secretKey,
-    baseUrl: process.env.LANGFUSE_BASEURL,
-  });
-  return _client;
+  state.client = createClient(
+    new LangfuseSpanProcessor({
+      publicKey,
+      secretKey,
+      baseUrl: process.env.LANGFUSE_BASEURL || undefined,
+    }),
+  );
+  return state.client;
 }
 
 export async function flushLangfuse(): Promise<void> {
-  const c = _client;
-  if (!c) return;
+  if (!state.client) return;
   try {
-    await c.flushAsync();
+    await state.client.flush();
   } catch {
     // Never let observability failures break the caller.
   }
 }
 
 export const __test = {
-  set(client: unknown): void {
-    _client = client as Langfuse | null;
-    _disabled = client == null;
+  /** Trace through the real SDK into `exporter` instead of the network. */
+  exportTo(exporter: SpanExporter): void {
+    state.client = createClient(
+      new LangfuseSpanProcessor({
+        publicKey: 'pk-lf-test',
+        secretKey: 'sk-lf-test',
+        exporter,
+        exportMode: 'immediate',
+      }),
+    );
+    state.disabled = false;
+  },
+  set(client: LangfuseClient | null): void {
+    state.client = client;
+    state.disabled = client == null;
   },
   reset(): void {
-    _client = null;
-    _disabled = false;
+    state.client = null;
+    state.disabled = false;
+    setLangfuseTracerProvider(null);
   },
 };

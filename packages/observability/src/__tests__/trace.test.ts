@@ -1,65 +1,16 @@
 /**
- * Unit tests for trace.ts. We don't have a Langfuse client in tests
- * (LANGFUSE_PUBLIC_KEY is unset), so the easy paths are: with-trace and
- * trace-LLM both fall through to running the supplied function. The
- * harder paths (with the client returning a fake) we exercise by
- * temporarily injecting a fake into langfuse.ts via its internal
- * `__test` seam.
+ * Unit tests for trace.ts. Without keys (LANGFUSE_PUBLIC_KEY is unset in
+ * tests) both helpers just run the supplied function. The rest runs the real
+ * Langfuse SDK with an in-memory exporter, so an upgrade that changes what is
+ * sent fails here: a fake client kept passing for weeks after Langfuse stopped
+ * accepting what the old SDK sent.
  */
 
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { withTrace, traceLLM, groqUsage } from '../trace';
-import { __test as langfuseTest } from '../langfuse';
-
-interface RecordedCall {
-  name?: string;
-  input?: unknown;
-  output?: unknown;
-  level?: string;
-}
-
-function makeFakeLangfuse() {
-  const generations: RecordedCall[] = [];
-  const traces: RecordedCall[] = [];
-  const fake = {
-    trace(opts: { name: string }): {
-      generation(o: { name: string; input: unknown }): {
-        end(o: { output?: unknown; usage?: unknown; level?: string }): void;
-      };
-      update(o: { output?: unknown }): void;
-    } {
-      const t: RecordedCall = { name: opts.name };
-      traces.push(t);
-      return {
-        generation(o) {
-          const g: RecordedCall = { name: o.name, input: o.input };
-          generations.push(g);
-          return {
-            end(eo) {
-              g.output = eo.output;
-              g.level = eo.level;
-            },
-          };
-        },
-        update(o) {
-          t.output = o.output;
-        },
-      };
-    },
-    generation(o: { name: string; input: unknown }) {
-      const g: RecordedCall = { name: o.name, input: o.input };
-      generations.push(g);
-      return {
-        end(eo: { output?: unknown; usage?: unknown; level?: string }) {
-          g.output = eo.output;
-          g.level = eo.level;
-        },
-      };
-    },
-  };
-  return { fake, generations, traces };
-}
+import { __test as langfuseTest, type LangfuseClient } from '../langfuse';
+import { captureLangfuse } from './langfuse-export';
 
 beforeEach(() => {
   langfuseTest.reset();
@@ -81,29 +32,99 @@ describe('withTrace (no client)', () => {
   });
 });
 
-describe('withTrace (with fake client)', () => {
-  it('records output on success', async () => {
-    const { fake, traces } = makeFakeLangfuse();
-    langfuseTest.set(fake);
-    const result = await withTrace('the-trace', async () => 'ok');
+const callModel = () =>
+  traceLLM({ name: 'child', model: 'm', input: 'i', run: async () => 'o' });
+
+describe('withTrace (with Langfuse)', () => {
+  it('sends the trace, its output and who it was for', async () => {
+    const langfuse = captureLangfuse();
+    const before = Date.now();
+    const result = await withTrace(
+      'the-trace',
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await callModel();
+        return 'ok';
+      },
+      { userId: 'u1', sessionId: 's1', tags: ['job'], metadata: { jobId: 'j1' } },
+    );
     assert.equal(result, 'ok');
-    assert.equal(traces.length, 1);
-    assert.equal(traces[0]?.name, 'the-trace');
-    assert.equal(traces[0]?.output, 'ok');
+
+    const trace = await langfuse.named('the-trace');
+    assert.equal(trace.output, 'ok');
+    assert.deepEqual(trace.metadata, { jobId: 'j1' });
+    const child = await langfuse.named('child');
+    assert.equal(child.traceId, trace.traceId);
+    assert.equal(child.parentId, trace.id);
+    for (const sent of [trace, child]) {
+      assert.equal(sent.userId, 'u1');
+      assert.equal(sent.sessionId, 's1');
+      assert.deepEqual(sent.tags, ['job']);
+    }
+    // Timed from when the work began, not from its first LLM call.
+    assert.ok(trace.startTime >= before - 1 && trace.startTime < child.startTime - 10);
+  });
+
+  it('sends nothing when there was no LLM call', async () => {
+    const langfuse = captureLangfuse();
+    await withTrace('a-job', async () => 'done');
+    await assert.rejects(
+      withTrace('failing-job', async () => {
+        throw new Error('die');
+      }),
+    );
+    assert.deepEqual(await langfuse.sent(), []);
+  });
+
+  it('nests a trace opened inside another', async () => {
+    const langfuse = captureLangfuse();
+    await withTrace('outer', () => withTrace('inner', callModel), { userId: 'u1' });
+    const [outer, inner, child] = await Promise.all(['outer', 'inner', 'child'].map(langfuse.named));
+    assert.equal(inner?.parentId, outer?.id);
+    assert.equal(child?.parentId, inner?.id);
+    assert.equal(child?.userId, 'u1');
+  });
+
+  it('keeps concurrent traces apart', async () => {
+    const langfuse = captureLangfuse();
+    await Promise.all(
+      ['a', 'b'].map((id) =>
+        withTrace(
+          `trace-${id}`,
+          () => traceLLM({ name: `call-${id}`, model: 'm', input: id, run: async () => id }),
+          { userId: id },
+        ),
+      ),
+    );
+    for (const id of ['a', 'b']) {
+      const call = await langfuse.named(`call-${id}`);
+      assert.equal(call.parentId, (await langfuse.named(`trace-${id}`)).id);
+      assert.equal(call.userId, id);
+    }
   });
 
   it('records error on failure but rethrows', async () => {
-    const { fake, traces } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await assert.rejects(
       withTrace('failing', async () => {
+        await callModel();
         throw new Error('die');
       }),
       /die/,
     );
-    assert.equal(traces.length, 1);
-    const out = traces[0]?.output as { error: string } | undefined;
-    assert.match(out?.error ?? '', /die/);
+    const trace = await langfuse.named('failing');
+    assert.deepEqual(trace.output, { error: 'die' });
+    assert.equal(trace.level, 'ERROR');
+  });
+
+  it('runs the work when Langfuse throws', async () => {
+    langfuseTest.set({
+      startObservation: () => {
+        throw new Error('langfuse is broken');
+      },
+      flush: async () => {},
+    } as unknown as LangfuseClient);
+    assert.equal(await withTrace('t', callModel), 'o');
   });
 });
 
@@ -133,40 +154,28 @@ describe('traceLLM (no client)', () => {
   });
 });
 
-describe('traceLLM (with fake client)', () => {
-  it('creates a top-level generation when no parent trace', async () => {
-    const { fake, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+describe('traceLLM (with Langfuse)', () => {
+  it('sends a top-level generation with its tokens when there is no parent trace', async () => {
+    const langfuse = captureLangfuse();
     await traceLLM({
       name: 'top',
       model: 'm',
       input: 'i',
+      modelParameters: { temperature: 0 },
       run: async () => ({ usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } }),
       extractUsage: groqUsage,
     });
-    assert.equal(generations.length, 1);
-    assert.equal(generations[0]?.name, 'top');
-  });
-
-  it('nests generation under withTrace parent', async () => {
-    const { fake, traces, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
-    await withTrace('parent', async () => {
-      await traceLLM({
-        name: 'child',
-        model: 'm',
-        input: 'i',
-        run: async () => ({}),
-      });
-    });
-    assert.equal(traces.length, 1);
-    assert.equal(generations.length, 1);
-    assert.equal(generations[0]?.name, 'child');
+    const g = await langfuse.named('top');
+    assert.equal(g.type, 'generation');
+    assert.equal(g.model, 'm');
+    assert.equal(g.input, 'i');
+    assert.deepEqual(g.modelParameters, { temperature: 0 });
+    assert.deepEqual(g.usage, { input: 1, output: 2, total: 3 });
+    assert.equal(g.parentId, undefined);
   });
 
   it('records ERROR level on failure', async () => {
-    const { fake, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await assert.rejects(
       traceLLM({
         name: 'bad',
@@ -178,12 +187,13 @@ describe('traceLLM (with fake client)', () => {
       }),
       /explode/,
     );
-    assert.equal(generations[0]?.level, 'ERROR');
+    const g = await langfuse.named('bad');
+    assert.equal(g.level, 'ERROR');
+    assert.equal(g.statusMessage, 'explode');
   });
 
   it('uses extractOutput when provided', async () => {
-    const { fake, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await traceLLM({
       name: 'e',
       model: 'm',
@@ -191,7 +201,7 @@ describe('traceLLM (with fake client)', () => {
       run: async () => ({ payload: 'X', _meta: 'hide' }),
       extractOutput: (o: { payload: string }) => o.payload,
     });
-    assert.equal(generations[0]?.output, 'X');
+    assert.equal((await langfuse.named('e')).output, 'X');
   });
 });
 

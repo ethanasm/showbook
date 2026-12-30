@@ -1,6 +1,8 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLangfuse, flushLangfuse, __test } from '../langfuse';
+import { getLangfuse, flushLangfuse, __test, type LangfuseClient } from '../langfuse';
+
+const fakeClient = (flush: () => Promise<void> = async () => {}) => ({ flush }) as LangfuseClient;
 
 const ORIG_KEYS = {
   pub: process.env.LANGFUSE_PUBLIC_KEY,
@@ -37,14 +39,14 @@ describe('getLangfuse', () => {
     // First call cached _disabled=true, so we still get null without reset.
     assert.equal(getLangfuse(), null);
     __test.reset();
-    // After reset we'd build a real client; we just check the gate is honoured.
-    assert.notEqual(typeof getLangfuse(), 'undefined');
+    // Builds the real client: this fails if the SDK drops what we import.
+    assert.ok(getLangfuse());
   });
 
   it('returns the test-injected client', () => {
-    const fake = { tag: 'fake' };
+    const fake = fakeClient();
     __test.set(fake);
-    assert.equal(getLangfuse() as unknown, fake);
+    assert.equal(getLangfuse(), fake);
   });
 });
 
@@ -53,23 +55,23 @@ describe('flushLangfuse', () => {
     await flushLangfuse();
   });
 
-  it('calls flushAsync on the active client', async () => {
+  it('flushes the active client', async () => {
     let flushCalls = 0;
-    __test.set({
-      flushAsync: async () => {
+    __test.set(
+      fakeClient(async () => {
         flushCalls += 1;
-      },
-    });
+      }),
+    );
     await flushLangfuse();
     assert.equal(flushCalls, 1);
   });
 
-  it('swallows errors from flushAsync', async () => {
-    __test.set({
-      flushAsync: async () => {
+  it('swallows errors from the flush', async () => {
+    __test.set(
+      fakeClient(async () => {
         throw new Error('flush failed');
-      },
-    });
+      }),
+    );
     // Must not throw.
     await flushLangfuse();
   });
