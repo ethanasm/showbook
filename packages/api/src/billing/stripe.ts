@@ -155,7 +155,7 @@ export async function showbookPrices(
 
 /**
  * What Stripe charges in this currency, in cents. Null when it isn't set, or when
- * its tax isn't as we show it: on top in dollars, inside in euros and pounds.
+ * its tax isn't as we show it: on top in dollars, inside in the others.
  */
 export function chargedIn(
   price: StripePrice | undefined,
@@ -284,7 +284,7 @@ export async function createCheckout(
     managed_payments: { enabled: true },
     line_items: [{ price: input.price, quantity: 1 }],
     // Always, or Stripe picks one of ours by where the buyer seems to be, not the one
-    // we showed. It can still offer a currency we have no price in (`isConverted`).
+    // we showed.
     currency: input.currency,
     customer: input.customer,
     client_reference_id: input.userId,

@@ -217,7 +217,7 @@ describe('paying with Stripe', () => {
   it('asks for the card of a failed payment, not for a second subscription', () => {
     state.status = { ...active, state: 'unpaid', stores: ['stripe'], pretend: false, webCheckout: true };
     const { getByText, queryByText, rerender } = render(<SubscriptionView paywall />);
-    assert.ok(getByText("Your payment didn't go through"));
+    assert.ok(getByText('Payment failed'));
     assert.equal(queryByText(/^(Start free trial|Subscribe and pay)/), null);
     fireEvent.click(getByText('Update payment method'));
     assert.deepEqual(state.calls, [['manage', undefined]]);

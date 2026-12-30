@@ -247,23 +247,30 @@ export async function completeCheckout(db: Database, sessionId: string, userId: 
   const owner = session && markedFor(session.metadata);
   if (!owner || owner !== userId) return 'not_ours';
   if (session.status !== 'complete' || !session.subscription) return 'not_paid';
-  const result = await recordSubscription(db, owner, session.subscription);
+  const result = await recordSubscription(db, owner, session.subscription, { listed: true });
   if (result === 'done') log.info({ event: 'billing.checkout.completed', userId, from: 'page' }, 'Checkout completed');
   return result;
 }
 
 /**
- * Stripe's webhook: a subscription was started, changed or ended. `started` is true
- * once for each, when its trial or first paid period begins.
+ * Stripe's webhook. `started` comes once for each subscription, when its trial or
+ * first paid period begins, and `paid` for each payment and each one put right.
  */
-export async function subscriptionChanged(db: Database, id: string, started: boolean): Promise<Recorded> {
+export async function subscriptionChanged(
+  db: Database,
+  id: string,
+  what: 'started' | 'paid' | 'changed',
+): Promise<Recorded> {
   const billing = requireWebBilling();
   const subscription = await getSubscription(billing.stripeKey, id);
   const owner = subscription && markedFor(subscription.metadata);
   if (!owner) return 'not_ours';
   if (!hasBegun(subscription)) return 'not_paid';
-  const result = await recordSubscription(db, owner, subscription);
-  if (result !== 'done' || !started) return result;
+  // At a renewal Stripe starts the new period an hour before it takes the money, and
+  // RevenueCat lists it only once it is paid.
+  const listed = what !== 'changed';
+  const result = await recordSubscription(db, owner, subscription, { listed });
+  if (result !== 'done' || what !== 'started') return result;
   // Bought from another country, or through a VPN. The sale stands: someone looks at
   // it in Stripe before the trial ends.
   const billedIn = await billingCountry(billing.stripeKey, subscription.customer);
@@ -274,11 +281,18 @@ export async function subscriptionChanged(db: Database, id: string, started: boo
   return result;
 }
 
-/** `pending` is paid, but not in RevenueCat's answer yet: try again. */
+/** Stripe's webhook: money went back, here or straight from Stripe or Link. */
+export async function chargeRefunded(db: Database, customer: string): Promise<void> {
+  const [account] = await db.select({ id: users.id }).from(users).where(eq(users.stripeCustomerId, customer));
+  if (account) await refreshAccount(db, account.id);
+}
+
+/** `pending`: it should be in RevenueCat's answer (`listed`), and isn't yet. Try again. */
 async function recordSubscription(
   db: Database,
   owner: string,
   subscription: StripeSubscription,
+  { listed: shouldBeListed }: { listed: boolean },
 ): Promise<Recorded> {
   const billing = requireWebBilling();
   const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, owner));
@@ -305,9 +319,10 @@ async function recordSubscription(
       !p.billing_issues_detected_at &&
       p.expires_date > new Date(),
   );
-  if (isRunning(subscription) && !listed) {
+  if (shouldBeListed && isRunning(subscription) && !listed) {
     // Usual for a moment, and asked again until it is there.
-    const late = subscription.created * 1000 < Date.now() - NOT_LISTED_MS;
+    const age = Date.now() - subscription.created * 1000;
+    const late = age > NOT_LISTED_MS && age < DAY_MS;
     log[late ? 'error' : 'warn'](
       { event: 'billing.checkout.not_listed', userId: owner },
       "RevenueCat took a purchase but doesn't list it yet",

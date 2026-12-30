@@ -21,8 +21,20 @@ export type SubscriptionState =
   | 'unpaid'
   | 'ended';
 
-/** Euros in the EU, pounds in the UK, dollars everywhere else. */
-export type SubscriptionCurrency = 'usd' | 'eur' | 'gbp';
+/**
+ * Euros or the country's own money in the EU, pounds in the UK, dollars everywhere
+ * else. Amounts are in whole units: 2.99, not 299.
+ */
+export type SubscriptionCurrency =
+  | 'usd'
+  | 'eur'
+  | 'gbp'
+  | 'czk'
+  | 'dkk'
+  | 'huf'
+  | 'pln'
+  | 'ron'
+  | 'sek';
 
 export interface SubscriptionOffer {
   currency: SubscriptionCurrency;
@@ -33,8 +45,6 @@ export interface SubscriptionOffer {
   trialDays: number;
   /** The App Store's own price, as it writes it ("€3.49"). Shown instead of the amounts above. */
   storePrice?: string;
-  /** Set where Stripe's page first shows our euros converted to the country's own money. */
-  converted?: true;
 }
 
 export interface SubscriptionStatus {
@@ -87,10 +97,23 @@ export function subscriptionDay(iso: string): string {
   });
 }
 
-const SYMBOLS: Record<SubscriptionCurrency, string> = { usd: '$', eur: '€', gbp: '£' };
+const SYMBOLS: Partial<Record<SubscriptionCurrency, string>> = { usd: '$', eur: '€', gbp: '£' };
+/** Written after the amount. */
+const UNITS: Partial<Record<SubscriptionCurrency, string>> = {
+  czk: 'Kč',
+  dkk: 'kr',
+  huf: 'Ft',
+  pln: 'zł',
+  ron: 'lei',
+  sek: 'kr',
+};
 
 export function subscriptionMoney(amount: number, currency: SubscriptionCurrency): string {
-  return `${SYMBOLS[currency]}${amount.toFixed(2)}`;
+  const symbol = SYMBOLS[currency];
+  if (symbol) return `${symbol}${amount.toFixed(2)}`;
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  const number = amount.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${number} ${UNITS[currency] ?? currency.toUpperCase()}`;
 }
 
 /** Money going back. `paidIn` is the buyer's own money, such as SEK, when Stripe converted the price. */
@@ -130,7 +153,7 @@ export function subscriptionSummary(status: SubscriptionStatus): string {
     case 'payment_problem':
       return `Payment failed, ends ${day}`;
     case 'unpaid':
-      return "Your payment didn't go through";
+      return 'Payment failed';
     case 'ended':
       return 'Ended';
     case 'none':
@@ -206,11 +229,6 @@ export function subscriptionTerms(
   const local = offer.currency !== 'usd';
   const tax = local ? ', VAT included' : boughtOn === 'web' ? ' plus tax where it applies' : '';
   const rights = local ? buyerRights(offer, period, boughtOn) : [];
-  if (offer.converted && boughtOn === 'web') {
-    rights.unshift(
-      "The payment page first shows this in your own currency, at Stripe's exchange rate. You can switch it to euros there.",
-    );
-  }
   if (offer.trialDays === 0) {
     return [
       `${price}${tax}, charged today and every ${period === 'monthly' ? 'month' : 'year'} until you cancel.`,

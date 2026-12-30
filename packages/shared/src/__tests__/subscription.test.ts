@@ -8,6 +8,7 @@ import {
   subscriptionNotice,
   subscriptionStoreNote,
   subscriptionSummary,
+  subscriptionPrice,
   subscriptionRefund,
   subscriptionTerms,
   subscriptionTestEvents,
@@ -72,7 +73,7 @@ describe('where the account stands', () => {
     assert.equal(line('active'), 'Renews Jan 30, 2027');
     assert.equal(line('cancelled'), 'Cancelled, ends Jan 30, 2027');
     assert.equal(line('payment_problem'), 'Payment failed, ends Jan 30, 2027');
-    assert.equal(line('unpaid'), "Your payment didn't go through");
+    assert.equal(line('unpaid'), 'Payment failed');
   });
 
   it('explains the states that need it', () => {
@@ -124,10 +125,10 @@ describe('the terms', () => {
       'You can withdraw within 14 days of subscribing, the first payment and each yearly renewal for a full refund.',
       'You get an email reminder before the trial ends and before each yearly renewal.',
     ]);
-    // Stripe's page starts with kronor there. Apple's never does.
-    const converted = { ...euro, converted: true as const };
-    assert.match(subscriptionTerms(converted, 'monthly', 'web', NOW).join(' '), /first shows this in your own currency/);
-    assert.doesNotMatch(subscriptionTerms(converted, 'monthly', 'iphone', NOW).join(' '), /own currency/);
+    const krona: SubscriptionOffer = { ...OFFER, currency: 'sek', monthly: 39, yearly: 299 };
+    assert.match(subscriptionTerms(krona, 'monthly', 'web', NOW).join(' '), /39 kr a month, VAT included.*withdraw within 14 days/);
+    assert.equal(subscribeLabel({ ...krona, currency: 'pln', monthly: 14.99 }, 'monthly'), 'Start free trial, then 14.99 zł a month');
+    assert.equal(subscriptionPrice({ ...krona, currency: 'huf', yearly: 9990 }, 'yearly'), '9,990 Ft a year');
     assert.equal(subscriptionRefund({ amount: 3.49, currency: 'eur' }), '€3.49');
     assert.equal(subscriptionRefund({ amount: 3.49, currency: 'eur', paidIn: 'SEK' }), '€3.49 (in SEK, as you paid it)');
     const pound: SubscriptionOffer = { ...OFFER, currency: 'gbp', trialDays: 0 };

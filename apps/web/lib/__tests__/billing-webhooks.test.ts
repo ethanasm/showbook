@@ -17,6 +17,7 @@ mock.module('@showbook/api', {
     webBilling: () => (on ? {} : null),
     completeCheckout: run('checkout'),
     subscriptionChanged: run('changed'),
+    chargeRefunded: run('refunded'),
     refreshAccount: run('refresh'),
     syncAccount: run('sync'),
     isRateLimited: () => false,
@@ -68,7 +69,7 @@ const paid = (over: object = {}) => ({
 describe("Stripe's webhook", () => {
   it('records a new subscription, and asks for another try until it is saved', async () => {
     assert.equal((await stripe(paid())).status, 200);
-    assert.deepEqual(calls, [['changed', 'sub_1', true]]);
+    assert.deepEqual(calls, [['changed', 'sub_1', 'started']]);
     result = 'pending';
     assert.equal((await stripe(paid())).status, 503);
     result = new Error('down');
@@ -83,12 +84,31 @@ describe("Stripe's webhook", () => {
       await stripe({ type: `customer.subscription.${what}`, data: { object, previous_attributes } });
       return (calls[0] as unknown[])[2];
     };
-    assert.equal(await event('created', 'active'), true);
-    assert.equal(await event('created', 'incomplete'), false);
-    assert.equal(await event('updated', 'active', 'incomplete'), true);
-    assert.equal(await event('updated', 'active', 'past_due'), false);
-    assert.equal(await event('updated', 'past_due', 'active'), false);
-    assert.equal(await event('deleted', 'canceled'), false);
+    assert.equal(await event('created', 'active'), 'started');
+    assert.equal(await event('created', 'incomplete'), 'changed');
+    assert.equal(await event('updated', 'active', 'incomplete'), 'started');
+    assert.equal(await event('updated', 'active', 'past_due'), 'paid');
+    assert.equal(await event('updated', 'active'), 'changed');
+    assert.equal(await event('updated', 'past_due', 'active'), 'changed');
+    assert.equal(await event('deleted', 'canceled'), 'changed');
+  });
+
+  it('hears of payments and refunds', async () => {
+    const invoice = (app: string) => ({
+      type: 'invoice.paid',
+      data: {
+        object: {
+          id: 'in_1',
+          customer: 'cus_1',
+          parent: { subscription_details: { subscription: 'sub_1', metadata: { app } } },
+        },
+      },
+    });
+    await stripe(invoice('vpt'));
+    assert.deepEqual(calls, []);
+    await stripe(invoice('showbook'));
+    await stripe({ type: 'charge.refunded', data: { object: { id: 'ch_1', customer: 'cus_1', metadata: {} } } });
+    assert.deepEqual(calls, [['changed', 'sub_1', 'paid'], ['refunded', 'cus_1']]);
   });
 
   it('accepts and ignores what is not ours', async () => {

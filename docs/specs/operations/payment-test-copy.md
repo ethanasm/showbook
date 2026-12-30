@@ -41,8 +41,8 @@ part of the stack, so stopping the stack takes the address offline.
    Apple's sandbox accounts.
 6. **Webhooks.** In the Stripe sandbox, add an endpoint at
    `https://<test host>/api/billing/webhooks/stripe` for
-   `customer.subscription.created`, `customer.subscription.updated` and
-   `customer.subscription.deleted` only, on API version `2026-12-16.endive`. In
+   `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `invoice.paid` and `charge.refunded` only, on API version `2026-12-16.endive`. In
    RevenueCat, add a sandbox-only webhook at
    `https://<test host>/api/billing/webhooks/revenuecat` with the
    `REVENUECAT_WEBHOOK_AUTH` value as its authorization header. Put both signing

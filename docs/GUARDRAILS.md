@@ -584,16 +584,17 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
 - **Where the website sells:** the US, the EU and the UK, one list in
   `billing/regions.ts`. Cloudflare's country header decides, on the server too:
-  dollars, euros (all 27 countries and the EU territories) or pounds. Elsewhere the
+  dollars, pounds, the own money of the six EU countries without the euro, or euros in
+  the other 21 and the EU territories. Elsewhere the
   page shows no price. A sale billed somewhere else stands, and logs
   `billing.sold_elsewhere` so that someone looks at it before the trial ends. Someone already subscribed keeps everything wherever they are.
 - **Prices** are in `subscription.ts`. Before every checkout Stripe's price is read
   again, and it is refused unless the amount and the tax setting are exactly the
-  ones shown: tax on top in dollars, VAT inside in euros and pounds. The button
+  ones shown: tax on top in dollars, VAT inside in the others. The button
   says that it leads to paying and names the price.
 - **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
   for 14 days after subscribing, after the first payment and after each yearly
-  renewal. Anyone billed in the EU or UK, or paying in euros or pounds, has it. After
+  renewal. Anyone billed in the EU or UK, or paying in anything but dollars, has it. After
   a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
   Stripe at once and ends access. The job repeats all of that if the request failed
   half-way, sends the email, and looks again for two weeks while a payment is still
@@ -610,16 +611,17 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
   keys only. That goes by where the visitor is: someone from the UK who is abroad or
   on a VPN can still buy in dollars or euros.
-- **Swedish kronor and other own money.** In the six EU countries we sell to in euros
-  that have their own money, Stripe's page starts with the price converted to it, for a
-  fee, and offers euros beside it. Managed Payments refuses to switch that off. Our
-  page says so first. The subscription and its invoices stay in euros, and a refund
-  goes back in what was paid.
+- **Every EU country without the euro has its own price.** Without one Stripe's page
+  converts ours, at its own rate and for a fee, and Managed Payments refuses to switch
+  that off. It can still happen to a buyer who is somewhere else than Cloudflare says. The
+  subscription then stays in our currency, and a refund goes back in what was paid.
 - **A failed payment is read from Stripe.** RevenueCat refuses such a subscription
   (400, code 7103) and goes on listing it as it was, so `syncAccount` takes
   that from Stripe itself.
 - **The webhook listens to `customer.subscription.created`, `.updated` and
-  `.deleted`,** not to `checkout.session.completed`. Stripe's page shows only a green
+  `.deleted`, `invoice.paid` and `charge.refunded`.** Never add `invoice.created`:
+  Stripe holds up every app's renewals while one endpoint for it doesn't answer. Nor
+  `checkout.session.completed`. Stripe's page shows only a green
   tick until every endpoint for that one on the Stripe account has answered, or for
   10 seconds, so an endpoint of another app that is down slows ours too.
 - **The thank-you** shows once, on the first page after subscribing

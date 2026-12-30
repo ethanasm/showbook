@@ -189,7 +189,7 @@ test('a failed payment asks for a new card, not for a second subscription', asyn
   await fakeAppStore(page);
   await start(page, { ...PAYS_APPLE, state: 'unpaid' });
   await page.goto('/me');
-  await expect(page.getByText("Your payment didn't go through")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Payment failed')).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/subscribe$/);
   await expect(page.getByTestId('subscription-manage')).toContainText('Update payment method');
   await expect(page.getByTestId('subscribe-button')).toHaveCount(0);

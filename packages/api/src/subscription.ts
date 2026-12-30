@@ -22,7 +22,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { isConverted, saleCurrency } from './billing/regions';
+import { saleCurrency } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
   isDemoUserId,
@@ -125,11 +125,17 @@ function readNumber(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-/** With VAT inside the euro and pound ones. Each has to match Stripe's. */
+/** With VAT inside, except in dollars. Each has to match Stripe's. */
 const PRICES: Record<SubscriptionCurrency, { monthly: number; yearly: number }> = {
   usd: { monthly: 2.99, yearly: 24.99 },
   eur: { monthly: 3.49, yearly: 29.99 },
   gbp: { monthly: 2.99, yearly: 24.99 },
+  czk: { monthly: 79, yearly: 699 },
+  dkk: { monthly: 29, yearly: 199 },
+  huf: { monthly: 1490, yearly: 9990 },
+  pln: { monthly: 14.99, yearly: 99.99 },
+  ron: { monthly: 14.99, yearly: 129.99 },
+  sek: { monthly: 39, yearly: 299 },
 };
 
 /** The test country shows another country's version of the page, in test mode only. */
@@ -149,7 +155,6 @@ export function subscriptionOffer(country?: string | null): SubscriptionOffer {
     // 0 means there is no yearly price.
     yearly: yearly > 0 ? yearly : null,
     trialDays: Math.floor(readNumber('BILLING_TRIAL_DAYS', 14)),
-    ...(isConverted(country) ? { converted: true as const } : {}),
   };
 }
 
