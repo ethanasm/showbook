@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { readLegalSettings } from "@/lib/legal";
+import { subscriptionsOpen } from "@/lib/subscriptions-open";
 import { ContactEmail } from "../contact-email";
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ export const dynamic = "force-dynamic";
 
 export default function PrivacyPage() {
   const { contactEmail } = readLegalSettings();
+  const open = subscriptionsOpen();
   return (
     <article className="legal-doc">
       <p className="legal-doc__updated">Last updated: 2026-12-30</p>
@@ -131,7 +133,7 @@ export default function PrivacyPage() {
           <strong>To give you the service you signed up for</strong>{" "}
           (contract) — your account, shows, follows, preferences, photos
           and videos, the AI features you use to add shows, and your
-          subscription once you can pay for one.
+          subscription{open ? "." : " once you can pay for one."}
         </li>
         <li>
           <strong>Because you said yes</strong> (consent) — Gmail import,
@@ -144,7 +146,7 @@ export default function PrivacyPage() {
           <strong>To keep Showbook working, safe and affordable</strong>{" "}
           (legitimate interests) — logs, AI request records, usage
           counters, the days you use Showbook, IP addresses, backups,
-          keeping free trials to one per person once there are any, and
+          keeping free trials to one per person{open ? "" : " once there are any"}, and
           the daily email, which you can turn off.
         </li>
       </ul>
@@ -297,8 +299,9 @@ export default function PrivacyPage() {
 
       <h2>Paying for Showbook</h2>
       <p>
-        You can&apos;t pay for Showbook yet, so none of this happens
-        today. Once subscriptions open:
+        {open
+          ? "You need a subscription to use Showbook. If you open the payment page or subscribe:"
+          : "You can't pay for Showbook yet, so none of this happens today. Once subscriptions open:"}
       </p>
       <ul>
         <li>

@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { DEMO_USER_ID } from '@showbook/shared';
 import {
   assertCanCall,
-  billingMode,
   canUseApp,
   getSubscriptionAccess,
   getSubscriptionStatus,
@@ -19,8 +18,9 @@ import {
   webBilling,
   type Subscription,
 } from '../subscription';
+import { billingMode } from '../billing/mode';
 import { periodEnd } from '../routers/subscription';
-import { saleCurrency } from '../billing/regions';
+import { canWithdraw, isUkPurchase, saleCurrency } from '../billing/regions';
 import { makeFakeDb } from './_fake-db';
 
 const NOW = new Date('2026-12-30T12:00:00Z');
@@ -86,13 +86,48 @@ describe('settings', () => {
     assert.equal(webBilling(), null);
   });
 
-  it('is off unless the mode is test, and "live" is not a mode', () => {
+  it('is off unless the mode is one we know, and live mode needs more than its name', () => {
     assert.equal(billingMode(), 'test');
     for (const mode of [undefined, '', 'off', 'live', '1']) {
       if (mode === undefined) delete process.env.BILLING_MODE;
       else process.env.BILLING_MODE = mode;
       assert.equal(billingMode(), 'off', String(mode));
     }
+  });
+
+  it('is live only on the live database, with a live key and everything a sale needs', () => {
+    const LIVE = {
+      BILLING_MODE: 'live',
+      DATABASE_URL: 'postgresql://u:p@db:5432/showbook_prod',
+      STRIPE_SECRET_KEY: 'rk_live_1',
+      REVENUECAT_SECRET_KEY: 'sk_1',
+      REVENUECAT_STRIPE_PUBLIC_KEY: 'strp_1',
+      STRIPE_WEBHOOK_SECRET: 'whsec_1',
+      REVENUECAT_WEBHOOK_AUTH: 'a',
+      REVENUECAT_WEBHOOK_SIGNING_SECRET: 'b',
+    };
+    const modeWith = (over: Record<string, string>) => {
+      Object.assign(process.env, LIVE, over);
+      return billingMode();
+    };
+    assert.equal(modeWith({}), 'live');
+    assert.ok(webBilling());
+    for (const name of Object.keys(LIVE)) assert.equal(modeWith({ [name]: '' }), 'off', name);
+    assert.equal(modeWith({ STRIPE_SECRET_KEY: 'rk_test_1' }), 'off');
+    assert.equal(modeWith({ DATABASE_URL: 'postgresql://u:p@db:5432/showbook' }), 'off');
+    // A mistake here would lock people who are meant to have it free.
+    assert.equal(modeWith({ BILLING_FREE_EMAILS: 'fan@example.com; other@example.com' }), 'off');
+    assert.equal(modeWith({ BILLING_FREE_EMAILS: '', BILLING_FREE_BEFORE: 'soon' }), 'off');
+  });
+
+  it('gives money back by itself only where it sells for real', () => {
+    const cases = [['DE', 'usd'], ['GB', 'gbp'], [null, 'eur']] as const;
+    for (const [country, currency] of cases) {
+      assert.equal(canWithdraw(country, currency, { test: true }), true);
+      assert.equal(canWithdraw(country, currency, { test: false }), false);
+    }
+    assert.equal(isUkPurchase('GB', 'gbp', { test: true }), true);
+    assert.equal(isUkPurchase('GB', 'gbp', { test: false }), false);
   });
 
   it('refuses test mode on the live database only', () => {
@@ -278,6 +313,16 @@ describe('who is locked', () => {
     // A mistake in it turns the subscription off rather than locking everyone.
     process.env.BILLING_FREE_BEFORE = 'soon';
     assert.equal(billingMode(), 'off');
+  });
+
+  it('keeps the listed addresses free, however they are written, and nobody else', async () => {
+    process.env.BILLING_FREE_EMAILS = 'other@test.local, U@Test.Local ,';
+    assert.equal(await stateOf([]), 'included');
+    assert.equal(await stateOf([subscription({ expiresAt: day(-1) })]), 'included');
+    // One that is running stays in sight, so that it can be cancelled.
+    assert.equal(await stateOf([subscription()]), 'active');
+    process.env.BILLING_FREE_EMAILS = 'xu@test.local,u@test.local.example';
+    assert.equal(await stateOf([]), 'none');
   });
 
   it('refuses everything except subscribing and leaving', async () => {

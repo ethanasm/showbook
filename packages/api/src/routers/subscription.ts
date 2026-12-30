@@ -11,6 +11,7 @@ import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { canSubscribe, needsSubscription, trialEnd, type SubscriptionPeriod, type SubscriptionState } from '@showbook/shared';
 import { BillingProviderError } from '../billing/http';
+import { billingMode } from '../billing/mode';
 import {
   cancelSubscription,
   chargedIn,
@@ -49,15 +50,22 @@ export function periodEnd(period: SubscriptionPeriod, from: Date): Date {
   return end;
 }
 
-async function requireTestMode(db: Database, userId: string) {
+async function requireSubscriptions(db: Database, userId: string) {
   const access = await getSubscriptionAccess(db, userId);
   if (!access) throw new TRPCError({ code: 'NOT_FOUND', message: 'There is nothing to subscribe to.' });
   return access;
 }
 
+/** For the test buttons. In live mode they would open an account for nothing. */
+async function requireTestMode(db: Database, userId: string) {
+  const access = await requireSubscriptions(db, userId);
+  if (billingMode() !== 'test') throw new TRPCError({ code: 'NOT_FOUND', message: 'There is nothing to test.' });
+  return access;
+}
+
 /** Before anything that calls Stripe or RevenueCat. */
 async function requireStripe(db: Database, userId: string): Promise<WebBilling> {
-  await requireTestMode(db, userId);
+  await requireSubscriptions(db, userId);
   const billing = webBilling();
   if (!billing) throw new TRPCError({ code: 'NOT_FOUND', message: "You can't pay on the website yet." });
   enforceRateLimit(`subscription.billing:${userId}`, { max: 20, windowMs: 10 * 60_000 });

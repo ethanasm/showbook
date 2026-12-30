@@ -10,7 +10,7 @@
 import { and, eq, isNull, lt, lte, or, type SQL } from 'drizzle-orm';
 import { userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { webBilling } from '../subscription';
+import { stripeIsSandbox, webBilling } from '../subscription';
 import { BillingProviderError } from './http';
 import { getPurchases, reportStripePurchase, type Purchase } from './revenuecat';
 import { isRunning, isUnpaid, listedAs, type StripeSubscription } from './stripe';
@@ -67,7 +67,7 @@ export async function tellRevenueCat(
   const row = and(
     eq(userSubscriptions.userId, userId),
     eq(userSubscriptions.store, 'stripe'),
-    eq(userSubscriptions.sandbox, true),
+    eq(userSubscriptions.sandbox, stripeIsSandbox()),
   );
   const taken = await takeTurn(db, row, giveUpAt);
   if (!taken) {
@@ -170,7 +170,7 @@ async function lists(key: string, sub: StripeSubscription, { userId, since, give
   const listed = purchases.some(
     (p) =>
       p.store === 'stripe' &&
-      p.is_sandbox &&
+      p.is_sandbox === stripeIsSandbox() &&
       listedAs(sub).includes(p.productId) &&
       !p.refunded_at &&
       !p.billing_issues_detected_at &&
