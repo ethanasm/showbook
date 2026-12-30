@@ -222,6 +222,7 @@ jobs:
       #   - apps/mobile/package.json       — npm deps incl. native autolinking
       #   - apps/mobile/app.config.ts      — plugin list, permissions, version,
       #                                      android.blockedPermissions, etc.
+      #   - apps/mobile/react-native.config.js — modules left out of a platform
       #   - apps/mobile/eas.json           — env / build profile / channel
       #   - apps/mobile/modules/**         — local Expo Module sources (their
       #                                      JS is embedded into the AAB)

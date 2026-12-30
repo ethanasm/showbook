@@ -10,6 +10,7 @@ const FRESH = {
   pretend: false,
   webCheckout: false,
   soldOnWeb: true,
+  appStoreKey: null as string | null,
   period: null as string | null,
   endsAt: null as string | null,
   email: USER.email,
@@ -28,8 +29,57 @@ const TRIAL = {
 /** Procedures the server answers for an account that has to subscribe. */
 const OPEN = ['subscription.', 'account.'];
 
-async function start(page: Page, first: typeof FRESH | null): Promise<void> {
+/** RevenueCat's library, as far as the app uses it. `buy` is what Apple's sheet does. */
+async function fakeAppStore(page: Page, { buy = 'ok', prices = true } = {}): Promise<void> {
+  await page.addInitScript(
+    ({ buy, prices }) => {
+      const plan = (identifier: string, price: number) => ({
+        identifier,
+        price,
+        priceString: `CA$${price}`,
+        currencyCode: 'CAD',
+        introPrice: { price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 2, cycles: 1 },
+      });
+      const calls: string[] = [];
+      const phone = window as unknown as Record<string, unknown>;
+      phone.__appStoreCalls = calls;
+      const settle = async (name: string) => {
+        calls.push(name);
+        if (buy !== 'ok' && name === 'buy') throw { code: buy };
+        await fetch('/api/trpc/fake.paid', { method: 'POST' });
+        return { activeSubscriptions: ['showbook_monthly'] };
+      };
+      phone.__appStore = {
+        isConfigured: async () => calls.length > 0,
+        configure: ({ apiKey, appUserID }: Record<string, string>) =>
+          calls.push(`${apiKey} ${appUserID}`),
+        logIn: async () => undefined,
+        getStorefront: async () => ({ countryCode: 'CAN' }),
+        getProducts: async () => {
+          if (!prices) throw new Error('no answer');
+          return [plan('showbook_monthly', 3.99), plan('showbook_yearly', 34.99)];
+        },
+        checkTrialOrIntroductoryPriceEligibility: async () => ({
+          showbook_monthly: { status: 2 },
+          showbook_yearly: { status: 2 },
+        }),
+        purchaseStoreProduct: () => settle('buy'),
+        restorePurchases: () => settle('restore'),
+      };
+    },
+    { buy, prices },
+  );
+}
+const WITH_APPLE = { ...FRESH, webCheckout: true, appStoreKey: 'appl_test' };
+const PAYS_APPLE = { ...WITH_APPLE, ...TRIAL, pretend: false, appStoreKey: 'appl_test' };
+
+async function start(
+  page: Page,
+  first: typeof FRESH | null,
+  { listed = true } = {},
+): Promise<void> {
   let status = first;
+  let paid = false;
   await page.addInitScript((user) => {
     localStorage.setItem('secureStore::showbook.auth.token', 'sub-token');
     localStorage.setItem('secureStore::showbook.auth.user', user);
@@ -40,6 +90,8 @@ async function start(page: Page, first: typeof FRESH | null): Promise<void> {
     const url = new URL(route.request().url());
     const names = (url.pathname.split('/api/trpc/')[1] ?? '').split(',');
     if (names.includes('subscription.testSubscribe')) status = TRIAL;
+    if (names.includes('fake.paid')) paid = true;
+    if (names.includes('subscription.refresh') && paid && listed) status = PAYS_APPLE;
     if (names.includes('subscription.testEvent')) {
       status = { ...FRESH, state: 'ended', offer: { ...FRESH.offer, trialDays: 0 } };
     }
@@ -49,7 +101,10 @@ async function start(page: Page, first: typeof FRESH | null): Promise<void> {
         const data = { code: 'FORBIDDEN', httpStatus: 403, path: name, subscriptionRequired: true };
         return { error: { json: { message: 'Needs a subscription', code: -32003, data } } };
       }
-      return { result: { data: { json: name === 'subscription.status' ? status : null } } };
+      const open = { open: !locked };
+      const json =
+        name === 'subscription.status' ? status : name === 'subscription.refresh' ? open : null;
+      return { result: { data: { json } } };
     });
     await route.fulfill({
       status: 200,
@@ -108,6 +163,118 @@ test('one bought on the website shows no way to change it here', async ({ page }
   await expect(page.getByText('You subscribed on the website.')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('subscription-test-end')).toHaveCount(0);
   await expect(page.getByRole('link')).toHaveCount(0);
+});
+
+test('subscribing through Apple shows its price and opens the app', async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  const terms = page.getByTestId('subscription-terms');
+  await expect(terms).toContainText('Free for 14 days. Then CA$3.99 a month', { timeout: 20_000 });
+  await page.getByText('CA$34.99 a year').click();
+  await expect(page.getByTestId('subscribe-button')).toContainText('then CA$34.99 a year');
+  await page.getByTestId('subscribe-button').click();
+  await expect(page).not.toHaveURL(/\/subscribe$/);
+  const calls = await page.evaluate(
+    () => (window as unknown as { __appStoreCalls: string[] }).__appStoreCalls,
+  );
+  expect(calls).toEqual(['appl_test sub-user', 'buy']);
+});
+
+test('one bought through Apple is managed with Apple', async ({ page }) => {
+  await start(page, PAYS_APPLE);
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('subscription-manage')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('open Purchase History')).toBeVisible();
+  await expect(page.getByTestId('subscription-restore')).toHaveCount(0);
+  await expect(page.getByTestId('subscription-test-end')).toHaveCount(0);
+});
+
+test('a purchase the server does not list yet cannot be made twice', async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, WITH_APPLE, { listed: false });
+  await page.goto('/subscribe');
+  await page.getByTestId('subscribe-button').click({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-waiting')).toContainText("Don't subscribe again", {
+    timeout: 15_000,
+  });
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
+});
+
+test('a purchase waiting for a parent can be given up', async ({ page }) => {
+  await fakeAppStore(page, { buy: '20' });
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  await page.getByTestId('subscribe-button').click({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-waiting')).toContainText('to be approved');
+  await page.getByTestId('subscription-stop-waiting').click();
+  await expect(page.getByTestId('subscribe-button')).toBeEnabled();
+});
+
+test("a purchase that belongs to another Showbook account says so", async ({ page }) => {
+  await fakeAppStore(page, { buy: '7' });
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  await page.getByTestId('subscribe-button').click({ timeout: 20_000 });
+  await expect(page.getByText('belongs to another Showbook account')).toBeVisible();
+});
+
+test('a restored purchase the server does not list yet is not denied', async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, WITH_APPLE, { listed: false });
+  await page.goto('/subscribe');
+  await page.getByTestId('subscription-restore').click({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-waiting')).toContainText('Apple has your subscription', {
+    timeout: 15_000,
+  });
+});
+
+test("Apple's renewals go to the account that pays, from the start", async ({ page }) => {
+  await fakeAppStore(page);
+  await start(page, PAYS_APPLE);
+  await page.goto('/me');
+  const calls = () =>
+    page.evaluate(() => (window as unknown as { __appStoreCalls: string[] }).__appStoreCalls);
+  await expect.poll(calls, { timeout: 20_000 }).toEqual(['appl_test sub-user']);
+});
+
+test('closing the sheet changes nothing, and an earlier purchase can be restored', async ({ page }) => {
+  await fakeAppStore(page, { buy: '1' });
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  await page.getByTestId('subscribe-button').click({ timeout: 20_000 });
+  await expect(page.getByTestId('subscription-restore')).toBeEnabled();
+  await expect(page.getByTestId('subscribe-button')).toBeEnabled();
+  await expect(page.getByTestId('subscription-waiting')).toHaveCount(0);
+  await page.getByTestId('subscription-restore').click();
+  await expect(page).not.toHaveURL(/\/subscribe$/);
+});
+
+test('without prices from Apple there is no subscribe button', async ({ page }) => {
+  await fakeAppStore(page, { prices: false });
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('subscription-no-prices')).toContainText("Couldn't load the prices", {
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId('subscription-reload')).toBeVisible();
+  await expect(page.getByTestId('subscribe-button')).toHaveCount(0);
+});
+
+test('an app older than Apple payments asks for the update', async ({ page }) => {
+  await start(page, WITH_APPLE);
+  await page.goto('/subscribe');
+  await expect(page.getByTestId('subscription-no-prices')).toContainText('Update Showbook', {
+    timeout: 20_000,
+  });
+});
+
+test("deleting the account says that Apple's subscription goes on", async ({ page }) => {
+  await start(page, PAYS_APPLE);
+  await page.goto('/me');
+  await page.getByText('Delete shows or account').click({ timeout: 20_000 });
+  await page.getByTestId('delete-choose-account').click();
+  await expect(page.getByText('or Apple keeps charging you')).toBeVisible();
 });
 
 test('nothing mentions it while it is off', async ({ page }) => {

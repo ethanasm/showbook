@@ -32,6 +32,7 @@ import {
   type SubscriptionPeriod,
   type SubscriptionState,
   type SubscriptionStatus,
+  type SubscriptionStore,
 } from '@showbook/shared';
 
 const log = child({ component: 'api.subscription' });
@@ -99,6 +100,23 @@ export function webBilling(): WebBilling | null {
   return stripeKey && revenueCatKey && revenueCatStripeKey
     ? { stripeKey, revenueCatKey, revenueCatStripeKey }
     : null;
+}
+
+/**
+ * The iPhone app's public key, or null when Apple isn't connected. Then
+ * subscribing on the phone only changes a pretend subscription. The app gets it
+ * from here, so a server decides whether its phones can buy. It takes the
+ * website's keys too: those read back what was bought.
+ */
+export function appStoreKey(): string | null {
+  const key = process.env.REVENUECAT_IOS_PUBLIC_KEY;
+  // Every client gets it, so a secret key put here by mistake must not count.
+  return webBilling() && key?.startsWith('appl_') ? key : null;
+}
+
+/** Whether a real store takes the payment, and not the test buttons. */
+export function sellsFor(store: SubscriptionStore): boolean {
+  return store === 'stripe' ? webBilling() !== null : appStoreKey() !== null;
 }
 
 function readNumber(name: string, fallback: number): number {
@@ -255,6 +273,7 @@ const OPEN_PROCEDURES: ReadonlySet<string> = new Set([
   'subscription.status',
   'subscription.checkout',
   'subscription.manage',
+  'subscription.refresh',
   'subscription.withdrawal',
   'subscription.withdraw',
   'subscription.testSubscribe',
@@ -287,7 +306,7 @@ export async function assertCanCall(db: Db, userId: string, path: string): Promi
 
 /** True for one made with the test buttons, which no store knows about. */
 export function isPretend(sub: Subscription | null): boolean {
-  return sub !== null && sub.sandbox && !(sub.store === 'stripe' && webBilling());
+  return sub !== null && sub.sandbox && !sellsFor(sub.store);
 }
 
 // ---------------------------------------------------------------------------
@@ -327,6 +346,7 @@ export async function getSubscriptionStatus(
     pretend: isPretend(live),
     webCheckout: billing !== null,
     soldOnWeb,
+    appStoreKey: appStoreKey(),
     period: live ? productPeriod(live.productId) : null,
     endsAt: live ? subscriptionEndsAt(live).toISOString() : null,
     email,

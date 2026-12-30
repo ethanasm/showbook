@@ -36,7 +36,9 @@ part of the stack, so stopping the stack takes the address offline.
    (`rk_test_`) and the RevenueCat project's keys. The Stripe key needs write on
    Checkout Sessions, Customers, Customer portal, Subscriptions and Refunds, and
    read on Products, Prices, Invoices and PaymentIntents. `BILLING_TEST_COUNTRY=DE` or `GB` shows
-   the EU or UK version.
+   the EU or UK version. `REVENUECAT_IOS_PUBLIC_KEY` (`appl_`) turns on buying in an
+   iPhone build pointed at this address, signed in to the App Store with one of
+   Apple's sandbox accounts.
 6. **Webhooks.** In the Stripe sandbox, add an endpoint at
    `https://<test host>/api/billing/webhooks/stripe` for
    `checkout.session.completed` only, on API version `2026-12-16.endive`. In

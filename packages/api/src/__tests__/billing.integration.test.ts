@@ -463,6 +463,96 @@ describe('managing it', () => {
   });
 });
 
+describe('buying on the iPhone', () => {
+  const KEY = 'appl_x';
+  beforeEach(() => {
+    process.env.REVENUECAT_IOS_PUBLIC_KEY = KEY;
+  });
+
+  it('opens the account as soon as RevenueCat lists the purchase', async () => {
+    const id = user('apple');
+    await createTestUser(id);
+    const { subscription } = callerFor(id);
+    assert.equal((await subscription.status())?.appStoreKey, KEY);
+    assert.deepEqual(await subscription.refresh(), { open: false });
+    await assert.rejects(
+      subscription.testSubscribe({ period: 'monthly', store: 'app_store' }),
+      /payment page/,
+    );
+    purchases[id] = {
+      showbook_yearly: purchase({ store: 'app_store', period_type: 'trial', expires_date: day(14) }),
+    };
+    assert.deepEqual(await subscription.refresh(), { open: true });
+    const status = await subscription.status();
+    assert.deepEqual(
+      [status?.state, status?.stores, status?.period, status?.pretend],
+      ['trial', ['app_store'], 'yearly', false],
+    );
+    await assert.rejects(subscription.testEvent({ event: 'end' }), /no test subscription/);
+    // Not a second one on the website, nor a second trial.
+    await assert.rejects(subscription.checkout({ period: 'monthly' }), /already has/);
+  });
+
+  it("closes a payment page left open in a browser before Apple's sheet opens", async () => {
+    const id = user('applepage');
+    await createTestUser(id);
+    const { subscription } = callerFor(id);
+    await subscription.checkout({ period: 'monthly' });
+    const page = sessions.at(-1)!;
+    await subscription.refresh();
+    assert.equal(page.status, 'open');
+    assert.deepEqual(await subscription.refresh({ buying: true }), { open: false });
+    assert.equal(page.status, 'expired');
+  });
+
+  it('gives a failed renewal the 16 days even if Apple gives none, and a first charge nothing', async () => {
+    const id = user('applefail');
+    await createTestUser(id);
+    const failedAt = day(-1);
+    const failed = { store: 'app_store', billing_issues_detected_at: failedAt, expires_date: failedAt };
+    purchases[id] = { showbook_monthly: purchase(failed) };
+    await syncAccount(db, id);
+    const graceEnd = async () => (await rowsOf(id))[0]!.graceUntil?.getTime();
+    assert.equal(await graceEnd(), failedAt.getTime() + 16 * DAY_MS);
+    // Apple's own days count only when they are more: 3 of them, then 28.
+    for (const [apples, longer] of [[day(2), false], [day(27), true]] as const) {
+      purchases[id] = { showbook_monthly: purchase({ ...failed, grace_period_expires_date: apples }) };
+      await syncAccount(db, id);
+      assert.equal(await graceEnd(), longer ? apples.getTime() : failedAt.getTime() + 16 * DAY_MS);
+    }
+
+    const bad = user('appletrial');
+    await createTestUser(bad);
+    purchases[bad] = {
+      showbook_monthly: purchase({
+        ...failed,
+        period_type: 'trial',
+        // Apple can be set to give these days after a trial too.
+        grace_period_expires_date: day(15),
+      }),
+    };
+    await syncAccount(db, bad);
+    assert.equal(await stateOf(bad), 'ended');
+  });
+
+  it('is pretend without a public iPhone key, and off without the billing mode', async () => {
+    const id = user('applekey');
+    await createTestUser(id);
+    const { subscription } = callerFor(id);
+    // A secret key put there by mistake must never reach a phone.
+    for (const key of ['', 'sk_secret']) {
+      process.env.REVENUECAT_IOS_PUBLIC_KEY = key;
+      assert.equal((await subscription.status())?.appStoreKey, null);
+    }
+    await subscription.testSubscribe({ period: 'monthly', store: 'app_store' });
+    assert.equal((await subscription.status())?.pretend, true);
+    process.env.BILLING_MODE = 'off';
+    process.env.REVENUECAT_IOS_PUBLIC_KEY = KEY;
+    assert.equal(await subscription.status(), null);
+    await assert.rejects(subscription.refresh(), /nothing to subscribe/);
+  });
+});
+
 describe('what the stores report later', () => {
   it('keeps the same plan from both stores apart, and one that is left out', async () => {
     const id = user('both');

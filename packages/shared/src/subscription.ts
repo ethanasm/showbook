@@ -28,6 +28,8 @@ export interface SubscriptionOffer {
   yearly: number | null;
   /** Length of the free trial. 0 when there is none, or this account had it. */
   trialDays: number;
+  /** The App Store's own price, as it writes it ("€3.49"). Shown instead of the amounts above. */
+  storePrice?: string;
 }
 
 export interface SubscriptionStatus {
@@ -42,6 +44,8 @@ export interface SubscriptionStatus {
   webCheckout: boolean;
   /** False in a country the website doesn't sell in. Apple decides that for the iPhone. */
   soldOnWeb: boolean;
+  /** RevenueCat's public key for buying on the iPhone. Null when Apple isn't connected. */
+  appStoreKey: string | null;
   period: SubscriptionPeriod | null;
   /** ISO time the trial, the paid period or the extra time after a failed payment ends. */
   endsAt: string | null;
@@ -80,7 +84,8 @@ export function subscriptionMoney(amount: number, currency: SubscriptionCurrency
 /** "€3.49 a month" */
 export function subscriptionPrice(offer: SubscriptionOffer, period: SubscriptionPeriod): string {
   const amount = period === 'yearly' ? offer.yearly ?? 0 : offer.monthly;
-  return `${subscriptionMoney(amount, offer.currency)} a ${period === 'monthly' ? 'month' : 'year'}`;
+  const price = offer.storePrice ?? subscriptionMoney(amount, offer.currency);
+  return `${price} a ${period === 'monthly' ? 'month' : 'year'}`;
 }
 
 /** How long someone in the EU or UK has to withdraw and get their money back. */
@@ -211,6 +216,13 @@ export function subscriptionStoreNote({ stores }: Pick<SubscriptionStatus, 'stor
   }
   return stores[0] === 'stripe' ? 'You subscribed on the website.' : 'You subscribed through Apple.';
 }
+
+/** Where Apple's customers cancel or change it. Opens Apple's own screen on an iPhone. */
+export const APPLE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
+
+/** Only Apple can cancel these, and it goes on charging for a deleted account. */
+export const APPLE_DELETE_NOTE =
+  "Deleting your account doesn't cancel your subscription with Apple. Cancel it there first, or Apple keeps charging you.";
 
 /** The subscription belongs to the Showbook account, not to a device or an Apple ID. */
 export const SUBSCRIPTION_ACCOUNT_NOTE = 'One subscription covers the website and the iPhone app.';

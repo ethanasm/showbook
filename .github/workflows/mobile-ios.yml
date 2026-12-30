@@ -21,6 +21,7 @@ on:
       - 'apps/mobile/app.config.ts'
       - 'apps/mobile/eas.json'
       - 'apps/mobile/package.json'
+      - 'apps/mobile/react-native.config.js'
       - 'apps/mobile/assets/**'
       - 'apps/mobile/modules/**'
       - 'apps/mobile/e2e/ios-smoke/**'

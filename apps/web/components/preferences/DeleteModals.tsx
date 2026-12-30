@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
+import { APPLE_DELETE_NOTE } from "@showbook/shared";
 import { Button, Modal } from "@/components/design-system";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { trpc } from "@/lib/trpc";
@@ -97,7 +98,9 @@ export function DeleteAccountModal({
 }) {
   const utils = trpc.useUtils();
   const deleteMutation = trpc.account.delete.useMutation();
-  const pays = trpc.subscription.status.useQuery().data?.stores.includes("stripe") === true;
+  const status = trpc.subscription.status.useQuery().data;
+  const pays = status?.stores.includes("stripe") === true;
+  const paysApple = status?.stores.includes("app_store") === true && !status.pretend;
   const refund = trpc.subscription.withdrawal.useQuery(undefined, { enabled: pays }).data?.refund;
   return (
     <TypedDeleteModal
@@ -107,6 +110,7 @@ export function DeleteAccountModal({
         <>
           This permanently erases every show, setlist, follow, media
           tag, and integration tied to {userEmail ? <strong>{userEmail}</strong> : "this account"}. It cannot be undone.
+          {paysApple && ` ${APPLE_DELETE_NOTE}`}
           {refund &&
             " You can still get your last payment back: withdraw from the contract first, on the Subscription page."}
         </>

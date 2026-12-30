@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
+  APPLE_SUBSCRIPTIONS_URL,
   needsSubscription,
   subscribeLabel,
   SUBSCRIPTION_ACCOUNT_NOTE,
@@ -67,6 +68,7 @@ export function SubscriptionView({
   });
   const manage = trpc.subscription.manage.useMutation(leave);
   const paysStripe = status?.stores.includes("stripe") === true && !status.pretend;
+  const paysApple = status?.stores.includes("app_store") === true && !status.pretend;
   // Its own request: it has to ask the payment provider.
   const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: paysStripe });
   const [withdrawing, setWithdrawing] = useState(false);
@@ -137,6 +139,13 @@ export function SubscriptionView({
       )}
 
       {storeNote && <p className="set-note">{storeNote}</p>}
+      {paysApple && (
+        <div className="set-actions">
+          <a href={APPLE_SUBSCRIPTIONS_URL} className="dbk-btn dbk-btn--soft">
+            Manage subscription with Apple
+          </a>
+        </div>
+      )}
 
       {failed && (
         <p className="set-note" role="alert">
