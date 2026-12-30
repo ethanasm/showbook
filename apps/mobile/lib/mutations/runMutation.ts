@@ -122,6 +122,7 @@ function start<TInput, TSnapshot, TResult>(
     const replaced = older.filter((r) => replaces(write, r));
     const target = writeTarget(write);
     if (older.some((r) => !r.refused && !replaced.includes(r) && writeTarget(r) === target)) {
+      if (readable) await collapse(ctx, replaced);
       requestOutboxSync();
       return { kind: 'waiting' as const, pendingId };
     }
@@ -139,12 +140,18 @@ function start<TInput, TSnapshot, TResult>(
 type Failed = { err: unknown; replaced: PendingWrite[] };
 type Queue = Pick<MutationContext<unknown, unknown, unknown>, 'mutation' | 'outbox'>;
 
-/** The write stays queued, and one pending change per note is enough. */
-async function keep({ mutation, outbox }: Queue, pendingId: string, failed: Failed): Promise<void> {
-  await outbox.recordFailure(pendingId, classifyError(failed.err).message);
+/** One pending change per note is enough, once the newest is safely queued. */
+async function collapse({ mutation, outbox }: Queue, replaced: PendingWrite[]): Promise<void> {
   // A delete doesn't hold the edits it replaces, and may still be refused.
   if (mutation === 'shows.delete') return;
-  for (const row of failed.replaced) await outbox.drop(row.id);
+  for (const row of replaced) await outbox.drop(row.id);
+}
+
+/** The write stays queued, unless it was discarded while it was being sent. */
+async function keep(queue: Queue, pendingId: string, failed: Failed): Promise<void> {
+  if (!(await queue.outbox.get(pendingId).catch(() => null))) return;
+  await queue.outbox.recordFailure(pendingId, classifyError(failed.err).message);
+  await collapse(queue, failed.replaced);
 }
 
 /** The write is dropped, so an older save it replaced is the latest again. */

@@ -173,6 +173,31 @@ describe('saveOrQueue', () => {
     assert.deepEqual(notes, ['abc']);
   });
 
+  it('leaves one pending note when notes wait behind another change to the show', async () => {
+    await saveOrQueue({
+      mutation: 'shows.updateState',
+      input: { showId: SHOW, newState: 'past' },
+      outbox: getCacheOutbox(),
+      call: async () => Promise.reject(offline()),
+    });
+    for (const text of ['a', 'ab', 'abc']) {
+      await note(text, async () => assert.fail('sent out of order'));
+    }
+    const rows = await pending();
+    assert.deepEqual(rows.map((w) => w.mutation), ['shows.updateState', 'shows.setNotes']);
+    assert.equal((rows[1]!.payload as { notes: string }).notes, 'abc');
+  });
+
+  it('keeps the older note when the newer one is discarded while it is being sent', async () => {
+    await note('older', async () => Promise.reject(offline()));
+    await note('newer', async () => {
+      await getCacheOutbox().drop((await pending()).at(-1)!.id);
+      throw offline();
+    });
+    const notes = (await pending()).map((w) => (w.payload as { notes: string }).notes);
+    assert.deepEqual(notes, ['older']);
+  });
+
   it('keeps the edits of a show whose delete is queued', async () => {
     await note('mine', async () => {
       throw offline();
