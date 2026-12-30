@@ -103,6 +103,23 @@ describe('withTrace (with Langfuse)', () => {
     }
   });
 
+  it('sends the parent of an LLM call that starts after the trace has failed', async () => {
+    const langfuse = captureLangfuse();
+    let go: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => (go = resolve));
+    let late: Promise<unknown> = Promise.resolve();
+    await assert.rejects(
+      withTrace('root', async () => {
+        late = waiting.then(callModel);
+        await Promise.all([late, Promise.reject(new Error('fetch failed'))]);
+      }),
+    );
+    go();
+    await late;
+    const root = await langfuse.named('root');
+    assert.equal((await langfuse.named('child')).parentId, root.id);
+  });
+
   it('records error on failure but rethrows', async () => {
     const langfuse = captureLangfuse();
     await assert.rejects(

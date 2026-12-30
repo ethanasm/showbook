@@ -67,6 +67,7 @@ export async function withTrace<T>(
   const attributes = { ...outer?.attributes, ...traceAttributes(attrs) };
   const startTime = new Date();
   let started = false;
+  let ended = false;
   let span: LangfuseSpan | undefined;
   const ctx: TraceContext = {
     attributes,
@@ -84,6 +85,9 @@ export async function withTrace<T>(
           observation.otelSpan.setAttributes(attributes);
           return observation;
         });
+        // `fn` can finish with work still running (Promise.all rejecting), and
+        // nothing else would end a span that this work starts.
+        if (ended) quietly(() => span?.end());
       }
       return span;
     },
@@ -106,6 +110,7 @@ export async function withTrace<T>(
       );
       throw err;
     } finally {
+      ended = true;
       quietly(() => span?.end());
     }
   });

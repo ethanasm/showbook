@@ -1,16 +1,22 @@
 import { LangfuseSpanProcessor } from '@langfuse/otel';
 import { setLangfuseTracerProvider, startObservation } from '@langfuse/tracing';
+import { setGlobalErrorHandler } from '@opentelemetry/core';
 import { BasicTracerProvider, type SpanExporter } from '@opentelemetry/sdk-trace-base';
+import { logger } from './logger';
 
 /** What the rest of this package uses of Langfuse. */
 export interface LangfuseClient {
   startObservation: typeof startObservation;
   flush(): Promise<void>;
+  /** Send everything, waiting for sends already under way. Nothing can be traced after it. */
+  close(): Promise<void>;
 }
 
 interface State {
   client: LangfuseClient | null;
   disabled: boolean;
+  /** When a failed send was last logged. */
+  failureLoggedAt?: number;
 }
 
 /**
@@ -22,12 +28,33 @@ const KEY = Symbol.for('showbook.langfuse');
 const store = globalThis as typeof globalThis & { [KEY]?: State };
 const state: State = (store[KEY] ??= { client: null, disabled: false });
 
+const FAILURE_LOG_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Without this a refused send is silent: nothing arrived for six weeks after
+ * Langfuse removed the endpoint our old SDK used. The error's text and data are
+ * left out because they can quote what was sent.
+ */
+function reportFailure(err: unknown): void {
+  const now = Date.now();
+  if (state.failureLoggedAt !== undefined && now - state.failureLoggedAt < FAILURE_LOG_INTERVAL_MS) return;
+  state.failureLoggedAt = now;
+  // A flush rejects with a list, one error per processor.
+  const { name, code } = ((Array.isArray(err) ? err[0] : err) ?? {}) as { name?: string; code?: string | number };
+  logger.warn(
+    { event: 'langfuse.export_failed', reason: name ?? 'unknown', status: code },
+    'Langfuse did not accept traces',
+  );
+}
+
 function createClient(processor: LangfuseSpanProcessor): LangfuseClient {
   // Langfuse's own provider, not OpenTelemetry's global one, so nothing else
   // in the process (Next.js has spans of its own) is ever sent there.
   const provider = new BasicTracerProvider({ spanProcessors: [processor] });
   setLangfuseTracerProvider(provider);
-  return { startObservation, flush: () => provider.forceFlush() };
+  // Sends on the batch timer have no caller, so their errors only surface here.
+  setGlobalErrorHandler(reportFailure);
+  return { startObservation, flush: () => provider.forceFlush(), close: () => provider.shutdown() };
 }
 
 export function getLangfuse(): LangfuseClient | null {
@@ -45,20 +72,26 @@ export function getLangfuse(): LangfuseClient | null {
     new LangfuseSpanProcessor({
       publicKey,
       secretKey,
-      baseUrl: process.env.LANGFUSE_BASEURL || undefined,
+      baseUrl: process.env.LANGFUSE_BASEURL?.replace(/\/+$/, '') || undefined,
     }),
   );
   return state.client;
 }
 
-export async function flushLangfuse(): Promise<void> {
+async function quietly(send: (client: LangfuseClient) => Promise<void>): Promise<void> {
   if (!state.client) return;
   try {
-    await state.client.flush();
-  } catch {
+    await send(state.client);
+  } catch (err) {
     // Never let observability failures break the caller.
+    reportFailure(err);
   }
 }
+
+export const flushLangfuse = (): Promise<void> => quietly((client) => client.flush());
+
+/** For process exit: unlike a flush, it also waits for a send already under way. */
+export const closeLangfuse = (): Promise<void> => quietly((client) => client.close());
 
 export const __test = {
   /** Trace through the real SDK into `exporter` instead of the network. */
@@ -80,6 +113,7 @@ export const __test = {
   reset(): void {
     state.client = null;
     state.disabled = false;
+    state.failureLoggedAt = undefined;
     setLangfuseTracerProvider(null);
   },
 };
