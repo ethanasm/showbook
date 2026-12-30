@@ -180,6 +180,10 @@ Everything below is off until its variable is set.
   delete the stopped database volume there.
 - **Disk.** Set the `PRE_MIGRATE_BACKUPS_KEEP` repo variable (for example
   `10`) and each healthy deploy deletes older `pre-migrate-*.dump` files.
+  Web images need no variable: each healthy deploy keeps the 3 newest commit
+  tags (two can point to the same image) and `:rollback`. Set
+  `WEB_IMAGES_KEEP` to keep a different number. Unused images built over 30
+  days ago go either way.
 
 ### Deploy safety net (backup → migrate → health gate → rollback)
 
