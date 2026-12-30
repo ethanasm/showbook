@@ -8,50 +8,7 @@ import assert from 'node:assert/strict';
 import { isContentMasked, maskContent, maskedErrorLabel } from '../content-policy';
 import { withTrace, traceLLM, groqUsage } from '../trace';
 import { __test as langfuseTest } from '../langfuse';
-
-interface Recorded {
-  name: string;
-  model?: string;
-  input?: unknown;
-  metadata?: Record<string, unknown>;
-  output?: unknown;
-  usage?: unknown;
-  level?: string;
-  statusMessage?: string;
-}
-
-function makeFakeLangfuse() {
-  const generations: Recorded[] = [];
-  const traces: Recorded[] = [];
-  const generation = (o: {
-    name: string;
-    model?: string;
-    input?: unknown;
-    metadata?: Record<string, unknown>;
-  }) => {
-    const g: Recorded = { name: o.name, model: o.model, input: o.input, metadata: o.metadata };
-    generations.push(g);
-    return {
-      end(e: { output?: unknown; usage?: unknown; level?: string; statusMessage?: string }) {
-        Object.assign(g, e);
-      },
-    };
-  };
-  const fake = {
-    trace(o: { name: string; metadata?: Record<string, unknown> }) {
-      const t: Recorded = { name: o.name, metadata: o.metadata };
-      traces.push(t);
-      return {
-        generation,
-        update(u: { output?: unknown; metadata?: Record<string, unknown> }) {
-          Object.assign(t, u);
-        },
-      };
-    },
-    generation,
-  };
-  return { fake, generations, traces };
-}
+import { captureLangfuse } from './langfuse-export';
 
 const EMAIL_BODY = 'Your order for Radiohead at Madison Square Garden, section 104 row 7';
 const messages = [
@@ -63,8 +20,11 @@ const completion = {
   usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
 };
 
-function assertNoEmailText(value: unknown): void {
-  const text = JSON.stringify(value ?? null);
+/** A trace is only sent when it holds an LLM call. */
+const callModel = () =>
+  traceLLM({ name: 'groq.call', model: 'm', input: 'in', run: async () => 'out' });
+
+function assertNoEmailText(text: string): void {
   assert.ok(!text.includes('Radiohead'), `leaked content: ${text}`);
   assert.ok(!text.includes('Madison'), `leaked content: ${text}`);
 }
@@ -149,8 +109,7 @@ describe('maskedErrorLabel', () => {
 
 describe('traceLLM masking', () => {
   it('records model and usage but neither prompt nor completion', async () => {
-    const { fake, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     const out = await traceLLM({
       name: 'groq.extractShowFromEmail',
       model: 'openai/gpt-oss-120b',
@@ -163,18 +122,16 @@ describe('traceLLM masking', () => {
     // The caller still gets the real completion.
     assert.equal(out, completion);
 
-    const g = generations[0]!;
+    const g = await langfuse.named('groq.extractShowFromEmail');
     assert.equal(g.model, 'openai/gpt-oss-120b');
     assert.deepEqual(g.usage, { input: 120, output: 30, total: 150 });
     assert.deepEqual(g.metadata, { attempt: 0, contentMasked: true });
     assert.deepEqual(g.output, { masked: true, reason: 'email-content', chars: 40 });
-    assertNoEmailText(g.input);
-    assertNoEmailText(g.output);
+    assertNoEmailText(await langfuse.text());
   });
 
   it('records the failure without the provider message', async () => {
-    const { fake, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     const err = Object.assign(new Error(`failed_generation: ${EMAIL_BODY}`), { status: 400 });
     await assert.rejects(
       traceLLM({
@@ -187,13 +144,14 @@ describe('traceLLM masking', () => {
       }),
       /failed_generation/,
     );
-    assert.equal(generations[0]?.level, 'ERROR');
-    assert.equal(generations[0]?.statusMessage, 'Error (status 400)');
+    const g = await langfuse.named('groq.extractShowFromPdfText');
+    assert.equal(g.level, 'ERROR');
+    assert.equal(g.statusMessage, 'Error (status 400)');
+    assertNoEmailText(await langfuse.text());
   });
 
   it('leaves an unrelated generation untouched', async () => {
-    const { fake, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await assert.rejects(
       traceLLM({
         name: 'groq.parseShowInput',
@@ -204,16 +162,16 @@ describe('traceLLM masking', () => {
         },
       }),
     );
-    assert.equal(generations[0]?.input, 'Radiohead at MSG');
-    assert.equal(generations[0]?.statusMessage, 'boom');
-    assert.equal(generations[0]?.metadata, undefined);
+    const g = await langfuse.named('groq.parseShowInput');
+    assert.equal(g.input, 'Radiohead at MSG');
+    assert.equal(g.statusMessage, 'boom');
+    assert.equal(g.metadata, undefined);
   });
 });
 
 describe('withTrace masking', () => {
   it('masks the trace output and every generation under it', async () => {
-    const { fake, traces, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await withTrace(
       'inbound_email.extract',
       async () => {
@@ -230,16 +188,16 @@ describe('withTrace masking', () => {
       { userId: 'u1', metadata: { batchSize: 1 } },
     );
 
-    assert.deepEqual(traces[0]?.metadata, { batchSize: 1, contentMasked: true });
-    assert.deepEqual(traces[0]?.output, { masked: true, reason: 'email-content' });
-    assertNoEmailText(generations[0]?.input);
-    assertNoEmailText(generations[0]?.output);
-    assert.deepEqual(generations[0]?.usage, { input: 120, output: 30, total: 150 });
+    const trace = await langfuse.named('inbound_email.extract');
+    assert.deepEqual(trace.metadata, { batchSize: 1, contentMasked: true });
+    assert.deepEqual(trace.output, { masked: true, reason: 'email-content' });
+    assertNoEmailText(await langfuse.text());
+    const g = await langfuse.named('groq.someFutureHelper');
+    assert.deepEqual(g.usage, { input: 120, output: 30, total: 150 });
   });
 
   it('keeps a trace opened inside a masked one masked', async () => {
-    const { fake, traces, generations } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await withTrace('inbound_email.extract', async () => {
       // Neither name is on the list: both are masked through the parent.
       return withTrace('helper.lookupVenue', async () => {
@@ -254,34 +212,44 @@ describe('withTrace masking', () => {
       });
     });
 
-    assert.equal(traces.length, 2);
-    assert.deepEqual(traces[1]?.metadata, { contentMasked: true });
-    assert.deepEqual(traces[1]?.output, { masked: true, reason: 'email-content' });
-    assertNoEmailText(generations[0]?.input);
-    assertNoEmailText(generations[0]?.output);
+    const helper = await langfuse.named('helper.lookupVenue');
+    assert.deepEqual(helper.metadata, { contentMasked: true });
+    assert.deepEqual(helper.output, { masked: true, reason: 'email-content' });
+    assertNoEmailText(await langfuse.text());
+  });
 
-    // And the mask ends with the masked trace.
-    await withTrace('helper.lookupVenue', async () => 'plain');
-    assert.equal(traces[2]?.output, 'plain');
+  it('stops masking when the masked trace ends', async () => {
+    const langfuse = captureLangfuse();
+    await withTrace('inbound_email.extract', async () => callModel());
+    await withTrace('helper.lookupVenue', async () => {
+      await callModel();
+      return 'plain';
+    });
+    assert.equal((await langfuse.named('helper.lookupVenue')).output, 'plain');
   });
 
   it('masks the error of a failed email trace', async () => {
-    const { fake, traces } = makeFakeLangfuse();
-    langfuseTest.set(fake);
+    const langfuse = captureLangfuse();
     await assert.rejects(
       withTrace('trpc.enrichment.bulkScanGmail', async () => {
+        await callModel();
         throw new Error(`could not parse ${EMAIL_BODY}`);
       }),
     );
-    assert.deepEqual(traces[0]?.output, { error: 'Error' });
-    assert.deepEqual(traces[0]?.metadata, { contentMasked: true, errored: true });
+    const trace = await langfuse.named('trpc.enrichment.bulkScanGmail');
+    assert.deepEqual(trace.output, { error: 'Error' });
+    assert.deepEqual(trace.metadata, { contentMasked: true, errored: true });
+    assertNoEmailText(await langfuse.text());
   });
 
   it('still records the output of an unrelated trace', async () => {
-    const { fake, traces } = makeFakeLangfuse();
-    langfuseTest.set(fake);
-    await withTrace('trpc.enrichment.parseChat', async () => ({ headliner: 'Radiohead' }));
-    assert.deepEqual(traces[0]?.output, { headliner: 'Radiohead' });
-    assert.equal(traces[0]?.metadata, undefined);
+    const langfuse = captureLangfuse();
+    await withTrace('trpc.enrichment.parseChat', async () => {
+      await callModel();
+      return { headliner: 'Radiohead' };
+    });
+    const trace = await langfuse.named('trpc.enrichment.parseChat');
+    assert.deepEqual(trace.output, { headliner: 'Radiohead' });
+    assert.equal(trace.metadata, undefined);
   });
 });

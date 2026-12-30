@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { db, eq, venues } from '@showbook/db';
 import { child } from '@showbook/observability';
+import { isDemoUserId } from '@showbook/shared';
 import {
   chargePaidCall,
   getPlacePhotoMediaUrl,
@@ -14,7 +15,7 @@ import {
   isUserActive,
 } from '@showbook/api';
 import { fetchUpstream, isProxyableUrl } from '@/lib/image-proxy';
-import { fetchVenuePhoto } from '@/lib/venue-photo-fetch';
+import { demoSkipsVenuePhoto, fetchVenuePhoto } from '@/lib/venue-photo-fetch';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { resolveTrpcSession } from '../../trpc/[trpc]/resolve-session';
@@ -83,7 +84,7 @@ async function handleGet(
     .where(eq(venues.id, venueId))
     .limit(1);
 
-  if (!venue) {
+  if (!venue || demoSkipsVenuePhoto(session.user.id, venue)) {
     return new NextResponse('Not Found', {
       status: 404,
       headers: { 'Cache-Control': 'no-store' },
@@ -102,7 +103,8 @@ async function handleGet(
   // scripts/compare-venue-photos.mjs.
   const storedIsPlaces = Boolean(photoName) && !photoName!.startsWith('http');
 
-  if (venue.googlePlaceId && !storedIsPlaces) {
+  // Not for the demo: this would swap its free picture for a paid one.
+  if (venue.googlePlaceId && !storedIsPlaces && !isDemoUserId(session.user.id)) {
     try {
       const fresh = await lookupPhotoName(venue.googlePlaceId);
       if (fresh) {
