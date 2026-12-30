@@ -671,8 +671,12 @@ jobs:
       # keeps the install layer warm across CI runs when pnpm-lock.yaml
       # hasn't changed.
       - name: Build and push prod web image
+        id: push
+        # GitHub's registry sometimes refuses an image it was just sent ("blob
+        # unknown to registry"). The steps below try once more.
+        continue-on-error: true
         uses: docker/build-push-action@v7
-        with:
+        with: &image
           context: .
           file: apps/web/Dockerfile
           target: prod
@@ -691,6 +695,16 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/showbook-web:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Wait before trying again
+        if: steps.push.outcome == 'failure'
+        run: sleep 30
+
+      # The builder still has every layer, so this mostly just uploads again.
+      - name: Build and push prod web image (second try)
+        if: steps.push.outcome == 'failure'
+        uses: docker/build-push-action@v7
+        with: *image
 
   e2e:
     name: Playwright E2E (shard ${{ matrix.shard }}/4)
