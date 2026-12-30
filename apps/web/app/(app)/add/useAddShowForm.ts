@@ -24,6 +24,7 @@ import {
   type SelectedFestivalArtist,
   type FestivalLineupMeta,
 } from "@/components/add/useFestivalLineup";
+import { useConsent } from "@/components/ai-consent/useConsent";
 import { useMediaStaging } from "@/components/add/MediaUploadSection";
 import { useEditShowPrefill } from "./useEditShowPrefill";
 import type {
@@ -247,6 +248,8 @@ export function useAddShowForm() {
   // Mutations
   // The AI features show a daily-limit refusal inline (DailyLimitNotice),
   // so the global toast for it is off; their other errors still toast.
+  // Asked before each of these sends anything (packages/api/src/ai-consent.ts).
+  const { ask: askAi, modal: aiConsentModal } = useConsent("ai");
   const parseChat = trpc.enrichment.parseChat.useMutation({
     meta: { dailyLimitToast: false },
   });
@@ -516,6 +519,10 @@ export function useAddShowForm() {
   const handlePdfImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!(await askAi())) {
+      if (pdfInputRef.current) pdfInputRef.current.value = "";
+      return;
+    }
     setPdfImporting(true);
     setPdfError(null);
     setPdfLimit(null);
@@ -562,7 +569,7 @@ export function useAddShowForm() {
       setPdfImporting(false);
       if (pdfInputRef.current) pdfInputRef.current.value = "";
     }
-  }, [extractFromPdf]);
+  }, [askAi, extractFromPdf]);
 
   // ── Festival poster / schedule upload ─────────────────────────
   const [festivalModalOpen, setFestivalModalOpen] = useState(false);
@@ -623,16 +630,18 @@ export function useAddShowForm() {
       const file = e.target.files?.[0];
       // Reset the input so the same filename can be re-selected later.
       e.target.value = "";
-      if (!file) return;
+      if (!file || !(await askAi())) return;
       await openFestivalPicker(file);
     },
-    [openFestivalPicker],
+    [askAi, openFestivalPicker],
   );
 
   const handlePlaybillUpload = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
+      // Reset the input so the same photo can be picked again after a no.
+      e.target.value = "";
+      if (!file || !(await askAi())) return;
 
       const reader = new FileReader();
       reader.onload = async () => {
@@ -655,7 +664,7 @@ export function useAddShowForm() {
       };
       reader.readAsDataURL(file);
     },
-    [extractCast],
+    [askAi, extractCast],
   );
 
   const handleSelectGmailResult = useCallback(
@@ -1232,6 +1241,7 @@ export function useAddShowForm() {
     venueLimit, venueSearchUnavailable, venuePicked, venueByHand,
     setlistQuery,
     createShow, updateShow,
+    askAi, aiConsentModal,
     extractCast, extractFromPdf,
     parseChat,
     scanGmailForShow,

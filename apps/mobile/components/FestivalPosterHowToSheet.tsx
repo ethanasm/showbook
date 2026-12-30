@@ -13,6 +13,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { useRouter } from 'expo-router';
 import { Image as ImageIcon } from '@/lib/icons';
 
+import { AiConsentPanel, useAiConsent } from './AiConsent';
 import { Sheet } from './Sheet';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
@@ -35,8 +36,11 @@ export function FestivalPosterHowToSheet({
   const { showToast } = useFeedback();
   const [picking, setPicking] = React.useState(false);
 
+  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+
   const handlePick = React.useCallback(async () => {
     if (picking) return;
+    if (!(await askAi())) return;
     setPicking(true);
     try {
       const res = await pickFestivalImage();
@@ -54,60 +58,70 @@ export function FestivalPosterHowToSheet({
     } finally {
       setPicking(false);
     }
-  }, [picking, router, showToast, onClose]);
+  }, [askAi, picking, router, showToast, onClose]);
+
+  // Closing the sheet with the question up is a no.
+  const close = (): void => {
+    if (askingAi) aiPanel.onCancel();
+    onClose();
+  };
 
   return (
-    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={420}>
-      <View style={styles.body} testID="festival-poster-how-to-sheet">
-        <View style={styles.header}>
-          <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
-            <ImageIcon size={18} color={colors.accentStrong} strokeWidth={1.8} />
+    <Sheet open={open} onClose={close} fit estimatedContentHeight={420}>
+      {askingAi ? (
+        <AiConsentPanel {...aiPanel} />
+      ) : (
+        <View style={styles.body} testID="festival-poster-how-to-sheet">
+          <View style={styles.header}>
+            <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
+              <ImageIcon size={18} color={colors.accentStrong} strokeWidth={1.8} />
+            </View>
+            <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>
+              FESTIVAL · LINEUP · POSTER
+            </Text>
+            <Text style={[styles.title, { color: colors.ink }]}>
+              Read a poster, get the lineup
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.muted }]}>
+              Upload a festival poster and we&apos;ll extract the artists, festival name,
+              dates, and venue. Tweak the list before saving — anything we miss, you can
+              add by hand.
+            </Text>
           </View>
-          <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>
-            FESTIVAL · LINEUP · POSTER
-          </Text>
-          <Text style={[styles.title, { color: colors.ink }]}>
-            Read a poster, get the lineup
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.muted }]}>
-            Upload a festival poster and we&apos;ll extract the artists, festival name,
-            dates, and venue. Tweak the list before saving — anything we miss, you can
-            add by hand.
-          </Text>
-        </View>
 
-        <View style={styles.footer}>
-          <Pressable
-            onPress={() => void handlePick()}
-            disabled={picking}
-            accessibilityRole="button"
-            accessibilityLabel="Pick a poster image"
-            testID="festival-poster-how-to-pick"
-            style={({ pressed }) => [
-              styles.cta,
-              {
-                backgroundColor: colors.accent,
-                opacity: picking ? 0.7 : pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            {picking ? (
-              <ActivityIndicator size="small" color={colors.accentText} />
-            ) : (
-              <>
-                <ImageIcon size={16} color={colors.accentText} strokeWidth={2} />
-                <Text style={[styles.ctaLabel, { color: colors.accentText }]}>
-                  Pick a poster
-                </Text>
-              </>
-            )}
-          </Pressable>
-          <Text style={[styles.hint, { color: colors.faint }]}>
-            JPG / PNG / HEIC, up to ~10 MB. Image only for now — PDF schedules will
-            land later.
-          </Text>
+          <View style={styles.footer}>
+            <Pressable
+              onPress={() => void handlePick()}
+              disabled={picking}
+              accessibilityRole="button"
+              accessibilityLabel="Pick a poster image"
+              testID="festival-poster-how-to-pick"
+              style={({ pressed }) => [
+                styles.cta,
+                {
+                  backgroundColor: colors.accent,
+                  opacity: picking ? 0.7 : pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              {picking ? (
+                <ActivityIndicator size="small" color={colors.accentText} />
+              ) : (
+                <>
+                  <ImageIcon size={16} color={colors.accentText} strokeWidth={2} />
+                  <Text style={[styles.ctaLabel, { color: colors.accentText }]}>
+                    Pick a poster
+                  </Text>
+                </>
+              )}
+            </Pressable>
+            <Text style={[styles.hint, { color: colors.faint }]}>
+              JPG / PNG / HEIC, up to ~10 MB. Image only for now — PDF schedules will
+              land later.
+            </Text>
+          </View>
         </View>
-      </View>
+      )}
     </Sheet>
   );
 }

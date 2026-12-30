@@ -43,6 +43,8 @@ export interface GmailImportApi {
  * asks for the name instead of losing what was entered.
  */
 export function useAddShowGmail(args: {
+  /** Asks before the matching emails go to the AI service. */
+  askConsent: () => Promise<boolean>;
   scanGmailForShow: ScanGmailMutation;
   /** The artist, or the title of a theatre show or festival. */
   getShowName: () => string;
@@ -50,7 +52,7 @@ export function useAddShowGmail(args: {
   hasOtherEntries: () => boolean;
   openInboxImport: () => void;
 }): GmailImportApi {
-  const { scanGmailForShow, getShowName, getVenueName, hasOtherEntries, openInboxImport } = args;
+  const { askConsent, scanGmailForShow, getShowName, getVenueName, hasOtherEntries, openInboxImport } = args;
   const [scanning, setScanning] = useState(false);
   const [results, setResults] = useState<GmailResult[]>([]);
   const [showResults, setShowResults] = useState(false);
@@ -100,6 +102,10 @@ export function useAddShowGmail(args: {
         // it, or that reads as a cancel while the scan is still running.
         stopWaiting();
         try {
+          if (!(await askConsent())) {
+            setShowResults(false);
+            return;
+          }
           const venueName = getVenueName();
           const next = await scanGmailForShow.mutateAsync({
             accessToken: e.data.accessToken,
@@ -135,7 +141,7 @@ export function useAddShowGmail(args: {
     };
     stopWaitingRef.current = stopWaiting;
     window.addEventListener("message", handler);
-  }, [scanGmailForShow, getShowName, getVenueName, hasOtherEntries, openInboxImport]);
+  }, [askConsent, scanGmailForShow, getShowName, getVenueName, hasOtherEntries, openInboxImport]);
 
   const hide = useCallback(() => setShowResults(false), []);
 

@@ -575,6 +575,13 @@
       "when": 1798696800000,
       "tag": "0081_billed_in",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798700400000,
+      "tag": "0082_accepted_ai_at",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,7 @@ import React from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -29,6 +30,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
 import { ChevronLeft, Image as ImageIcon, RefreshCcw } from '@/lib/icons';
 
+import { AiConsentPanel, useAiConsent } from '../../components/AiConsent';
 import { TopBar } from '../../components/TopBar';
 import { DailyLimitNotice } from '../../components/DailyLimitNotice';
 import type { DailyLimitInfo } from '@/lib/daily-limit';
@@ -118,7 +120,10 @@ export default function FestivalPosterScreen(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+
   const pickPoster = React.useCallback(async () => {
+    if (!(await askAi())) return;
     const res = await pickFestivalImage();
     if (res.permissionDenied) {
       showToast({
@@ -130,7 +135,7 @@ export default function FestivalPosterScreen(): React.JSX.Element {
     if (res.cancelled || !res.image) return;
     setPoster(res.image);
     void flow.extractFromSource({ base64: res.image.base64, kind: 'image' });
-  }, [flow, showToast]);
+  }, [askAi, flow, showToast]);
 
   const tryAgain = React.useCallback(() => {
     setPoster(null);
@@ -165,7 +170,11 @@ export default function FestivalPosterScreen(): React.JSX.Element {
         />
 
         <ContentColumn kind="form" fill>
-          {isIdle ? (
+          {isIdle && askingAi ? (
+            <ScrollView>
+              <AiConsentPanel {...aiPanel} />
+            </ScrollView>
+          ) : isIdle ? (
             <IdleSplash onPick={pickPoster} />
           ) : isExtracting ? (
             <ExtractingState posterUri={poster?.uri ?? null} />

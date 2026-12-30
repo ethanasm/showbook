@@ -9,6 +9,7 @@ import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError, isDemoLookup } from './demo';
+import { assertAiConsent, type AiConsentKind } from './ai-consent';
 import { assertCanCall, SubscriptionRequiredError } from './subscription';
 import { noteUserActive } from './user-activity';
 import { isDemoEnabled, isDemoUserId, todayInTimeZone } from '@showbook/shared';
@@ -309,6 +310,19 @@ function requireFeature(feature: AccessFeature | 'appleMusic') {
 
 /** Procedures that read the user's Gmail. */
 export const gmailProcedure = requireFeature('gmail');
+
+/** Refuses the call unless the user agreed to it going to the AI service. */
+function refuseWithoutConsent(kind: AiConsentKind) {
+  return t.middleware(async ({ ctx, next }) => {
+    await assertAiConsent(ctx.db, ctx.session!.user!.id!, kind);
+    return next();
+  });
+}
+
+/** Procedures that send what the user typed or uploaded to the AI service. */
+export const aiProcedure = protectedProcedure.use(refuseWithoutConsent('ai'));
+/** Procedures that send the user's email to the AI service. */
+export const gmailScanProcedure = gmailProcedure.use(refuseWithoutConsent('gmail'));
 /** Procedures that act on the user's Spotify account. */
 export const spotifyProcedure = requireFeature('spotify');
 /** Procedures that act on the user's Apple Music account. */

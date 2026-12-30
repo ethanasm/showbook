@@ -5,7 +5,7 @@
  *
  *   - Connections: the music services (each a switch, and a row that opens
  *     its screen), ticket emails, AI assistants.
- *   - Preferences: daily email, theme, compact lists, setlist spoilers.
+ *   - Preferences: daily email, AI help, theme, compact lists, setlist spoilers.
  *     Theme stays on this phone; the rest are saved to the account, as on
  *     web Settings.
  *   - Your stuff: Following, Artists, Venues, and the offline copy.
@@ -20,7 +20,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
-import { isDemoUserId, subscriptionSummary } from '@showbook/shared';
+import { AI_SETTING, isDemoUserId, subscriptionSummary } from '@showbook/shared';
 import {
   Download,
   EyeOff,
@@ -39,7 +39,9 @@ import {
   Ticket,
   Trash2,
   UserRound,
+  WandSparkles,
 } from '@/lib/icons';
+import { AiConsentSheet, useAiConsent } from '../components/AiConsent';
 import { DeleteDataSheet } from '../components/DeleteDataSheet';
 import { SegmentedControl } from '../components/SegmentedControl';
 import {
@@ -87,6 +89,11 @@ export default function MeScreen(): React.JSX.Element {
   const { showToast, dismissToast } = useFeedback();
   const music = useMusicServices();
   const preferences = usePreferences();
+  const ai = useAiConsent();
+  const turnAiOff = trpc.preferences.setAiConsent.useMutation({
+    onSuccess: () => utils.preferences.get.invalidate(),
+    onError: () => showToast({ kind: 'error', text: "Couldn't save that. Please try again." }),
+  });
   const spotify = useSpotifyConnection();
   const appleMusicQuery = trpc.appleMusic.connectionStatus.useQuery(undefined, {
     enabled: Boolean(token),
@@ -246,6 +253,24 @@ export default function MeScreen(): React.JSX.Element {
           }
         />
         <SettingsRow
+          icon={WandSparkles}
+          label={AI_SETTING.label}
+          detail={AI_SETTING.detail}
+          accessory={
+            // Saved on the spot, never queued: "off" has to mean off now.
+            <SettingsSwitch
+              on={ai.accepted}
+              onChange={(next) => {
+                if (next) void ai.ask();
+                else turnAiOff.mutate({ accepted: false });
+              }}
+              disabled={!ai.ready || !network.online || turnAiOff.isPending}
+              label={AI_SETTING.label}
+              testID="me-ai-help"
+            />
+          }
+        />
+        <SettingsRow
           icon={Sun}
           label="Theme"
           wrap
@@ -386,6 +411,7 @@ export default function MeScreen(): React.JSX.Element {
           />
         )}
       </SettingsSection>
+      <AiConsentSheet open={ai.open} panel={ai.panel} />
       <DeleteDataSheet
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}

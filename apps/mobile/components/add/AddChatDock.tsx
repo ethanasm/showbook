@@ -34,6 +34,7 @@ import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { getDailyLimit, type DailyLimitInfo } from '@/lib/daily-limit';
+import { AiConsentSheet, useAiConsent } from '@/components/AiConsent';
 import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 import { toUserMessage } from '@/lib/errors';
 import {
@@ -115,6 +116,8 @@ export function AddChatDock({
   const { height } = useWindowDimensions();
   // The thread shows the daily-limit notice itself.
   const parse = trpc.enrichment.parseChat.useMutation({ meta: { dailyLimitToast: false } });
+  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+  const asking = React.useRef(false);
   const utils = trpc.useUtils();
 
   const isPanel = layout === 'panel';
@@ -162,7 +165,13 @@ export function AddChatDock({
 
   const send = React.useCallback(async () => {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || asking.current) return;
+    asking.current = true;
+    const agreed = await askAi().finally(() => {
+      asking.current = false;
+    });
+    // The message stays in the box, unsent.
+    if (!agreed) return;
     say('user', trimmed);
     setText('');
     setTmMatches(null);
@@ -223,7 +232,7 @@ export function AddChatDock({
         setTmSearching(false);
       }
     }
-  }, [text, busy, say, sayLimit, parse, setRecentShows, onParsed, utils]);
+  }, [askAi, text, busy, say, sayLimit, parse, setRecentShows, onParsed, utils]);
 
   const pickMatch = React.useCallback(
     (match: TmChatMatch) => {
@@ -465,6 +474,7 @@ export function AddChatDock({
           {thread}
         </View>
         {composer}
+        <AiConsentSheet open={askingAi} panel={aiPanel} />
       </View>
     );
   }
@@ -477,6 +487,7 @@ export function AddChatDock({
       ]}
       pointerEvents="box-none"
     >
+      <AiConsentSheet open={askingAi} panel={aiPanel} />
       <View
         style={[
           styles.dock,

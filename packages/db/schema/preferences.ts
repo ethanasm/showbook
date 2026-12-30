@@ -46,6 +46,10 @@ export const userPreferences = pgTable('user_preferences', {
   acceptedGmailScanAt: timestamp('accepted_gmail_scan_at', {
     withTimezone: true,
   }),
+  // When the user said yes to sending what they type, upload and save to
+  // the AI service (Groq). Null = not asked yet, said no, or turned it off,
+  // and nothing is sent. Gmail import and email forwarding ask separately.
+  acceptedAiAt: timestamp('accepted_ai_at', { withTimezone: true }),
   // When the user finished the mobile first-run wizard. The app's local
   // SecureStore flag is wiped on every sign-out, so this is the durable
   // record: the app checks it before showing the wizard again.

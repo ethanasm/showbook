@@ -12,6 +12,7 @@ interface ScriptedDb {
   updateCalls: number;
 }
 
+const PREAMBLE: { calls: number; rendered: string | null | undefined } = { calls: 0, rendered: undefined };
 const EMAILS_COUNTED: number[] = [];
 const SCRIPT: ScriptedDb = { selectResults: [], updateCalls: 0 };
 
@@ -133,7 +134,10 @@ const fakeResend = {
 mock.module('@showbook/api', {
   namedExports: {
     isTmRateLimited: (err: unknown) => (err as { status?: number } | null)?.status === 429,
-    generateDigestPreamble: async () => 'Welcome back.',
+    generateDigestPreamble: async () => {
+      PREAMBLE.calls += 1;
+      return 'Written by AI.';
+    },
     // Deterministic HMAC-shaped token for assertions; the real
     // signer is unit-tested in `packages/api/src/__tests__/unsubscribe-token.test.ts`.
     signUnsubscribeToken: (userId: string) => `${userId}.test-hmac`,
@@ -149,7 +153,10 @@ mock.module('@showbook/api', {
 
 mock.module('@showbook/emails', {
   namedExports: {
-    renderDailyDigest: async () => '<html>digest</html>',
+    renderDailyDigest: async (props: { preamble?: string | null }) => {
+      PREAMBLE.rendered = props.preamble;
+      return '<html>digest</html>';
+    },
   },
 });
 
@@ -165,6 +172,8 @@ before(async () => {
 
 beforeEach(() => {
   EMAILS_COUNTED.length = 0;
+  PREAMBLE.calls = 0;
+  PREAMBLE.rendered = undefined;
   resendMock.calls = [];
   resendMock.optionsCalls = [];
   resendMock.response = { data: { id: 'email-1' }, error: null };
@@ -250,6 +259,28 @@ describe('runDailyDigest', () => {
     );
     void todayStr;
   });
+
+  for (const acceptedAiAt of [null, new Date()]) {
+    it(`${acceptedAiAt ? 'has AI write' : 'never sends anything to AI for'} the opening when AI help is ${acceptedAiAt ? 'on' : 'off'}`, async () => {
+      const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().split('T')[0]!;
+      reset([
+        [],
+        [{ userId: 'u1', email: 'u1@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null, acceptedAiAt }],
+        [], // venueRows
+        [], // performerRows
+        [], // activeRegionRows
+        [], // todayRows
+        [{ id: 's1', date: soon, venueName: 'Greek' }],
+        [{ id: 's1', kind: 'concert', productionName: null }],
+        [{ showId: 's1', name: 'Phoebe' }],
+      ]);
+      const result = await runDailyDigest({ resend: fakeResend });
+      assert.equal(result.sent, 1);
+      assert.equal(PREAMBLE.calls, acceptedAiAt ? 1 : 0);
+      // Without one, the template writes its own fixed greeting.
+      assert.equal(PREAMBLE.rendered, acceptedAiAt ? 'Written by AI.' : null);
+    });
+  }
 
   it('dry-runs when Resend key is missing but content exists', async () => {
     const today = new Date();

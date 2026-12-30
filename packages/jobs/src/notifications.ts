@@ -437,6 +437,7 @@ export async function runDailyDigest(
       // Phase 11 §15o — spoiler-blur preference applied to the
       // PredictedSetlistTile in the "Tonight" section.
       setlistSpoilers: userPreferences.setlistSpoilers,
+      acceptedAiAt: userPreferences.acceptedAiAt,
     })
     .from(userPreferences)
     .innerJoin(users, eq(userPreferences.userId, users.id));
@@ -749,12 +750,17 @@ export async function runDailyDigest(
       const displayName = user.displayName ?? 'there';
       let preamble: string | null = null;
       try {
-        // Its own trace, so the AI record can be found by the person it's about.
-        preamble = await withTrace(
-          'notifications.digest.preamble',
-          () => generateDigestPreamble({ displayName, todayShows, upcomingShows, newAnnouncements }),
-          { userId: user.userId, tags: ['llm'] },
-        );
+        // The opening lines are written by the AI service from the user's name
+        // and shows, so only for someone who agreed to that. Everyone else
+        // gets the plain greeting.
+        if (user.acceptedAiAt != null) {
+          // Its own trace, so the AI record can be found by the person it's about.
+          preamble = await withTrace(
+            'notifications.digest.preamble',
+            () => generateDigestPreamble({ displayName, todayShows, upcomingShows, newAnnouncements }),
+            { userId: user.userId, tags: ['llm'] },
+          );
+        }
       } catch (err) {
         log.warn(
           { err, event: 'notifications.digest.preamble_failed', userId: user.userId },

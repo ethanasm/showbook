@@ -11,6 +11,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Drama } from '@/lib/icons';
 
+import { AiConsentPanel, useAiConsent } from './AiConsent';
 import { Sheet } from './Sheet';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
@@ -48,8 +49,11 @@ export function PlaybillExtractSheet({
   });
   const [dailyLimit, setDailyLimit] = React.useState<DailyLimitInfo | null>(null);
 
+  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+
   const handlePick = React.useCallback(async () => {
     if (busy) return;
+    if (!(await askAi())) return;
     setBusy(true);
     setDailyLimit(null);
     try {
@@ -91,60 +95,70 @@ export function PlaybillExtractSheet({
     } finally {
       setBusy(false);
     }
-  }, [busy, extractCast, onClose, onExtracted, showToast]);
+  }, [askAi, busy, extractCast, onClose, onExtracted, showToast]);
+
+  // Closing the sheet with the question up is a no.
+  const close = (): void => {
+    if (askingAi) aiPanel.onCancel();
+    onClose();
+  };
 
   return (
-    <Sheet open={open} onClose={onClose} fit estimatedContentHeight={420}>
-      <View style={styles.body} testID="playbill-extract-sheet">
-        <View style={styles.header}>
-          <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
-            <Drama size={18} color={colors.accentStrong} strokeWidth={1.8} />
+    <Sheet open={open} onClose={close} fit estimatedContentHeight={420}>
+      {askingAi ? (
+        <AiConsentPanel {...aiPanel} />
+      ) : (
+        <View style={styles.body} testID="playbill-extract-sheet">
+          <View style={styles.header}>
+            <View style={[styles.iconBubble, { backgroundColor: colors.accentFaded }]}>
+              <Drama size={18} color={colors.accentStrong} strokeWidth={1.8} />
+            </View>
+            <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>
+              THEATRE · CAST · PLAYBILL
+            </Text>
+            <Text style={[styles.title, { color: colors.ink }]}>
+              Read a playbill, get the cast
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.muted }]}>
+              Upload a photo of the playbill cast page and we&apos;ll pull out the
+              principal cast and their roles. Tweak the list before saving — anything
+              we miss, you can add by hand.
+            </Text>
           </View>
-          <Text style={[styles.eyebrow, { color: colors.accentStrong }]}>
-            THEATRE · CAST · PLAYBILL
-          </Text>
-          <Text style={[styles.title, { color: colors.ink }]}>
-            Read a playbill, get the cast
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.muted }]}>
-            Upload a photo of the playbill cast page and we&apos;ll pull out the
-            principal cast and their roles. Tweak the list before saving — anything
-            we miss, you can add by hand.
-          </Text>
-        </View>
 
-        {dailyLimit ? (
-          <DailyLimitNotice limit={dailyLimit} hint="You can still add the cast by hand." />
-        ) : null}
+          {dailyLimit ? (
+            <DailyLimitNotice limit={dailyLimit} hint="You can still add the cast by hand." />
+          ) : null}
 
-        <View style={styles.footer}>
-          <Pressable
-            onPress={() => void handlePick()}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Pick a playbill image"
-            testID="playbill-extract-pick"
-            style={({ pressed }) => [
-              styles.cta,
-              { backgroundColor: colors.accent, opacity: busy ? 0.7 : pressed ? 0.85 : 1 },
-            ]}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color={colors.accentText} />
-            ) : (
-              <>
-                <Drama size={16} color={colors.accentText} strokeWidth={2} />
-                <Text style={[styles.ctaLabel, { color: colors.accentText }]}>
-                  Pick a playbill
-                </Text>
-              </>
-            )}
-          </Pressable>
-          <Text style={[styles.hint, { color: colors.faint }]}>
-            JPG / PNG / HEIC. We skip ensemble, swings, and understudies.
-          </Text>
+          <View style={styles.footer}>
+            <Pressable
+              onPress={() => void handlePick()}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Pick a playbill image"
+              testID="playbill-extract-pick"
+              style={({ pressed }) => [
+                styles.cta,
+                { backgroundColor: colors.accent, opacity: busy ? 0.7 : pressed ? 0.85 : 1 },
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator size="small" color={colors.accentText} />
+              ) : (
+                <>
+                  <Drama size={16} color={colors.accentText} strokeWidth={2} />
+                  <Text style={[styles.ctaLabel, { color: colors.accentText }]}>
+                    Pick a playbill
+                  </Text>
+                </>
+              )}
+            </Pressable>
+            <Text style={[styles.hint, { color: colors.faint }]}>
+              JPG / PNG / HEIC. We skip ensemble, swings, and understudies.
+            </Text>
+          </View>
         </View>
-      </View>
+      )}
     </Sheet>
   );
 }
