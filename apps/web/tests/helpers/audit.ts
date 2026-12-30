@@ -298,8 +298,9 @@ export async function hideDevIndicator(page: Page) {
  *     `overflow-x: auto|scroll` and does not scroll vertically (an
  *     intentional horizontal rail; a modal or list that only scrolls
  *     vertically does not count), text and inline elements inside a
- *     `text-overflow: ellipsis` box (truncation by design), and anything
- *     inside a Leaflet map. Only the outermost offender is reported.
+ *     `text-overflow: ellipsis` box (truncation by design), anything inside
+ *     a Leaflet map, and anything inside a `data-audit-bleed` box (a picture
+ *     that runs off the page on purpose). Only the outermost offender is reported.
  *
  * Works under CSS zoom on <html>: body.scrollWidth is in unzoomed pixels, so
  * it is scaled back by the zoom factor; bounding rects are already on screen.
@@ -382,6 +383,7 @@ export async function overflowFailures(page: Page): Promise<string[]> {
         if (flagged.has(a)) return true;
         if (a.classList.contains('leaflet-container')) return true;
         if (isHScroller(a)) return true;
+        if (a.hasAttribute('data-audit-bleed')) return true;
         if (inlineSubject) {
           const cs = getComputedStyle(a);
           if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') return true;
