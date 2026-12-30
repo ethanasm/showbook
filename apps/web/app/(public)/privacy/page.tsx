@@ -313,7 +313,8 @@ export default function PrivacyPage() {
         <li>
           <strong>RevenueCat</strong> tells us whether a subscription is
           running. It gets your account ID when you open the payment
-          page, and what you buy.
+          page, and what you buy. It also gets your account ID when you
+          delete your account, so it can delete any record it has.
         </li>
         <li>
           <strong>We store</strong> which store you paid in, the plan,
@@ -337,7 +338,8 @@ export default function PrivacyPage() {
           <strong>Deleting your account</strong> cancels a subscription
           bought on the website and deletes your RevenueCat record. One
           bought through Apple has to be cancelled with Apple. Stripe
-          keeps your email and payment history.
+          keeps your email, Showbook account ID and any payment history,
+          even if you only opened the payment page.
         </li>
       </ul>
 

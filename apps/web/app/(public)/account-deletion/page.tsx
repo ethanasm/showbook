@@ -141,8 +141,9 @@ export default function AccountDeletionPage() {
           <strong>Subscriptions, once Showbook can be paid for</strong> —
           deleting your account cancels a subscription bought on the
           website. One bought through Apple has to be cancelled with
-          Apple. Stripe and Apple keep your payment history, and Stripe
-          keeps your email address.
+          Apple. Stripe and Apple keep your payment history. Stripe also
+          keeps your email address and Showbook account ID, even if you
+          only opened the payment page.
         </li>
         <li>
           <strong>Free trials, once Showbook can be paid for</strong> —
