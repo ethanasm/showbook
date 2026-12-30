@@ -216,26 +216,32 @@ For every row: linked to the person, never used for tracking.
 |:--|:--|:--|
 | Name, Email Address | From Google or Apple sign-in | App Functionality |
 | User ID | The Showbook account ID, which RevenueCat also gets | App Functionality, Analytics |
-| Device ID | Apple's vendor ID for the device (IDFV), which RevenueCat gets with every request | App Functionality |
+| Device ID | Apple's vendor ID for the device (IDFV), which RevenueCat gets, and a random ID for the installed app, which Expo gets when the app checks for updates | App Functionality, Analytics |
 | Purchase History | The subscription, plus ticket prices from imports | App Functionality, Analytics |
 | Coarse Location | Home region. RevenueCat works out the country from the internet address | App Functionality, Analytics |
 | Product Interaction | The days someone used Showbook, and plays from a connected music service | App Functionality, Analytics |
 | Photos or Videos | What people attach to shows | App Functionality |
 | Other User Content | Shows, notes, chat text | App Functionality |
 | Emails or Text Messages | Ticket emails read during an import | App Functionality |
-| Crash Data, Other Diagnostic Data | Crash and error reports | App Functionality |
+| Crash Data, Other Diagnostic Data | Crash and error reports. Expo also gets the error text if an update stops the app from starting | App Functionality |
 
 - **Home region is coarse.** When someone shares their location during setup, the
   app and the server both round it to two decimals (about 0.7 miles) before it is
   saved. Apple calls three or more decimals precise.
 - **Payment Info: not collected.** Apple takes the payment and Showbook never sees
   a card.
-- **Why Device ID:** RevenueCat's iPhone code sends the vendor ID in a header on
-  every request (`X-Apple-Device-Identifier`; read in purchases-ios 5.105.0).
+- **Why Device ID, from RevenueCat:** its iPhone code sends the vendor ID in a header
+  on every request (`X-Apple-Device-Identifier`; read in purchases-ios 5.105.0).
   `automaticDeviceIdentifierCollectionEnabled: false` in
   `apps/mobile/lib/apple-purchases.ts` stops the attribution identifiers but not
-  that header, and the React Native package has no setting that does. The
-  advertising ID isn't collected.
+  that header, and react-native-purchases 11.1.1 has no setting that does. Version
+  12.1.0 adds one (`deviceIdentifierCollectionMode`). RevenueCat's guide mentions
+  Device ID only for advertising identifiers, but Apple's question covers any
+  device-level ID. The advertising ID isn't collected.
+- **Why Device ID and Crash Data, from Expo:**
+  [Expo's guide](https://docs.expo.dev/eas-update/store-privacy-declarations/) lists
+  both for apps with over-the-air updates, Device ID for Analytics too. So dropping
+  RevenueCat's header wouldn't remove the Device ID row.
 - **Why Analytics:** RevenueCat says every app using it has to
   [declare purchases for Analytics and App Functionality](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy).
 
@@ -258,8 +264,7 @@ The text above is written for launch day. These have to be true first:
   (`packages/api/src/strip-location.ts`); one photo from before that still has it.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
   "You can't pay for Showbook yet". It also has to say that RevenueCat gets the
-  account ID and the device's vendor ID when the iPhone's subscribe screen opens,
-  and works out a country.
+  account ID when the iPhone's subscribe screen opens, and works out a country.
 - [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
 - [x] The app asks before it sends anything to Groq (5.1.2(i)): one question
   covers typed shows, uploads, saved shows and the daily email. Gmail import and
