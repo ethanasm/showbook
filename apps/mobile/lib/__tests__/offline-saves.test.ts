@@ -163,6 +163,29 @@ describe('saveOrQueue', () => {
     });
   }
 
+  it('leaves one pending change for a note saved several times offline', async () => {
+    for (const text of ['a', 'ab', 'abc']) {
+      await note(text, async () => {
+        throw offline();
+      });
+    }
+    const notes = (await pending()).map((w) => (w.payload as { notes: string }).notes);
+    assert.deepEqual(notes, ['abc']);
+  });
+
+  it('keeps the edits of a show whose delete is queued', async () => {
+    await note('mine', async () => {
+      throw offline();
+    });
+    await saveOrQueue({
+      mutation: 'shows.delete',
+      input: { showId: SHOW },
+      outbox: getCacheOutbox(),
+      call: async () => Promise.reject(offline()),
+    });
+    assert.deepEqual((await pending()).map((w) => w.mutation), ['shows.setNotes', 'shows.delete']);
+  });
+
   it('keeps the queued edits of a show whose delete is refused', async () => {
     await note('mine', async () => {
       throw offline();
@@ -440,7 +463,7 @@ describe('sign-out', () => {
     setCacheUser('ben');
     assert.deepEqual(await pending(), []);
     setCacheUser('ana');
-    assert.equal((await pending()).length, 2);
+    assert.deepEqual((await pending()).map((w) => (w.payload as { notes: string }).notes), ['two']);
   });
 
   it('keeps the changes when the cached queries cannot be wiped, and wipes them later', async () => {

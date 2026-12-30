@@ -22,7 +22,7 @@
  * React Native, expo-sqlite, or a live tRPC client.
  */
 
-import type { Outbox, PendingMutation } from '../cache/outbox';
+import type { Outbox, PendingMutation, PendingWrite } from '../cache/outbox';
 import {
   replaces,
   requestOutboxSync,
@@ -85,7 +85,7 @@ type Attempt<TResult> =
   | { kind: 'saved'; result: TResult }
   /** Not sent: an older write to the same record has to go first. */
   | { kind: 'waiting' }
-  | { kind: 'failed'; err: unknown; uncovers: boolean };
+  | { kind: 'failed'; err: unknown; replaced: PendingWrite[] };
 
 function start<TInput, TSnapshot, TResult>(
   ctx: MutationContext<TInput, TSnapshot, TResult>,
@@ -130,11 +130,27 @@ function start<TInput, TSnapshot, TResult>(
       for (const row of [...replaced, { id: pendingId }]) await outbox.drop(row.id);
       return { kind: 'saved' as const, result, pendingId };
     } catch (err) {
-      // If this one is given up, the older save is the latest again.
-      return { kind: 'failed' as const, err, pendingId, uncovers: replaced.length > 0 };
+      return { kind: 'failed' as const, err, pendingId, replaced };
     }
   });
   return { attempt, rollback };
+}
+
+type Failed = { err: unknown; replaced: PendingWrite[] };
+type Queue = Pick<MutationContext<unknown, unknown, unknown>, 'mutation' | 'outbox'>;
+
+/** The write stays queued, and one pending change per note is enough. */
+async function keep({ mutation, outbox }: Queue, pendingId: string, failed: Failed): Promise<void> {
+  await outbox.recordFailure(pendingId, classifyError(failed.err).message);
+  // A delete doesn't hold the edits it replaces, and may still be refused.
+  if (mutation === 'shows.delete') return;
+  for (const row of failed.replaced) await outbox.drop(row.id);
+}
+
+/** The write is dropped, so an older save it replaced is the latest again. */
+async function giveUp({ outbox }: Queue, pendingId: string, failed: Failed): Promise<void> {
+  await outbox.drop(pendingId);
+  if (failed.replaced.length > 0) requestOutboxSync();
 }
 
 /**
@@ -152,13 +168,12 @@ export async function saveOrQueue<TInput, TSnapshot, TResult>(
     return { status: 'saved', result: done.result, pendingId };
   }
   if (done.kind === 'waiting') return { status: 'queued', pendingId, signedOut: false };
-  const { status, message } = classifyError(done.err);
+  const { status } = classifyError(done.err);
   if (shouldQueue(done.err)) {
-    await ctx.outbox.recordFailure(pendingId, message);
+    await keep(ctx, pendingId, done);
     return { status: 'queued', pendingId, signedOut: status === 401 };
   }
-  await ctx.outbox.drop(pendingId);
-  if (done.uncovers) requestOutboxSync();
+  await giveUp(ctx, pendingId, done);
   rollback();
   throw done.err;
 }
@@ -194,11 +209,7 @@ export async function runOptimisticMutation<TInput, TSnapshot, TResult>(
       drop = false;
     }
   }
-  if (drop) {
-    await ctx.outbox.drop(pendingId);
-    if (done.uncovers) requestOutboxSync();
-  } else {
-    await ctx.outbox.recordFailure(pendingId, classifyError(err).message);
-  }
+  if (drop) await giveUp(ctx, pendingId, done);
+  else await keep(ctx, pendingId, done);
   throw err;
 }
