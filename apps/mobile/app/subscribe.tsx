@@ -130,11 +130,9 @@ export default function SubscribeScreen(): React.JSX.Element {
             fullWidth
             testID="subscription-manage"
           />
-          {offer.currency !== 'usd' ? (
-            <Text style={note}>
-              To withdraw from a purchase, open Purchase History in your Apple Account.
-            </Text>
-          ) : null}
+          <Text style={note}>
+            For a refund, or to withdraw from a purchase, open Purchase History in your Apple Account.
+          </Text>
         </View>
       ) : null}
 
@@ -147,7 +145,7 @@ export default function SubscribeScreen(): React.JSX.Element {
         <View style={styles.actions}>
           <Text style={note} testID="subscription-waiting">
             {apple.waiting === 'approval'
-              ? 'Waiting for the purchase to be approved. Showbook opens once it is.'
+              ? 'Waiting for the purchase to be approved. Showbook opens once it is, even if you go back to the plans.'
               : "Apple has your subscription. It can take a few minutes to open Showbook. Don't subscribe again."}
           </Text>
           <Button

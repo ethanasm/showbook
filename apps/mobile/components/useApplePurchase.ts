@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { AppState } from 'react-native';
 import type { SubscriptionPeriod, SubscriptionStatus } from '@showbook/shared';
 import {
   buy,
@@ -38,7 +39,7 @@ export interface ApplePurchase {
 }
 
 const OTHER_ACCOUNT =
-  "This Apple account's subscription belongs to another Showbook account. Sign in to that one.";
+  "This Apple account's subscription belongs to another Showbook account. Sign in to that one, or contact support if you deleted it.";
 /** How often to look while a purchase waits: the server hears of it by itself. */
 const LOOK_MS = 20_000;
 
@@ -53,9 +54,25 @@ export function useAppleRenewals(status: SubscriptionStatus | null | undefined):
   const apiKey =
     status?.stores?.includes('app_store') && !status.pretend ? status.appStoreKey : null;
   React.useEffect(() => {
-    const store = apiKey && userId ? loadAppStore() : null;
-    if (!store || !apiKey || !userId) return;
-    signInToStore(store, apiKey, userId).catch((err: unknown) => report('start', err));
+    if (!apiKey || !userId) return;
+    let started = false;
+    const start = async () => {
+      if (started) return;
+      started = true;
+      try {
+        const store = loadAppStore();
+        if (store) await signInToStore(store, apiKey, userId);
+      } catch (err) {
+        started = false;
+        report('start', err);
+      }
+    };
+    void start();
+    // It can fail offline, so try again when they come back to the app.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void start();
+    });
+    return () => sub.remove();
   }, [apiKey, userId]);
 }
 

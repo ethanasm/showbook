@@ -217,8 +217,8 @@ export const subscriptionRouter = router({
       const open = !needsSubscription(await getSubscriptionAccess(ctx.db, userId));
       const customer = input?.buying && !open ? await customerOf(ctx.db, userId) : null;
       if (customer) {
-        // A payment page left open in a browser could still be paid. Trouble at
-        // Stripe is no reason to refuse Apple's.
+        // A payment page left open in a browser could still be paid. Failing to
+        // close it is no reason to refuse Apple's.
         await expireOpenSessions(billing.stripeKey, customer).catch((err: unknown) =>
           log.warn(
             { event: 'billing.checkout.not_closed', userId, err },

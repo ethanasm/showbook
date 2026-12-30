@@ -661,7 +661,10 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   and the privacy page has to say that RevenueCat gets the account id when the
   iPhone's subscribe screen opens. In the sandbox, also try: account A subscribes,
   it renews with the app closed, A signs out, and B opens the subscribe screen. A
-  must keep it.
+  must keep it. And: delete an account while Apple's subscription runs, sign up
+  again and restore, once straight away and once after the app was in the
+  background. If RevenueCat refuses that (error 7), the server has to free the
+  purchase when it deletes the account.
 
 ## Per-user rate limits
 

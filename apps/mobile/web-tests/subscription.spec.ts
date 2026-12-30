@@ -185,6 +185,7 @@ test('one bought through Apple is managed with Apple', async ({ page }) => {
   await start(page, PAYS_APPLE);
   await page.goto('/subscribe');
   await expect(page.getByTestId('subscription-manage')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('open Purchase History')).toBeVisible();
   await expect(page.getByTestId('subscription-restore')).toHaveCount(0);
   await expect(page.getByTestId('subscription-test-end')).toHaveCount(0);
 });
