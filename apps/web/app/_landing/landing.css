@@ -4,8 +4,8 @@
    dark mode. */
 
 .landing {
+  /* Also shows when the page is overscrolled. */
   background: var(--accent);
-  /* Behind the footer when the page is overscrolled. */
   overflow-x: clip;
 }
 

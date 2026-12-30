@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsWorker } from './helpers/auth';
+import { expectNoHorizontalOverflow } from './helpers/audit';
 
 test.describe('Public home page', () => {
   // Google reads the page the server sends, without signing in or following redirects.
@@ -12,7 +13,7 @@ test.describe('Public home page', () => {
     expect(html).toContain('Google shares your name, email address and profile picture');
     expect(html).toContain('Gmail import is optional');
     expect(html).toContain('href="/privacy"');
-    expect(html).not.toMatch(/Spotify|Apple Music/);
+    expect(html).not.toMatch(/Spotify|Apple Music|subscri|free trial|\$\d+(\.\d+)? a (month|year)/i);
   });
 
   test('leads to sign-in and the demo', async ({ page }) => {
@@ -34,10 +35,7 @@ test.describe('Public home page', () => {
     for (const width of [320, 390, 820, 900, 1280, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto('/');
-      const extra = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(extra, `${width}px`).toBeLessThanOrEqual(0);
+      await expectNoHorizontalOverflow(page);
     }
   });
 });

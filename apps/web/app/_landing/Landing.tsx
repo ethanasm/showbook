@@ -6,6 +6,7 @@ import { isDemoEnabled, SIGNIN_TITLE } from '@showbook/shared';
 import { Button, ShowbookMark } from '@/components/design-system';
 import { SiteFooter } from '@/components/SiteFooter';
 import { readAllowlistFromEnv } from '@/lib/auth-allowlist';
+import { newAccountsNote } from '@/lib/new-accounts-note';
 import { DemoForm } from '../(auth)/signin/DemoForm';
 import { SigninStage } from '../(auth)/signin/SigninStage';
 import '../(auth)/signin/signin.css';
@@ -42,8 +43,7 @@ function Block({
  * and Gmail has to match /privacy and the Gmail scan (packages/api/src/gmail.ts).
  */
 export function Landing() {
-  const { emails, domains } = readAllowlistFromEnv();
-  const invited = emails.length + domains.length > 0;
+  const note = newAccountsNote(readAllowlistFromEnv(), isDemoEnabled());
 
   return (
     <div className="landing">
@@ -65,13 +65,9 @@ export function Landing() {
               </Button>
               <DemoForm />
               <p className="signin__legal">
-                {invited ? (
-                  <>
-                    New accounts aren&rsquo;t open yet
-                    {isDemoEnabled() ? ', but anyone can look around the demo' : ''}.{' '}
-                  </>
-                ) : null}
-                <a href="#google">How Showbook uses Google</a>
+                {note ? `${note} ` : null}
+                By continuing you agree to the <Link href="/terms">terms</Link> and the{' '}
+                <Link href="/privacy">privacy policy</Link>.
               </p>
             </div>
           </div>
@@ -133,7 +129,7 @@ export function Landing() {
             <Block
               kind="next"
               title="Hear what’s next"
-              text="Follow artists and venues. New dates turn up in Discover, and in a morning email if you want one."
+              text="Follow artists and venues. New dates turn up in Discover and in a morning email, which you can turn off."
             >
               <div className="landing-card landing-card--news landing-card--back">
                 <span className="landing-card__day">
@@ -180,7 +176,7 @@ export function Landing() {
             </Block>
           </div>
 
-          <section className="landing-google" id="google" aria-labelledby="google-title">
+          <section className="landing-google" aria-labelledby="google-title">
             <h2 id="google-title">How Showbook uses Google</h2>
             <div className="landing-google__parts">
               <div>
@@ -200,9 +196,11 @@ export function Landing() {
                   The access is read-only: Showbook can&rsquo;t send, change or delete anything.
                 </p>
                 <p>
-                  It searches for emails that look like ticket or order confirmations and reads
-                  those, including PDF tickets. An AI service, Groq, picks out the show, venue, date,
-                  seat and price. You choose which shows to add. Showbook saves those, not the emails.
+                  It searches for emails from ticket sellers, and others that look like ticket or
+                  order confirmations, and reads those, including PDF tickets. An AI service, Groq,
+                  picks out the show, venue, date, seat and price. You choose which shows to add.
+                  Showbook saves those, plus each email&rsquo;s ID so it can skip it next time, but
+                  not the email itself.
                 </p>
               </div>
             </div>

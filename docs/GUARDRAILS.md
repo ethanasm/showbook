@@ -298,7 +298,7 @@ no restart and no token to revoke. Un-approved accounts do not count toward
 
 ### Demo account
 
-`SHOWBOOK_DEMO_ENABLED=1` adds "Try the demo" to the sign-in screen on web
+`SHOWBOOK_DEMO_ENABLED=1` adds "Try the demo" to the home page and sign-in screen on web
 and mobile: one shared account anyone can open without signing in
 (`packages/api/src/demo.ts`; off by default). What bounds it:
 
