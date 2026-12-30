@@ -65,8 +65,9 @@ const tables = Object.entries(schema).flatMap(([name, value]) =>
 
 /**
  * Tables with a foreign key to `users` or a user id column, or with a foreign
- * key to another such table. Tables made outside the schema, like the usage
- * counters, can't be found here: `/privacy` has to name those.
+ * key to another such table. Data about a person in a table without either
+ * can't be found here, so `/privacy` has to name it: the usage counters (made
+ * outside the schema) and `usedTrials` (one-way fingerprints).
  */
 function userTables(): string[] {
   const owned = new Set<PgTable>([schema.users]);
