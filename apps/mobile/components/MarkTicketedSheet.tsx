@@ -126,7 +126,10 @@ export function MarkTicketedSheet({
       });
       showToast({
         kind: 'success',
-        text: outcome.status === 'queued' ? queuedMessage(outcome) : 'Marked as Have tickets',
+        text:
+          outcome.status === 'queued'
+            ? `Marked as Have tickets. ${queuedMessage(outcome)}`
+            : 'Marked as Have tickets',
       });
       onClose();
     } catch (err) {

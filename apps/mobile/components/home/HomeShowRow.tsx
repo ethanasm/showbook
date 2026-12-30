@@ -4,7 +4,7 @@
  *
  * Comfortable: a filled `surface` row with the date on a kind-tinted tile,
  * cut from the row by a dashed perforation; the headliner and venue; for
- * shows still to come, the state ("Ticketed" in `positive`, "Watching" in
+ * shows still to come, the state ("Have tickets" in `positive`, "Saved" in
  * `muted`) over the days to go; and the More button.
  *
  * Compact (Density): no fill, a hairline `rule` under the row, a narrower

@@ -367,6 +367,7 @@ test("pickShowOnToday: a festival marked Went makes way for tonight's concert", 
   assert.equal(pickShowOnToday([festival, concert], localMs(18)), concert);
   // After midnight it is still that concert's night, Went or not.
   assert.equal(pickShowOnToday([festival, concert], nextMorning(1)), concert);
+  assert.equal(pickShowOnToday([festival, { ...concert, state: "past" }], nextMorning(1))?.kind, "concert");
   // A festival still running and not marked Went keeps the top.
   const running = { ...festival, state: "ticketed" };
   assert.equal(pickShowOnToday([concert, running], localMs(18)), running);

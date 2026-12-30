@@ -12,8 +12,8 @@ interface StateChipProps {
 /**
  * The state used to be a pill — `TIX` filled gold, `WATCHING` outlined in
  * ink — which put a chip on every row of every list. It is now the word
- * itself: `Ticketed` carries emphasis through weight and `--accent-strong`,
- * `Watching` sits in `--muted`. The component keeps its name and class hooks
+ * itself: `Have tickets` carries emphasis through weight and `--accent-strong`,
+ * `Saved` sits in `--muted`. The component keeps its name and class hooks
  * so call sites and tests don't have to care.
  */
 const LABELS: Record<"ticketed" | "watching", string> = {

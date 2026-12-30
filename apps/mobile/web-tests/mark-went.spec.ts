@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { ARTIST_ID, mockCatalogTrpc, seedSession, userShow } from './catalog-fixtures';
+import { daysFromToday } from './fixture-dates';
 import { UPCOMING_ID, UPCOMING_SHOW, stubShowDetail } from './show-detail-fixtures';
 
 // "I went" on the evening of the show: marks it once, offers a way back, and
@@ -47,4 +49,36 @@ test('a refusal is shown, with no Undo and nothing left to sync', async ({ page 
   await expect(page.getByText(message)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await expect(page.getByTestId('action-mark-went')).toBeVisible();
+});
+
+test('offline it is kept for later, and Undo still works', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(`${UPCOMING_SHOW.date}T21:00:00`));
+  await stubShowDetail(page);
+  await page.route('**/api/trpc/shows.updateState**', (route) => route.abort());
+  await page.goto(`/show/${UPCOMING_ID}`);
+  await page.getByTestId('action-mark-went').click();
+  await expect(page.getByText(/^Marked as Went\. .*back online/)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText(/^Back to Have tickets\. .*back online/)).toBeVisible();
+  await expect(page.getByTestId('action-mark-went')).toBeVisible();
+});
+
+test('from an artist page the rows follow, and each show keeps its own Undo', async ({ page }) => {
+  await seedSession(page);
+  const rows = ['401', '402'].map((n, i) =>
+    userShow(`00000000-0000-4000-8000-000000000${n}`, daysFromToday(0), 'ticketed', `Tonight ${i + 1}`),
+  ) as { id: string; state: string }[];
+  await mockCatalogTrpc(page, { shows: rows });
+  await page.goto(`/artists/${ARTIST_ID}`);
+  await expect(page.getByText(/Have tickets/)).toHaveCount(2, { timeout: 15_000 });
+  for (const name of ['Tonight 1', 'Tonight 2']) {
+    await page.getByRole('button', { name: `More actions for ${name}` }).click();
+    await page.getByTestId('action-mark-went').click();
+    await expect(page.getByTestId('action-mark-went')).toHaveCount(0);
+  }
+  await expect(page.getByText(/^Have tickets/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).first().click();
+  await expect(page.getByText('Back to Have tickets')).toBeVisible();
+  await expect.poll(() => rows.map((r) => r.state)).toEqual(['ticketed', 'past']);
 });

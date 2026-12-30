@@ -120,7 +120,8 @@ export function isOnToday(
 }
 
 // The show Home leads with today, if there is one. One already marked Went
-// makes way for one still to come, then the earliest wins. After midnight last
+// makes way for one still to come, then the earliest wins (of those marked
+// Went, the latest: tonight's concert over a running festival). After midnight last
 // night's show stays up, marked Went or not, rather than the next evening's.
 export function pickShowOnToday<
   T extends { state: string; kind: string; date: string | null; endDate?: string | null },
@@ -131,7 +132,7 @@ export function pickShowOnToday<
   // Compared left to right; the lowest leads.
   const rank = (show: T): [number, number, number] => {
     const start = startOfLocalDay(show.date!)!.getTime();
-    return [Number(smallHours && start === midnight), Number(show.state === 'past'), start];
+    return [Number(smallHours && start === midnight), Number(show.state === 'past'), show.state === 'past' ? -start : start];
   };
   let best: { show: T; rank: [number, number, number] } | null = null;
   for (const show of shows) {

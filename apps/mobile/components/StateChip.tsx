@@ -2,8 +2,8 @@
  * StateChip — compact status label for a show's lifecycle state.
  *
  * Renders null for 'past' (no chip needed per design).
- * Datebook `.tag`: filled, never outlined. Ticketed is `positive` text on
- * `surfaceRaised` (web `.dbk-tag--positive`); watching and wishlist are
+ * Datebook `.tag`: filled, never outlined. Have tickets is `positive` text on
+ * `surfaceRaised` (web `.dbk-tag--positive`); Saved is
  * `muted` on `surfaceRaised` (`.dbk-tag--neutral`).
  * Note: ShowState from @showbook/shared has: past | ticketed | watching.
  * 'wishlist' is a display-only state used in the UI (not yet in the DB enum);

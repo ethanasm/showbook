@@ -19,8 +19,9 @@ function makeFakeClient() {
   return {
     calls,
     client: {
-      invalidateQueries: ({ queryKey }: { queryKey: unknown[] }) => {
-        calls.push(queryKey);
+      // Pages matched by a predicate are covered in offline-saves.test.ts.
+      invalidateQueries: ({ queryKey }: { queryKey?: unknown[] }) => {
+        if (queryKey) calls.push(queryKey);
         return Promise.resolve();
       },
     },

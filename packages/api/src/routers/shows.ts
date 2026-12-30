@@ -37,6 +37,7 @@ import { child } from '@showbook/observability';
 import {
   type PerformerSetlist,
   type PerformerSetlistsMap,
+  hasShowDayArrivedAnywhere,
   isSetlistEmpty,
   InputMaxCount,
   InputMaxLength,
@@ -1034,6 +1035,18 @@ export const showsRouter = router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: `Cannot transition from "${existing.state}" to "${input.newState}"`,
+        });
+      }
+
+      // "I went" is offered from the show's day; this holds for every client.
+      if (
+        input.newState === 'past' &&
+        existing.state !== 'past' &&
+        !hasShowDayArrivedAnywhere(existing.date)
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: "This show hasn't happened yet.",
         });
       }
 

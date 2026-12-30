@@ -1021,7 +1021,7 @@ describe('shows router', () => {
 
   it('updateState undoes "I went": ticketed → past → ticketed', async () => {
     const wentShow = fakeUuid(PREFIX, 'went-undo');
-    await createTestShow({ id: wentShow, userId: USER, venueId: VENUE, state: 'ticketed', date: '2099-09-09' });
+    await createTestShow({ id: wentShow, userId: USER, venueId: VENUE, state: 'ticketed', date: '2024-09-09' });
     const caller = callerFor(USER);
     assert.equal((await caller.shows.updateState({ showId: wentShow, newState: 'past' })).state, 'past');
     assert.equal((await caller.shows.updateState({ showId: wentShow, newState: 'ticketed' })).state, 'ticketed');
@@ -1061,7 +1061,7 @@ describe('shows router', () => {
       userId: USER,
       venueId: VENUE,
       state: 'watching',
-      date: '2099-09-09',
+      date: '2024-09-09',
     });
     const updated = await callerFor(USER).shows.updateState({
       showId: withSeat,
