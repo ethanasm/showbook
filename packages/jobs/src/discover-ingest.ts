@@ -31,6 +31,7 @@ import {
   type NormalizedEvent,
 } from './run-grouping';
 import { child } from '@showbook/observability';
+import { roundRegionCoordinate } from '@showbook/shared';
 import { determineOnSaleStatus, parseOnSaleDate } from './on-sale-status';
 import {
   filterValidAttractions,
@@ -1146,8 +1147,8 @@ export async function runDiscoverIngest(): Promise<{
         {
           err,
           event: 'discover.ingest.phase2.region_failed',
-          latitude: region.latitude,
-          longitude: region.longitude,
+          latitude: roundRegionCoordinate(region.latitude),
+          longitude: roundRegionCoordinate(region.longitude),
         },
         'Phase 2 region error',
       );
