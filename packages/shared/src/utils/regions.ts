@@ -18,6 +18,16 @@ export interface BboxBounds {
   maxLng: number;
 }
 
+/**
+ * Round one coordinate of a saved region to two decimals: about 0.7 miles
+ * north to south, less east to west. A region is the area around someone's
+ * home, so the exact point is never stored, and Apple counts three or more
+ * decimals as precise location.
+ */
+export function roundRegionCoordinate(degrees: number): number {
+  return Math.round(degrees * 100) / 100;
+}
+
 export function regionBbox(region: RegionBbox): BboxBounds {
   const latDelta = region.radiusMiles / 69.0;
   const lngDelta =
