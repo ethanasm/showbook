@@ -107,7 +107,7 @@ describe('buildAccountExport', { skip: !process.env.DATABASE_URL }, () => {
     process.env.INBOUND_EMAIL_DOMAIN = 'in.example.test';
     process.env.INBOUND_EMAIL_SECRET = 'x'.repeat(40);
     await db.insert(users).values(
-      [ME, OTHER, NEW].map((id) => ({ id, email: `${id}@example.test`, name: id, image: 'https://example.test/a.png' })),
+      [ME, OTHER, NEW].map((id) => ({ id, email: `${id}@example.test`, name: id, image: 'https://example.test/a.png', stripeCustomerId: `cus_${id}` })),
     );
     await fill(ME);
     await fill(OTHER);
@@ -126,6 +126,7 @@ describe('buildAccountExport', { skip: !process.env.DATABASE_URL }, () => {
   it('holds what the user made and what we keep about them', async () => {
     const out = await buildAccountExport(ME);
     assert.equal(out.user.image, 'https://example.test/a.png');
+    assert.equal(out.user.stripeCustomerId, `cus_${ME}`);
     assert.deepEqual(out.signIns, [{ provider: 'google', accountId: `${ME}-google`, scope: null }]);
     assert.equal(out.shows[0]!.notes, `${ME} notes`);
     assert.equal(out.venueNames[0]!.customName, `${ME} my hall`);

@@ -21,7 +21,10 @@ const NOT_EXPORTED: Record<string, string> = {
 const SECRET = 'a sign-in secret';
 /** Columns the export leaves out of the tables it reads one column at a time. */
 const COLUMNS_NOT_EXPORTED: Record<string, Record<string, string>> = {
-  users: { appleMusicPlaylistsPublic: 'unused' },
+  users: {
+    appleMusicPlaylistsPublic: 'unused',
+    checkoutBusyUntil: 'a claim held for seconds while the payment page opens',
+  },
   accounts: {
     type: 'the protocol, the same for everyone',
     token_type: 'the protocol, the same for everyone',

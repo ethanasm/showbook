@@ -168,6 +168,9 @@ export async function buildAccountExport(userId: string) {
       appleMusic: users.appleMusicOn,
       spotifyEnabled: users.spotifyEnabled,
       spotifyYearPlaylists: users.spotifyYearPlaylists,
+      stripeCustomerId: users.stripeCustomerId,
+      checkoutStartedAt: users.checkoutStartedAt,
+      billingCheckedAt: users.billingCheckedAt,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -306,6 +309,9 @@ export async function buildAccountExport(userId: string) {
       approved: account?.approved ?? null,
       gmailEnabled: account?.gmailEnabled ?? null,
       spotifyEnabled: account?.spotifyEnabled ?? null,
+      stripeCustomerId: account?.stripeCustomerId ?? null,
+      checkoutStartedAt: account?.checkoutStartedAt ?? null,
+      billingCheckedAt: account?.billingCheckedAt ?? null,
     },
     signIns,
     shows: userShows,
