@@ -46,6 +46,7 @@ point `showbook.md`.
 | [`operations/axiom-map-fields.md`](operations/axiom-map-fields.md) | Axiom map-field reshape that bounds the per-dataset column cap |
 | [`operations/backups.md`](operations/backups.md) | Postgres + R2 backup procedure |
 | [`operations/email-forwarding.md`](operations/email-forwarding.md) | Inbound mail for ticket import: Cloudflare Email Routing, the Email Worker, env vars, limits |
+| [`operations/payment-test-copy.md`](operations/payment-test-copy.md) | Private second copy for test purchases: Cloudflare Tunnel, sign-in, test keys |
 | [`operations/axiom-alerts.md`](operations/axiom-alerts.md) | Axiom monitor alerts start a Claude run: the alert Worker, the scheduled task, limits, setup |
 | [`cloudflare-tunnel-setup.md`](cloudflare-tunnel-setup.md) | Cloudflare Tunnel ingress for the self-hosted stack |
 

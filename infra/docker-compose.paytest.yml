@@ -1,0 +1,89 @@
+name: showbook-paytest
+
+# Payment test copy: a second Showbook for trying Stripe sandbox and App Store
+# sandbox purchases, reachable over HTTPS so the stores' webhooks and a
+# TestFlight phone can get to it. Runs on a developer's own machine, only while
+# someone is testing. Never on the production server.
+#
+#   - Its own empty database, on no host port.
+#   - No host port for the web app either. The only way in is the Cloudflare
+#     Tunnel below, which starts and stops with this stack, so `pnpm paytest:down`
+#     takes the address offline.
+#   - AUTH_ALLOWED_EMAILS is required: an empty list would let anyone sign in.
+#   - BILLING_MODE is pinned to `test`, and nothing restarts by itself.
+#   - No Axiom, Resend, Ticketmaster or Groq keys: logs stay in `docker logs`
+#     and no email is sent.
+#
+# Setup and use: docs/specs/operations/payment-test-copy.md.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_DB: showbook_paytest
+      POSTGRES_USER: showbook_paytest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run pnpm paytest:init first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U showbook_paytest -d showbook_paytest"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  migrate:
+    image: showbook-paytest-web:local
+    restart: "no"
+    command: ["node", "migrate/migrate.mjs"]
+    environment:
+      DATABASE_URL: postgresql://showbook_paytest:${POSTGRES_PASSWORD}@db:5432/showbook_paytest
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: showbook-paytest-web:local
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      target: prod
+    restart: "no"
+    env_file:
+      - path: ../.env.paytest
+        required: true
+    environment:
+      NODE_ENV: production
+      BILLING_MODE: test
+      DATABASE_URL: postgresql://showbook_paytest:${POSTGRES_PASSWORD}@db:5432/showbook_paytest
+      PORT: "3001"
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?NEXTAUTH_URL must be set in .env.paytest}
+      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:?AUTH_ALLOWED_EMAILS must be set in .env.paytest}
+      # The tunnel's token is for the tunnel only.
+      TUNNEL_TOKEN: ""
+      WIKIDATA_ENRICHMENT_DISABLED: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3001/api/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 45s
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The route in the Cloudflare dashboard points at http://web:3001, which only
+  # resolves inside this stack.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: "no"
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN must be set in .env.paytest}
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  pgdata:
