@@ -138,7 +138,7 @@ describe('showsRouter (unit)', () => {
         // another headliner sortOrder=1 — tier 1
         { showId: 'show-1', performerId: 'h1', name: 'Co', imageUrl: null, role: 'headliner', sortOrder: 1 },
       ];
-      const db = makeFakeDb({ selectResults: [shows, performerRows, []] });
+      const db = makeFakeDb({ selectResults: [shows, performerRows, [], []] });
       const result = await caller(db).listForMap();
       assert.equal(result[0]!.headlinerName, 'Main');
       assert.equal(result[0]!.headlinerId, 'h0');
@@ -162,7 +162,7 @@ describe('showsRouter (unit)', () => {
       const performerRows = [
         { showId: 'show-1', performerId: 's2', name: 'Only', imageUrl: null, role: 'support', sortOrder: 5 },
       ];
-      const db = makeFakeDb({ selectResults: [shows, performerRows, []] });
+      const db = makeFakeDb({ selectResults: [shows, performerRows, [], []] });
       const result = await caller(db).listForMap();
       assert.equal(result[0]!.headlinerName, 'Only');
     });

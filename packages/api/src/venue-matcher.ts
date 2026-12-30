@@ -501,6 +501,25 @@ async function maybeUpdate(
 ): Promise<typeof venues.$inferSelect> {
   const updates: Partial<Record<string, unknown>> = {};
 
+  // Heal a squatted canonical name. This venue was matched by an external ID
+  // (Ticketmaster venue id or Google Place id — a name+city match forces the
+  // names equal, so a differing name means the match was by ID), and the
+  // caller supplied a different name alongside the same ID. In the legit flow
+  // that name comes from the external source (the Add place picker), so it is
+  // authoritative; overwriting lets the first real add replace a name an
+  // earlier caller squatted by pairing a real ID with bogus free-text.
+  // Per-user preferences live in `user_venue_names` (see venues.rename), so
+  // this only moves the shared default toward the catalog's own name.
+  const matchedByExternalId = Boolean(input.tmVenueId || input.googlePlaceId);
+  const trimmedName = input.name?.trim();
+  if (
+    matchedByExternalId &&
+    trimmedName &&
+    existing.name.trim().toLowerCase() !== trimmedName.toLowerCase()
+  ) {
+    updates.name = trimmedName;
+  }
+
   if (input.tmVenueId && !existing.ticketmasterVenueId) {
     updates.ticketmasterVenueId = input.tmVenueId;
   }

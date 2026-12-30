@@ -112,7 +112,11 @@ export default function ArtistsView() {
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
   const renameMutation = trpc.performers.rename.useMutation({
-    onSuccess: () => utils.performers.invalidate(),
+    onSuccess: () => {
+      utils.performers.invalidate();
+      // Headliner names on show cards reflect the alias too.
+      utils.shows.invalidate();
+    },
   });
   const deleteMutation = trpc.performers.delete.useMutation({
     onSuccess: () => {

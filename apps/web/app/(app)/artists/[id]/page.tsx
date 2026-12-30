@@ -127,6 +127,8 @@ export default function ArtistDetailPage() {
     onSuccess: () => {
       utils.performers.detail.invalidate();
       utils.performers.invalidate();
+      // Headliner names on show cards reflect the alias too.
+      utils.shows.invalidate();
     },
   });
 

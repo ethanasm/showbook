@@ -35,6 +35,7 @@ export function buildUpdate(
   input: PerformerInput,
 ): Partial<
   Record<
+    | 'name'
     | 'imageUrl'
     | 'musicbrainzId'
     | 'ticketmasterAttractionId'
@@ -44,6 +45,27 @@ export function buildUpdate(
   >
 > | null {
   const updates: Record<string, string> = {};
+
+  // Heal a squatted canonical name. This performer was matched by an external
+  // catalog ID (TM / Wikidata / MusicBrainz — a name match forces the names
+  // equal, so a differing name means the match was by ID), and the caller
+  // supplied a different name alongside the same ID. In the legit flow that
+  // name comes from the external source's own data (the Add typeahead), so it
+  // is authoritative; overwriting lets the first real add replace a name an
+  // earlier caller squatted by pairing a real ID with bogus free-text.
+  // Per-user preferences live in `user_performer_names` (see performers.rename),
+  // so this only moves the shared default toward the catalog's own name.
+  const matchedByExternalId = Boolean(
+    input.tmAttractionId || input.musicbrainzId || input.wikidataQid,
+  );
+  const trimmedName = input.name?.trim();
+  if (
+    matchedByExternalId &&
+    trimmedName &&
+    existing.name.trim().toLowerCase() !== trimmedName.toLowerCase()
+  ) {
+    updates.name = trimmedName;
+  }
 
   if (!existing.imageUrl && input.imageUrl) {
     updates.imageUrl = input.imageUrl;
