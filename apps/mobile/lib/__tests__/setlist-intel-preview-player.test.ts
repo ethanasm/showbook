@@ -26,6 +26,7 @@ describe('PreviewPlayerController', () => {
       isPlaying: false,
       currentLabel: null,
       currentStoreUrl: null,
+      currentArtist: null,
     });
   });
 
@@ -48,7 +49,13 @@ describe('PreviewPlayerController', () => {
   it('exposes the store page while the clip plays, cached or resolved', async () => {
     const { controller } = makeController();
     const row = { key: 'row-a', spotifyTrackId: null };
-    await controller.play({ ...row, previewUrl: 'https://p/a.mp3', storeUrl: 'https://music.apple.com/a' });
+    await controller.play({
+      ...row,
+      previewUrl: 'https://p/a.mp3',
+      storeUrl: 'https://music.apple.com/a',
+      artist: 'Mitski',
+    });
+    assert.equal(controller.getState().currentArtist, 'Mitski');
     assert.equal(controller.getState().currentStoreUrl, 'https://music.apple.com/a');
     controller.handleEnded();
     assert.equal(controller.getState().currentStoreUrl, null);
@@ -145,6 +152,7 @@ describe('PreviewPlayerController', () => {
       isPlaying: false,
       currentLabel: null,
       currentStoreUrl: null,
+      currentArtist: null,
     });
   });
 

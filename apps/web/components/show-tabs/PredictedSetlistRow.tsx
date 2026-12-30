@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { Tooltip } from "../design-system/Tooltip";
-import { PreviewStoreBadge, TrackPreview } from "./TrackPreview";
+import { PreviewSongLinks, TrackPreview } from "./TrackPreview";
 import "./show-tabs.css";
 
 interface PredictedSetlistRowProps {
   position: number;
   title: string;
+  /** Whose song it is, for the Spotify link. */
+  artist: string;
   evidence: string;
   /** Place a 24px disabled slot for the Phase-9 TrackPreview button. */
   showPreviewSlot?: boolean;
@@ -53,6 +55,7 @@ interface PredictedSetlistRowProps {
 export function PredictedSetlistRow({
   position,
   title,
+  artist,
   evidence,
   showPreviewSlot = true,
   badge,
@@ -117,7 +120,9 @@ export function PredictedSetlistRow({
         {evidence && (
           <div className="predicted-row__evidence">{evidence}</div>
         )}
-        {previewsOn && <PreviewStoreBadge showId={showId as string} title={title} />}
+        {previewsOn && (
+          <PreviewSongLinks showId={showId as string} title={title} artist={artist} />
+        )}
       </div>
       <div className="predicted-row__badges">
         {badge?.firstTime && (

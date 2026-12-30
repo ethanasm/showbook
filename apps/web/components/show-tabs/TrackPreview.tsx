@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { SpotifyMark } from "@/components/BrandIcons";
 import { trpc } from "@/lib/trpc";
+import { useAccountAccess } from "@/lib/useAccountAccess";
 import {
   useMaybePreviewPlayer,
   usePreviewPlayer,
@@ -45,28 +47,61 @@ function previewKey(showId: string, title: string): string {
 }
 
 /**
- * The Apple Music badge, in the row whose clip was played last. Apple allows a
+ * Links to the song, in the row whose clip was played last: the Apple Music
+ * badge, and Spotify for accounts that have it. Apple allows a
  * clip only next to a badge that opens the song. The artwork is
  * Apple's: at least 30px high, never restyled, one on the page at a time.
  */
-export function PreviewStoreBadge({ showId, title }: { showId: string; title: string }) {
+export function PreviewSongLinks({
+  showId,
+  title,
+  artist,
+}: {
+  showId: string;
+  title: string;
+  artist: string;
+}) {
   const link = useMaybePreviewPlayer()?.storeLink;
   if (link?.key !== previewKey(showId, title)) return null;
   return (
+    <div className="preview-links">
+      <a
+        href={link.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="preview-links__apple"
+        data-testid="preview-store-badge"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/apple-music-badge.svg"
+          width={103}
+          height={30}
+          alt={`Listen to ${title} on Apple Music`}
+        />
+      </a>
+      <SpotifySongLink title={title} artist={artist} />
+    </div>
+  );
+}
+
+/**
+ * A search for the song, not a track link: finding the track would mean
+ * putting Spotify's data beside Apple's clip, which its terms bar.
+ */
+function SpotifySongLink({ title, artist }: { title: string; artist: string }) {
+  if (!useAccountAccess().spotify) return null;
+  return (
     <a
-      href={link.url}
+      href={`https://open.spotify.com/search/${encodeURIComponent(`${title} ${artist}`)}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="preview-store-badge"
-      data-testid="preview-store-badge"
+      className="preview-links__spotify"
+      aria-label={`Open ${title} in Spotify`}
+      data-testid="preview-spotify-link"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/apple-music-badge.svg"
-        width={103}
-        height={30}
-        alt={`Listen to ${title} on Apple Music`}
-      />
+      <SpotifyMark size={16} />
+      Open in Spotify
     </a>
   );
 }

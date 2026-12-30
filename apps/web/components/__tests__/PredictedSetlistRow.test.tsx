@@ -26,6 +26,11 @@ const stubMutation = {
   reset: () => undefined,
 };
 
+let spotifyOn = false;
+mock.module('@/lib/useAccountAccess', {
+  namedExports: { useAccountAccess: () => ({ spotify: spotifyOn }) },
+});
+
 mock.module('@/lib/trpc', {
   namedExports: {
     trpc: {
@@ -46,7 +51,10 @@ before(async () => {
   PreviewPlayerMod = await import('../../lib/preview-player');
 });
 
-beforeEach(() => cleanup());
+beforeEach(() => {
+  cleanup();
+  spotifyOn = false;
+});
 
 function renderRow(props: Parameters<typeof PredictedSetlistRowMod.PredictedSetlistRow>[0]) {
   const { PreviewPlayerProvider } = PreviewPlayerMod;
@@ -63,6 +71,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     const { getByTestId, queryByTestId } = renderRow({
       position: 1,
       title: 'Greek Song',
+      artist: 'Mitski',
       evidence: '12/12',
       showId: 'show-xyz',
       previewUrl: 'https://p/preview.mp3',
@@ -78,7 +87,8 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     assert.equal(queryByTestId('predicted-row-preview-slot'), null);
   });
 
-  it('shows the Apple Music badge in the row once its clip plays, and nowhere before', async () => {
+  for (const on of [false, true]) it(`shows the song links once its clip plays, ${on ? 'with' : 'without'} Spotify`, async () => {
+    spotifyOn = on;
     const original = globalThis.Audio;
     class PlayingAudio extends EventTarget {
       src = '';
@@ -91,6 +101,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
       const { getByTestId, findByTestId, queryByTestId } = renderRow({
         position: 1,
         title: 'Greek Song',
+        artist: 'Mitski',
         evidence: '12/12',
         showId: 'show-xyz',
         previewUrl: 'https://p/preview.mp3',
@@ -105,6 +116,10 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
       assert.equal(image?.getAttribute('alt'), 'Listen to Greek Song on Apple Music');
       // Apple's minimum on screens.
       assert.equal(image?.getAttribute('height'), '30');
+      assert.equal(
+        queryByTestId('preview-spotify-link')?.getAttribute('href') ?? null,
+        on ? 'https://open.spotify.com/search/Greek%20Song%20Mitski' : null,
+      );
     } finally {
       (globalThis as unknown as { Audio: unknown }).Audio = original;
     }
@@ -114,6 +129,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     const { getByTestId } = renderRow({
       position: 2,
       title: 'Unresolved Title',
+      artist: 'Mitski',
       evidence: '11/12',
       showId: 'show-xyz',
       previewUrl: null,
@@ -131,6 +147,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     const { getByTestId, queryByTestId } = renderRow({
       position: 3,
       title: 'No Show Context',
+      artist: 'Mitski',
       evidence: '8/12',
       // showId intentionally omitted
       previewUrl: null,
@@ -148,6 +165,7 @@ describe('PredictedSetlistRow badge tooltips', () => {
     const { getByTestId } = renderRow({
       position: 4,
       title: 'A Rare First Listen',
+      artist: 'Mitski',
       evidence: 'actual · setlist.fm',
       badge: {
         firstTime: true,
@@ -176,6 +194,7 @@ describe('PredictedSetlistRow badge tooltips', () => {
     const { getByTestId } = renderRow({
       position: 1,
       title: 'Everything Chip',
+      artist: 'Mitski',
       evidence: 'core',
       badge: {
         firstTime: false,

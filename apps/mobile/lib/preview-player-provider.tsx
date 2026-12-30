@@ -50,6 +50,7 @@ export function PreviewPlayerProvider({
     isPlaying: false,
     currentLabel: null,
     currentStoreUrl: null,
+    currentArtist: null,
   });
 
   // Build the controller once per provider; preserve identity across

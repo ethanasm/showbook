@@ -11,8 +11,12 @@ import React from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SpotifyMark } from './BrandIcons';
+import { openInSpotify } from '@/lib/open-playlist';
+import { buildSpotifySongSearchPlan } from '@/lib/setlist-intel/spotify-deep-link';
 import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
+import { useAccountAccess } from '@/lib/useAccountAccess';
 import { usePreviewPlayer } from '@/lib/preview-player-provider';
 
 const STORE_BADGE = require('../images/apple-music-badge.png') as number;
@@ -21,12 +25,14 @@ export function PreviewMiniPlayer(): React.JSX.Element | null {
   const ctx = usePreviewPlayer();
   const { tokens } = useTheme();
   const insets = useSafeAreaInsets();
+  const { spotify } = useAccountAccess();
 
   if (!ctx) return null;
   if (!ctx.state.isPlaying) return null;
 
   const label = ctx.state.currentLabel ?? 'Preview';
-  const storeUrl = ctx.state.currentStoreUrl;
+  const { currentStoreUrl: storeUrl, currentLabel: title, currentArtist: artist } = ctx.state;
+  const showSpotify = spotify && !!title && !!artist;
   // Sit above the home indicator and any tab bar (~49 px). Without the
   // offset the capsule overlaps the iOS bottom edge on notched devices.
   const bottom = Math.max(insets.bottom, 8) + 60;
@@ -41,6 +47,8 @@ export function PreviewMiniPlayer(): React.JSX.Element | null {
       <View
         style={[
           styles.capsule,
+          // Two links don't fit beside a song title on a phone.
+          showSpotify && styles.stacked,
           { backgroundColor: tokens.colors.float, borderColor: tokens.colors.rule },
         ]}
       >
@@ -60,21 +68,42 @@ export function PreviewMiniPlayer(): React.JSX.Element | null {
             {label}
           </Text>
         </Pressable>
-        {storeUrl ? (
-          // Apple allows a clip only next to a link to the song. The artwork is
-          // Apple's: at least 30 high, never restyled.
-          <Pressable
-            onPress={() => {
-              void Linking.openURL(storeUrl).catch(() => undefined);
-            }}
-            accessibilityRole="link"
-            accessibilityLabel={`Listen to ${label} on Apple Music`}
-            hitSlop={8}
-            testID="preview-store-badge"
-          >
-            <Image source={STORE_BADGE} style={styles.badge} />
-          </Pressable>
-        ) : null}
+        <View style={styles.links}>
+          {storeUrl ? (
+            // Apple allows a clip only next to a link to the song. The artwork is
+            // Apple's: at least 30 high, never restyled.
+            <Pressable
+              onPress={() => {
+                void Linking.openURL(storeUrl).catch(() => undefined);
+              }}
+              accessibilityRole="link"
+              accessibilityLabel={`Listen to ${label} on Apple Music`}
+              hitSlop={8}
+              testID="preview-store-badge"
+            >
+              <Image source={STORE_BADGE} style={styles.badge} />
+            </Pressable>
+          ) : null}
+          {showSpotify ? (
+            <Pressable
+              onPress={() => {
+                void openInSpotify(buildSpotifySongSearchPlan(title, artist)).catch(() => undefined);
+              }}
+              accessibilityRole="link"
+              accessibilityLabel={`Open ${title} in Spotify`}
+              hitSlop={8}
+              testID="preview-spotify-link"
+              style={({ pressed }) => [
+                styles.spotify,
+                { borderColor: tokens.colors.rule },
+                pressed && styles.pressed,
+              ]}
+            >
+              <SpotifyMark size={16} />
+              <Text style={[styles.spotifyText, { color: tokens.colors.ink }]}>Open in Spotify</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -99,6 +128,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     maxWidth: '90%',
     ...FLOAT_SHADOW,
+  },
+  stacked: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 4,
+    paddingTop: 6,
+    paddingBottom: 14,
+    paddingLeft: 14,
+    paddingRight: 14,
+    borderRadius: 24,
+  },
+  links: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  spotify: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  spotifyText: {
+    fontFamily: 'Figtree 600',
+    fontSize: 13,
   },
   stop: {
     flexDirection: 'row',

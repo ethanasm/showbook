@@ -279,6 +279,7 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
             key={`main-${idx}-${song.title}`}
             position={idx + 1}
             title={song.title}
+            artist={artistName}
             evidence={song.evidence}
             showId={props.showId}
             previewUrl={preview.previewUrl}
@@ -297,6 +298,7 @@ function SetlistTabUpcoming(props: SetlistTabProps) {
                 key={`encore-${idx}-${song.title}`}
                 position={idx + 1}
                 title={song.title}
+                artist={artistName}
                 evidence={song.evidence}
                 showId={props.showId}
                 previewUrl={preview.previewUrl}
@@ -555,6 +557,7 @@ function SetlistTabPast({
                   key={`main-${idx}-${song.title}`}
                   position={idx + 1}
                   title={song.title}
+                  artist={artistName}
                   evidence={formatSetlistNote(song.note)}
                   badge={resolved.badge}
                   songId={resolved.songId}
@@ -576,6 +579,7 @@ function SetlistTabPast({
                       key={`encore-${idx}-${song.title}`}
                       position={idx + 1}
                       title={song.title}
+                      artist={artistName}
                       evidence={formatSetlistNote(song.note)}
                       badge={resolved.badge}
                       songId={resolved.songId}

@@ -22,6 +22,7 @@ export type RowRole = 'opener' | 'closer' | 'encore_open' | 'encore_close' | 'co
 export interface PredictedSetlistRowProps {
   position: number;
   title: string;
+  artist: string;
   evidence: string;
   role: RowRole;
   showId: string;
@@ -38,6 +39,7 @@ export interface PredictedSetlistRowProps {
 export function PredictedSetlistRow({
   position,
   title,
+  artist,
   evidence,
   showId,
   previewUrl,
@@ -61,6 +63,7 @@ export function PredictedSetlistRow({
       <TrackPreviewButton
         showId={showId}
         title={title}
+        artist={artist}
         previewUrl={previewUrl}
         storeUrl={storeUrl}
         spotifyTrackId={spotifyTrackId}

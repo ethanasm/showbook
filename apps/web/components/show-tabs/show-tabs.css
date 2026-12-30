@@ -671,13 +671,35 @@ h1.sd-ticket__title {
     height: 44px;
   }
 }
-.preview-store-badge {
-  display: block;
-  width: 103px;
+.preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   margin: 8px 0 4px;
 }
-.preview-store-badge img {
+.preview-links__apple img {
   display: block;
+}
+.preview-links__spotify {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* A finger-sized target around the 30px pill. */
+.preview-links__spotify::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 .track-preview__waveform {
   display: inline-flex;

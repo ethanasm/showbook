@@ -45,6 +45,7 @@ export { PreviewPlayerProvider } from '@/lib/preview-player-provider';
 export interface TrackPreviewButtonProps {
   showId: string;
   title: string;
+  artist: string;
   previewUrl: string | null;
   storeUrl: string | null;
   spotifyTrackId: string | null;
@@ -53,6 +54,7 @@ export interface TrackPreviewButtonProps {
 export function TrackPreviewButton({
   showId,
   title,
+  artist,
   previewUrl,
   storeUrl,
   spotifyTrackId,
@@ -163,6 +165,7 @@ export function TrackPreviewButton({
       storeUrl: handleStoreUrl,
       spotifyTrackId: trackId,
       label: title,
+      artist,
     };
     await ctx.controller.play(handle, {
       onUnavailable: () => setUnavailable(true),

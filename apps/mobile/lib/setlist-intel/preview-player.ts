@@ -27,6 +27,8 @@ export interface PreviewHandle {
   spotifyTrackId: string | null;
   /** Display label for the floating mini-player. Falls back to the key. */
   label?: string;
+  /** Whose song it is, for the mini-player's Spotify link. */
+  artist?: string;
 }
 
 export interface PlaybackDriver {
@@ -64,6 +66,8 @@ export interface PreviewPlayerState {
   currentLabel: string | null;
   /** Store page of the playing clip, for the mini-player's badge. */
   currentStoreUrl: string | null;
+  /** Artist of the playing clip, for the Spotify link. */
+  currentArtist: string | null;
 }
 
 export interface PlayOptions {
@@ -97,6 +101,7 @@ const INITIAL_STATE: PreviewPlayerState = {
   isPlaying: false,
   currentLabel: null,
   currentStoreUrl: null,
+  currentArtist: null,
 };
 
 export class PreviewPlayerController {
@@ -157,6 +162,7 @@ export class PreviewPlayerController {
         isPlaying: false,
         currentLabel: null,
         currentStoreUrl: null,
+        currentArtist: null,
       });
       try {
         const resolved = await options.resolve();
@@ -186,6 +192,7 @@ export class PreviewPlayerController {
         isPlaying: true,
         currentLabel: handle.label ?? null,
         currentStoreUrl: storeUrl,
+        currentArtist: handle.artist ?? null,
       });
     } catch {
       this.setState({ ...INITIAL_STATE });

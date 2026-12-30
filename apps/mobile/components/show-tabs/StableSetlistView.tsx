@@ -49,12 +49,14 @@ export interface StablePredictionLike {
 interface StableSetlistViewProps {
   prediction: StablePredictionLike;
   showId: string;
+  artistName: string;
   trackPreviews?: PreviewMap | null;
 }
 
 export function StableSetlistView({
   prediction,
   showId,
+  artistName,
   trackPreviews,
 }: StableSetlistViewProps): React.JSX.Element {
   const { tokens } = useTheme();
@@ -98,6 +100,7 @@ export function StableSetlistView({
                 key={`main-${idx}-${song.title}`}
                 position={idx + 1}
                 title={song.title}
+                artist={artistName}
                 evidence={song.evidence}
                 role={song.role}
                 showId={showId}
@@ -117,6 +120,7 @@ export function StableSetlistView({
                     key={`encore-${idx}-${song.title}`}
                     position={idx + 1}
                     title={song.title}
+                    artist={artistName}
                     evidence={song.evidence}
                     role={song.role}
                     showId={showId}
