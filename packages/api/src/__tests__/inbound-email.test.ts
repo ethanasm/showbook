@@ -473,6 +473,32 @@ describe('detectGmailForwardingConfirmation', () => {
     );
   });
 
+  it('stays fast on a large hostile body', () => {
+    // CPU time, because a busy CI machine stretches the clock.
+    const started = process.cpuUsage();
+    const link = 'https://mail.google.com/mail/vf-';
+    for (const [start, piece] of [
+      [link, '.'],
+      ['confirmation code', ' '],
+      ['', 'a'],
+      ['', 'a@'],
+      ['a@', 'a.'],
+      ['', 'https://'],
+      ['', link],
+    ] as const) {
+      const hostile = `${start}${piece.repeat(Math.floor(250_000 / piece.length))} x`;
+      for (const text of [hostile, hostile.replace(/ x$/, 'x')]) {
+        detectGmailForwardingConfirmation({
+          fromAddress: 'forwarding-noreply@google.com',
+          subject: 'Confirmation',
+          body: text,
+        });
+      }
+    }
+    const { user, system } = process.cpuUsage(started);
+    assert.ok((user + system) / 1e6 < 10);
+  });
+
   it('falls back to the body for the code and the requester', () => {
     assert.deepEqual(
       detectGmailForwardingConfirmation({
