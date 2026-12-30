@@ -45,6 +45,7 @@ import {
   type FestivalLineupSetlistEntry,
 } from "./FestivalSetlistTab";
 import { MediaTab } from "./MediaTab";
+import { saveNotesOnLeave } from "@/lib/save-notes-on-leave";
 import { NotesTab } from "./NotesTab";
 import { FanLoyaltyRings } from "./FanLoyaltyRing";
 import { PrimingStat } from "./PrimingStat";
@@ -173,6 +174,11 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
   );
 
   const setNotes = trpc.shows.setNotes.useMutation({
+    // Straight into the cache, so coming back to the Notes tab while the save
+    // is on its way shows what was typed.
+    onMutate: ({ notes }) => {
+      utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes } : prev));
+    },
     onSuccess: () => {
       utils.shows.detail.invalidate({ showId: show.id });
     },
@@ -383,6 +389,10 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     },
     [show.id, setNotes],
   );
+  const handleLeaveWithNotes = useCallback(
+    (notes: string) => saveNotesOnLeave(show.id, notes),
+    [show.id],
+  );
   const handleToggleTicketStatus = useCallback(
     (status: "sold_out" | "cancelled") => {
       // Toggle: clicking the active status clears it, otherwise set it
@@ -532,6 +542,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       isPast={isPast}
       notes={show.notes ?? ""}
       onSave={handleSaveNotes}
+      onLeave={handleLeaveWithNotes}
     />
   );
 

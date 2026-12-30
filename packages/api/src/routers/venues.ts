@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { eq, and, asc, desc, gte, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
-import { router, protectedProcedure, adminProcedure } from '../trpc';
+import { requestToday, router, protectedProcedure, adminProcedure } from '../trpc';
 import {
   venues,
   userVenueFollows,
@@ -143,7 +143,7 @@ async function assertVenueAccess(
 export const venuesRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = requestToday(ctx);
 
     const rows = await ctx.db
       .select({
@@ -155,8 +155,8 @@ export const venuesRouter = router({
         googlePlaceId: venues.googlePlaceId,
         photoUrl: venues.photoUrl,
         ticketmasterVenueId: venues.ticketmasterVenueId,
-        pastShowsCount: sql<number>`count(case when ${shows.date} < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when ${shows.date} >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when coalesce(${shows.endDate}, ${shows.date}) < ${today} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when coalesce(${shows.endDate}, ${shows.date}) >= ${today} then 1 end)::int`,
       })
       .from(venues)
       .innerJoin(shows, eq(shows.venueId, venues.id))
@@ -501,7 +501,7 @@ export const venuesRouter = router({
           and(eq(shows.venueId, input.venueId), eq(shows.userId, userId)),
         );
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = requestToday(ctx);
       const dedupedUpcoming = await getDedupedUpcomingAnnouncements(
         ctx.db,
         userId,
@@ -632,7 +632,7 @@ export const venuesRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = requestToday(ctx);
       const deduped = await getDedupedUpcomingAnnouncements(
         ctx.db,
         ctx.session.user.id,

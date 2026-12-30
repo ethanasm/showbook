@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { applyEffectiveShowState, parseLocalDate } from "@showbook/shared";
+import { applyEffectiveShowState, lastShowDay, parseLocalDate } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { EmptyState, RowMenu } from "@/components/design-system";
 import {
@@ -97,7 +97,8 @@ export default function HomeView() {
         (s) =>
           (s.state === "ticketed" || s.state === "watching") &&
           s.date !== null &&
-          parseLocalDate(s.date) >= now,
+          // A festival is still ahead of us until its last day.
+          parseLocalDate(lastShowDay(s.date, s.endDate)) >= now,
       )
       .sort(
         (a, b) => new Date(a.date!).getTime() - new Date(b.date!).getTime(),
@@ -251,7 +252,7 @@ export default function HomeView() {
                 kind: heroShow.kind,
                 dateLabel: `${LONG_DOW[parts.dow] ?? parts.dow}, ${parts.month} ${parts.day}`,
                 dateYmd: heroShow.date,
-                countdown: countdownText(heroShow.date),
+                countdown: countdownText(heroShow.date, heroShow.endDate),
                 hasTix: heroShow.state === "ticketed",
                 headlinerImageUrl: getHeadlinerImageUrl(heroShow),
               }}
@@ -334,7 +335,7 @@ export default function HomeView() {
                     >
                       {hasTix ? "Ticketed" : "Watching"}
                     </div>
-                    <div className="hm-card__when">{countdownText(u.date)}</div>
+                    <div className="hm-card__when">{countdownText(u.date, u.endDate)}</div>
                   </div>
                 </div>
               );

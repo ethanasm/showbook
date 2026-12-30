@@ -4,6 +4,9 @@ import {
   classifyShowDate,
   daysFromToday,
   describeChatFill,
+  isShowUnderWay,
+  lastShowDay,
+  todayInTimeZone,
   destinationName,
   relativeDayLabel,
   resolveYearlessDate,
@@ -151,5 +154,47 @@ describe('describeChatFill', () => {
 
   it('asks who is playing without a headliner', () => {
     assert.match(describeChatFill({ date: '2027-02-07' }, NOON), /^Who's playing\?/);
+  });
+});
+
+describe('a show that runs for several days', () => {
+  const START = '2026-12-08'; // the day before NOW
+  const END = '2026-12-10';
+
+  it('stays upcoming until its last day has passed', () => {
+    assert.equal(classifyShowDate(START, NOW, END), 'upcoming');
+    assert.equal(classifyShowDate(START, NOW, '2026-12-09'), 'upcoming');
+    assert.equal(classifyShowDate('2026-12-06', NOW, '2026-12-08'), 'past');
+    assert.equal(relativeDayLabel(START, NOW, END), 'on now');
+    assert.equal(saveLabel(START, false, NOW, END), 'Add to Upcoming');
+  });
+
+  it('is under way only after its first day', () => {
+    assert.equal(isShowUnderWay(START, END, NOW), true);
+    assert.equal(isShowUnderWay('2026-12-09', END, NOW), false);
+    assert.equal(isShowUnderWay(START, null, NOW), false);
+    assert.equal(isShowUnderWay(null, END, NOW), false);
+  });
+
+  it('ignores an end date that is unusable or before the start', () => {
+    assert.equal(lastShowDay(START, 'soon'), START);
+    assert.equal(lastShowDay(START, '2026-12-01'), START);
+    assert.equal(lastShowDay(START, END), END);
+  });
+});
+
+describe('todayInTimeZone', () => {
+  // 9 PM on Dec 11 in Los Angeles, already Dec 12 in UTC and Tokyo.
+  const now = new Date('2026-12-12T05:00:00Z');
+
+  it('gives the day in the zone asked for', () => {
+    assert.equal(todayInTimeZone('America/Los_Angeles', now), '2026-12-11');
+    assert.equal(todayInTimeZone('Asia/Tokyo', now), '2026-12-12');
+  });
+
+  it('uses the UTC day without a usable zone', () => {
+    for (const zone of [null, undefined, '', 'Not/AZone', 'x'.repeat(500)]) {
+      assert.equal(todayInTimeZone(zone, now), '2026-12-12');
+    }
   });
 });

@@ -41,9 +41,11 @@ export function TicketEmailsRow() {
     refetchInterval: address ? POLL_MS : false,
   });
 
-  // Ticked state, as differences from the default (everything not already
-  // added), so a ticket that arrives while the page is open starts ticked.
+  // Ticked state, as differences from the default (everything dated and not
+  // already added), so a ticket that arrives while the page is open starts ticked.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  // Days the user gave for tickets whose email had none, by ticket id.
+  const [typedDates, setTypedDates] = useState<Record<string, string>>({});
   const [confirmingRotate, setConfirmingRotate] = useState(false);
 
   const refresh = () =>
@@ -79,13 +81,16 @@ export function TicketEmailsRow() {
   const importTotals = useRef({ imported: 0, failed: 0 });
   const dismissQueue = useRef<string[][]>([]);
 
+  const datesFor = (ids: string[]) =>
+    Object.fromEntries(ids.flatMap((id) => (typedDates[id] ? [[id, typedDates[id]]] : [])));
+
   const importTickets = trpc.emailForwarding.importTickets.useMutation({
     onSuccess: (result) => {
       importTotals.current.imported += result.imported;
       importTotals.current.failed += result.failed;
       const next = importQueue.current.shift();
       if (next) {
-        importTickets.mutate({ ids: next, clientToday: localIsoDate() });
+        importTickets.mutate({ ids: next, dates: datesFor(next), clientToday: localIsoDate() });
         return;
       }
       const { imported, failed } = importTotals.current;
@@ -137,16 +142,21 @@ export function TicketEmailsRow() {
   const tickets = pending.data?.tickets ?? [];
   const confirmation = configured ? (pending.data?.confirmation ?? null) : null;
   if (!configured && tickets.length === 0) return null;
-  const isSelected = (t: { id: string; duplicate: boolean }) => overrides[t.id] ?? !t.duplicate;
+  const isSelected = (t: { id: string; duplicate: boolean; date: string | null }) =>
+    overrides[t.id] ?? (!t.duplicate && Boolean(t.date ?? typedDates[t.id]));
   const selectedIds = tickets.filter(isSelected).map((t) => t.id);
+  // One with no date can be dismissed, but not added until it is given one.
+  const addableIds = tickets
+    .filter((t) => isSelected(t) && (t.date ?? typedDates[t.id]))
+    .map((t) => t.id);
   const busy = importTickets.isPending || dismiss.isPending;
 
   function addSelected() {
-    const [first, ...rest] = chunk(selectedIds, EMAIL_IMPORT_BATCH_SIZE);
+    const [first, ...rest] = chunk(addableIds, EMAIL_IMPORT_BATCH_SIZE);
     if (!first) return;
     importQueue.current = rest;
     importTotals.current = { imported: 0, failed: 0 };
-    importTickets.mutate({ ids: first, clientToday: localIsoDate() });
+    importTickets.mutate({ ids: first, dates: datesFor(first), clientToday: localIsoDate() });
   }
 
   function dismissSelected() {
@@ -281,6 +291,10 @@ export function TicketEmailsRow() {
                   setOverrides((prev) => ({ ...prev, [ticket.id]: !isSelected(ticket) }))
                 }
                 duplicate={ticket.duplicate}
+                typedDate={typedDates[ticket.id]}
+                onTypedDateChange={(date) =>
+                  setTypedDates((prev) => ({ ...prev, [ticket.id]: date }))
+                }
               />
             ))}
           </div>
@@ -294,10 +308,10 @@ export function TicketEmailsRow() {
             </Button>
             <Button
               variant="ink"
-              disabled={selectedIds.length === 0 || busy}
+              disabled={addableIds.length === 0 || busy}
               onClick={addSelected}
             >
-              {importTickets.isPending ? "Adding…" : `Add selected (${selectedIds.length})`}
+              {importTickets.isPending ? "Adding…" : `Add selected (${addableIds.length})`}
             </Button>
           </div>
         </div>

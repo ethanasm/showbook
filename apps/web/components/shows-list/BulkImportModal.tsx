@@ -38,6 +38,9 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
     selected,
     adding,
     addedCount,
+    addableCount,
+    typedDates,
+    setTypedDate,
     gmailAccessToken,
     setlistfmUsername, setSetlistfmUsername,
     error,
@@ -63,7 +66,7 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
     : error
       ? error
       : results.length > 0
-        ? `${results.length} ticket${results.length !== 1 ? "s" : ""} found${dailyLimit ? " before the scan stopped" : ""}, ${selected.size} selected.`
+        ? `${results.length} ticket${results.length !== 1 ? "s" : ""} found${dailyLimit ? " before the scan stopped" : ""}, ${addableCount} selected.`
         : importSource === "gmail"
           ? dailyLimit
             ? "The scan stopped before it found any tickets."
@@ -212,7 +215,9 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
                 ticket={ticket}
                 checked={selected.has(i)}
                 onToggle={() => toggleSelected(i)}
-                duplicate={isDuplicate(ticket)}
+                duplicate={isDuplicate({ ...ticket, date: ticket.date ?? typedDates[i] ?? null })}
+                typedDate={typedDates[i]}
+                onTypedDateChange={(date) => setTypedDate(i, date)}
               />
             ))}
           </div>
@@ -225,8 +230,8 @@ export function BulkImportModal({ scan, isDuplicate, gmailScanAccepted }: BulkIm
             <Button variant="soft" onClick={closeModal}>
               Cancel
             </Button>
-            <Button variant="ink" onClick={addSelected} disabled={selected.size === 0 || adding}>
-              {adding ? `Adding... ${addedCount}/${selected.size}` : `Add selected (${selected.size})`}
+            <Button variant="ink" onClick={addSelected} disabled={addableCount === 0 || adding}>
+              {adding ? `Adding... ${addedCount}/${addableCount}` : `Add selected (${addableCount})`}
             </Button>
           </div>
         </>

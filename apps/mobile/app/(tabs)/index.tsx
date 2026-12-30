@@ -221,7 +221,7 @@ export default function HomeScreen(): React.JSX.Element {
         city: row.venue.city ?? null,
         date: row.date,
       }}
-      daysAway={daysAwayLabel(row.date, today)}
+      daysAway={daysAwayLabel(row.date, today, row.endDate)}
       compact={compact}
       onPress={() => router.push(`/show/${row.id}`)}
       onLongPress={() => openSheet(row)}

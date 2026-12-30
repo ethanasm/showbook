@@ -40,7 +40,10 @@ export type ImportPickerFlow = Pick<
 > &
   // Only the Gmail scan can stop at the daily cost cap; forwarded tickets
   // were already extracted when they arrived.
-  Partial<Pick<GmailImportFlow, 'dailyLimit'>>;
+  Partial<Pick<GmailImportFlow, 'dailyLimit'>> & {
+    /** Rows with no date can still be ticked, to dismiss them. */
+    undatedSelectable?: boolean;
+  };
 
 interface GmailImportPickerProps {
   flow: ImportPickerFlow;
@@ -185,6 +188,8 @@ function ImportRow({
   const duplicate = flow.isDuplicate(ticket);
   const key = flow.ticketKey(ticket, index);
   const checked = flow.selected.has(key);
+  const undated = !ticket.date;
+  const disabled = duplicate || (undated && !flow.undatedSelectable);
 
   const subFragments: string[] = [];
   if (ticket.venue_name) subFragments.push(ticket.venue_name);
@@ -202,10 +207,12 @@ function ImportRow({
   return (
     <Pressable
       onPress={() => flow.toggle(key)}
-      disabled={duplicate}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked, disabled: duplicate }}
-      accessibilityLabel={ticket.production_name ?? ticket.headliner}
+      accessibilityState={{ checked, disabled }}
+      accessibilityLabel={`${ticket.production_name ?? ticket.headliner}${
+        undated ? ', no date in the email, add this one by hand' : ''
+      }`}
       style={({ pressed }) => [
         styles.row,
         {
@@ -214,7 +221,7 @@ function ImportRow({
         },
       ]}
     >
-      <Checkbox checked={checked} disabled={duplicate} />
+      <Checkbox checked={checked} disabled={disabled} />
       <View style={styles.rowBody}>
         <View style={styles.titleRow}>
           <Text
@@ -244,6 +251,11 @@ function ImportRow({
             numberOfLines={1}
           >
             {subFragments.join(' · ')}
+          </Text>
+        ) : null}
+        {undated ? (
+          <Text style={[styles.sub, { color: colors.muted, fontFamily: 'Figtree 400' }]}>
+            No date in the email. Add this one by hand.
           </Text>
         ) : null}
         {ticket.kind_hint ? (

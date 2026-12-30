@@ -25,6 +25,49 @@ export function localIsoDate(now: Date = new Date()): string {
 }
 
 /**
+ * Where a client says which time zone it is in, so the server's "today" is
+ * the visitor's. The header rides on every tRPC request; the cookie covers
+ * pages rendered on the server, before any request script runs.
+ */
+export const TIME_ZONE_HEADER = "x-showbook-time-zone";
+export const TIME_ZONE_COOKIE = "showbook-tz";
+
+/** The device's IANA time zone, or null where the runtime can't say. */
+export function deviceTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The calendar day (YYYY-MM-DD) in a time zone. A missing or unknown zone
+ * falls back to the UTC day, which is what the server used for everyone
+ * before clients sent one.
+ */
+export function todayInTimeZone(
+  timeZone: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  if (timeZone && timeZone.length <= 64) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(now);
+      const get = (type: string) => parts.find((p) => p.type === type)?.value;
+      return `${get("year")}-${get("month")}-${get("day")}`;
+    } catch {
+      // Not a time zone: use the UTC day.
+    }
+  }
+  return now.toISOString().slice(0, 10);
+}
+
+/**
  * The calendar day the server should treat as "today" for a request.
  * The client's own local date wins when it is within one day of the
  * server's UTC date (every time zone is), so a show dated today lands
@@ -78,17 +121,49 @@ export function resolveYearlessDate(
   return candidate(year);
 }
 
-/** Today counts as upcoming. The server applies the same rule via `resolveRequestToday`. */
-export function classifyShowDate(date: string, now: Date = new Date()): ShowTiming | null {
-  const days = daysFromToday(date, now);
+/** The last day a show runs: a festival's end date, else its only date. */
+export function lastShowDay(date: string, endDate?: string | null): string {
+  return endDate && YMD.test(endDate) && endDate > date ? endDate : date;
+}
+
+/**
+ * Today counts as upcoming, and so does a festival that has started but not
+ * finished. The server applies the same rule via `resolveRequestToday`.
+ */
+export function classifyShowDate(
+  date: string,
+  now: Date = new Date(),
+  endDate?: string | null,
+): ShowTiming | null {
+  if (daysFromToday(date, now) === null) return null;
+  const days = daysFromToday(lastShowDay(date, endDate), now);
   if (days === null) return null;
   return days < 0 ? "past" : "upcoming";
 }
 
-/** "today", "tomorrow", "in 60 days", "yesterday", "3 days ago", "in 2 years", "4 years ago". */
-export function relativeDayLabel(date: string, now: Date = new Date()): string {
+/** True on the days after a multi-day show's first, up to its last. */
+export function isShowUnderWay(
+  date: string | null | undefined,
+  endDate: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!date || !endDate) return false;
+  const start = daysFromToday(date, now);
+  return start !== null && start < 0 && classifyShowDate(date, now, endDate) === "upcoming";
+}
+
+/**
+ * "today", "tomorrow", "in 60 days", "yesterday", "3 days ago", "in 2 years",
+ * "4 years ago"; "on now" for a festival that has started but not finished.
+ */
+export function relativeDayLabel(
+  date: string,
+  now: Date = new Date(),
+  endDate?: string | null,
+): string {
   const days = daysFromToday(date, now);
   if (days === null) return "";
+  if (isShowUnderWay(date, endDate, now)) return "on now";
   if (days === 0) return "today";
   if (days === 1) return "tomorrow";
   if (days === -1) return "yesterday";
@@ -109,9 +184,14 @@ export function destinationName(timing: ShowTiming): string {
 }
 
 /** The save button's label. */
-export function saveLabel(date: string, isEditMode: boolean, now: Date = new Date()): string {
+export function saveLabel(
+  date: string,
+  isEditMode: boolean,
+  now: Date = new Date(),
+  endDate?: string | null,
+): string {
   if (isEditMode) return "Save changes";
-  const timing = classifyShowDate(date, now);
+  const timing = classifyShowDate(date, now, endDate);
   if (!timing) return "Add show";
   return `Add to ${destinationName(timing)}`;
 }

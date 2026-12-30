@@ -321,9 +321,10 @@ export function buildShowFormFromDetail(
   let lineup: ShowDetailPerformer[];
   if (detail.kind === 'theatre') {
     // Theatre's "headliner" is the production title — stored on the
-    // show row, no headliner performer exists. All rows are cast.
+    // show row, no headliner performer exists. Every other row is cast.
     title = detail.productionName ?? performers.find((p) => p.role === 'headliner')?.performer.name ?? '';
-    lineup = performers.filter((p) => p.role === 'cast');
+    // Lineups typed on the website before 2026-12-30 were saved as support.
+    lineup = performers.filter((p) => p.role !== 'headliner');
   } else if (detail.kind === 'festival') {
     // Festival shows store the festival name on production_name; the
     // lineup is the union of real headliner artists + support. Defensive
