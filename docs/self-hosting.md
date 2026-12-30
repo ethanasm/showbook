@@ -94,7 +94,7 @@ An admin (`ADMIN_EMAILS`) manages accounts on the admin page, on web and in the 
 
 ### Subscription (optional, off by default)
 
-`BILLING_MODE=test` makes the whole app need a subscription that charges nothing yet: subscribing only changes a test one. There is no mode that takes payments, and test mode is refused on the live database. `BILLING_MONTHLY_USD` (2.99), `BILLING_YEARLY_USD` (19.99; 0 for no yearly price) and `BILLING_TRIAL_DAYS` (14; 0 for no trial) set the offer, and accounts created before `BILLING_FREE_BEFORE` (an ISO date, unset by default) have the app free for good. Details: [`docs/GUARDRAILS.md`](GUARDRAILS.md#subscription).
+`BILLING_MODE=test` makes the whole app need a subscription that charges nothing yet. There is no mode that takes real payments, and test mode is refused on the live database. Without more keys, subscribing changes a pretend subscription. To sell through Stripe's sandbox on the website, set `STRIPE_SECRET_KEY` (a restricted `rk_test_` key; any other kind keeps the subscription off), `REVENUECAT_SECRET_KEY` and `REVENUECAT_STRIPE_PUBLIC_KEY`, plus `STRIPE_WEBHOOK_SECRET` for `/api/billing/webhooks/stripe` (event `checkout.session.completed`, API version `2026-12-16.endive`) and `REVENUECAT_WEBHOOK_AUTH` and `REVENUECAT_WEBHOOK_SIGNING_SECRET` for `/api/billing/webhooks/revenuecat`. `BILLING_MONTHLY_USD` (2.99), `BILLING_YEARLY_USD` (19.99; 0 for no yearly price) and `BILLING_TRIAL_DAYS` (14; 0 for no trial) set the offer, and accounts created before `BILLING_FREE_BEFORE` (an ISO date, unset by default) have the app free for good. Details: [`docs/GUARDRAILS.md`](GUARDRAILS.md#subscription).
 
 ### Provider limits to report against (optional)
 

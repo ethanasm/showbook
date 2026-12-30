@@ -274,6 +274,7 @@ The morning health check at 07:00 ET reports the main ones if they didn't fire (
 | `health/morning-check` | 07:00 | Daily | Runs all health checks and emails the operator (one hour before the digest). |
 | `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
 | `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
+| `billing/check-subscriptions` | every 15 min | Sub-daily | Re-reads subscriptions around a renewal, after someone opened the payment page, and once a day, in case a webhook never came. Scheduled only where paying on the website is set up. |
 | `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |
 | `spotify/purge-revoked-tokens` | 02:00 | Daily | Deletes the Spotify data of users who removed Showbook on Spotify's side more than 2 days ago (Spotify's terms allow 5) or whose Spotify switch is off. |
 | `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |
@@ -300,7 +301,8 @@ queues stay registered but **unscheduled** — they're fanned out by the combine
 triggerable from the `/admin` page. User-triggered ingests
 (`discover/ingest-{venue,performer,region}`, `discover/scrape-venue`,
 `enrichment/setlist-corpus-fill`, `enrichment/song-index-rebuild`) have no
-schedule.
+schedule. Neither does `billing/close-account`, queued when a deleted account's
+payments couldn't be stopped right away.
 
 Every run logs `job.start` and `job.complete` (or `job.failed`) to Axiom with
 the job's name, and most also log a summary event, such as

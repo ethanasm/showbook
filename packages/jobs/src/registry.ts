@@ -27,7 +27,15 @@ import {
   topFollowedPerformers,
   type CorpusFillMode,
 } from './setlist-corpus-fill';
-import { runAsSystem, runAsUserId, runSongIndexRebuild } from '@showbook/api';
+import {
+  checkSubscriptions,
+  closeBilling,
+  runAsSystem,
+  runAsUserId,
+  runSongIndexRebuild,
+  webBilling,
+} from '@showbook/api';
+import { db } from '@showbook/db';
 import { runDailyBacktest } from './prediction-eval';
 import { runSetlistStyleRefresh } from './setlist-style-refresh';
 import { runSpotifyRecentlyPlayed } from './spotify-recently-played';
@@ -74,6 +82,8 @@ export const JOBS = {
   // on-demand triggers still work.
   PRUNE_NIGHTLY: 'prune/nightly',
   BACKFILL_PERFORMER_IDS: 'backfill/performer-ids',
+  BILLING_CHECK_SUBSCRIPTIONS: 'billing/check-subscriptions',
+  BILLING_CLOSE_ACCOUNT: 'billing/close-account',
 } as const;
 
 // pg-boss v10 ignores constructor-level retry/expiration options when
@@ -147,10 +157,11 @@ async function runJob<T = unknown>(
   jobName: string,
   job: Job<T>,
   fn: () => Promise<unknown>,
+  data: unknown = job.data,
 ): Promise<void> {
   const child = log.child({ job: jobName, jobId: job.id });
   const startedAt = Date.now();
-  child.info({ event: 'job.start', data: job.data }, 'Job started');
+  child.info({ event: 'job.start', data }, 'Job started');
 
   try {
     await withTrace(
@@ -166,7 +177,7 @@ async function runJob<T = unknown>(
           'Job complete',
         );
       },
-      { tags: ['pg-boss'], metadata: { jobId: job.id, data: job.data } },
+      { tags: ['pg-boss'], metadata: { jobId: job.id, data } },
     );
   } catch (err) {
     child.error(
@@ -225,6 +236,8 @@ function defineJobHandler<TData = unknown, TResult = unknown>(spec: {
   run: (job: Job<TData>) => Promise<TResult>;
   summary?: (result: TResult) => SummaryPayload;
   skipWhen?: (job: Job<TData>) => boolean;
+  /** What to log of the job's data, when it isn't all fit for the logs. */
+  logData?: (data: TData) => unknown;
 }): WorkHandler<TData> {
   return async (jobs: Job<TData>[]) => {
     for (const job of jobs) {
@@ -236,7 +249,7 @@ function defineJobHandler<TData = unknown, TResult = unknown>(spec: {
           log.info({ event, ...fields }, msg);
         }
         return result;
-      });
+      }, spec.logData?.(job.data));
     }
   };
 }
@@ -259,6 +272,34 @@ type JobEntry = {
 };
 
 const JOBS_TABLE: JobEntry[] = [
+  // Looks again at subscriptions whose webhook may never have come. Not
+  // scheduled where nothing can be paid for.
+  {
+    name: JOBS.BILLING_CHECK_SUBSCRIPTIONS,
+    queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
+    schedule: webBilling() ? '*/15 * * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.BILLING_CHECK_SUBSCRIPTIONS,
+      run: () => checkSubscriptions(db),
+      summary: (r) => ({
+        event: 'billing.check.summary',
+        msg: 'Subscriptions checked',
+        ...r,
+      }),
+    }),
+  },
+  // An account was deleted while Stripe or RevenueCat was down. Retries for
+  // about three days: until it works, someone may be charged.
+  {
+    name: JOBS.BILLING_CLOSE_ACCOUNT,
+    queueOptions: { expireInSeconds: 300, retryLimit: 12, retryDelay: 60, retryBackoff: true },
+    handler: defineJobHandler<{ userId: string; customer: string | null }>({
+      name: JOBS.BILLING_CLOSE_ACCOUNT,
+      skipWhen: (job) => !job.data?.userId,
+      logData: ({ userId }) => ({ userId }),
+      run: (job) => closeBilling(job.data.userId, job.data.customer),
+    }),
+  },
   // Combined nightly prune at 02:00 ET. Runs the three prune phases in a
   // guaranteed order — past-dated announcements first (so the orphan
   // sweep sees a freshly-pruned set; a past announcement whose performer
