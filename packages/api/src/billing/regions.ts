@@ -15,6 +15,11 @@ const SOLD_IN: Record<SubscriptionCurrency, string> = {
     'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE ' +
     'GF GP MF MQ RE YT AX',
 };
+/**
+ * Priced, but only for test payments: UK law wants notices that nothing sends yet
+ * (docs/GUARDRAILS.md, "Before the UK can pay for real"). Empty this once it does.
+ */
+const TEST_ONLY = ['GB'];
 const CURRENCY = new Map(
   Object.entries(SOLD_IN).flatMap(([currency, countries]) =>
     countries.split(' ').map((country) => [country, currency as SubscriptionCurrency] as const),
@@ -26,8 +31,12 @@ const CURRENCY = new Map(
  * names a country (`XX` or `T1` when it can't tell). None at all is a developer's
  * machine, which counts as the US; on a server it means the header is off.
  */
-export function saleCurrency(country: string | null | undefined): SubscriptionCurrency | null {
+export function saleCurrency(
+  country: string | null | undefined,
+  { test }: { test: boolean },
+): SubscriptionCurrency | null {
   if (!country) return process.env.NODE_ENV === 'production' ? null : 'usd';
+  if (!test && TEST_ONLY.includes(country)) return null;
   return CURRENCY.get(country) ?? null;
 }
 

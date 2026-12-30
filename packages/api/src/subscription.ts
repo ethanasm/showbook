@@ -114,9 +114,10 @@ const PRICES: Record<SubscriptionCurrency, { monthly: number; yearly: number }> 
   gbp: { monthly: 2.99, yearly: 24.99 },
 };
 
-/** The test country shows another country's version of the page. */
+/** The test country shows another country's version of the page, in test mode only. */
 function currencyIn(country: string | null | undefined): SubscriptionCurrency | null {
-  return saleCurrency(process.env.BILLING_TEST_COUNTRY || country);
+  const test = billingMode() === 'test';
+  return saleCurrency((test && process.env.BILLING_TEST_COUNTRY) || country, { test });
 }
 
 /** For a visitor from this country, as Cloudflare names it. */

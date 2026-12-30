@@ -9,8 +9,10 @@ export interface WithdrawalProps {
   refund: string | null;
   /** A payment was still going through. */
   open: boolean;
-  /** That payment went through after the first email, and was refunded. */
+  /** The second email: that payment went through, or that refund did. */
   late: boolean;
+  /** The refund didn't go through at first. When `late`, it has now. */
+  refused: boolean;
   accountEmail: string;
   /** Where to ask about it. */
   contactEmail: string | null;
@@ -26,9 +28,17 @@ function moment(at: Date): string {
   return `${day} at ${time} UTC`;
 }
 
-function money({ refund, open, late }: Pick<WithdrawalProps, 'refund' | 'open' | 'late'>): string {
+type Money = Pick<WithdrawalProps, 'refund' | 'open' | 'late' | 'refused'>;
+
+function money({ refund, open, late, refused }: Money): string {
+  if (refund && refused && !late) {
+    return `We owe you a refund of ${refund}, your last payment. It did not go through yet. We will keep trying, and write to you again when it has.`;
+  }
   if (refund) {
-    const what = late ? `A payment of ${refund} went through after you withdrew. We refunded it` : `We refunded your last payment of ${refund}`;
+    const what =
+      late && !refused
+        ? `A payment of ${refund} went through after you withdrew. We refunded it`
+        : `We ${late ? 'have now ' : ''}refunded your last payment of ${refund}`;
     return `${what} to the way you paid. It can take 5 to 10 business days to arrive.`;
   }
   return open
@@ -37,7 +47,7 @@ function money({ refund, open, late }: Pick<WithdrawalProps, 'refund' | 'open' |
 }
 
 /** Confirms that someone withdrew from their subscription. */
-export function Withdrawal({ at, refund, open, late, accountEmail, contactEmail }: WithdrawalProps) {
+export function Withdrawal({ at, accountEmail, contactEmail, ...paid }: WithdrawalProps) {
   return (
     <Html lang="en">
       <Head />
@@ -50,7 +60,7 @@ export function Withdrawal({ at, refund, open, late, accountEmail, contactEmail 
           <Text style={text}>
             {`We received your withdrawal on ${moment(at)}, for the account ${accountEmail}. The subscription ended then.`}
           </Text>
-          <Text style={text}>{money({ refund, open, late })}</Text>
+          <Text style={text}>{money(paid)}</Text>
           <Text style={text}>Your shows are kept, and are back if you subscribe again.</Text>
           {contactEmail && <Text style={text}>{`Questions? Write to ${contactEmail}.`}</Text>}
         </Container>

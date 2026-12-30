@@ -594,13 +594,15 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
   Stripe at once and ends access. The job repeats all of that if the request failed
   half-way, sends the email, and looks again for two weeks while a payment is still
-  open. `syncAccount` ends a Stripe purchase that Stripe no longer has, because
+  open or Stripe refuses the refund. The email then says that the money is still
+  owed, and a second one follows once it is refunded. `syncAccount` ends a Stripe purchase that Stripe no longer has, because
   RevenueCat can go on listing it. The trial stays used. Paying, withdrawing and
   subscribing again has no limit. Apple handles its own.
 - **Before the UK can pay for real,** someone has to email the notice of the new 14
   days after the first payment and each yearly renewal, and a confirmation within
   24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
-  untested.
+  untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
+  keys only.
 - **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 

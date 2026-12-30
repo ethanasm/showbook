@@ -609,6 +609,8 @@ export interface WithdrawalJob {
   looks?: number;
   /** An email has said that the payment was refunded. */
   refunded?: boolean;
+  /** The first email said that the refund didn't go through. */
+  refused?: boolean;
 }
 
 /** Finish a withdrawal and confirm it by email, with retries. */

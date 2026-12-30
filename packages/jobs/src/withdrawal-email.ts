@@ -28,6 +28,7 @@ export async function sendWithdrawalEmail(
     refund: job.refund && subscriptionMoney(job.refund.amount, job.refund.currency),
     open: job.open,
     late: job.late,
+    refused: job.refused,
     accountEmail: job.email,
     contactEmail: process.env.LEGAL_CONTACT_EMAIL?.trim() || null,
   });

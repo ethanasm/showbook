@@ -255,8 +255,8 @@ export async function createCheckout(
     mode: 'subscription',
     managed_payments: { enabled: true },
     line_items: [{ price: input.price, quantity: 1 }],
-    // Left out in dollars, so Stripe can still show other countries their own money.
-    currency: input.currency === 'usd' ? undefined : input.currency,
+    // Always, or Stripe picks one by where the buyer seems to be, not the one we showed.
+    currency: input.currency,
     customer: input.customer,
     client_reference_id: input.userId,
     // The card is taken before the trial starts.

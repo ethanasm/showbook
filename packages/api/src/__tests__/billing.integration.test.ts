@@ -685,7 +685,7 @@ describe('the EU and UK', () => {
     await from(id, 'SE').checkout({ period: 'monthly' });
     assert.equal(called('POST', '/checkout/sessions')[0]!.body.get('currency'), 'eur');
     await from(id, 'US').checkout({ period: 'monthly' });
-    assert.equal(called('POST', '/checkout/sessions').at(-1)!.body.get('currency'), null);
+    assert.equal(called('POST', '/checkout/sessions').at(-1)!.body.get('currency'), 'usd');
     // Not priced in Stripe yet.
     await assert.rejects(from(id, 'GB').checkout({ period: 'monthly' }));
     await assert.rejects(from(id, 'NO').checkout({ period: 'monthly' }), /doesn't sell/);
@@ -773,6 +773,24 @@ describe('the EU and UK', () => {
       assert.equal(await stateOf(id), 'ended');
       assert.equal(reported.at(-1), sub.id);
     }
+  });
+
+  it('says so when Stripe refuses the refund, and writes again once it takes it', async () => {
+    const id = user('refused');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id));
+    subs.at(-1)!.paid = 349;
+    failing = '/refunds';
+    await from(id, 'DE').withdraw();
+    const [first] = await runQueued();
+    assert.deepEqual([first!.refund?.amount, first!.refused, first!.late], [3.49, true, false]);
+    // Still refused: nothing new to say.
+    assert.deepEqual(await runQueued(), []);
+    failing = null;
+    const [second] = await runQueued();
+    assert.deepEqual([second!.refund?.amount, second!.refused, second!.late], [3.49, true, true]);
+    const { length } = queued.sent;
+    assert.equal(length, 3);
   });
 
   it('refunds a payment that arrives during it or after it', async () => {

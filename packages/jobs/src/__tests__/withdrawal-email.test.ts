@@ -10,6 +10,7 @@ const JOB = {
   refund: { amount: 3.49, currency: 'eur' as const },
   open: false,
   late: false,
+  refused: false,
 };
 
 describe('sendWithdrawalEmail', () => {
@@ -31,6 +32,10 @@ describe('sendWithdrawalEmail', () => {
     await sendWithdrawalEmail({ ...JOB, refund: null }, resend);
     await sendWithdrawalEmail({ ...JOB, refund: null, open: true }, resend);
     await sendWithdrawalEmail({ ...JOB, late: true }, resend);
+    await sendWithdrawalEmail({ ...JOB, refused: true }, resend);
+    await sendWithdrawalEmail({ ...JOB, refused: true, late: true }, resend);
+    assert.match(sent[4]!.html, /We owe you a refund of €3\.49.*did not go through yet/);
+    assert.match(sent[5]!.html, /We have now refunded your last payment of €3\.49/);
     assert.match(sent[2]!.html, /If it still does, we will refund it/);
     assert.match(sent[3]!.html, /went through after you withdrew/);
     assert.equal(sent[3]!.key, 'withdrawal-sub_1-late');
