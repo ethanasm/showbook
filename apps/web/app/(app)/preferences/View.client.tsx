@@ -11,15 +11,17 @@ import {
   LogOut,
   Mail,
   ShieldCheck,
+  Sparkles,
   Star,
   Sun,
   Trash2,
 } from "lucide-react";
-import { subscriptionSummary } from "@showbook/shared";
+import { AI_SETTING, subscriptionSummary } from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useTheme } from "@/components/design-system/ThemeProvider";
 import { SegmentedControl } from "@/components/design-system/SegmentedControl";
 import { Button, Toggle } from "@/components/design-system";
+import { useConsent } from "@/components/ai-consent/useConsent";
 import { SettingRow } from "@/components/PreferencesPrimitives";
 import { DeleteAccountModal, DeleteAllShowsModal } from "@/components/preferences/DeleteModals";
 import { MusicServiceRows } from "@/components/preferences/MusicServiceRows";
@@ -60,6 +62,8 @@ export default function PreferencesView() {
   const updatePrefs = trpc.preferences.update.useMutation({
     onSuccess: () => prefsQuery.refetch(),
   });
+
+  const ai = useConsent("ai");
 
   if (prefsQuery.isLoading) return <PreferencesSkeleton />;
 
@@ -102,6 +106,18 @@ export default function PreferencesView() {
             checked={prefs?.emailNotifications ?? false}
             onChange={(value) => updatePrefs.mutate({ emailNotifications: value })}
             disabled={updatePrefs.isPending}
+          />
+        </SettingsLine>
+        {/* Turning it on asks the same question the Add page does. */}
+        <SettingsLine icon={Sparkles} label={AI_SETTING.label} detail={AI_SETTING.detail}>
+          <Toggle
+            ariaLabel={AI_SETTING.label}
+            checked={ai.accepted}
+            onChange={(on) => {
+              if (on) void ai.ask();
+              else ai.turnOff();
+            }}
+            disabled={ai.turningOff}
           />
         </SettingsLine>
         <SettingsLine icon={Sun} label="Theme">
@@ -201,6 +217,7 @@ export default function PreferencesView() {
         </SettingsExpandLine>
       </SettingsGroup>
 
+      {ai.modal}
       {deleteShowsModalOpen ? (
         <DeleteAllShowsModal onClose={() => setDeleteShowsModalOpen(false)} />
       ) : null}

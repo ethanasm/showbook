@@ -87,3 +87,4 @@ export { default as WifiOff } from 'lucide-react-native/icons/wifi-off';
 export { default as X } from 'lucide-react-native/icons/x';
 export { default as XOctagon } from 'lucide-react-native/icons/octagon-x';
 export { default as ZoomIn } from 'lucide-react-native/icons/zoom-in';
+export { default as WandSparkles } from 'lucide-react-native/icons/wand-sparkles';

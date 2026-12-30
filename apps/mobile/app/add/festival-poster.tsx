@@ -20,6 +20,7 @@ import React from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -29,6 +30,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
 import { ChevronLeft, Image as ImageIcon, RefreshCcw } from '@/lib/icons';
 
+import { AiConsentPanel, useAiConsent } from '../../components/AiConsent';
 import { TopBar } from '../../components/TopBar';
 import { DailyLimitNotice } from '../../components/DailyLimitNotice';
 import type { DailyLimitInfo } from '@/lib/daily-limit';
@@ -118,8 +120,16 @@ export default function FestivalPosterScreen(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { ask: askAi, open: askingAi, panel: aiPanel } = useAiConsent();
+
+  const pickingRef = React.useRef(false);
   const pickPoster = React.useCallback(async () => {
-    const res = await pickFestivalImage();
+    // A second tap would open a second photo picker.
+    if (pickingRef.current || !(await askAi())) return;
+    pickingRef.current = true;
+    const res = await pickFestivalImage().finally(() => {
+      pickingRef.current = false;
+    });
     if (res.permissionDenied) {
       showToast({
         kind: 'error',
@@ -130,7 +140,7 @@ export default function FestivalPosterScreen(): React.JSX.Element {
     if (res.cancelled || !res.image) return;
     setPoster(res.image);
     void flow.extractFromSource({ base64: res.image.base64, kind: 'image' });
-  }, [flow, showToast]);
+  }, [askAi, flow, showToast]);
 
   const tryAgain = React.useCallback(() => {
     setPoster(null);
@@ -165,7 +175,11 @@ export default function FestivalPosterScreen(): React.JSX.Element {
         />
 
         <ContentColumn kind="form" fill>
-          {isIdle ? (
+          {isIdle && askingAi ? (
+            <ScrollView>
+              <AiConsentPanel {...aiPanel} />
+            </ScrollView>
+          ) : isIdle ? (
             <IdleSplash onPick={pickPoster} />
           ) : isExtracting ? (
             <ExtractingState posterUri={poster?.uri ?? null} />

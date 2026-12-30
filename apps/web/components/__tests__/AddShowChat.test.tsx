@@ -13,7 +13,7 @@
 
 import { describe, it, before, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { ChatParsedResult, TMResult } from '../../app/(app)/add/types';
 
 mock.module('next/navigation', {
@@ -65,8 +65,10 @@ function makeProps(opts: {
   searchTMEvents?: (args: unknown) => Promise<TMResult[]>;
   onTmEventSelected?: (result: TMResult, seatHint: string | null) => void;
   onParsed?: (result: ChatParsedResult) => string[];
+  askAi?: () => Promise<boolean>;
 }) {
   return {
+    askAi: opts.askAi ?? (async () => true),
     parseChat: { isPending: false, mutateAsync: async () => opts.parsed },
     festivalFlowPhase: 'idle',
     onFestivalFile: () => {},
@@ -109,12 +111,25 @@ describe('AddShowChat — fills the form', () => {
     cleanup();
   });
 
+  it('sends nothing and keeps the text when the user says no to AI', async () => {
+    const props = makeProps({ parsed: pastParsed, askAi: async () => false });
+    const mutateAsync = mock.fn(async () => pastParsed);
+    (props.parseChat as unknown as { mutateAsync: unknown }).mutateAsync = mutateAsync;
+    const view = render(<AddShowChatMod.AddShowChat {...props} />);
+    send(view, 'Saw Radiohead at MSG');
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    assert.equal(mutateAsync.mock.calls.length, 0);
+    const box = view.getByPlaceholderText(/Describe your show/) as HTMLTextAreaElement;
+    assert.equal(box.value, 'Saw Radiohead at MSG');
+    cleanup();
+  });
+
   it('expands the thread once something is sent', async () => {
     const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
     const root = view.getByTestId('add-chat');
     assert.equal(root.classList.contains('is-expanded'), false);
     send(view, 'Saw Radiohead at MSG on Jan 1 2000');
-    assert.equal(root.classList.contains('is-expanded'), true);
+    await waitFor(() => assert.equal(root.classList.contains('is-expanded'), true));
     cleanup();
   });
 });
@@ -160,6 +175,7 @@ describe('AddShowChat — overlapping sends', () => {
     const view = render(<AddShowChatMod.AddShowChat {...props} />);
 
     send(view, 'Radiohead');
+    await view.findByText('Radiohead');
     send(view, 'Wolf Parade');
     await view.findByText(/Filled in the form: Wolf Parade/);
     releaseFirst(pastParsed);

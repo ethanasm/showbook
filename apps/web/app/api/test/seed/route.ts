@@ -339,7 +339,13 @@ export async function GET(request: Request) {
       compactMode: false,
       emailNotifications: true,
       pushNotifications: true,
-    }).onConflictDoNothing();
+      acceptedAiAt: new Date(),
+    }).onConflictDoUpdate({
+      // Already answered, so tests of the AI features don't each meet the
+      // question; a test that turned it off mustn't leave it off.
+      target: userPreferences.userId,
+      set: { acceptedAiAt: new Date() },
+    });
 
     // Insert regions
     await db.insert(userRegions).values([

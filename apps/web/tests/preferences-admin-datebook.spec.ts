@@ -64,6 +64,7 @@ for (const w of WIDTHS) {
         main.getByRole('switch', { name: 'Use Spotify' }),
         main.getByRole('button', { name: /^AI assistants/ }),
         main.getByRole('switch', { name: 'Daily email' }),
+        main.getByRole('switch', { name: 'AI help' }),
         main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }),
         main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Dark' }),
         main.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System' }),

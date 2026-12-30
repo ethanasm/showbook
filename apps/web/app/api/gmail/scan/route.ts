@@ -15,6 +15,7 @@ import {
   runAsUserId,
   UnknownCostActorError,
   getUserAccess,
+  hasAiConsent,
   type DailyLimitInfo,
   type GmailAttachmentRef,
   type ExtractedTicketInfo,
@@ -272,6 +273,10 @@ async function handlePost(request: Request) {
   }
   const refused = await subscriptionRefusal(userId);
   if (refused) return refused;
+  // The clients ask before the first scan; this holds when they don't.
+  if (!(await hasAiConsent(db, userId, 'gmail'))) {
+    return new Response('Accept the Gmail scan first.', { status: 412 });
+  }
 
   if (
     isRateLimited(`gmail.scan:${userId}`, {

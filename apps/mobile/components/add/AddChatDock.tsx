@@ -34,6 +34,7 @@ import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import { trpc } from '@/lib/trpc';
 import { getDailyLimit, type DailyLimitInfo } from '@/lib/daily-limit';
+import { AiConsentSheet, useAiConsent } from '@/components/AiConsent';
 import { DailyLimitNotice } from '@/components/DailyLimitNotice';
 import { toUserMessage } from '@/lib/errors';
 import {
@@ -115,6 +116,7 @@ export function AddChatDock({
   const { height } = useWindowDimensions();
   // The thread shows the daily-limit notice itself.
   const parse = trpc.enrichment.parseChat.useMutation({ meta: { dailyLimitToast: false } });
+  const { ask: askAi, asking, open: askingAi, panel: aiPanel } = useAiConsent();
   const utils = trpc.useUtils();
 
   const isPanel = layout === 'panel';
@@ -163,8 +165,11 @@ export function AddChatDock({
   const send = React.useCallback(async () => {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
+    // On a no, the message stays in the box, unsent.
+    if (!(await askAi())) return;
     say('user', trimmed);
-    setText('');
+    // Keep anything typed while the saved answer was loading.
+    setText((now) => (now === text ? '' : now));
     setTmMatches(null);
     setExpanded(true);
 
@@ -172,6 +177,7 @@ export function AddChatDock({
     try {
       parsed = await parse.mutateAsync({
         freeText: trimmed,
+        aiConsent: true,
         // Resolves dates given without a year against the device's day.
         clientToday: clientToday(),
         // In-session memory lets the server resolve "him" / "again"
@@ -223,7 +229,7 @@ export function AddChatDock({
         setTmSearching(false);
       }
     }
-  }, [text, busy, say, sayLimit, parse, setRecentShows, onParsed, utils]);
+  }, [askAi, text, busy, say, sayLimit, parse, setRecentShows, onParsed, utils]);
 
   const pickMatch = React.useCallback(
     (match: TmChatMatch) => {
@@ -238,7 +244,7 @@ export function AddChatDock({
     say('assistant', 'OK, the form keeps what you told me.');
   }, [say]);
 
-  const canSend = text.trim().length > 0 && !busy;
+  const canSend = text.trim().length > 0 && !busy && !asking;
   const starting = messages.length === 0;
   const floating = !isPanel && dockWidth !== undefined;
 
@@ -465,6 +471,7 @@ export function AddChatDock({
           {thread}
         </View>
         {composer}
+        <AiConsentSheet open={askingAi} panel={aiPanel} />
       </View>
     );
   }
@@ -477,6 +484,7 @@ export function AddChatDock({
       ]}
       pointerEvents="box-none"
     >
+      <AiConsentSheet open={askingAi} panel={aiPanel} />
       <View
         style={[
           styles.dock,

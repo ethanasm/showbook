@@ -132,22 +132,23 @@ export default function PrivacyPage() {
         <li>
           <strong>To give you the service you signed up for</strong>{" "}
           (contract) — your account, shows, follows, preferences, photos
-          and videos, the AI features you use to add shows, and your
-          subscription{open ? "." : " once you can pay for one."}
+          and videos, and your subscription
+          {open ? "." : " once you can pay for one."}
         </li>
         <li>
-          <strong>Because you said yes</strong> (consent) — Gmail import,
-          email forwarding, location, and connecting a music service or
-          an AI assistant. You can change your mind at any time by
+          <strong>Because you said yes</strong> (consent) — AI help,
+          Gmail import and email forwarding, the AI request records those
+          three leave, location, and connecting a music service or an AI
+          assistant. You can change your mind at any time by
           turning it off or disconnecting it. That doesn&apos;t undo what
           was done before.
         </li>
         <li>
           <strong>To keep Showbook working, safe and affordable</strong>{" "}
-          (legitimate interests) — logs, AI request records, usage
-          counters, the days you use Showbook, IP addresses, backups,
-          keeping free trials to one per person{open ? "" : " once there are any"}, and
-          the daily email, which you can turn off.
+          (legitimate interests) — logs, usage counters, the days you use
+          Showbook, IP addresses, backups, keeping free trials to one per
+          person{open ? "" : " once there are any"}, and the daily email,
+          which you can turn off.
         </li>
       </ul>
 
@@ -180,13 +181,17 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Groq (AI)</strong> — Showbook uses Groq&apos;s API to
-          read and write text in these places:
+          read and write text in the places below. We ask you before
+          anything is sent. Gmail import and email forwarding each ask
+          their own question; one answer covers the rest, and you can
+          change it with &quot;AI help&quot; in Settings (&quot;Me&quot; in the app). If you say no,
+          nothing is sent and you can still add shows by hand.
           <ul>
             <li>
               Gmail import: the matched email subject, sender, date,
               and body (first 8 KB), or the text of an attached PDF
               ticket, to extract ticket details. You consent to this
-              each time you connect a new Gmail account.
+              before your first scan.
             </li>
             <li>
               Email forwarding: the same parts of each email you
@@ -205,10 +210,14 @@ export default function PrivacyPage() {
               image or text, to pull out the cast or lineup.
             </li>
             <li>
-              Short generated messages: your name and the shows in
-              your daily digest, to write its opening lines, and the
-              details of a show you just saved, to write the
-              confirmation.
+              PDF tickets you upload: the text, to extract ticket
+              details.
+            </li>
+            <li>
+              Short generated messages: your name, your seats and the
+              shows in your daily email, to write its opening lines,
+              and the details of a show you just saved in the app,
+              however you entered it, to write the confirmation.
             </li>
           </ul>
           Only the structured result is saved to your Showbook account;
