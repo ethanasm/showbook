@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { db, shows, eq, and } from '@showbook/db';
 import { buildIcs, slugifyForFilename } from '@showbook/shared';
 import { withRequestLog } from '@/lib/request-log';
+import { subscriptionRefusal } from '@/lib/subscription-gate';
 
 async function handleGet(
   _req: Request,
@@ -12,6 +13,8 @@ async function handleGet(
   if (!session?.user?.id) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
+  const refused = await subscriptionRefusal(session.user.id);
+  if (refused) return refused;
   const { id } = await params;
 
   const show = await db.query.shows.findFirst({

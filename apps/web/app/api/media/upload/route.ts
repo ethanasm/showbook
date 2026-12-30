@@ -12,6 +12,7 @@ import { matchPendingVariant } from "@/lib/media-upload-auth";
 import { drainCapped } from "@/lib/drain-capped";
 import { resolveRequestUserId } from "@/lib/request-user";
 import { withRequestLog } from "@/lib/request-log";
+import { subscriptionRefusal } from "@/lib/subscription-gate";
 
 // Force the route onto the Node runtime + dynamic so Next.js doesn't try
 // to statically optimise it, and the `auth()` / AWS SDK calls run on a
@@ -118,6 +119,8 @@ async function handlePut(request: NextRequest) {
   if (!userId) {
     return plainResponse(401, "unauthorized");
   }
+  const refused = await subscriptionRefusal(userId);
+  if (refused) return refused;
 
   const key = request.nextUrl.searchParams.get("key");
   if (!key) {

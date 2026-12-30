@@ -217,6 +217,27 @@ describe('email forwarding', () => {
       }
     });
 
+    it('bounces a ticket while the account has to subscribe, and takes it after', async () => {
+      const userId = user('locked');
+      const address = await enable(userId);
+      const { deps, calls } = fakeDeps();
+      const raw = message({});
+      process.env.BILLING_MODE = 'test';
+      try {
+        const bounced = await processInboundEmail({ recipient: address, raw }, deps);
+        assert.equal(bounced.outcome, 'subscription_required');
+        assert.match(bounced.reject ?? '', /needs a subscription/);
+        assert.equal(calls.email.length, 0);
+        assert.equal((await importsOf(userId)).length, 0);
+
+        await callerFor(userId).subscription.testSubscribe({ period: 'monthly', store: 'stripe' });
+        const taken = await processInboundEmail({ recipient: address, raw }, deps);
+        assert.deepEqual(taken, { outcome: 'pending' });
+      } finally {
+        delete process.env.BILLING_MODE;
+      }
+    });
+
     it('stores a ticket as pending, keeping only the structured result', async () => {
       const userId = user('ticket');
       const address = await enable(userId);

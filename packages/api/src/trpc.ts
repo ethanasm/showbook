@@ -9,6 +9,7 @@ import { isCostExemptEmail, runAsUser } from './cost-actor';
 import { DailyLimitError, type DailyLimitInfo } from './daily-limit';
 import { enforceRateLimit } from './rate-limit';
 import { DemoReadOnlyError, isDemoLookup } from './demo';
+import { assertCanCall, SubscriptionRequiredError } from './subscription';
 import { noteUserActive } from './user-activity';
 import { isDemoEnabled, isDemoUserId, todayInTimeZone } from '@showbook/shared';
 import {
@@ -86,7 +87,9 @@ const t = initTRPC.context<Context>().create({
           : null;
     // The clients show one "this is the demo" message for these.
     const demoReadOnly = error instanceof DemoReadOnlyError;
-    return { ...shape, data: { ...shape.data, dailyLimit, demoReadOnly } };
+    // And these take the user to the subscribe screen.
+    const subscriptionRequired = error instanceof SubscriptionRequiredError;
+    return { ...shape, data: { ...shape.data, dailyLimit, demoReadOnly, subscriptionRequired } };
   },
 });
 
@@ -253,6 +256,7 @@ const enforceAuth = t.middleware(async ({ ctx, type, path, next }) => {
     // and draw on its one per-user daily cap.
     if (type !== 'query' && !isDemoLookup(path)) throw new DemoReadOnlyError();
   }
+  await assertCanCall(ctx.db, user.id, path);
   noteUserActive(ctx.db, user.id);
   const session = ctx.session;
   const music = musicServices(user);

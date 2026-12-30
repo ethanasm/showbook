@@ -11,6 +11,8 @@
  * `dailyLimit: null`. `getDailyLimit` returns null for those.
  */
 
+import { isSubscriptionRequired } from "@showbook/shared";
+
 export type DailyLimitKind =
   | "spend"
   | "places"
@@ -150,7 +152,7 @@ const DEFAULT_QUERY_RETRIES = 3;
  * the reset, so it is never retried. Everything else keeps the default.
  */
 export function shouldRetryQuery(failureCount: number, err: unknown): boolean {
-  if (getDailyLimit(err)) return false;
+  if (getDailyLimit(err) || isSubscriptionRequired(err)) return false;
   return failureCount < DEFAULT_QUERY_RETRIES;
 }
 

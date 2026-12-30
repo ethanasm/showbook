@@ -16,5 +16,6 @@ export * from './discover-feed';
 export * from './trpc-batching';
 export * from './spotify-notice';
 export * from './demo';
+export * from './subscription';
 export * from './gmail-warning';
 export * from './signin-copy';

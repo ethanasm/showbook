@@ -14,6 +14,7 @@ import {
   showAppleMusicPlaylists,
   showSpotifyPlaylists,
   userActivityDays,
+  userSubscriptions,
   userAppleMusicSkippedArtists,
   userAppleMusicTokens,
   userSpotifySkippedArtists,
@@ -168,6 +169,17 @@ async function handleGet(request: Request) {
     .from(userActivityDays)
     .where(eq(userActivityDays.userId, userId))
     .orderBy(userActivityDays.day);
+  const subscriptions = await db
+    .select({
+      store: userSubscriptions.store,
+      productId: userSubscriptions.productId,
+      isTrial: userSubscriptions.isTrial,
+      periodStartedAt: userSubscriptions.periodStartedAt,
+      expiresAt: userSubscriptions.expiresAt,
+      willRenew: userSubscriptions.willRenew,
+    })
+    .from(userSubscriptions)
+    .where(eq(userSubscriptions.userId, userId));
   const [account] = await db
     .select({
       email: users.email,
@@ -199,6 +211,7 @@ async function handleGet(request: Request) {
     regions,
     preferences: prefsRows[0] ?? null,
     activeDays: activeDays.map((r) => r.day),
+    ...(subscriptions.length > 0 ? { subscriptions } : {}),
     spotifyPlaylists: playlists,
     spotifyYearPlaylists: account?.spotifyYearPlaylists ?? null,
     spotifySkippedArtists: spotifySkippedArtists.map((r) => r.spotifyArtistId),

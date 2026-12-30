@@ -14,6 +14,7 @@ import {
   type IcsEvent,
 } from '@showbook/shared';
 import { withRequestLog } from '@/lib/request-log';
+import { subscriptionRefusal } from '@/lib/subscription-gate';
 
 async function handleGet(
   _req: Request,
@@ -23,6 +24,8 @@ async function handleGet(
   if (!session?.user?.id) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
+  const refused = await subscriptionRefusal(session.user.id);
+  if (refused) return refused;
   const userId = session.user.id;
   const { id } = await params;
 

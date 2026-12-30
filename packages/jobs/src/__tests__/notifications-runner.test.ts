@@ -143,6 +143,7 @@ mock.module('@showbook/api', {
     loadVenueNameOverrides: async () => new Map(),
     loadPerformerNameOverrides: async () => new Map(),
     recordEmailsSent: async (n: number) => void EMAILS_COUNTED.push(n),
+    canUseApp: async (_db: unknown, userId: string) => userId !== 'locked',
   },
 });
 
@@ -178,6 +179,16 @@ describe('runDailyDigest', () => {
       // per-user follow/region reads (snapshot path), all empty
     ]);
     const result = await runDailyDigest();
+    assert.equal(result.sent, 0);
+    assert.equal(result.skipped, 1);
+  });
+
+  it('skips an account that has to subscribe', async () => {
+    reset([
+      [],
+      [{ userId: 'locked', email: 'u@example.com', displayName: 'U', emailNotifications: true, lastDigestSentAt: null, lastDigestComputedAt: null }],
+    ]);
+    const result = await runDailyDigest({ resend: fakeResend });
     assert.equal(result.sent, 0);
     assert.equal(result.skipped, 1);
   });

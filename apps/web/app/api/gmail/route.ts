@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { randomBytes } from 'node:crypto';
 import { encode } from 'next-auth/jwt';
-import { getUserAccess } from '@showbook/api';
+import { canUseApp, getUserAccess } from '@showbook/api';
+import { db } from '@showbook/db';
 import { auth } from '@/auth';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
@@ -73,7 +74,7 @@ async function handleGet(req: NextRequest) {
   // turns on (user-access.ts). Refuse before the consent screen: a grant
   // counts against the cap the moment it is made.
   const access = await getUserAccess(userId);
-  if (!access?.approved || !access.gmail) {
+  if (!access?.approved || !access.gmail || !(await canUseApp(db, userId))) {
     if (mode === OAUTH_MODE_MOBILE) {
       return mobileRedirectResponse({
         payload: { type: 'error', reason: 'not_enabled' },

@@ -24,6 +24,7 @@ import { sql } from 'drizzle-orm';
 import { child } from '@showbook/observability';
 import { decodeMobileToken } from '@/lib/mobile-token';
 import { isEmailAllowed, readAllowlistFromEnv } from '@/lib/auth-allowlist';
+import { subscriptionRefusal } from '@/lib/subscription-gate';
 import { withRequestLog } from '@/lib/request-log';
 
 const log = child({ component: 'web.gmail.scan' });
@@ -269,6 +270,8 @@ async function handlePost(request: Request) {
       status: 403,
     });
   }
+  const refused = await subscriptionRefusal(userId);
+  if (refused) return refused;
 
   if (
     isRateLimited(`gmail.scan:${userId}`, {

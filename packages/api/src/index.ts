@@ -88,6 +88,7 @@ export {
 } from './google-places';
 export { runAsUser, runAsSystem, currentCostActor, isCostExemptEmail } from './cost-actor';
 export { runAsUserId, UnknownCostActorError } from './cost-actor-db';
+export { canUseApp, getSubscriptionStatus } from './subscription';
 export {
   DailyLimitError,
   isDailyLimitError,

@@ -16,11 +16,11 @@
  */
 
 import React from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
-import { isDemoUserId } from '@showbook/shared';
+import { isDemoUserId, subscriptionSummary } from '@showbook/shared';
 import {
   Download,
   EyeOff,
@@ -33,6 +33,7 @@ import {
   RefreshCw,
   Shield,
   Sparkles,
+  Star,
   Sun,
   Ticket,
   Trash2,
@@ -46,17 +47,14 @@ import {
   SettingsSection,
   SettingsSwitch,
 } from '../components/settings/SettingsList';
+import { useAccountActions } from '../components/settings/useAccountActions';
 import { useMusicServices } from '../components/settings/useMusicServices';
 import { usePreferences } from '../components/settings/usePreferences';
 import { MUSIC_SERVICE_NAME, MUSIC_SERVICE_ROUTE, type MusicService } from '@/lib/account-access';
 import { signOutAndRedirect, useAuth } from '@/lib/auth';
-import { discardQueuedWrites } from '@/lib/cache';
 import { readLastWarmup, warmCacheForOfflineUse } from '@/lib/cache/warmup';
 import { refreshFailureMessage } from '@/lib/refresh-failure';
 import { ticketEmailsRow } from '@/lib/email-forwarding';
-import { API_URL } from '@/lib/env';
-import { exportAccountData } from '@/lib/export-data';
-import { deviceExport } from '@/lib/export-data-native';
 import { useFeedback } from '@/lib/feedback';
 import {
   SPOILER_OPTIONS,
@@ -65,7 +63,6 @@ import {
   offlineCopyDetail,
   profileInitials,
   profileSubtitle,
-  signOutMessage,
   type ConnectionState,
   type SetlistSpoilers,
 } from '@/lib/me-settings';
@@ -102,6 +99,8 @@ export default function MeScreen(): React.JSX.Element {
   const live = { enabled: Boolean(token) && network.online, staleTime: 60_000 };
   const forwardingQuery = trpc.emailForwarding.status.useQuery(undefined, live);
   const forwardedPendingQuery = trpc.emailForwarding.pendingCount.useQuery(undefined, live);
+  // Null while the subscription is off, which hides the row.
+  const subscriptionQuery = trpc.subscription.status.useQuery(undefined, live);
   const assistantsQuery = trpc.mcpConnections.list.useQuery(undefined, live);
   const ticketEmails = ticketEmailsRow(
     network.online,
@@ -119,7 +118,7 @@ export default function MeScreen(): React.JSX.Element {
     });
     try {
       const result = await warmCacheForOfflineUse({ client: utils.client, queryClient });
-      if (result.stopped === 'signed-out') return;
+      if (result.stopped === 'signed-out' || result.stopped === 'subscription-required') return;
       if (result.stopped === 'session-expired') {
         showToast({
           kind: 'error',
@@ -155,32 +154,7 @@ export default function MeScreen(): React.JSX.Element {
   ]);
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [exporting, setExporting] = React.useState(false);
-  const onExport = async (): Promise<void> => {
-    if (!token || exporting) return;
-    setExporting(true);
-    try {
-      const result = await exportAccountData(API_URL, token, deviceExport);
-      if (result === 'saved') showToast({ kind: 'success', text: 'Your data is saved' });
-    } catch {
-      showToast({ kind: 'error', text: "Couldn't download your data. Try again." });
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const onSignOut = React.useCallback(() => {
-    Alert.alert('Sign out', signOutMessage(pendingCount), [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign out',
-        style: 'destructive',
-        onPress: () => {
-          void signOutAndRedirect(signOut, router);
-        },
-      },
-    ]);
-  }, [signOut, router, pendingCount]);
+  const account = useAccountActions();
 
   const connections: Record<MusicService, ConnectionState> = {
     spotify: spotify.connection.status,
@@ -321,6 +295,16 @@ export default function MeScreen(): React.JSX.Element {
       </SettingsSection>
 
       <SettingsSection title="Your stuff">
+        {subscriptionQuery.data ? (
+          <SettingsRow
+            icon={Star}
+            label="Manage subscription"
+            detail={subscriptionSummary(subscriptionQuery.data)}
+            accessory="chevron"
+            onPress={() => router.push('/subscribe')}
+            testID="me-subscription-row"
+          />
+        ) : null}
         <SettingsRow
           icon={Heart}
           label="Following"
@@ -372,12 +356,12 @@ export default function MeScreen(): React.JSX.Element {
         ) : null}
         <SettingsRow
           icon={Download}
-          label={exporting ? 'Preparing your data…' : 'Download your data'}
-          onPress={() => void onExport()}
-          disabled={exporting || !network.online}
+          label={account.exporting ? 'Preparing your data…' : 'Download your data'}
+          onPress={account.onExport}
+          disabled={account.exporting || !network.online}
           testID="me-export"
         />
-        <SettingsRow icon={LogOut} label="Sign out" onPress={onSignOut} testID="me-sign-out" />
+        <SettingsRow icon={LogOut} label="Sign out" onPress={account.onSignOut} testID="me-sign-out" />
         {isDemoUserId(user?.id) ? null : (
           <SettingsRow
             icon={Trash2}
@@ -392,11 +376,7 @@ export default function MeScreen(): React.JSX.Element {
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         email={user?.email ?? null}
-        onAccountDeleted={() =>
-          void discardQueuedWrites()
-            .catch(() => undefined)
-            .then(() => signOutAndRedirect(signOut, router))
-        }
+        onAccountDeleted={account.onAccountDeleted}
       />
 
       <Text style={[styles.footer, { color: colors.muted }]}>Showbook {APP_VERSION}</Text>

@@ -1,0 +1,202 @@
+/**
+ * The subscription without a database: settings, states and who is locked. The
+ * paywall itself and the test purchases run against Postgres in
+ * `subscription.integration.test.ts`.
+ */
+
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEMO_USER_ID } from '@showbook/shared';
+import {
+  assertCanCall,
+  billingMode,
+  canUseApp,
+  getSubscriptionAccess,
+  getSubscriptionStatus,
+  subscriptionEndsAt,
+  subscriptionOffer,
+  SubscriptionRequiredError,
+  subscriptionState,
+  type Subscription,
+} from '../subscription';
+import { periodEnd } from '../routers/subscription';
+import { makeFakeDb } from './_fake-db';
+
+const NOW = new Date('2026-12-30T12:00:00Z');
+const day = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+
+const saved = { ...process.env };
+beforeEach(() => {
+  for (const key of Object.keys(process.env)) if (key.startsWith('BILLING_')) delete process.env[key];
+  process.env.BILLING_MODE = 'test';
+  process.env.DATABASE_URL = 'postgresql://u:p@localhost:5433/showbook_e2e';
+});
+afterEach(() => {
+  process.env = { ...saved };
+});
+
+function subscription(over: Partial<Subscription> = {}): Subscription {
+  return {
+    userId: 'u',
+    store: 'stripe',
+    sandbox: true,
+    productId: 'showbook_monthly',
+    isTrial: false,
+    periodStartedAt: day(-20),
+    expiresAt: day(10),
+    graceUntil: null,
+    willRenew: true,
+    lastEventAt: null,
+    updatedAt: NOW,
+    ...over,
+  };
+}
+
+/** A db that answers one account lookup and fails on any other query. */
+function dbWith(subscriptions: Subscription[] | null, createdAt = day(-1)) {
+  const account = { email: 'u@test.local', createdAt };
+  const rows =
+    subscriptions === null
+      ? []
+      : subscriptions.length === 0
+        ? [{ ...account, subscription: null }]
+        : subscriptions.map((sub) => ({ ...account, subscription: sub }));
+  return makeFakeDb({ authUserId: null, selectResults: [rows] }) as never;
+}
+const noDb = makeFakeDb({ authUserId: null }) as never;
+const stateOf = async (subs: Subscription[], createdAt?: Date) =>
+  (await getSubscriptionAccess(dbWith(subs, createdAt), 'u', NOW))?.state;
+
+describe('settings', () => {
+  it('is off unless the mode is test, and "live" is not a mode', () => {
+    assert.equal(billingMode(), 'test');
+    for (const mode of [undefined, '', 'off', 'live', '1']) {
+      if (mode === undefined) delete process.env.BILLING_MODE;
+      else process.env.BILLING_MODE = mode;
+      assert.equal(billingMode(), 'off', String(mode));
+    }
+  });
+
+  it('refuses test mode on the live database only', () => {
+    const on = (name: string) => {
+      process.env.DATABASE_URL = `postgresql://u:p@db:5432/${name}`;
+      return billingMode();
+    };
+    assert.equal(on('showbook_prod'), 'off');
+    assert.equal(on('showbook_prod?sslmode=disable'), 'off');
+    assert.equal(on('showbook_prod_copy'), 'off');
+    assert.equal(on('showbook_product'), 'test');
+    assert.equal(on('showbook'), 'test');
+  });
+
+  it('defaults to the agreed offer, ignores nonsense and drops a yearly price of 0', () => {
+    assert.deepEqual(subscriptionOffer(), { monthlyUsd: 2.99, yearlyUsd: 19.99, trialDays: 14 });
+    process.env.BILLING_MONTHLY_USD = 'lots';
+    process.env.BILLING_YEARLY_USD = '0';
+    process.env.BILLING_TRIAL_DAYS = '0';
+    assert.deepEqual(subscriptionOffer(), { monthlyUsd: 2.99, yearlyUsd: null, trialDays: 0 });
+  });
+});
+
+describe('subscriptionState', () => {
+  it('follows the dates', () => {
+    assert.equal(subscriptionState(subscription(), NOW), 'active');
+    assert.equal(subscriptionState(subscription({ isTrial: true }), NOW), 'trial');
+    assert.equal(subscriptionState(subscription({ isTrial: true, willRenew: false }), NOW), 'cancelled');
+    assert.equal(subscriptionState(subscription({ expiresAt: NOW }), NOW), 'ended');
+    const failed = subscription({ expiresAt: day(-1), graceUntil: day(15) });
+    assert.equal(subscriptionState(failed, NOW), 'payment_problem');
+    assert.equal(subscriptionState(failed, day(15)), 'ended');
+  });
+
+  it('never ends before the period that was paid for', () => {
+    assert.deepEqual(subscriptionEndsAt(subscription({ graceUntil: day(2) })), day(10));
+  });
+});
+
+describe('periodEnd', () => {
+  it('stays inside the next month', () => {
+    const end = (period: 'monthly' | 'yearly', from: string) =>
+      periodEnd(period, new Date(`${from}T10:00:00Z`)).toISOString().slice(0, 10);
+    assert.equal(end('monthly', '2027-01-15'), '2027-02-15');
+    assert.equal(end('monthly', '2027-01-31'), '2027-02-28');
+    assert.equal(end('monthly', '2026-12-30'), '2027-01-30');
+    assert.equal(end('yearly', '2028-02-29'), '2029-02-28');
+  });
+});
+
+describe('who is locked', () => {
+  it('reads nothing while it is off or for the demo', async () => {
+    assert.equal(await getSubscriptionAccess(noDb, DEMO_USER_ID, NOW), null);
+    delete process.env.BILLING_MODE;
+    assert.equal(await getSubscriptionAccess(noDb, 'u', NOW), null);
+    assert.equal(await canUseApp(noDb, 'u'), true);
+    await assertCanCall(noDb, 'u', 'shows.list');
+  });
+
+  it('tells new, paying and lapsed accounts apart', async () => {
+    assert.equal(await stateOf([]), 'none');
+    assert.equal(await stateOf([subscription()]), 'active');
+    assert.equal(await stateOf([subscription({ expiresAt: day(-1) })]), 'ended');
+    assert.equal(await getSubscriptionAccess(dbWith(null), 'u', NOW), null);
+  });
+
+  it('is open while either store is running, and shows both', async () => {
+    const stripe = subscription({ expiresAt: day(3) });
+    const apple = subscription({ store: 'app_store', productId: 'showbook_yearly', expiresAt: day(300) });
+    const both = await getSubscriptionStatus(dbWith([stripe, apple]), 'u', NOW);
+    assert.deepEqual([both?.stores, both?.period], [['app_store', 'stripe'], 'yearly']);
+    const same = await getSubscriptionStatus(
+      dbWith([stripe, { ...apple, productId: stripe.productId }]),
+      'u',
+      NOW,
+    );
+    assert.deepEqual(same?.stores, ['app_store', 'stripe']);
+    const one = await getSubscriptionStatus(
+      dbWith([stripe, { ...apple, expiresAt: day(-5) }]),
+      'u',
+      NOW,
+    );
+    assert.deepEqual([one?.state, one?.stores], ['active', ['stripe']]);
+  });
+
+  it('shows the one that will charge, not the one that ends last', async () => {
+    const renewing = subscription({ expiresAt: day(3) });
+    const other = { store: 'app_store', expiresAt: day(300) } as const;
+    assert.equal(await stateOf([subscription({ ...other, willRenew: false }), renewing]), 'active');
+    const failed = subscription({ ...other, expiresAt: day(-1), graceUntil: day(15) });
+    assert.equal(await stateOf([failed, renewing]), 'active');
+    assert.equal(await stateOf([failed, subscription({ willRenew: false })]), 'payment_problem');
+  });
+
+  it("ignores another app's purchase", async () => {
+    assert.equal(await stateOf([subscription({ productId: 'other_monthly' })]), 'none');
+  });
+
+  it('keeps accounts made before the cutoff free, and only those', async () => {
+    process.env.BILLING_FREE_BEFORE = '2026-12-30T00:00:00Z';
+    assert.equal(await stateOf([], day(-1)), 'included');
+    assert.equal(await stateOf([subscription({ expiresAt: day(-1) })], day(-1)), 'included');
+    assert.equal(await stateOf([], day(1)), 'none');
+    // A mistake in it turns the subscription off rather than locking everyone.
+    process.env.BILLING_FREE_BEFORE = 'soon';
+    assert.equal(billingMode(), 'off');
+  });
+
+  it('refuses everything except subscribing and leaving', async () => {
+    for (const open of ['subscription.status', 'account.delete', 'shows.deleteAll']) {
+      await assertCanCall(noDb, 'u', open);
+    }
+    await assert.rejects(
+      assertCanCall(dbWith([]), 'u', 'shows.list'),
+      (err: unknown) => err instanceof SubscriptionRequiredError && err.code === 'FORBIDDEN',
+    );
+  });
+
+  it('offers the trial once', async () => {
+    const fresh = await getSubscriptionStatus(dbWith([]), 'u', NOW);
+    assert.deepEqual([fresh?.offer.trialDays, fresh?.stores, fresh?.endsAt], [14, [], null]);
+    const back = await getSubscriptionStatus(dbWith([subscription({ expiresAt: day(-1) })]), 'u', NOW);
+    assert.deepEqual([back?.state, back?.offer.trialDays, back?.period], ['ended', 0, null]);
+  });
+});
