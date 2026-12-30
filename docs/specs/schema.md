@@ -301,8 +301,8 @@ Migration 0074 added `apple_music_playlists_public` and
 Migration 0076 added `user_subscriptions`, one row per user, store
 (`app_store` or `stripe`) and `sandbox` flag: `product_id`, `is_trial`,
 `period_started_at`, `expires_at`, `payment_failed_at` (set by a failed
-payment; never extends access; migration 0078 added it in place of `grace_until`,
-which nothing reads and a later migration drops),
+payment; never extends access; from migration 0078, and 0079 dropped the
+`grace_until` it replaced), `reminded_for` (the payment whose reminder went out),
 `will_renew` and `last_event_at`. It is empty while `BILLING_MODE` is off
 (`docs/GUARDRAILS.md` § "Subscription").
 Migration 0077 added `users.stripe_customer_id`, made by the first checkout,

@@ -193,6 +193,11 @@ export function getSubscription(key: string, id: string): Promise<StripeSubscrip
   return unlessMissing(call(key, 'GET', `/subscriptions/${encodeURIComponent(id)}`), null);
 }
 
+/** One price, also one no longer sold. */
+export function getPrice(key: string, id: string): Promise<StripePrice> {
+  return call(key, 'GET', `/prices/${encodeURIComponent(id)}`, { expand: { 0: 'currency_options' } });
+}
+
 /** The country of the billing address, which Checkout saves on the customer. */
 export async function billingCountry(key: string, customer: string): Promise<string | null> {
   const found = await unlessMissing(

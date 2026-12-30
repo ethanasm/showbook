@@ -7,4 +7,5 @@ export {
   type HealthCheckSummaryRow,
 } from './HealthSummary';
 export { type WithdrawalProps } from './Withdrawal';
-export { renderDailyDigest, renderHealthSummary, renderWithdrawal } from './render';
+export { type RenewalProps } from './Renewal';
+export { renderDailyDigest, renderHealthSummary, renderRenewal, renderWithdrawal } from './render';

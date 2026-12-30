@@ -47,6 +47,7 @@ function subscription(over: Partial<Subscription> = {}): Subscription {
     expiresAt: day(10),
     paymentFailedAt: null,
     willRenew: true,
+    remindedFor: null,
     lastEventAt: null,
     updatedAt: NOW,
     ...over,

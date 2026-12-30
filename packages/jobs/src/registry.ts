@@ -34,6 +34,7 @@ import {
   runAsUserId,
   runSongIndexRebuild,
   runWithdrawal,
+  sendRenewalReminders,
   webBilling,
   type WithdrawalJob,
 } from '@showbook/api';
@@ -45,6 +46,7 @@ import { runYearEndSoundtrack } from './year-end-soundtrack';
 import { runAlbumMetadataFill } from './album-metadata-fill';
 import { runSetlistTourWatch } from './setlist-tour-watch';
 import { runSpotifyPurgeRevokedTokens } from './spotify-purge-revoked-tokens';
+import { sendRenewalEmail } from './renewal-email';
 import { sendWithdrawalEmail } from './withdrawal-email';
 import { runScrapers } from '@showbook/scrapers';
 
@@ -88,6 +90,7 @@ export const JOBS = {
   BILLING_CHECK_SUBSCRIPTIONS: 'billing/check-subscriptions',
   BILLING_CLOSE_ACCOUNT: 'billing/close-account',
   BILLING_WITHDRAWAL: 'billing/withdrawal',
+  BILLING_RENEWAL_REMINDERS: 'billing/renewal-reminders',
 } as const;
 
 // pg-boss v10 ignores constructor-level retry/expiration options when
@@ -314,6 +317,22 @@ const JOBS_TABLE: JobEntry[] = [
       skipWhen: (job) => !job.data?.subscription,
       logData: ({ userId }) => ({ userId }),
       run: (job) => runWithdrawal(db, job.data, sendWithdrawalEmail),
+    }),
+  },
+  // Early reminders of a yearly payment, for buyers in the UK. A failed one is tried
+  // again the next day.
+  {
+    name: JOBS.BILLING_RENEWAL_REMINDERS,
+    queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
+    schedule: webBilling() ? '30 8 * * *' : undefined,
+    handler: defineJobHandler({
+      name: JOBS.BILLING_RENEWAL_REMINDERS,
+      run: () => sendRenewalReminders(db, sendRenewalEmail),
+      summary: (r) => ({
+        event: 'billing.reminders.summary',
+        msg: 'Renewal reminders sent',
+        ...r,
+      }),
     }),
   },
   // Combined nightly prune at 02:00 ET. Runs the prune phases in a
