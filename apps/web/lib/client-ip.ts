@@ -1,3 +1,8 @@
+/** The visitor's two-letter country. Cloudflare sets it on everything the tunnel serves. */
+export function visitorCountry(headers: Headers): string | null {
+  return headers.get('cf-ipcountry');
+}
+
 /**
  * The caller's address as a rate-limit key. Cloudflare sets
  * `cf-connecting-ip` when the tunnel fronts prod. Callers with no address

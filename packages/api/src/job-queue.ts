@@ -75,6 +75,7 @@ export const JOB_NAMES = {
   BACKFILL_PERFORMER_WIKIDATA_IDS: 'backfill/performer-wikidata-ids',
   BACKFILL_SHOW_TICKET_URLS: 'backfill/show-ticket-urls',
   BILLING_CLOSE_ACCOUNT: 'billing/close-account',
+  BILLING_WITHDRAWAL: 'billing/withdrawal',
 } as const;
 
 export type CorpusFillMode = 'predict' | 'deep' | 'refresh';
@@ -595,4 +596,23 @@ export async function performersWithRecentCorpusFill(
 export async function enqueueCloseBilling(userId: string, customer: string | null): Promise<void> {
   const boss = await getSender();
   await boss.send(JOB_NAMES.BILLING_CLOSE_ACCOUNT, { userId, customer });
+}
+
+export interface WithdrawalJob {
+  userId: string;
+  /** Kept here because the account may be deleted first. */
+  email: string | null;
+  subscription: string;
+  /** ISO time of the withdrawal. */
+  at: string;
+  /** How often it was looked at again. */
+  looks?: number;
+  /** An email has said that the payment was refunded. */
+  refunded?: boolean;
+}
+
+/** Finish a withdrawal and confirm it by email, with retries. */
+export async function enqueueWithdrawal(job: WithdrawalJob, inSeconds: number): Promise<void> {
+  const boss = await getSender();
+  await boss.send(JOB_NAMES.BILLING_WITHDRAWAL, job, { startAfter: inSeconds });
 }

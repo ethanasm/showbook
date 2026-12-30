@@ -3,9 +3,10 @@ import { QueryClient, dehydrate, type DehydratedState } from "@tanstack/react-qu
 import { appRouter, canUseApp, createContext } from "@showbook/api";
 import { db } from "@showbook/db";
 import { TIME_ZONE_COOKIE, todayInTimeZone } from "@showbook/shared";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { visitorCountry } from "@/lib/client-ip";
 
 export const getQueryClient = cache(
   () =>
@@ -35,12 +36,13 @@ export async function getRequestToday(): Promise<string> {
  * layout's check again.
  */
 export const getServerCaller = cache(async () => {
-  const [session, timeZone] = await Promise.all([auth(), getRequestTimeZone()]);
+  const [session, timeZone, sent] = await Promise.all([auth(), getRequestTimeZone(), headers()]);
   if (session?.user?.id && !(await canUseApp(db, session.user.id))) redirect("/subscribe");
   return appRouter.createCaller(
     createContext({
       session: session?.user?.id ? { user: { id: session.user.id } } : null,
       timeZone,
+      country: visitorCountry(sent),
     }),
   );
 });

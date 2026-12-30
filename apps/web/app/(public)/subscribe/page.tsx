@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSubscriptionStatus } from "@showbook/api";
 import { db } from "@showbook/db";
@@ -6,6 +7,7 @@ import { needsSubscription } from "@showbook/shared";
 import { auth } from "@/auth";
 import { SubscriptionView } from "@/components/SubscriptionView";
 import { finishCheckout } from "@/lib/billing-return";
+import { visitorCountry } from "@/lib/client-ip";
 import { Hydrate } from "@/lib/hydrate";
 import { dehydrateState, prefetch } from "@/lib/trpc-server";
 
@@ -27,7 +29,11 @@ export default async function SubscribePage({
   const { session_id: checkout } = await searchParams;
   const confirming =
     typeof checkout === "string" && (await finishCheckout(session.user.id, checkout));
-  const status = await getSubscriptionStatus(db, session.user.id);
+  const status = await getSubscriptionStatus(
+    db,
+    session.user.id,
+    visitorCountry(await headers()),
+  );
   if (!needsSubscription(status)) redirect("/home");
   await prefetch("subscription.status", undefined, async () => status);
 

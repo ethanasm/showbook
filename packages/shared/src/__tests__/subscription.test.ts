@@ -14,7 +14,12 @@ import {
   type SubscriptionStatus,
 } from '../subscription';
 
-const OFFER: SubscriptionOffer = { monthlyUsd: 2.99, yearlyUsd: 19.99, trialDays: 14 };
+const OFFER: SubscriptionOffer = {
+  currency: 'usd',
+  monthly: 2.99,
+  yearly: 24.99,
+  trialDays: 14,
+};
 const NOW = new Date('2026-12-30T23:30:00Z');
 
 function status(state: SubscriptionState): SubscriptionStatus {
@@ -24,6 +29,7 @@ function status(state: SubscriptionState): SubscriptionStatus {
     stores: running ? ['stripe'] : [],
     pretend: false,
     webCheckout: false,
+    soldOnWeb: true,
     sandbox: running,
     period: running ? 'monthly' : null,
     endsAt: running ? '2027-01-30T23:30:00.000Z' : null,
@@ -88,9 +94,9 @@ describe('the terms', () => {
       'Cancel before Jan 13, 2027 and you pay nothing. Cancel any time in Showbook under Settings, Manage subscription.',
     ]);
     const phone = subscriptionTerms(OFFER, 'yearly', 'iphone', NOW).join(' ');
-    assert.match(phone, /Then \$19\.99 a year, starting/);
+    assert.match(phone, /Then \$24\.99 a year, starting/);
     assert.match(phone, /your iPhone's Settings/);
-    assert.equal(subscribeLabel(OFFER), 'Start 14-day free trial');
+    assert.equal(subscribeLabel(OFFER, 'monthly'), 'Start free trial, then $2.99 a month');
   });
 
   it('say that it is charged today when there is no trial', () => {
@@ -100,7 +106,30 @@ describe('the terms', () => {
       '$2.99 a month, charged today and every month until you cancel.',
     );
     assert.match(subscriptionTerms(offer, 'yearly', 'web', NOW)[0]!, /charged today and every year/);
-    assert.equal(subscribeLabel(offer), 'Subscribe');
+    assert.equal(subscribeLabel(offer, 'yearly'), 'Subscribe and pay $24.99 a year');
+  });
+
+  it('include VAT, the right to withdraw and the reminders in euros and pounds', () => {
+    const euro: SubscriptionOffer = { ...OFFER, currency: 'eur', monthly: 3.49, yearly: 29.99 };
+    assert.deepEqual(subscriptionTerms(euro, 'yearly', 'web', NOW), [
+      'Free for 14 days. Then €29.99 a year, VAT included, starting Jan 13, 2027, until you cancel.',
+      'Cancel before Jan 13, 2027 and you pay nothing. Cancel any time in Showbook under Settings, Manage subscription.',
+      'You can withdraw within 14 days of subscribing, the first payment and each yearly renewal for a full refund.',
+      'You get an email reminder before the trial ends and before each yearly renewal.',
+    ]);
+    const pound: SubscriptionOffer = { ...OFFER, currency: 'gbp', trialDays: 0 };
+    assert.deepEqual(subscriptionTerms(pound, 'monthly', 'iphone', NOW), [
+      '£2.99 a month, VAT included, charged today and every month until you cancel.',
+      "Cancel any time in your iPhone's Settings, under your name and Subscriptions.",
+      'You can withdraw within 14 days of subscribing for a full refund from Apple.',
+    ]);
+    // Stripe writes to monthly subscribers twice a year only in the UK.
+    assert.equal(subscriptionTerms(pound, 'monthly', 'web', NOW).at(-1), 'You get an email reminder about every six months.');
+    assert.equal(
+      subscriptionTerms(euro, 'monthly', 'web', NOW).at(-1),
+      'You get an email reminder before the trial ends and about once a year.',
+    );
+    assert.equal(subscribeLabel(euro, 'monthly'), 'Start free trial, then €3.49 a month');
   });
 });
 

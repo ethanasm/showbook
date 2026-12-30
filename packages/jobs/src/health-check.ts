@@ -133,7 +133,7 @@ export interface ResendLike {
         html: string;
       },
       options?: { idempotencyKey?: string },
-    ): Promise<{ data?: unknown; error?: { message: string } | null }>;
+    ): Promise<{ data?: unknown; error?: { name?: string; message: string } | null }>;
   };
   domains: {
     list(): Promise<{ data?: unknown; error?: { message: string } | null }>;

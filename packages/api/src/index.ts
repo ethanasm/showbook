@@ -464,6 +464,8 @@ export type { DailySpendReport, UserSpend } from './spend-report';
 export { countersUsable } from './budget';
 export { createGroqClient } from './groq-client';
 export { logDailyLimitUsage, recordEmailsSent } from './limit-usage';
+export type { WithdrawalJob } from './job-queue';
+export { runWithdrawal, type WithdrawalEmail } from './billing/withdraw';
 export {
   ACCESS_FEATURES,
   featureCounts,

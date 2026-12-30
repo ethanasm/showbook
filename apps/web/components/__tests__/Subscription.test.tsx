@@ -9,10 +9,11 @@ const fresh: SubscriptionStatus = {
   sandbox: false,
   pretend: false,
   webCheckout: false,
+  soldOnWeb: true,
   period: null,
   endsAt: null,
   email: 'fan@test.local',
-  offer: { monthlyUsd: 2.99, yearlyUsd: 19.99, trialDays: 14 },
+  offer: { currency: 'usd', monthly: 2.99, yearly: 24.99, trialDays: 14 },
 };
 const active: SubscriptionStatus = {
   ...fresh,
@@ -29,7 +30,10 @@ const state: {
   calls: unknown[];
   went: string[];
   error?: { message: string; data?: { code: string } };
+  withdrawal: { until: string; refund: { amount: number; currency: string } | null } | null;
+  withdrawn?: { refund: { amount: number; currency: string } | null; open: boolean; finished: boolean };
 } = {
+  withdrawal: null,
   status: fresh,
   calls: [],
   went: [],
@@ -55,6 +59,22 @@ mock.module('@/lib/trpc', {
         testEvent: mutation('event'),
         checkout: mutation('checkout'),
         manage: mutation('manage'),
+        withdrawal: {
+          useQuery: (_: undefined, { enabled }: { enabled: boolean }) => ({
+            data: enabled ? state.withdrawal : undefined,
+          }),
+        },
+        withdraw: {
+          useMutation: (opts: { onSuccess: () => void }) => ({
+            isPending: false,
+            error: state.error ?? null,
+            data: state.withdrawn,
+            mutate: () => {
+              state.calls.push(['withdraw']);
+              opts.onSuccess();
+            },
+          }),
+        },
       },
     },
   },
@@ -84,6 +104,8 @@ beforeEach(() => {
   state.calls = [];
   state.went = [];
   state.error = undefined;
+  state.withdrawal = null;
+  state.withdrawn = undefined;
 });
 
 describe('the subscribe page', () => {
@@ -94,11 +116,19 @@ describe('the subscribe page', () => {
     assert.ok(getByText('fan@test.local'));
     assert.equal(getByText('terms').getAttribute('href'), '/terms');
     assert.equal(getByText('privacy policy').getAttribute('href'), '/privacy');
-    fireEvent.click(getByLabelText('$19.99 a year'));
-    assert.match(terms(), /\$19\.99 a year/);
-    fireEvent.click(getByText('Start 14-day free trial'));
+    fireEvent.click(getByLabelText('$24.99 a year'));
+    assert.match(terms(), /\$24\.99 a year/);
+    fireEvent.click(getByText('Start free trial, then $24.99 a year'));
     assert.deepEqual(state.calls, [['subscribe', { period: 'yearly', store: 'stripe' }]]);
     assert.deepEqual(state.went, []);
+  });
+
+  it('shows no price where the website does not sell', () => {
+    state.status = { ...fresh, soldOnWeb: false };
+    const { getByText, queryByText } = render(<SubscriptionView paywall />);
+    assert.ok(getByText('Not sold on our website in your country yet.'));
+    assert.equal(queryByText(/a month/), null);
+    assert.ok(getByText('Delete account…'));
   });
 
   it('lets go once the account is open, wherever that happened', () => {
@@ -129,12 +159,12 @@ describe('the subscribe page', () => {
     state.status = {
       ...fresh,
       state: 'ended',
-      offer: { ...fresh.offer, yearlyUsd: null, trialDays: 0 },
+      offer: { ...fresh.offer, yearly: null, trialDays: 0 },
     };
     const { getByRole, queryByText, getByTestId } = render(<SubscriptionView paywall />);
     assert.equal(queryByText(/a year/), null);
     assert.match(getByTestId('subscription-notice').textContent ?? '', /still here/);
-    assert.ok(getByRole('button', { name: 'Subscribe' }));
+    assert.ok(getByRole('button', { name: 'Subscribe and pay $2.99 a month' }));
   });
 });
 
@@ -143,7 +173,7 @@ describe('paying with Stripe', () => {
     state.status = { ...fresh, webCheckout: true };
     const { getByText } = render(<SubscriptionView paywall />);
     assert.ok(getByText(/Your statement will show LINK\.COM/));
-    fireEvent.click(getByText('Start 14-day free trial'));
+    fireEvent.click(getByText('Start free trial, then $2.99 a month'));
     assert.deepEqual(state.calls, [['checkout', { period: 'monthly' }]]);
   });
 
@@ -166,7 +196,7 @@ describe('paying with Stripe', () => {
     act(() => t.mock.timers.tick(121_000));
     assert.ok(state.went.length >= 8 && state.went.every((to) => to === 'refresh'));
     assert.ok(getByText(/taking longer than usual/));
-    assert.equal(queryByText('Start 14-day free trial'), null);
+    assert.equal(queryByText(/^Start free trial/), null);
   });
 
   it('sends a subscriber there to cancel or fix the card, with no test buttons', () => {
@@ -178,6 +208,64 @@ describe('paying with Stripe', () => {
     state.status = { ...state.status, state: 'payment_problem' };
     rerender(<SubscriptionView />);
     assert.ok(getByText('Update payment method'));
+  });
+});
+
+describe('withdrawing', () => {
+  const paying: SubscriptionStatus = { ...active, stores: ['stripe'], pretend: false, webCheckout: true };
+
+  it('is offered only while it is possible', () => {
+    state.status = paying;
+    const { queryByText, rerender } = render(<SubscriptionView />);
+    assert.equal(queryByText('Withdraw from contract here'), null);
+    state.withdrawal = { until: '2027-01-27T12:00:00.000Z', refund: null };
+    rerender(<SubscriptionView />);
+    assert.ok(queryByText('Withdraw from contract here'));
+    // Apple handles its own.
+    state.status = { ...paying, stores: ['app_store'] };
+    rerender(<SubscriptionView />);
+    assert.equal(queryByText('Withdraw from contract here'), null);
+  });
+
+  it('asks once more, saying what comes back, then confirms it', () => {
+    state.status = paying;
+    state.withdrawal = { until: '2027-01-27T12:00:00.000Z', refund: { amount: 3.49, currency: 'eur' } };
+    const { getByText, queryByText, rerender } = render(<SubscriptionView />);
+    fireEvent.click(getByText('Withdraw from contract here'));
+    assert.ok(getByText(/back in full: €3\.49/));
+    assert.ok(getByText(/until Jan 27, 2027/));
+    assert.deepEqual(state.calls, []);
+    fireEvent.click(getByText('Keep my subscription'));
+    assert.equal(queryByText('Confirm withdrawal'), null);
+    fireEvent.click(getByText('Withdraw from contract here'));
+    fireEvent.click(getByText('Confirm withdrawal'));
+    assert.deepEqual(state.calls, [['withdraw']]);
+
+    state.status = { ...fresh, state: 'ended', webCheckout: true };
+    state.withdrawn = { refund: { amount: 3.49, currency: 'eur' }, open: false, finished: true };
+    rerender(<SubscriptionView />);
+    assert.ok(getByText('You withdrew from the contract'));
+    assert.ok(getByText(/€3\.49 is on its way back .* fan@test\.local/));
+    // Still running here, but the server has it and will finish.
+    state.status = paying;
+    state.withdrawn = { refund: null, open: false, finished: false };
+    rerender(<SubscriptionView />);
+    assert.ok(getByText(/taking longer than usual.*fan@test\.local/));
+    state.withdrawn = { refund: null, open: true, finished: true };
+    rerender(<SubscriptionView />);
+    assert.ok(getByText(/If it still does, we'll refund it/));
+    assert.equal(queryByText('Withdraw from contract here'), null);
+    assert.equal(queryByText('Confirm withdrawal'), null);
+    assert.equal(queryByText(/^Subscribe and pay|^Start free/), null);
+  });
+
+  it('says when it did not go through', () => {
+    state.status = paying;
+    state.withdrawal = { until: '2027-01-27T12:00:00.000Z', refund: null };
+    state.error = { message: 'stripe answered 500' };
+    const { getByText } = render(<SubscriptionView />);
+    fireEvent.click(getByText('Withdraw from contract here'));
+    assert.ok(getByText(/didn't go through/));
   });
 });
 

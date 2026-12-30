@@ -580,6 +580,27 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   RevenueCat is down, `billing/close-account` keeps trying; if billing is off or
   the job can't be queued, the account isn't deleted. A checkout paid afterwards
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
+- **Where the website sells:** the US, the EU and the UK, one list in
+  `billing/regions.ts`. Cloudflare's country header decides, on the server too:
+  dollars, euros (all 27 countries and the EU territories) or pounds. Elsewhere the
+  page shows no price. Someone already subscribed keeps everything wherever they are.
+- **Prices** are in `subscription.ts`. Before every checkout Stripe's price is read
+  again, and it is refused unless the amount and the tax setting are exactly the
+  ones shown: tax on top in dollars, VAT inside in euros and pounds. The button
+  says that it leads to paying and names the price.
+- **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
+  for 14 days after subscribing, after the first payment and after each yearly
+  renewal. Anyone billed in the EU or UK, or paying in euros or pounds, has it. After
+  a second step it queues `billing/withdrawal`, refunds the last payment, cancels in
+  Stripe at once and ends access. The job repeats all of that if the request failed
+  half-way, sends the email, and looks again for two weeks while a payment is still
+  open. `syncAccount` ends a Stripe purchase that Stripe no longer has, because
+  RevenueCat can go on listing it. The trial stays used. Paying, withdrawing and
+  subscribing again has no limit. Apple handles its own.
+- **Before the UK can pay for real,** someone has to email the notice of the new 14
+  days after the first payment and each yearly renewal, and a confirmation within
+  24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
+  untested.
 - **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 

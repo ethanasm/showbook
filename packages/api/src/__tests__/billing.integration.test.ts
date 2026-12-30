@@ -12,6 +12,11 @@ import { __resetStripeCacheForTests } from '../billing/stripe';
 import { checkSubscriptions, closeBilling, completeCheckout, refreshAccount, syncAccount } from '../billing/sync';
 import { __resetRateLimitsForTests } from '../rate-limit';
 import { subscriptionState } from '../subscription';
+import { appRouter } from '../root';
+import { createContext } from '../trpc';
+import { runWithdrawal, type WithdrawalEmail } from '../billing/withdraw';
+import type { WithdrawalJob } from '../job-queue';
+import { installFakeSender, type FakeSenderCalls } from './_fake-sender';
 import { callerFor, cleanupByPrefix, createTestUser } from './_test-helpers';
 
 const PREFIX = 'a1b50002';
@@ -27,6 +32,16 @@ interface FakeSub {
   status: string;
   price: string;
   created?: number;
+  trial_end?: number;
+  interval?: string;
+  currency?: string;
+  invoice?: string;
+  intent?: string;
+  /** What the next invoice is by the time it is cancelled. */
+  meanwhile?: Partial<FakeSub>;
+  periodStart?: number;
+  /** What the newest invoice charged. */
+  paid?: number;
 }
 /** The two providers, as far as Showbook sees them. */
 let calls: { method: string; path: string; body: URLSearchParams }[];
@@ -35,10 +50,13 @@ let sessions: { id: string; customer: string; status: string; subscription: stri
 let purchases: Record<string, Record<string, unknown>>;
 let reported: string[];
 let down: string | null;
+let queued: FakeSenderCalls;
 let failing: string | null;
 let missingCustomer: string | null;
 let slowMs: number;
 let monthlyCents: number;
+let euroTax: string;
+let country: string;
 let customers = 0;
 
 const PRICES: Record<string, string> = { showbook_monthly: 'price_m', showbook_yearly: 'price_y' };
@@ -59,8 +77,27 @@ function purchase(over: Record<string, unknown> = {}) {
 
 const asStripe = (sub: FakeSub) => ({
   created: day(-1).getTime() / 1000,
+  currency: 'usd',
+  trial_end: null,
   ...sub,
-  items: { data: [{ price: { id: sub.price, product: sub.price.replace('price', 'prod') } }] },
+  items: {
+    data: [
+      {
+        price: {
+          id: sub.price,
+          product: sub.price.replace('price', 'prod'),
+          recurring: { interval: sub.interval ?? 'month' },
+        },
+        current_period_start: sub.periodStart ?? sub.created ?? day(-1).getTime() / 1000,
+      },
+    ],
+  },
+  latest_invoice: {
+    status: sub.invoice ?? 'paid',
+    amount_paid: sub.paid ?? 0,
+    currency: 'eur',
+    payments: { data: [{ status: 'paid', payment: { payment_intent: sub.intent ?? `pi_${sub.id}` } }] },
+  },
 });
 
 function answer(method: string, url: URL, init: RequestInit): unknown {
@@ -83,11 +120,17 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
       data: Object.entries(PRICES).map(([lookup_key, price]) => ({
         id: price,
         product: price.replace('price', 'prod'),
-        unit_amount: price === 'price_m' ? monthlyCents : 1999,
+        unit_amount: price === 'price_m' ? monthlyCents : 2499,
+        tax_behavior: 'exclusive',
+        currency_options: {
+          eur: { unit_amount: price === 'price_m' ? 349 : 2999, tax_behavior: euroTax },
+        },
         lookup_key,
       })),
     };
   }
+  if (path === '/customers/' + id && method === 'GET') return { address: { country } };
+  if (path === '/refunds') return { status: 'succeeded' };
   if (path === '/customers') return { id: `cus_${++customers}` };
   if (path === '/subscriptions') {
     return {
@@ -98,7 +141,8 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
   }
   if (path.startsWith('/subscriptions/')) {
     const sub = subs.find((s) => s.id === id);
-    if (sub) sub.status = 'canceled';
+    if (method === 'GET') return sub && asStripe(sub);
+    if (sub) Object.assign(sub, { status: 'canceled' }, sub.meanwhile);
     return {};
   }
   if (path === '/checkout/sessions' && method === 'GET') {
@@ -178,6 +222,8 @@ beforeEach(async () => {
   missingCustomer = null;
   slowMs = 0;
   monthlyCents = 299;
+  euroTax = 'inclusive';
+  country = 'DE';
   __resetStripeCacheForTests();
   __resetRateLimitsForTests();
   globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
@@ -487,6 +533,7 @@ describe('what the stores report later', () => {
     const failedSub = subs.at(-1)!;
     await callerFor(bad).subscription.checkout({ period: 'monthly' });
     assert.equal(failedSub.status, 'canceled');
+    subs.push({ ...failedSub, id: 'sub_again', status: 'active' });
     purchases[bad] = { price_m: purchase() };
     await syncAccount(db, bad);
     assert.equal(await stateOf(bad), 'active');
@@ -608,6 +655,156 @@ describe('a purchase nobody reported', () => {
     await db.delete(users).where(eq(users.id, id));
     assert.equal((await checkSubscriptions(db, later(70))).checked, 1);
     assert.equal((await checkSubscriptions(db, later(73))).checked, 0);
+  });
+});
+
+describe('the EU and UK', () => {
+  const holder = globalThis as unknown as { __showbookSender?: unknown };
+  const before = holder.__showbookSender;
+  beforeEach(() => {
+    queued = installFakeSender();
+  });
+  afterEach(() => {
+    holder.__showbookSender = before;
+  });
+  /** Runs the newest queued withdrawal. Returns the emails it sent. */
+  const runQueued = async () => {
+    const mails: WithdrawalEmail[] = [];
+    const { queue, data } = queued.sent.at(-1)!;
+    assert.equal(queue, 'billing/withdrawal');
+    await runWithdrawal(db, data as WithdrawalJob, async (mail) => void mails.push(mail));
+    return mails;
+  };
+  const from = (id: string, where: string) =>
+    appRouter.createCaller(createContext({ session: { user: { id } }, country: where })).subscription;
+
+  it('pays in the currency shown, and only when Stripe has the VAT inside it', async () => {
+    const id = user('euro');
+    await createTestUser(id);
+    assert.equal((await from(id, 'SE').status())?.offer.monthly, 3.49);
+    await from(id, 'SE').checkout({ period: 'monthly' });
+    assert.equal(called('POST', '/checkout/sessions')[0]!.body.get('currency'), 'eur');
+    await from(id, 'US').checkout({ period: 'monthly' });
+    assert.equal(called('POST', '/checkout/sessions').at(-1)!.body.get('currency'), null);
+    // Not priced in Stripe yet.
+    await assert.rejects(from(id, 'GB').checkout({ period: 'monthly' }));
+    await assert.rejects(from(id, 'NO').checkout({ period: 'monthly' }), /doesn't sell/);
+    euroTax = 'exclusive';
+    await assert.rejects(from(id, 'SE').checkout({ period: 'monthly' }));
+  });
+
+  it('can withdraw during the trial, after the first payment and after a yearly renewal', async () => {
+    const id = user('window');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id));
+    const sub = subs.at(-1)!;
+    const seconds = (n: number) => day(n).getTime() / 1000;
+    const window = async (over: Partial<FakeSub>) => {
+      Object.assign(sub, { trial_end: undefined, interval: 'month', paid: 0 }, over);
+      const found = await from(id, 'US').withdrawal();
+      return found && [found.refund?.amount ?? 0, Math.round((new Date(found.until).getTime() - Date.now()) / DAY_MS)];
+    };
+    const paidSince = (n: number) => ({ status: 'active', created: seconds(n - 14), trial_end: seconds(n), periodStart: seconds(n), paid: 349 });
+    assert.deepEqual(await window({ status: 'trialing', created: seconds(-13), trial_end: seconds(1) }), [0, 1]);
+    assert.deepEqual(await window(paidSince(-3)), [3.49, 11]);
+    // The last day counts to its end.
+    assert.deepEqual(await window(paidSince(-14.3)), [3.49, -0]);
+    assert.equal(await window(paidSince(-16)), null);
+    // A later month doesn't open another window. A later year does.
+    const renewed = { ...paidSince(-300), periodStart: seconds(-2) };
+    assert.equal(await window(renewed), null);
+    assert.deepEqual(await window({ ...renewed, interval: 'year', paid: 2999 }), [29.99, 12]);
+    // By the billing address, not by where the request comes from.
+    country = 'US';
+    assert.equal(await window(paidSince(-3)), null);
+    assert.equal(await from(id, 'DE').withdrawal(), null);
+    // Someone in Paris with a US card was shown euros and the right to withdraw.
+    assert.deepEqual(await window({ ...paidSince(-3), currency: 'eur' }), [3.49, 11]);
+  });
+
+  it('refunds once, ends the subscription and access, and can be tried again', async () => {
+    const id = user('withdraw');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id));
+    Object.assign(subs.at(-1)!, { paid: 349 });
+    // Not even queued: nothing happens.
+    const sender = holder.__showbookSender as { send: unknown };
+    const { send } = sender;
+    sender.send = async () => {
+      throw new Error('no queue');
+    };
+    await assert.rejects(from(id, 'DE').withdraw());
+    sender.send = send;
+    assert.equal(called('POST', '/refunds').length, 0);
+    const both = await Promise.allSettled([from(id, 'DE').withdraw(), from(id, 'DE').withdraw()]);
+    assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
+    // RevenueCat is told, and still lists it as running. It stays closed.
+    assert.equal(reported.at(-1), subs.at(-1)!.id);
+    await refreshAccount(db, id);
+    const [refund] = called('POST', '/refunds');
+    assert.equal(called('POST', '/refunds').length, 1);
+    assert.equal(refund!.body.get('payment_intent'), `pi_${subs.at(-1)!.id}`);
+    assert.equal(subs.at(-1)!.status, 'canceled');
+    assert.equal(await stateOf(id), 'ended');
+    // The job does it all again and sends the email.
+    const mails = await runQueued();
+    assert.deepEqual(mails.map((mail) => mail.refund), [{ amount: 3.49, currency: 'eur' }]);
+    assert.equal(queued.sent.length, 1);
+    await assert.rejects(from(id, 'DE').withdraw(), /nothing to withdraw/);
+    assert.equal((await callerFor(id).subscription.status())?.offer.trialDays, 0);
+  });
+
+  it('is finished by the job when the request fails half-way', async () => {
+    for (const path of ['/refunds', '/receipts']) {
+      const id = user(`halfway${path.slice(1)}`);
+      await createTestUser(id);
+      await completeCheckout(db, await pay(id));
+      const sub = subs.at(-1)!;
+      sub.paid = 349;
+      failing = path;
+      const { finished } = await from(id, 'DE').withdraw();
+      assert.equal(finished, path === '/receipts');
+      // A refused refund doesn't leave it charging.
+      assert.equal(sub.status, 'canceled');
+      assert.equal(await stateOf(id), 'ended');
+      failing = null;
+      assert.equal((await runQueued()).length, 1);
+      assert.equal(sub.status, 'canceled');
+      assert.equal(await stateOf(id), 'ended');
+      assert.equal(reported.at(-1), sub.id);
+    }
+  });
+
+  it('refunds a payment that arrives during it or after it', async () => {
+    const id = user('late');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id));
+    const sub = subs.at(-1)!;
+    Object.assign(sub, { invoice: 'open', paid: 349, meanwhile: { invoice: 'paid' } });
+    assert.deepEqual((await from(id, 'DE').withdraw()).refund, { amount: 3.49, currency: 'eur' });
+    assert.equal(called('POST', '/refunds').length, 1);
+
+    Object.assign(sub, { invoice: 'open', intent: 'pi_slow', meanwhile: {} });
+    const first = (await runQueued())[0]!;
+    assert.deepEqual([first.refund, first.open, first.late], [null, true, false]);
+    // Still open, so it looks again, without ending what was bought since.
+    sub.invoice = 'paid';
+    const session = await pay(id, { purchase_date: new Date(), expires_date: day(30) });
+    await completeCheckout(db, session);
+    const [second] = await runQueued();
+    assert.deepEqual([second!.refund?.amount, second!.late], [3.49, true]);
+    assert.equal(called('POST', '/refunds').at(-1)!.body.get('payment_intent'), 'pi_slow');
+    assert.equal(await stateOf(id), 'active');
+  });
+
+  it('refunds nothing when nothing was paid', async () => {
+    const id = user('withdrawtrial');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id, { period_type: 'trial' }));
+    subs.at(-1)!.status = 'trialing';
+    assert.equal((await from(id, 'DE').withdraw()).refund, null);
+    assert.equal(called('POST', '/refunds').length, 0);
+    assert.equal(subs.at(-1)!.status, 'canceled');
   });
 });
 

@@ -102,12 +102,55 @@ describe('settings', () => {
     assert.equal(on('showbook'), 'test');
   });
 
+  it('sells on the website only in the US, the EU and the UK', async () => {
+    const sold = async (country: string | null) =>
+      (await getSubscriptionStatus(dbWith([]), 'u', country, NOW))?.soldOnWeb;
+    for (const country of ['US', 'GB', 'DE', null]) assert.equal(await sold(country), true, `${country}`);
+    for (const country of ['NO', 'AU', 'CA', 'XX', 'T1']) assert.equal(await sold(country), false, country);
+    // On a server, no country means Cloudflare's header is off.
+    const env = process.env as Record<string, string | undefined>;
+    const was = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    const guarded = await sold(null);
+    if (was === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = was;
+    assert.equal(guarded, false);
+  });
+
+  it('sells in euros in the EU, in pounds in the UK and in dollars elsewhere', () => {
+    const price = (country: string | null) => {
+      const { currency, monthly, yearly } = subscriptionOffer(country);
+      return [currency, monthly, yearly];
+    };
+    // Sweden has its own money, and pays in euros all the same.
+    // Réunion is in the EU, with its own code.
+    for (const country of ['DE', 'SE', 'RE']) assert.deepEqual(price(country), ['eur', 3.49, 29.99]);
+    assert.deepEqual(price('GB'), ['gbp', 2.99, 24.99]);
+    for (const country of ['US', null]) {
+      assert.deepEqual(price(country), ['usd', 2.99, 24.99]);
+    }
+    process.env.BILLING_MONTHLY_EUR = '3.99';
+    assert.deepEqual(price('DE'), ['eur', 3.99, 29.99]);
+    process.env.BILLING_TEST_COUNTRY = 'GB';
+    assert.deepEqual(price('US'), ['gbp', 2.99, 24.99]);
+  });
+
   it('defaults to the agreed offer, ignores nonsense and drops a yearly price of 0', () => {
-    assert.deepEqual(subscriptionOffer(), { monthlyUsd: 2.99, yearlyUsd: 19.99, trialDays: 14 });
+    assert.deepEqual(subscriptionOffer(), {
+      currency: 'usd',
+      monthly: 2.99,
+      yearly: 24.99,
+      trialDays: 14,
+    });
     process.env.BILLING_MONTHLY_USD = 'lots';
     process.env.BILLING_YEARLY_USD = '0';
     process.env.BILLING_TRIAL_DAYS = '0';
-    assert.deepEqual(subscriptionOffer(), { monthlyUsd: 2.99, yearlyUsd: null, trialDays: 0 });
+    assert.deepEqual(subscriptionOffer(), {
+      currency: 'usd',
+      monthly: 2.99,
+      yearly: null,
+      trialDays: 0,
+    });
   });
 });
 
@@ -166,17 +209,19 @@ describe('who is locked', () => {
   it('is open while either store is running, and shows both', async () => {
     const stripe = subscription({ expiresAt: day(3) });
     const apple = subscription({ store: 'app_store', productId: 'showbook_yearly', expiresAt: day(300) });
-    const both = await getSubscriptionStatus(dbWith([stripe, apple]), 'u', NOW);
+    const both = await getSubscriptionStatus(dbWith([stripe, apple]), 'u', null, NOW);
     assert.deepEqual([both?.stores, both?.period], [['app_store', 'stripe'], 'yearly']);
     const same = await getSubscriptionStatus(
       dbWith([stripe, { ...apple, productId: stripe.productId }]),
       'u',
+      null,
       NOW,
     );
     assert.deepEqual(same?.stores, ['app_store', 'stripe']);
     const one = await getSubscriptionStatus(
       dbWith([stripe, { ...apple, expiresAt: day(-5) }]),
       'u',
+      null,
       NOW,
     );
     assert.deepEqual([one?.state, one?.stores], ['active', ['stripe']]);
@@ -216,9 +261,9 @@ describe('who is locked', () => {
   });
 
   it('offers the trial once', async () => {
-    const fresh = await getSubscriptionStatus(dbWith([]), 'u', NOW);
+    const fresh = await getSubscriptionStatus(dbWith([]), 'u', null, NOW);
     assert.deepEqual([fresh?.offer.trialDays, fresh?.stores, fresh?.endsAt], [14, [], null]);
-    const back = await getSubscriptionStatus(dbWith([subscription({ expiresAt: day(-1) })]), 'u', NOW);
+    const back = await getSubscriptionStatus(dbWith([subscription({ expiresAt: day(-1) })]), 'u', null, NOW);
     assert.deepEqual([back?.state, back?.offer.trialDays, back?.period], ['ended', 0, null]);
   });
 });
