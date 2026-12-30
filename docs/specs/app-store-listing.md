@@ -250,7 +250,8 @@ The text above is written for launch day. These have to be true first:
   (`packages/api/src/strip-location.ts`); one photo from before that still has it.
 - [ ] The terms describe the subscription, and the privacy policy no longer says
   "You can't pay for Showbook yet". It already says that RevenueCat gets the
-  account ID when the iPhone's subscribe screen opens, and works out a country.
+  account ID when the iPhone's subscribe screen opens and, for someone who
+  subscribed through Apple, when the app opens, and that it works out a country.
 - [ ] `SHOWBOOK_DEMO_ENABLED=1` in production.
 - [x] The app asks before it sends anything to Groq (5.1.2(i)): one question
   covers typed shows, uploads, saved shows and the daily email. Gmail import and

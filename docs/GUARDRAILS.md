@@ -781,8 +781,8 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
 - **Before anyone can buy:** both subscriptions have to be set to the United States only in App
   Store Connect, because nothing here limits the country. The Paid Apps agreement has to be active, Apple's
   In-App Purchase key uploaded to RevenueCat (without it no purchase is recorded),
-  both subscriptions made in App Store Connect, and the transfer setting above
-  decided. The privacy page already says that RevenueCat gets the account id when the
+  both subscriptions made in App Store Connect, the transfer setting above decided,
+  and the privacy page has to say that RevenueCat gets the account id when the
   iPhone's subscribe screen opens. In the sandbox, also try: account A subscribes,
   it renews with the app closed, A signs out, and B opens the subscribe screen. A
   must keep it. And: delete an account while Apple's subscription runs, sign up
