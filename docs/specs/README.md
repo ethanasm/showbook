@@ -16,6 +16,14 @@ point `showbook.md`.
 - **Pipelines:** Draft — enrichment + discovery feed defined
 - **Infrastructure:** Done — Nx/TypeScript stack, self-hosted on one Google Cloud server
 
+## Guides
+
+| File | What it covers |
+|------|---------------|
+| [`../development.md`](../development.md) | Local setup, commands, stack, project layout, mobile commands, CI workflows |
+| [`../self-hosting.md`](../self-hosting.md) | Production deployment and every environment variable |
+| [`../ask-claude.md`](../ask-claude.md) | The MCP server: connecting a client, what it can do, operator notes |
+
 ## Files
 
 | File | What it covers |
@@ -62,5 +70,5 @@ music layer, phase docs (00–11), UI spec, eval harness.
 - **Venue** stores lat/lng (geocoded once at creation, not per-render)
 - **Announcements** are global (one row per event), user state is separate
 - **Chat-mode Add** is powered by LLM parsing into the same structured payload as the form
-- **Auth** is Google OAuth only
+- **Auth** is Google sign-in, plus Sign in with Apple when its key is set
 - **Saved (`watching`) shows auto-delete** when the date passes without tickets

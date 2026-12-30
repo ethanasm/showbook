@@ -26,7 +26,7 @@ name: Web Deploy (prod)
 # still reads has to be split across two deploys: stop reading it in one,
 # drop it in the next.
 #
-# See README.md → "Continuous deployment" for runner install steps.
+# See docs/specs/operations.md → "Continuous deployment" for runner install steps.
 
 on:
   workflow_run:

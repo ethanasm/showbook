@@ -83,7 +83,8 @@ async function login(page: Page) {
 // Each photo is downloaded once per run, as a 960px thumbnail, and served
 // from disk from then on: Wikimedia rate-limits clients that keep asking for
 // the same files, and a capture shouldn't depend on Commons being quick.
-const PHOTO_DIR = path.join(OUT_DIR, 'photos');
+// README_PHOTOS_DIR keeps them between runs.
+const PHOTO_DIR = process.env.README_PHOTOS_DIR ?? path.join(OUT_DIR, 'photos');
 const photoDownloads = new Map<string, Promise<string>>();
 
 function cachedPhoto(file: string): Promise<string> {
@@ -359,8 +360,9 @@ async function showId(headliner: string, state: 'past' | 'upcoming'): Promise<st
 test.describe('README screenshots (web)', () => {
   test.skip(!RUN, 'set README_SCREENSHOTS=1 to capture');
   test.describe.configure({ mode: 'serial' });
-  // 2x so text stays sharp on high-density screens, like the mobile captures.
-  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  // GitHub shows these about 860px wide, so a small desktop window keeps the
+  // text readable. 2x for high-density screens, like the mobile captures.
+  test.use({ viewport: { width: 1180, height: 740 }, deviceScaleFactor: 2 });
 
   test.beforeAll(async ({ browser }, testInfo) => {
     if (testInfo.project.name !== 'desktop-dark') return;
@@ -456,7 +458,8 @@ test.describe('README screenshots (web)', () => {
   // next/image or a slow first compile can leave a photo unloaded, so a
   // screen whose photos didn't all arrive is opened again from scratch,
   // up to four attempts in all.
-  async function shoot(page: Page, name: string, open: () => Promise<void>) {
+  // `scrollY` moves the page once its photos are in, when it is at full height.
+  async function shoot(page: Page, name: string, open: () => Promise<void>, scrollY = 0) {
     let missing: string[] = [];
     for (let attempt = 0; attempt < 4; attempt += 1) {
       await open();
@@ -466,8 +469,14 @@ test.describe('README screenshots (web)', () => {
       await page.waitForTimeout(3000);
     }
     expect(missing, 'photos missing from the page').toEqual([]);
+    // The app shell scrolls its content element, not the window.
+    if (scrollY) {
+      await page
+        .locator('#main-content')
+        .evaluate((main, y) => main.scrollTo({ top: y, behavior: 'instant' }), scrollY);
+    }
     // Park the pointer in a corner so no hover state is captured.
-    await page.mouse.move(1439, 899);
+    await page.mouse.move(1179, 739);
     await page.waitForTimeout(800);
     await page.screenshot({
       path: path.join(OUT_DIR, `${name}.png`),
@@ -480,19 +489,21 @@ test.describe('README screenshots (web)', () => {
     await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).first().click();
   }
 
+  test('sign in', async ({ page }) => {
+    // Its artwork is laid out for a full-size window and animates in.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await shoot(page, 'web-signin', async () => {
+      await page.goto('/signin');
+      await expect(page.getByRole('button', { name: /Try the demo/ })).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByRole('button', { name: /Apple/ })).toBeVisible();
+    });
+  });
+
   test('home', async ({ page }) => {
     await shoot(page, 'web-home-dark', async () => {
       await openAs(page, 'dark', '/home');
       await expect(page.getByTestId('home-dashboard')).toBeVisible({ timeout: 20_000 });
-    });
-  });
-
-  test('artist', async ({ page }) => {
-    const id = await showId('Fontaines D.C.', 'past');
-    await shoot(page, 'web-artist-dark', async () => {
-      await openAs(page, 'dark', `/shows/${id}`);
-      await page.getByRole('link', { name: 'Fontaines D.C.' }).first().click();
-      await expect(page.getByText(/Songs you.ve heard live/)).toBeVisible({ timeout: 20_000 });
     });
   });
 
@@ -504,8 +515,7 @@ test.describe('README screenshots (web)', () => {
       await openTab(page, /^Media/);
       await expect(page.locator('img[src*="media-uploads"]').first()).toBeVisible({ timeout: 20_000 });
       // Keep the tabs in frame but give the photo grid the rest of the screen.
-      await page.evaluate(() => window.scrollTo(0, 330));
-    });
+    }, 300);
   });
 
   test('predicted setlist', async ({ page }) => {
@@ -517,7 +527,8 @@ test.describe('README screenshots (web)', () => {
       // A confident prediction for an active tour starts spoiler-blurred.
       await page.getByRole('button', { name: 'Show me the show' }).click({ timeout: 20_000 });
       await expect(page.getByText('My Love Mine All Mine').first()).toBeVisible({ timeout: 20_000 });
-    });
+      // Keep the tabs in frame but give the songs the rest of the screen.
+    }, 300);
   });
 
   test('discover', async ({ page }) => {
@@ -542,20 +553,6 @@ test.describe('README screenshots (web)', () => {
       await expect(page.getByText('Fontaines D.C.').first()).toBeVisible({ timeout: 20_000 });
       await page.getByRole('button', { name: 'Stats', exact: true }).click();
       await expect(page.getByText(/Shows by month/)).toBeVisible();
-    });
-  });
-
-  test('artists', async ({ page }) => {
-    await shoot(page, 'web-artists-light', async () => {
-      await openAs(page, 'light', '/artists');
-      await expect(page.getByText('Mitski').first()).toBeVisible({ timeout: 20_000 });
-    });
-  });
-
-  test('venues', async ({ page }) => {
-    await shoot(page, 'web-venues-dark', async () => {
-      await openAs(page, 'dark', '/venues');
-      await expect(page.getByText('Webster Hall').first()).toBeVisible({ timeout: 20_000 });
     });
   });
 });
