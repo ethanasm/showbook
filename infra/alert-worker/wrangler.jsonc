@@ -22,7 +22,7 @@
     // Runs per UTC day, all alerts together.
     "MAX_RUNS_PER_DAY": "10",
     // Showbook and Vacation Price Tracker send their health emails from here.
-    "HEALTH_FROM": "digest@mail.ethanasm.me",
+    "HEALTH_FROM": "health@ethanasm.me",
     // This Worker sends the ones for Tiny Transit and Pinpoints from here.
     "HEALTH_SENDER": "health@ethanasm.me"
   },
