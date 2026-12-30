@@ -319,6 +319,9 @@ and mobile: one shared account anyone can open without signing in
   `SHOWBOOK_MAX_USERS` places, which keeps the worst-day arithmetic true as long as the
   demo is first opened before the deployment is full: creating it doesn't
   check the limit.
+- It loads no Google venue photos (`demoSkipsVenuePhoto` in
+  `apps/web/lib/venue-photo-fetch.ts`): the photo route answers 404 and web and
+  app show the venue's initials. Pictures that are free still load.
 - Opening it is limited to 10 a minute per IP. Sessions last a day, and
   switching the variable off ends them on their next request.
 - Its web cookie has no `sub`. Auth.js links a new Google account to the user

@@ -8,7 +8,22 @@
  * image host, the content type, a refused redirect) is not retried.
  */
 
+import { isDemoUserId } from '@showbook/shared';
 import type { FetchUpstreamResult } from './image-proxy';
+
+/**
+ * The public demo gets no Google venue photos: anyone can open it, and each
+ * load is paid. Its venues show initials, the look of any venue without a
+ * photo. Decided here, for web and app alike, so installed apps follow too.
+ */
+export function demoSkipsVenuePhoto(
+  userId: string,
+  venue: { photoUrl: string | null; googlePlaceId: string | null },
+): boolean {
+  const usesGoogle =
+    Boolean(venue.googlePlaceId) || Boolean(venue.photoUrl && !venue.photoUrl.startsWith('http'));
+  return isDemoUserId(userId) && usesGoogle;
+}
 
 export interface VenuePhotoDeps {
   /** Charge one photo to the requesting user. Throws `DailyLimitError` past a limit. */
