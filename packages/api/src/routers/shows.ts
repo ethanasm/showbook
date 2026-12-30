@@ -160,12 +160,12 @@ const performerSetlistSchema = z
 // (`selectBestImage(attraction.images)` → `s1.ticketm.net`) through
 // to `matchOrCreatePerformer`, where it's persisted on the global
 // `performers.imageUrl` column. `/api/performer-photo` then proxies
-// that URL server-side — so a non-URL value (the previous
-// `z.string()` schema would accept "javascript:alert(1)" or
-// "http://169.254.169.254/...") would steer the SSRF-guarded proxy
-// at internal services if the proxy-side host allowlist were ever
-// bypassed. Constrain to a real URL here for defense in depth; the
-// proxy enforces the host allowlist.
+// that URL server-side — so a scheme like "javascript:alert(1)" or a
+// host like "http://169.254.169.254/..." would steer the SSRF-guarded
+// proxy at internal services if the proxy-side host allowlist were
+// ever bypassed. `httpUrlSchema` constrains to a real http/https URL
+// here for defense in depth; the proxy still enforces the host
+// allowlist.
 const performerInputSchema = z.object({
   name: z.string().min(1).max(InputMaxLength.performerName),
   role: z.enum(['headliner', 'support', 'cast']),
@@ -177,7 +177,7 @@ const performerInputSchema = z.object({
   // (e.g. "Q40281836"); matchOrCreatePerformer dedupes on it and the
   // imageUrl here is a Wikimedia Commons headshot.
   wikidataQid: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
-  imageUrl: z.string().url().max(URL_MAX_LEN).optional(),
+  imageUrl: httpUrlSchema.optional(),
   setlist: performerSetlistSchema.optional(),
 });
 
@@ -211,7 +211,7 @@ const headlinerInputSchema = z.object({
   tmAttractionId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
   musicbrainzId: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
   wikidataQid: z.string().max(EXTERNAL_ID_MAX_LEN).optional(),
-  imageUrl: z.string().url().max(URL_MAX_LEN).optional(),
+  imageUrl: httpUrlSchema.optional(),
   setlist: performerSetlistSchema.optional(),
 });
 
