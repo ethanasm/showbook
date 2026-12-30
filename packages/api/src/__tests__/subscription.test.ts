@@ -48,6 +48,7 @@ function subscription(over: Partial<Subscription> = {}): Subscription {
     paymentFailedAt: null,
     willRenew: true,
     remindedFor: null,
+    billedIn: null,
     refundedIds: [],
     untoldSince: null,
     tellingUntil: null,

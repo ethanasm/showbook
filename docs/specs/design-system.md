@@ -255,7 +255,7 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | `C-Consent` |
 | W25 | `/privacy`, `/terms`, `/account-deletion`, `/support` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
-| W27 | `/` | `app/page.tsx` | redirect only, no work |
+| W27 | `/`: the public home page; signed-in visitors go to `/home` | `app/page.tsx`, `app/_landing/*` | its top is the [Sign-in picture](#sign-in-picture) |
 | W28 | Daily digest and health summary emails | `packages/emails/src/*.tsx` | none; light tokens only, no dark theme (`color-scheme: light only`) |
 
 ### Mobile
