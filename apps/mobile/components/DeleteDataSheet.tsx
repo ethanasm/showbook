@@ -61,6 +61,9 @@ export function DeleteDataSheet({
     setTarget(null);
     setTyped('');
   }, [open]);
+  const status = trpc.subscription.status.useQuery(undefined, { enabled: open });
+  const pays = status.data?.stores.includes('stripe') === true;
+  const withdrawal = trpc.subscription.withdrawal.useQuery(undefined, { enabled: open && pays });
   const pending = deleteAccount.isPending || deleteShows.isPending;
   const ready = target !== null && typed.trim().toUpperCase() === 'DELETE' && !pending;
 
@@ -132,6 +135,9 @@ export function DeleteDataSheet({
           ? `This erases every show, setlist, photo, note and follow${email ? ` for ${email}` : ''}.`
           : 'This erases every show with its setlist, photos and notes. Your account and everything you follow stay.'}{' '}
         It can&apos;t be undone.
+        {target === 'account' && withdrawal.data?.refund
+          ? ' You can still get your last payment back: withdraw from the contract on the website first.'
+          : ''}
       </Text>
 
       <View style={styles.field}>

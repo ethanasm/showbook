@@ -1,7 +1,7 @@
 /** Confirms a withdrawal from the subscription (packages/api/src/billing/withdraw.ts). */
 
 import { Resend } from 'resend';
-import { recordEmailsSent, type WithdrawalEmailJob } from '@showbook/api';
+import { recordEmailsSent, type WithdrawalEmail } from '@showbook/api';
 import { renderWithdrawal } from '@showbook/emails';
 import { child } from '@showbook/observability';
 import { subscriptionMoney } from '@showbook/shared';
@@ -11,13 +11,15 @@ import { getFromAddress } from './notifications';
 const log = child({ component: 'billing.withdrawal_email' });
 
 export async function sendWithdrawalEmail(
-  job: WithdrawalEmailJob,
+  job: WithdrawalEmail,
   resend: Pick<ResendLike, 'emails'> | null = process.env.RESEND_API_KEY
     ? (new Resend(process.env.RESEND_API_KEY) as unknown as ResendLike)
     : null,
 ): Promise<void> {
   const { userId } = job;
   if (!resend) {
+    // The page said it was coming, so the queue keeps trying.
+    if (process.env.NODE_ENV === 'production') throw new Error('No RESEND_API_KEY');
     log.warn({ event: 'billing.withdrawal_email.dry_run', userId }, 'No RESEND_API_KEY; not sent');
     return;
   }
@@ -36,6 +38,8 @@ export async function sendWithdrawalEmail(
     },
     { idempotencyKey: `withdrawal-${job.subscription}` },
   );
+  // Withdrawing twice before the first one finished: it has had its email.
+  if (error?.name === 'invalid_idempotent_request') return;
   // Thrown so the queue tries again.
   if (error) throw new Error(error.message);
   await recordEmailsSent(1);

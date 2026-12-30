@@ -153,16 +153,22 @@ export function SubscriptionView({
           <Button variant="accent" disabled={busy} onClick={() => manage.mutate()}>
             {status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
           </Button>
-          {withdrawal.data && !withdrawing && (
+          {withdrawal.data && !withdrawing && !withdraw.data && (
             <Button variant="soft" disabled={busy} onClick={() => setWithdrawing(true)}>
               Withdraw from contract here
             </Button>
           )}
           <p className="set-note">{STATEMENT_NOTE}</p>
+          {withdrawal.error && (
+            <p className="set-note" role="alert">
+              Couldn&apos;t check whether you can still withdraw from the contract. Reload the page
+              to try again.
+            </p>
+          )}
         </div>
       )}
 
-      {paysStripe && withdrawal.data && withdrawing && (
+      {paysStripe && withdrawal.data && withdrawing && !withdraw.data && (
         <section className="dbk-card set-card" aria-label="Withdraw from contract">
           <h2 className="set-card__title">Withdraw from contract?</h2>
           <p className="set-note">
@@ -178,7 +184,7 @@ export function SubscriptionView({
           </p>
           {withdraw.error && (
             <p className="set-note" role="alert">
-              That didn&apos;t finish. Try again in a minute. You won&apos;t be refunded twice.
+              That didn&apos;t go through, and nothing has changed. Try again in a minute.
             </p>
           )}
           <div className="set-actions">
@@ -196,11 +202,15 @@ export function SubscriptionView({
         <section className="dbk-card set-card" role="status">
           <h2 className="set-card__title">You withdrew from the contract</h2>
           <p className="set-note">
-            Your subscription has ended.{" "}
-            {withdraw.data.refund
+            {withdraw.data.finished
+              ? "Your subscription has ended."
+              : "It is taking longer than usual. We'll end your subscription and send back what you paid. You don't have to do anything."}{" "}
+            {!withdraw.data.finished
+              ? null
+              : withdraw.data.refund
               ? `${subscriptionMoney(withdraw.data.refund.amount, withdraw.data.refund.currency)} is on its way back to you, which can take 5 to 10 business days.`
               : "Nothing was charged."}
-            {withdraw.data.emailed && ` We're emailing a confirmation to ${status.email}.`}
+            {status.email && ` We're emailing a confirmation to ${status.email}.`}
           </p>
         </section>
       )}

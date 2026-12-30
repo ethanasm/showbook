@@ -107,6 +107,14 @@ describe('settings', () => {
       (await getSubscriptionStatus(dbWith([]), 'u', country, NOW))?.soldOnWeb;
     for (const country of ['US', 'GB', 'DE', null]) assert.equal(await sold(country), true, `${country}`);
     for (const country of ['NO', 'AU', 'CA', 'XX', 'T1']) assert.equal(await sold(country), false, country);
+    // On a server, no country means Cloudflare's header is off.
+    const env = process.env as Record<string, string | undefined>;
+    const was = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    const guarded = await sold(null);
+    if (was === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = was;
+    assert.equal(guarded, false);
   });
 
   it('sells in euros in the EU, in pounds in the UK and in dollars elsewhere', () => {

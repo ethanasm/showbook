@@ -97,6 +97,8 @@ export function DeleteAccountModal({
 }) {
   const utils = trpc.useUtils();
   const deleteMutation = trpc.account.delete.useMutation();
+  const pays = trpc.subscription.status.useQuery().data?.stores.includes("stripe") === true;
+  const refund = trpc.subscription.withdrawal.useQuery(undefined, { enabled: pays }).data?.refund;
   return (
     <TypedDeleteModal
       id="delete-account"
@@ -105,6 +107,8 @@ export function DeleteAccountModal({
         <>
           This permanently erases every show, setlist, follow, media
           tag, and integration tied to {userEmail ? <strong>{userEmail}</strong> : "this account"}. It cannot be undone.
+          {refund &&
+            " You can still get your last payment back: withdraw from the contract first, on the Subscription page."}
         </>
       }
       onClose={onClose}

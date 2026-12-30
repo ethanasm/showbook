@@ -30,11 +30,12 @@ import {
 import {
   checkSubscriptions,
   closeBilling,
-  type WithdrawalEmailJob,
   runAsSystem,
   runAsUserId,
   runSongIndexRebuild,
+  runWithdrawal,
   webBilling,
+  type WithdrawalJob,
 } from '@showbook/api';
 import { db } from '@showbook/db';
 import { runDailyBacktest } from './prediction-eval';
@@ -86,7 +87,7 @@ export const JOBS = {
   BACKFILL_PERFORMER_IDS: 'backfill/performer-ids',
   BILLING_CHECK_SUBSCRIPTIONS: 'billing/check-subscriptions',
   BILLING_CLOSE_ACCOUNT: 'billing/close-account',
-  BILLING_WITHDRAWAL_EMAIL: 'billing/withdrawal-email',
+  BILLING_WITHDRAWAL: 'billing/withdrawal',
 } as const;
 
 // pg-boss v10 ignores constructor-level retry/expiration options when
@@ -303,15 +304,16 @@ const JOBS_TABLE: JobEntry[] = [
       run: (job) => closeBilling(job.data.userId, job.data.customer),
     }),
   },
-  // Someone withdrew from the subscription, and the law asks for an email.
+  // Someone withdrew from the subscription. Finishes it if the request didn't, and
+  // sends the email the law asks for.
   {
-    name: JOBS.BILLING_WITHDRAWAL_EMAIL,
+    name: JOBS.BILLING_WITHDRAWAL,
     queueOptions: { expireInSeconds: 300, retryLimit: 12, retryDelay: 60, retryBackoff: true },
-    handler: defineJobHandler<WithdrawalEmailJob>({
-      name: JOBS.BILLING_WITHDRAWAL_EMAIL,
-      skipWhen: (job) => !job.data?.email,
+    handler: defineJobHandler<WithdrawalJob>({
+      name: JOBS.BILLING_WITHDRAWAL,
+      skipWhen: (job) => !job.data?.subscription,
       logData: ({ userId }) => ({ userId }),
-      run: (job) => sendWithdrawalEmail(job.data),
+      run: (job) => runWithdrawal(db, job.data, sendWithdrawalEmail),
     }),
   },
   // Combined nightly prune at 02:00 ET. Runs the prune phases in a

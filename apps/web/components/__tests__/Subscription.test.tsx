@@ -31,7 +31,7 @@ const state: {
   went: string[];
   error?: { message: string; data?: { code: string } };
   withdrawal: { until: string; refund: { amount: number; currency: string } | null } | null;
-  withdrawn?: { refund: { amount: number; currency: string } | null; emailed: boolean };
+  withdrawn?: { refund: { amount: number; currency: string } | null; finished: boolean };
 } = {
   withdrawal: null,
   status: fresh,
@@ -242,21 +242,27 @@ describe('withdrawing', () => {
     assert.deepEqual(state.calls, [['withdraw']]);
 
     state.status = { ...fresh, state: 'ended', webCheckout: true };
-    state.withdrawn = { refund: { amount: 3.49, currency: 'eur' }, emailed: true };
+    state.withdrawn = { refund: { amount: 3.49, currency: 'eur' }, finished: true };
     rerender(<SubscriptionView />);
     assert.ok(getByText('You withdrew from the contract'));
     assert.ok(getByText(/€3\.49 is on its way back .* fan@test\.local/));
+    // Still running here, but the server has it and will finish.
+    state.status = paying;
+    state.withdrawn = { refund: null, finished: false };
+    rerender(<SubscriptionView />);
+    assert.ok(getByText(/taking longer than usual.*fan@test\.local/));
+    assert.equal(queryByText('Withdraw from contract here'), null);
     assert.equal(queryByText('Confirm withdrawal'), null);
     assert.equal(queryByText(/^Subscribe and pay|^Start free/), null);
   });
 
-  it('says when it did not finish', () => {
+  it('says when it did not go through', () => {
     state.status = paying;
     state.withdrawal = { until: '2027-01-27T12:00:00.000Z', refund: null };
     state.error = { message: 'stripe answered 500' };
     const { getByText } = render(<SubscriptionView />);
     fireEvent.click(getByText('Withdraw from contract here'));
-    assert.ok(getByText(/didn't finish/));
+    assert.ok(getByText(/didn't go through/));
   });
 });
 

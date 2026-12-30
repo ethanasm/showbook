@@ -129,6 +129,13 @@ export async function syncAccount(
     db.select().from(userSubscriptions).where(eq(userSubscriptions.userId, userId)),
   ]);
 
+  // Withdrawn or cancelled in Stripe, which RevenueCat can be slow to hear.
+  const running =
+    account.customer &&
+    purchases.some((p) => p.is_sandbox && ownProduct(p, prices) && p.store === 'stripe' && p.expires_date > readAt)
+      ? (await listSubscriptions(billing.stripeKey, account.customer)).flatMap(listedAs)
+      : null;
+
   // The one to keep for each store: the one that lasts longest.
   const best = new Map<string, Saved>();
   const listed = new Set<string>();
@@ -138,7 +145,12 @@ export async function syncAccount(
     const productId = purchase.is_sandbox ? ownProduct(purchase, prices) : null;
     if (!productId) continue;
     const before = rows.find((row) => keyOf(row) === `${purchase.store}:${purchase.is_sandbox}`);
-    const row = toRow(purchase, productId, before);
+    let row = toRow(purchase, productId, before);
+    if (running && row.store === 'stripe' && !running.includes(purchase.productId)) {
+      const ends = [row.expiresAt, readAt, ...(before ? [before.expiresAt] : [])];
+      const expiresAt = new Date(Math.min(...ends.map(Number)));
+      row = { ...row, expiresAt, graceUntil: null, willRenew: false };
+    }
     listed.add(`${keyOf(row)}:${productId}`);
     const other = best.get(keyOf(row));
     if (!other || endOf(other) < endOf(row)) best.set(keyOf(row), row);

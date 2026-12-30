@@ -14,6 +14,8 @@ import { __resetRateLimitsForTests } from '../rate-limit';
 import { subscriptionState } from '../subscription';
 import { appRouter } from '../root';
 import { createContext } from '../trpc';
+import { runWithdrawal, type WithdrawalEmail } from '../billing/withdraw';
+import type { WithdrawalJob } from '../job-queue';
 import { installFakeSender, type FakeSenderCalls } from './_fake-sender';
 import { callerFor, cleanupByPrefix, createTestUser } from './_test-helpers';
 
@@ -33,6 +35,10 @@ interface FakeSub {
   trial_end?: number;
   interval?: string;
   currency?: string;
+  invoice?: string;
+  intent?: string;
+  /** What the next invoice is by the time it is cancelled. */
+  meanwhile?: Partial<FakeSub>;
   periodStart?: number;
   /** What the newest invoice charged. */
   paid?: number;
@@ -87,10 +93,10 @@ const asStripe = (sub: FakeSub) => ({
     ],
   },
   latest_invoice: {
-    status: 'paid',
+    status: sub.invoice ?? 'paid',
     amount_paid: sub.paid ?? 0,
     currency: 'eur',
-    payments: { data: [{ status: 'paid', payment: { payment_intent: `pi_${sub.id}` } }] },
+    payments: { data: [{ status: 'paid', payment: { payment_intent: sub.intent ?? `pi_${sub.id}` } }] },
   },
 });
 
@@ -136,7 +142,7 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
   if (path.startsWith('/subscriptions/')) {
     const sub = subs.find((s) => s.id === id);
     if (method === 'GET') return sub && asStripe(sub);
-    if (sub) sub.status = 'canceled';
+    if (sub) Object.assign(sub, { status: 'canceled' }, sub.meanwhile);
     return {};
   }
   if (path === '/checkout/sessions' && method === 'GET') {
@@ -527,6 +533,7 @@ describe('what the stores report later', () => {
     const failedSub = subs.at(-1)!;
     await callerFor(bad).subscription.checkout({ period: 'monthly' });
     assert.equal(failedSub.status, 'canceled');
+    subs.push({ ...failedSub, id: 'sub_again', status: 'active' });
     purchases[bad] = { price_m: purchase() };
     await syncAccount(db, bad);
     assert.equal(await stateOf(bad), 'active');
@@ -660,6 +667,14 @@ describe('the EU and UK', () => {
   afterEach(() => {
     holder.__showbookSender = before;
   });
+  /** Runs the newest queued withdrawal. Returns the emails it sent. */
+  const runQueued = async () => {
+    const mails: WithdrawalEmail[] = [];
+    const { queue, data } = queued.sent.at(-1)!;
+    assert.equal(queue, 'billing/withdrawal');
+    await runWithdrawal(db, data as WithdrawalJob, async (mail) => void mails.push(mail));
+    return mails;
+  };
   const from = (id: string, where: string) =>
     appRouter.createCaller(createContext({ session: { user: { id } }, country: where })).subscription;
 
@@ -712,23 +727,73 @@ describe('the EU and UK', () => {
     await createTestUser(id);
     await completeCheckout(db, await pay(id));
     Object.assign(subs.at(-1)!, { paid: 349 });
-    failing = '/refunds';
+    // Not even queued: nothing happens.
+    const sender = holder.__showbookSender as { send: unknown };
+    const { send } = sender;
+    sender.send = async () => {
+      throw new Error('no queue');
+    };
     await assert.rejects(from(id, 'DE').withdraw());
-    assert.equal(subs.at(-1)!.status, 'active');
-    assert.equal(await stateOf(id), 'active');
-    failing = null;
+    sender.send = send;
+    assert.equal(called('POST', '/refunds').length, 0);
     const both = await Promise.allSettled([from(id, 'DE').withdraw(), from(id, 'DE').withdraw()]);
     assert.equal(both.filter((r) => r.status === 'fulfilled').length, 1);
+    // RevenueCat is told, and still lists it as running. It stays closed.
+    assert.equal(reported.at(-1), subs.at(-1)!.id);
+    await refreshAccount(db, id);
     const [refund] = called('POST', '/refunds');
     assert.equal(called('POST', '/refunds').length, 1);
     assert.equal(refund!.body.get('payment_intent'), `pi_${subs.at(-1)!.id}`);
     assert.equal(subs.at(-1)!.status, 'canceled');
     assert.equal(await stateOf(id), 'ended');
-    const [mail] = queued.sent;
-    assert.equal(mail!.queue, 'billing/withdrawal-email');
-    assert.deepEqual((mail!.data as { refund: unknown }).refund, { amount: 3.49, currency: 'eur' });
+    // The job does it all again and sends the email.
+    const mails = await runQueued();
+    assert.deepEqual(mails.map((mail) => mail.refund), [{ amount: 3.49, currency: 'eur' }]);
+    assert.equal(queued.sent.length, 1);
     await assert.rejects(from(id, 'DE').withdraw(), /nothing to withdraw/);
     assert.equal((await callerFor(id).subscription.status())?.offer.trialDays, 0);
+  });
+
+  it('is finished by the job when the request fails half-way', async () => {
+    for (const path of ['/refunds', '/receipts']) {
+      const id = user(`halfway${path.slice(1)}`);
+      await createTestUser(id);
+      await completeCheckout(db, await pay(id));
+      const sub = subs.at(-1)!;
+      sub.paid = 349;
+      failing = path;
+      const { finished } = await from(id, 'DE').withdraw();
+      assert.equal(finished, path === '/receipts');
+      assert.equal(sub.status, path === '/refunds' ? 'active' : 'canceled');
+      failing = null;
+      assert.equal((await runQueued()).length, 1);
+      assert.equal(sub.status, 'canceled');
+      assert.equal(await stateOf(id), 'ended');
+      assert.equal(reported.at(-1), sub.id);
+    }
+  });
+
+  it('refunds a payment that arrives during it or after it', async () => {
+    const id = user('late');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id));
+    const sub = subs.at(-1)!;
+    Object.assign(sub, { invoice: 'open', paid: 349, meanwhile: { invoice: 'paid' } });
+    assert.deepEqual((await from(id, 'DE').withdraw()).refund, { amount: 3.49, currency: 'eur' });
+    assert.equal(called('POST', '/refunds').length, 1);
+
+    Object.assign(sub, { invoice: 'open', intent: 'pi_slow', meanwhile: {} });
+    assert.equal((await runQueued())[0]!.refund, null);
+    // Still open, so it looks again, without another email or ending what was bought since.
+    const again = queued.sent.splice(0);
+    assert.equal(again.length, 2);
+    queued.sent.push(again[1]!);
+    sub.invoice = 'paid';
+    const session = await pay(id, { purchase_date: new Date(), expires_date: day(30) });
+    await completeCheckout(db, session);
+    assert.deepEqual(await runQueued(), []);
+    assert.equal(called('POST', '/refunds').at(-1)!.body.get('payment_intent'), 'pi_slow');
+    assert.equal(await stateOf(id), 'active');
   });
 
   it('refunds nothing when nothing was paid', async () => {

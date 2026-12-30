@@ -29,7 +29,7 @@ function status(state: SubscriptionState): SubscriptionStatus {
     stores: running ? ['stripe'] : [],
     pretend: false,
     webCheckout: false,
-  soldOnWeb: true,
+    soldOnWeb: true,
     sandbox: running,
     period: running ? 'monthly' : null,
     endsAt: running ? '2027-01-30T23:30:00.000Z' : null,
@@ -122,8 +122,13 @@ describe('the terms', () => {
       '£2.99 a month, VAT included, charged today and every month until you cancel.',
       "Cancel any time in your iPhone's Settings, under your name and Subscriptions.",
       'You can withdraw within 14 days of subscribing for a full refund from Apple.',
-      'You get an email reminder about every six months.',
     ]);
+    // Stripe writes to monthly subscribers twice a year only in the UK.
+    assert.equal(subscriptionTerms(pound, 'monthly', 'web', NOW).at(-1), 'You get an email reminder about every six months.');
+    assert.equal(
+      subscriptionTerms(euro, 'monthly', 'web', NOW).at(-1),
+      'You get an email reminder before the trial ends and about once a year.',
+    );
     assert.equal(subscribeLabel(euro, 'monthly'), 'Start free trial, then €3.49 a month');
   });
 });

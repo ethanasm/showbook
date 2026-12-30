@@ -23,11 +23,12 @@ const CURRENCY = new Map(
 
 /**
  * What a visitor pays in, or null where the website doesn't sell. Cloudflare
- * always names a country (`XX` or `T1` when it can't tell), so no country at all
- * means a developer's machine, which counts as the US.
+ * names a country (`XX` or `T1` when it can't tell). None at all is a developer's
+ * machine, which counts as the US; on a server it means the header is off.
  */
 export function saleCurrency(country: string | null | undefined): SubscriptionCurrency | null {
-  return country ? (CURRENCY.get(country) ?? null) : 'usd';
+  if (!country) return process.env.NODE_ENV === 'production' ? null : 'usd';
+  return CURRENCY.get(country) ?? null;
 }
 
 /**

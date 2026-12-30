@@ -96,12 +96,13 @@ async function claimBilling<T>(
   db: Database,
   userId: string,
   open: () => Promise<T>,
+  { toPay }: { toPay: boolean },
 ): Promise<T> {
   const now = new Date();
   const until = new Date(now.getTime() + CLAIM_MS);
   const [claimed] = await db
     .update(users)
-    .set({ checkoutBusyUntil: until, checkoutStartedAt: now })
+    .set({ checkoutBusyUntil: until, ...(toPay ? { checkoutStartedAt: now } : {}) })
     .where(
       and(
         eq(users.id, userId),
@@ -143,6 +144,9 @@ export const subscriptionRouter = router({
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
     if (!status.soldOnWeb) {
+      if (!ctx.country) {
+        log.error({ event: 'billing.no_country', userId }, 'No country from Cloudflare, so nothing is sold');
+      }
       throw new TRPCError({ code: 'BAD_REQUEST', message: "The website doesn't sell in this country." });
     }
     const { currency, monthly, yearly } = status.offer;
@@ -192,6 +196,7 @@ export const subscriptionRouter = router({
         await ctx.db.update(users).set({ stripeCustomerId: null }).where(eq(users.id, userId));
         return start();
       }),
+      { toPay: true },
     );
     log.info(
       { event: 'billing.checkout.started', userId, period: input.period, trialDays: status.offer.trialDays },
@@ -235,17 +240,24 @@ export const subscriptionRouter = router({
     const userId = ctx.session.user.id;
     const billing = await requireStripe(ctx.db, userId);
     const customer = await customerOf(ctx.db, userId);
-    return claimBilling(ctx.db, userId, async () => {
-      const found = customer ? await findWithdrawal(billing, customer) : null;
-      if (!found) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is nothing to withdraw from.' });
-      }
-      const [account] = await ctx.db
-        .select({ email: users.email })
-        .from(users)
-        .where(eq(users.id, userId));
-      return withdraw(ctx.db, billing, { userId, email: account?.email ?? null }, found);
-    });
+    const done =
+      customer &&
+      (await claimBilling(
+        ctx.db,
+        userId,
+        async () => {
+          const [account] = await ctx.db
+            .select({ email: users.email })
+            .from(users)
+            .where(eq(users.id, userId));
+          return withdraw(ctx.db, billing, { userId, email: account?.email ?? null, customer });
+        },
+        { toPay: false },
+      ));
+    if (!done) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is nothing to withdraw from.' });
+    }
+    return { refund: done.refund, finished: done.finished };
   }),
 
   /** What a finished checkout does: a trial the first time, then a paid period. Charges nothing. */

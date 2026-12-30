@@ -40,5 +40,14 @@ describe('sendWithdrawalEmail', () => {
     const resend = { emails: { send: async () => ({ error: { message: 'rate limited' } }) } };
     await assert.rejects(sendWithdrawalEmail(JOB, resend), /rate limited/);
     await sendWithdrawalEmail(JOB, null);
+    const env = process.env as Record<string, string | undefined>;
+    const was = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    await assert.rejects(sendWithdrawalEmail(JOB, null), /RESEND_API_KEY/);
+    if (was === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = was;
+    // It was sent already, for an earlier press of the button.
+    const repeated = { name: 'invalid_idempotent_request', message: 'key used' };
+    await sendWithdrawalEmail(JOB, { emails: { send: async () => ({ error: repeated }) } });
   });
 });

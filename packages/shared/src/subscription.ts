@@ -177,12 +177,18 @@ function buyerRights(
     ...(offer.trialDays > 0 ? ['the first payment'] : []),
     ...(period === 'yearly' ? ['each yearly renewal'] : []),
   ];
+  const withdraw =
+    `You can withdraw within ${WITHDRAWAL_DAYS} days of ${listed(starts)} for a full refund${boughtOn === 'iphone' ? ' from Apple' : ''}.`;
+  // Apple doesn't say what it sends.
+  if (boughtOn === 'iphone') return [withdraw];
+  // Stripe's own emails. A monthly plan gets one twice a year only in the UK.
+  const often = offer.currency === 'gbp' ? 'about every six months' : 'about once a year';
   const reminders = [
     ...(offer.trialDays > 0 ? ['before the trial ends'] : []),
-    period === 'yearly' ? 'before each yearly renewal' : 'about every six months',
+    period === 'yearly' ? 'before each yearly renewal' : often,
   ];
   return [
-    `You can withdraw within ${WITHDRAWAL_DAYS} days of ${listed(starts)} for a full refund${boughtOn === 'iphone' ? ' from Apple' : ''}.`,
+    withdraw,
     `You get an email reminder ${listed(reminders)}.`,
   ];
 }
