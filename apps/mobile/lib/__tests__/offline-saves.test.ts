@@ -479,7 +479,8 @@ describe('sign-out', () => {
 
   it('does not put the old list back when a change fails after sign-out', async () => {
     for (const run of [saveOrQueue, runOptimisticMutation]) {
-      for (const signOut of [true, false]) {
+      for (const next of [undefined, ['bens'], null]) {
+        const signOut = next !== null;
         const qc = new QueryClient();
         const key = ['mobile', 'venues.followed'];
         qc.setQueryData(key, ['old']);
@@ -497,12 +498,15 @@ describe('sign-out', () => {
               if (signOut) {
                 qc.clear();
                 await clearCacheOnSignOut('ana');
+                setCacheUser('ben');
+                qc.setQueryData(key, next);
               }
               throw http(400);
             },
           }),
         );
-        assert.deepEqual(qc.getQueryData(key), signOut ? undefined : ['old']);
+        assert.deepEqual(qc.getQueryData(key), signOut ? next : ['old']);
+        setCacheUser('ana');
       }
     }
   });

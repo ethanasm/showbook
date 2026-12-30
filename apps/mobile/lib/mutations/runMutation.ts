@@ -12,13 +12,15 @@
  *   5b. The server can't be reached → the row stays and the replay sends it.
  *   5c. The server turned it down → drop the row, roll back, throw.
  *
+ * A roll back after sign-out does nothing: the cache is someone else's by then.
+ *
  * The two runners differ in 5b. `saveOrQueue` treats a queued write as saved:
  * the patch stays on screen and it returns `{ status: 'queued' }`. Prefer it:
  * a screen that says "try again" about a write that is already queued gets
  * the same thing saved twice. `runOptimisticMutation` rolls back and throws,
  * for callers that explain the queued state themselves.
  *
- * Every dependency is injected so the runners are unit-testable without
+ * Every dependency but the sign-out counter is injected so the runners are unit-testable without
  * React Native, expo-sqlite, or a live tRPC client.
  */
 
