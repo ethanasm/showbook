@@ -32,6 +32,7 @@ interface FakeSub {
   created?: number;
   trial_end?: number;
   interval?: string;
+  currency?: string;
   periodStart?: number;
   /** What the newest invoice charged. */
   paid?: number;
@@ -70,6 +71,7 @@ function purchase(over: Record<string, unknown> = {}) {
 
 const asStripe = (sub: FakeSub) => ({
   created: day(-1).getTime() / 1000,
+  currency: 'usd',
   trial_end: null,
   ...sub,
   items: {
@@ -113,6 +115,7 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
         id: price,
         product: price.replace('price', 'prod'),
         unit_amount: price === 'price_m' ? monthlyCents : 2499,
+        tax_behavior: 'exclusive',
         currency_options: {
           eur: { unit_amount: price === 'price_m' ? 349 : 2999, tax_behavior: euroTax },
         },
@@ -670,7 +673,7 @@ describe('the EU and UK', () => {
     assert.equal(called('POST', '/checkout/sessions').at(-1)!.body.get('currency'), null);
     // Not priced in Stripe yet.
     await assert.rejects(from(id, 'GB').checkout({ period: 'monthly' }));
-    __resetStripeCacheForTests();
+    await assert.rejects(from(id, 'NO').checkout({ period: 'monthly' }), /doesn't sell/);
     euroTax = 'exclusive';
     await assert.rejects(from(id, 'SE').checkout({ period: 'monthly' }));
   });
@@ -700,6 +703,8 @@ describe('the EU and UK', () => {
     country = 'US';
     assert.equal(await window(paidSince(-3)), null);
     assert.equal(await from(id, 'DE').withdrawal(), null);
+    // Someone in Paris with a US card was shown euros and the right to withdraw.
+    assert.deepEqual(await window({ ...paidSince(-3), currency: 'eur' }), [3.49, 11]);
   });
 
   it('refunds once, ends the subscription and access, and can be tried again', async () => {

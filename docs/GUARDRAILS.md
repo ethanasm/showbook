@@ -580,16 +580,23 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   RevenueCat is down, `billing/close-account` keeps trying; if billing is off or
   the job can't be queued, the account isn't deleted. A checkout paid afterwards
   is cancelled when Stripe reports it. Apple's can only be cancelled with Apple.
-- **The EU and UK** (`billing/regions.ts`). Cloudflare's country header picks the
-  currency: euros in all 27 EU countries, pounds in the UK, dollars elsewhere. The
-  same currency goes to Checkout. Euro and pound prices are Stripe's
-  `currency_options` and must have the VAT inside, or the checkout is refused.
-  Everywhere, the button says that it leads to paying and names the price.
+- **Where the website sells:** the US, the EU and the UK, one list in
+  `billing/regions.ts`. Cloudflare's country header decides, on the server too:
+  dollars, euros (all 27 countries and the EU territories) or pounds. Elsewhere the
+  page shows no price. Someone already subscribed keeps everything wherever they are.
+- **Prices** are in `subscription.ts`. Before every checkout Stripe's price is read
+  again, and it is refused unless the amount and the tax setting are exactly the
+  ones shown: tax on top in dollars, VAT inside in euros and pounds. The button
+  says that it leads to paying and names the price.
 - **Withdrawing** (`billing/withdraw.ts`) is a right there, apart from cancelling:
   for 14 days after subscribing, after the first payment and after each yearly
-  renewal. The billing address decides who has it. After a second step it refunds the
-  last payment, cancels in Stripe at once, ends access and queues
-  `billing/withdrawal-email`. The trial stays used. Apple handles its own.
+  renewal. Anyone billed in the EU or UK, or paying in euros or pounds, has it. After
+  a second step it refunds the last payment, cancels in Stripe at once, ends access
+  and queues `billing/withdrawal-email`. The trial stays used. Apple handles its own.
+- **Before the UK can pay for real,** someone has to email the notice of the new 14
+  days after the first payment and each yearly renewal, and a confirmation within
+  24 hours of cancelling. Nothing here sends those yet, and whether Stripe does is
+  untested.
 - **Limits:** 20 checkout or billing-page openings per person per 10 minutes, and
   60 for returns, because a waiting page asks every 15 seconds.
 

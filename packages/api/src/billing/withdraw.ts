@@ -14,7 +14,7 @@ import { child } from '@showbook/observability';
 import { WITHDRAWAL_DAYS, type SubscriptionCurrency } from '@showbook/shared';
 import { enqueueWithdrawalEmail } from '../job-queue';
 import type { WebBilling } from '../subscription';
-import { canWithdrawIn } from './regions';
+import { canWithdraw } from './regions';
 import {
   billingCountry,
   cancelSubscription,
@@ -57,9 +57,10 @@ export async function findWithdrawal(
   customer: string,
   now: Date = new Date(),
 ): Promise<Withdrawal | null> {
-  if (!canWithdrawIn(await billingCountry(billing.stripeKey, customer))) return null;
+  const billedIn = await billingCountry(billing.stripeKey, customer);
   for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
-    const start = sub.status === 'incomplete' ? null : windowStart(sub);
+    if (sub.status === 'incomplete' || !canWithdraw(billedIn, sub.currency)) continue;
+    const start = windowStart(sub);
     if (!start) continue;
     const until = new Date(start.getTime() + WITHDRAWAL_DAYS * DAY_MS);
     // The last day counts to its end, wherever the buyer is.

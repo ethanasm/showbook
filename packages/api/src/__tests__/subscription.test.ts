@@ -102,15 +102,23 @@ describe('settings', () => {
     assert.equal(on('showbook'), 'test');
   });
 
+  it('sells on the website only in the US, the EU and the UK', async () => {
+    const sold = async (country: string | null) =>
+      (await getSubscriptionStatus(dbWith([]), 'u', country, NOW))?.soldOnWeb;
+    for (const country of ['US', 'GB', 'DE', null]) assert.equal(await sold(country), true, `${country}`);
+    for (const country of ['NO', 'AU', 'CA', 'XX', 'T1']) assert.equal(await sold(country), false, country);
+  });
+
   it('sells in euros in the EU, in pounds in the UK and in dollars elsewhere', () => {
     const price = (country: string | null) => {
       const { currency, monthly, yearly } = subscriptionOffer(country);
       return [currency, monthly, yearly];
     };
     // Sweden has its own money, and pays in euros all the same.
-    for (const country of ['DE', 'SE']) assert.deepEqual(price(country), ['eur', 3.49, 29.99]);
+    // Réunion is in the EU, with its own code.
+    for (const country of ['DE', 'SE', 'RE']) assert.deepEqual(price(country), ['eur', 3.49, 29.99]);
     assert.deepEqual(price('GB'), ['gbp', 2.99, 24.99]);
-    for (const country of ['US', 'NO', 'CH', 'XX', null]) {
+    for (const country of ['US', null]) {
       assert.deepEqual(price(country), ['usd', 2.99, 24.99]);
     }
     process.env.BILLING_MONTHLY_EUR = '3.99';

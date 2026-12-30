@@ -205,7 +205,13 @@ export function SubscriptionView({
         </section>
       )}
 
-      {canBuy && (
+      {canBuy && !status.soldOnWeb && (
+        <p className="set-note" data-testid="subscription-not-sold">
+          Not sold on our website in your country yet.
+        </p>
+      )}
+
+      {canBuy && status.soldOnWeb && (
         <section className="dbk-card set-card" aria-label="Subscribe">
           <fieldset className="set-prices">
             <legend className="sr-only">Price</legend>

@@ -29,6 +29,7 @@ function status(state: SubscriptionState): SubscriptionStatus {
     stores: running ? ['stripe'] : [],
     pretend: false,
     webCheckout: false,
+  soldOnWeb: true,
     sandbox: running,
     period: running ? 'monthly' : null,
     endsAt: running ? '2027-01-30T23:30:00.000Z' : null,

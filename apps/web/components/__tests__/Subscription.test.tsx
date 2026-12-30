@@ -9,6 +9,7 @@ const fresh: SubscriptionStatus = {
   sandbox: false,
   pretend: false,
   webCheckout: false,
+  soldOnWeb: true,
   period: null,
   endsAt: null,
   email: 'fan@test.local',
@@ -120,6 +121,14 @@ describe('the subscribe page', () => {
     fireEvent.click(getByText('Start free trial, then $24.99 a year'));
     assert.deepEqual(state.calls, [['subscribe', { period: 'yearly', store: 'stripe' }]]);
     assert.deepEqual(state.went, []);
+  });
+
+  it('shows no price where the website does not sell', () => {
+    state.status = { ...fresh, soldOnWeb: false };
+    const { getByText, queryByText } = render(<SubscriptionView paywall />);
+    assert.ok(getByText('Not sold on our website in your country yet.'));
+    assert.equal(queryByText(/a month/), null);
+    assert.ok(getByText('Delete account…'));
   });
 
   it('lets go once the account is open, wherever that happened', () => {

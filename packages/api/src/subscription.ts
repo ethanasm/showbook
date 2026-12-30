@@ -22,7 +22,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { currencyFor } from './billing/regions';
+import { saleCurrency } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
   isDemoUserId,
@@ -114,10 +114,14 @@ const PRICES: Record<SubscriptionCurrency, { monthly: number; yearly: number }> 
   gbp: { monthly: 2.99, yearly: 24.99 },
 };
 
+/** The test country shows another country's version of the page. */
+function currencyIn(country: string | null | undefined): SubscriptionCurrency | null {
+  return saleCurrency(process.env.BILLING_TEST_COUNTRY || country);
+}
+
 /** For a visitor from this country, as Cloudflare names it. */
 export function subscriptionOffer(country?: string | null): SubscriptionOffer {
-  // The test country shows another country's version of the page.
-  const currency = currencyFor(process.env.BILLING_TEST_COUNTRY || country);
+  const currency = currencyIn(country) ?? 'usd';
   const suffix = currency.toUpperCase();
   const yearly = readNumber(`BILLING_YEARLY_${suffix}`, PRICES[currency].yearly);
   return {
@@ -309,6 +313,7 @@ export async function getSubscriptionStatus(
     sandbox: live?.sandbox ?? false,
     pretend: isPretend(live),
     webCheckout: billing !== null,
+    soldOnWeb: currencyIn(country) !== null,
     period: live ? productPeriod(live.productId) : null,
     endsAt: live ? subscriptionEndsAt(live).toISOString() : null,
     email,

@@ -9,6 +9,7 @@ const FRESH = {
   sandbox: false,
   pretend: false,
   webCheckout: false,
+  soldOnWeb: true,
   period: null as string | null,
   endsAt: null as string | null,
   email: USER.email,

@@ -142,9 +142,12 @@ export const subscriptionRouter = router({
     if (!status || !needsSubscription(status)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
+    if (!status.soldOnWeb) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: "The website doesn't sell in this country." });
+    }
     const { currency, monthly, yearly } = status.offer;
     const shown = input.period === 'yearly' ? yearly : monthly;
-    const price = (await showbookPrices(billing.stripeKey)).get(input.period);
+    const price = (await showbookPrices(billing.stripeKey, { fresh: true })).get(input.period);
     if (shown === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'There is no yearly price.' });
     const charged = chargedIn(price, currency);
     if (!price || charged !== Math.round(shown * 100)) {

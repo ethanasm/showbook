@@ -40,6 +40,8 @@ export interface SubscriptionStatus {
   pretend: boolean;
   /** Whether subscribing on the website goes through Stripe. */
   webCheckout: boolean;
+  /** False in a country the website doesn't sell in. Apple decides that for the iPhone. */
+  soldOnWeb: boolean;
   period: SubscriptionPeriod | null;
   /** ISO time the trial, the paid period or the extra time after a failed payment ends. */
   endsAt: string | null;

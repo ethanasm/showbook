@@ -35,7 +35,7 @@ part of the stack, so stopping the stack takes the address offline.
 5. **Payment keys.** Test ones only: a restricted Stripe sandbox key
    (`rk_test_`) and the RevenueCat project's keys. The Stripe key needs write on
    Checkout Sessions, Customers, Customer portal, Subscriptions and Refunds, and
-   read on Products, Prices and Invoices. `BILLING_TEST_COUNTRY=DE` or `GB` shows
+   read on Products, Prices, Invoices and PaymentIntents. `BILLING_TEST_COUNTRY=DE` or `GB` shows
    the EU or UK version.
 6. **Webhooks.** In the Stripe sandbox, add an endpoint at
    `https://<test host>/api/billing/webhooks/stripe` for

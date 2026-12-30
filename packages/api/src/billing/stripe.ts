@@ -82,6 +82,7 @@ export interface StripePrice {
   id: string;
   product: string;
   unit_amount: number | null;
+  tax_behavior: string | null;
   lookup_key: string | null;
   /** The euro and pound amounts set by hand. */
   currency_options?: Record<
@@ -99,6 +100,7 @@ export interface CheckoutSession {
 export interface StripeSubscription {
   id: string;
   status: string;
+  currency: string;
   /** Seconds. */
   created: number;
   trial_end: number | null;
@@ -126,8 +128,11 @@ export function __resetStripeCacheForTests(): void {
 }
 
 /** This app's prices, found by the names given to them in Stripe. */
-export async function showbookPrices(key: string): Promise<Map<SubscriptionPeriod, StripePrice>> {
-  if (prices?.key !== key || Date.now() - prices.at > PRICES_FOR_MS) {
+export async function showbookPrices(
+  key: string,
+  { fresh = false } = {},
+): Promise<Map<SubscriptionPeriod, StripePrice>> {
+  if (fresh || prices?.key !== key || Date.now() - prices.at > PRICES_FOR_MS) {
     const { data } = await call<{ data: StripePrice[] }>(key, 'GET', '/prices', {
       active: true,
       lookup_keys: { 0: 'showbook_monthly', 1: 'showbook_yearly' },
@@ -144,14 +149,14 @@ export async function showbookPrices(key: string): Promise<Map<SubscriptionPerio
 }
 
 /**
- * What Stripe charges in this currency, in cents. Null when it isn't set, or
- * when tax would come on top of a price we show with VAT in it.
+ * What Stripe charges in this currency, in cents. Null when it isn't set, or when
+ * its tax isn't as we show it: on top in dollars, inside in euros and pounds.
  */
 export function chargedIn(
   price: StripePrice | undefined,
   currency: SubscriptionCurrency,
 ): number | null {
-  if (currency === 'usd') return price?.unit_amount ?? null;
+  if (currency === 'usd') return price?.tax_behavior === 'exclusive' ? price.unit_amount : null;
   const option = price?.currency_options?.[currency];
   return option?.tax_behavior === 'inclusive' ? option.unit_amount : null;
 }
