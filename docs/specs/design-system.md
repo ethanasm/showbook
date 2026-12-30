@@ -209,6 +209,11 @@ is drawn in `apps/web/app/(auth)/signin/SigninStage.tsx`; the phone app shows
 pictures of it (`apps/mobile/components/SigninArt.tsx`). After a change, run
 `node scripts/export-signin-art.mjs` against a running web server.
 
+From 900 wide, the text and the tickets sit in the middle of the window as one
+group. The tickets shrink to fit, so none of them leaves the window.
+`--left` and `--fan` in `signin.css` hold the measured size of the fan; measure
+again if a ticket moves. The home page (`/`) uses the same top part.
+
 The shows are made up. The crowd photo (`apps/web/public/signin-crowd.webp`) is
 "Smoke and light beams" by Daniel Robert, CC0, from
 [Wikimedia Commons](https://commons.wikimedia.org/?curid=58822758), cropped.
