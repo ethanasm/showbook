@@ -438,12 +438,9 @@ contract. If you re-render the masters, preserve those formats.
 1. Go to <https://appstoreconnect.apple.com> → My Apps → +.
 2. Bundle ID: `me.ethanasm.showbook` (must match `app.config.ts`).
 3. SKU: `showbook-ios` (any unique string).
-4. Fill in: name, subtitle, primary category (suggest "Lifestyle" or
-   "Entertainment"), age rating questionnaire, privacy policy URL,
-   support URL, marketing URL (optional).
-5. App Privacy: declare the data we collect — at minimum *Email
-   Address* and *User ID* (linked to identity, used for app
-   functionality). If you ship analytics later, declare it.
+4. Fill in the name, subtitle, categories, age rating, URLs and availability
+   from [`app-store-listing.md`](app-store-listing.md).
+5. App Privacy: answer from the table in the same file.
 6. Encryption: select "uses only standard encryption" (HTTPS counts);
    that avoids the export-compliance review.
 
