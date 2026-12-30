@@ -50,7 +50,7 @@ export function PhotoCredit({ credit }: { credit: Credit }) {
         {credit.license && (
           <>
             {credit.licenseUrl ? (
-              <a href={credit.licenseUrl} {...external}>
+              <a href={credit.licenseUrl} {...external} className="photo-credit__license">
                 {credit.license}
               </a>
             ) : (

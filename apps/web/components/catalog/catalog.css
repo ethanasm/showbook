@@ -327,6 +327,9 @@
 .photo-credit a:hover {
   color: var(--ink);
 }
+.photo-credit__license {
+  white-space: nowrap;
+}
 /* Google fixes the logo's size (16 to 19px high), colors and clear space. */
 .photo-credit__maps {
   display: block;
