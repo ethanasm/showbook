@@ -126,7 +126,8 @@ async function checkLogs(env: HealthEnv, now: number): Promise<Check> {
     const [lines, errors, feedOk, feedErrors, requests, failed] = [
       'lines', 'errors', 'feed_ok', 'feed_errors', 'requests', 'failed',
     ].map(value) as [number, number, number, number, number, number];
-    if (lines === 0) return { name, status: 'warn', summary: 'No log lines at all, so logging may be broken' };
+    // Expected on a day without visitors while only invited people can use the app: a refused request isn't logged.
+    if (lines === 0) return { name, status: 'unknown', summary: 'No log lines: nobody used the app, or logging is broken' };
     const summary = `${requests} API requests, ${failed} failed; ${feedOk + feedErrors} reads of 511, ${feedErrors} failed; ${errors} errors`;
     // A few failed reads a day are normal for the agencies' feeds.
     const bad = errors > 25 || (failed >= 20 && failed > requests / 100) || (feedErrors >= 10 && feedErrors > (feedOk + feedErrors) / 5);
@@ -195,7 +196,9 @@ export async function checkPinpoints(now: number, waitMs = RETRY_AFTER_MS): Prom
     checkSite(`${site}/`, waitMs),
     checkData(`${site}/data/app.json`, now, waitMs),
     checkWorkflow('pinpoints', 'ci.yml', 'Tests on main'),
-    checkWorkflow('pinpoints', 'deploy.yml', 'Deploy'),
+    checkWorkflow('pinpoints', 'deploy.yml', 'Deploy to GitHub Pages'),
+    // The site's Worker, which visitors get once the address moves to Cloudflare.
+    checkWorkflow('pinpoints', 'deploy-test.yml', 'Deploy to Cloudflare'),
     checkWorkflow('pinpoints', 'data.yml', 'Hotel refresh'),
     checkWorkflow('pinpoints', 'flights.yml', 'Flight refresh'),
     checkWorkflow('pinpoints', 'trains.yml', 'Train refresh'),

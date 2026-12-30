@@ -567,6 +567,22 @@ describe('daily check of Tiny Transit and Pinpoints', () => {
     assert.match(broken.text, /Not checked: Logs/);
   });
 
+  it("doesn't call a day without visitors broken logging", async () => {
+    const { runs, transit } = await check({
+      'axiom.co': () => logTable({ lines: 0, errors: 0, feed_ok: 0, feed_errors: 0, requests: 0, failed: 0 }),
+    });
+    assert.equal(transit.subject, '[Tiny Transit health] OK');
+    assert.match(transit.text, /Not checked: Logs[^\n]*No log lines/);
+    assert.equal(runs.length, 0);
+  });
+
+  it("watches both of Pinpoints' deploys", async () => {
+    const { pinpoints } = await check({ 'pinpoints/actions/workflows/deploy-test.yml/badge.svg': () => badge('failing') });
+    assert.equal(pinpoints.subject, '[Pinpoints health] WARN — 1 warning');
+    assert.match(pinpoints.text, /Needs a look: Deploy to Cloudflare/);
+    assert.match(pinpoints.text, /Fine: Deploy to GitHub Pages/);
+  });
+
   it('starts the run even when the email fails, and logs no address', async () => {
     const down = { 'https://pinpoints.ethanasm.me/': () => new Response('', { status: 500 }) };
     const { runs } = await check(down, {
