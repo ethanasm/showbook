@@ -1,12 +1,14 @@
 /**
  * NotesTab (mobile) — single multiline TextInput bound to `shows.notes`
  * with quick-prompt buttons that append a labeled prompt at the cursor.
- * Auto-saves on a debounce so the user never has to hit a Save button.
+ * Auto-saves on a debounce, and on the way out, so the user never has to
+ * hit a Save button.
  */
 
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import type { SaveOutcome } from '@/lib/mutations';
 import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { SectionFrame } from './SectionFrame';
@@ -27,7 +29,7 @@ const PROMPTS_POST = [
 export interface NotesTabProps {
   isPast: boolean;
   notes: string;
-  onSave: (next: string) => Promise<void> | void;
+  onSave: (next: string) => Promise<SaveOutcome<unknown>>;
 }
 
 export function NotesTab({
@@ -38,40 +40,68 @@ export function NotesTab({
   const { tokens } = useTheme();
   const { colors } = tokens;
   const [draft, setDraft] = React.useState(notes);
-  const [saving, setSaving] = React.useState(false);
-  const [lastSavedAt, setLastSavedAt] = React.useState<Date | null>(null);
+  const [status, setStatus] = React.useState<string | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const prompts = isPast ? PROMPTS_POST : PROMPTS_PRE;
 
+  const draftRef = React.useRef(notes);
+  /** The text as last saved here or loaded. */
+  const savedRef = React.useRef(notes);
+  const onSaveRef = React.useRef(onSave);
   React.useEffect(() => {
-    setDraft(notes);
-  }, [notes]);
+    onSaveRef.current = onSave;
+  }, [onSave]);
 
-  const schedule = React.useCallback(
-    (value: string) => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        void (async () => {
-          if (value === notes) return;
-          setSaving(true);
-          try {
-            await onSave(value);
-            setLastSavedAt(new Date());
-          } finally {
-            setSaving(false);
-          }
-        })();
-      }, 600);
-    },
-    [notes, onSave],
-  );
+  const edit = React.useCallback((value: string) => {
+    draftRef.current = value;
+    setDraft(value);
+  }, []);
+
+  const savesInFlight = React.useRef(0);
+
+  // Take a newer copy, unless there is typing it would wipe out. While a save
+  // is on its way, whatever arrives may be from before it.
+  React.useEffect(() => {
+    if (savesInFlight.current > 0) return;
+    if (draftRef.current === savedRef.current) edit(notes);
+    savedRef.current = notes;
+  }, [notes, edit]);
+
+  const save = React.useCallback(async () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = null;
+    const value = draftRef.current;
+    if (value === savedRef.current) return;
+    setStatus('saving…');
+    const before = savedRef.current;
+    savedRef.current = value;
+    savesInFlight.current += 1;
+    try {
+      const outcome = await onSaveRef.current(value);
+      setStatus(
+        outcome.status === 'queued'
+          ? `saved on this phone · syncs when ${outcome.signedOut ? 'you sign in again' : "you're back online"}`
+          : `saved ${new Date().toLocaleTimeString()}`,
+      );
+    } catch {
+      if (savedRef.current === value) savedRef.current = before;
+      setStatus("couldn't save this note · change it to try again");
+    } finally {
+      savesInFlight.current -= 1;
+    }
+  }, []);
+
+  const schedule = React.useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => void save(), 600);
+  }, [save]);
 
   const handleChange = React.useCallback(
     (value: string) => {
-      setDraft(value);
-      schedule(value);
+      edit(value);
+      schedule();
     },
-    [schedule],
+    [edit, schedule],
   );
 
   const appendPrompt = React.useCallback(
@@ -80,17 +110,18 @@ export function NotesTab({
         draft.length === 0
           ? `${prompt}: `
           : `${draft.trimEnd()}\n\n${prompt}: `;
-      setDraft(next);
-      schedule(next);
+      edit(next);
+      schedule();
     },
-    [draft, schedule],
+    [draft, edit, schedule],
   );
 
+  // Leaving before the pause is up still saves.
   React.useEffect(
     () => () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (debounceRef.current) void save();
     },
-    [],
+    [save],
   );
 
   return (
@@ -99,6 +130,7 @@ export function NotesTab({
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
         <TextInput
           multiline
+          maxLength={5000}
           value={draft}
           onChangeText={handleChange}
           placeholder={
@@ -118,11 +150,7 @@ export function NotesTab({
           ]}
         />
         <Text style={[styles.savedLine, { color: colors.muted }]}>
-          {saving
-            ? 'saving…'
-            : lastSavedAt
-              ? `saved ${lastSavedAt.toLocaleTimeString()}`
-              : 'only you see this · auto-saves as you type'}
+          {status ?? 'only you see this · auto-saves as you type'}
         </Text>
         </View>
       </SectionFrame>

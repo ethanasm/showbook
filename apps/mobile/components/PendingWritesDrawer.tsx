@@ -20,6 +20,7 @@ import { Inbox, RefreshCw } from '@/lib/icons';
 import { Sheet } from './Sheet';
 import { EmptyState } from './EmptyState';
 import { Button } from './design-system';
+import { toUserMessage } from '@/lib/errors';
 import { useTheme } from '@/lib/theme';
 import { RADII, TYPE_RAMP } from '@/lib/theme-utils';
 import type { PendingWrite, PendingMutation } from '@/lib/network';
@@ -148,6 +149,11 @@ function confirmDiscard(
   );
 }
 
+function errorText(entry: PendingWrite, lastError: string): string {
+  const reason = toUserMessage(new Error(lastError), 'Something went wrong on our side.');
+  return entry.refused ? `Couldn't be saved: ${reason}` : reason;
+}
+
 function PendingRow({
   entry,
   onDiscard,
@@ -177,9 +183,9 @@ function PendingRow({
         {entry.lastError ? (
           <Text
             style={[styles.rowError, { color: colors.danger }]}
-            numberOfLines={2}
+            numberOfLines={3}
           >
-            {entry.lastError}
+            {errorText(entry, entry.lastError)}
           </Text>
         ) : null}
       </View>

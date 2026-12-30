@@ -12,9 +12,9 @@
  *     instance.
  *   - `replayOutbox(opts)` — pure async function that walks pending writes
  *     in FIFO order and fires `dispatch(write)` for each. 4xx responses
- *     leave the row with `last_error` set; transient (5xx / network)
- *     errors retry with backoff up to `maxAttempts`. Successful rows are
- *     dropped from the outbox.
+ *     mark the row refused; transient (5xx / network) errors retry with
+ *     backoff up to `maxAttempts`. Successful rows are dropped from the
+ *     outbox.
  *   - `replayOutboxOnce(opts)` — single-flight wrapper. Concurrent calls
  *     return the same in-flight promise so a flapping reconnect doesn't
  *     double-fire a queued write.
@@ -29,10 +29,17 @@ import {
   type Outbox,
   type PendingWrite,
 } from './cache/outbox';
-import { getCacheOutbox } from './cache/db';
+import { isDemoReadOnly } from '@showbook/shared';
+import { getCacheOutbox, setCacheUser } from './cache/db';
+import {
+  onOutboxSyncRequested,
+  replaces,
+  withTargetLock,
+  writeTarget,
+} from './cache/outbox-order';
 import { useFeedback } from './feedback';
 import { FORCE_OFFLINE } from './env';
-import { getDailyLimit } from './daily-limit';
+import { classifyError, isTerminal } from './write-errors';
 
 // ---------------------------------------------------------------------------
 // NetInfo abstraction
@@ -322,7 +329,7 @@ export function useNetwork(): NetworkState {
 // sites (Add / Edit / Setlist / Action sheet) use via `getCacheOutbox`.
 // Two key invariants come out of this unification:
 //
-//   1. Sign-out's `deleteCacheDatabase()` resets the singleton in
+//   1. Sign-out's `clearCacheOnSignOut()` resets the singleton in
 //      `cache/db.ts`, so the next mutation after a sign-in re-binds to
 //      a fresh database. If `network.ts` cached its own promise, the
 //      stale handle would survive across users.
@@ -365,7 +372,12 @@ export interface ReplayOptions {
    * attempts per row is `backoffMs.length + 1`.
    */
   backoffMs?: readonly number[];
+  /** Also send writes the server turned down before. For a manual retry. */
+  includeRefused?: boolean;
 }
+
+/** How long a write waits between background tries while we're online. */
+const RETRY_WAITING_MS: readonly number[] = [15_000, 60_000, 300_000];
 
 const DEFAULT_BACKOFF_MS: readonly number[] = [500, 1500, 4000];
 
@@ -373,48 +385,20 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-interface ClassifiedError {
-  status: number;
-  /** True for network errors and 5xx — safe to retry. */
-  transient: boolean;
-  message: string;
-}
-
 /**
- * Retryable non-5xx statuses — kept in lockstep with
- * `RETRYABLE_HTTP_STATUSES` in `lib/trpc-retry.ts` so the replay loop
- * and the query retry policy agree on what "transient" means (a 429'd
- * queued write should back off and retry here exactly like a 429'd
- * query does there).
+ * After this many passes that end in a 500, a write counts as refused, so it
+ * stops holding up later changes to the same record. At the pace below that
+ * is about half an hour, so a short outage doesn't use them up.
  */
-const RETRYABLE_REPLAY_STATUSES = new Set([408, 425, 429]);
+const MAX_SERVER_ERROR_PASSES = 8;
 
-/**
- * A per-user daily limit is also a 429, but it stays refused until the
- * reset (the next UTC midnight), so backing off and retrying inside the
- * replay loop only burns attempts. It classifies as non-transient: the
- * row stays queued and gets one attempt per later replay (foreground,
- * reconnect) until the limit has reset.
- */
+export { classifyError };
 
-export function classifyError(err: unknown): ClassifiedError {
-  const e = err as {
-    data?: { httpStatus?: number };
-    status?: number;
-    cause?: { status?: number };
-    message?: string;
-  } | null | undefined;
-  const status =
-    e?.data?.httpStatus ??
-    e?.status ??
-    e?.cause?.status ??
-    0;
-  // Status 0 = network error (no response at all). Treat as transient.
-  const transient =
-    getDailyLimit(err) === null &&
-    (status === 0 || status >= 500 || RETRYABLE_REPLAY_STATUSES.has(status));
-  const message = err instanceof Error ? err.message : String((e?.message ?? err) ?? 'unknown');
-  return { status, transient, message };
+export interface ReplayResult {
+  /** Writes that reached the server in this pass. */
+  applied: PendingWrite[];
+  /** Writes the server turned down in this pass. */
+  refused: PendingWrite[];
 }
 
 /**
@@ -423,54 +407,96 @@ export function classifyError(err: unknown): ClassifiedError {
  * errors back off and retry inside the same call up to
  * `backoffMs.length + 1` total attempts.
  *
+ * A row replaced by a later one is not sent, and is dropped when that one
+ * lands. A row that has to wait
+ * holds back later rows for the same record, so an old change can't land on
+ * top of a newer one. A row the server turned down is marked refused and
+ * holds nothing back.
+ *
  * Each iteration re-checks `outbox.get(id)` before dispatching. This
- * closes a race where a sign-out (which calls `deleteCacheDatabase`)
- * happens mid-replay: the pending row is wiped from disk, the next
- * `outbox.get` returns null, and the loop skips applying a stale write
- * against a different user's session.
+ * closes a race where a sign-out happens mid-replay: the row is no longer
+ * readable, and the loop skips applying a stale write against a different
+ * user's session.
  */
-export async function replayOutbox(opts: ReplayOptions): Promise<void> {
+export async function replayOutbox(opts: ReplayOptions): Promise<ReplayResult> {
+  const { outbox } = opts;
   const sleep = opts.sleep ?? defaultSleep;
   const backoff = opts.backoffMs ?? DEFAULT_BACKOFF_MS;
-  const writes = await opts.outbox.list();
-  for (const write of writes) {
-    let attempt = 0;
-    while (true) {
-      // Defensive: another caller (sign-out cleanup, drawer discard,
-      // a parallel replay) may have removed this row while we were
-      // sleeping/retrying. Apply only what's still pending.
-      const stillPending = await opts.outbox.get(write.id).catch(() => null);
-      if (!stillPending) break;
-      try {
-        await opts.dispatch(write);
-        await opts.outbox.drop(write.id);
-        break;
-      } catch (err) {
-        const cls = classifyError(err);
-        await opts.outbox.recordFailure(write.id, cls.message);
-        if (cls.transient && attempt < backoff.length) {
-          await sleep(backoff[attempt]!);
-          attempt += 1;
-          continue;
+  const result: ReplayResult = { applied: [], refused: [] };
+  const all = await outbox.list();
+  const waiting = new Set<string>();
+  let uncovered = false;
+  for (const [i, write] of all.entries()) {
+    const target = writeTarget(write);
+    // Dropped once the later one lands.
+    if (all.slice(i + 1).some((later) => !later.refused && replaces(later, write))) continue;
+    const replaced = all.slice(0, i).filter((older) => replaces(write, older));
+    if (write.refused && !opts.includeRefused) continue;
+    if (waiting.has(target)) continue;
+
+    for (let attempt = 0; ; attempt += 1) {
+      const sent = await withTargetLock(target, async () => {
+        // Defensive: another caller (sign-out cleanup, drawer discard,
+        // a newer save) may have removed this row while we were
+        // sleeping/retrying. Apply only what's still pending.
+        const pending = await outbox.get(write.id).catch(() => null);
+        if (!pending) return { done: true as const };
+        try {
+          await opts.dispatch(write);
+          for (const row of [...replaced, write]) await outbox.drop(row.id);
+          result.applied.push(write);
+          return { done: true as const };
+        } catch (err) {
+          return { done: false as const, err, serverErrors: pending.serverErrors ?? 0 };
         }
-        // 4xx or backoff exhausted — leave the row in place, move on.
+      });
+      if (sent.done) break;
+
+      const { err } = sent;
+      const { status, transient, message } = classifyError(err);
+      if (isDemoReadOnly(err)) {
+        await outbox.drop(write.id);
         break;
       }
+      const retryNow = transient && attempt < backoff.length;
+      const serverError = status === 500 && !retryNow;
+      if (isTerminal(err) || (serverError && sent.serverErrors + 1 >= MAX_SERVER_ERROR_PASSES)) {
+        await outbox.markRefused(write.id, message);
+        result.refused.push(write);
+        if (replaced.some((r) => !r.refused)) uncovered = true;
+        break;
+      }
+      await outbox.recordFailure(write.id, message, { serverError });
+      if (retryNow) {
+        await sleep(backoff[attempt]!);
+        continue;
+      }
+      waiting.add(target);
+      // No connection, or no session: the rest would fail the same way.
+      if (status === 0 || status === 401) return result;
+      break;
     }
   }
+  // The refused one stood in for an older save, which is the latest again.
+  if (uncovered) {
+    const again = await replayOutbox({ ...opts, includeRefused: false });
+    result.applied.push(...again.applied);
+    result.refused.push(...again.refused);
+  }
+  return result;
 }
 
-let _replayInFlight: Promise<void> | null = null;
+let _replayInFlight: Promise<ReplayResult> | null = null;
 
 /**
  * Single-flight wrapper around `replayOutbox`. Concurrent callers receive
  * the same in-flight promise. Resets when the underlying replay settles.
  */
-export function replayOutboxOnce(opts: ReplayOptions): Promise<void> {
+export function replayOutboxOnce(opts: ReplayOptions): Promise<ReplayResult> {
   if (_replayInFlight) return _replayInFlight;
   const p = (async () => {
     try {
-      await replayOutbox(opts);
+      return await replayOutbox(opts);
     } finally {
       _replayInFlight = null;
     }
@@ -512,20 +538,44 @@ export interface OfflineSyncProviderProps {
    * this module doesn't depend on tRPC.
    */
   dispatch: OutboxDispatch;
+  /**
+   * Whose changes to sync: null while signed out, when nothing is sent.
+   * Left out in tests.
+   */
+  userId?: string | null;
+  /** Called after a pass that got something to the server. */
+  onSynced?: () => void;
   /** Poll cadence for outbox snapshots. Defaults to 2s. */
   pollMs?: number;
   /** Tests inject a pre-built outbox. Falls back to `getOutbox()`. */
   outbox?: Outbox;
 }
 
+function sameEntries(a: PendingWrite[], b: PendingWrite[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((w, i) => {
+      const other = b[i]!;
+      return w.id === other.id && w.attempts === other.attempts && w.refused === other.refused;
+    })
+  );
+}
+
 export function OfflineSyncProvider({
   children,
   dispatch,
+  userId,
+  onSynced,
   pollMs = 2000,
   outbox: outboxProp,
 }: OfflineSyncProviderProps): React.JSX.Element {
+  // First, so every read below sees the right user's rows.
+  React.useEffect(() => {
+    if (userId) setCacheUser(userId);
+  }, [userId]);
+
   const network = useNetwork();
-  const { showBanner, dismissBanner } = useFeedback();
+  const { showBanner, dismissBanner, showToast } = useFeedback();
   const [outbox, setOutbox] = React.useState<Outbox | null>(outboxProp ?? null);
   const [entries, setEntries] = React.useState<PendingWrite[]>([]);
   const [syncing, setSyncing] = React.useState(false);
@@ -534,9 +584,11 @@ export function OfflineSyncProvider({
   // Stable refs so the reconnect effect doesn't re-fire when callers
   // change identity.
   const dispatchRef = React.useRef(dispatch);
+  const onSyncedRef = React.useRef(onSynced);
   React.useEffect(() => {
     dispatchRef.current = dispatch;
-  }, [dispatch]);
+    onSyncedRef.current = onSynced;
+  }, [dispatch, onSynced]);
 
   // Lazy-open the singleton outbox on mount.
   React.useEffect(() => {
@@ -559,7 +611,8 @@ export function OfflineSyncProvider({
     if (!outbox) return;
     try {
       const list = await outbox.list();
-      setEntries(list);
+      // Same rows, same array, so a poll doesn't re-render every reader.
+      setEntries((prev) => (sameEntries(prev, list) ? prev : list));
     } catch {
       // Outbox failures must never break the app.
     }
@@ -574,7 +627,7 @@ export function OfflineSyncProvider({
       void refresh();
     }, pollMs);
     return () => clearInterval(id);
-  }, [outbox, pollMs, refresh]);
+  }, [outbox, pollMs, refresh, userId]);
 
   // Transient "Syncing N changes…" banner shown during a replay pass.
   // The persistent offline indicator is owned by `OfflineBanner`, which
@@ -582,30 +635,53 @@ export function OfflineSyncProvider({
   // dismissable feedback queue.
   const syncingBannerIdRef = React.useRef<string | null>(null);
 
-  const runReplay = React.useCallback(async () => {
-    if (!outbox) return;
-    const before = await outbox.list().catch(() => [] as PendingWrite[]);
-    if (before.length === 0) return;
-    setSyncing(true);
-    if (syncingBannerIdRef.current) {
-      dismissBanner(syncingBannerIdRef.current);
-      syncingBannerIdRef.current = null;
-    }
-    syncingBannerIdRef.current = showBanner({
-      kind: 'info',
-      text: `Syncing ${before.length} change${before.length === 1 ? '' : 's'}…`,
-    });
-    try {
-      await replayOutboxOnce({ outbox, dispatch: dispatchRef.current });
-    } finally {
-      setSyncing(false);
+  const runReplay = React.useCallback(
+    async (opts: { manual?: boolean; quiet?: boolean } = {}) => {
+      if (!outbox || userId === null) return;
+      const before = (await outbox.list().catch(() => [] as PendingWrite[])).filter(
+        (w) => opts.manual || !w.refused,
+      );
+      if (before.length === 0) return;
+      setSyncing(true);
       if (syncingBannerIdRef.current) {
         dismissBanner(syncingBannerIdRef.current);
         syncingBannerIdRef.current = null;
       }
-      void refresh();
-    }
-  }, [outbox, showBanner, dismissBanner, refresh]);
+      if (!opts.quiet) {
+        syncingBannerIdRef.current = showBanner({
+          kind: 'info',
+          text: `Syncing ${before.length} change${before.length === 1 ? '' : 's'}…`,
+        });
+      }
+      try {
+        const { applied, refused } = await replayOutboxOnce({
+          outbox,
+          dispatch: dispatchRef.current,
+          includeRefused: opts.manual,
+        });
+        if (applied.length > 0) onSyncedRef.current?.();
+        if (refused.length > 0) {
+          showToast({
+            kind: 'error',
+            text:
+              refused.length === 1
+                ? "One change couldn't be saved."
+                : `${refused.length} changes couldn't be saved.`,
+            action: { label: 'See why', onPress: () => setDrawerOpen(true) },
+            durationMs: 8000,
+          });
+        }
+      } finally {
+        setSyncing(false);
+        if (syncingBannerIdRef.current) {
+          dismissBanner(syncingBannerIdRef.current);
+          syncingBannerIdRef.current = null;
+        }
+        void refresh();
+      }
+    },
+    [outbox, userId, showBanner, dismissBanner, showToast, refresh],
+  );
 
   // Auto-replay whenever we have both an online network and an open
   // outbox. The single-flight wrapper in `replayOutboxOnce` collapses
@@ -617,6 +693,7 @@ export function OfflineSyncProvider({
   //     stuck on `pending: true`" case — without this, the row would
   //     sit in the outbox forever because the transition guard
   //     wouldn't trip).
+  //   - On sign-in, for changes that outlived the last sign-out.
   // The `network.ready` gate keeps us from firing against the
   // optimistic boot-time `online: true` default before NetInfo has
   // confirmed the device's actual connectivity. `runReplay` is held
@@ -631,11 +708,42 @@ export function OfflineSyncProvider({
     if (!network.online) return;
     if (!outbox) return;
     void runReplayRef.current();
-  }, [network.ready, network.online, outbox]);
+  }, [network.ready, network.online, outbox, userId]);
+
+  // A write can be left waiting while NetInfo says we're online (a lost
+  // reply, a server restart), and no reconnect will come to send it. Try
+  // again on a slowing timer.
+  const waiting = entries.some((w) => !w.refused);
+  const canSync = network.ready && network.online && userId !== null;
+  React.useEffect(() => {
+    if (!waiting || !canSync) return;
+    let round = 0;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = (): void => {
+      if (stopped) return;
+      const delay = RETRY_WAITING_MS[Math.min(round, RETRY_WAITING_MS.length - 1)]!;
+      timer = setTimeout(() => {
+        round += 1;
+        void runReplayRef.current({ quiet: true }).finally(arm);
+      }, delay);
+    };
+    arm();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [waiting, canSync]);
+
+  // A save that found an older change to the same record still waiting.
+  React.useEffect(() => {
+    if (!canSync) return;
+    return onOutboxSyncRequested(() => void runReplayRef.current({ quiet: true }));
+  }, [canSync]);
 
   const retry = React.useCallback(() => {
     if (!network.online) return;
-    void runReplay();
+    void runReplay({ manual: true });
   }, [network.online, runReplay]);
 
   const discard = React.useCallback(

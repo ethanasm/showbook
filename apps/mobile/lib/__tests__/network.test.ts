@@ -27,13 +27,14 @@ const TestRenderer = require('react-test-renderer') as {
   act: (cb: () => void | Promise<void>) => Promise<void>;
   create: (
     el: React.ReactElement,
-  ) => { unmount(): void; root: { findByType: (t: unknown) => { props: Record<string, unknown> } } };
+  ) => { unmount(): void; update(el: React.ReactElement): void; root: { findByType: (t: unknown) => { props: Record<string, unknown> } } };
 };
 
 import {
   NetworkProvider,
   OfflineSyncProvider,
   useNetwork,
+  useOfflineSync,
   classifyError,
   replayOutbox,
   deriveNetworkState,
@@ -47,6 +48,7 @@ import {
   type Outbox,
   type PendingWrite,
 } from '../network';
+import { requestOutboxSync } from '../cache/outbox-order';
 import { FeedbackProvider } from '../feedback';
 
 const T0 = 1_000_000_000_000;
@@ -438,6 +440,11 @@ function fakeOutbox(initial: PendingWrite[] = []): Outbox & {
         row.lastError = error;
       }
     },
+    async markRefused(id, error) {
+      await ob.recordFailure(id, error);
+      const row = rows.get(id);
+      if (row) row.refused = true;
+    },
     async clear() {
       rows.clear();
     },
@@ -486,7 +493,7 @@ describe('replayOutbox with a daily limit', () => {
   const write = (id: string): PendingWrite => ({
     id,
     mutation: 'shows.create',
-    payload: {},
+    payload: { id: `show-${id}` },
     createdAt: 0,
     attempts: 0,
     lastError: null,
@@ -658,6 +665,110 @@ describe('OfflineSyncProvider replay-on-mount', () => {
       await new Promise((r) => setTimeout(r, 5));
     });
     assert.equal(dispatched, 1, 'replay fires on offline → online transition');
+    renderer.unmount();
+  });
+});
+
+describe('OfflineSyncProvider syncing', () => {
+  const row = (id: string, extra: Partial<PendingWrite> = {}): PendingWrite => ({
+    id,
+    mutation: 'shows.setNotes',
+    payload: { showId: id },
+    createdAt: 1_000,
+    attempts: 0,
+    lastError: null,
+    ...extra,
+  });
+  const settle = () =>
+    TestRenderer.act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+
+  function tree(props: Omit<React.ComponentProps<typeof OfflineSyncProvider>, 'children'>) {
+    const source = fakeNetInfo({ isConnected: true, isInternetReachable: true });
+    const seen: ReturnType<typeof useOfflineSync>[] = [];
+    const Probe = (): null => {
+      seen.push(useOfflineSync());
+      return null;
+    };
+    const element = (userId?: string | null) =>
+      React.createElement(
+        FeedbackProvider,
+        null,
+        React.createElement(
+          NetworkProvider,
+          { source, offlineRefreshIntervalMs: 0 },
+          React.createElement(
+            OfflineSyncProvider,
+            { pollMs: 1_000_000, ...props, userId } as React.ComponentProps<
+              typeof OfflineSyncProvider
+            >,
+            React.createElement(Probe),
+          ),
+        ),
+      );
+    return { element, sync: () => seen[seen.length - 1]! };
+  }
+
+  it('waits for sign-in, then sends the changes and refreshes the screens', async () => {
+    const outbox = fakeOutbox([row('a')]);
+    const sent: string[] = [];
+    let refreshed = 0;
+    const t = tree({
+      outbox,
+      dispatch: async (w) => void sent.push(w.id),
+      onSynced: () => (refreshed += 1),
+    });
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    await TestRenderer.act(async () => {
+      renderer = TestRenderer.create(t.element(null));
+    });
+    await settle();
+    assert.deepEqual([sent, refreshed], [[], 0]);
+    await TestRenderer.act(async () => renderer.update(t.element('ana')));
+    await settle();
+    assert.deepEqual([sent, refreshed], [['a'], 1]);
+    renderer.unmount();
+  });
+
+  it('leaves a refused change alone until Retry', async () => {
+    const outbox = fakeOutbox([row('a', { refused: true, lastError: 'Bad price' })]);
+    const sent: string[] = [];
+    let refreshed = 0;
+    const t = tree({
+      outbox,
+      dispatch: async (w) => {
+        sent.push(w.id);
+        throw Object.assign(new Error('Bad price'), { data: { httpStatus: 400 } });
+      },
+      onSynced: () => (refreshed += 1),
+    });
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    await TestRenderer.act(async () => {
+      renderer = TestRenderer.create(t.element('ana'));
+    });
+    await settle();
+    assert.deepEqual(sent, []);
+    assert.equal(t.sync().entries.length, 1);
+    await TestRenderer.act(async () => t.sync().retry());
+    await settle();
+    assert.deepEqual([sent, refreshed], [['a'], 0]);
+    renderer.unmount();
+  });
+
+  it('sends a waiting change when a save asks for it', async () => {
+    const outbox = fakeOutbox([]);
+    const sent: string[] = [];
+    const t = tree({ outbox, dispatch: async (w) => void sent.push(w.id) });
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    await TestRenderer.act(async () => {
+      renderer = TestRenderer.create(t.element('ana'));
+    });
+    await settle();
+    await outbox.enqueue({ id: 'b', mutation: 'shows.setNotes', payload: { showId: 'b' } });
+    await TestRenderer.act(async () => requestOutboxSync());
+    await settle();
+    assert.deepEqual(sent, ['b']);
     renderer.unmount();
   });
 });
