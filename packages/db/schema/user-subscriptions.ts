@@ -25,6 +25,8 @@ export const userSubscriptions = pgTable(
     paymentFailedAt: timestamp('payment_failed_at', { withTimezone: true }),
     // False once the user cancels. The app stays open to `expiresAt`.
     willRenew: boolean('will_renew').notNull().default(true),
+    // The payment (`expiresAt`) whose reminder went out, or needs none.
+    remindedFor: timestamp('reminded_for', { withTimezone: true }),
     lastEventAt: timestamp('last_event_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

@@ -611,6 +611,11 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
   untested. Until then `TEST_ONLY` in `billing/regions.ts` sells there with test
   keys only. That goes by where the visitor is: someone from the UK who is abroad or
   on a VPN can still buy in dollars or euros.
+- **Yearly buyers in the UK get our own reminder** 10 days before the trial ends and 35
+  days before each renewal, on top of Stripe's: `billing/reminders.ts`, sent by the
+  `billing/renewal-reminders` job every three hours. The subscribe page names those days, so
+  `YEARLY_REMINDER_DAYS` sets both. How many days before Stripe's own come isn't known
+  yet, and the page has to say that for a monthly plan too before the UK opens.
 - **Every EU country without the euro has its own price.** Without one Stripe's page
   converts ours, at its own rate and for a fee, and Managed Payments refuses to switch
   that off. It can still happen to a buyer who is somewhere else than Cloudflare says. The

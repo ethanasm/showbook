@@ -150,6 +150,7 @@ export async function buildAccountExport(userId: string) {
       periodStartedAt: userSubscriptions.periodStartedAt,
       expiresAt: userSubscriptions.expiresAt,
       paymentFailedAt: userSubscriptions.paymentFailedAt,
+      remindedFor: userSubscriptions.remindedFor,
       willRenew: userSubscriptions.willRenew,
       sandbox: userSubscriptions.sandbox,
     })

@@ -138,6 +138,9 @@ export function subscriptionPrice(offer: SubscriptionOffer, period: Subscription
 /** How long someone in the EU or UK has to withdraw and get their money back. */
 export const WITHDRAWAL_DAYS = 14;
 
+/** How many days before a yearly payment our own reminder goes out. UK law wants it, and the number on the page. */
+export const YEARLY_REMINDER_DAYS = { trial: 10, renewal: 35 };
+
 /** One line on where the account stands: the detail of the Settings row. */
 export function subscriptionSummary(status: SubscriptionStatus): string {
   const day = status.endsAt ? subscriptionDay(status.endsAt) : '';
@@ -258,11 +261,17 @@ function buyerRights(
     `You can withdraw within ${WITHDRAWAL_DAYS} days of ${listed(starts)} for a full refund${boughtOn === 'iphone' ? ' from Apple' : ''}.`;
   // Apple doesn't say what it sends.
   if (boughtOn === 'iphone') return [withdraw];
-  // Stripe's own emails. A monthly plan gets one twice a year only in the UK.
+  // Stripe's own emails, and ours for a yearly plan in the UK. A monthly plan gets one
+  // twice a year only there.
   const often = offer.currency === 'gbp' ? 'about every six months' : 'about once a year';
+  const { trial, renewal } = YEARLY_REMINDER_DAYS;
+  const ours = offer.currency === 'gbp' && period === 'yearly';
   const reminders = [
-    ...(offer.trialDays > 0 ? ['before the trial ends'] : []),
-    period === 'yearly' ? 'before each yearly renewal' : often,
+    // No number for a trial too short to keep to it.
+    ...(offer.trialDays > 0
+      ? [`${ours && offer.trialDays > trial ? `${trial} days ` : ''}before the trial ends`]
+      : []),
+    period === 'yearly' ? `${ours ? `${renewal} days ` : ''}before each yearly renewal` : often,
   ];
   return [
     withdraw,

@@ -178,7 +178,7 @@ export async function syncAccount(
   // A purchase left out of the list hasn't ended. It runs to its own dates.
   for (const row of rows) {
     if (listed.has(`${keyOf(row)}:${row.productId}`)) continue;
-    const { userId: _, lastEventAt: __, updatedAt: ___, ...kept } = row;
+    const { userId: _, lastEventAt: __, updatedAt: ___, remindedFor: ____, ...kept } = row;
     if (movedAway && row.store === 'app_store') {
       kept.expiresAt = row.expiresAt < readAt ? row.expiresAt : readAt;
       kept.paymentFailedAt = null;

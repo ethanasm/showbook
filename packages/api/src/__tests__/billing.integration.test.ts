@@ -14,6 +14,7 @@ import { __resetRateLimitsForTests } from '../rate-limit';
 import { subscriptionState } from '../subscription';
 import { appRouter } from '../root';
 import { createContext } from '../trpc';
+import { sendRenewalReminders, type RenewalReminder } from '../billing/reminders';
 import { runWithdrawal, type WithdrawalEmail } from '../billing/withdraw';
 import type { WithdrawalJob } from '../job-queue';
 import { installFakeSender, type FakeSenderCalls } from './_fake-sender';
@@ -102,7 +103,7 @@ const asStripe = (sub: FakeSub) => ({
   latest_invoice: {
     status: sub.invoice ?? 'paid',
     amount_paid: sub.paid ?? 0,
-    currency: 'eur',
+    currency: sub.currency ?? 'eur',
     payments: { data: [{ status: 'paid', payment: { payment_intent: sub.intent ?? `pi_${sub.id}` } }] },
   },
 });
@@ -140,6 +141,9 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
         lookup_key,
       })),
     };
+  }
+  if (path === '/prices/price_y') {
+    return { unit_amount: 2499, tax_behavior: 'exclusive', currency_options: { gbp: { unit_amount: 2499, tax_behavior: 'inclusive' }, eur: { unit_amount: 2999, tax_behavior: 'inclusive' } } };
   }
   if (path === '/customers/' + id && method === 'GET') return { address: { country } };
   if (path === '/refunds') return { status: 'succeeded' };
@@ -1060,6 +1064,83 @@ describe('the EU and UK', () => {
     assert.equal((await from(id, 'DE').withdraw()).refund, null);
     assert.equal(called('POST', '/refunds').length, 0);
     assert.equal(subs.at(-1)!.status, 'canceled');
+  });
+});
+
+describe('reminders of a yearly payment', () => {
+  it('go to buyers in the UK, once for each payment, before the promised day', async () => {
+    const id = user('remind');
+    await createTestUser(id);
+    await callerFor(id).subscription.checkout({ period: 'yearly' });
+    const { customer, metadata } = sessions.at(-1)!;
+    const sub: FakeSub = { id: 'sub_y', customer, metadata, status: 'trialing', price: 'price_y', interval: 'year', currency: 'gbp' };
+    subs.push(sub);
+    const seen: RenewalReminder[] = [];
+    const run = (now = new Date()) =>
+      sendRenewalReminders(db, async (reminder) => void seen.push(reminder), now);
+    const pays = async (expiresAt: Date, over: Partial<typeof userSubscriptions.$inferInsert> = {}) => {
+      const row = { userId: id, store: 'stripe' as const, sandbox: true, productId: 'showbook_yearly', periodStartedAt: day(-1), expiresAt, ...over };
+      await db.delete(userSubscriptions).where(eq(userSubscriptions.userId, id));
+      await db.insert(userSubscriptions).values(row);
+    };
+
+    await pays(day(11.5), { isTrial: true });
+    assert.deepEqual(await run(), { sent: 0, failed: 0 });
+    const trialEnds = day(10.5);
+    await pays(trialEnds, { isTrial: true });
+    assert.deepEqual(await run(), { sent: 1, failed: 0 });
+    assert.deepEqual(await run(), { sent: 0, failed: 0 });
+    assert.deepEqual([seen[0]!.amount, seen[0]!.before, seen[0]!.currency], [24.99, null, 'gbp']);
+    assert.equal(seen[0]!.chargedAt.getTime(), trialEnds.getTime());
+    assert.equal(seen[0]!.nextAt.getUTCFullYear(), trialEnds.getUTCFullYear() + 1);
+
+    // The renewal, at another price than last year's.
+    Object.assign(sub, { status: 'active', paid: 1999 });
+    await pays(day(36.5));
+    assert.equal((await run()).sent, 0);
+    const renews = day(35.5);
+    await db.update(userSubscriptions).set({ expiresAt: renews }).where(eq(userSubscriptions.userId, id));
+    const refuse = async () => { throw new Error('rate limited'); };
+    assert.deepEqual(await sendRenewalReminders(db, refuse), { sent: 0, failed: 1 });
+    assert.equal((await run()).sent, 1);
+    const { isTrial, amount, before: last, chargedAt, late } = seen[1]!;
+    assert.deepEqual({ isTrial, amount, last, chargedAt, late }, { isTrial: false, amount: 24.99, last: 19.99, chargedAt: renews, late: false });
+    // Reading the account again doesn't bring a second one.
+    await syncAccount(db, id);
+    purchases[id] = { price_y: purchase({ purchase_date: day(-330), expires_date: renews }) };
+    await syncAccount(db, id);
+    assert.equal((await run()).sent, 0);
+
+    // Not one that is cancelled, monthly, unpaid or bought through Apple.
+    for (const over of [
+      { willRenew: false },
+      { productId: 'showbook_monthly' },
+      { paymentFailedAt: day(-1) },
+      { store: 'app_store' as const },
+    ]) {
+      await pays(day(9), over);
+      assert.equal((await run()).sent, 0);
+    }
+    // Cancelled in Stripe, and not heard of here yet. It can still be resumed.
+    await pays(day(9));
+    sub.cancel_at_period_end = true;
+    assert.equal((await run()).sent, 0);
+    sub.cancel_at_period_end = false;
+    assert.equal((await run()).sent, 1);
+    // Outside the UK Stripe's own emails are enough.
+    sub.currency = 'eur';
+    await pays(day(8));
+    assert.equal((await run()).sent, 0);
+    assert.ok((await rowsOf(id))[0]!.remindedFor);
+    // A UK billing address counts in any money. This one is past the promised day.
+    country = 'GB';
+    await pays(day(7));
+    assert.equal((await run()).sent, 1);
+    assert.deepEqual([seen.at(-1)!.currency, seen.at(-1)!.amount, seen.at(-1)!.late], ['eur', 29.99, true]);
+    // Feb 29 is charged on Feb 28 the year after.
+    await pays(new Date('2028-02-29T12:00:00Z'));
+    assert.equal((await run(new Date('2028-02-01T12:00:00Z'))).sent, 1);
+    assert.equal(seen.at(-1)!.nextAt.toISOString(), '2029-02-28T12:00:00.000Z');
   });
 });
 

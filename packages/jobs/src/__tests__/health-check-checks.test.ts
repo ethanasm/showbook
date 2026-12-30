@@ -169,6 +169,15 @@ describe('checkMissedSchedules', () => {
     assert.match(r.summary, /All expected scheduled jobs/);
   });
 
+  it('expects the renewal reminders only where the website takes payments', async () => {
+    const rows = rowsFor(TUESDAY_QUEUES, new Date(tuesdayMorning.getTime() - 60 * 60 * 1000));
+    EXECUTE.results = [rows, rows];
+    assert.equal((await checks.checkMissedSchedules(tuesdayMorning, false)).status, 'ok');
+    const r = await checks.checkMissedSchedules(tuesdayMorning, true);
+    assert.equal(r.status, 'fail');
+    assert.match(r.summary, /renewal-reminders/);
+  });
+
   it('reports fail when at least one schedule has no firing in window', async () => {
     // Daily-digest queue missing from the result set entirely.
     const withoutDigest = TUESDAY_QUEUES.filter((q) => q !== 'notifications/daily-digest');

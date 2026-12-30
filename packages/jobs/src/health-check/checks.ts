@@ -89,6 +89,8 @@ interface ScheduledExpectation {
    *  configured timezone. Returns true when the job is expected to have
    *  run within the window. Defaults to "every day". */
   expectedOnDay?: (dow: number) => boolean;
+  /** Only scheduled where the website takes payments. */
+  needsBilling?: true;
 }
 
 const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
@@ -103,6 +105,12 @@ const SCHEDULED_EXPECTATIONS: readonly ScheduledExpectation[] = [
   { label: 'discover-ingest', queueName: 'discover/ingest' },
   // Spotify's terms give five days to delete a removed connection's data.
   { label: 'spotify-purge', queueName: 'spotify/purge-revoked-tokens' },
+  // UK law, and the subscribe page, set a day for these.
+  {
+    label: 'renewal-reminders',
+    queueName: 'billing/renewal-reminders',
+    needsBilling: true,
+  },
 ];
 
 interface ScheduleLatestRow {
@@ -126,10 +134,11 @@ interface ScheduleLatestRow {
  */
 export async function checkMissedSchedules(
   now: Date = new Date(),
+  billing = false,
 ): Promise<CheckResult> {
   const etDow = etDayOfWeek(now);
-  const expected = SCHEDULED_EXPECTATIONS.filter((e) =>
-    e.expectedOnDay ? e.expectedOnDay(etDow) : true,
+  const expected = SCHEDULED_EXPECTATIONS.filter(
+    (e) => (e.expectedOnDay?.(etDow) ?? true) && (billing || !e.needsBilling),
   );
 
   if (expected.length === 0) {
@@ -279,6 +288,8 @@ export const CRITICAL_EVENTS = [
   // Someone is owed money.
   'billing.withdrawal.refund_failed',
   'billing.withdrawal.unsettled',
+  // Someone in the UK is about to pay for a year without the reminder.
+  'billing.reminder.overdue',
 ] as const;
 
 /** A provider limit at 80%: worth a look, but nothing has broken yet. */

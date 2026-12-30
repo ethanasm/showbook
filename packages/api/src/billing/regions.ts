@@ -47,6 +47,11 @@ export function saleCurrency(
   return CURRENCY.get(country) ?? null;
 }
 
+/** Whether UK law covers a sale, told apart as in `canWithdraw`. */
+export function isUkPurchase(billedIn: string | null, currency: string): boolean {
+  return billedIn === 'GB' || currency === 'gbp';
+}
+
 /**
  * The EU and UK give a buyer 14 days to withdraw. Paying in their money counts
  * too: that buyer was told so, whatever address the card has.
