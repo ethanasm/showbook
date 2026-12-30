@@ -9,7 +9,7 @@ import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import { YEARLY_REMINDER_DAYS, type SubscriptionCurrency } from '@showbook/shared';
-import { productFor, webBilling, type WebBilling } from '../subscription';
+import { productFor, stripeIsSandbox, webBilling, type WebBilling } from '../subscription';
 import { isUkPurchase } from './regions';
 import {
   billingCountry,
@@ -67,7 +67,7 @@ async function reminderFor(
       each.items.data[0]?.price.recurring?.interval === 'year',
   );
   if (!sub) return 'later';
-  if (!isUkPurchase(await billingCountry(billing.stripeKey, customer), sub.currency)) return 'none';
+  if (!isUkPurchase(await billingCountry(billing.stripeKey, customer), sub.currency, { test: stripeIsSandbox() })) return 'none';
   if (!email) throw new Error('No email address to remind');
   const currency = sub.currency as SubscriptionCurrency;
   const cents = chargedIn(await getPrice(billing.stripeKey, sub.items.data[0]!.price.id), currency);
@@ -110,6 +110,7 @@ export async function sendRenewalReminders(
     .where(
       and(
         eq(sub.store, 'stripe'),
+        eq(sub.sandbox, stripeIsSandbox()),
         eq(sub.productId, productFor('yearly')),
         eq(sub.willRenew, true),
         isNull(sub.paymentFailedAt),
