@@ -1078,9 +1078,9 @@ export default function DiscoverView({ today }: { today: string }) {
                   )}
                 </label>
                 <label className="discover-sort">
-                  <span className="sr-only">Sort the feed</span>
                   <ArrowUpDown aria-hidden="true" className="discover-sort__icon" />
                   <select
+                    aria-label="Sort the feed"
                     value={sortValue(sort)}
                     onChange={(e) => {
                       const next = SORT_OPTIONS.find((o) => o.value === e.target.value);
