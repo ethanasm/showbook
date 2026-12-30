@@ -4,8 +4,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { ShowbookMark } from "@/components/design-system";
 
 /**
- * Public-pages shell. Used by `/privacy`, `/terms`, `/account-deletion`
- * and the `/oauth/authorize` consent card, all of which must be
+ * Public-pages shell. Used by `/privacy`, `/terms`, `/support`,
+ * `/account-deletion` and the `/oauth/authorize` consent card, all of which must be
  * reachable signed-out (footer link from `/signin`, list-
  * unsubscribe destinations from the daily digest, etc.). Mounts no
  * SessionProvider — these pages don't need auth context.

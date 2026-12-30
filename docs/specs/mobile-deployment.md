@@ -99,7 +99,7 @@ profile. CI reuses it from then on.
 read `eas.json`, so a production update still needs them in the shell.
 
 **4 — Store release (production).** Prereqs: App Store Connect + Play app
-records; legal URLs live (`/privacy`, `/terms`, `/account-deletion`) with
+records; public URLs live (`/privacy`, `/terms`, `/account-deletion`, `/support`) with
 `LEGAL_CONTACT_EMAIL` in `.env.prod`; `SHOWBOOK_DEMO_ENABLED=1` so reviewers
 can open "Try the demo".
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import {
+  CircleHelp,
   Download,
   EyeOff,
   Heart,
@@ -170,6 +171,7 @@ export default function PreferencesView() {
             Download
           </a>
         </SettingsLine>
+        <SettingsLinkLine href="/support" icon={CircleHelp} label="Help and support" />
         {isAdmin && <SettingsLinkLine href="/admin" icon={ShieldCheck} label="Admin" />}
         <SettingsExpandLine id="delete" icon={Trash2} label="Delete shows or account" danger>
           <SettingRow
