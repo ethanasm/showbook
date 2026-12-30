@@ -124,7 +124,7 @@ authenticated by its signature).
    address.
 2. From a normal mailbox, forward a real ticket confirmation to it.
 3. Within a minute the ticket should be listed in that row. In Axiom:
-   `['showbook-prod'] | where event startswith "inbound_email." | order by _time desc`
+   `['apps-prod'] | where app == "showbook" and event startswith "inbound_email." | order by _time desc`
    should show `inbound_email.processed` with `outcome: "pending"`.
 4. Check the Worker's logs (Workers & Pages > showbook-inbound-email > Logs)
    for `inbound.accepted`.

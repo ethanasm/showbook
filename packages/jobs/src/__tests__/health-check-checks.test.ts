@@ -523,6 +523,19 @@ describe('checkCriticalEvents', () => {
     }
   });
 
+  it("leaves out the other apps' lines in the shared dataset", async () => {
+    const asked: string[] = [];
+    const spy = (async (q: string) => {
+      asked.push(q);
+      return ok([]);
+    }) as unknown as QueryAxiomFn;
+    await checks.checkFailedJobs(spy);
+    await checks.checkErrorVolume(spy);
+    await checks.checkCriticalEvents(spy);
+    assert.equal(asked.length, 3);
+    for (const apl of asked) assert.match(apl, /app == "showbook"/);
+  });
+
   it('is unknown without a token and warns when Axiom errors', async () => {
     assert.equal((await checks.checkCriticalEvents(fakeAxiom(unknown()))).status, 'unknown');
     assert.equal((await checks.checkCriticalEvents(fakeAxiom(httpError()))).status, 'warn');
