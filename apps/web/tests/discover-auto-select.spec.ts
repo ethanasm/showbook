@@ -85,7 +85,8 @@ test.describe('Discover Following panel: highlight on add', () => {
     // Place search needs a Google key the test env doesn't have — use
     // the manual-coordinates path.
     await page.getByRole('button', { name: /Enter coordinates manually/i }).click();
-    await page.locator('input[placeholder="e.g. Nashville"]').fill('Hoboken');
+    // In the dialog: Discover shows the same field to someone who follows nothing.
+    await page.getByRole('dialog').locator('input[placeholder="e.g. Nashville"]').fill('Hoboken');
     await page.locator('input[placeholder="36.1627"]').fill('40.7440');
     await page.locator('input[placeholder="-86.7816"]').fill('-74.0324');
     await page.getByRole('button', { name: /^Follow Region$/ }).click();
