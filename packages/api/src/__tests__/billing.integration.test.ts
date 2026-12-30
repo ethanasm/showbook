@@ -103,7 +103,7 @@ const asStripe = (sub: FakeSub) => ({
   latest_invoice: {
     status: sub.invoice ?? 'paid',
     amount_paid: sub.paid ?? 0,
-    currency: 'eur',
+    currency: sub.currency ?? 'eur',
     payments: { data: [{ status: 'paid', payment: { payment_intent: sub.intent ?? `pi_${sub.id}` } }] },
   },
 });
@@ -143,7 +143,7 @@ function answer(method: string, url: URL, init: RequestInit): unknown {
     };
   }
   if (path === '/prices/price_y') {
-    return { unit_amount: 2499, tax_behavior: 'exclusive', currency_options: { gbp: { unit_amount: 2499, tax_behavior: 'inclusive' } } };
+    return { unit_amount: 2499, tax_behavior: 'exclusive', currency_options: { gbp: { unit_amount: 2499, tax_behavior: 'inclusive' }, eur: { unit_amount: 2999, tax_behavior: 'inclusive' } } };
   }
   if (path === '/customers/' + id && method === 'GET') return { address: { country } };
   if (path === '/refunds') return { status: 'succeeded' };
@@ -1103,6 +1103,12 @@ describe('reminders of a yearly payment', () => {
     const refuse = async () => { throw new Error('rate limited'); };
     assert.deepEqual(await sendRenewalReminders(db, refuse), { sent: 0, failed: 1 });
     assert.equal((await run()).sent, 1);
+    const { isTrial, amount, before: last, chargedAt, late } = seen[1]!;
+    assert.deepEqual({ isTrial, amount, last, chargedAt, late }, { isTrial: false, amount: 24.99, last: 19.99, chargedAt: renews, late: false });
+    // Reading the account again doesn't bring a second one.
+    await syncAccount(db, id);
+    purchases[id] = { price_y: purchase({ purchase_date: day(-330), expires_date: renews }) };
+    await syncAccount(db, id);
     assert.equal((await run()).sent, 0);
 
     // Not one that is cancelled, monthly, unpaid or bought through Apple.
@@ -1126,6 +1132,15 @@ describe('reminders of a yearly payment', () => {
     await pays(day(8));
     assert.equal((await run()).sent, 0);
     assert.ok((await rowsOf(id))[0]!.remindedFor);
+    // A UK billing address counts in any money. This one is past the promised day.
+    country = 'GB';
+    await pays(day(7));
+    assert.equal((await run()).sent, 1);
+    assert.deepEqual([seen.at(-1)!.currency, seen.at(-1)!.amount, seen.at(-1)!.late], ['eur', 29.99, true]);
+    // Feb 29 is charged on Feb 28 the year after.
+    await pays(new Date('2028-02-29T12:00:00Z'));
+    assert.equal((await run(new Date('2028-02-01T12:00:00Z'))).sent, 1);
+    assert.equal(seen.at(-1)!.nextAt.toISOString(), '2029-02-28T12:00:00.000Z');
   });
 });
 

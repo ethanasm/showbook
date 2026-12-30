@@ -267,7 +267,10 @@ function buyerRights(
   const { trial, renewal } = YEARLY_REMINDER_DAYS;
   const ours = offer.currency === 'gbp' && period === 'yearly';
   const reminders = [
-    ...(offer.trialDays > 0 ? [`${ours ? `${trial} days ` : ''}before the trial ends`] : []),
+    // No number for a trial too short to keep to it.
+    ...(offer.trialDays > 0
+      ? [`${ours && offer.trialDays > trial ? `${trial} days ` : ''}before the trial ends`]
+      : []),
     period === 'yearly' ? `${ours ? `${renewal} days ` : ''}before each yearly renewal` : often,
   ];
   return [

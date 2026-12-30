@@ -6,6 +6,7 @@ import {
   parseAdminEmails,
   generateHealthSummaryPreamble,
   countersUsable,
+  webBilling,
   logDailyLimitUsage,
   recordEmailsSent,
 } from '@showbook/api';
@@ -231,7 +232,7 @@ export async function runHealthCheck(
     checkDataFreshness(),
     checkStalledScrapes(),
     checkFailedJobs(),
-    checkMissedSchedules(now),
+    checkMissedSchedules(now, webBilling() !== null),
     checkErrorVolume(),
     checkCriticalEvents(),
     checkExternalApis(pings),

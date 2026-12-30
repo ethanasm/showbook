@@ -25,10 +25,11 @@ export async function sendRenewalEmail(
   }
   const money = (value: number) => subscriptionMoney(value, currency);
   // Dollars are charged with tax on top, which Stripe works out on the day.
-  const price = `${money(amount)}${currency === 'usd' ? ' plus tax' : ''}`;
+  const plusTax = currency === 'usd';
+  const price = `${money(amount)}${plusTax ? ' plus tax' : ''}`;
   const chargedOn = subscriptionDay(reminder.chargedAt.toISOString());
   const change =
-    before === null || currency === 'usd'
+    before === null || plusTax
       ? null
       : before === amount
         ? 'none'
@@ -45,6 +46,8 @@ export async function sendRenewalEmail(
         chargedOn,
         nextOn: subscriptionDay(reminder.nextAt.toISOString()),
         price,
+        plusTax,
+        lastPaid: before === null ? null : money(before),
         change,
         manageUrl: reminder.manageUrl,
         accountEmail: reminder.email,
@@ -57,5 +60,5 @@ export async function sendRenewalEmail(
   if (error?.name === 'invalid_idempotent_request') return;
   if (error) throw new Error(error.message);
   await recordEmailsSent(1);
-  log.info({ event: 'billing.renewal_email.sent', userId, isTrial }, 'Reminded of a renewal by email');
+  log.info({ event: 'billing.renewal_email.sent', userId, isTrial, late: reminder.late }, 'Reminded of a renewal by email');
 }

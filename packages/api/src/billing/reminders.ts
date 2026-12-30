@@ -32,18 +32,22 @@ export interface RenewalReminder {
   before: number | null;
   /** Where to cancel. */
   manageUrl: string;
+  /** Fewer days ahead than the page promised, as when someone resumed a cancelled one. */
+  late: boolean;
 }
 
 function yearAfter(at: Date): Date {
   const next = new Date(at);
   next.setUTCFullYear(at.getUTCFullYear() + 1);
+  // From Feb 29, Stripe charges on the 28th.
+  if (next.getUTCMonth() !== at.getUTCMonth()) next.setUTCDate(0);
   return next;
 }
 
 /** `none`: this one gets no reminder. `later`: it isn't going to renew as things stand. */
 async function reminderFor(
   billing: WebBilling,
-  row: { userId: string; email: string | null; customer: string; isTrial: boolean; chargedAt: Date },
+  row: { userId: string; email: string | null; customer: string; isTrial: boolean; chargedAt: Date; late: boolean },
 ): Promise<RenewalReminder | 'none' | 'later'> {
   const { userId, email, customer, isTrial, chargedAt } = row;
   const sub = (await listSubscriptions(billing.stripeKey, customer)).find(
@@ -71,10 +75,11 @@ async function reminderFor(
     amount: cents / 100,
     before: invoice?.status === 'paid' && invoice.currency === currency ? invoice.amount_paid / 100 : null,
     manageUrl: `${siteUrl()}/preferences/subscription`,
+    late: row.late,
   };
 }
 
-/** Runs daily, so it starts a day early to keep the promised number of days. */
+/** Starts a day early, which leaves several runs to keep the promised number of days. */
 export async function sendRenewalReminders(
   db: Database,
   send: (reminder: RenewalReminder) => Promise<void>,
@@ -113,8 +118,10 @@ export async function sendRenewalReminders(
   let failed = 0;
   for (const { customer, ...row } of due) {
     if (!customer) continue;
+    const promised = YEARLY_REMINDER_DAYS[row.isTrial ? 'trial' : 'renewal'];
+    const late = row.chargedAt.getTime() < now.getTime() + promised * DAY_MS;
     try {
-      const reminder = await reminderFor(billing, { ...row, customer });
+      const reminder = await reminderFor(billing, { ...row, customer, late });
       if (reminder === 'later') continue;
       if (reminder !== 'none') {
         await send(reminder);
@@ -126,11 +133,9 @@ export async function sendRenewalReminders(
         .where(and(eq(sub.userId, row.userId), eq(sub.store, 'stripe'), eq(sub.expiresAt, row.chargedAt)));
     } catch (err) {
       failed += 1;
-      const promised = YEARLY_REMINDER_DAYS[row.isTrial ? 'trial' : 'renewal'];
-      // Tried again tomorrow. By then it is late.
-      const late = row.chargedAt.getTime() < now.getTime() + promised * DAY_MS;
+      // Tried again at the next run.
       log[late ? 'error' : 'warn'](
-        { event: 'billing.reminder.failed', userId: row.userId, err },
+        { event: late ? 'billing.reminder.overdue' : 'billing.reminder.failed', userId: row.userId, err },
         'Could not send a renewal reminder',
       );
     }

@@ -279,7 +279,7 @@ The morning health check at 07:00 ET reports the main ones if they didn't fire (
 | `notifications/daily-digest` | 08:00 | Daily | Builds and sends each user's daily email digest. |
 | `spotify/recently-played` | 09:00 | Daily | Recently-played priming-stat sweep (~6h post-show). |
 | `billing/check-subscriptions` | every 15 min | Sub-daily | Re-reads subscriptions around a renewal, after someone opened the payment page, and once a day, in case a webhook never came. Scheduled only where paying on the website is set up. |
-| `billing/renewal-reminders` | 08:30 | Daily | Reminds yearly subscribers in the UK by email 10 days before the trial ends and 35 days before each renewal. Scheduled only where paying on the website is set up. |
+| `billing/renewal-reminders` | every 3h | Sub-daily | Reminds yearly subscribers in the UK by email 10 days before the trial ends and 35 days before each renewal. Scheduled only where paying on the website is set up. |
 | `enrichment/setlist-tour-watch` | every 3h | Sub-daily | Refreshes setlists for performers on active multi-night runs (per-performer dedup → once/day each). |
 | `spotify/purge-revoked-tokens` | 02:00 | Daily | Deletes the Spotify data of users who removed Showbook on Spotify's side more than 2 days ago (Spotify's terms allow 5) or whose Spotify switch is off. |
 | `spotify/year-end-soundtrack` | Dec 31 03:00 | Yearly | Builds each user's year-end Spotify soundtrack playlist. |

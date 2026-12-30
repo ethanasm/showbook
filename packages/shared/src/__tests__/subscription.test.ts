@@ -144,6 +144,10 @@ describe('the terms', () => {
       subscriptionTerms({ ...pound, trialDays: 14 }, 'yearly', 'web', NOW).at(-1),
       'You get an email reminder 10 days before the trial ends and 35 days before each yearly renewal.',
     );
+    assert.match(
+      subscriptionTerms({ ...pound, trialDays: 7 }, 'yearly', 'web', NOW).at(-1)!,
+      /reminder before the trial ends and 35 days/,
+    );
     assert.equal(
       subscriptionTerms(euro, 'monthly', 'web', NOW).at(-1),
       'You get an email reminder before the trial ends and about once a year.',

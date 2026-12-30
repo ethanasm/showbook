@@ -319,12 +319,12 @@ const JOBS_TABLE: JobEntry[] = [
       run: (job) => runWithdrawal(db, job.data, sendWithdrawalEmail),
     }),
   },
-  // Early reminders of a yearly payment, for buyers in the UK. A failed one is tried
-  // again the next day.
+  // Early reminders of a yearly payment, for buyers in the UK. Often, so that one
+  // that fails is tried again before the promised day.
   {
     name: JOBS.BILLING_RENEWAL_REMINDERS,
     queueOptions: { ...LONG_BATCH_CRON, retryLimit: 0 },
-    schedule: webBilling() ? '30 8 * * *' : undefined,
+    schedule: webBilling() ? '20 */3 * * *' : undefined,
     handler: defineJobHandler({
       name: JOBS.BILLING_RENEWAL_REMINDERS,
       run: () => sendRenewalReminders(db, sendRenewalEmail),

@@ -11,6 +11,7 @@ const REMINDER = {
   currency: 'gbp' as const,
   amount: 24.99,
   before: null,
+  late: false,
   manageUrl: 'https://showbook.test/preferences/subscription',
 };
 
@@ -39,7 +40,9 @@ describe('sendRenewalEmail', () => {
     assert.match(same!.html, /price has not changed/);
     // Tax makes the last payment differ from the price.
     assert.match(dollars!.subject, /\$24\.99 plus tax/);
-    assert.doesNotMatch(dollars!.html, /last payment was|has not changed/);
+    assert.match(dollars!.html, /last payment was \$26\.50, tax included/);
+    assert.doesNotMatch(dollars!.html, /in all|has not changed/);
+    assert.match(trial!.html, /you pay nothing\./);
   });
 
   it('fails when it was not sent, so it is tried again', async () => {
