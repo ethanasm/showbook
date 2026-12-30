@@ -205,8 +205,10 @@ const config: ExpoConfig = {
   // the release job bumps the version only after approval, and until then
   // any later JS-only merge publishes an OTA under the old runtime. Bumped
   // 0.8.1 -> 0.9.0 with SDK 57 -> 58 (minor, because features had landed
-  // since the 0.8.1 release).
-  version: '0.11.0',
+  // since the 0.8.1 release), and 0.11.0 -> 0.12.0 with the move to new
+  // Google client IDs, so updates carrying them only reach builds made with
+  // them.
+  version: '0.12.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: ['showbook', ANDROID_PACKAGE],

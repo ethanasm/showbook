@@ -512,7 +512,7 @@ secret: it ships inside the APK/AAB, so anyone can extract it. Security
 comes from restrictions, not from hiding it. Lock it down *before* you
 commit.
 
-1. Google Cloud Console → the project you already use for Places/OAuth.
+1. Google Cloud Console → Showbook's own project (the one with Places and OAuth).
    Confirm **billing is enabled** (Maps requires it even within the free
    monthly credit).
 2. **APIs & Services → Library → enable "Maps SDK for Android"** (distinct
