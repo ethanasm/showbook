@@ -139,6 +139,8 @@ export async function queryAxiom<TRow extends object>(
     }
 
     const body = (await res.json()) as TabularResponse;
+    // An answer in another shape must not read as "no errors found".
+    if (!Array.isArray(body?.tables)) throw new Error('axiom answered without tables');
     const rows = tabularToRows<TRow>(body);
     return {
       rows,

@@ -122,6 +122,16 @@ describe('queryAxiom', () => {
     assert.match(result.error ?? '', /ECONNREFUSED/);
   });
 
+  it('reports an answer in another shape instead of "no rows"', async () => {
+    process.env.AXIOM_QUERY_TOKEN = 'tok-abc';
+    installFetch(() => Response.json({ matches: [] }));
+
+    const result = await queryAxiom<FakeRow>('["x"]');
+    assert.equal(result.ok, false);
+    assert.equal(result.rows, null);
+    assert.match(result.error ?? '', /without tables/);
+  });
+
   it('respects org id and dataset env overrides', async () => {
     process.env.AXIOM_QUERY_TOKEN = 'tok-abc';
     process.env.AXIOM_ORG_ID = 'custom-org';
