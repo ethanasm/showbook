@@ -41,7 +41,7 @@ export async function checkFailedJobs(
   queryAxiom: QueryAxiomFn = defaultQueryAxiom,
 ): Promise<CheckResult> {
   const apl = `["${axiomDataset()}"]
-    | where _time > ago(24h) and event == "job.failed"
+    | where _time > ago(24h) and app == "showbook" and event == "job.failed"
     | project _time, job, jobId, msg
     | order by _time desc
     | limit 50`;
@@ -234,7 +234,7 @@ export async function checkErrorVolume(
   queryAxiom: QueryAxiomFn = defaultQueryAxiom,
 ): Promise<CheckResult> {
   const apl = `["${axiomDataset()}"]
-    | where _time > ago(24h) and level == "error"
+    | where _time > ago(24h) and app == "showbook" and level == "error"
     | summarize cnt = count() by event, component
     | order by cnt desc
     | limit 10`;
@@ -307,7 +307,7 @@ export async function checkCriticalEvents(
   // 25 hours, not 24: a run that starts a little late must not leave a gap
   // that yesterday's `health.check.email.failed` can fall into.
   const apl = `["${axiomDataset()}"]
-    | where _time > ago(25h) and event in (${events})
+    | where _time > ago(25h) and app == "showbook" and event in (${events})
     | summarize cnt = count() by event
     | order by cnt desc`;
 
