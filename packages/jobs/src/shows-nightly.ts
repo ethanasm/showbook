@@ -1,6 +1,7 @@
 import { db } from '@showbook/db';
 import { shows, showPerformers, enrichmentQueue } from '@showbook/db';
-import { and, eq, lt, sql, inArray } from 'drizzle-orm';
+import { and, eq, sql, inArray } from 'drizzle-orm';
+import { lastShowDaySql } from '@showbook/api';
 import {
   type PerformerSetlistsMap,
   normalizePerformerSetlist,
@@ -41,17 +42,23 @@ async function lineupPerformersForShows(
     );
 }
 
+/**
+ * The show's last day is behind us. Comparing `date` alone would file a
+ * festival as past, or delete it from a watchlist, after its first day.
+ */
+const isOver = () => sql`${lastShowDaySql()} < CURRENT_DATE`;
+
 export async function runShowsNightly(): Promise<{
   transitioned: number;
   queued: number;
   catchupQueued: number;
   deleted: number;
 }> {
-  // 1. Transition ticketed → past where date < today
+  // 1. Transition ticketed → past once the last day is behind us
   const transitioned = await db
     .update(shows)
     .set({ state: 'past', updatedAt: new Date() })
-    .where(and(eq(shows.state, 'ticketed'), lt(shows.date, sql`CURRENT_DATE`)))
+    .where(and(eq(shows.state, 'ticketed'), isOver()))
     .returning();
 
   // 2. Queue setlist enrichment for newly-past shows missing setlists.
@@ -161,7 +168,7 @@ export async function runShowsNightly(): Promise<{
   const watchingToDelete = await db
     .select({ id: shows.id })
     .from(shows)
-    .where(and(eq(shows.state, 'watching'), lt(shows.date, sql`CURRENT_DATE`)));
+    .where(and(eq(shows.state, 'watching'), isOver()));
 
   let deleted = 0;
 

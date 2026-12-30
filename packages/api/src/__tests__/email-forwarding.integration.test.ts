@@ -834,6 +834,29 @@ describe('email forwarding', () => {
         dismissed: 0,
       });
 
+      // A ticket whose email had no date is never saved as today: it stays in
+      // the list until the user types one.
+      const undatedId = byName.get('No Date')!.id;
+      assert.deepEqual(
+        await caller.emailForwarding.importTickets({ ids: [undatedId], clientToday: '2026-12-12' }),
+        { imported: 0, failed: 1, missing: 0 },
+      );
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 6 });
+      assert.deepEqual(
+        await caller.emailForwarding.importTickets({
+          ids: [undatedId],
+          dates: { [undatedId]: '2027-02-03' },
+          clientToday: '2026-12-12',
+        }),
+        { imported: 1, failed: 0, missing: 0 },
+      );
+      const [undatedRow] = await db.select().from(emailImports).where(eq(emailImports.id, undatedId));
+      const [undatedShow] = await db.select().from(shows).where(eq(shows.id, undatedRow!.showId!));
+      assert.equal(undatedShow!.date, '2027-02-03');
+      // No seat or price in the email, and still a ticket rather than a
+      // watched show the nightly job would delete.
+      assert.equal(undatedShow!.state, 'ticketed');
+
       const result = await caller.emailForwarding.importTickets({
         ids: [newBandId, broken!.id, fakeUuid(PREFIX, 'nosuchimport')],
         clientToday: '2026-12-12',
@@ -869,7 +892,7 @@ describe('email forwarding', () => {
         .where(and(eq(emailImports.userId, userId), eq(emailImports.status, 'dismissed')));
       assert.equal(gone.length, 2);
       assert.ok(gone.every((r) => r.ticket === null && r.resolvedAt));
-      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 3 });
+      assert.deepEqual(await caller.emailForwarding.pendingCount(), { count: 2 });
 
       // Deleting the show keeps the import row, minus the link.
       await db.delete(shows).where(eq(shows.id, row!.showId!));
@@ -954,9 +977,10 @@ describe('email forwarding', () => {
           kind_hint: 'comedy',
         },
         'import-id',
-        '2026-12-12',
+        '2022-07-04',
       );
       assert.equal(input.kind, 'comedy');
+      assert.equal(input.hasTickets, true);
       assert.deepEqual(input.headliner, { name: TICKET.headliner });
       assert.deepEqual(input.venue, { name: VENUE_NAME, city: 'NYC', stateRegion: 'NY' });
       assert.equal(input.date, '2022-07-04');
@@ -1002,8 +1026,6 @@ describe('email forwarding', () => {
       assert.equal(map({ price: 'about forty dollars' }).pricePaid, undefined);
       assert.equal(map({ ticket_count: 2.5 }).ticketCount, 1);
       assert.equal(map({ ticket_count: -3 }).ticketCount, 1);
-      assert.equal(map({ date: 'next friday' }).date, '2026-12-12');
-      assert.equal(map({ date: '2025-02-30' }).date, '2026-12-12');
     });
   });
 });

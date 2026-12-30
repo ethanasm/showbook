@@ -701,7 +701,7 @@ function ShowsListPane({
 
 /** "Ticketed in 45 days"; a multi-day run adds its length ("· 3 days"). */
 function statusFor(row: ShowRow): ShowCardStatus {
-  const status = rowStatus(row.state, row.date);
+  const status = rowStatus(row.state, row.date, undefined, row.endDate);
   const days = runDays(row.date, row.endDate);
   if (!days) return status;
   return { ...status, detail: [status.detail, `${days} days`].filter(Boolean).join(' · ') };

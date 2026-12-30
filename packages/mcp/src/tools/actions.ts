@@ -36,7 +36,7 @@ export const addShowTool = defineTool({
       tmVenueId: z.string().max(64).optional(),
     }),
     date: ISO_DATE,
-    endDate: ISO_DATE.optional().describe('Last night of a multi-day run or festival'),
+    endDate: ISO_DATE.optional().describe('Last day of a festival. Other kinds are one night; leave it out'),
     hasTickets: z.boolean().optional(),
     seat: z.string().max(100).optional(),
     pricePaid: z

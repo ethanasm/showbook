@@ -100,6 +100,7 @@ const TRPC_STUBS: Record<string, unknown> = {
   // is not an array, the map screen builds `new Set(watchedQuery.data)`
   // from this, and a non-array crashes the whole route into the error boundary.
   'discover.watchedAnnouncementIds': [],
+  'discover.savedShows': [],
 };
 
 async function seedAndStub(page: Page): Promise<void> {

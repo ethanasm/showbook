@@ -5,7 +5,8 @@ import { trpc } from "@/lib/trpc";
 import { parseDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useRouter } from "next/navigation";
-import type { PerformerSetlist } from "@showbook/shared";
+import { toast } from "sonner";
+import { localIsoDate, type PerformerSetlist } from "@showbook/shared";
 
 export type ImportSource = "gmail" | "setlistfm";
 
@@ -86,6 +87,8 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<BulkResult[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  // Days the user gave for tickets whose email had none, by result index.
+  const [typedDates, setTypedDates] = useState<Record<number, string>>({});
   const [adding, setAdding] = useState(false);
   const [addedCount, setAddedCount] = useState(0);
   const [gmailAccessToken, setGmailAccessToken] = useState<string | null>(null);
@@ -154,9 +157,11 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
       }
 
       setResults(finalTickets);
+      setTypedDates({});
       const initialSelected = new Set<number>();
       finalTickets.forEach((t, i) => {
-        if (!isDuplicate(t)) initialSelected.add(i);
+        // A ticket with no date is picked by giving it one.
+        if (t.date && !isDuplicate(t)) initialSelected.add(i);
       });
       setSelected(initialSelected);
     } catch (err) {
@@ -205,6 +210,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
   const openModal = useCallback((source: ImportSource) => {
     setImportSource(source);
     setResults([]);
+    setTypedDates({});
     setSelected(new Set());
     setAddedCount(0);
     setGmailAccessToken(null);
@@ -269,12 +275,29 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     });
   }, []);
 
+  const setTypedDate = useCallback((index: number, date: string) => {
+    setTypedDates((prev) => ({ ...prev, [index]: date }));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (date) next.add(index);
+      else next.delete(index);
+      return next;
+    });
+  }, []);
+
+  /** Ticked and dated: what "Add selected" will add. */
+  const addableCount = results.filter(
+    (t, i) => selected.has(i) && (t.date ?? typedDates[i]),
+  ).length;
+
   const addSelected = useCallback(async () => {
     setAdding(true);
     setAddedCount(0);
-    const chosen = results.filter((_, i) => selected.has(i));
+    const notAdded: string[] = [];
 
-    for (const ticket of chosen) {
+    for (const [i, ticket] of results.entries()) {
+      const date = ticket.date ?? typedDates[i];
+      if (!selected.has(i) || !date) continue;
       try {
         let sourceRefs: Record<string, unknown>;
         if (ticket.setlistId) {
@@ -302,7 +325,12 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
             city: ticket.venue_city ?? "Unknown",
             stateRegion: ticket.venue_state ?? undefined,
           },
-          date: ticket.date ?? new Date().toISOString().split("T")[0],
+          date,
+          // It came from a ticket, so it is one, seat and price or not. Left
+          // out, the show would be filed as watching, which the nightly job
+          // deletes once the date has passed.
+          hasTickets: true,
+          clientToday: localIsoDate(),
           seat: ticket.seat ?? undefined,
           pricePaid: ticket.price ?? undefined,
           ticketCount: ticket.ticket_count ?? 1,
@@ -312,10 +340,13 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
         });
         setAddedCount((prev) => prev + 1);
       } catch {
-        // skip failed individual adds
+        notAdded.push(ticket.production_name ?? ticket.headliner);
       }
     }
 
+    if (notAdded.length > 0) {
+      toast.error(`Couldn't add ${notAdded.join(", ")}. Run the import again, or add by hand.`);
+    }
     setAdding(false);
     setImportSource(null);
     await Promise.all([
@@ -329,7 +360,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     // observed to deterministically break Playwright shard 3 (see #110).
     router.refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [results, selected, createShow, utils, invalidateSidebarCounts]);
+  }, [results, selected, typedDates, createShow, utils, invalidateSidebarCounts]);
 
   return {
     // modal state
@@ -341,7 +372,8 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
     gmailAccessToken,
     setlistfmUsername, setSetlistfmUsername,
     // add-selected state
-    adding, addedCount,
+    adding, addedCount, addableCount,
+    typedDates, setTypedDate,
     // actions
     startGmailScan,
     startSetlistfmScan,

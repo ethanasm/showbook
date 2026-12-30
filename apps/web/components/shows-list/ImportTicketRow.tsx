@@ -30,18 +30,31 @@ interface ImportTicketRowProps {
   onToggle: () => void;
   /** The user already has this show; the row is dimmed and tagged. */
   duplicate: boolean;
+  /** The day the user gave for a ticket that came without one. */
+  typedDate?: string;
+  onTypedDateChange?: (date: string) => void;
 }
 
 /**
  * One ticket in an import review list: checkbox, date, name, where, price.
  * Shared by the Gmail / setlist.fm bulk import dialog and the forwarded
  * tickets waiting in Preferences, so a ticket reads the same in both.
+ *
+ * A ticket whose email had no date asks for one: it can't be added without,
+ * and a guessed day would put the show in the wrong place.
  */
-export function ImportTicketRow({ ticket, checked, onToggle, duplicate }: ImportTicketRowProps) {
+export function ImportTicketRow({
+  ticket,
+  checked,
+  onToggle,
+  duplicate,
+  typedDate = "",
+  onTypedDateChange,
+}: ImportTicketRowProps) {
   const name = ticket.production_name ?? ticket.headliner;
   const date = ticketDate(ticket.date);
   const meta = [ticket.venue_name, ticket.venue_city, ticket.seat, ticket.kind_hint].filter(Boolean);
-  return (
+  const row = (
     <label className={`sl-imp__row${duplicate ? " sl-imp__row--dup" : ""}`}>
       <span className="sl-imp__check">
         <input type="checkbox" checked={checked} onChange={onToggle} />
@@ -72,5 +85,21 @@ export function ImportTicketRow({ ticket, checked, onToggle, duplicate }: Import
         </span>
       )}
     </label>
+  );
+  if (ticket.date || !onTypedDateChange) return row;
+  return (
+    <div className="sl-imp__undated" data-testid="import-undated">
+      {row}
+      <label className="sl-imp__ask">
+        <span>No date in the email. When is it?</span>
+        <input
+          type="date"
+          className="sl-imp__ask-input"
+          aria-label={`Date of ${name}`}
+          value={typedDate}
+          onChange={(e) => onTypedDateChange(e.target.value)}
+        />
+      </label>
+    </div>
   );
 }

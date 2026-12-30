@@ -351,6 +351,8 @@ export async function mockCatalogTrpc(page: Page, opts: CatalogMockOptions = {})
             return discoverVenues;
           case 'discover.watchedAnnouncementIds':
             return [...watched];
+          case 'discover.savedShows':
+            return [];
           case 'discover.watchlist':
             watched.add(announcementIdOf(route.request(), i, isBatch));
             return { success: true };

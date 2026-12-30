@@ -212,3 +212,15 @@ describe('dayHeading / shortDayLabel', () => {
     assert.equal(shortDayLabel('soon'), 'Date to be announced');
   });
 });
+
+describe('a festival that has started but not finished', () => {
+  it('stays with the upcoming shows and reads "on now"', () => {
+    assert.equal(relativeWhen('2026-12-10', TODAY, '2026-12-12'), 'on now');
+    assert.equal(relativeWhen('2026-12-08', TODAY, '2026-12-10'), '3 days ago');
+    const running = { id: 'run', date: '2026-12-10', endDate: '2026-12-12' };
+    const over = { id: 'over', date: '2026-12-08', endDate: '2026-12-10' };
+    const later = { id: 'later', date: '2026-12-20', endDate: null };
+    const [december] = buildTimelineSections([over, later, running], '2026-12-11');
+    assert.deepEqual(december?.rows.map((r) => r.id), ['run', 'later', 'over']);
+  });
+});
