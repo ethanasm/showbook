@@ -42,7 +42,7 @@ export interface PreviewHandle {
   key: string;
   /** 30s iTunes preview clip URL. Null when there is none. */
   previewUrl: string | null;
-  /** The song in the iTunes Store. Apple requires it wherever a clip plays. */
+  /** The song on Apple Music. Apple requires it wherever a clip plays. */
   storeUrl: string | null;
   /** Spotify track id, when known. Used by the Web Playback SDK driver. */
   spotifyTrackId: string | null;

@@ -123,7 +123,7 @@ function makeCaller(userId: string, cached: CachedRow | null = null) {
 }
 
 const CLIP = 'https://audio-ssl.itunes.apple.com/clip.m4a';
-const STORE = 'https://music.apple.com/us/album/x/1?i=2&app=itunes';
+const STORE = 'https://music.apple.com/us/album/x/1?i=2&app=music';
 
 describe('resolveTrackPreview', () => {
   test('stores and returns the iTunes clip without reading a Spotify token', async () => {

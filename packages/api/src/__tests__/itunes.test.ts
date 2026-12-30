@@ -49,10 +49,10 @@ describe('searchTrackPreview — happy path', () => {
     assert.equal(result.artist, 'No Doubt');
     assert.equal(result.title, 'Tragic Kingdom');
     assert.equal(result.previewUrl, 'https://audio-ssl.itunes.apple.com/preview-1.m4a');
-    // `app=itunes` opens the store, where the song is sold.
+    // `app=music` opens the song in Apple Music.
     assert.equal(
       result.storeUrl,
-      'https://music.apple.com/us/album/tragic-kingdom/1?i=2&uo=4&app=itunes',
+      'https://music.apple.com/us/album/tragic-kingdom/1?i=2&uo=4&app=music',
     );
     assert.equal(result.durationMs, 331667);
     // Query string includes both artist + title joined by space, plus the

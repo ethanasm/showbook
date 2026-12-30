@@ -38,7 +38,7 @@ interface PredictedSetlistRowProps {
   showId?: string;
   /** Phase 9 — cached preview URL from `trackPreviewsForShow`. */
   previewUrl?: string | null;
-  /** The song in the iTunes Store, from `trackPreviewsForShow`. */
+  /** The song on Apple Music, from `trackPreviewsForShow`. */
   storeUrl?: string | null;
   /** Phase 9 — cached Spotify track id from `trackPreviewsForShow`. */
   spotifyTrackId?: string | null;

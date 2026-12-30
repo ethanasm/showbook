@@ -15,7 +15,7 @@ import { useTheme } from '@/lib/theme';
 import { FLOAT_SHADOW, RADII } from '@/lib/theme-utils';
 import { usePreviewPlayer } from '@/lib/preview-player-provider';
 
-const STORE_BADGE = require('../images/itunes-store-badge.png') as number;
+const STORE_BADGE = require('../images/apple-music-badge.png') as number;
 
 export function PreviewMiniPlayer(): React.JSX.Element | null {
   const ctx = usePreviewPlayer();
@@ -61,14 +61,14 @@ export function PreviewMiniPlayer(): React.JSX.Element | null {
           </Text>
         </Pressable>
         {storeUrl ? (
-          // Apple allows a clip only next to its store badge. The artwork is
+          // Apple allows a clip only next to a link to the song. The artwork is
           // Apple's: at least 30 high, never restyled.
           <Pressable
             onPress={() => {
               void Linking.openURL(storeUrl).catch(() => undefined);
             }}
             accessibilityRole="link"
-            accessibilityLabel={`Get ${label} on iTunes Store`}
+            accessibilityLabel={`Listen to ${label} on Apple Music`}
             hitSlop={8}
             testID="preview-store-badge"
           >
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   badge: {
-    width: 102,
+    width: 103,
     height: 30,
   },
   stopDisc: {

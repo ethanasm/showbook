@@ -32,17 +32,16 @@ export interface ITunesTrackPreview {
   artist: string;
   title: string;
   previewUrl: string;
-  /** The song's iTunes Store page. */
+  /** The song's Apple Music page. */
   storeUrl: string;
   durationMs: number | null;
 }
 
 /**
- * Apple's `trackViewUrl` with `app=itunes`, which opens the song in the
- * iTunes Store, where it is sold, rather than in Apple Music. Null for
- * anything that isn't an Apple page.
+ * Apple's `trackViewUrl` with `app=music`, which opens the song in Apple
+ * Music. Null for anything that isn't an Apple page.
  */
-function itunesStoreUrl(trackViewUrl: string | undefined): string | null {
+function appleMusicUrl(trackViewUrl: string | undefined): string | null {
   if (!trackViewUrl) return null;
   let url: URL;
   try {
@@ -52,7 +51,7 @@ function itunesStoreUrl(trackViewUrl: string | undefined): string | null {
   }
   if (url.protocol !== 'https:') return null;
   if (url.hostname !== 'music.apple.com' && url.hostname !== 'itunes.apple.com') return null;
-  url.searchParams.set('app', 'itunes');
+  url.searchParams.set('app', 'music');
   return url.toString();
 }
 
@@ -130,7 +129,7 @@ export async function searchTrackPreview(
   let storeUrl: string | null = null;
   let best = 0;
   for (const r of data.results ?? []) {
-    const page = itunesStoreUrl(r.trackViewUrl);
+    const page = appleMusicUrl(r.trackViewUrl);
     if (r.kind !== 'song' || !r.previewUrl || !page) continue;
     const score = matchScore(
       { title: r.trackName ?? '', artist: r.artistName ?? '' },

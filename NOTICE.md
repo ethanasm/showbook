@@ -33,9 +33,9 @@ revisions: versions published with the MIT License keep it.
 - The Google Maps logo (`packages/shared/src/photo-credit.ts`) comes from
   Google's attribution assets and is shown with Google's venue photos, as
   Google requires.
-- The "Get it on iTunes Store" badge (`apps/web/public/itunes-store-badge.svg`,
-  `apps/mobile/images/itunes-store-badge*.png`) is Apple's artwork, shown with
-  Apple's song previews, as Apple requires.
+- The "Listen on Apple Music" badge (`apps/web/public/apple-music-badge.svg`,
+  `apps/mobile/images/apple-music-badge*.png`) is Apple's artwork, shown with
+  Apple's song previews.
 
 The license does not cover either.
 

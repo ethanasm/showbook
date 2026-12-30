@@ -78,7 +78,7 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
     assert.equal(queryByTestId('predicted-row-preview-slot'), null);
   });
 
-  it('shows the iTunes Store badge in the row once its clip plays, and nowhere before', async () => {
+  it('shows the Apple Music badge in the row once its clip plays, and nowhere before', async () => {
     const original = globalThis.Audio;
     class PlayingAudio extends EventTarget {
       src = '';
@@ -94,15 +94,15 @@ describe('PredictedSetlistRow + TrackPreview wiring', () => {
         evidence: '12/12',
         showId: 'show-xyz',
         previewUrl: 'https://p/preview.mp3',
-        storeUrl: 'https://music.apple.com/us/album/x/1?i=2&app=itunes',
+        storeUrl: 'https://music.apple.com/us/album/x/1?i=2&app=music',
         spotifyTrackId: null,
       });
       assert.equal(queryByTestId('preview-store-badge'), null);
       fireEvent.click(getByTestId('track-preview-button'));
       const badge = await findByTestId('preview-store-badge');
-      assert.equal(badge.getAttribute('href'), 'https://music.apple.com/us/album/x/1?i=2&app=itunes');
+      assert.equal(badge.getAttribute('href'), 'https://music.apple.com/us/album/x/1?i=2&app=music');
       const image = badge.querySelector('img');
-      assert.equal(image?.getAttribute('alt'), 'Get Greek Song on iTunes Store');
+      assert.equal(image?.getAttribute('alt'), 'Listen to Greek Song on Apple Music');
       // Apple's minimum on screens.
       assert.equal(image?.getAttribute('height'), '30');
     } finally {

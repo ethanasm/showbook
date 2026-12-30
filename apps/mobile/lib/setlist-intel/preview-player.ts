@@ -22,7 +22,7 @@
 export interface PreviewHandle {
   key: string;
   previewUrl: string | null;
-  /** The song in the iTunes Store. Apple requires it wherever a clip plays. */
+  /** The song on Apple Music. Apple requires it wherever a clip plays. */
   storeUrl: string | null;
   spotifyTrackId: string | null;
   /** Display label for the floating mini-player. Falls back to the key. */

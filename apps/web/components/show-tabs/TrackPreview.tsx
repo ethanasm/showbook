@@ -33,7 +33,7 @@ export interface TrackPreviewProps {
   title: string;
   /** Cached preview URL when known, else null. */
   previewUrl: string | null;
-  /** The song in the iTunes Store, cached with the clip. */
+  /** The song on Apple Music, cached with the clip. */
   storeUrl: string | null;
   /** Cached Spotify track id when known, else null. */
   spotifyTrackId: string | null;
@@ -45,8 +45,8 @@ function previewKey(showId: string, title: string): string {
 }
 
 /**
- * Apple's store badge, in the row whose clip was played last. Apple allows a
- * clip only next to a badge that opens the song in its store. The artwork is
+ * The Apple Music badge, in the row whose clip was played last. Apple allows a
+ * clip only next to a badge that opens the song. The artwork is
  * Apple's: at least 30px high, never restyled, one on the page at a time.
  */
 export function PreviewStoreBadge({ showId, title }: { showId: string; title: string }) {
@@ -62,10 +62,10 @@ export function PreviewStoreBadge({ showId, title }: { showId: string; title: st
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/itunes-store-badge.svg"
-        width={102}
+        src="/apple-music-badge.svg"
+        width={103}
         height={30}
-        alt={`Get ${title} on iTunes Store`}
+        alt={`Listen to ${title} on Apple Music`}
       />
     </a>
   );
