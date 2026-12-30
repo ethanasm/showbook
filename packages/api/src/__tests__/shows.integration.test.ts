@@ -634,6 +634,44 @@ describe('shows router', () => {
   });
 
 
+  it('a festival under way stays upcoming through create and update, and only a festival keeps an end date', async () => {
+    const caller = callerFor(USER);
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const common = {
+      headliner: { name: `${PREFIX} Runner` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: day(-1),
+      endDate: day(2),
+      ticketCount: 1,
+      clientToday: day(0),
+    };
+    const festival = { ...common, kind: 'festival' as const, productionName: `${PREFIX} Fest` };
+    const created = await caller.shows.create({ ...festival, hasTickets: true });
+    assert.ok(created);
+    assert.equal(created.state, 'ticketed');
+    const showId = created.id;
+    assert.equal((await caller.shows.update({ showId, ...festival, notes: 'hi' }))!.state, 'ticketed');
+
+    const asConcert = await caller.shows.update({ showId, ...common, kind: 'concert' });
+    assert.equal(asConcert!.state, 'past');
+    assert.equal(asConcert!.endDate, null);
+    await db.delete(shows).where(eq(shows.id, showId));
+  });
+
+  it('files a ticket from an older app’s Gmail import as ticketed', async () => {
+    const created = await callerFor(USER).shows.create({
+      kind: 'concert',
+      headliner: { name: `${PREFIX} Old App` },
+      venue: { name: `${PREFIX} Venue`, city: 'NYC' },
+      date: '2099-03-01',
+      ticketCount: 1,
+      sourceRefs: { gmail: true, gmailMessageId: 'm1' },
+    });
+    assert.ok(created);
+    assert.equal(created.state, 'ticketed');
+    await db.delete(shows).where(eq(shows.id, created.id));
+  });
+
   it('update mutates an existing show', async () => {
     const updated = await callerFor(USER).shows.update({
       showId: SHOW_TICKETED,

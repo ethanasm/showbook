@@ -38,12 +38,14 @@ describe('runShowsNightly', () => {
         { tag: 'over', start: -3, end: -1 },
         { tag: 'one-night', start: -1, end: null },
         { tag: 'tonight', start: 0, end: null },
+        // A closing night saved with a play says nothing about the user's night.
+        { tag: 'play', start: -1, end: 60 },
       ];
       await tx.insert(shows).values(
         cases.flatMap(({ tag, start, end }) =>
           (['ticketed', 'watching'] as const).map((state) => ({
             ...base,
-            kind: 'festival' as const,
+            kind: tag === 'play' ? ('theatre' as const) : ('festival' as const),
             state,
             productionName: `${state} ${tag}`,
             date: day(start),
@@ -65,6 +67,7 @@ describe('runShowsNightly', () => {
       'ticketed over': 'past',
       'ticketed one-night': 'past',
       'ticketed tonight': 'ticketed',
+      'ticketed play': 'past',
       'watching running': 'watching',
       'watching last-day': 'watching',
       'watching tonight': 'watching',

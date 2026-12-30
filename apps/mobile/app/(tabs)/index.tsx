@@ -255,6 +255,7 @@ export default function HomeScreen(): React.JSX.Element {
         venue: hero.venue.name,
         city: hero.venue.city ?? null,
         date: hero.date,
+        endDate: hero.endDate,
       }}
       isTonight={sections.heroIsToday}
       {...(() => {

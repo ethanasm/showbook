@@ -1,3 +1,4 @@
+import { lastShowDaySql } from '../last-show-day';
 import { z } from 'zod';
 import { eq, and, asc, desc, gte, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -155,8 +156,8 @@ export const venuesRouter = router({
         googlePlaceId: venues.googlePlaceId,
         photoUrl: venues.photoUrl,
         ticketmasterVenueId: venues.ticketmasterVenueId,
-        pastShowsCount: sql<number>`count(case when coalesce(${shows.endDate}, ${shows.date}) < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when coalesce(${shows.endDate}, ${shows.date}) >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql} < ${today} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql} >= ${today} then 1 end)::int`,
       })
       .from(venues)
       .innerJoin(shows, eq(shows.venueId, venues.id))

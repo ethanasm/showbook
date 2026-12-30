@@ -8,6 +8,8 @@ import "./show-tabs.css";
 interface NotesTabProps {
   isPast: boolean;
   notes: string;
+  /** Typed earlier and not saved yet: the last save failed or is under way. */
+  unsaved?: string | null;
   onSave: (next: string) => Promise<void> | void;
   /** Save as the page closes or reloads, when `onSave` would be cut off. */
   onLeave?: (next: string) => void;
@@ -31,13 +33,15 @@ const PROMPTS_POST = [
  * prompts (below it under 900). Phase 1 wires the textarea to `shows.update`
  * via the parent show-detail page; the save handler is passed in.
  */
-export function NotesTab({ isPast, notes, onSave, onLeave }: NotesTabProps) {
-  const [draft, setDraft] = useState<string>(notes);
+export function NotesTab({ isPast, notes, unsaved = null, onSave, onLeave }: NotesTabProps) {
+  const [draft, setDraft] = useState<string>(unsaved ?? notes);
   const [saving, setSaving] = useState<boolean>(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Typed but not saved yet. Null when the server has everything.
-  const pendingRef = useRef<string | null>(null);
+  const pendingRef = useRef<string | null>(unsaved);
+  // What the page last sent while closing, so two events don't send it twice.
+  const leftWithRef = useRef<string | null>(null);
   // Saves run one after another, so an older note can't land on a newer one.
   const savingRef = useRef<Promise<void>>(Promise.resolve());
   const mountedRef = useRef(true);
@@ -108,12 +112,24 @@ export function NotesTab({ isPast, notes, onSave, onLeave }: NotesTabProps) {
   // Leaving the tab or the page saves what is waiting instead of dropping it.
   useEffect(() => {
     mountedRef.current = true;
-    const onPageHide = () => {
-      if (pendingRef.current !== null) onLeaveRef.current?.(pendingRef.current);
+    // Picks up text whose last save failed while this tab was closed.
+    if (pendingRef.current !== null) flush();
+    const leave = () => {
+      const value = pendingRef.current;
+      if (value === null || value === leftWithRef.current) return;
+      leftWithRef.current = value;
+      onLeaveRef.current?.(value);
     };
-    window.addEventListener("pagehide", onPageHide);
+    // A phone that switches apps and then closes the browser only ever
+    // reports the page as hidden.
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", onVisibility);
       mountedRef.current = false;
       flush();
     };

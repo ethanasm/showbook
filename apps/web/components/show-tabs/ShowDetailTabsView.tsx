@@ -173,13 +173,14 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     },
   );
 
+  // Notes sent but not confirmed. The Notes tab unmounts when another tab
+  // opens, so it gets them back from here, and tries again if saving failed.
+  const [unsavedNotes, setUnsavedNotes] = useState<string | null>(null);
   const setNotes = trpc.shows.setNotes.useMutation({
-    // Straight into the cache, so coming back to the Notes tab while the save
-    // is on its way shows what was typed.
-    onMutate: ({ notes }) => {
+    onMutate: ({ notes }) => setUnsavedNotes(notes),
+    onSuccess: (_result, { notes }) => {
       utils.shows.detail.setData({ showId: show.id }, (prev) => (prev ? { ...prev, notes } : prev));
-    },
-    onSuccess: () => {
+      setUnsavedNotes((prev) => (prev === notes ? null : prev));
       utils.shows.detail.invalidate({ showId: show.id });
     },
   });
@@ -541,6 +542,7 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
     <NotesTab
       isPast={isPast}
       notes={show.notes ?? ""}
+      unsaved={unsavedNotes}
       onSave={handleSaveNotes}
       onLeave={handleLeaveWithNotes}
     />

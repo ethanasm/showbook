@@ -792,8 +792,8 @@ export function useAddShowForm() {
       }));
 
       // The end date field only shows for a festival, so one left over from
-      // another kind isn't what the user sees. An edit keeps what was stored.
-      const endDateToSave = kind === "festival" || isEditMode ? endDate : "";
+      // another kind isn't what the user sees.
+      const endDateToSave = kind === "festival" ? endDate : "";
 
       const payload = {
         kind,

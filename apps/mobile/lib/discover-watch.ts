@@ -83,10 +83,18 @@ export function useToggleWatch(opts: UseToggleWatchOptions = {}): WatchToggle {
           mutation: currentlyWatching ? 'discover.unwatchlist' : 'discover.watchlist',
           input: { announcementId },
           outbox: getCacheOutbox(),
-          call: (input) =>
-            currentlyWatching
-              ? utils.client.discover.unwatchlist.mutate(input)
-              : utils.client.discover.watchlist.mutate(input),
+          call: async (input) => {
+            if (!currentlyWatching) return utils.client.discover.watchlist.mutate(input);
+            const result = await utils.client.discover.unwatchlist.mutate(input);
+            // Marked as ticketed since this list loaded: the show stays.
+            if (result.success === false) {
+              showToast({
+                kind: 'info',
+                text: 'You have tickets for this one, so it stays in your shows.',
+              });
+            }
+            return result;
+          },
           optimistic: {
             snapshot: () =>
               queryClient.getQueryData<readonly string[]>(WATCHED_IDS_CACHE_KEY) ??

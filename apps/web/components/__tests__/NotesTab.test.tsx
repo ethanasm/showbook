@@ -57,6 +57,29 @@ describe("NotesTab", () => {
     assert.deepEqual(left, ["Front row"]);
   });
 
+  it("does the same when a phone only reports the page as hidden, once", () => {
+    const { type, left } = setup(() => {});
+    type("Front row");
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    try {
+      document.dispatchEvent(new window.Event("visibilitychange"));
+      window.dispatchEvent(new window.Event("pagehide"));
+    } finally {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    }
+    assert.deepEqual(left, ["Front row"]);
+  });
+
+  it("comes back with text that never got saved, and saves it", async () => {
+    const saved: string[] = [];
+    const view = render(
+      <NotesTab isPast notes="Old" unsaved="New" onSave={(next) => void saved.push(next)} />,
+    );
+    assert.equal((view.getByTestId("show-notes-textarea") as HTMLTextAreaElement).value, "New");
+    await settle();
+    assert.deepEqual(saved, ["New"]);
+  });
+
   it("tries again on leaving after a failed save", async () => {
     let calls = 0;
     const { type, unmount } = setup(async () => {

@@ -88,7 +88,7 @@ const handler = async (req: Request) => {
     req: capped.request,
     maxBatchSize: TRPC_MAX_BATCH_SIZE,
     router: appRouter,
-    createContext: () => 
+    createContext: () =>
       createContext({
         session,
         ip: clientIp(req),

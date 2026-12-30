@@ -252,6 +252,7 @@ export default function HomeView() {
                 kind: heroShow.kind,
                 dateLabel: `${LONG_DOW[parts.dow] ?? parts.dow}, ${parts.month} ${parts.day}`,
                 dateYmd: heroShow.date,
+                endDate: heroShow.endDate,
                 countdown: countdownText(heroShow.date, heroShow.endDate),
                 hasTix: heroShow.state === "ticketed",
                 headlinerImageUrl: getHeadlinerImageUrl(heroShow),

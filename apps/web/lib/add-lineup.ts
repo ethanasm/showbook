@@ -40,7 +40,7 @@ export function lineupToSave(args: {
       role: kind === "theatre" ? "cast" : "headliner",
       sortOrder: 0,
     },
-    ...lineup,
+    ...lineup.map((p, i) => ({ ...p, sortOrder: i + 1 })),
   ];
 }
 

@@ -1,3 +1,4 @@
+import { lastShowDaySql } from '../last-show-day';
 import { z } from 'zod';
 import { eq, and, or, ne, sql, asc, gte, desc, count, max, min, inArray, arrayOverlaps } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
@@ -50,8 +51,8 @@ export const performersRouter = router({
         musicbrainzId: performers.musicbrainzId,
         ticketmasterAttractionId: performers.ticketmasterAttractionId,
         showCount: count(shows.id),
-        pastShowsCount: sql<number>`count(case when coalesce(${shows.endDate}, ${shows.date}) < ${today} then 1 end)::int`,
-        futureShowsCount: sql<number>`count(case when coalesce(${shows.endDate}, ${shows.date}) >= ${today} then 1 end)::int`,
+        pastShowsCount: sql<number>`count(case when ${lastShowDaySql} < ${today} then 1 end)::int`,
+        futureShowsCount: sql<number>`count(case when ${lastShowDaySql} >= ${today} then 1 end)::int`,
         lastSeen: max(shows.date),
         firstSeen: min(shows.date),
       })
