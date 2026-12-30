@@ -88,6 +88,7 @@ describe('useAddShowGmail', () => {
       return popup;
     }) as unknown as typeof window.open;
     const inputs: unknown[] = [];
+    const inbox = { opened: 0 };
     const hook = renderHook(() =>
       Mod.useAddShowGmail({
         scanGmailForShow: {
@@ -98,16 +99,36 @@ describe('useAddShowGmail', () => {
         } as never,
         getHeadlinerName: () => headliner,
         getVenueName: () => 'MSG',
+        openInboxImport: () => { inbox.opened += 1; },
       }),
     );
-    return { hook, opened, inputs, popup };
+    return { hook, opened, inputs, popup, inbox };
   }
 
-  it('does nothing without a headliner', () => {
-    const { hook, opened } = setup('R', async () => []);
+  for (const typed of ['', 'R', '  ']) {
+    it(`opens the whole-inbox import when the headliner is "${typed}"`, () => {
+      const { hook, opened, inbox } = setup(typed, async () => []);
+      act(() => hook.result.current.start());
+      assert.equal(inbox.opened, 1);
+      assert.equal(opened.length, 0);
+      assert.equal(hook.result.current.showResults, false);
+    });
+  }
+
+  it('keeps scanning after the popup closes itself', async () => {
+    let finish: (r: GmailResult[]) => void = () => {};
+    const { hook, popup, inbox } = setup('Radiohead', () => new Promise((resolve) => { finish = resolve; }));
     act(() => hook.result.current.start());
-    assert.equal(opened.length, 0);
-    assert.equal(hook.result.current.showResults, false);
+    act(() => {
+      window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'gmail-auth', accessToken: 'tok' } }));
+    });
+    popup.closed = true;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    assert.equal(hook.result.current.scanning, true);
+    await act(async () => finish([RESULT]));
+    assert.equal(hook.result.current.scanning, false);
+    assert.deepEqual(hook.result.current.results, [RESULT]);
+    assert.equal(inbox.opened, 0);
   });
 
   it('scans after the auth popup posts a token, then hides', async () => {
@@ -143,6 +164,8 @@ describe('useAddShowGmail', () => {
       window.dispatchEvent(new window.MessageEvent('message', { data: { type: 'gmail-auth-error' } }));
     });
     assert.equal(denied.hook.result.current.scanning, false);
+    // No scan ran, so it must not say that no emails matched.
+    assert.equal(denied.hook.result.current.showResults, false);
     assert.deepEqual(denied.inputs, []);
     failing.popup.closed = true;
     denied.popup.closed = true;
@@ -174,5 +197,6 @@ describe('useAddShowGmail', () => {
     act(() => hook.result.current.start());
     popup.closed = true;
     await waitFor(() => assert.equal(hook.result.current.scanning, false), { timeout: 2000 });
+    assert.equal(hook.result.current.showResults, false);
   });
 });

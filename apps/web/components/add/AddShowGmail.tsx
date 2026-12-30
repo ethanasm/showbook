@@ -27,34 +27,41 @@ export interface GmailImportApi {
  * already-entered headliner. The dropdown surfaces matches that the
  * user can click to autofill the form.
  *
- * This is distinct from the bulk Gmail importer on the shows list —
- * that one scans the whole inbox without a headliner hint.
+ * With no headliner there is nothing to match against, so it calls
+ * `openInboxImport` instead: the importer on the Shows page, which scans
+ * the whole inbox.
  */
 export function useAddShowGmail(args: {
   scanGmailForShow: ScanGmailMutation;
   getHeadlinerName: () => string;
   getVenueName: () => string;
+  openInboxImport: () => void;
 }): GmailImportApi {
-  const { scanGmailForShow, getHeadlinerName, getVenueName } = args;
+  const { scanGmailForShow, getHeadlinerName, getVenueName, openInboxImport } = args;
   const [scanning, setScanning] = useState(false);
   const [results, setResults] = useState<GmailResult[]>([]);
   const [showResults, setShowResults] = useState(false);
   const [dailyLimit, setDailyLimit] = useState<DailyLimitInfo | null>(null);
 
   const start = useCallback(() => {
-    const headlinerName = getHeadlinerName();
-    if (!headlinerName || headlinerName.length < 2) {
+    const headlinerName = getHeadlinerName().trim();
+    if (headlinerName.length < 2) {
       setShowResults(false);
+      openInboxImport();
       return;
     }
     setScanning(true);
     setShowResults(true);
     setDailyLimit(null);
+    setResults([]);
 
     const popup = window.open("/api/gmail", "gmail-auth", "width=500,height=600,popup=yes");
 
     const handler = async (e: MessageEvent) => {
       if (e.data?.type === "gmail-auth" && e.data.accessToken) {
+        // The popup closes itself right after this message. Stop watching
+        // it, or that reads as a cancel while the scan is still running.
+        clearInterval(checkClosed);
         window.removeEventListener("message", handler);
         try {
           const venueName = getVenueName();
@@ -72,9 +79,10 @@ export function useAddShowGmail(args: {
         }
       }
       if (e.data?.type === "gmail-auth-error") {
+        clearInterval(checkClosed);
         window.removeEventListener("message", handler);
         setScanning(false);
-        setResults([]);
+        setShowResults(false);
       }
     };
     window.addEventListener("message", handler);
@@ -84,9 +92,10 @@ export function useAddShowGmail(args: {
         clearInterval(checkClosed);
         window.removeEventListener("message", handler);
         setScanning(false);
+        setShowResults(false);
       }
     }, 500);
-  }, [scanGmailForShow, getHeadlinerName, getVenueName]);
+  }, [scanGmailForShow, getHeadlinerName, getVenueName, openInboxImport]);
 
   const hide = useCallback(() => setShowResults(false), []);
 

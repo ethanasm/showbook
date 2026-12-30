@@ -43,6 +43,16 @@ async function pickKind(page: Page, kind: RegExp) {
   await page.locator('main .add-kinds').getByRole('button', { name: kind }).click();
 }
 
+test('Gmail receipts on an empty form opens the inbox import', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-dark', 'one width is enough');
+  await loginAndSeedAsWorker(page);
+  await page.goto('/add');
+  await page.locator('main').getByRole('button', { name: /Gmail receipts/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Import from Gmail' });
+  await expect(dialog.getByTestId('gmail-consent-continue')).toBeVisible();
+  await expect(page).toHaveURL(/\/shows/);
+});
+
 for (const size of WIDTHS) {
   test.describe(`Add controls at ${size.width}px`, () => {
     test.beforeEach(async ({ page }, testInfo) => {

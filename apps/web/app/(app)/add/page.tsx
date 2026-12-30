@@ -120,6 +120,7 @@ export default function AddPage() {
     scanGmailForShow,
     getHeadlinerName: () => headlinerName,
     getVenueName: () => venue.name,
+    openInboxImport: () => router.push("/shows?view=past&import=gmail"),
   });
 
   // Briefly ring a field the chat just filled.
