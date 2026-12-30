@@ -167,9 +167,12 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    width: 460px;
+    --title-size: clamp(64px, min(8.4vw, 13.2vh), 150px);
+    --edge: clamp(44px, 4.4vw, 96px);
+    /* Room for the headline, which is wider than the buttons on big screens. */
+    width: max(460px, calc(var(--edge) + 3.2 * var(--title-size)));
     margin: 0;
-    padding: 84px 0 32px clamp(44px, 4.4vw, 96px);
+    padding: 84px 0 32px var(--edge);
     border-radius: 0;
     background: none;
   }
@@ -181,7 +184,7 @@
   }
   .signin__title {
     max-width: none;
-    font-size: clamp(64px, min(8.4vw, 13.2vh), 150px);
+    font-size: var(--title-size);
     line-height: 0.88;
     /* One word a line, however wide the window. */
     width: 3.2em;

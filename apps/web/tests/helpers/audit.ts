@@ -373,14 +373,19 @@ export async function overflowFailures(page: Page): Promise<string[]> {
     // report excuses anything; a text-overflow: ellipsis box (single-line
     // truncation by design) excuses only text and inline, non-replaced
     // elements, so a wide block or image inside a truncated line is caught.
+    // An aria-hidden picture inside a clipping box is cropped on purpose (the
+    // sign-in tickets run off the page); the picture's own box is still checked.
     const excused = (start: Element | null, subject: Element | 'text'): boolean => {
       const inlineSubject =
         subject === 'text' ||
         (getComputedStyle(subject).display === 'inline' && !REPLACED.has(subject.tagName.toUpperCase()));
+      let decorative = false;
       for (let a = start; a && a !== document.body; a = a.parentElement) {
         if (flagged.has(a)) return true;
         if (a.classList.contains('leaflet-container')) return true;
         if (isHScroller(a)) return true;
+        if (a.getAttribute('aria-hidden') === 'true') decorative = true;
+        if (decorative && /^(hidden|clip)$/.test(getComputedStyle(a).overflowX)) return true;
         if (inlineSubject) {
           const cs = getComputedStyle(a);
           if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') return true;

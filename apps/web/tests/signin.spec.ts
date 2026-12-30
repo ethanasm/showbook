@@ -73,9 +73,24 @@ test.describe('Sign-in page', () => {
     for (const [width, height] of [[900, 700], [1024, 768], [1440, 900], [1920, 1080]] as const) {
       await page.setViewportSize({ width, height });
       await page.goto('/signin');
-      const ticket = (await page.locator('[data-art="theatre"]').boundingBox())!;
-      const button = (await page.getByRole('button', { name: /sign in with google/i }).boundingBox())!;
-      expect(button.x + button.width, `button at ${width}`).toBeLessThanOrEqual(ticket.x + 1);
+      // The tickets are rotated, so ask what is painted at each right edge
+      // instead of comparing bounding boxes.
+      await page.addStyleTag({ content: '[data-art] { pointer-events: auto !important; }' });
+      const covered = await page.locator('.signin__title, .signin__subtitle, .signin__body button').evaluateAll((els) =>
+        els.flatMap((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const boxes = el.matches('button') ? [el.getBoundingClientRect()] : Array.from(range.getClientRects());
+          return boxes
+            .filter((r) =>
+              [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2].some((y) =>
+                document.elementsFromPoint(r.right - 1, y).some((hit) => hit.closest('[data-art]')),
+              ),
+            )
+            .map(() => (el.textContent ?? '').trim());
+        }),
+      );
+      expect(covered, `covered by a ticket at ${width}`).toEqual([]);
       await expectNoHorizontalOverflow(page);
     }
   });
