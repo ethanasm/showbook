@@ -646,7 +646,8 @@ was bought, and `REVENUECAT_IOS_PUBLIC_KEY`.
   it calls it again, a few times. If RevenueCat still doesn't list the purchase, the
   button goes away and the screen says not to subscribe again; the webhook or
   "Check again" opens the account. It also closes a Stripe payment page left open in
-  a browser. One waiting for a parent can be given up.
+  a browser, and cancels a Stripe subscription whose payment failed. While that one is
+  still being tried it refuses instead. One waiting for a parent can be given up.
 - **Purchases belong to the Showbook account.** The app starts RevenueCat with the
   account's id and never signs out of it, because that would make an anonymous
   customer who is then given the renewals. The next account signs in over the last.

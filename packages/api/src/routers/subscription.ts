@@ -9,7 +9,7 @@ import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { canSubscribe, needsSubscription, trialEnd, type SubscriptionPeriod } from '@showbook/shared';
+import { canSubscribe, needsSubscription, trialEnd, type SubscriptionPeriod, type SubscriptionState } from '@showbook/shared';
 import { BillingProviderError } from '../billing/http';
 import {
   cancelSubscription,
@@ -39,7 +39,6 @@ import {
 import { protectedProcedure, router } from '../trpc';
 
 const log = child({ component: 'api.subscription' });
-
 
 export function periodEnd(period: SubscriptionPeriod, from: Date): Date {
   const end = new Date(from);
@@ -126,6 +125,32 @@ async function claimBilling<T>(
   }
 }
 
+/** The store is still trying to charge for that one, so a second could cost twice. */
+function refuseUnpaid(status: { state: SubscriptionState } | null): void {
+  if (status?.state !== 'unpaid') return;
+  throw new TRPCError({
+    code: 'CONFLICT',
+    message: "Your last payment didn't go through and is being tried again. Update your payment method instead.",
+  });
+}
+
+/**
+ * Before anything new is bought, here or from Apple. Left alone, Stripe could still
+ * charge for one whose payment failed, also when it is due to be cancelled.
+ */
+async function stopUnpaid(billing: WebBilling, customer: string, userId: string): Promise<void> {
+  for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
+    if (isRunning(sub)) {
+      log.error({ event: 'billing.checkout.out_of_step', userId }, 'Stripe has a subscription that opens nothing');
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'You already have a subscription. Wait a few minutes and try again.',
+      });
+    }
+    await cancelSubscription(billing.stripeKey, sub.id);
+  }
+}
+
 const period = z.enum(['monthly', 'yearly']);
 
 export const subscriptionRouter = router({
@@ -140,12 +165,7 @@ export const subscriptionRouter = router({
     // It may have been bought on the phone or in another tab.
     await refreshAccount(ctx.db, userId);
     const status = await getSubscriptionStatus(ctx.db, userId, ctx.country);
-    if (status?.state === 'unpaid') {
-      throw new TRPCError({
-        code: 'CONFLICT',
-        message: "Your last payment didn't go through and is being tried again. Update your payment method instead.",
-      });
-    }
+    refuseUnpaid(status);
     if (!status || !canSubscribe(status)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'This account already has Showbook.' });
     }
@@ -168,17 +188,7 @@ export const subscriptionRouter = router({
     const start = async () => {
       const customer = await ensureCustomer(ctx.db, billing, userId, status.email);
       await expireOpenSessions(billing.stripeKey, customer);
-      for (const sub of await listSubscriptions(billing.stripeKey, customer)) {
-        if (isRunning(sub)) {
-          log.error({ event: 'billing.checkout.out_of_step', userId }, 'Stripe has a subscription that opens nothing');
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'You already have a subscription. Wait a few minutes and reload the page.',
-          });
-        }
-        // Its payment failed. Left alone, Stripe could still charge for it later.
-        await cancelSubscription(billing.stripeKey, sub.id);
-      }
+      await stopUnpaid(billing, customer, userId);
       return createCheckout(billing.stripeKey, {
         userId,
         customer,
@@ -219,9 +229,13 @@ export const subscriptionRouter = router({
       const userId = ctx.session.user.id;
       const billing = await requireStripe(ctx.db, userId);
       await refreshAccount(ctx.db, userId);
-      const open = !needsSubscription(await getSubscriptionAccess(ctx.db, userId));
-      const customer = input?.buying && !open ? await customerOf(ctx.db, userId) : null;
+      const access = await getSubscriptionAccess(ctx.db, userId);
+      const open = !needsSubscription(access);
+      if (!input?.buying || open) return { open };
+      refuseUnpaid(access);
+      const customer = await customerOf(ctx.db, userId);
       if (customer) {
+        await claimBilling(ctx.db, userId, () => stopUnpaid(billing, customer, userId), { toPay: false });
         // A payment page left open in a browser could still be paid. Failing to
         // close it is no reason to refuse Apple's.
         await expireOpenSessions(billing.stripeKey, customer).catch((err: unknown) =>

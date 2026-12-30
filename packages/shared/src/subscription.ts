@@ -62,7 +62,7 @@ export interface SubscriptionStatus {
   /** RevenueCat's public key for buying on the iPhone. Null when Apple isn't connected. */
   appStoreKey: string | null;
   period: SubscriptionPeriod | null;
-  /** ISO time the trial, the paid period or the extra time after a failed payment ends. */
+  /** ISO time the trial, the paid period or a failed payment ended it. */
   endsAt: string | null;
   /** The account a purchase would belong to. */
   email: string | null;

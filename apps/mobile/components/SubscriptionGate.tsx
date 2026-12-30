@@ -52,7 +52,7 @@ export function SubscriptionGate(): React.JSX.Element {
     } else if (move === 'release') {
       router.replace('/');
       // Being let go offline says nothing about subscribing.
-      setThanking(online && hadNone.current);
+      setThanking(online && hadNone.current && subscriptionThanks(data, 'Me') !== null);
       // The download after signing in was refused.
       if (online) void warmCacheForOfflineUse({ client, queryClient }).catch(() => undefined);
     }

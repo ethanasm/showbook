@@ -62,6 +62,7 @@ const revenueCat = (event: unknown, authorization = 'Bearer pass', secret = 'rcs
   );
 const paid = (over: object = {}) => ({
   type: 'customer.subscription.created',
+  created: 5,
   data: { object: { id: 'sub_1', status: 'trialing', metadata: { app: 'showbook' } } },
   ...over,
 });
@@ -69,7 +70,7 @@ const paid = (over: object = {}) => ({
 describe("Stripe's webhook", () => {
   it('records a new subscription, and asks for another try until it is saved', async () => {
     assert.equal((await stripe(paid())).status, 200);
-    assert.deepEqual(calls, [['changed', 'sub_1', 'started']]);
+    assert.deepEqual(calls, [['changed', 'sub_1', 'started', new Date(5000)]]);
     result = 'pending';
     assert.equal((await stripe(paid())).status, 503);
     result = new Error('down');
@@ -96,6 +97,7 @@ describe("Stripe's webhook", () => {
   it('hears of payments and refunds', async () => {
     const invoice = (app: string) => ({
       type: 'invoice.paid',
+      created: 5,
       data: {
         object: {
           id: 'in_1',
@@ -108,7 +110,7 @@ describe("Stripe's webhook", () => {
     assert.deepEqual(calls, []);
     await stripe(invoice('showbook'));
     await stripe({ type: 'charge.refunded', data: { object: { id: 'ch_1', customer: 'cus_1', metadata: {} } } });
-    assert.deepEqual(calls, [['changed', 'sub_1', 'paid'], ['refunded', 'cus_1']]);
+    assert.deepEqual(calls, [['changed', 'sub_1', 'paid', new Date(5000)], ['refunded', 'cus_1']]);
   });
 
   it('accepts and ignores what is not ours', async () => {

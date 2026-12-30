@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { AppState } from 'react-native';
+import { TRPCClientError } from '@trpc/client';
 import type { SubscriptionPeriod, SubscriptionStatus } from '@showbook/shared';
 import {
   buy,
@@ -159,8 +160,14 @@ export function useApplePurchase(apiKey: string | null): ApplePurchase {
       const plan = plans?.[period];
       if (!store || !plan || !apiKey || !userId) return;
       // It may have been bought on the website or another phone since.
-      const before = await mutateAsync({ buying: true }).catch(() => null);
+      const before = await mutateAsync({ buying: true }).catch((err: unknown) => {
+        // Another one is unpaid or already there: nothing to buy, and why.
+        if (!(err instanceof TRPCClientError) || err.data?.code !== 'CONFLICT') return null;
+        void utils.subscription.status.invalidate();
+        return { open: false, refused: err.message };
+      });
       if (!before) return say("Couldn't check your account. Nothing was charged. Try again in a few minutes.");
+      if ('refused' in before) return say(before.refused);
       if (before.open) return opened();
       await signInToStore(store, apiKey, userId);
       const result = await buy(store, plan);

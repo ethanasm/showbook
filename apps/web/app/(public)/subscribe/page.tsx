@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Subscribe" };
 export default async function SubscribePage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string | string[]; updated?: string }>;
+  searchParams: Promise<{ session_id?: string | string[]; updated?: string | string[] }>;
 }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/signin");

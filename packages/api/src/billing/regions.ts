@@ -3,9 +3,10 @@
 import type { SubscriptionCurrency } from '@showbook/shared';
 
 /**
- * By two-letter country. Every EU country needs its own money priced:
- * otherwise Stripe converts one of our prices, at its own rate. The last seven in euros are EU territories with their own code. Other countries wait for a price
- * with their tax in it and a look at their consumer law.
+ * By two-letter country. Every EU country needs a price in its own money: otherwise
+ * Stripe converts one of ours, at its own rate. The last seven in euros are EU
+ * territories with their own code. Other countries wait for a price with their tax in
+ * it and a look at their consumer law.
  */
 const SOLD_IN: Record<SubscriptionCurrency, string> = {
   usd: 'US',

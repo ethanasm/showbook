@@ -1,3 +1,3 @@
--- A failed payment ends access, so the row keeps when it failed instead of an
--- extended end date. Nothing has been sold yet, so there is nothing to convert.
-ALTER TABLE "user_subscriptions" RENAME COLUMN "grace_until" TO "payment_failed_at";
+-- Replaces grace_until: a failed payment gets no extra time any more. The old column
+-- stays until nothing deployed reads it, so a later migration has to drop it.
+ALTER TABLE "user_subscriptions" ADD COLUMN "payment_failed_at" timestamp with time zone;

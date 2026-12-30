@@ -255,6 +255,10 @@ describe('who is locked', () => {
     assert.equal(await canUseApp(dbWith([failed]), 'u'), false);
     const status = await getSubscriptionStatus(dbWith([old, failed]), 'u', null, NOW);
     assert.deepEqual([status?.state, status?.stores], ['unpaid', ['stripe']]);
+    // Also beside one that keeps the app open.
+    const running = { ...old, expiresAt: day(5) };
+    const both = await getSubscriptionStatus(dbWith([failed, running]), 'u', null, NOW);
+    assert.deepEqual([both?.state, both?.stores], ['cancelled', ['app_store', 'stripe']]);
   });
 
   it("ignores another app's purchase", async () => {

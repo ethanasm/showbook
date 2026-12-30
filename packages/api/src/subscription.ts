@@ -188,6 +188,8 @@ export interface SubscriptionAccess {
   state: SubscriptionState;
   /** The one to show: the healthiest that is running, or the last that ended. */
   subscription: Subscription | null;
+  /** All of them, in the order to show them. */
+  subscriptions: Subscription[];
   /** Every one that is still running. */
   running: Subscription[];
   email: string | null;
@@ -252,7 +254,7 @@ export async function getSubscriptionAccess(
   const running = subscriptions.filter((sub) => !hasEnded(sub, now));
   const subscription = subscriptions[0] ?? null;
   const state = subscription ? subscriptionState(subscription, now) : 'none';
-  const access = { state, subscription, running, email: account.email };
+  const access = { state, subscription, subscriptions, running, email: account.email };
   const cutoff = freeBefore();
   if (needsSubscription(access) && cutoff && account.createdAt < cutoff) {
     return { ...access, state: 'included' };
@@ -336,9 +338,9 @@ export async function getSubscriptionStatus(
 ): Promise<SubscriptionStatus | null> {
   const access = await getSubscriptionAccess(db, userId, now);
   if (!access) return null;
-  const { state, subscription, running, email } = access;
-  // One that is being tried again is still the one to manage.
-  const shown = state === 'unpaid' && subscription ? [subscription] : running;
+  const { state, subscription, subscriptions, email } = access;
+  // One the store is still trying to charge for has to stay in sight.
+  const shown = subscriptions.filter((sub) => !hasEnded(sub, now) || subscriptionState(sub, now) === 'unpaid');
   const live = shown[0] ?? null;
   const offer = subscriptionOffer(country);
   const billing = webBilling();

@@ -54,6 +54,8 @@ async function handle(
 
 const stripeEvent = z.object({
   type: z.string(),
+  /** Seconds. The same when it is sent again. */
+  created: z.number().nullish(),
   data: z.object({
     object: z.object({
       id: z.string(),
@@ -102,9 +104,10 @@ export async function handleStripeWebhook(request: Request): Promise<Response> {
   const event = stripeEvent.safeParse(read.event).data;
   if (!event) return answer(200);
   const { id, metadata, customer, parent } = event.data.object;
+  const since = event.created ? new Date(event.created * 1000) : new Date();
   const changed = (sub: string, what: 'started' | 'paid' | 'changed', app: string | undefined) =>
     app === 'showbook'
-      ? handle('stripe', async () => (await subscriptionChanged(db, sub, what)) !== 'pending')
+      ? handle('stripe', async () => (await subscriptionChanged(db, sub, what, since)) !== 'pending')
       : answer(200);
   switch (event.type) {
     case 'customer.subscription.created':
