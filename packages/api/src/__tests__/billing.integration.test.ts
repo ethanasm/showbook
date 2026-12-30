@@ -52,6 +52,7 @@ let reported: string[];
 let down: string | null;
 let queued: FakeSenderCalls;
 let failing: string | null;
+let failingWith: { status: number; code: string };
 let missingCustomer: string | null;
 let slowMs: number;
 let monthlyCents: number;
@@ -219,6 +220,7 @@ beforeEach(async () => {
   reported = [];
   down = null;
   failing = null;
+  failingWith = { status: 500, code: 'api_error' };
   missingCustomer = null;
   slowMs = 0;
   monthlyCents = 299;
@@ -231,7 +233,7 @@ beforeEach(async () => {
     if (url.host === down) return Response.json({ error: { code: 'down' } }, { status: 500 });
     if (slowMs) await new Promise((r) => setTimeout(r, slowMs));
     if (failing && url.pathname.endsWith(failing) && init.method === 'POST') {
-      return Response.json({ error: { code: 'api_error' } }, { status: 400 });
+      return Response.json({ error: { code: failingWith.code } }, { status: failingWith.status });
     }
     const about = `${url.search}&${typeof init.body === 'string' ? init.body : ''}`;
     if (missingCustomer && about.includes(`customer=${missingCustomer}`)) {
@@ -260,6 +262,7 @@ describe('subscribing on the website', () => {
     assert.deepEqual(sent, {
       mode: 'subscription',
       'managed_payments[enabled]': 'true',
+      currency: 'usd',
       'line_items[0][price]': 'price_m',
       'line_items[0][quantity]': '1',
       customer,
@@ -685,7 +688,7 @@ describe('the EU and UK', () => {
     await from(id, 'SE').checkout({ period: 'monthly' });
     assert.equal(called('POST', '/checkout/sessions')[0]!.body.get('currency'), 'eur');
     await from(id, 'US').checkout({ period: 'monthly' });
-    assert.equal(called('POST', '/checkout/sessions').at(-1)!.body.get('currency'), null);
+    assert.equal(called('POST', '/checkout/sessions').at(-1)!.body.get('currency'), 'usd');
     // Not priced in Stripe yet.
     await assert.rejects(from(id, 'GB').checkout({ period: 'monthly' }));
     await assert.rejects(from(id, 'NO').checkout({ period: 'monthly' }), /doesn't sell/);
@@ -764,15 +767,55 @@ describe('the EU and UK', () => {
       failing = path;
       const { finished } = await from(id, 'DE').withdraw();
       assert.equal(finished, path === '/receipts');
-      // A refused refund doesn't leave it charging.
+      // A failed refund doesn't leave it charging.
       assert.equal(sub.status, 'canceled');
       assert.equal(await stateOf(id), 'ended');
+      // An outage is not a refusal: no email yet, and the queue tries again.
+      if (path === '/refunds') await assert.rejects(runQueued(), /stripe answered 500/);
       failing = null;
       assert.equal((await runQueued()).length, 1);
       assert.equal(sub.status, 'canceled');
       assert.equal(await stateOf(id), 'ended');
       assert.equal(reported.at(-1), sub.id);
     }
+  });
+
+  it('keeps a sale that was billed in a country it does not sell in', async () => {
+    const id = user('elsewhere');
+    await createTestUser(id);
+    country = 'NO';
+    const session = await pay(id);
+    assert.equal(await completeCheckout(db, session), 'done');
+    assert.equal(called('GET', `/customers/${await customerOf(id)}`).length, 1);
+    assert.equal(subs.at(-1)!.status, 'active');
+    assert.equal(await stateOf(id), 'active');
+  });
+
+  it('says so when Stripe refuses the refund, and writes again once it takes it', async () => {
+    const id = user('refused');
+    await createTestUser(id);
+    await completeCheckout(db, await pay(id));
+    subs.at(-1)!.paid = 349;
+    failing = '/refunds';
+    failingWith = { status: 400, code: 'charge_not_refundable' };
+    await from(id, 'DE').withdraw();
+    const [first] = await runQueued();
+    assert.deepEqual([first!.refund?.amount, first!.refused, first!.late], [3.49, 'refused', false]);
+    // Still refused: nothing new to say.
+    assert.deepEqual(await runQueued(), []);
+    failing = null;
+    const [second] = await runQueued();
+    assert.deepEqual([second!.refund?.amount, second!.refused, second!.late], [3.49, 'refused', true]);
+    const { length } = queued.sent;
+    assert.equal(length, 3);
+
+    // The first email went out, and then the job itself failed: it starts over.
+    queued.sent.push(queued.sent[0]!);
+    const [again] = await runQueued();
+    assert.deepEqual([again!.refused, again!.late], [null, false]);
+    failing = '/refunds';
+    failingWith = { status: 400, code: 'charge_disputed' };
+    assert.equal((await runQueued())[0]!.refused, 'disputed');
   });
 
   it('refunds a payment that arrives during it or after it', async () => {

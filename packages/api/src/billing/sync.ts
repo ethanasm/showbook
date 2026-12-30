@@ -10,6 +10,7 @@ import { and, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { userSubscriptions, users, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
 import {
+  billingMode,
   GRACE_DAYS,
   productFor,
   productPeriod,
@@ -19,9 +20,11 @@ import {
   type Subscription,
   type WebBilling,
 } from '../subscription';
+import { saleCurrency } from './regions';
 import { recordTrial } from './trials';
 import { deleteCustomer, getPurchases, reportStripePurchase, type Purchase } from './revenuecat';
 import {
+  billingCountry,
   cancelSubscription,
   expireOpenSessions,
   getCheckout,
@@ -236,7 +239,10 @@ export async function completeCheckout(
   const { subscription } = session;
   if (session.status !== 'complete' || !subscription) return 'not_paid';
 
-  const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, owner));
+  const [account] = await db
+    .select({ customer: users.stripeCustomerId })
+    .from(users)
+    .where(eq(users.id, owner));
   if (account) {
     await reportStripePurchase(billing.revenueCatStripeKey, owner, subscription.id);
   }
@@ -268,6 +274,15 @@ export async function completeCheckout(
       "RevenueCat took a purchase but doesn't list it yet",
     );
     return 'pending';
+  }
+  // Stripe always reports a checkout, so once is enough.
+  if (!userId && account?.customer) {
+    // Bought from another country, or through a VPN. The sale stands: someone looks at
+    // it in Stripe before the trial ends.
+    const billedIn = await billingCountry(billing.stripeKey, account.customer);
+    if (billedIn && !saleCurrency(billedIn, { test: billingMode() === 'test' })) {
+      log.error({ event: 'billing.sold_elsewhere', userId: owner }, "Billed in a country the website doesn't sell in");
+    }
   }
   log.info(
     { event: 'billing.checkout.completed', userId: owner, from: userId ? 'page' : 'webhook' },

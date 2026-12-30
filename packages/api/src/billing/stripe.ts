@@ -207,17 +207,28 @@ export async function latestInvoice(key: string, id: string): Promise<StripeInvo
   return sub.latest_invoice;
 }
 
-/** Everything that is left of a payment. Asking twice refunds once. */
-export async function refundPayment(key: string, paymentIntent: string): Promise<void> {
+/** Why Stripe won't refund. `disputed`: the buyer's bank has the payment and decides. */
+export type RefundRefusal = 'refused' | 'disputed';
+
+/**
+ * Everything that is left of a payment. Asking twice refunds once. Null when it is
+ * on its way back; throws when Stripe may still take it a minute later.
+ */
+export async function refundPayment(
+  key: string,
+  paymentIntent: string,
+): Promise<RefundRefusal | null> {
   try {
     const refund = await call<{ status: string | null }>(key, 'POST', '/refunds', {
       payment_intent: paymentIntent,
     });
-    if (refund.status === 'failed' || refund.status === 'canceled') {
-      throw new Error(`Stripe's refund is ${refund.status}`);
-    }
+    return refund.status === 'failed' || refund.status === 'canceled' ? 'refused' : null;
   } catch (err) {
-    if (err instanceof BillingProviderError && err.code === 'charge_already_refunded') return;
+    if (!(err instanceof BillingProviderError)) throw err;
+    if (err.code === 'charge_already_refunded') return null;
+    if (err.code === 'charge_disputed') return 'disputed';
+    // 401 and 403 are our key, 409 another run of the same thing.
+    if (err.status === 400 || err.status === 402 || err.status === 404) return 'refused';
     throw err;
   }
 }
@@ -255,8 +266,9 @@ export async function createCheckout(
     mode: 'subscription',
     managed_payments: { enabled: true },
     line_items: [{ price: input.price, quantity: 1 }],
-    // Left out in dollars, so Stripe can still show other countries their own money.
-    currency: input.currency === 'usd' ? undefined : input.currency,
+    // Always, or Stripe picks one of ours by where the buyer seems to be, not the one
+    // we showed. Whether it can still offer a currency we have no price in is untested.
+    currency: input.currency,
     customer: input.customer,
     client_reference_id: input.userId,
     // The card is taken before the trial starts.

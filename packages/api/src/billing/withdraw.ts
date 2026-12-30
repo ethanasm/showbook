@@ -23,6 +23,7 @@ import {
   latestInvoice,
   listSubscriptions,
   refundPayment,
+  type RefundRefusal,
   type StripeSubscription,
 } from './stripe';
 import { refreshAccount, requireWebBilling } from './sync';
@@ -43,8 +44,10 @@ export interface WithdrawalEmail {
   at: string;
   refund: Refund | null;
   open: boolean;
-  /** A payment that came after the first email, now refunded. */
+  /** The second email: a payment that was open or not refunded before is now. */
   late: boolean;
+  /** Why the first refund wasn't taken. When `late`, one has been now. */
+  refused: RefundRefusal | null;
 }
 export interface Withdrawal {
   subscription: string;
@@ -110,6 +113,7 @@ async function newestInvoice(
 
 /** `open`: a payment could still go through, and would be refunded then. */
 export interface WithdrawalResult {
+  /** What was paid back, or still has to be when that was refused. */
   refund: Refund | null;
   open: boolean;
 }
@@ -123,17 +127,18 @@ export async function withdraw(
   billing: WebBilling,
   account: { userId: string; email: string | null; customer: string },
 ): Promise<(WithdrawalResult & { finished: boolean }) | null> {
+  const unfinished = { refund: null, open: false, finished: false };
   const found = await findWithdrawal(billing, account.customer);
   if (!found) return null;
   const { userId, email } = account;
   const job = { userId, email, subscription: found.subscription, at: new Date().toISOString() };
   await enqueueWithdrawal(job, 60);
   try {
-    const { refund, open } = await finishWithdrawal(db, job);
-    return { refund, open, finished: true };
+    const { refund, open, refused } = await finishWithdrawal(db, job);
+    return refused ? unfinished : { refund, open, finished: true };
   } catch (err) {
     log.warn({ event: 'billing.withdrawal.deferred', userId, err }, 'A withdrawal is left to its job');
-    return { refund: null, open: false, finished: false };
+    return unfinished;
   }
 }
 
@@ -141,16 +146,22 @@ export async function withdraw(
 export async function finishWithdrawal(
   db: Database,
   { userId, subscription, at }: Pick<WithdrawalJob, 'userId' | 'subscription' | 'at'>,
-): Promise<WithdrawalResult & { reported: boolean }> {
+): Promise<WithdrawalResult & { reported: boolean; refused: RefundRefusal | null }> {
   const billing = requireWebBilling();
   // Refund first: if the server stops here, nobody is cancelled and unpaid. When
-  // Stripe refuses the refund, it still has to stop charging.
-  let refused: unknown = null;
+  // the refund doesn't go through, it still has to stop charging.
+  let refused: RefundRefusal | null = null;
+  let failure: unknown = null;
   const giveBack = async (payment: Payment) => {
     if (!payment) return;
-    await refundPayment(billing.stripeKey, payment.paymentIntent).catch((err: unknown) => {
-      refused = err;
-    });
+    try {
+      const reason = await refundPayment(billing.stripeKey, payment.paymentIntent);
+      if (!reason) return;
+      refused = reason;
+      log.error({ event: 'billing.withdrawal.refund_failed', userId, reason }, 'Stripe refused to refund a withdrawal');
+    } catch (err) {
+      failure = err;
+    }
   };
   const first = await newestInvoice(billing, subscription);
   await giveBack(first.payment);
@@ -179,15 +190,14 @@ export async function finishWithdrawal(
       ),
     );
   const reported = await tellRevenueCat(db, billing, userId, subscription);
-  if (refused) {
-    log.error({ event: 'billing.withdrawal.refund_failed', userId, err: refused }, 'Could not refund a withdrawal');
-    throw refused;
-  }
+  // The queue tries again soon.
+  if (failure) throw failure;
   const payment = last.payment ?? first.payment;
   return {
     refund: payment && { amount: payment.amount, currency: payment.currency },
     open: last.open,
     reported,
+    refused,
   };
 }
 
@@ -218,24 +228,29 @@ const LOOKS = 28;
 
 /**
  * What the queue runs: finish, confirm by email, and look again while something
- * is open. A payment refunded by a later look gets an email of its own.
+ * is open or not refunded. A later look that refunds sends an email of its own.
  */
 export async function runWithdrawal(
   db: Database,
   job: WithdrawalJob,
   sendEmail: (mail: WithdrawalEmail) => Promise<void>,
 ): Promise<void> {
-  const { refund, open, reported } = await finishWithdrawal(db, job);
+  const { refund, open, reported, refused } = await finishWithdrawal(db, job);
   const { userId, email, subscription, at, looks = 0, refunded = false } = job;
   const late = looks > 0;
+  const paidBack = refund !== null && !refused;
+  const saidRefused = late ? (job.refused ?? null) : refused;
+  if (email && (!late || (paidBack && !refunded))) {
+    await sendEmail({ userId, email, subscription, at, refund, open, late, refused: saidRefused });
+  }
   if (!late) {
-    log.info({ event: 'billing.withdrawn', userId, refunded: refund !== null }, 'Withdrew from a subscription');
+    log.info({ event: 'billing.withdrawn', userId, refunded: paidBack }, 'Withdrew from a subscription');
   }
-  if (email && (!late || (refund && !refunded))) {
-    await sendEmail({ userId, email, subscription, at, refund, open, late });
-  }
-  if (!open && reported) return;
+  if (!open && reported && !refused) return;
   if (looks < LOOKS) {
-    await enqueueWithdrawal({ ...job, looks: looks + 1, refunded: refund !== null }, LOOK_AGAIN_S);
-  } else log.warn({ event: 'billing.withdrawal.unsettled', userId }, 'Gave up looking at a withdrawal');
+    await enqueueWithdrawal(
+      { ...job, looks: looks + 1, refunded: refunded || paidBack, refused: saidRefused },
+      LOOK_AGAIN_S,
+    );
+  } else log.error({ event: 'billing.withdrawal.unsettled', userId, refused }, 'Gave up looking at a withdrawal');
 }

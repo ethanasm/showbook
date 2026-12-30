@@ -275,6 +275,10 @@ export const CRITICAL_EVENTS = [
   'pgboss.boot.failed',
   'env.validate.failed',
   'health.check.email.failed',
+  'billing.sold_elsewhere',
+  // Someone is owed money.
+  'billing.withdrawal.refund_failed',
+  'billing.withdrawal.unsettled',
 ] as const;
 
 /** A provider limit at 80%: worth a look, but nothing has broken yet. */

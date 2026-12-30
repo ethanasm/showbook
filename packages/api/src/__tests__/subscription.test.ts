@@ -21,6 +21,7 @@ import {
   type Subscription,
 } from '../subscription';
 import { periodEnd } from '../routers/subscription';
+import { saleCurrency } from '../billing/regions';
 import { makeFakeDb } from './_fake-db';
 
 const NOW = new Date('2026-12-30T12:00:00Z');
@@ -115,6 +116,12 @@ describe('settings', () => {
     if (was === undefined) delete env.NODE_ENV;
     else env.NODE_ENV = was;
     assert.equal(guarded, false);
+    // The UK has a price, but not for real money yet.
+    const real = (country: string) => saleCurrency(country, { test: false });
+    assert.deepEqual(['US', 'DE', 'GB'].map(real), ['usd', 'eur', null]);
+    process.env.BILLING_MODE = 'off';
+    process.env.BILLING_TEST_COUNTRY = 'DE';
+    assert.equal(subscriptionOffer('US').currency, 'usd');
   });
 
   it('sells in euros in the EU, in pounds in the UK and in dollars elsewhere', () => {
