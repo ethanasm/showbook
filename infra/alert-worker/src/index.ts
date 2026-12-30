@@ -10,10 +10,13 @@
  *   - Cloudflare's own check says DMARC passed, and From is a sender below
  *   - it is about something of ours, since anyone can open an account with
  *     these services and aim its alerts at this address:
- *       Axiom         every Axiom link points at our organization
- *       UptimeRobot   the checked URL is on our domain
- *       Cloudflare    every dashboard link points at our account
- *       Google Cloud  every console link names our project
+ *       Axiom         the Axiom links are to our organization
+ *       UptimeRobot   the checked URL is on one of our sites
+ *       Cloudflare    the account named in dashboard links is ours
+ *       Google Cloud  the project named in console links is ours
+ *     UptimeRobot's proof is the weakest: anyone can check our public sites
+ *     from their own account. So its alerts have a smaller daily limit, which
+ *     leaves runs for the others.
  *   - it announces a triggered alert, not a resolved one
  *   - the same alert has not started a run within COOLDOWN_MINUTES, and the
  *     day's MAX_RUNS_PER_DAY is not used up
@@ -32,8 +35,8 @@
 /** What makes an alert ours, per source. */
 export interface Ours {
   AXIOM_ORG: string;
-  /** Domain of the sites UptimeRobot checks, subdomains included. */
-  SITE_DOMAIN?: string;
+  /** Host names of the sites UptimeRobot checks, separated by spaces. */
+  SITE_HOSTS?: string;
   CLOUDFLARE_ACCOUNT?: string;
   GOOGLE_PROJECT?: string;
 }
@@ -68,6 +71,9 @@ export interface GateStorage {
 const MAX_BYTES = 256 * 1024;
 const MAX_TEXT = 4000;
 const TIMEOUT_MS = 30_000;
+/** Of MAX_RUNS_PER_DAY, how many UptimeRobot mail may use. */
+const MAX_UPTIME_RUNS = 4;
+const MAX_NESTING = 4;
 /** One plain address, bare or after a display name. */
 const FROM = /^(?:[^<>,]*<([^<>@\s,]+@[^<>@\s,]+)>|([^<>@\s,]+@[^<>@\s,]+))$/;
 
@@ -136,13 +142,45 @@ function decodeBody(body: string, encoding: string): string {
   return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
 }
 
+/** An encoded header (RFC 2047), which any non-ASCII subject arrives as. */
+function decodeWords(value: string): string {
+  return value
+    .replace(/(\?=) +(?==\?)/g, '$1')
+    .replace(/=\?[\w-]+\?([bq])\?([^?\s]*)\?=/gi, (_, encoding: string, word: string) =>
+      /b/i.test(encoding)
+        ? decodeBody(word, 'base64')
+        : decodeBody(word.replace(/_/g, ' '), 'quoted-printable'),
+    );
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
+
+function decodeEntities(value: string): string {
+  return value.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|nbsp));/gi, (all, dec, hex, name) => {
+    if (name) return ENTITIES[(name as string).toLowerCase()]!;
+    const code = dec ? Number(dec) : parseInt(hex as string, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
+
+/** Cuts out elements whose content is not text. Linear, whatever the input. */
+function dropHidden(html: string): string {
+  const lower = html.toLowerCase();
+  const open = /<(style|script|head)[\s>]/g;
+  let kept = '';
+  let at = 0;
+  for (let match; (match = open.exec(lower)); ) {
+    kept += `${html.slice(at, match.index)} `;
+    const close = lower.indexOf(`</${match[1]}`, match.index);
+    if (close < 0) return kept;
+    at = open.lastIndex = close;
+  }
+  return kept + html.slice(at);
+}
+
 /** Visible text of an HTML body, for senders that leave out text/plain. */
 function htmlText(html: string): string {
-  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
-  return html
-    .replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&(amp|lt|gt|quot|nbsp);/gi, (_, name: string) => entities[name.toLowerCase()]!)
+  return decodeEntities(dropHidden(html).replace(/<[^<>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -153,30 +191,27 @@ interface Content {
   links: string[];
 }
 
-/** The text/plain part, or the HTML as text. Parts are read one level deep. */
+/** The first text/plain part, or else the first HTML part as text. */
 function readContent(headers: Header[], body: string): Content {
   let plain = '';
   let html = '';
-  const add = (partHeaders: Header[], partBody: string, fallback: string) => {
-    const type = header(partHeaders, 'content-type') || fallback;
-    if (/^text\/plain/i.test(type)) {
+  const read = (partHeaders: Header[], partBody: string, depth: number) => {
+    const type = header(partHeaders, 'content-type') || (depth === 0 ? 'text/plain' : '');
+    const boundary = /boundary="?([^";]+)"?/i.exec(type)?.[1];
+    if (boundary) {
+      if (depth === MAX_NESTING) return;
+      for (const chunk of `\n${partBody}`.split(`\n--${boundary}`).slice(1)) {
+        const part = splitMessage(chunk.replace(/^[ \t]*\n/, ''));
+        read(part.headers, part.body, depth + 1);
+      }
+    } else if (/^text\/plain/i.test(type)) {
       plain ||= decodeBody(partBody, header(partHeaders, 'content-transfer-encoding'));
     } else if (/^text\/html/i.test(type)) {
       html ||= decodeBody(partBody, header(partHeaders, 'content-transfer-encoding'));
     }
   };
-  const boundary = /boundary="?([^";]+)"?/i.exec(header(headers, 'content-type'))?.[1];
-  if (boundary) {
-    for (const chunk of `\n${body}`.split(`\n--${boundary}`).slice(1)) {
-      const part = splitMessage(chunk.replace(/^[ \t]*\n/, ''));
-      add(part.headers, part.body, '');
-    }
-  } else {
-    add(headers, body, 'text/plain');
-  }
-  const hrefs = [...html.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi)].map((match) =>
-    match[1]!.replace(/&amp;/gi, '&'),
-  );
+  read(headers, body, 0);
+  const hrefs = [...html.matchAll(/\bhref=["']([^"']+)["']/gi)].map((match) => decodeEntities(match[1]!));
   return {
     text: plain || htmlText(html),
     links: [...(plain.match(/https?:\/\/[^\s)<>"]+/gi) ?? []), ...hrefs],
@@ -212,35 +247,63 @@ function readAxiom({ text }: Content, ours: Ours): Alert {
 }
 
 function readUptimeRobot({ text }: Content, ours: Ours, subject: string): Alert {
-  if (!/\bmonitor is down\b/i.test(subject)) return refuse('not_triggered');
-  const checked = /Checked URL[\s#*-]*(https?:\/\/[^\s<>)"]+)/i.exec(text)?.[1];
-  if (!checked || !ours.SITE_DOMAIN || !URL.canParse(checked)) return refuse('org');
-  const { host, pathname } = new URL(checked);
-  if (host !== ours.SITE_DOMAIN && !host.endsWith(`.${ours.SITE_DOMAIN}`)) return refuse('org');
+  if (!/^(?:test:\s*)?monitor is down\b/i.test(subject)) return refuse('not_triggered');
+  // The last one, because the monitor's name comes first and can say anything.
+  const checked = [...text.matchAll(/Checked URL[\s#*-]*(https?:\/\/[^\s<>)"]+)/gi)].at(-1)?.[1];
+  if (!checked || !URL.canParse(checked)) return refuse('org');
+  const { host } = new URL(checked);
+  if (!(ours.SITE_HOSTS ?? '').split(/\s+/).includes(host)) return refuse('org');
   // The test button's mail has "TEST:" in front. Keep it from using up the
-  // cooldown of the real alert.
-  const test = /^test\b/i.test(subject) ? 'test:' : '';
-  return { ok: true, key: `uptimerobot:${test}${host}${pathname}`, text: withSubject(subject, text) };
+  // cooldown of the real alert. The path is left out of the key, because
+  // whoever sets up a monitor picks it.
+  const test = /^test:/i.test(subject) ? 'test:' : '';
+  return { ok: true, key: `${UPTIME_KEY}${test}${host}`, text: withSubject(subject, text) };
 }
+
+// Cloudflare and Google put the state in the subject around the alert's own
+// name, so only its place in the subject tells "resolved" from a name with
+// that word in it.
 
 function readCloudflare({ text, links }: Content, ours: Ours, subject: string): Alert {
   const account = /^https:\/\/dash\.cloudflare\.com\/([0-9a-f]{32})\b/gi;
   if (!allOurs(links, account, ours.CLOUDFLARE_ACCOUNT)) return refuse('org');
-  if (/\b(?:resolved|recovered|ended)\b/i.test(subject)) return refuse('not_triggered');
-  // What follows holds an unsubscribe link with a token in it.
-  const body = text.split(/Why am I receiving this email/i)[0]!;
-  return { ok: true, key: `cloudflare:${subject.slice(0, 300)}`, text: withSubject(subject, body) };
+  if (!/^\[alert\]/i.test(subject) || /\b(?:resolved|recovered|ended)[.!]?$/i.test(subject)) {
+    return refuse('not_triggered');
+  }
+  const policy = firstMatch(links, /\/notifications\/edit\/([0-9a-f]+)/i);
+  // The rest of the mail is about the notification, not the alert.
+  const body = text.split(/Why\s+am\s+I\s+receiving\s+this\s+email/i)[0]!;
+  return { ok: true, key: keyOf('cloudflare', policy, subject), text: withSubject(subject, body) };
 }
 
 function readGoogle({ text, links }: Content, ours: Ours, subject: string): Alert {
-  const console = links.filter((link) => /^https:\/\/console\.cloud\.google\.com\//i.test(link));
-  if (!allOurs(console, /[?&]project=([\w-]+)/gi, ours.GOOGLE_PROJECT)) return refuse('org');
-  if (/\b(?:resolved|recovered|closed)\b/i.test(subject)) return refuse('not_triggered');
-  return { ok: true, key: `google:${subject.slice(0, 300)}`, text: withSubject(subject, text) };
+  const consoleLinks = links.filter((link) => /^https:\/\/console\.cloud\.google\.com\//i.test(link));
+  if (!allOurs(consoleLinks, /[?&]project=([\w-]+)/gi, ours.GOOGLE_PROJECT)) return refuse('org');
+  if (!/^\[?alert\b/i.test(subject)) return refuse('not_triggered');
+  const policy = firstMatch(consoleLinks, /\/policies\/(\d+)/i);
+  return { ok: true, key: keyOf('google', policy, subject), text: withSubject(subject, text) };
 }
 
+const UPTIME_KEY = 'uptimerobot:';
+
+function firstMatch(links: string[], find: RegExp): string {
+  for (const link of links) {
+    const found = find.exec(link)?.[1];
+    if (found) return found;
+  }
+  return '';
+}
+
+function keyOf(source: string, policy: string, subject: string): string {
+  return `${source}:${policy}:${subject.slice(0, 300)}`;
+}
+
+/** Links that act without a sign-in stay out of what the task reads. */
 function withSubject(subject: string, text: string): string {
-  return `${subject}\n\n${text.trim()}`.slice(0, MAX_TEXT);
+  const safe = text.replace(/https?:\/\/[^\s<>)"]+/gi, (link) =>
+    /token|unsubscribe/i.test(link) ? '[link removed]' : link,
+  );
+  return `${subject}\n\n${safe.trim()}`.slice(0, MAX_TEXT);
 }
 
 /** `raw` is the message with one character per byte. */
@@ -250,7 +313,7 @@ export function readAlert(raw: string, ours: Ours): Alert {
   const from = headers.filter(([name]) => name === 'from');
   const parsed = from.length === 1 ? FROM.exec(from[0]![1]) : null;
   const sender = (parsed?.[1] ?? parsed?.[2] ?? '').toLowerCase();
-  const subject = header(headers, 'subject');
+  const subject = decodeWords(header(headers, 'subject')).trim();
 
   if (sender.endsWith('@mail.axiom.co')) return readAxiom(readContent(headers, body), ours);
   switch (sender) {
@@ -265,7 +328,7 @@ export function readAlert(raw: string, ours: Ours): Alert {
       return {
         ok: false,
         reason: 'forwarding_confirmation',
-        code: /confirmation code\s*:?\s*(\d{6,12})\b/i.exec(readContent(headers, body).text)?.[1],
+        code: /confirmation code[\s:]*(\d{6,12})\b/i.exec(readContent(headers, body).text)?.[1],
       };
     default:
       return refuse('from');
@@ -304,10 +367,9 @@ export class AlertGate {
     };
     const seenKey = `seen:${key}`;
     const today = Math.floor(now / DAY_MS);
-    const runs = (await storage.get<{ day: number; count: number }>('runs')) ?? {
-      day: today,
-      count: 0,
-    };
+    const uptime = key.startsWith(UPTIME_KEY) ? 1 : 0;
+    const stored = await storage.get<{ day: number; count: number; uptime?: number }>('runs');
+    const runs = { day: today, count: 0, uptime: 0, ...stored };
 
     if (action === 'confirm') {
       await storage.put({ [seenKey]: { until: now + cooldownMs, day: today, pending: false } });
@@ -317,7 +379,13 @@ export class AlertGate {
       const entry = await storage.get<Entry>(seenKey);
       await storage.delete(seenKey);
       if (entry?.day === runs.day) {
-        await storage.put({ runs: { day: runs.day, count: Math.max(0, runs.count - 1) } });
+        await storage.put({
+          runs: {
+            day: runs.day,
+            count: Math.max(0, runs.count - 1),
+            uptime: Math.max(0, runs.uptime - uptime),
+          },
+        });
       }
       return Response.json({ result: 'released' });
     }
@@ -328,10 +396,11 @@ export class AlertGate {
     const seen = await storage.get<Entry>(seenKey);
     if (seen) return Response.json({ result: seen.pending ? 'pending' : 'cooldown' });
     const count = runs.day === today ? runs.count : 0;
-    if (count >= maxPerDay) return Response.json({ result: 'daily_limit' });
+    const uptimeCount = runs.day === today ? runs.uptime : 0;
+    if (count >= maxPerDay || (uptime && uptimeCount >= MAX_UPTIME_RUNS)) return Response.json({ result: 'daily_limit' });
     await storage.put({
       [seenKey]: { until: now + LEASE_MS, day: today, pending: true },
-      runs: { day: today, count: count + 1 },
+      runs: { day: today, count: count + 1, uptime: uptimeCount + uptime },
     });
     return Response.json({ result: 'claimed' });
   }

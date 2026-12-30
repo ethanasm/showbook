@@ -14,8 +14,8 @@
   "vars": {
     // Alerts must link to this Axiom organization.
     "AXIOM_ORG": "showbook-egap",
-    // UptimeRobot alerts must be about a site on this domain.
-    "SITE_DOMAIN": "ethanasm.me",
+    // UptimeRobot alerts must be about one of these sites.
+    "SITE_HOSTS": "showbook.ethanasm.me vacation-price-tracker.ethanasm.me tiny-transit.ethanasm.me pinpoints.ethanasm.me",
     // The same alert starts at most one run in this many minutes.
     "COOLDOWN_MINUTES": "60",
     // Runs per UTC day, all alerts together.

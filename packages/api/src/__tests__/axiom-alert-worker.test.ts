@@ -17,7 +17,7 @@ import {
 const ORG = 'example-org';
 const OURS = {
   AXIOM_ORG: ORG,
-  SITE_DOMAIN: 'example.test',
+  SITE_HOSTS: 'www.example.test app.example.test',
   CLOUDFLARE_ACCOUNT: 'a'.repeat(32),
   GOOGLE_PROJECT: 'our-project-1',
 };
@@ -209,7 +209,7 @@ describe('readAlert, other sources', () => {
     const url = 'https://app.example.test/ready';
     const down = readAlert(robot('Monitor is DOWN: App Health', url), OURS);
     assert.ok(down.ok);
-    assert.equal(down.key, 'uptimerobot:app.example.test/ready');
+    assert.equal(down.key, 'uptimerobot:app.example.test');
     assert.match(down.text, /^Monitor is DOWN: App Health\n\n.*HTTP 502 - Bad Gateway/);
     assert.doesNotMatch(down.text, /<|p\{\}/);
 
@@ -222,9 +222,9 @@ describe('readAlert, other sources', () => {
     const refused = (raw: string, reason: string, ours: typeof OURS | { AXIOM_ORG: string } = OURS) =>
       assert.deepEqual(readAlert(raw, ours), { ok: false, reason });
     refused(robot('Monitor is UP: App Health', 'https://app.example.test/'), 'not_triggered');
-    refused(robot('Monitor is DOWN: x', 'https://notexample.test/'), 'org');
-    refused(robot('Monitor is DOWN: x', 'https://example.test.evil.test/'), 'org');
-    refused(robot('Monitor is DOWN: x', 'https://example.test@evil.test/'), 'org');
+    refused(robot('Monitor is DOWN: x', 'https://made-up.example.test/'), 'org');
+    refused(robot('Monitor is DOWN: x', 'https://app.example.test.evil.test/'), 'org');
+    refused(robot('Monitor is DOWN: x', 'https://app.example.test@evil.test/'), 'org');
     refused(robot('Monitor is DOWN: x', 'https://app.example.test/'), 'org', { AXIOM_ORG: ORG });
   });
 
@@ -239,7 +239,7 @@ describe('readAlert, other sources', () => {
     const subject = "[Alert] Custom Alert 'Feed failing' triggered";
     const alert = readAlert(cloudflare(subject, account), OURS);
     assert.ok(alert.ok);
-    assert.equal(alert.key, `cloudflare:${subject}`);
+    assert.equal(alert.key, `cloudflare:1:${subject}`);
     assert.match(alert.text, /Trigger: 7 > 5/);
     assert.doesNotMatch(alert.text, /SECRET/);
 
@@ -263,7 +263,7 @@ describe('readAlert, other sources', () => {
       );
     const alert = readAlert(google('[ALERT] Memory', 'our-project-1'), OURS);
     assert.ok(alert.ok);
-    assert.equal(alert.key, 'google:[ALERT] Memory');
+    assert.equal(alert.key, 'google::[ALERT] Memory');
     assert.match(alert.text, /Memory above 85%/);
     assert.deepEqual(readAlert(google('[ALERT] Memory', 'our-project-12'), OURS), {
       ok: false,
@@ -273,6 +273,91 @@ describe('readAlert, other sources', () => {
       ok: false,
       reason: 'not_triggered',
     });
+  });
+
+  it('is not fooled by a monitor name that quotes one of our URLs', () => {
+    const raw = robot('Monitor is DOWN: x', 'https://evil.test/').replace(
+      'App Health is down.',
+      'Checked URL https://app.example.test/ is down.',
+    );
+    assert.deepEqual(readAlert(raw, OURS), { ok: false, reason: 'org' });
+  });
+
+  it('decodes encoded subjects before judging them', () => {
+    const word = (text: string) => `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`;
+    const url = 'https://app.example.test/';
+    const down = readAlert(robot(word('Monitor is DOWN: App — web'), url), OURS);
+    assert.ok(down.ok);
+    assert.match(down.text, /^Monitor is DOWN: App — web\n/);
+    const quoted = readAlert(robot('=?utf-8?Q?Monitor_is_DOWN:?= =?utf-8?Q?_caf=C3=A9?=', url), OURS);
+    assert.ok(quoted.ok);
+    assert.match(quoted.text, /^Monitor is DOWN: café\n/);
+    assert.deepEqual(readAlert(cloudflare(word('[Alert] ‘x’ resolved'), account), OURS), {
+      ok: false,
+      reason: 'not_triggered',
+    });
+  });
+
+  it('tells the state from an alert name that contains a state word', () => {
+    assert.ok(readAlert(cloudflare("[Alert] 'Host not resolved' triggered", account), OURS).ok);
+    assert.deepEqual(readAlert(cloudflare('Your weekly summary', account), OURS), {
+      ok: false,
+      reason: 'not_triggered',
+    });
+  });
+
+  it('drops links with a token even when the footer is worded differently', () => {
+    const raw = cloudflare("[Alert] 'x' triggered", account).replace('Why am I', 'Why did I');
+    const alert = readAlert(raw, OURS);
+    assert.ok(alert.ok);
+    assert.doesNotMatch(alert.text, /SECRET/);
+  });
+
+  it('reads nested parts and numeric entities', () => {
+    const link = `https:&#x2F;&#47;console.cloud.google.com/monitoring/alerting/policies/42?project&#61;our-project-1`;
+    const raw = [
+      `Authentication-Results: ${PASS}`,
+      'From: alerting-noreply@google.com',
+      'Subject: [ALERT] Disk',
+      'Content-Type: multipart/mixed; boundary=outer',
+      '',
+      '--outer',
+      'Content-Type: multipart/alternative; boundary=inner',
+      '',
+      '--inner',
+      'Content-Type: text/html',
+      '',
+      `<p>Disk above 80&#37;</p><a href="${link}">View</a>`,
+      '--inner--',
+      '--outer--',
+    ].join('\n');
+    const alert = readAlert(raw, OURS);
+    assert.ok(alert.ok);
+    assert.equal(alert.key, 'google:42:[ALERT] Disk');
+    assert.match(alert.text, /Disk above 80%/);
+  });
+
+  it('stays fast on a large hostile body', () => {
+    const started = Date.now();
+    for (const piece of ['<', '<style ', '</style ', '<style>', '&#', 'href="', 'Checked URL ', ' ']) {
+      const body = `confirmation code${piece.repeat(Math.floor(250_000 / piece.length))}`;
+      for (const from of ['alert@uptimerobot.com', 'forwarding-noreply@google.com']) {
+        readAlert(mail(from, 'Monitor is DOWN: x', body, 'text/html'), OURS);
+        readAlert(mail(from, 'Monitor is DOWN: x', body), OURS);
+      }
+    }
+    assert.ok(Date.now() - started < 3000);
+  });
+
+  it('keeps runs free for other sources when UptimeRobot mail floods in', async () => {
+    const hosts = ['a', 'b', 'c', 'd', 'e'].map((name) => `${name}.example.test`);
+    const env = fakeEnv({ SITE_HOSTS: hosts.join(' ') });
+    const calls = stub(ok);
+    for (const host of hosts) await send(robot('Monitor is DOWN: x', `https://${host}/`), env);
+    assert.equal(calls.length, 4);
+    assert.match(logs.at(-1)!, /daily_limit/);
+    await send(email(), env);
+    assert.equal(calls.length, 5);
   });
 
   it("logs the code Gmail sends before it will forward here, and starts nothing", async () => {

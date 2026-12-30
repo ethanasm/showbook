@@ -15,9 +15,9 @@ UptimeRobot, Cloudflare, Google Cloud -> email to the operator
 ```
 
 Axiom's own Claude Code notifier needs its paid plan; the free plan has email
-and Discord only. The monitors cover Showbook and Vacation Price Tracker, so
-this does too. The plain email to the operator stays as a second notifier and
-does not depend on any of this.
+and Discord only. The Axiom monitors cover Showbook and Vacation Price Tracker;
+the other sources add Tiny Transit, Pinpoints and the server. The plain emails
+to the operator carry on and do not depend on any of this.
 
 ## What starts a run
 
@@ -27,12 +27,15 @@ resolved. Everything else is dropped without an answer.
 
 | Source | Sender | Ours when | Variable |
 |:--|:--|:--|:--|
-| Axiom | `@mail.axiom.co` | every Axiom link is to our organization | `AXIOM_ORG` |
-| UptimeRobot | `alert@uptimerobot.com` | the checked URL is on our domain | `SITE_DOMAIN` |
-| Cloudflare | `noreply@notify.cloudflare.com` | every dashboard link is to our account | `CLOUDFLARE_ACCOUNT` (secret) |
-| Google Cloud | `alerting-noreply@google.com` | every console link names our project | `GOOGLE_PROJECT` (secret) |
+| Axiom | `@mail.axiom.co` | its Axiom links are to our organization | `AXIOM_ORG` |
+| UptimeRobot | `alert@uptimerobot.com` | the checked URL is on one of our sites | `SITE_HOSTS` |
+| Cloudflare | `noreply@notify.cloudflare.com` | the account named in dashboard links is ours | `CLOUDFLARE_ACCOUNT` (secret) |
+| Google Cloud | `alerting-noreply@google.com` | the project named in console links is ours | `GOOGLE_PROJECT` (secret) |
 
-A source whose variable is not set is refused. Google Cloud's budget emails
+A source whose variable is not set is refused. UptimeRobot's proof is the
+weakest: anyone who learned the private address could check one of our sites
+from their own account and send the alert here. A new site needs its host name
+added to `SITE_HOSTS`. Google Cloud's budget emails
 come from another address and are not covered. The Google Cloud rules were
 written without a real alert to test against, so check the first one.
 
@@ -40,6 +43,7 @@ written without a real alert to test against, so check the first one.
 |:--|:--|:--|
 | Runs for the same alert (monitor, service and event) | 1 per 60 minutes | `COOLDOWN_MINUTES` in `wrangler.jsonc` |
 | Runs in total | 10 per UTC day | `MAX_RUNS_PER_DAY` in `wrangler.jsonc` |
+| Of those, runs for UptimeRobot mail | 4 per UTC day | `MAX_UPTIME_RUNS` in `src/index.ts` |
 | Calls to the task | 30 per hour | Anthropic |
 
 Each run uses the operator's Claude plan. The task's saved prompt tells it to
@@ -116,7 +120,6 @@ the mail never reached the Worker: check the routing rule and the notifier.
 | `alert.confirm_failed` | The run started, but the Worker couldn't store that. The same alert may start another run after two minutes instead of an hour |
 
 To stop runs, detach the "Claude" notifier from the monitors in Axiom and
-delete the Gmail filter. The
-plain email alerts carry on. Pausing the task or deleting its token instead
-leaves the Worker refusing mail, which the sender keeps retrying and then
-bounces.
+delete the Gmail filter. The plain email alerts carry on. Pausing the task or
+deleting its token instead leaves the Worker refusing mail, which the sender
+keeps retrying and then bounces.
