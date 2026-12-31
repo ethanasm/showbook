@@ -91,6 +91,7 @@ describe('small answers', () => {
     assert.equal(await createPortal('k', 'cus_1', '/subscribe'), 'https://billing.test');
     // The settings are sent again, so a change to them reaches Stripe.
     assert.equal(posted[0], '/v1/billing_portal/configurations/bpc_showbook');
+    assert.equal(new URLSearchParams(sent[0]).get('features[invoice_history][enabled]'), 'false');
     assert.equal(new URLSearchParams(sent[1]).get('configuration'), 'bpc_showbook');
   });
 });

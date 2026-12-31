@@ -397,13 +397,14 @@ const PORTAL_SETTINGS = {
   features: {
     subscription_cancel: { enabled: true, mode: 'at_period_end' },
     payment_method_update: { enabled: true },
-    invoice_history: { enabled: true },
+    // A failed bill paid from the list leaves the old card on the plan, so the next renewal fails too.
+    invoice_history: { enabled: false },
     // The address only works in the browser that opened it.
     browser_binding: { enabled: true },
   },
 };
 
-/** Stripe's page for cancelling, changing the card and past invoices. */
+/** Stripe's page for cancelling, changing the card and paying a failed bill. */
 export async function createPortal(
   key: string,
   customer: string,
