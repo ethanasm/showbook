@@ -63,6 +63,30 @@ describe('MediaPhoto', () => {
     assert.deepEqual(requests, []);
   });
 
+  it('prefers the full-size image in full variant, falling back to source', () => {
+    const first = render(
+      <MediaPhoto
+        assetId="a1"
+        urls={{ card: '/card.webp', full: '/full.webp', source: '/orig.jpg' }}
+        variant="full"
+        alt="Full show photo"
+      />,
+    );
+    const fullImg = first.container.querySelector('img')!;
+    assert.equal(fullImg.getAttribute('src'), '/full.webp');
+    assert.equal(fullImg.getAttribute('alt'), 'Full show photo');
+    first.unmount();
+
+    const second = render(
+      <MediaPhoto
+        assetId="a2"
+        urls={{ card: '/card.webp', source: '/orig.jpg' }}
+        variant="full"
+      />,
+    );
+    assert.equal(second.container.querySelector('img')!.getAttribute('src'), '/orig.jpg');
+  });
+
   it('shows a phone photo as it is where the browser can', () => {
     const { img } = show({ source: '/p.jpg' });
     assert.equal(img()!.getAttribute('src'), '/p.jpg');

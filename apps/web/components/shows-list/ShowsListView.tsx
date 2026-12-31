@@ -489,6 +489,11 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           )}
         </label>
         <span className="sl-sort">
+          <span className="sl-sort__label" aria-hidden="true">
+            {sortOptions.find((o) => o.value === `${sort.field}:${sort.dir}`)?.label ??
+              sortOptions[0]?.label}
+          </span>
+          <ChevronDown className="sl-sort__chev" aria-hidden="true" />
           <select
             className="sl-sort__select"
             data-testid="shows-sort"
@@ -505,7 +510,6 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
               </option>
             ))}
           </select>
-          <ChevronDown className="sl-sort__chev" aria-hidden="true" />
         </span>
       </div>
     );
@@ -560,19 +564,18 @@ export default function ShowsListView({ mode, onViewChange }: ShowsListViewProps
           </section>
         )}
 
-        {/* Always rendered, even on a single page: it carries the
-            "1–N of N shows" count and stays pinned to the bottom of the
-            scroll area, as the pre-Datebook footer did. */}
-        <div className="sl-pager">
-          <PaginationFooter
-            currentPage={currentPage}
-            totalPages={totalPages}
-            pageSize={PAGE_SIZE}
-            totalItems={filteredShows.length}
-            itemLabel="shows"
-            onPageChange={setCurrentPage}
-          />
-        </div>
+        {totalPages > 1 && (
+          <div className="sl-pager">
+            <PaginationFooter
+              currentPage={currentPage}
+              totalPages={totalPages}
+              pageSize={PAGE_SIZE}
+              totalItems={filteredShows.length}
+              itemLabel="shows"
+              onPageChange={setCurrentPage}
+            />
+          </div>
+        )}
       </>
     );
   }

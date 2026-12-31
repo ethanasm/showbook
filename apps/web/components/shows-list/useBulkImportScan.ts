@@ -6,7 +6,7 @@ import { parseDailyLimit, type DailyLimitInfo } from "@/lib/daily-limit";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { localIsoDate, type PerformerSetlist } from "@showbook/shared";
+import { cleanImportedPrice, localIsoDate, type PerformerSetlist } from "@showbook/shared";
 
 export type ImportSource = "gmail" | "setlistfm";
 
@@ -332,7 +332,7 @@ export function useBulkImportScan({ isDuplicate }: UseBulkImportScanArgs) {
           hasTickets: true,
           clientToday: localIsoDate(),
           seat: ticket.seat ?? undefined,
-          pricePaid: ticket.price ?? undefined,
+          pricePaid: cleanImportedPrice(ticket.price) || undefined,
           ticketCount: ticket.ticket_count ?? 1,
           productionName: ticket.production_name ?? undefined,
           tourName: ticket.tourName ?? undefined,

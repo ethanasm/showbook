@@ -136,6 +136,15 @@ describe('validateShowForm', () => {
 
   it('checks a festival end date only when one is given', () => {
     const base = { kind: 'festival' as const, title: 'Outside Lands', venueQuery: 'GGP', date: '2027-08-08' };
+    // The server refuses these too, so they get a field error here.
+    assert.match(
+      validateShowForm(emptyShowFormValues({ ...base, endDate: '2020-01-01' }), NOW).errors.endDate ?? '',
+      /on or after/i,
+    );
+    assert.match(
+      validateShowForm(emptyShowFormValues({ ...base, date: '1800-01-01' }), NOW).errors.date ?? '',
+      /1900/,
+    );
     assert.equal(validateShowForm(emptyShowFormValues(base), NOW).errors.endDate, undefined);
     assert.match(
       validateShowForm(emptyShowFormValues({ ...base, endDate: 'later' }), NOW).errors.endDate ?? '',

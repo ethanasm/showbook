@@ -96,10 +96,7 @@ test.describe('Datebook search, menus, loading and error states', () => {
 
       await gotoSettled(page, '/venues');
       const main = page.getByRole('main');
-      await expect(main.getByTestId('pagination-footer')).toBeVisible({ timeout: 10_000 });
-      await expect(main.getByTestId('pagination-prev')).toBeVisible();
-      await expect(main.getByTestId('pagination-next')).toBeVisible();
-      await inViewport(page, 'pagination-next');
+      await expect(main.locator('a[href^="/venues/"]').first()).toBeVisible({ timeout: 10_000 });
 
       // Venues renders the sort chips (under 1200) and the table head (from
       // 1200); CSS shows one of them.

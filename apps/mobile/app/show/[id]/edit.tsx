@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { NestableScrollContainer } from 'react-native-draggable-flatlist';
 import { useQueryClient } from '@tanstack/react-query';
+import { validateShowDate, validateShowEndDate } from '@showbook/shared';
 
 import { EditorHeader, SavePill } from '../../../components/show-tabs/EditorHeader';
 import { useBannerOffset } from '../../../components/BannerLayout';
@@ -50,7 +51,7 @@ import { newPerformerRowId } from '../../../components/LineupEditor';
 import { FestivalPosterHowToSheet } from '../../../components/FestivalPosterHowToSheet';
 import { PlaybillExtractSheet } from '../../../components/PlaybillExtractSheet';
 import { mergeCastRows } from '@/lib/playbill/castToPerformerRows';
-import { clientToday } from '@/lib/addShow';
+import { clientToday, DATE_ERROR } from '@/lib/addShow';
 
 const SCREEN_OPTIONS = { presentation: 'modal', gestureEnabled: true } as const;
 
@@ -167,15 +168,13 @@ export default function EditShowScreen(): React.JSX.Element {
     if (!values.title.trim()) {
       fieldErrors.title = 'Title can’t be empty';
     }
-    if (!isYmd(normalizedDate)) {
-      fieldErrors.date = 'Pick a date, or type it like “Aug 5, 2018”';
-    }
-    if (
-      values.kind === 'festival' &&
-      values.endDate.trim() &&
-      !isYmd(normalizedEndDate)
-    ) {
-      fieldErrors.endDate = 'Pick a date, or type it like “Aug 5, 2018”';
+    const dateProblem = isYmd(normalizedDate) ? validateShowDate(normalizedDate) : DATE_ERROR;
+    if (dateProblem) fieldErrors.date = dateProblem;
+    if (values.kind === 'festival' && values.endDate.trim()) {
+      const endProblem = isYmd(normalizedEndDate)
+        ? validateShowEndDate(normalizedDate, normalizedEndDate)
+        : DATE_ERROR;
+      if (endProblem) fieldErrors.endDate = endProblem;
     }
     const price = priceError(values.pricePaid);
     if (price) fieldErrors.pricePaid = price;

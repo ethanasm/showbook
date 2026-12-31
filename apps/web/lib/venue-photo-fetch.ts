@@ -8,7 +8,7 @@
  * image host, the content type, a refused redirect) is not retried.
  */
 
-import { isDemoUserId } from '@showbook/shared';
+import { DEMO_USER_ID, isDemoUserId } from '@showbook/shared';
 import type { FetchUpstreamResult } from './image-proxy';
 
 /**
@@ -24,6 +24,21 @@ export function demoSkipsVenuePhoto(
     ? !venue.photoUrl.startsWith('http')
     : Boolean(venue.googlePlaceId);
   return isDemoUserId(userId) && usesGoogle;
+}
+
+/**
+ * Client-side proxy URL for a venue photo, or `null` when initials should
+ * render directly without requesting `/api/venue-photo/[venueId]`.
+ * Mirrors `demoSkipsVenuePhoto` so the public demo doesn't fire 404 image
+ * requests for Google-Places-backed venues.
+ */
+export function venuePhotoSrc(
+  venue: { id: string; photoUrl: string | null; googlePlaceId: string | null },
+  isDemo: boolean,
+): string | null {
+  if (!venue.photoUrl && !venue.googlePlaceId) return null;
+  if (isDemo && demoSkipsVenuePhoto(DEMO_USER_ID, venue)) return null;
+  return `/api/venue-photo/${venue.id}`;
 }
 
 export interface VenuePhotoDeps {

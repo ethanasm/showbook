@@ -78,6 +78,18 @@ test.describe('Map improvements', () => {
     await expect(page.locator('.map-page, .map-loading, .map-empty')).toBeVisible({ timeout: 8000 });
   });
 
+  test('a venue link opens the layer with past and upcoming shows', async ({ page }) => {
+    // On the default Past layer, a venue with only upcoming shows isn't on the map.
+    await page.goto('/map?venue=00000000-0000-0000-0000-000000000000');
+    await expect(page.getByRole('button', { name: 'My shows' })).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
+    await page.goto('/map');
+    await expect(page.getByRole('button', { name: 'Past', exact: true })).toHaveAttribute('aria-pressed', 'true', {
+      timeout: 15_000,
+    });
+  });
+
   test('/map?venue=<id> does not crash with invalid id', async ({ page }) => {
     await page.goto('/map?venue=not-a-uuid');
     // Page should still render without errors

@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { clampPage } from "@/lib/pagination";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
@@ -94,7 +95,7 @@ export default function ArtistsView() {
   });
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState<Scope>("all");
-  const [currentPage, setCurrentPage] = useState(0);
+  const [requestedPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
   const access = useAccountAccess();
   const PAGE_SIZE = compact ? 12 : 15;
@@ -236,6 +237,7 @@ export default function ArtistsView() {
   }, [search, sort.field, sort.dir, scope]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const currentPage = clampPage(requestedPage, totalPages);
   const paged = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   function menuItems(artistId: string, artistName: string, isFollowed: boolean): RowMenuItem[] {

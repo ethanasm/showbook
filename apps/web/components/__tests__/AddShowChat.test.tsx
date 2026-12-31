@@ -392,3 +392,31 @@ describe('AddShowChat — dock scroll padding', () => {
     }
   });
 });
+
+describe('AddShowChat — textarea auto-grow', () => {
+  it('grows on suggestion chip click and multiline typing, capped at 120px', () => {
+    const view = render(<AddShowChatMod.AddShowChat {...makeProps({ parsed: pastParsed })} />);
+    const box = view.getByPlaceholderText(/Describe your show/) as HTMLTextAreaElement;
+
+    let fakeScrollHeight = 40;
+    Object.defineProperty(box, 'scrollHeight', {
+      configurable: true,
+      get: () => fakeScrollHeight,
+    });
+
+    // Clicking a suggestion chip populates multi-line text -> grows to 64px, no scrollbar.
+    fakeScrollHeight = 64;
+    fireEvent.click(view.getAllByTestId('chat-suggestion')[0]!);
+    assert.equal(box.value, 'Phoebe Bridgers at the Greek 8/15 GA');
+    assert.equal(box.style.height, '64px');
+    assert.equal(box.style.overflowY, 'hidden');
+
+    // Very long text caps at 120px and enables vertical scrolling.
+    fakeScrollHeight = 180;
+    fireEvent.change(box, { target: { value: 'Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6' } });
+    assert.equal(box.style.height, '120px');
+    assert.equal(box.style.overflowY, 'auto');
+
+    cleanup();
+  });
+});

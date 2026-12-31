@@ -104,6 +104,7 @@ export function AddShowChat({
   onParsed,
 }: AddShowChatProps) {
   const chatFestivalFileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
@@ -130,6 +131,29 @@ export function AddShowChat({
   useEffect(() => {
     threadEndRef.current?.scrollIntoView?.({ block: "end" });
   }, [chatMessages, tmMatches, busy]);
+
+  // Auto-grow the composer textarea to fit typed text or inserted
+  // suggestion chips (capped at 120px to match add.css max-height).
+  const syncInputHeight = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = 120;
+    const contentHeight = el.scrollHeight;
+    if (contentHeight > 0) {
+      el.style.height = `${Math.min(contentHeight, maxHeight)}px`;
+    }
+    el.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+  }, []);
+
+  useEffect(() => {
+    syncInputHeight();
+  }, [chatInput, syncInputHeight]);
+
+  useEffect(() => {
+    window.addEventListener("resize", syncInputHeight);
+    return () => window.removeEventListener("resize", syncInputHeight);
+  }, [syncInputHeight]);
 
   // iOS Safari doesn't shrink dvh for the on-screen keyboard, so a thread
   // capped in dvh alone pushes the chat header and the form off screen
@@ -421,6 +445,7 @@ export function AddShowChat({
           hidden
         />
         <textarea
+          ref={inputRef}
           aria-label="Describe your show"
           className="add-chat__input"
           placeholder="Describe your show…"

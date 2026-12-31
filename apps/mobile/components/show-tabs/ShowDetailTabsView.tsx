@@ -553,6 +553,7 @@ export function ShowDetailTabsView({
   const mediaPanel = (
     <MediaTab
       isPast={isPast}
+      isMusicKind={show.kind === 'concert' || show.kind === 'festival'}
       mediaCount={mediaQuery.data?.length ?? 0}
       photoGrid={
         <MediaGrid

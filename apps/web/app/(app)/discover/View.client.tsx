@@ -1096,6 +1096,11 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                 </label>
                 <label className="discover-sort">
                   <ArrowUpDown aria-hidden="true" className="discover-sort__icon" />
+                  <span className="discover-sort__label" aria-hidden="true">
+                    {SORT_OPTIONS.find((o) => o.value === sortValue(sort))?.label ??
+                      SORT_OPTIONS[0]?.label}
+                  </span>
+                  <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
                   <select
                     aria-label="Sort the feed"
                     value={sortValue(sort)}
@@ -1112,7 +1117,6 @@ export default function DiscoverView({ today: serverToday }: { today: string }) 
                       </option>
                     ))}
                   </select>
-                  <ChevronDown aria-hidden="true" className="discover-sort__chevron" />
                 </label>
               </div>
             </div>

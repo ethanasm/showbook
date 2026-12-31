@@ -5,7 +5,13 @@ import { Tag, Upload, Video, X, ImagePlus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { uploadPhotoForShow, uploadVideoForShow } from "./uploadHelpers";
 import { MediaPhoto } from "./MediaPhoto";
+import { PhotoLightbox } from "./PhotoLightbox";
 import "./media.css";
+
+// Photo links are signed for 10 minutes (MEDIA_READ_URL_TTL in the API). A
+// link that fails when it is newer than this has another problem, and asking
+// again wouldn't help.
+const LINK_FRESH_MS = 9 * 60_000;
 
 // Inline structural styles. media.css used to be the only source of these
 // rules; when its chunk failed to apply (FOUC, bad cache, partial CSS
@@ -167,6 +173,15 @@ const S: Record<string, CSSProperties> = {
     borderRadius: "var(--r-md) var(--r-md) 0 0",
     background: "var(--surface2)",
   },
+  cardTrigger: {
+    display: "block",
+    width: "100%",
+    height: "100%",
+    padding: 0,
+    border: 0,
+    background: "transparent",
+    cursor: "zoom-in",
+  },
   cardMedia: {
     width: "100%",
     height: "100%",
@@ -263,6 +278,7 @@ export function MediaSection({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openTagPickerFor, setOpenTagPickerFor] = useState<string | null>(null);
+  const [viewingPhotoId, setViewingPhotoId] = useState<string | null>(null);
 
   // Auto-tag rule: a photo uploaded from a single-performer show gets
   // tagged with that performer. Multi-performer shows leave new uploads
@@ -374,10 +390,14 @@ export function MediaSection({
   }
 
   async function setAssetPerformers(asset: MediaAsset, performerIds: string[]) {
-    await setPerformersMutation.mutateAsync({
-      assetId: asset.id,
-      performerIds,
-    });
+    try {
+      await setPerformersMutation.mutateAsync({
+        assetId: asset.id,
+        performerIds,
+      });
+    } catch {
+      // Handled by mutation onError / global MutationCache toast.
+    }
   }
 
   const assets = useMemo(() => {
@@ -465,6 +485,28 @@ export function MediaSection({
 
   const photoDisabled = Boolean(uploadBlocked) || isUploading;
   const videoDisabled = Boolean(uploadBlocked) || isUploading;
+
+  const lightboxPhotos = useMemo(
+    () =>
+      assets
+        .filter((a) => a.mediaType === "photo")
+        .map((a) => ({
+          id: a.id,
+          urls: a.urls,
+          label: scope === "show" ? undefined : sourceLabel(a),
+        })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assets, scope],
+  );
+  const mediaQuery =
+    scope === "show" ? showMedia : scope === "venue" ? venueMedia : performerMedia;
+  function refreshExpiredLinks() {
+    if (Date.now() - mediaQuery.dataUpdatedAt > LINK_FRESH_MS) void mediaQuery.refetch();
+  }
+
+  const viewingPhotoIndex = viewingPhotoId
+    ? lightboxPhotos.findIndex((p) => p.id === viewingPhotoId)
+    : -1;
 
   return (
     <section className="media-section" style={S.section} data-testid="media-section">
@@ -618,7 +660,20 @@ export function MediaSection({
               <article className="media-card" style={S.card} key={asset.id}>
                 <div className="media-card__frame" style={S.cardFrame}>
                   {asset.mediaType === "photo" ? (
-                    <MediaPhoto assetId={asset.id} urls={asset.urls} style={S.cardMedia} />
+                    <button
+                      type="button"
+                      className="media-card__trigger"
+                      style={S.cardTrigger}
+                      aria-label={
+                        scope === "show"
+                          ? `View photo ${lightboxPhotos.findIndex((p) => p.id === asset.id) + 1} full size`
+                          : `View photo (${sourceLabel(asset)}) full size`
+                      }
+                      data-testid="media-photo-trigger"
+                      onClick={() => setViewingPhotoId(asset.id)}
+                    >
+                      <MediaPhoto assetId={asset.id} urls={asset.urls} style={S.cardMedia} />
+                    </button>
                   ) : (
                     <video
                       src={asset.urls.source}
@@ -662,6 +717,20 @@ export function MediaSection({
             );
           })}
         </div>
+      )}
+
+      {viewingPhotoIndex >= 0 && (
+        <PhotoLightbox
+          photos={lightboxPhotos}
+          activeIndex={viewingPhotoIndex}
+          onChangeIndex={(nextIdx) => {
+            const target = lightboxPhotos[nextIdx];
+            if (target) setViewingPhotoId(target.id);
+          }}
+          onClose={() => setViewingPhotoId(null)}
+          refreshing={mediaQuery.isFetching}
+          onLoadError={refreshExpiredLinks}
+        />
       )}
     </section>
   );

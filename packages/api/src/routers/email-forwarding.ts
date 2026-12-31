@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { child } from '@showbook/observability';
-import { EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
+import { cleanImportedPrice, EMAIL_IMPORT_BATCH_SIZE, InputMaxLength } from '@showbook/shared';
 import {
   emailForwardingAddresses,
   emailImports,
@@ -94,8 +94,7 @@ function isAlreadyAdded(ticket: EmailImportTicket, keys: Set<string>): boolean {
 
 /** `price_paid` is a decimal column: "$1,095.00" becomes "1095.00", prose becomes nothing. */
 function decimalPrice(price: string | null): string | undefined {
-  const cleaned = price?.replace(/[$,\s]/g, '') ?? '';
-  return /^\d{1,7}(?:\.\d{1,2})?$/.test(cleaned) ? cleaned : undefined;
+  return cleanImportedPrice(price) || undefined;
 }
 
 /**

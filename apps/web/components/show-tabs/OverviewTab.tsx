@@ -149,6 +149,38 @@ export function OverviewTab({
     <div className="sd-stack">
       <StatRow cells={cells} />
 
+      {compact && (
+        <div
+          className="sd-actionbar"
+          role="group"
+          aria-label="Show actions"
+          data-testid="show-action-bar"
+        >
+          {canMarkWent && (
+            <Button variant="ink" onClick={onMarkWent} data-testid="action-mark-went">
+              {SHOW_STATE_ACTIONS.past}
+            </Button>
+          )}
+          {tickets}
+          <Button
+            variant="soft"
+            onClick={onEdit}
+            data-testid="action-edit-show"
+          >
+            Edit show
+          </Button>
+          <Button
+            variant="soft"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+            icon={<MoreHorizontal aria-hidden="true" />}
+            data-testid="show-actions-more"
+          >
+            More
+          </Button>
+        </div>
+      )}
+
       <div className="sd-cols">
         <div className="sd-stack">
           {musicLayerPlaceholder && (
@@ -219,38 +251,6 @@ export function OverviewTab({
           </SectionFrame>
         )}
       </div>
-
-      {compact && (
-        <div
-          className="sd-actionbar"
-          role="group"
-          aria-label="Show actions"
-          data-testid="show-action-bar"
-        >
-          {canMarkWent && (
-            <Button variant="ink" onClick={onMarkWent} data-testid="action-mark-went">
-              {SHOW_STATE_ACTIONS.past}
-            </Button>
-          )}
-          {tickets}
-          <Button
-            variant="soft"
-            onClick={onEdit}
-            data-testid="action-edit-show"
-          >
-            Edit show
-          </Button>
-          <Button
-            variant="soft"
-            onClick={() => setSheetOpen(true)}
-            aria-haspopup="dialog"
-            icon={<MoreHorizontal aria-hidden="true" />}
-            data-testid="show-actions-more"
-          >
-            More
-          </Button>
-        </div>
-      )}
 
       {sheetOpen && (
         <Modal title="Show actions" onClose={() => setSheetOpen(false)}>

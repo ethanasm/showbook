@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
+import { buildAppleConnectCsp, buildCspDirectives } from "./lib/csp";
 
 // Baseline security headers applied to every response.
 //
@@ -15,50 +16,12 @@ import type { NextConfig } from "next";
 // exfiltrate to, and forbid framing / form retargeting.
 const isDev = process.env.NODE_ENV !== "production";
 
-// Next.js dev server uses a WebSocket for HMR; the prod build doesn't,
-// so we only widen `connect-src` to include ws/wss in dev.
-const devConnect = isDev ? " ws: wss:" : "";
+const cspDirectives = buildCspDirectives({
+  isDev,
+  r2PublicUrl: process.env.R2_PUBLIC_URL,
+});
 
-const cspDirectives = [
-  "default-src 'self'",
-  // Inline scripts remain permitted; Next 15's RSC + prefetch streams
-  // require it. `https:` covers next/script `strategy="beforeInteractive"`
-  // and the LangFuse / Spotify analytics shims if/when they ship.
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
-  // Leaflet, dnd-kit, and Next.js itself inject inline styles. Tightening
-  // requires the same nonce work as script-src.
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  // Audio sources: Spotify previews (`p.scdn.co`), Apple Music artwork
-  // CDN (`mzstatic.com`), and Apple's iTunes preview origin
-  // (`audio-ssl.itunes.apple.com`) — the latter is the fallback URL
-  // returned by `searchTrackPreview` for the ~all tracks Spotify
-  // stopped serving previews for in Nov 2024. Without this entry the
-  // browser silently rejects the `<audio>` load with a CSP violation
-  // and the row flips to "no preview available".
-  "media-src 'self' data: https://*.scdn.co https://*.mzstatic.com https://*.itunes.apple.com",
-  "font-src 'self' data:",
-  // tRPC + NextAuth talk to self; Spotify / setlist.fm / Ticketmaster /
-  // Resend / Groq are addressed server-side, so the browser only needs
-  // self + Spotify Web Playback for the in-app preview player. The dev
-  // server's HMR socket is added via `devConnect` above.
-  `connect-src 'self' https://api.spotify.com https://accounts.spotify.com${devConnect}`,
-  "frame-src 'self' https://accounts.google.com https://accounts.spotify.com",
-  "frame-ancestors 'none'",
-  "form-action 'self' https://accounts.google.com https://appleid.apple.com",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "worker-src 'self' blob:",
-  "manifest-src 'self'",
-  "upgrade-insecure-requests",
-].join("; ");
-
-// The Apple Music connect page runs MusicKit, which talks to Apple directly.
-// Only that page may.
-const APPLE_HOSTS = "https://*.apple.com https://*.itunes.apple.com https://*.mzstatic.com";
-const appleConnectCsp = cspDirectives
-  .replace("connect-src 'self'", `connect-src 'self' ${APPLE_HOSTS}`)
-  .replace("frame-src 'self'", `frame-src 'self' ${APPLE_HOSTS}`);
+const appleConnectCsp = buildAppleConnectCsp(cspDirectives);
 
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },

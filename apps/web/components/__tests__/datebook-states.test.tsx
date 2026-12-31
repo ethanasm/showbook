@@ -183,7 +183,19 @@ describe('ContextMenu (Datebook)', () => {
 });
 
 describe('PaginationFooter', () => {
-  it('reads the range and pages with Previous and Next', () => {
+  it('hides when everything fits on one page', () => {
+    const { queryByTestId, rerender } = render(
+      <PaginationFooter currentPage={0} totalPages={1} pageSize={10} totalItems={5} itemLabel="shows" onPageChange={() => {}} />,
+    );
+    assert.equal(queryByTestId('pagination-footer'), null);
+
+    rerender(
+      <PaginationFooter currentPage={0} totalPages={0} pageSize={10} totalItems={0} itemLabel="venues" onPageChange={() => {}} />,
+    );
+    assert.equal(queryByTestId('pagination-footer'), null);
+  });
+
+  it('reads the range and pages with Previous and Next across multiple pages', () => {
     const pages: number[] = [];
     const { getByTestId } = render(
       <PaginationFooter
@@ -207,16 +219,16 @@ describe('PaginationFooter', () => {
 
   it('disables Previous on the first page and Next on the last', () => {
     const { getByTestId, rerender } = render(
-      <PaginationFooter currentPage={0} totalPages={1} pageSize={10} totalItems={0} itemLabel="venues" onPageChange={() => {}} />,
-    );
-    assert.equal((getByTestId('pagination-prev') as HTMLButtonElement).disabled, true);
-    assert.equal((getByTestId('pagination-next') as HTMLButtonElement).disabled, true);
-    assert.equal(getByTestId('pagination-footer').textContent?.startsWith('0 venues'), true);
-    rerender(
       <PaginationFooter currentPage={0} totalPages={2} pageSize={10} totalItems={12} itemLabel="venues" onPageChange={() => {}} />,
     );
+    assert.equal((getByTestId('pagination-prev') as HTMLButtonElement).disabled, true);
     assert.equal((getByTestId('pagination-next') as HTMLButtonElement).disabled, false);
     assert.equal(getByTestId('pagination-footer').style.maxWidth, '');
+    rerender(
+      <PaginationFooter currentPage={1} totalPages={2} pageSize={10} totalItems={12} itemLabel="venues" onPageChange={() => {}} />,
+    );
+    assert.equal((getByTestId('pagination-prev') as HTMLButtonElement).disabled, false);
+    assert.equal((getByTestId('pagination-next') as HTMLButtonElement).disabled, true);
   });
 });
 

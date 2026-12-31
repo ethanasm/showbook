@@ -38,6 +38,8 @@ import { WalletShareHowToSheet } from '../WalletShareHowToSheet';
 
 export interface MediaTabProps {
   isPast: boolean;
+  /** Concerts and festivals. Other kinds have no setlist to make a playlist from. */
+  isMusicKind: boolean;
   mediaCount: number;
   photoGrid: React.ReactNode;
   /** Required for past-show row interactivity (heard-playlist + venue map).
@@ -65,7 +67,7 @@ export function MediaTab(props: MediaTabProps): React.JSX.Element {
         {photoGrid}
       </SectionFrame>
       <SectionFrame title={isPast ? 'From the night' : 'What shows up after the show'}>
-        <NightCard>{isPast ? <PastNightRows {...props} /> : <PreShowRows />}</NightCard>
+        <NightCard>{isPast ? <PastNightRows {...props} /> : <PreShowRows isMusicKind={props.isMusicKind} />}</NightCard>
       </SectionFrame>
     </View>
   );
@@ -194,13 +196,14 @@ const PRE_STUBS: { icon: React.ComponentType<{ size: number; color: string; stro
   { icon: MapPin, title: 'Venue map', sub: 'Shows up on your map automatically' },
 ];
 
-function PreShowRows(): React.JSX.Element {
+function PreShowRows({ isMusicKind }: { isMusicKind: boolean }): React.JSX.Element {
   // The ticket-stub stub describes the Apple Wallet share-sheet import,
   // which only exists on iOS — drop it on Android.
-  const stubs =
-    Platform.OS === 'ios'
-      ? PRE_STUBS
-      : PRE_STUBS.filter((stub) => stub.title !== 'Ticket stub');
+  const stubs = PRE_STUBS.filter(
+    (stub) =>
+      (Platform.OS === 'ios' || stub.title !== 'Ticket stub') &&
+      (isMusicKind || stub.title !== 'Live playlist'),
+  );
   return (
     <View>
       {stubs.map((stub, idx) => (

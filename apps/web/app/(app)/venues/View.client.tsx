@@ -5,6 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { clampPage } from "@/lib/pagination";
+import { useIsDemo } from "@/lib/demo-context";
+import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { PaginationFooter } from "@/components/PaginationFooter";
 import type { SortConfig } from "@/components/SortHeader";
 import { useCompactMode } from "@/lib/useCompactMode";
@@ -46,12 +49,13 @@ const SORT_FIELDS: Array<[SortField, string]> = [
 ];
 
 export default function VenuesView() {
+  const isDemo = useIsDemo();
   const [sort, setSort] = useState<SortConfig<SortField>>({
     field: "past",
     dir: "desc",
   });
   const [search, setSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(0);
+  const [requestedPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
   const PAGE_SIZE = compact ? 12 : 15;
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
@@ -125,6 +129,7 @@ export default function VenuesView() {
   }, [search, sort.field, sort.dir]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const currentPage = clampPage(requestedPage, totalPages);
   const paged = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   function menuItems(venueId: string, isFollowed: boolean): RowMenuItem[] {
@@ -220,7 +225,7 @@ export default function VenuesView() {
                       {editingVenueId === v.id ? (
                         <div className="cat-row__main">
                           <CatalogPhoto
-                            src={v.photoUrl || v.googlePlaceId ? `/api/venue-photo/${v.id}` : null}
+                            src={venuePhotoSrc(v, isDemo)}
                             name={v.name}
                             kind="venue"
                           />
@@ -238,7 +243,7 @@ export default function VenuesView() {
                       ) : (
                         <Link href={`/venues/${v.id}`} className="cat-row__main">
                           <CatalogPhoto
-                            src={v.photoUrl || v.googlePlaceId ? `/api/venue-photo/${v.id}` : null}
+                            src={venuePhotoSrc(v, isDemo)}
                             name={v.name}
                             kind="venue"
                           />

@@ -404,35 +404,50 @@ a.sl-import__item {
   position: relative;
   display: inline-flex;
   align-items: center;
-  flex: none;
-}
-.sl-sort__select {
-  appearance: none;
+  gap: 8px;
   min-height: 44px;
-  padding: 0 40px 0 18px;
-  border: 0;
+  padding: 0 14px 0 18px;
   border-radius: var(--r-pill);
   background: var(--surface2);
   color: var(--ink);
-  font: inherit;
   font-size: var(--fs-body);
   font-weight: 600;
+  flex: none;
   cursor: pointer;
 }
-.sl-sort__select:hover {
+.sl-sort:hover {
   background: var(--surface3);
 }
-.sl-sort__select:focus-visible {
+.sl-sort:has(.sl-sort__select:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+.sl-sort__label {
+  white-space: nowrap;
+  pointer-events: none;
+}
 .sl-sort__chev {
-  position: absolute;
-  right: 16px;
+  flex: none;
   width: 16px;
   height: 16px;
   color: var(--muted);
   pointer-events: none;
+}
+.sl-sort__select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* Hidden here, but the open list takes its colors from the select. */
+  color: var(--ink);
+  background: var(--surface2);
+  opacity: 0;
+  font: inherit;
+  font-size: var(--fs-row);
+  cursor: pointer;
 }
 @media (max-width: 599px) {
   .sl-search {
@@ -837,24 +852,16 @@ a.sl-import__item {
   color: var(--danger);
 }
 
-/* ── Pager ── the shared footer, kept inside the column */
-/* Pager: pinned to the bottom of the page scroller (main), pushed to the
-   bottom of a short page by margin-top:auto. The page drops its bottom
-   padding while the pager is showing so the pager can sit flush. Under 900
-   main's bottom padding already keeps it clear of the bottom nav: sticky
-   stops at the scroller's padding edge. */
+/* ── Pager ── the shared footer, cleanly in document flow below the list */
 .sl {
   min-height: 100%;
 }
-.sl:has(> .sl-pager) {
-  padding-bottom: 0;
-}
 .sl-pager {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  /* Bleed to the page edges: exactly the page's own side padding. */
-  margin: auto calc(-1 * var(--sl-pad-x)) 0;
+  margin-top: auto;
+}
+.sl-pager > .dbk-pager {
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* ── Calendar ── */

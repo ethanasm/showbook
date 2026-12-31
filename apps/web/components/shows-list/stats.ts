@@ -88,13 +88,14 @@ export function computeStats(
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
   // "All time" keeps date-TBD watching shows in the totals; a timeframe
-  // needs a date to place a show in it.
+  // needs a date to place a show in it. "5years" is bounded on both ends
+  // (e.g. 2022–2026) so upcoming shows in future years never leak in.
   const shows = rawShows.filter((s) => {
     if (timeframe === "all") return true;
     if (!s.date) return false;
     const y = getYear(s.date);
     if (timeframe === "year") return y === currentYear;
-    return y >= currentYear - 4;
+    return y >= currentYear - 4 && y <= currentYear;
   });
   const total = shows.length;
   const totalSpent = shows.reduce((sum, s) => sum + price(s), 0);
@@ -104,7 +105,7 @@ export function computeStats(
   const performerNames = (list: ShowData[]) =>
     new Set(list.flatMap((s) => s.showPerformers.map((sp) => sp.performer.name)));
   const uniqueArtists = performerNames(shows).size;
-  const thisYear = shows.filter((s) => getYear(s.date) === currentYear);
+  const thisYear = shows.filter((s) => s.date && getYear(s.date) === currentYear);
   // "New" means never seen before this year at all, so look at every show,
   // not only the ones inside the timeframe.
   const before = performerNames(
@@ -114,7 +115,13 @@ export function computeStats(
     (a) => !before.has(a),
   ).length;
   const rotationVenues = new Set(
-    shows.filter((s) => getYear(s.date) >= currentYear - 1).map((s) => s.venue.name),
+    shows
+      .filter((s) => {
+        if (!s.date) return false;
+        const y = getYear(s.date);
+        return y >= currentYear - 1 && y <= currentYear;
+      })
+      .map((s) => s.venue.name),
   ).size;
 
   const rhythm = MONTH_NAMES.map((_, i) => {

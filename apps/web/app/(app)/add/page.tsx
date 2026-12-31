@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
   Check,
@@ -35,6 +35,10 @@ import {
   relativeDayLabel,
   saveLabel,
   setlistTotalSongs,
+  SHOW_DATE_MAX,
+  SHOW_DATE_MIN,
+  TICKET_COUNT_MAX,
+  TICKET_COUNT_MIN,
 } from "@showbook/shared";
 import { IMPORT_SOURCES, KIND_CONFIG } from "./constants";
 import type { ChatFilledField } from "./useAddShowForm";
@@ -59,6 +63,7 @@ export default function AddPage() {
     debouncedVenueQuery,
     date,
     endDate, setEndDate,
+    dateError, endDateError, ticketCountError, pricePaidError, validationErrorCount,
     tmEnriched, selectedTmEvent,
     importUrlOpen, setImportUrlOpen,
     importUrlValue, setImportUrlValue,
@@ -148,9 +153,16 @@ export default function AddPage() {
 
   // Past vs upcoming comes from the date alone.
   // Only a festival's end date is shown, and it is still on until then.
-  const runEnd = kind === "festival" ? endDate : undefined;
-  const timing = classifyShowDate(date, undefined, runEnd);
+  const validDateForTiming = date && !dateError ? date : "";
+  const runEnd = kind === "festival" && !endDateError ? endDate : undefined;
+  const timing = classifyShowDate(validDateForTiming, undefined, runEnd);
   const titled = kind === "festival" || kind === "theatre";
+
+  // A date input reports each step of a year being typed (0002, 0020, 0202),
+  // so its error waits until the field is left. Saving is blocked throughout.
+  const [editingDate, setEditingDate] = useState<"date" | "endDate" | null>(null);
+  const shownDateError = editingDate === "date" ? null : dateError;
+  const shownEndDateError = editingDate === "endDate" ? null : endDateError;
   const saving = createShow.isPending || updateShow.isPending;
   const uploading = Boolean(media.mediaUploadStatus);
 
@@ -670,7 +682,7 @@ export default function AddPage() {
     <div className="add-row">
       <div className={`add-fld ${filledClass("date") ?? ""}`}>
         <label className="add-fld__label" htmlFor="add-date">Date</label>
-        <div className="add-in">
+        <div className={`add-in${shownDateError ? " add-in--invalid" : ""}`}>
           <CalendarDays aria-hidden="true" />
           <input
             id="add-date"
@@ -678,24 +690,46 @@ export default function AddPage() {
             aria-label="Date"
             className="add-in__control"
             value={date}
+            min={SHOW_DATE_MIN}
+            max={SHOW_DATE_MAX}
+            aria-invalid={shownDateError ? true : undefined}
+            aria-describedby={shownDateError ? "add-date-error" : undefined}
             onChange={(e) => handleDateChange(e.target.value)}
+            onFocus={() => setEditingDate("date")}
+            onBlur={() => setEditingDate(null)}
           />
         </div>
+        {shownDateError && (
+          <p id="add-date-error" className="add-error" role="alert" data-testid="add-date-error">
+            {shownDateError}
+          </p>
+        )}
       </div>
 
       {kind === "festival" && (
         <div className="add-fld">
           <label className="add-fld__label" htmlFor="add-end-date">End Date</label>
-          <div className="add-in">
+          <div className={`add-in${shownEndDateError ? " add-in--invalid" : ""}`}>
             <CalendarDays aria-hidden="true" />
             <input
               id="add-end-date"
               type="date"
               className="add-in__control"
               value={endDate}
+              min={date && !dateError ? date : SHOW_DATE_MIN}
+              max={SHOW_DATE_MAX}
+              aria-invalid={shownEndDateError ? true : undefined}
+              aria-describedby={shownEndDateError ? "add-end-date-error" : undefined}
               onChange={(e) => setEndDate(e.target.value)}
+              onFocus={() => setEditingDate("endDate")}
+              onBlur={() => setEditingDate(null)}
             />
           </div>
+          {shownEndDateError && (
+            <p id="add-end-date-error" className="add-error" role="alert" data-testid="add-end-date-error">
+              {shownEndDateError}
+            </p>
+          )}
         </div>
       )}
 
@@ -989,7 +1023,7 @@ export default function AddPage() {
               <label className="add-fld__label" htmlFor="add-ticket-count">
                 Tickets <span className="add-fld__optional">· optional</span>
               </label>
-              <div className="add-in">
+              <div className={`add-in${ticketCountError ? " add-in--invalid" : ""}`}>
                 <input
                   id="add-ticket-count"
                   type="number"
@@ -997,16 +1031,29 @@ export default function AddPage() {
                   placeholder="1"
                   value={ticketCount}
                   onChange={(e) => setTicketCount(e.target.value)}
-                  min="1"
+                  min={TICKET_COUNT_MIN}
+                  max={TICKET_COUNT_MAX}
                   step="1"
+                  aria-invalid={ticketCountError ? true : undefined}
+                  aria-describedby={ticketCountError ? "add-ticket-count-error" : undefined}
                 />
               </div>
+              {ticketCountError && (
+                <p
+                  id="add-ticket-count-error"
+                  className="add-error"
+                  role="alert"
+                  data-testid="add-ticket-count-error"
+                >
+                  {ticketCountError}
+                </p>
+              )}
             </div>
             <div className="add-fld">
               <label className="add-fld__label" htmlFor="add-price">
                 Total cost <span className="add-fld__optional">· optional</span>
               </label>
-              <div className="add-in">
+              <div className={`add-in${pricePaidError ? " add-in--invalid" : ""}`}>
                 <span className="add-in__suffix" aria-hidden="true">$</span>
                 <input
                   id="add-price"
@@ -1017,9 +1064,21 @@ export default function AddPage() {
                   onChange={(e) => setPricePaid(e.target.value)}
                   min="0"
                   step="0.01"
+                  aria-invalid={pricePaidError ? true : undefined}
+                  aria-describedby={pricePaidError ? "add-price-error" : undefined}
                 />
                 <span className="add-in__suffix">USD</span>
               </div>
+              {pricePaidError && (
+                <p
+                  id="add-price-error"
+                  className="add-error"
+                  role="alert"
+                  data-testid="add-price-error"
+                >
+                  {pricePaidError}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -1034,18 +1093,25 @@ export default function AddPage() {
     !hasIdentity && (titled ? "title" : "artist"),
     !venue.name && "venue",
     venue.name && !venue.city && "venue city",
-    !date && "date",
+    (!date || (dateError && !shownDateError)) && "date",
+    endDateError && !shownEndDateError && "end date",
   ].filter(Boolean).join(", ");
+
+  const totalErrors =
+    validationErrorCount + (createShow.isError || updateShow.isError ? 1 : 0);
+  const errorLabel = `${totalErrors} ${totalErrors === 1 ? "error" : "errors"}`;
 
   const renderCommit = () => (
     <>
       <div className="add-commit">
         <span className="add-commit__status">
           {isEditMode
-            ? (updateShow.isError ? "1 error" : "0 errors")
-            : !canSave
+            ? errorLabel
+            : missing
               ? <>Still needed: {missing}</>
-              : <>{autoFilledCount} fields auto-filled · {createShow.isError ? "1 error" : "0 errors"}</>}
+              : validationErrorCount > 0
+                ? <>Fix {errorLabel} above to save</>
+                : <>{autoFilledCount} fields auto-filled · {errorLabel}</>}
         </span>
         <Button variant="soft" onClick={() => router.back()}>
           Cancel
@@ -1061,7 +1127,7 @@ export default function AddPage() {
             ? "Saving..."
             : uploading
               ? "Uploading..."
-              : isEditMode ? "Save changes" : saveLabel(date, false, undefined, runEnd)}
+              : isEditMode ? "Save changes" : saveLabel(validDateForTiming, false, undefined, runEnd)}
         </Button>
       </div>
       {(createShow.isError || updateShow.isError) && (

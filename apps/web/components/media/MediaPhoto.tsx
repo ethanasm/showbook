@@ -51,13 +51,31 @@ export function MediaPhoto({
   assetId,
   urls,
   style,
+  className,
+  alt = "",
+  variant = "card",
+  refreshing = false,
+  onLoadError,
 }: {
   assetId: string;
   urls: Record<string, string>;
   style?: CSSProperties;
+  className?: string;
+  alt?: string;
+  variant?: "card" | "full";
+  /** New links are on the way, so a failed photo is still loading. */
+  refreshing?: boolean;
+  /** Called when the browser can't load a photo's link. */
+  onLoadError?: () => void;
 }) {
-  const sized = urls.card ?? urls.full ?? urls.thumb;
-  const direct = sized ?? urls.source;
+  const sized =
+    variant === "full"
+      ? urls.full
+      : (urls.card ?? urls.full ?? urls.thumb);
+  const direct =
+    variant === "full"
+      ? (urls.full ?? urls.source ?? urls.card ?? urls.thumb)
+      : (sized ?? urls.source);
   const imgRef = useRef<HTMLImageElement>(null);
   const [state, setState] = useState<"direct" | "loading" | "converted" | "failed">("direct");
   const [converted, setConverted] = useState<string | null>(null);
@@ -69,6 +87,7 @@ export function MediaPhoto({
 
   const onError = () => {
     setFailedUrl(direct);
+    onLoadError?.();
     setState((now) => {
       if (now === "loading") return now;
       return now === "direct" && !sized ? "loading" : "failed";
@@ -102,13 +121,25 @@ export function MediaPhoto({
     if (converted) URL.revokeObjectURL(converted);
   }, [converted]);
 
-  if (state === "loading") return <div style={messageStyle}>Loading photo…</div>;
+  const messageProps =
+    variant === "full" ? { className: "media-lightbox__message" } : { style: messageStyle };
+  if (state === "loading" || (state === "failed" && refreshing)) {
+    return <div {...messageProps}>Loading photo…</div>;
+  }
   const src = state === "converted" ? converted : direct;
   if (state === "failed" || !src) {
-    return <div style={messageStyle}>This photo can’t be shown</div>;
+    return <div {...messageProps}>This photo can’t be shown</div>;
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img ref={imgRef} src={src} alt="" loading={sized ? undefined : "lazy"} style={style} onError={onError} />
+    <img
+      ref={imgRef}
+      src={src}
+      alt={alt}
+      loading={sized || variant === "full" ? undefined : "lazy"}
+      className={className}
+      style={style}
+      onError={onError}
+    />
   );
 }
