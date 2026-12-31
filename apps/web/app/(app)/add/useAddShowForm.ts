@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   classifyShowDate,
+  cleanImportedPrice,
   localIsoDate,
   deriveFollowSuggestions,
   hasShowDayArrived,
@@ -561,7 +562,7 @@ export function useAddShowForm() {
       }
       if (result.date) setDate(result.date);
       if (result.seat) setSeat(result.seat);
-      if (result.price) setPricePaid(result.price);
+      if (result.price) setPricePaid(cleanImportedPrice(result.price));
       if (result.ticket_count) setTicketCount(String(result.ticket_count));
       if (result.production_name) setProductionName(result.production_name);
       if (result.kind_hint) setKind(result.kind_hint);
@@ -689,7 +690,7 @@ export function useAddShowForm() {
       }
       if (result.date) setDate(result.date);
       if (result.seat) setSeat(result.seat);
-      if (result.price) setPricePaid(result.price);
+      if (result.price) setPricePaid(cleanImportedPrice(result.price));
       if (result.ticket_count) setTicketCount(String(result.ticket_count));
       if (result.production_name) setProductionName(result.production_name);
       if (result.kind_hint) setKind(result.kind_hint);
@@ -786,6 +787,13 @@ export function useAddShowForm() {
     pricePaidError,
   ].filter(Boolean).length;
   const hasValidationErrors = validationErrorCount > 0;
+
+  // Ticket and price errors show inside "More details", so it stays open
+  // while one of them is what blocks saving.
+  const hasDetailsError = Boolean(ticketCountError || pricePaidError);
+  useEffect(() => {
+    if (hasDetailsError && !showMoreDetails) setShowMoreDetails(true);
+  }, [hasDetailsError, showMoreDetails]);
 
   const handleFormSave = useCallback(async () => {
     const needsHeadliner = kind !== "theatre" && kind !== "festival";

@@ -54,6 +54,8 @@ export function MediaPhoto({
   className,
   alt = "",
   variant = "card",
+  refreshing = false,
+  onLoadError,
 }: {
   assetId: string;
   urls: Record<string, string>;
@@ -61,6 +63,10 @@ export function MediaPhoto({
   className?: string;
   alt?: string;
   variant?: "card" | "full";
+  /** New links are on the way, so a failed photo is still loading. */
+  refreshing?: boolean;
+  /** Called when the browser can't load a photo's link. */
+  onLoadError?: () => void;
 }) {
   const sized =
     variant === "full"
@@ -81,6 +87,7 @@ export function MediaPhoto({
 
   const onError = () => {
     setFailedUrl(direct);
+    onLoadError?.();
     setState((now) => {
       if (now === "loading") return now;
       return now === "direct" && !sized ? "loading" : "failed";
@@ -114,10 +121,14 @@ export function MediaPhoto({
     if (converted) URL.revokeObjectURL(converted);
   }, [converted]);
 
-  if (state === "loading") return <div style={messageStyle}>Loading photo…</div>;
+  const messageProps =
+    variant === "full" ? { className: "media-lightbox__message" } : { style: messageStyle };
+  if (state === "loading" || (state === "failed" && refreshing)) {
+    return <div {...messageProps}>Loading photo…</div>;
+  }
   const src = state === "converted" ? converted : direct;
   if (state === "failed" || !src) {
-    return <div style={messageStyle}>This photo can’t be shown</div>;
+    return <div {...messageProps}>This photo can’t be shown</div>;
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element

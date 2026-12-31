@@ -722,6 +722,9 @@ button.discover-day:hover {
   margin: 0;
   padding: 0;
   border: 0;
+  /* Hidden here, but the open list takes its colors from the select. */
+  color: var(--ink);
+  background: var(--surface2);
   opacity: 0;
   font: inherit;
   font-size: var(--fs-row);

@@ -73,50 +73,50 @@ export function AppShell({ children, user }: { children: ReactNode; user?: Shell
             Skip to content
           </a>
           {isDemo ? <DemoBanner /> : null}
-        <TopBar
-          active={activeId}
-          onSearchClick={openGlobalSearch}
-          counts={counts}
-          userName={userName}
-          userInitials={userInitials}
-          isAdmin={isAdmin}
-        />
-        <main id="main-content" className="app-shell__content">
-          <GlobalSearch />
-          <ThanksForSubscribing />
-          {children}
-          {/* SiteFooter hides under 900 (bottom nav fills its role) via
-              the `.app-shell .site-footer` rule in globals.css. */}
-          <SiteFooter />
-        </main>
-        <nav className="app-shell__bottom-bar" aria-label="Tabs" data-testid="bottom-bar">
-          <div className="bottom-bar__inner">
-            {BOTTOM_NAV_ITEMS.map((item) => {
-              const isActive = activeId === item.id;
-              const isAdd = item.isAddButton === true;
-              return (
-                <Link
-                  key={item.id}
-                  href={`/${item.id}`}
-                  className={`bottom-bar__item${isAdd ? " bottom-bar__item--add" : ""}${isActive && !isAdd ? " bottom-bar__item--active" : ""}`}
-                  aria-label={isAdd ? item.label : undefined}
-                  aria-current={isActive && !isAdd ? "page" : undefined}
-                >
-                  {isAdd ? (
-                    <item.icon size={26} strokeWidth={2.4} />
-                  ) : (
-                    <>
-                      <span className="bottom-bar__icon">
-                        <item.icon size={20} />
-                      </span>
-                      <span className="bottom-bar__label">{item.label}</span>
-                    </>
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
+          <TopBar
+            active={activeId}
+            onSearchClick={openGlobalSearch}
+            counts={counts}
+            userName={userName}
+            userInitials={userInitials}
+            isAdmin={isAdmin}
+          />
+          <main id="main-content" className="app-shell__content">
+            <GlobalSearch />
+            <ThanksForSubscribing />
+            {children}
+            {/* SiteFooter hides under 900 (bottom nav fills its role) via
+                the `.app-shell .site-footer` rule in globals.css. */}
+            <SiteFooter />
+          </main>
+          <nav className="app-shell__bottom-bar" aria-label="Tabs" data-testid="bottom-bar">
+            <div className="bottom-bar__inner">
+              {BOTTOM_NAV_ITEMS.map((item) => {
+                const isActive = activeId === item.id;
+                const isAdd = item.isAddButton === true;
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/${item.id}`}
+                    className={`bottom-bar__item${isAdd ? " bottom-bar__item--add" : ""}${isActive && !isAdd ? " bottom-bar__item--active" : ""}`}
+                    aria-label={isAdd ? item.label : undefined}
+                    aria-current={isActive && !isAdd ? "page" : undefined}
+                  >
+                    {isAdd ? (
+                      <item.icon size={26} strokeWidth={2.4} />
+                    ) : (
+                      <>
+                        <span className="bottom-bar__icon">
+                          <item.icon size={20} />
+                        </span>
+                        <span className="bottom-bar__label">{item.label}</span>
+                      </>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
         </div>
       </ThemeProvider>
     </DemoProvider>

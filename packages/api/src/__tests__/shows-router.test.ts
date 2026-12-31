@@ -684,6 +684,18 @@ describe('showsRouter (unit)', () => {
       );
     });
 
+    it('caps ticketCount in updateState like create and update do', async () => {
+      await assert.rejects(
+        () =>
+          caller(makeFakeDb()).updateState({
+            showId: SHOW_ID,
+            newState: 'ticketed',
+            ticketCount: 1000,
+          }),
+        (err: unknown) => err instanceof TRPCError && err.code === 'BAD_REQUEST',
+      );
+    });
+
     it('rejects festival endDate earlier than start date', async () => {
       await assert.rejects(
         () =>

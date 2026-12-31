@@ -14,7 +14,8 @@ import "./media.css";
 export interface LightboxPhoto {
   id: string;
   urls: Record<string, string>;
-  label: string;
+  /** Which show the photo is from, where the page doesn't say so already. */
+  label?: string;
 }
 
 interface PhotoLightboxProps {
@@ -22,6 +23,10 @@ interface PhotoLightboxProps {
   activeIndex: number;
   onChangeIndex: (nextIndex: number) => void;
   onClose: () => void;
+  /** The gallery is fetching new links for its photos. */
+  refreshing?: boolean;
+  /** A photo's link failed, most likely because it expired. */
+  onLoadError?: () => void;
 }
 
 const FOCUSABLE =
@@ -38,6 +43,8 @@ export function PhotoLightbox({
   activeIndex,
   onChangeIndex,
   onClose,
+  refreshing,
+  onLoadError,
 }: PhotoLightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -145,13 +152,19 @@ export function PhotoLightbox({
         role="dialog"
         aria-modal="true"
         aria-label={
-          hasMultiple
-            ? `Photo ${clampedIndex + 1} of ${total}: ${active.label}`
-            : `Photo: ${active.label}`
+          (hasMultiple ? `Photo ${clampedIndex + 1} of ${total}` : "Photo") +
+          (active.label ? `: ${active.label}` : "")
         }
         tabIndex={-1}
         className="media-lightbox__dialog"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          // The dark area beside the photo belongs to the dialog's layout, but
+          // a click there means close, like the rest of the backdrop.
+          const onBackdrop = (e.target as HTMLElement).matches(
+            ".media-lightbox__dialog, .media-lightbox__stage, .media-lightbox__frame",
+          );
+          if (!onBackdrop) e.stopPropagation();
+        }}
         onKeyDown={onKeyDown}
       >
         <div className="media-lightbox__bar">
@@ -161,7 +174,7 @@ export function PhotoLightbox({
                 {clampedIndex + 1} / {total}
               </span>
             )}
-            <span className="media-lightbox__label">{active.label}</span>
+            {active.label && <span className="media-lightbox__label">{active.label}</span>}
           </div>
           <button
             type="button"
@@ -192,7 +205,9 @@ export function PhotoLightbox({
               assetId={active.id}
               urls={active.urls}
               variant="full"
-              alt={active.label}
+              alt={active.label || "Show photo"}
+              refreshing={refreshing}
+              onLoadError={onLoadError}
               className="media-lightbox__img"
             />
           </div>

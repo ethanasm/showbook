@@ -85,6 +85,15 @@ export function parseValidTicketCount(raw: string): number {
   return trimmed ? Number.parseInt(trimmed, 10) : 1;
 }
 
+/**
+ * A price as an import or a model wrote it, in the form the price field takes:
+ * "$1,095.00" becomes "1095.00". Anything that isn't an amount becomes ''.
+ */
+export function cleanImportedPrice(raw: string | null | undefined): string {
+  const cleaned = raw?.replace(/[$,\s]/g, '') ?? '';
+  return PRICE_PAID_RE.test(cleaned) ? cleaned : '';
+}
+
 /** Inline validator for the optional Total cost input. */
 export function validatePricePaid(raw: string): string | null {
   const trimmed = raw.trim();

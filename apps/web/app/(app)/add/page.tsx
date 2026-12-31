@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
   Check,
@@ -157,6 +157,12 @@ export default function AddPage() {
   const runEnd = kind === "festival" && !endDateError ? endDate : undefined;
   const timing = classifyShowDate(validDateForTiming, undefined, runEnd);
   const titled = kind === "festival" || kind === "theatre";
+
+  // A date input reports each step of a year being typed (0002, 0020, 0202),
+  // so its error waits until the field is left. Saving is blocked throughout.
+  const [editingDate, setEditingDate] = useState<"date" | "endDate" | null>(null);
+  const shownDateError = editingDate === "date" ? null : dateError;
+  const shownEndDateError = editingDate === "endDate" ? null : endDateError;
   const saving = createShow.isPending || updateShow.isPending;
   const uploading = Boolean(media.mediaUploadStatus);
 
@@ -676,7 +682,7 @@ export default function AddPage() {
     <div className="add-row">
       <div className={`add-fld ${filledClass("date") ?? ""}`}>
         <label className="add-fld__label" htmlFor="add-date">Date</label>
-        <div className={`add-in${dateError ? " add-in--invalid" : ""}`}>
+        <div className={`add-in${shownDateError ? " add-in--invalid" : ""}`}>
           <CalendarDays aria-hidden="true" />
           <input
             id="add-date"
@@ -686,14 +692,16 @@ export default function AddPage() {
             value={date}
             min={SHOW_DATE_MIN}
             max={SHOW_DATE_MAX}
-            aria-invalid={dateError ? true : undefined}
-            aria-describedby={dateError ? "add-date-error" : undefined}
+            aria-invalid={shownDateError ? true : undefined}
+            aria-describedby={shownDateError ? "add-date-error" : undefined}
             onChange={(e) => handleDateChange(e.target.value)}
+            onFocus={() => setEditingDate("date")}
+            onBlur={() => setEditingDate(null)}
           />
         </div>
-        {dateError && (
+        {shownDateError && (
           <p id="add-date-error" className="add-error" role="alert" data-testid="add-date-error">
-            {dateError}
+            {shownDateError}
           </p>
         )}
       </div>
@@ -701,7 +709,7 @@ export default function AddPage() {
       {kind === "festival" && (
         <div className="add-fld">
           <label className="add-fld__label" htmlFor="add-end-date">End Date</label>
-          <div className={`add-in${endDateError ? " add-in--invalid" : ""}`}>
+          <div className={`add-in${shownEndDateError ? " add-in--invalid" : ""}`}>
             <CalendarDays aria-hidden="true" />
             <input
               id="add-end-date"
@@ -710,14 +718,16 @@ export default function AddPage() {
               value={endDate}
               min={date && !dateError ? date : SHOW_DATE_MIN}
               max={SHOW_DATE_MAX}
-              aria-invalid={endDateError ? true : undefined}
-              aria-describedby={endDateError ? "add-end-date-error" : undefined}
+              aria-invalid={shownEndDateError ? true : undefined}
+              aria-describedby={shownEndDateError ? "add-end-date-error" : undefined}
               onChange={(e) => setEndDate(e.target.value)}
+              onFocus={() => setEditingDate("endDate")}
+              onBlur={() => setEditingDate(null)}
             />
           </div>
-          {endDateError && (
+          {shownEndDateError && (
             <p id="add-end-date-error" className="add-error" role="alert" data-testid="add-end-date-error">
-              {endDateError}
+              {shownEndDateError}
             </p>
           )}
         </div>
@@ -1083,7 +1093,8 @@ export default function AddPage() {
     !hasIdentity && (titled ? "title" : "artist"),
     !venue.name && "venue",
     venue.name && !venue.city && "venue city",
-    !date && "date",
+    (!date || (dateError && !shownDateError)) && "date",
+    endDateError && !shownEndDateError && "end date",
   ].filter(Boolean).join(", ");
 
   const totalErrors =
@@ -1170,10 +1181,7 @@ export default function AddPage() {
           <form
             className="add-form"
             aria-label={isEditMode ? "Edit show" : "Add a show"}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (canSave && !saving && !uploading) void handleFormSave();
-            }}
+            onSubmit={(e) => e.preventDefault()}
           >
             {!isEditMode && renderImport()}
 

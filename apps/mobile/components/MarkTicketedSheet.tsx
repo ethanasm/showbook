@@ -12,6 +12,7 @@
 import React from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { TICKET_COUNT_MAX } from '@showbook/shared';
 
 import { Sheet } from './Sheet';
 import { Button } from './design-system';
@@ -176,6 +177,7 @@ export function MarkTicketedSheet({
         label="Tickets"
         value={ticketCount}
         onChangeText={setTicketCount}
+        maxLength={String(TICKET_COUNT_MAX).length}
         placeholder="1"
         keyboardType="number-pad"
         testID="mark-ticketed-count-input"
@@ -222,6 +224,7 @@ function Field({
   placeholder?: string;
   autoFocus?: boolean;
   keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
+  maxLength?: number;
   testID?: string;
 }): React.JSX.Element {
   const { tokens } = useTheme();

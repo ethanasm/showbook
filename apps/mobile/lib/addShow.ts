@@ -24,6 +24,8 @@ import {
   localIsoDate,
   relativeDayLabel,
   saveLabel,
+  validateShowDate,
+  validateShowEndDate,
   type ShowTiming,
 } from '@showbook/shared';
 
@@ -100,7 +102,7 @@ export interface ShowFormValidation {
   endDate: string;
 }
 
-const DATE_ERROR = 'Pick a date, or type it like “Aug 5, 2018”';
+export const DATE_ERROR = 'Pick a date, or type it like “Aug 5, 2018”';
 
 const TITLE_NOUN: Record<ShowFormKind, string> = {
   concert: 'an artist',
@@ -119,9 +121,11 @@ export function validateShowForm(
   const errors: ShowFormValidation['errors'] = {};
   if (!values.title.trim()) errors.title = `Add ${TITLE_NOUN[values.kind]}`;
   if (!values.venue && !values.venueQuery.trim()) errors.venue = 'Pick or enter a venue';
-  if (!isYmd(date)) errors.date = DATE_ERROR;
-  if (values.kind === 'festival' && values.endDate.trim() && !isYmd(endDate)) {
-    errors.endDate = DATE_ERROR;
+  const dateProblem = isYmd(date) ? validateShowDate(date) : DATE_ERROR;
+  if (dateProblem) errors.date = dateProblem;
+  if (values.kind === 'festival' && values.endDate.trim()) {
+    const endProblem = isYmd(endDate) ? validateShowEndDate(date, endDate) : DATE_ERROR;
+    if (endProblem) errors.endDate = endProblem;
   }
   const price = priceError(values.pricePaid);
   if (price) errors.pricePaid = price;

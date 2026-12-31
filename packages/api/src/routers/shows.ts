@@ -1097,7 +1097,7 @@ export const showsRouter = router({
         newState: z.enum(['past', 'ticketed', 'watching']),
         seat: z.string().max(InputMaxLength.seat).optional(),
         pricePaid: pricePaidSchema.optional(),
-        ticketCount: z.number().int().min(1).optional(),
+        ticketCount: z.number().int().min(TICKET_COUNT_MIN).max(TICKET_COUNT_MAX).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

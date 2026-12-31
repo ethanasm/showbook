@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cleanImportedPrice,
   isRealCalendarDate,
   isShowDateInRange,
   parseValidTicketCount,
@@ -58,6 +59,14 @@ describe('show-validation', () => {
     assert.equal(parseValidTicketCount('3'), 3);
     assert.equal(parseValidTicketCount('-3'), 1);
     assert.equal(parseValidTicketCount('0'), 1);
+  });
+
+  it('cleans imported prices', () => {
+    assert.equal(cleanImportedPrice('$1,095.00'), '1095.00');
+    assert.equal(cleanImportedPrice(' 85 '), '85');
+    assert.equal(cleanImportedPrice('two at $40'), '');
+    assert.equal(cleanImportedPrice('-5'), '');
+    assert.equal(cleanImportedPrice(null), '');
   });
 
   it('validates total cost', () => {

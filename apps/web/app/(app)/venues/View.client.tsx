@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { clampPage } from "@/lib/pagination";
 import { useIsDemo } from "@/lib/demo-context";
 import { venuePhotoSrc } from "@/lib/venue-photo-fetch";
 import { PaginationFooter } from "@/components/PaginationFooter";
@@ -54,7 +55,7 @@ export default function VenuesView() {
     dir: "desc",
   });
   const [search, setSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(0);
+  const [requestedPage, setCurrentPage] = useState(0);
   const compact = useCompactMode();
   const PAGE_SIZE = compact ? 12 : 15;
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
@@ -128,6 +129,7 @@ export default function VenuesView() {
   }, [search, sort.field, sort.dir]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const currentPage = clampPage(requestedPage, totalPages);
   const paged = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   function menuItems(venueId: string, isFollowed: boolean): RowMenuItem[] {

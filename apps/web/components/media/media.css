@@ -331,6 +331,12 @@
   max-height: 82dvh;
 }
 
+.media-lightbox__message {
+  padding: 24px;
+  text-align: center;
+  color: #f3f4f7;
+}
+
 .media-lightbox__img {
   display: block;
   max-width: 100%;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ShowKind } from "@/components/design-system";
 import { applyEffectiveShowState, matchesSearchQuery } from "@showbook/shared";
+import { clampPage } from "@/lib/pagination";
 import { trpc } from "@/lib/trpc";
 import {
   compareShows,
@@ -71,7 +72,7 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   const [upcomingFilter, setUpcomingFilter] = useState<"all" | "ticketed" | "watching">("all");
   // Free-text search across headliner / cast / support / venue / show name.
   const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(0);
+  const [requestedPage, setCurrentPage] = useState(0);
 
   // Calendar state
   const [calView, setCalView] = useState<CalView>("month");
@@ -200,6 +201,7 @@ export function useShowsFilter({ mode, pageSize }: UseShowsFilterArgs) {
   }, [shows, isUpcoming]);
 
   const totalPages = Math.ceil(filteredShows.length / pageSize);
+  const currentPage = clampPage(requestedPage, totalPages);
   const pagedShows = filteredShows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   // Counts

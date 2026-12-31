@@ -25,7 +25,7 @@ import { useTheme } from '@/lib/theme';
 import { RADII } from '@/lib/theme-utils';
 import { hapticSelection } from '@/lib/haptics';
 import { cleanPriceInput } from '@/lib/price';
-import { InputMaxLength } from '@showbook/shared';
+import { InputMaxLength, TICKET_COUNT_MAX } from '@showbook/shared';
 import type {
   PerformerRow,
   ShowFormKind,
@@ -362,6 +362,7 @@ export function ShowFormFields({
             onChangeText={(v) =>
               set('ticketCount', v.replace(/[^0-9]/g, ''))
             }
+            maxLength={String(TICKET_COUNT_MAX).length}
             placeholder="1"
             keyboardType="numeric"
           />

@@ -40,6 +40,12 @@ export function PaginationFooter({
   const start = currentPage * pageSize + 1;
   const end = Math.min((currentPage + 1) * pageSize, totalItems);
 
+  // The pager sits below the list, so a new page has to start at its top.
+  const goTo = (next: number) => {
+    onPageChange(next);
+    document.getElementById("main-content")?.scrollTo?.({ top: 0 });
+  };
+
   return (
     <nav
       aria-label="Pagination"
@@ -60,7 +66,7 @@ export function PaginationFooter({
       <span className="dbk-pager__buttons">
         <Button
           variant="soft"
-          onClick={() => onPageChange(Math.max(0, currentPage - 1))}
+          onClick={() => goTo(Math.max(0, currentPage - 1))}
           disabled={atStart}
           data-testid="pagination-prev"
         >
@@ -68,7 +74,7 @@ export function PaginationFooter({
         </Button>
         <Button
           variant="soft"
-          onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
+          onClick={() => goTo(Math.min(totalPages - 1, currentPage + 1))}
           disabled={atEnd}
           data-testid="pagination-next"
         >

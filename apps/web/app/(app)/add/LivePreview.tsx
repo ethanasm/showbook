@@ -155,10 +155,10 @@ export function LivePreview({
           {title || (titled ? "Title" : "Artist")}
         </div>
         {titled && headliner.name && (
-          <div className="add-ticket__line">{headliner.name}</div>
+          <div className="add-ticket__line" title={headliner.name}>{headliner.name}</div>
         )}
         {performers.length > 0 && kind !== "festival" && (
-          <div className="add-ticket__line">
+          <div className="add-ticket__line" title={performers.map((p) => p.name).join(", ")}>
             with {performers.map((p) => p.name).join(", ")}
           </div>
         )}

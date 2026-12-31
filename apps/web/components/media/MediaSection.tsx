@@ -8,6 +8,11 @@ import { MediaPhoto } from "./MediaPhoto";
 import { PhotoLightbox } from "./PhotoLightbox";
 import "./media.css";
 
+// Photo links are signed for 10 minutes (MEDIA_READ_URL_TTL in the API). A
+// link that fails when it is newer than this has another problem, and asking
+// again wouldn't help.
+const LINK_FRESH_MS = 9 * 60_000;
+
 // Inline structural styles. media.css used to be the only source of these
 // rules; when its chunk failed to apply (FOUC, bad cache, partial CSS
 // load, etc.) the section dropped to unstyled HTML — file inputs visible,
@@ -488,11 +493,17 @@ export function MediaSection({
         .map((a) => ({
           id: a.id,
           urls: a.urls,
-          label: sourceLabel(a),
+          label: scope === "show" ? undefined : sourceLabel(a),
         })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [assets, scope],
   );
+  const mediaQuery =
+    scope === "show" ? showMedia : scope === "venue" ? venueMedia : performerMedia;
+  function refreshExpiredLinks() {
+    if (Date.now() - mediaQuery.dataUpdatedAt > LINK_FRESH_MS) void mediaQuery.refetch();
+  }
+
   const viewingPhotoIndex = viewingPhotoId
     ? lightboxPhotos.findIndex((p) => p.id === viewingPhotoId)
     : -1;
@@ -653,7 +664,11 @@ export function MediaSection({
                       type="button"
                       className="media-card__trigger"
                       style={S.cardTrigger}
-                      aria-label={`View photo (${sourceLabel(asset)}) full size`}
+                      aria-label={
+                        scope === "show"
+                          ? `View photo ${lightboxPhotos.findIndex((p) => p.id === asset.id) + 1} full size`
+                          : `View photo (${sourceLabel(asset)}) full size`
+                      }
                       data-testid="media-photo-trigger"
                       onClick={() => setViewingPhotoId(asset.id)}
                     >
@@ -713,6 +728,8 @@ export function MediaSection({
             if (target) setViewingPhotoId(target.id);
           }}
           onClose={() => setViewingPhotoId(null)}
+          refreshing={mediaQuery.isFetching}
+          onLoadError={refreshExpiredLinks}
         />
       )}
     </section>

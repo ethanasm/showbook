@@ -92,4 +92,37 @@ describe('PhotoLightbox', () => {
     fireEvent.click(getByTestId('photo-lightbox'));
     assert.equal(queryByTestId('photo-lightbox'), null);
   });
+
+  it('closes on the dark area beside the photo, but not on the photo', () => {
+    const { getByTestId, queryByTestId, getByRole } = render(<Harness />);
+    fireEvent.click(getByTestId('open-p1'));
+    fireEvent.click(getByRole('dialog').querySelector('img')!);
+    assert.ok(queryByTestId('photo-lightbox'));
+    fireEvent.click(getByRole('dialog').querySelector('.media-lightbox__stage')!);
+    assert.equal(queryByTestId('photo-lightbox'), null);
+  });
+
+  it('asks for new links when one has expired, and shows the photo when they arrive', () => {
+    let errors = 0;
+    const viewer = (full: string, refreshing: boolean) => (
+      <PhotoLightbox
+        photos={[{ id: 'p1', urls: { card: '/c.webp', full } }]}
+        activeIndex={0}
+        onChangeIndex={() => {}}
+        onClose={() => {}}
+        refreshing={refreshing}
+        onLoadError={() => { errors += 1; }}
+      />
+    );
+    const { getByRole, rerender } = render(viewer('/old.webp', false));
+    fireEvent.error(getByRole('dialog').querySelector('img')!);
+    assert.equal(errors, 1);
+    assert.match(getByRole('dialog').textContent ?? '', /can’t be shown/);
+
+    rerender(viewer('/old.webp', true));
+    assert.match(getByRole('dialog').textContent ?? '', /Loading photo/);
+
+    rerender(viewer('/new.webp', false));
+    assert.equal(getByRole('dialog').querySelector('img')?.getAttribute('src'), '/new.webp');
+  });
 });

@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Pencil, Ticket, Trash2 } from "lucide-react";
 import { ContextMenu, type ContextMenuItem } from "@/components/ContextMenu";
 import { TicketmasterMark } from "@/components/BrandIcons";
+import {
+  parseValidTicketCount,
+  TICKET_COUNT_MAX,
+  TICKET_COUNT_MIN,
+  validatePricePaid,
+  validateTicketCount,
+} from "@showbook/shared";
 import { trpc } from "@/lib/trpc";
 import { useInvalidateSidebarCounts } from "@/lib/sidebar-counts";
 import { stateTransition } from "@/lib/show-state";
@@ -69,12 +76,18 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
   const closeContextMenu = useCallback(() => setMenu(null), []);
 
   const handleDelete = useCallback(
-    async (showId: string) => {
+    (showId: string) => {
       if (!confirm("Delete this show? This cannot be undone.")) return;
-      await deleteShow.mutateAsync({ showId });
-      utils.shows.invalidate();
-      utils.performers.invalidate();
-      invalidateSidebarCounts();
+      deleteShow.mutate(
+        { showId },
+        {
+          onSuccess: () => {
+            utils.shows.invalidate();
+            utils.performers.invalidate();
+            invalidateSidebarCounts();
+          },
+        },
+      );
     },
     [deleteShow, utils, invalidateSidebarCounts],
   );
@@ -88,26 +101,37 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
     [markWent],
   );
 
-  const handleTransitionSubmit = useCallback(async () => {
-    if (!transitionShow) return;
-    await updateState.mutateAsync({
+  const priceError = validatePricePaid(transitionPrice);
+  const ticketCountError = validateTicketCount(transitionTicketCount);
+  const priceErrorId = useId();
+  const ticketCountErrorId = useId();
+
+  const handleTransitionSubmit = useCallback(() => {
+    if (!transitionShow || priceError || ticketCountError) return;
+    const input = {
       showId: transitionShow.id,
-      newState: "ticketed",
+      newState: "ticketed" as const,
       seat: transitionSeat || undefined,
-      pricePaid: transitionPrice || undefined,
-      ticketCount: parseInt(transitionTicketCount) || 1,
+      pricePaid: transitionPrice.trim() || undefined,
+      ticketCount: parseValidTicketCount(transitionTicketCount),
+    };
+    updateState.mutate(input, {
+      onSuccess: () => {
+        setTransitionShow(null);
+        setTransitionSeat("");
+        setTransitionPrice("");
+        setTransitionTicketCount("1");
+        utils.shows.invalidate();
+        invalidateSidebarCounts();
+      },
     });
-    setTransitionShow(null);
-    setTransitionSeat("");
-    setTransitionPrice("");
-    setTransitionTicketCount("1");
-    utils.shows.invalidate();
-    invalidateSidebarCounts();
   }, [
     transitionShow,
     transitionSeat,
     transitionPrice,
     transitionTicketCount,
+    priceError,
+    ticketCountError,
     updateState,
     utils,
     invalidateSidebarCounts,
@@ -249,7 +273,11 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                 onChange={(e) => setTransitionPrice(e.target.value)}
                 placeholder="e.g., 85.00"
                 type="number"
+                min="0"
                 step="0.01"
+                aria-label="Total cost"
+                aria-invalid={priceError ? true : undefined}
+                aria-describedby={priceError ? priceErrorId : undefined}
                 style={{
                   padding: "10px 12px",
                   borderRadius: 6,
@@ -261,6 +289,15 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                   outline: "none",
                 }}
               />
+              {priceError && (
+                <p
+                  id={priceErrorId}
+                  role="alert"
+                  style={{ margin: 0, color: "var(--danger)", fontSize: "0.8rem" }}
+                >
+                  {priceError}
+                </p>
+              )}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label
@@ -278,8 +315,12 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                 onChange={(e) => setTransitionTicketCount(e.target.value)}
                 placeholder="1"
                 type="number"
-                min="1"
+                min={TICKET_COUNT_MIN}
+                max={TICKET_COUNT_MAX}
                 step="1"
+                aria-label="Tickets"
+                aria-invalid={ticketCountError ? true : undefined}
+                aria-describedby={ticketCountError ? ticketCountErrorId : undefined}
                 style={{
                   padding: "10px 12px",
                   borderRadius: 6,
@@ -291,13 +332,22 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                   outline: "none",
                 }}
               />
+              {ticketCountError && (
+                <p
+                  id={ticketCountErrorId}
+                  role="alert"
+                  style={{ margin: 0, color: "var(--danger)", fontSize: "0.8rem" }}
+                >
+                  {ticketCountError}
+                </p>
+              )}
             </div>
             <div
               style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}
             >
               <button
                 onClick={handleTransitionSubmit}
-                disabled={updateState.isPending}
+                disabled={updateState.isPending || Boolean(priceError || ticketCountError)}
                 style={{
                   padding: "8px 16px",
                   borderRadius: 6,
@@ -308,7 +358,7 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
                   border: "none",
                   background: "var(--ink)",
                   color: "var(--bg)",
-                  opacity: updateState.isPending ? 0.5 : 1,
+                  opacity: updateState.isPending || priceError || ticketCountError ? 0.5 : 1,
                 }}
               >
                 {updateState.isPending ? "Saving..." : "Confirm"}

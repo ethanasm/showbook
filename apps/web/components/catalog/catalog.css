@@ -1171,13 +1171,6 @@ a.cat-drow__venue:hover {
   }
 }
 
-/* Under 500 of height nothing sticks. */
-@media (max-height: 499px) {
-  .cat-page > [data-testid="pagination-footer"] {
-    position: static !important;
-  }
-}
-
 /* Small buttons still meet the 44 touch target under 900. */
 @media (max-width: 899px) {
   .cat-page .dbk-btn--sm,
