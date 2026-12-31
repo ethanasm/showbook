@@ -5,6 +5,7 @@ import { gateEmailLink } from './email-linking';
 import { appleConfig } from '@showbook/api/src/apple-auth';
 import { saveAppleToken } from '@showbook/api/src/apple-tokens';
 import { restoreLimitsOfNewUser } from '@showbook/api/src/limit-carryover';
+import { signInMark } from '@showbook/api/src/subscription';
 import { db } from '@showbook/db';
 import { child } from '@showbook/observability';
 
@@ -40,5 +41,8 @@ export const webSignedIn: SignInEvent = async ({ user, account, isNewUser }) => 
     if (user.id) await restoreLimitsOfNewUser(db, user.id);
     log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
   }
-  log.info({ event: 'auth.signin', userId: user.id, isNewUser }, 'User signed in');
+  log.info(
+    { event: 'auth.signin', userId: user.id, isNewUser, ...(await signInMark(db, user.id)) },
+    'User signed in',
+  );
 };

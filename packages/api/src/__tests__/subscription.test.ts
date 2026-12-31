@@ -12,6 +12,7 @@ import {
   canUseApp,
   getSubscriptionAccess,
   getSubscriptionStatus,
+  signInMark,
   subscriptionOffer,
   SubscriptionRequiredError,
   subscriptionState,
@@ -323,6 +324,32 @@ describe('who is locked', () => {
     assert.equal(await stateOf([subscription()]), 'active');
     process.env.BILLING_FREE_EMAILS = 'xu@test.local,u@test.local.example';
     assert.equal(await stateOf([]), 'none');
+  });
+
+  it('marks the sign-ins of free and test accounts, and gives a test account nothing', async () => {
+    const mark = (createdAt?: Date) => signInMark(dbWith([], createdAt), 'u');
+    assert.deepEqual(await mark(), {});
+    process.env.BILLING_TEST_EMAILS = 'other@test.local, U@Test.Local ,';
+    assert.deepEqual(await mark(), { free: true });
+    assert.equal(await stateOf([]), 'none');
+    // A mistake in it changes nothing else.
+    process.env.BILLING_TEST_EMAILS = 'xu@test.local;u@test.local';
+    assert.deepEqual(await mark(), {});
+    assert.equal(billingMode(), 'test');
+    process.env.BILLING_FREE_EMAILS = 'u@test.local';
+    assert.deepEqual(await mark(), { free: true });
+    process.env.BILLING_FREE_EMAILS = '';
+    process.env.BILLING_FREE_BEFORE = '2026-12-30T00:00:00Z';
+    assert.deepEqual(await mark(day(-1)), { free: true });
+    assert.deepEqual(await mark(day(1)), {});
+  });
+
+  it('leaves the mark out when the account is missing or the lookup fails', async () => {
+    process.env.BILLING_TEST_EMAILS = 'u@test.local';
+    assert.deepEqual(await signInMark(dbWith(null), 'u'), {});
+    assert.deepEqual(await signInMark(noDb, undefined), {});
+    const broken = { select: () => { throw new Error('down'); } } as never;
+    assert.deepEqual(await signInMark(broken, 'u'), {});
   });
 
   it('refuses everything except subscribing and leaving', async () => {

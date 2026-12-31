@@ -16,7 +16,7 @@ import { TRPCError } from '@trpc/server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { users, userSubscriptions, type Database } from '@showbook/db';
 import { child } from '@showbook/observability';
-import { billingMode, freeBefore, freeEmails } from './billing/mode';
+import { billingMode, freeBefore, freeEmails, testEmails } from './billing/mode';
 import { saleCurrency } from './billing/regions';
 import { hasUsedTrial } from './billing/trials';
 import {
@@ -202,6 +202,26 @@ function isFree(account: { email: string | null; createdAt: Date }): boolean {
   const cutoff = freeBefore();
   const email = account.email?.trim().toLowerCase();
   return (cutoff !== null && account.createdAt < cutoff) || (email !== undefined && freeEmails().includes(email));
+}
+
+/**
+ * For the sign-in log lines: `free: true` keeps an account that never pays, or one of the
+ * operator's test accounts, off the money dashboard. Nothing for anyone else, or when it
+ * can't be read: a log line must not fail the sign-in.
+ */
+export async function signInMark(db: Db, userId: string | undefined): Promise<{ free?: true }> {
+  if (!userId) return {};
+  try {
+    const [account] = await db
+      .select({ email: users.email, createdAt: users.createdAt })
+      .from(users)
+      .where(eq(users.id, userId));
+    if (!account) return {};
+    const email = account.email?.trim().toLowerCase();
+    return isFree(account) || (email !== undefined && testEmails().includes(email)) ? { free: true } : {};
+  } catch {
+    return {};
+  }
 }
 
 /** Whether this account's test purchase is among the latest ones, so that a new App Review always gets in. */

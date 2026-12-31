@@ -593,6 +593,10 @@ The demo account is never locked.
   code, tests or docs. An account only ever has an address that Google or Apple
   verified, and an Apple Hide My Email address matches nothing. List only Gmail or
   Google-hosted addresses: another one can change hands (`apps/web/lib/email-linking.ts`).
+- **Free and test accounts are marked when they sign in.** `auth.signin` and `auth.mobile_signin`
+  carry `free: true` for accounts that are free for good and for those in `BILLING_TEST_EMAILS`, so
+  that the money dashboard can leave them out. That setting only changes the log line: a test
+  account on it subscribes and pays like anyone else. Keep its addresses out of the repository too.
 - **Live mode doesn't open sign-in.** `AUTH_ALLOWED_EMAILS` still decides who may sign in. The terms, privacy
   and account deletion pages say "not open yet" until live mode is on and that list is
   empty (`apps/web/lib/subscriptions-open.ts`). Change their "Last updated" date that day.

@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { child } from '@showbook/observability';
 import { db } from '@showbook/db';
 import { isRateLimited, restoreLimitsOfNewUser } from '@showbook/api';
+import { signInMark } from '@showbook/api/src/subscription';
 import { readAllowlistFromEnv, shouldAllowSignIn } from './auth-allowlist';
 import { admitSignIn } from './admission';
 import { clientIpKey } from './client-ip';
@@ -92,7 +93,12 @@ export async function completeMobileSignIn(
     log.info({ event: 'auth.user_created', userId: user.id }, 'New user created');
   }
   log.info(
-    { event: 'auth.mobile_signin', userId: user.id, provider: identity.provider },
+    {
+      event: 'auth.mobile_signin',
+      userId: user.id,
+      provider: identity.provider,
+      ...(await signInMark(db, user.id)),
+    },
     'Mobile sign-in successful',
   );
 
