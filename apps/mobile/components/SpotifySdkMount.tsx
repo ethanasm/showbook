@@ -30,9 +30,8 @@ import { createSpotifySdkDriver } from '@/lib/spotify-sdk-driver';
 
 export function SpotifySdkMount(): null {
   const player = usePreviewPlayer();
-  // This mounts with the app, before the saved token has been read. Asking
-  // then is a 401, which raised a false "Session expired" banner on every
-  // cold start once the token had loaded.
+  // This mounts with the app, also for someone who is signed out, who would
+  // only get a 401.
   const { token } = useAuth();
   const status = trpc.spotify.connectionStatus.useQuery(undefined, {
     staleTime: 5 * 60_000,
