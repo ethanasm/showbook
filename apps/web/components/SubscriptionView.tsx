@@ -30,7 +30,7 @@ const STATEMENT_NOTE =
   "Payments are handled by Link, a Stripe company. Your statement will show LINK.COM.";
 /** The words on Stripe's buttons. */
 const PAY_NOTE =
-  "On Stripe's page, open your plan, choose \"Update payment method\" and then \"Pay and save\". That pays the bill and keeps the new card for later ones.";
+  'On Stripe\'s page, press your plan under "Active plans", then "Pay failed amount". Pick a card that works and press "Pay and save". Later payments use that card too.';
 
 /**
  * The subscription: as the page an account that has to subscribe is held on

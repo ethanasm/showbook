@@ -228,7 +228,7 @@ describe('paying with Stripe', () => {
     state.status = { ...active, state: 'unpaid', stores: ['stripe'], pretend: false, webCheckout: true };
     const { getByText, queryByText, rerender } = render(<SubscriptionView paywall />);
     assert.ok(getByText('Payment failed'));
-    assert.ok(getByText(/Pay and save/));
+    assert.ok(getByText(/Pay failed amount.*Pay and save/));
     assert.equal(queryByText(/^(Start free trial|Subscribe and pay)/), null);
     fireEvent.click(getByText('Update payment method'));
     assert.deepEqual(state.calls, [['manage', undefined]]);
