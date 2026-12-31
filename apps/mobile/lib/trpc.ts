@@ -192,7 +192,8 @@ function errorReporterLink(
 }
 
 export function createTrpcClient(
-  getToken: () => string | null,
+  /** May wait, for the session saved on the phone. */
+  getToken: () => string | null | Promise<string | null>,
   /** Fired when the shared demo account refuses a write. */
   onDemoReadOnly?: () => void,
   /** Fired when the account has to subscribe first. */
@@ -201,8 +202,8 @@ export function createTrpcClient(
   return trpc.createClient({
     links: [
       errorReporterLink(onDemoReadOnly, onSubscriptionRequired),
-      buildTrpcHttpLink(`${API_URL}/api/trpc`, () => {
-        const token = getToken();
+      buildTrpcHttpLink(`${API_URL}/api/trpc`, async () => {
+        const token = await getToken();
         return token ? { authorization: `Bearer ${token}` } : {};
       }),
     ],
