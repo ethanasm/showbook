@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 // The shared read-only demo account (packages/api/src/demo.ts). The e2e
 // server runs with SHOWBOOK_DEMO_ENABLED=1.
 test('demo: open it, look around, get refused on a write, leave', async ({ page }) => {
-  await page.goto('/signin');
+  await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await page.waitForURL('**/home');
   const banner = page.getByRole('complementary', { name: 'Demo' });
@@ -28,7 +28,7 @@ test('demo: open it, look around, get refused on a write, leave', async ({ page 
   await expect(page.getByText("This is the demo, so changes aren't saved.", { exact: false })).toBeVisible();
 
   await banner.getByRole('button', { name: 'Sign in to start your own' }).click();
-  await page.waitForURL('**/signin');
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
   await page.goto('/home');
-  await expect(page).toHaveURL(/\/signin/);
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
 });

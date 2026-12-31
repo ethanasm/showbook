@@ -16,19 +16,49 @@ test.describe('Public home page', () => {
     expect(html).not.toMatch(/Spotify|Apple Music|subscri|free trial|\$\d+(\.\d+)? a (month|year)/i);
   });
 
-  test('leads to sign-in and the demo', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('link', { name: 'Sign in', exact: true }).click();
-    await expect(page).toHaveURL(/\/signin$/);
-    await page.goto('/');
-    await page.getByRole('button', { name: 'Try the demo' }).click();
-    await page.waitForURL('**/home');
+  test('Google sign-in starts here and keeps where to go afterwards', async ({ page, context }) => {
+    // The server still reads Google's public configuration to build the address,
+    // so this needs the network; Google's own page is faked.
+    await page.route('https://accounts.google.com/**', (route) => route.fulfill({ body: 'Google' }));
+    await page.goto('/?callbackUrl=%2Fshows%3Fview%3Dpast');
+    await page.getByRole('button', { name: 'Sign in with Google' }).click();
+    await page.waitForURL('https://accounts.google.com/**');
+    const cookie = (await context.cookies()).find((c) => c.name.endsWith('authjs.callback-url'));
+    expect(decodeURIComponent(cookie?.value ?? '')).toMatch(/\/shows\?view=past$/);
   });
 
-  test('signed-in people still land on Home', async ({ page }) => {
+  test('old sign-in links lead here with their error and destination', async ({ page }) => {
+    await page.goto('/signin?error=AtCapacity&callbackUrl=%2Fshows');
+    await expect(page).toHaveURL(/\/\?error=AtCapacity&callbackUrl=(%2F|\/)shows$/);
+    await expect(page.locator('.signin__error')).toContainText("isn't taking new accounts");
+  });
+
+  test('pages that need an account lead here', async ({ page }) => {
+    await page.goto('/shows');
+    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
+    await page.goto('/oauth/authorize?client_id=x');
+    await expect(page).toHaveURL(/\/\?callbackUrl=%2Foauth%2Fauthorize%3Fclient_id%3Dx$/);
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  });
+
+  test('signed-in people go to Home, or where they were headed', async ({ page }) => {
     await loginAsWorker(page);
     await page.goto('/');
     await expect(page).toHaveURL(/\/home$/);
+    await page.goto('/?callbackUrl=%2Fshows');
+    await expect(page).toHaveURL(/\/shows$/);
+    await page.goto('/?callbackUrl=https%3A%2F%2Fexample.com');
+    await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test('the demo account goes to Home, and can sign in for real when a page asks for it', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Try the demo' }).click();
+    await page.waitForURL('**/home');
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goto('/?callbackUrl=%2Foauth%2Fauthorize');
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
   });
 
   test('fits every width', async ({ page }) => {

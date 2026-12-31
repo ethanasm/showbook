@@ -25,7 +25,7 @@ const DESIGN_SYSTEM_CSS = path.join(
   REPO_ROOT,
   'apps/web/components/design-system/design-system.css',
 );
-const SIGNIN_CSS = path.join(REPO_ROOT, 'apps/web/app/(auth)/signin/signin.css');
+const SIGNIN_CSS = path.join(REPO_ROOT, 'apps/web/app/_landing/signin.css');
 const GLOBALS_CSS = path.join(REPO_ROOT, 'apps/web/app/globals.css');
 const MARK_SVG = path.join(REPO_ROOT, 'apps/web/public/showbook-mark.svg');
 

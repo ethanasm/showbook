@@ -35,7 +35,7 @@ import { child } from '@showbook/observability';
 const log = child({ component: 'web.auth.admission' });
 
 /** Where the web sign-in flow sends a refused first-time sign-in. */
-export const AT_CAPACITY_REDIRECT = '/signin?error=AtCapacity';
+export const AT_CAPACITY_REDIRECT = '/?error=AtCapacity';
 
 export type Admission =
   | { admitted: true; reason: 'existing' | 'exempt' | 'capacity' }

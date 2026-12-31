@@ -87,7 +87,7 @@ export default function PreferencesView() {
           variant="soft"
           size="sm"
           icon={<LogOut aria-hidden="true" />}
-          onClick={() => signOut({ callbackUrl: "/signin" })}
+          onClick={() => signOut({ callbackUrl: "/" })}
         >
           Sign out
         </Button>

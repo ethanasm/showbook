@@ -23,7 +23,7 @@ import { findUserByEmail } from './user-by-email';
 const log = child({ component: 'web.auth' });
 
 /** Where the web sign-in flow sends a sign-in that may not link. */
-export const EMAIL_TAKEN_REDIRECT = '/signin?error=EmailTaken';
+export const EMAIL_TAKEN_REDIRECT = '/?error=EmailTaken';
 
 /**
  * Whether somebody can already sign in to an account with this address. A row

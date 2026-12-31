@@ -12,7 +12,7 @@ export default async function AppLayout({
   const session = await auth();
 
   if (!session) {
-    redirect("/signin");
+    redirect("/");
   }
   if (session.user?.id && !(await canUseApp(db, session.user.id))) {
     redirect("/subscribe");

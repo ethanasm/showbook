@@ -325,7 +325,7 @@ export function SubscriptionView({
 
       {paywall && (
         <div className="set-actions">
-          <Button variant="soft" size="sm" onClick={() => signOut({ callbackUrl: "/signin" })}>
+          <Button variant="soft" size="sm" onClick={() => signOut({ callbackUrl: "/" })}>
             Sign out
           </Button>
           <a href="/api/account/export" download className="dbk-btn dbk-btn--soft dbk-btn--sm">

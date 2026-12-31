@@ -13,8 +13,8 @@ async function openDemo() {
   'use server';
   const entry = await enterDemo(await headers());
   if (!entry.ok) {
-    if (entry.reason === 'disabled') redirect('/signin');
-    redirect(`/signin?error=${entry.reason === 'rate_limited' ? 'DemoBusy' : 'DemoFailed'}`);
+    if (entry.reason === 'disabled') redirect('/');
+    redirect(`/?error=${entry.reason === 'rate_limited' ? 'DemoBusy' : 'DemoFailed'}`);
   }
   const secure = (process.env.NEXTAUTH_URL ?? '').startsWith('https');
   (await cookies()).set(
@@ -25,7 +25,7 @@ async function openDemo() {
   redirect('/home');
 }
 
-/** The demo button on the home page and the sign-in screen. Nothing when the demo is off. */
+/** The demo button on the home page. Nothing when the demo is off. */
 export function DemoForm() {
   if (!isDemoEnabled()) return null;
   return (

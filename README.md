@@ -2,7 +2,7 @@
 
 Showbook keeps track of the concerts, plays, comedy nights and festivals you go to. Shows you have tickets for get a countdown, and shows you've been to keep their setlists and photos.
 
-**[Try the demo](https://showbook.ethanasm.me/signin)** (no account needed)
+**[Try the demo](https://showbook.ethanasm.me/)** (no account needed)
 
 ![Showbook's front page: "Your life in shows" beside a scatter of big colorful tickets](docs/screenshots/web-signin.webp)
 

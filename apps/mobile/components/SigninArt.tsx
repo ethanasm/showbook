@@ -3,7 +3,7 @@
  * a setlist, a countdown and an announcement in front. They shoot up once
  * when the screen opens; with Reduce Motion on they are just there.
  *
- * The pieces are pictures of the website's own (apps/web/app/(auth)/signin/
+ * The pieces are pictures of the website's own (apps/web/app/_landing/
  * SigninStage.tsx), made by `node scripts/export-signin-art.mjs`. Their places
  * below match the narrow layout in the website's signin.css, on a board 900
  * wide, so change both together. Decorative: hidden from screen readers.

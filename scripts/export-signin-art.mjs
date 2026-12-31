@@ -32,7 +32,7 @@ const page = await browser.newPage({
   ignoreHTTPSErrors: true,
   reducedMotion: 'reduce',
 });
-await page.goto(`${BASE}/signin`);
+await page.goto(BASE);
 await page.evaluate(() => document.fonts.ready);
 await page.locator('.signin-art__photo img').evaluate((img) => img.decode());
 mkdirSync(OUT, { recursive: true });
