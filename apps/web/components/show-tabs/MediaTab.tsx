@@ -65,7 +65,7 @@ export function MediaTab({
         sub:
           syncedSongCount > 0
             ? `${syncedSongCount} ${syncedSongCount === 1 ? "song" : "songs"} synced · open on Setlist`
-            : "Add or sync the setlist on Setlist",
+            : "Ready once the setlist is in",
         testId: "media-link-playlist",
       });
     } else if (hypePlaylistEnabled) {

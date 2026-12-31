@@ -56,10 +56,22 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
   const router = useRouter();
   const utils = trpc.useUtils();
   const invalidateSidebarCounts = useInvalidateSidebarCounts();
-  const updateState = trpc.shows.updateState.useMutation();
+  // Refreshing happens in the mutation's own options: callbacks passed to
+  // mutate() are skipped when the page is left first, or a second call starts.
+  const updateState = trpc.shows.updateState.useMutation({
+    onSuccess: () => {
+      utils.shows.invalidate();
+      invalidateSidebarCounts();
+    },
+  });
   const { markWent } = useMarkWent();
   const deleteShow = trpc.shows.delete.useMutation({
     meta: { successToast: "Show deleted" },
+    onSuccess: () => {
+      utils.shows.invalidate();
+      utils.performers.invalidate();
+      invalidateSidebarCounts();
+    },
   });
 
   const [menu, setMenu] = useState<ContextMenuState<T> | null>(null);
@@ -78,18 +90,9 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
   const handleDelete = useCallback(
     (showId: string) => {
       if (!confirm("Delete this show? This cannot be undone.")) return;
-      deleteShow.mutate(
-        { showId },
-        {
-          onSuccess: () => {
-            utils.shows.invalidate();
-            utils.performers.invalidate();
-            invalidateSidebarCounts();
-          },
-        },
-      );
+      deleteShow.mutate({ showId });
     },
-    [deleteShow, utils, invalidateSidebarCounts],
+    [deleteShow],
   );
 
   const handleStateTransition = useCallback(
@@ -121,8 +124,6 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
         setTransitionSeat("");
         setTransitionPrice("");
         setTransitionTicketCount("1");
-        utils.shows.invalidate();
-        invalidateSidebarCounts();
       },
     });
   }, [
@@ -133,8 +134,6 @@ export function useShowContextMenu<T extends ShowForContextMenu>() {
     priceError,
     ticketCountError,
     updateState,
-    utils,
-    invalidateSidebarCounts,
   ]);
 
   const buildItems = useCallback(

@@ -10,7 +10,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 
-import { localIsoDate } from '@showbook/shared';
+import { cleanImportedPrice, localIsoDate } from '@showbook/shared';
 
 import { useAuth } from '../auth';
 import { API_URL } from '../env';
@@ -170,7 +170,7 @@ export function useGmailImport(
           hasTickets: true,
           clientToday: localIsoDate(),
           seat: t.seat ?? undefined,
-          pricePaid: t.price ?? undefined,
+          pricePaid: cleanImportedPrice(t.price) || undefined,
           ticketCount: t.ticket_count ?? 1,
           productionName: t.production_name ?? undefined,
           sourceRefs: {

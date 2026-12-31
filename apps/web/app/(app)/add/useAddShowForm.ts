@@ -562,7 +562,8 @@ export function useAddShowForm() {
       }
       if (result.date) setDate(result.date);
       if (result.seat) setSeat(result.seat);
-      if (result.price) setPricePaid(cleanImportedPrice(result.price));
+      const price = cleanImportedPrice(result.price);
+      if (price) setPricePaid(price);
       if (result.ticket_count) setTicketCount(String(result.ticket_count));
       if (result.production_name) setProductionName(result.production_name);
       if (result.kind_hint) setKind(result.kind_hint);
@@ -690,7 +691,8 @@ export function useAddShowForm() {
       }
       if (result.date) setDate(result.date);
       if (result.seat) setSeat(result.seat);
-      if (result.price) setPricePaid(cleanImportedPrice(result.price));
+      const price = cleanImportedPrice(result.price);
+      if (price) setPricePaid(price);
       if (result.ticket_count) setTicketCount(String(result.ticket_count));
       if (result.production_name) setProductionName(result.production_name);
       if (result.kind_hint) setKind(result.kind_hint);

@@ -536,7 +536,9 @@ function ShowDetailTabsViewInner({ show }: ShowDetailTabsViewProps) {
       venue={{
         id: show.venue.id,
         name: show.venue.name,
+        // The map leaves out shows with no date.
         hasCoords:
+          show.date !== null &&
           show.venue.latitude != null && show.venue.longitude != null,
       }}
       mediaCount={mediaCount}
