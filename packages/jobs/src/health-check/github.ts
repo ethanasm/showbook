@@ -11,8 +11,7 @@ const DEFAULT_BRANCH = 'main';
 const MAX_WORKFLOWS = 12;
 /** Dependabot's update jobs run on GitHub's side and also show up as workflow
  *  runs on the trunk. A failed one says nothing about the app: usually a new
- *  package version is still inside Dependabot's waiting period. It would stay
- *  "the latest run" until the next weekly update and fail the check daily. */
+ *  package version is still inside Dependabot's waiting period. */
 const DEPENDABOT_PATH_PREFIX = 'dynamic/dependabot/';
 
 export interface GitHubConfig {
@@ -168,9 +167,9 @@ async function ghFetch<T>(
 
 /**
  * Fetch the latest run of each workflow on the configured branch and its
- * per-job breakdown, leaving out Dependabot's own update jobs. Returns `skipped` when no token is configured (dev,
- * tests) so the check renders "unknown". Never throws — failures surface
- * through `ok: false` + `error`.
+ * per-job breakdown, leaving out Dependabot's own update jobs. Returns
+ * `skipped` when no token is configured (dev, tests) so the check renders
+ * "unknown". Never throws — failures surface through `ok: false` + `error`.
  */
 export async function fetchCiHealth(cfg?: GitHubConfig): Promise<CiHealthResult> {
   const { token, owner, repo, branch } = getConfig(cfg);
