@@ -621,6 +621,11 @@ Code: `packages/api/src/billing/`, `apps/web/lib/billing-webhooks.ts` and
    last three days with nothing recorded. A webhook's own contents are never trusted. An
    Apple purchase missing from the answer runs to its own end date.
 
+- **Stripe's billing page has no list of past invoices** (`PORTAL_SETTINGS` in `billing/stripe.ts`).
+  A failed bill paid from it leaves the old card on the plan, so the next renewal fails
+  too. "Pay and save" on the plan's own page changes the card. Link still emails every invoice.
+  The settings go to Stripe the first time someone opens that page after a restart, so deploying a
+  change to them changes live Stripe: try it in the sandbox first.
 - **One Stripe account sells several apps, and test servers share a sandbox.**
   What Showbook makes carries `app` and `server` (`NEXTAUTH_URL`), and subscriptions
   marked otherwise are ignored.

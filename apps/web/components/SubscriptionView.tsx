@@ -28,6 +28,9 @@ import "@/components/preferences/settings.css";
 
 const STATEMENT_NOTE =
   "Payments are handled by Link, a Stripe company. Your statement will show LINK.COM.";
+/** The words on Stripe's buttons. */
+const PAY_NOTE =
+  'On Stripe\'s page, press your plan under "Active plans", then "Pay failed amount". Pick a card that works and press "Pay and save". Later payments use that card too.';
 
 /**
  * The subscription: as the page an account that has to subscribe is held on
@@ -101,6 +104,9 @@ export function SubscriptionView({
   const busy = [subscribe, testEvent, checkout, manage, withdraw].some((m) => m.isPending);
   const failed = checkout.error ?? manage.error;
   const unpaid = status.state === "unpaid";
+  // The state is the first store's: Stripe's page can't fix an Apple payment.
+  const fixing =
+    (unpaid || status.state === "payment_problem") && status.stores[0] === "stripe";
   const notice = subscriptionNotice(status);
   const [title, intro] = confirming
     ? [
@@ -167,13 +173,14 @@ export function SubscriptionView({
       {paysStripe && (
         <div className="set-actions">
           <Button variant="accent" disabled={busy} onClick={() => manage.mutate()}>
-            {unpaid || status.state === "payment_problem" ? "Update payment method" : "Manage subscription"}
+            {fixing ? "Update payment method" : "Manage subscription"}
           </Button>
           {withdrawal.data && !withdrawing && !withdraw.data && (
             <Button variant="soft" disabled={busy} onClick={() => setWithdrawing(true)}>
               Withdraw from contract here
             </Button>
           )}
+          {fixing && <p className="set-note">{PAY_NOTE}</p>}
           <p className="set-note">{STATEMENT_NOTE}</p>
           {withdrawal.error && (
             <p className="set-note" role="alert">
