@@ -14,7 +14,7 @@ import type { SubscriptionCurrency, SubscriptionPeriod } from '@showbook/shared'
 import { BillingProviderError, requestJson } from './http';
 
 const API = 'https://api.stripe.com/v1';
-/** Pinned. `browser_binding` on the billing page needs this one or later. */
+/** Pinned. Setting `browser_binding` on the billing page needs this one or later. */
 const VERSION = '2026-12-16.endive';
 const APP = 'showbook';
 
@@ -399,8 +399,9 @@ const PORTAL_SETTINGS = {
     payment_method_update: { enabled: true },
     // A failed bill paid from the list leaves the old card on the plan, so the next renewal fails too.
     invoice_history: { enabled: false },
-    // The address only works in the browser that opened it.
-    browser_binding: { enabled: true },
+    // Tying the page to one browser breaks payment apps, such as Cash App, that come back in another.
+    // So the address works anywhere: never email, log or store it.
+    browser_binding: { enabled: false },
   },
 };
 
