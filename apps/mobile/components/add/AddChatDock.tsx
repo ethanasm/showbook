@@ -261,6 +261,7 @@ export function AddChatDock({
   const shortcuts = (
     <ScrollView
       horizontal
+      style={styles.shortcutsRow}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.shortcuts}
       keyboardShouldPersistTaps="handled"
@@ -639,6 +640,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Figtree 500',
     fontSize: 14,
   },
+  shortcutsRow: { flexShrink: 0 },
   shortcuts: {
     gap: 6,
   },

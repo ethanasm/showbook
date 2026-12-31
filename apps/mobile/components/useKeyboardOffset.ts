@@ -4,7 +4,8 @@
  * root view and `onHeaderLayout` on a direct child of it that holds the header.
  *
  * Not for an avoiding view that is itself a sibling of the header (Edit show):
- * its own position already counts the header, so `useBannerOffset` is enough.
+ * its own position already counts the header, and adding it again leaves a
+ * blank band above the keyboard.
  */
 
 import React from 'react';
