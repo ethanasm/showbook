@@ -4,6 +4,7 @@
  * after a purchase the server reads it from RevenueCat.
  */
 
+import { describeError } from './telemetry';
 import type { SubscriptionCurrency, SubscriptionOffer, SubscriptionPeriod } from '@showbook/shared';
 import type {
   CustomerInfo,
@@ -125,20 +126,20 @@ export function appleOffer(offer: SubscriptionOffer, plan: ApplePlan): Subscript
   };
 }
 
-/** `pending` waits for someone else, such as a parent. Throws when Apple refuses. */
-export async function buy(
-  store: AppStore,
-  plan: ApplePlan,
-): Promise<'bought' | 'cancelled' | 'pending'> {
+/** `pending` waits for someone else, such as a parent. Throws otherwise. */
+export async function buy(store: AppStore, plan: ApplePlan): Promise<'bought' | 'pending'> {
   try {
     await store.purchaseStoreProduct(plan.product);
     return 'bought';
   } catch (err) {
-    const code = purchaseErrorCode(err);
-    if (code === CANCELLED) return 'cancelled';
-    if (code === PENDING) return 'pending';
+    if (purchaseErrorCode(err) === PENDING) return 'pending';
     throw err;
   }
+}
+
+/** Apple's sheet was closed. Apple can also say this when nobody closed it. */
+export function isCancelled(err: unknown): boolean {
+  return purchaseErrorCode(err) === CANCELLED;
 }
 
 /** The Apple account's subscription was bought for another Showbook account. */
@@ -156,6 +157,18 @@ export async function restore(store: AppStore): Promise<boolean> {
 export function purchaseErrorCode(err: unknown): string | null {
   const code = (err as { code?: unknown } | null | undefined)?.code;
   return typeof code === 'string' || typeof code === 'number' ? String(code) : null;
+}
+
+/** What went wrong in RevenueCat's words and, where it passes them on, Apple's. */
+export function purchaseErrorText(err: unknown): string {
+  type Details = { readableErrorCode?: unknown; underlyingErrorMessage?: unknown };
+  const error = err as (Details & { userInfo?: Details | null }) | null | undefined;
+  const parts = [
+    describeError(err),
+    error?.userInfo?.readableErrorCode ?? error?.readableErrorCode,
+    error?.underlyingErrorMessage || error?.userInfo?.underlyingErrorMessage,
+  ];
+  return parts.filter((part) => typeof part === 'string' && part).join(' | ').slice(0, 1_000) || 'Unknown error';
 }
 
 /** RevenueCat can list a purchase a moment late, so ask again before saying so. */
