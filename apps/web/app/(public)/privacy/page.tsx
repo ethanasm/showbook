@@ -292,7 +292,9 @@ export default function PrivacyPage() {
         <li>
           <strong>Expo</strong> — the mobile app checks Expo&apos;s
           servers for updates when it starts, so Expo sees your IP
-          address, platform and app version.
+          address, platform, app version and a random ID for that
+          install. After a crash it may also get the start of the error
+          message.
         </li>
         <li>
           <strong>Apple (song previews)</strong> — when you play a
@@ -305,6 +307,41 @@ export default function PrivacyPage() {
           and catalog IDs. No personal data is sent.
         </li>
       </ul>
+
+      {/* California (Business and Professions Code 22575(b)(5) and (6)) asks for
+          both answers. An ad, analytics or tracking script would make them false,
+          along with the App Privacy answers in docs/specs/app-store-listing.md. */}
+      <h2>Cookies and tracking</h2>
+      <p>
+        We don&apos;t track you across other websites or apps. Showbook
+        has no ads and no advertising or analytics cookies. The only
+        activity we read from another service is from one you connect,
+        such as a music service or Gmail. We use it for your Showbook
+        account, never for ads.
+      </p>
+      <p>
+        Our own cookies sign you in, keep sign-ins and connections
+        secure, and remember your time zone. Your browser also stores
+        things like your theme and the tips you&apos;ve closed.
+        Cloudflare, which carries our traffic, runs a small script on our
+        pages and sets a cookie to tell people from bots.
+      </p>
+      <p>
+        Some things load straight from other companies: maps, some
+        pictures (artists, albums and your Google profile picture), song
+        previews, and a music service&apos;s own code when you connect it
+        and on show pages once it&apos;s connected. Those companies see
+        your IP address and may see that you&apos;re using Showbook. They
+        could set their own cookies, or link your visit to what they know
+        about you from other sites. Their privacy policies cover what they
+        do, and so do Google&apos;s, Apple&apos;s and Stripe&apos;s when
+        you use their sign-in or payment pages.
+      </p>
+      <p>
+        If your browser sends a &quot;Do Not Track&quot; or Global Privacy
+        Control signal, nothing changes, because we do no tracking for it
+        to turn off.
+      </p>
 
       <h2>Paying for Showbook</h2>
       <p>
@@ -325,9 +362,16 @@ export default function PrivacyPage() {
         <li>
           <strong>RevenueCat</strong> keeps a record of subscriptions for
           us, and tells us whether one bought through Apple is running.
-          It gets your account ID when you open the payment page, and
-          what you buy. It also gets your account ID when you delete your
-          account, so it can delete any record it has.
+          It gets your account ID when you open the website&apos;s payment
+          page or the iPhone app&apos;s subscribe screen, even if you
+          don&apos;t buy, and what you buy. The iPhone app contacts it
+          directly from that screen, and whenever the app starts if you
+          subscribed through Apple. So it also sees your iPhone model, app
+          and iOS versions, languages and App Store country, an ID Apple
+          gives your device for our apps only (not the advertising ID),
+          and your IP address, which it uses to work out your country. It
+          also gets your account ID when you delete your account, so it
+          can delete any record it has.
         </li>
         <li>
           <strong>We store</strong> which store you paid in, the plan,
