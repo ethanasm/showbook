@@ -16,7 +16,9 @@ import {
   setlistSongAppearances,
   shows,
   songs,
+  userPerformerFollows,
   userSpotifyTokens,
+  userVenueFollows,
   users,
   venues,
 } from '@showbook/db';
@@ -133,8 +135,14 @@ describe('runYearEndSoundtrack', () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
       spotifyUserId: 'spotify_yearend1',
     });
-    await db.insert(venues).values({ id: VENUE, name: 'Year End Hall', city: 'NYC', country: 'US' });
-    await db.insert(performers).values({ id: PERFORMER, name: 'Year End Artist' });
+    // Followed from the start, or the orphan sweep that another test file runs
+    // on the same database could delete them.
+    await db.transaction(async (tx) => {
+      await tx.insert(venues).values({ id: VENUE, name: 'Year End Hall', city: 'NYC', country: 'US' });
+      await tx.insert(performers).values({ id: PERFORMER, name: 'Year End Artist' });
+      await tx.insert(userVenueFollows).values({ userId: USER, venueId: VENUE });
+      await tx.insert(userPerformerFollows).values({ userId: USER, performerId: PERFORMER });
+    });
   });
 
   it('remembers the playlist, keeps other years, and reuses it on a second run', async () => {
