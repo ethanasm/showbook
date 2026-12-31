@@ -35,13 +35,13 @@ const callJwt = (args: {
 }) => callbacks.jwt!(args as unknown as JwtArgs);
 
 describe('authConfig.pages', () => {
-  it('routes auth errors to /signin so AccessDenied lands on the themed page', () => {
+  it('routes auth errors to / so AccessDenied lands on the themed page', () => {
     // Without `pages.error`, NextAuth renders its own unstyled
     // `/api/auth/error` page for AccessDenied (and the "Sign in" link on
-    // it loops back into `/api/auth/*`). Pointing `error` at /signin keeps
+    // it loops back into `/api/auth/*`). Pointing `error` at / keeps
     // the user on the themed page, which reads `?error=` and shows a banner.
-    assert.equal(authConfig.pages?.signIn, '/signin');
-    assert.equal(authConfig.pages?.error, '/signin');
+    assert.equal(authConfig.pages?.signIn, '/');
+    assert.equal(authConfig.pages?.error, '/');
   });
 });
 

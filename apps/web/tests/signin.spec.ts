@@ -24,7 +24,7 @@ async function expectInViewportReachable(page: Page, name: RegExp | string, role
 // Links inside a sentence, so not held to the 44px touch height.
 async function expectLegalLinks(page: Page) {
   for (const name of ['terms', 'privacy policy', 'Need help?']) {
-    const link = page.getByRole('link', { name, exact: true });
+    const link = page.locator('.signin__legal').getByRole('link', { name, exact: true });
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeInViewport({ ratio: 1 });
   }
@@ -32,10 +32,10 @@ async function expectLegalLinks(page: Page) {
 
 test.describe('Sign-in page', () => {
   test('renders editorial layout and Google CTA', async ({ page }) => {
-    await page.goto('/signin');
+    await page.goto('/');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your life in shows.');
-    await expect(page.getByText(/What you saw, what they played/)).toBeVisible();
+    await expect(page.getByText(/keeps track of the concerts, plays, comedy nights/)).toBeVisible();
 
     const legal = page.locator('.signin__legal');
     await expect(legal.getByRole('link', { name: 'terms' })).toHaveAttribute('href', '/terms');
@@ -48,13 +48,13 @@ test.describe('Sign-in page', () => {
 
     await page.screenshot({
       path: 'test-results/screenshots/signin-desktop.png',
-      fullPage: true,
+      fullPage: false,
     });
   });
 
   test('the tickets: decorative, on yellow, and still with reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/signin');
+    await page.goto('/');
     const stage = page.locator('.signin__stage');
     await expect(stage).toHaveAttribute('aria-hidden', 'true');
     await expect(stage.locator('a, button')).toHaveCount(0);
@@ -72,7 +72,7 @@ test.describe('Sign-in page', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const [width, height] of [[900, 700], [1024, 768], [1440, 900], [1920, 1080]] as const) {
       await page.setViewportSize({ width, height });
-      await page.goto('/signin');
+      await page.goto('/');
       // The tickets are rotated, so ask what is painted at each right edge
       // instead of comparing bounding boxes.
       await page.addStyleTag({ content: '[data-art] { pointer-events: auto !important; }' });
@@ -95,37 +95,34 @@ test.describe('Sign-in page', () => {
     }
   });
 
-  // The home page has the same top part.
-  for (const path of ['/signin', '/']) {
-    test(`no ticket leaves the window and there is no hole beside the text on ${path}`, async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const [width, height] of [[900, 700], [1024, 768], [1280, 720], [1440, 900], [1718, 873], [1920, 600], [1920, 1080], [2560, 1300], [3440, 1440]] as const) {
-        await page.setViewportSize({ width, height });
-        await page.goto(path);
-        const { edge, text, left, right } = await page.evaluate(() => {
-          const title = document.createRange();
-          title.selectNodeContents(document.querySelector('.signin__title')!);
-          const button = document.querySelector('.signin__body button, .signin__body a')!;
-          const art = Array.from(document.querySelectorAll('[data-art]'), (el) => el.getBoundingClientRect());
-          return {
-            edge: title.getBoundingClientRect().left,
-            text: Math.max(title.getBoundingClientRect().right, button.getBoundingClientRect().right),
-            left: Math.min(...art.map((r) => r.left)),
-            right: Math.max(...art.map((r) => r.right)),
-          };
-        });
-        expect(right, `right edge of the tickets at ${width}`).toBeLessThanOrEqual(width);
-        expect(left, `tickets clear of the text at ${width}`).toBeGreaterThan(text);
-        expect(left - text, `gap beside the text at ${width}`).toBeLessThan(Math.min(width * 0.1, 100));
-        if (width === 3440) expect(Math.abs(edge - (width - right)), 'text and tickets are centred').toBeLessThan(20);
-      }
-    });
-  }
+  test('no ticket leaves the window and there is no hole beside the text', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const [width, height] of [[900, 700], [1024, 768], [1280, 720], [1440, 900], [1718, 873], [1920, 600], [1920, 1080], [2560, 1300], [3440, 1440]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      const { edge, text, left, right } = await page.evaluate(() => {
+        const title = document.createRange();
+        title.selectNodeContents(document.querySelector('.signin__title')!);
+        const button = document.querySelector('.signin__body button, .signin__body a')!;
+        const art = Array.from(document.querySelectorAll('[data-art]'), (el) => el.getBoundingClientRect());
+        return {
+          edge: title.getBoundingClientRect().left,
+          text: Math.max(title.getBoundingClientRect().right, button.getBoundingClientRect().right),
+          left: Math.min(...art.map((r) => r.left)),
+          right: Math.max(...art.map((r) => r.right)),
+        };
+      });
+      expect(right, `right edge of the tickets at ${width}`).toBeLessThanOrEqual(width);
+      expect(left, `tickets clear of the text at ${width}`).toBeGreaterThan(text);
+      expect(left - text, `gap beside the text at ${width}`).toBeLessThan(Math.min(width * 0.1, 100));
+      if (width === 3440) expect(Math.abs(edge - (width - right)), 'text and tickets are centred').toBeLessThan(20);
+    }
+  });
 
   for (const width of CONTROL_WIDTHS) {
     test(`every sign-in control is reachable at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto('/signin?error=AccessDenied');
+      await page.goto('/?error=AccessDenied');
       await expect(page.locator('.signin__error')).toBeVisible();
       await expectInViewportReachable(page, /sign in with google/i, 'button');
       await expectLegalLinks(page);
@@ -140,9 +137,9 @@ test.describe('Sign-in page', () => {
   });
 
   test('renders themed error banner for ?error=AccessDenied', async ({ page }) => {
-    // NextAuth redirects allowlist-rejected users to /signin?error=AccessDenied.
+    // NextAuth redirects allowlist-rejected users to /?error=AccessDenied.
     // The page must show a themed error and still expose the Google CTA.
-    await page.goto('/signin?error=AccessDenied');
+    await page.goto('/?error=AccessDenied');
 
     // Scoped to the panel because Next.js injects its own route-announcer
     // with role="alert" at the document root.
@@ -166,13 +163,13 @@ test.describe('Sign-in page', () => {
   });
 
   test('renders generic themed error for unknown ?error= codes', async ({ page }) => {
-    await page.goto('/signin?error=Verification');
+    await page.goto('/?error=Verification');
     await expect(page.locator('.signin__error')).toContainText(/no longer valid/i);
 
-    await page.goto('/signin?error=EmailTaken');
+    await page.goto('/?error=EmailTaken');
     await expect(page.locator('.signin__error')).toContainText(/already a Showbook account/i);
 
-    await page.goto('/signin?error=SomethingUnknown');
+    await page.goto('/?error=SomethingUnknown');
     await expect(page.locator('.signin__error')).toContainText(/something went wrong/i);
   });
 });

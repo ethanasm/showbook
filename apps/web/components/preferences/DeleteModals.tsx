@@ -122,7 +122,7 @@ export function DeleteAccountModal({
         // Clear any cached queries so the post-signout shell has no stale
         // user-scoped data to flash before the route redirect lands.
         utils.invalidate();
-        await signOut({ callbackUrl: "/signin" });
+        await signOut({ callbackUrl: "/" });
       }}
     />
   );

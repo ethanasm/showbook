@@ -18,18 +18,18 @@ export const authConfig = {
     }),
   ],
   pages: {
-    signIn: '/signin',
+    signIn: '/',
     // Without this, NextAuth's catch-all error handler renders its own
     // unstyled `/api/auth/error` page (and its "Sign in" link points back
-    // into `/api/auth/*`, looping). Routing to `/signin` keeps the user
-    // on our themed page, which renders an error banner from `?error=`.
-    error: '/signin',
+    // into `/api/auth/*`, looping). Routing to `/` keeps the user
+    // on our own page, which renders an error banner from `?error=`.
+    error: '/',
   },
   session: { strategy: 'jwt' },
   callbacks: {
     signIn({ user, profile }) {
       // Edge-safe: reads env + pure string ops only. Both lists empty = open mode.
-      // Denial surface: NextAuth redirects to /signin?error=AccessDenied.
+      // Denial surface: NextAuth redirects to /?error=AccessDenied.
       return shouldAllowSignIn({
         email: user.email,
         // Apple sends this claim as a boolean or as a string. A missing one

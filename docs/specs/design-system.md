@@ -202,17 +202,18 @@ Rules:
 
 ### Sign-in picture
 
-`/signin` and the phone app's sign-in screen replaced `C-Signin` and
-`C-Mobile-Signin` in December 2026. Their colours are the same in light and
-dark mode. The picture (four tickets, a setlist, a countdown, an announcement)
-is drawn in `apps/web/app/(auth)/signin/SigninStage.tsx`; the phone app shows
+The website's sign-in is its home page (`/`), with the Google, Apple and demo
+buttons; `/signin` redirects there. It and the phone app's sign-in screen
+replaced `C-Signin` and `C-Mobile-Signin` in December 2026. Their colours are
+the same in light and dark mode. The picture (four tickets, a setlist, a countdown, an announcement)
+is drawn in `apps/web/app/_landing/SigninStage.tsx`; the phone app shows
 pictures of it (`apps/mobile/components/SigninArt.tsx`). After a change, run
 `node scripts/export-signin-art.mjs` against a running web server.
 
 From 900 wide, the text and the tickets sit in the middle of the window as one
 group. The tickets shrink to fit, so none of them leaves the window.
 `--left` and `--fan` in `signin.css` hold the measured size of the fan; measure
-again if a ticket moves. The home page (`/`) uses the same top part.
+again if a ticket moves.
 
 The shows are made up. The crowd photo (`apps/web/public/signin-crowd.webp`) is
 "Smoke and light beams" by Daniel Robert, CC0, from
@@ -256,11 +257,11 @@ Add on iPad. Every frame has a `-Dark` sibling.
 | W20 | Context menu, tooltip, pagination footer, sort header, editable name | `components/ContextMenu.tsx`, `design-system/Tooltip.tsx`, `PaginationFooter.tsx`, `SortHeader.tsx`, `EditableName.tsx` | popover in `C-Shows`; pager in `C-Shows-Past` |
 | W21 | Loading skeletons (nine `loading.tsx`), navigation progress | `components/PageSkeleton.tsx`, `NavigationProgress.tsx` | derive from each screen |
 | W22 | `(app)/error`, `not-found`, `global-error`, empty and centred messages | `app/(app)/error.tsx`, `app/not-found.tsx`, `app/global-error.tsx`, `design-system/EmptyState.tsx`, `CenteredMessage.tsx` | `C-Shows-Empty` |
-| W23 | `/signin` | `app/(auth)/signin/*` | see [Sign-in picture](#sign-in-picture) |
+| W23 | `/signin` | redirect in `next.config.ts` | none; sign-in is on `/` (W27) |
 | W24 | `/oauth/authorize` consent | `app/(public)/oauth/authorize/*` | `C-Consent` |
 | W25 | `/privacy`, `/terms`, `/account-deletion`, `/support` | `app/(public)/*` | prose page, 68ch |
 | W26 | `/dev/components`, `/dev/rotating-setlist` | `app/dev/*` | becomes the primitive gallery |
-| W27 | `/`: the public home page; signed-in visitors go to `/home` | `app/page.tsx`, `app/_landing/*` | its top is the [Sign-in picture](#sign-in-picture) |
+| W27 | `/`: the public home page and sign-in; signed-in visitors go to `/home` | `app/page.tsx`, `app/_landing/*` | its top is the [Sign-in picture](#sign-in-picture) |
 | W28 | Daily digest and health summary emails | `packages/emails/src/*.tsx` | none; light tokens only, no dark theme (`color-scheme: light only`) |
 
 ### Mobile

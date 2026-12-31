@@ -29,7 +29,7 @@ function Brand() {
 }
 
 // OAuth consent screen for MCP clients (Claude, Claude Code, ...). Lives in
-// the public route group so the signed-out case can bounce through /signin
+// the public route group so the signed-out case can bounce through /
 // and come back here with the same query string.
 export default async function AuthorizePage({
   searchParams,
@@ -46,7 +46,7 @@ export default async function AuthorizePage({
   // The demo account can't connect apps, so ask for a real sign-in.
   if (!session?.user?.id || isDemoUserId(session.user.id)) {
     const back = `${OAUTH_PATHS.authorizePage}${query ? `?${query}` : ''}`;
-    redirect(`/signin?callbackUrl=${encodeURIComponent(back)}`);
+    redirect(`/?callbackUrl=${encodeURIComponent(back)}`);
   }
 
   const h = await headers();

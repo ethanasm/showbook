@@ -109,6 +109,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/upcoming", destination: "/shows?view=upcoming", permanent: true },
       { source: "/logbook", destination: "/shows?view=past", permanent: true },
+      // Sign-in moved to the home page (2026-12). `?error=` and
+      // `?callbackUrl=` are carried across.
+      { source: "/signin", destination: "/", permanent: true },
     ];
   },
   experimental: {

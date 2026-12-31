@@ -6,7 +6,7 @@ test.describe('Page scripts fail to load', () => {
     await page.route('**/_next/static/**/*.js*', (route) =>
       route.fulfill({ status: 404, body: 'Not Found' }),
     );
-    await page.goto('/signin');
+    await page.goto('/');
 
     const bar = page.getByRole('alert').filter({ hasText: /didn't finish loading/ });
     await expect(bar).toBeVisible();
@@ -26,14 +26,14 @@ test.describe('Page scripts fail to load', () => {
     await page.route('**/_next/static/**/*.js*', (route) =>
       route.fulfill({ contentType: 'text/javascript', body: '' }),
     );
-    await page.goto('/signin');
+    await page.goto('/');
     await expect(page.locator('#boot-fallback')).toHaveCount(0);
     await page.clock.fastForward(BOOT_GRACE_MS + 1_000);
     await expect(page.locator('#boot-fallback')).toBeVisible();
   });
 
   test('stays out of the way on a normal load', async ({ page }) => {
-    await page.goto('/signin');
+    await page.goto('/');
     await page.waitForTimeout(500);
     await expect(page.locator('#boot-fallback')).toHaveCount(0);
   });

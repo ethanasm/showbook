@@ -494,7 +494,7 @@ test.describe('README screenshots (web)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await shoot(page, 'web-signin', async () => {
-      await page.goto('/signin');
+      await page.goto('/');
       await expect(page.getByRole('button', { name: /Try the demo/ })).toBeVisible({ timeout: 20_000 });
       await expect(page.getByRole('button', { name: /Apple/ })).toBeVisible();
     });

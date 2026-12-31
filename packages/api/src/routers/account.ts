@@ -43,7 +43,7 @@ async function stopPaying(userId: string, stripeCustomer: string | null): Promis
  * Sign-out is the caller's responsibility — the tRPC mutation can't
  * mutate cookies on the NextAuth session from this layer. The UI on
  * /preferences calls `signOut({ redirect: false })` immediately
- * after the mutation resolves and routes the browser to /signin.
+ * after the mutation resolves and routes the browser to /.
  */
 export const accountRouter = router({
   /**

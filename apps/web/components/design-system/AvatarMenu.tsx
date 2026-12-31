@@ -29,7 +29,7 @@ export function AvatarMenu({
   includeBrowse = false,
   counts,
   onSignOut = () => {
-    void signOut({ callbackUrl: "/signin" });
+    void signOut({ callbackUrl: "/" });
   },
 }: AvatarMenuProps) {
   const [open, setOpen] = useState(false);

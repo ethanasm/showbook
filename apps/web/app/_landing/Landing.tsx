@@ -3,13 +3,13 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { appleConfig } from '@showbook/api';
 import { isDemoEnabled, SIGNIN_TITLE } from '@showbook/shared';
-import { Button, ShowbookMark } from '@/components/design-system';
+import { ShowbookMark } from '@/components/design-system';
 import { SiteFooter } from '@/components/SiteFooter';
 import { readAllowlistFromEnv } from '@/lib/auth-allowlist';
 import { newAccountsNote } from '@/lib/new-accounts-note';
-import { DemoForm } from '../(auth)/signin/DemoForm';
-import { SigninStage } from '../(auth)/signin/SigninStage';
-import '../(auth)/signin/signin.css';
+import { SignInForms } from './SignInForms';
+import { SigninStage } from './SigninStage';
+import './signin.css';
 import './landing.css';
 
 const MONTHS = [2, 1, 3, 2, 4, 5, 3, 6, 4, 5, 2, 3];
@@ -38,11 +38,17 @@ function Block({
 }
 
 /**
- * The home page for signed-out visitors. The top is the sign-in screen's
- * picture with one button in place of the providers. What it says about Google
+ * The home page for signed-out visitors, and the only sign-in screen on the
+ * website. `redirectTo` is where to go after signing in. What it says about Google
  * and Gmail has to match /privacy and the Gmail scan (packages/api/src/gmail.ts).
  */
-export function Landing() {
+export function Landing({
+  redirectTo,
+  errorText,
+}: {
+  redirectTo: string;
+  errorText: string | null;
+}) {
   const note = newAccountsNote(readAllowlistFromEnv(), isDemoEnabled());
 
   return (
@@ -54,20 +60,25 @@ export function Landing() {
             <ShowbookMark size={28} className="signin__brand-mark" />
             <span className="signin__brand-text">showbook</span>
           </div>
+          {/* Fixed colours in both themes: a dark sheet under 900, black on yellow
+              from 900 up (signin.css). */}
           <div className="signin__panel" data-theme="dark">
             <div className="signin__body">
               <h1 className="signin__title">{SIGNIN_TITLE}</h1>
               <p className="signin__subtitle">
                 Showbook keeps track of the concerts, plays, comedy nights and festivals you go to.
               </p>
-              <Button href="/signin" className="signin__google">
-                Sign in
-              </Button>
-              <DemoForm />
+              {errorText ? (
+                <div className="signin__error" role="alert">
+                  {errorText}
+                </div>
+              ) : null}
+              <SignInForms redirectTo={redirectTo} />
               <p className="signin__legal">
                 {note ? `${note} ` : null}
                 By continuing you agree to the <Link href="/terms">terms</Link> and the{' '}
-                <Link href="/privacy">privacy policy</Link>.
+                <Link href="/privacy">privacy policy</Link>.{' '}
+                <Link href="/support">Need help?</Link>
               </p>
             </div>
           </div>

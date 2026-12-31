@@ -102,7 +102,7 @@ test('offline, saying yes shows an error and sends nothing', async ({ page, cont
 });
 
 test('in the demo, the switch follows the visitor’s own answer', async ({ page }) => {
-  await page.goto('/signin');
+  await page.goto('/');
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await page.waitForURL('**/home');
   await gotoSettings(page);

@@ -24,7 +24,7 @@ export default async function SubscribePage({
   searchParams: Promise<{ session_id?: string | string[]; updated?: string | string[] }>;
 }) {
   const session = await auth();
-  if (!session?.user?.id) redirect("/signin");
+  if (!session?.user?.id) redirect("/");
   // Back from Stripe's payment page.
   const { session_id: checkout, updated } = await searchParams;
   const confirming =

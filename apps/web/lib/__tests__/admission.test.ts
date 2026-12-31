@@ -197,7 +197,7 @@ describe('gateSignIn', () => {
   it('sends a refused first-time sign-in to the sign-in page with the capacity error', async () => {
     const { fn } = admit({ admitted: false, reason: 'at_capacity', users: 100, max: 25 });
     assert.equal(await gateSignIn(true, 'new@example.com', fn), AT_CAPACITY_REDIRECT);
-    assert.equal(AT_CAPACITY_REDIRECT, '/signin?error=AtCapacity');
+    assert.equal(AT_CAPACITY_REDIRECT, '/?error=AtCapacity');
   });
 
   it('gives an un-approved account the plain access-denied answer', async () => {
