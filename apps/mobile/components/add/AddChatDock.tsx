@@ -144,7 +144,7 @@ export function AddChatDock({
     let settle: ReturnType<typeof setTimeout> | undefined;
     const shown = Keyboard.addListener('keyboardDidShow', () => {
       clearTimeout(settle);
-      settle = setTimeout(() => threadRef.current?.scrollToEnd({ animated: true }), 50);
+      settle = setTimeout(() => threadRef.current?.scrollToEnd({ animated: true }), 150);
     });
     return () => {
       show.remove();
