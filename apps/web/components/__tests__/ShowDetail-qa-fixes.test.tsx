@@ -199,16 +199,62 @@ describe('ShowDetailTabsView non-music gating and demo error handling', () => {
   });
 });
 
-describe('MediaTab non-music stubs', () => {
-  it('omits playlist stubs when isMusicKind is false', () => {
-    const view = render(<MediaTab isPast isMusicKind={false} mediaSection={<div>gallery</div>} />);
+describe('MediaTab interactive cards and non-music gating', () => {
+  it('omits playlist card and dead Ticket stub placeholder when isMusicKind is false', () => {
+    const view = render(
+      <MediaTab
+        showId="show-1"
+        isPast
+        isMusicKind={false}
+        musicEnabled
+        venue={{ id: 'v1', name: 'Greek Theatre', hasCoords: true }}
+        mediaSection={<div>gallery</div>}
+      />,
+    );
     assert.equal(view.queryByText(/I-heard playlist/i), null);
-    assert.ok(view.getByText(/Ticket stub/i));
+    assert.equal(view.queryByText(/Ticket stub/i), null);
+    const venueLink = view.getByTestId('media-link-venue') as HTMLAnchorElement;
+    assert.equal(venueLink.getAttribute('href'), '/map?venue=v1');
+    assert.match(venueLink.textContent ?? '', /Venue map/);
   });
 
-  it('shows playlist stubs for music shows', () => {
-    const view = render(<MediaTab isPast isMusicKind mediaSection={<div>gallery</div>} />);
-    assert.ok(view.getByText(/I-heard playlist/i));
+  it('links I-heard playlist to Setlist tab with synced song count and falls back to venue detail without coords', () => {
+    const view = render(
+      <MediaTab
+        showId="show-46"
+        isPast
+        isMusicKind
+        musicEnabled
+        syncedSongCount={46}
+        venue={{ id: 'v2', name: "Levi's Stadium", hasCoords: false }}
+        mediaSection={<div>gallery</div>}
+      />,
+    );
+    const playlistLink = view.getByTestId('media-link-playlist') as HTMLAnchorElement;
+    assert.equal(playlistLink.getAttribute('href'), '/shows/show-46?tab=setlist');
+    assert.match(playlistLink.textContent ?? '', /46 songs synced/);
+    assert.equal(view.queryByText(/After the setlist syncs/i), null);
+
+    const venueLink = view.getByTestId('media-link-venue') as HTMLAnchorElement;
+    assert.equal(venueLink.getAttribute('href'), '/venues/v2');
+    assert.match(venueLink.textContent ?? '', /Venue details/);
+  });
+
+  it('shows Live playlist link for upcoming music shows when hypePlaylistEnabled is true', () => {
+    const view = render(
+      <MediaTab
+        showId="show-up"
+        isPast={false}
+        isMusicKind
+        musicEnabled
+        hypePlaylistEnabled
+        venue={{ id: 'v1', name: 'Greek Theatre', hasCoords: true }}
+        mediaSection={<div>gallery</div>}
+      />,
+    );
+    const playlistLink = view.getByTestId('media-link-playlist') as HTMLAnchorElement;
+    assert.equal(playlistLink.getAttribute('href'), '/shows/show-up?tab=setlist');
+    assert.match(playlistLink.textContent ?? '', /Live playlist/);
   });
 });
 

@@ -1354,6 +1354,19 @@ h1.sd-ticket__title {
   padding: 16px 18px;
   border-radius: var(--r-lg);
   background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+.sd-stub--link {
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.sd-stub--link:hover {
+  background: var(--surface2);
+}
+.sd-stub--link:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--ink));
+  outline-offset: 2px;
 }
 .sd-stub__icon {
   flex: none;
@@ -1366,6 +1379,7 @@ h1.sd-ticket__title {
   color: var(--ink);
 }
 .sd-stub__text {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1376,6 +1390,10 @@ h1.sd-ticket__title {
 }
 .sd-stub__text span {
   font-size: var(--fs-meta);
+  color: var(--muted);
+}
+.sd-stub__chev {
+  flex: none;
   color: var(--muted);
 }
 .show-section--bare .show-section__header {
