@@ -136,9 +136,9 @@ export async function runYearEndSoundtrack(
   );
   // The job runs once a year. Failing it makes pg-boss retry, and the retry
   // fills in the playlists built here rather than adding new ones.
-  if (incomplete > 0) {
+  if (failed > 0 || incomplete > 0) {
     throw new Error(
-      `year-end soundtrack: Spotify lookups failed for ${incomplete} user(s); retrying`,
+      `year-end soundtrack: ${failed} user(s) failed, Spotify lookups failed for ${incomplete}; retrying`,
     );
   }
   return {
@@ -218,7 +218,8 @@ async function runForUser(input: RunForUserInput): Promise<RunForUserResult> {
 
   if (existingPlaylistId) {
     try {
-      await replacePlaylistItems(accessToken, existingPlaylistId, uris);
+      await replacePlaylistItems(accessToken, existingPlaylistId, uris.slice(0, 100));
+      await addTracks(accessToken, existingPlaylistId, uris, 100);
     } catch (err) {
       if (err instanceof SpotifyError && err.status === 404) {
         log.warn(
@@ -267,25 +268,19 @@ async function buildFresh(args: {
     description: `Your ${input.year} in concerts. One signature track per show, ordered DJ-set style.`,
     isPublic: false,
   });
-  for (let offset = 0; offset < uris.length; offset += 100) {
-    const batch = uris.slice(offset, offset + 100);
-    await addTracksToPlaylist(
-      accessToken,
-      playlist.id,
-      batch,
-      offset === 0 ? undefined : offset,
-    );
-  }
-  // Persist the playlist id back onto the user row.
+  // Saved before the songs are added, so that a retry after a failure below
+  // fills this playlist instead of making a second one. Postgres can't work
+  // out the type of a bare parameter here, so both need their cast.
   await db
     .update(users)
     .set({
       spotifyYearPlaylists: sql`
         COALESCE(${users.spotifyYearPlaylists}, '{}'::jsonb)
-        || jsonb_build_object(${yearKey}, ${playlist.id}::text)
+        || jsonb_build_object(${yearKey}::text, ${playlist.id}::text)
       `,
     })
     .where(eq(users.id, input.userId));
+  await addTracks(accessToken, playlist.id, uris, 0);
   log.info(
     {
       event: 'year_end_soundtrack.built',
@@ -298,6 +293,23 @@ async function buildFresh(args: {
     'Year-end soundtrack playlist built',
   );
   return { outcome: 'built', playlistId: playlist.id, trackCount: uris.length };
+}
+
+/** Add `uris` from `start` on, in the batches of 100 Spotify allows. */
+async function addTracks(
+  accessToken: string,
+  playlistId: string,
+  uris: string[],
+  start: number,
+): Promise<void> {
+  for (let offset = start; offset < uris.length; offset += 100) {
+    await addTracksToPlaylist(
+      accessToken,
+      playlistId,
+      uris.slice(offset, offset + 100),
+      offset === 0 ? undefined : offset,
+    );
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────
